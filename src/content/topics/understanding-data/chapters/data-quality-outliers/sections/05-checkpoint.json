@@ -1,0 +1,61 @@
+{
+  "id": "dq-checkpoint",
+  "chapterId": "data-quality-outliers",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Four questions on missing values, outlier detection, systematic errors, and data leakage. Click a question to reveal the answer — there is no score.",
+  "questions": [
+    {
+      "id": "dq-q1",
+      "type": "multiple-choice",
+      "question": "A fraud detection dataset has 0.1% fraudulent transactions. One feature — merchant category code — is blank on 4% of all transactions. A data engineer proposes replacing every blank merchant code with the most common code (mode imputation). What is the main problem with this approach?",
+      "options": [
+        "Mode imputation is computationally too expensive for a dataset with many transactions",
+        "Blank merchant code may itself be a signal that a transaction is fraudulent — replacing it with the mode destroys that information and trains the model to treat unusual missingness as normal",
+        "The dataset should be balanced first by oversampling fraudulent transactions before any imputation is performed",
+        "Model-based imputation should always be used instead of mode imputation for categorical features"
+      ],
+      "correct": 1,
+      "explanation": "The critical issue is that missingness is not random here — transactions with blank merchant codes may be more likely to be fraudulent (fraudulent transactions are more likely to lack proper merchant registration). This is missing not at random (MNAR): the absence of the value is itself informative. Replacing every blank with the mode tells the model that all these transactions have the most common merchant code, erasing the signal. This is the opposite of what the model needs to learn: that a missing merchant code is a warning sign. Always ask why values are missing before deciding how to handle them.",
+      "linkedObjective": "dq-obj-3"
+    },
+    {
+      "id": "dq-q2",
+      "type": "true-or-false",
+      "statement": "A model that achieves 98% accuracy on a held-out test set is guaranteed to perform well in production.",
+      "correct": false,
+      "explanation": "False. High test accuracy is not a guarantee of production performance — and is sometimes a warning sign. If the training data contains data leakage (future information that would not be available at prediction time), both the training and test sets contain this contamination, and the model can achieve very high accuracy on both while learning a pattern that does not exist at inference time. A model predicting hospital readmission that was trained on post-discharge features — appointments booked after the prediction window — can achieve 98% test accuracy and near-random performance in production. High test accuracy is only informative when the test set faithfully represents the conditions the model will face in deployment.",
+      "linkedObjective": "dq-obj-4"
+    },
+    {
+      "id": "dq-q3",
+      "type": "multiple-choice",
+      "question": "A hospital dataset contains blood pressure readings. One ward's readings are all exactly 15 mmHg higher than clinically expected — a miscalibrated cuff, later confirmed. The rest of the dataset has random measurement noise of ±5 mmHg. Which problem is more dangerous for a model trained on this data, and why?",
+      "options": [
+        "Random noise, because it is harder to detect statistically than a fixed shift",
+        "Missing values, because they reduce the effective training set size more significantly",
+        "Systematic error from the miscalibrated cuff, because the model learns the wrong pattern with high confidence rather than with uncertainty — a 15 mmHg shift looks like a real clinical pattern",
+        "Impossible values, because they pull model coefficients away from the true relationship more severely than a small fixed shift"
+      ],
+      "correct": 2,
+      "explanation": "Systematic errors are the most dangerous data quality problem precisely because they are invisible from within the dataset and because they produce confident wrong models. Random noise ±5 mmHg adds uncertainty — the model sees noisy data and its predictions have appropriate uncertainty. The +15 mmHg miscalibration is perfectly consistent: every patient in that ward has a reading 15 mmHg too high, every time. From the model's perspective, this is a clear and reliable pattern — patients in the older ward genuinely do appear to have higher blood pressure. The model learns this non-existent pattern with high confidence. In production, new patients from the same ward will be systematically misclassified with high certainty. Noise makes a model uncertain; systematic errors make it confidently wrong.",
+      "linkedObjective": "dq-obj-4"
+    },
+    {
+      "id": "dq-q4",
+      "type": "ordering",
+      "question": "Order these data quality problems from easiest to hardest to detect automatically, without domain knowledge (easiest first):",
+      "items": [
+        "Duplicate records",
+        "Impossible values (e.g. age = −3, blood pressure = 0)",
+        "Missing values",
+        "Systematic calibration errors"
+      ],
+      "correctOrder": [2, 1, 0, 3],
+      "explanation": "Missing values are easiest — a null check or completeness report finds them instantly with no domain knowledge required. Impossible values are next — a range check flags values outside any plausible domain (negative ages, zero blood pressures), though the threshold requires some domain knowledge. Duplicate records require fuzzy matching across columns and record linkage techniques — exact duplicates are easy, but near-duplicates with slightly different name spellings or IDs require more sophisticated entity resolution. Systematic calibration errors are hardest or impossible to detect automatically from within the dataset alone: a ward where every reading is 15 mmHg too high looks perfectly clean — all values are plausible, complete, and unique. Only cross-validation against a reference device or clinical domain knowledge reveals the problem.",
+      "linkedObjective": "dq-obj-1"
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 272" role="img" aria-label="Scatter plot of patient age vs blood pressure showing four types of data quality problems: legitimate data, systematic errors, impossible outliers, and missing values">
+
+  <!-- Background -->
+  <rect width="400" height="272" fill="var(--color-bg)" rx="6"/>
+
+  <!-- Plot area background -->
+  <rect x="55" y="15" width="325" height="215" fill="var(--color-bg-elevated)" rx="3"/>
+
+  <!-- Grid lines -->
+  <g stroke="var(--color-border-subtle)" stroke-width="0.5" opacity="0.7">
+    <!-- Vertical grid: age 0, 40, 80, 120, 160 -->
+    <line x1="55"  y1="15" x2="55"  y2="230"/>
+    <line x1="136" y1="15" x2="136" y2="230"/>
+    <line x1="218" y1="15" x2="218" y2="230"/>
+    <line x1="299" y1="15" x2="299" y2="230"/>
+    <line x1="380" y1="15" x2="380" y2="230"/>
+    <!-- Horizontal grid: BP 0, 50, 100, 150 -->
+    <line x1="55" y1="230" x2="380" y2="230"/>
+    <line x1="55" y1="169" x2="380" y2="169"/>
+    <line x1="55" y1="107" x2="380" y2="107"/>
+    <line x1="55" y1="46"  x2="380" y2="46"/>
+  </g>
+
+  <!-- Axes -->
+  <line x1="55" y1="230" x2="380" y2="230" stroke="var(--color-border)" stroke-width="1.5"/>
+  <line x1="55" y1="15"  x2="55"  y2="230" stroke="var(--color-border)" stroke-width="1.5"/>
+
+  <!-- X-axis tick labels: age 0, 40, 80, 120, 160 -->
+  <g fill="var(--color-text-subtle)" font-size="9" text-anchor="middle" font-family="var(--font-mono)">
+    <text x="55"  y="243">0</text>
+    <text x="136" y="243">40</text>
+    <text x="218" y="243">80</text>
+    <text x="299" y="243">120</text>
+    <text x="380" y="243">160</text>
+  </g>
+
+  <!-- Y-axis tick labels: BP 0, 50, 100, 150 -->
+  <g fill="var(--color-text-subtle)" font-size="9" text-anchor="end" font-family="var(--font-mono)">
+    <text x="50" y="233">0</text>
+    <text x="50" y="172">50</text>
+    <text x="50" y="110">100</text>
+    <text x="50" y="49">150</text>
+  </g>
+
+  <!-- Axis labels -->
+  <text x="218" y="260" text-anchor="middle" fill="var(--color-text-muted)" font-size="10" font-family="var(--font-display)">Patient age (years)</text>
+  <text x="14" y="123" text-anchor="middle" fill="var(--color-text-muted)" font-size="10" font-family="var(--font-display)" transform="rotate(-90,14,123)">Blood pressure (mmHg)</text>
+
+  <!-- ─── Main cluster (legitimate data) ─────────────── -->
+  <g fill="var(--color-accent)" stroke="var(--color-accent)" stroke-width="1">
+    <circle cx="112" cy="122" r="4.5" fill-opacity="0.65"/>
+    <circle cx="122" cy="117" r="4.5" fill-opacity="0.65"/>
+    <circle cx="136" cy="110" r="4.5" fill-opacity="0.65"/>
+    <circle cx="144" cy="104" r="4.5" fill-opacity="0.65"/>
+    <circle cx="153" cy="99"  r="4.5" fill-opacity="0.65"/>
+    <circle cx="163" cy="92"  r="4.5" fill-opacity="0.65"/>
+    <circle cx="171" cy="85"  r="4.5" fill-opacity="0.65"/>
+    <circle cx="181" cy="80"  r="4.5" fill-opacity="0.65"/>
+    <circle cx="148" cy="112" r="4.5" fill-opacity="0.65"/>
+    <circle cx="130" cy="113" r="4.5" fill-opacity="0.65"/>
+    <circle cx="161" cy="89"  r="4.5" fill-opacity="0.65"/>
+    <circle cx="189" cy="77"  r="4.5" fill-opacity="0.65"/>
+  </g>
+
+  <!-- ─── Systematic bias cluster (amber / miscalibrated ward) ─── -->
+  <g fill="var(--color-domain-5)" stroke="var(--color-domain-5)" stroke-width="1">
+    <circle cx="183" cy="51" r="4.5" fill-opacity="0.8"/>
+    <circle cx="191" cy="44" r="4.5" fill-opacity="0.8"/>
+    <circle cx="199" cy="51" r="4.5" fill-opacity="0.8"/>
+    <circle cx="207" cy="37" r="4.5" fill-opacity="0.8"/>
+    <circle cx="195" cy="47" r="4.5" fill-opacity="0.8"/>
+  </g>
+
+  <!-- Dashed arrow showing systematic shift (pointing from where they should be to where they are) -->
+  <line x1="185" y1="85" x2="185" y2="54"
+        stroke="var(--color-domain-5)" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/>
+  <polygon points="183,51 185,44 187,51" fill="var(--color-domain-5)" opacity="0.7"/>
+
+  <!-- ─── Missing values (hollow circles) ─── -->
+  <g fill="none" stroke="var(--color-accent)" stroke-width="1.5" opacity="0.5">
+    <circle cx="132" cy="115" r="4.5" stroke-dasharray="3 2"/>
+    <circle cx="165" cy="91"  r="4.5" stroke-dasharray="3 2"/>
+    <circle cx="187" cy="78"  r="4.5" stroke-dasharray="3 2"/>
+  </g>
+
+  <!-- ─── Impossible outliers (red) ─── -->
+  <!-- age ≈ 0, BP = 108 -->
+  <circle cx="57"  cy="97"  r="5.5" fill="var(--color-domain-6)" fill-opacity="0.9" stroke="var(--color-domain-6)" stroke-width="1"/>
+  <!-- age = 42, BP = 2 -->
+  <circle cx="140" cy="227" r="5.5" fill="var(--color-domain-6)" fill-opacity="0.9" stroke="var(--color-domain-6)" stroke-width="1"/>
+  <!-- age = 152, BP = 118 -->
+  <circle cx="363" cy="85"  r="5.5" fill="var(--color-domain-6)" fill-opacity="0.9" stroke="var(--color-domain-6)" stroke-width="1"/>
+
+  <!-- ─── Annotations ─────────────────────────────── -->
+
+  <!-- Legend / annotation: main cluster -->
+  <line x1="200" y1="135" x2="175" y2="97" stroke="var(--color-text-subtle)" stroke-width="0.8" stroke-dasharray="2 2" opacity="0.6"/>
+  <text x="202" y="133" fill="var(--color-text-muted)" font-size="9" font-family="var(--font-display)">Legitimate</text>
+  <text x="202" y="144" fill="var(--color-text-muted)" font-size="9" font-family="var(--font-display)">patient data</text>
+
+  <!-- Annotation: systematic bias -->
+  <line x1="234" y1="36" x2="208" y2="41" stroke="var(--color-domain-5)" stroke-width="0.8" stroke-dasharray="2 2" opacity="0.7"/>
+  <text x="236" y="34" fill="var(--color-domain-5)" font-size="9" font-family="var(--font-display)">Systematic error</text>
+  <text x="236" y="45" fill="var(--color-domain-5)" font-size="9" font-family="var(--font-display)">(miscalibrated cuff)</text>
+
+  <!-- Annotation: outlier age=0 -->
+  <line x1="60" y1="94" x2="72" y2="80" stroke="var(--color-domain-6)" stroke-width="0.8" stroke-dasharray="2 2" opacity="0.7"/>
+  <text x="73" y="79" fill="var(--color-domain-6)" font-size="9" font-family="var(--font-display)">Age = 0</text>
+  <text x="73" y="89" fill="var(--color-domain-6)" font-size="9" font-family="var(--font-display)">(impossible)</text>
+
+  <!-- Annotation: outlier BP=2 -->
+  <line x1="140" y1="224" x2="155" y2="214" stroke="var(--color-domain-6)" stroke-width="0.8" stroke-dasharray="2 2" opacity="0.7"/>
+  <text x="158" y="213" fill="var(--color-domain-6)" font-size="9" font-family="var(--font-display)">BP = 2 mmHg</text>
+  <text x="158" y="223" fill="var(--color-domain-6)" font-size="9" font-family="var(--font-display)">(impossible)</text>
+
+  <!-- Annotation: outlier age=152 -->
+  <line x1="360" y1="83" x2="346" y2="72" stroke="var(--color-domain-6)" stroke-width="0.8" stroke-dasharray="2 2" opacity="0.7"/>
+  <text x="311" y="63" fill="var(--color-domain-6)" font-size="9" font-family="var(--font-display)" text-anchor="middle">Age = 152</text>
+  <text x="311" y="73" fill="var(--color-domain-6)" font-size="9" font-family="var(--font-display)" text-anchor="middle">(impossible)</text>
+
+  <!-- Annotation: missing values -->
+  <line x1="168" y1="145" x2="168" y2="92" stroke="var(--color-accent)" stroke-width="0.8" stroke-dasharray="2 2" opacity="0.4"/>
+  <text x="169" y="155" fill="var(--color-accent)" font-size="9" font-family="var(--font-display)" opacity="0.7">Missing values</text>
+  <text x="169" y="165" fill="var(--color-accent)" font-size="9" font-family="var(--font-display)" opacity="0.7">(hollow = absent)</text>
+
+</svg>

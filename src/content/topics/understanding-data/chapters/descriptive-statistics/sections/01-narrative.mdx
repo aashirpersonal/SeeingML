@@ -1,0 +1,89 @@
+---
+id: ds-narrative
+chapterId: descriptive-statistics
+type: narrative
+order: 1
+title: Mean, Median, Spread
+estimatedMinutes: 7
+glossaryTerms: ["mean", "median", "variance", "standard-deviation", "skewness", "outlier"]
+mathIntensity: light
+hasCode: false
+---
+
+The city housing authority has collected salary records for 1,000 residents. A councillor asks: "What is the typical salary in this city?" The analyst pulls up the data and could truthfully answer £47,200 — or £31,400. Both numbers describe the same 1,000 people. Neither is wrong. But they tell completely different stories about whether residents can afford housing, and choosing between them is not a mathematical question. It is a question about what "typical" should mean.
+
+---
+
+## Measures of Centre
+
+The most familiar summary of a dataset is its **centre** — the value around which others cluster. Two statistics measure this, and they disagree whenever the data is skewed.
+
+The <KeyTerm id="mean">mean</KeyTerm> is the arithmetic average: sum all values, divide by the count. Its defining property is that every value contributes equally. A single resident earning £2,000,000 adds £2,000 to the mean of a 1,000-person dataset. The mean is mathematically efficient — it uses all the information in the data. But that efficiency is also its weakness: extreme values pull it away from where most data sits.
+
+The <KeyTerm id="median">median</KeyTerm> is the middle value when all values are sorted. For a dataset of 1,000 salaries, the median is the average of the 500th and 501st values after sorting. Adding a billionaire to the dataset moves the median by exactly one position — from the 500th to the 501st value. The median is robust to extremes because it depends only on rank, not on how extreme the extremes are.
+
+<Figure
+  src="/images/data-features/understanding-data/descriptive-statistics-salary-number-line.svg"
+  alt="Number line showing ten salary values clustered between twenty and thirty-three thousand pounds, plus one outlier at two hundred thousand. The mean arrow points to forty-three point seven thousand, far to the right of the cluster. The median arrow points to twenty-six point five thousand, inside the cluster."
+  caption="One high earner pulls the mean far from where most salaries sit. The median stays near the true centre of the distribution."
+/>
+
+<CommonMistake>
+Reporting mean income as if it describes what a typical person earns. "Average salary" almost always means the mean, which is almost always higher than what most residents earn in any distribution with high earners. A city where nine residents earn £20,000 and one resident earns £200,000 has a "mean salary" of £38,000 — which no one in the city actually earns. This is not a calculation error. It is a deliberate or careless choice of which statistic to report.
+</CommonMistake>
+
+---
+
+## Measures of Spread
+
+The centre of a distribution is only half the story. Two datasets with identical means can look completely different if one is tightly clustered and the other is widely spread. The spread tells you how much values typically deviate from the centre.
+
+The <KeyTerm id="variance">variance</KeyTerm> is the average squared distance from the mean. For each value in the dataset, calculate how far it is from the mean, square that distance, and average all the squared distances. Squaring serves two purposes: it eliminates negative deviations (a value £5,000 below the mean and one £5,000 above both contribute equally) and it penalises large deviations more than small ones — a salary £30,000 from the mean contributes nine times more than one £10,000 from the mean.
+
+The <KeyTerm id="standard-deviation">standard deviation</KeyTerm> is the square root of the variance. Taking the square root brings the unit back to the original currency — pounds, not pounds-squared — making it interpretable alongside the mean.
+
+<MathBlock latex="\sigma = \sqrt{\frac{1}{n}\sum_{i=1}^{n}(x_i - \mu)^2}" />
+
+For each salary, calculate how far it is from the mean, square that distance, average all the squared distances, then take the square root. The result is in the same currency as the original salaries. A salary dataset with mean £31,000 and standard deviation £8,000 means typical residents earn between £23,000 and £39,000 — within one standard deviation of the mean.
+
+---
+
+## Percentiles and the IQR
+
+The mean and standard deviation describe where a distribution is centred and how spread out it is — but both are sensitive to outliers. When a dataset has extreme values, a more robust description uses **percentiles**.
+
+The 25th percentile (Q1) is the value below which 25% of the data falls. The 75th percentile (Q3) is the value below which 75% falls. The interquartile range, or IQR, is the distance between them: IQR = Q3 − Q1. It describes the middle 50% of the distribution — the range where a typical resident's salary will land.
+
+A single extreme salary has no effect on IQR. The billionaire in the dataset does not change the 25th or 75th percentile of 1,000 values. This robustness makes IQR the preferred measure of spread when the data is skewed or contains outliers — which is most real-world income data.
+
+<Figure
+  src="/images/data-features/understanding-data/descriptive-statistics-box-plot.svg"
+  alt="Box plot of salary distribution. A box spans from Q1 at twenty-four thousand to Q3 at forty-four thousand. A vertical median line is at thirty-two thousand. Whiskers extend left to the minimum at twelve thousand and right to sixty-five thousand. Two outlier dots appear at seventy-eight thousand and ninety thousand."
+  caption="A box plot encodes five summary statistics at once: minimum, Q1, median, Q3, and the upper fence. Dots beyond the fences are outliers — extreme values identified explicitly rather than absorbed into an average."
+/>
+
+<Callout type="tip">
+Use IQR and median when the data is skewed or has outliers. Use mean and standard deviation when the distribution is roughly symmetric and outlier-free. For income, prices, time-to-event data, and website session times, IQR and median almost always give a more honest picture than mean and standard deviation.
+</Callout>
+
+---
+
+## How Statistics Can Mislead
+
+The same salary dataset produces three simultaneously true statements:
+
+- **"Mean salary is £47,200"** — pulled upward by a small number of very high earners
+- **"Median salary is £31,400"** — the value a typical resident falls near
+- **"Standard deviation is £52,000"** — enormous spread, dominated by outlier values
+
+All three are correct. None involves rounding errors or fabrication. But only the median tells an honest story about what a resident looking for housing can expect to earn. The mean overstates by 50%. The standard deviation implies that typical salaries range from zero to over £100,000 — technically spanning most of the actual distribution, but giving no intuition about where most people actually are.
+
+<Callout type="warning">
+Descriptive statistics are a compression of information. Every compression loses something. The question is always: what did this statistic choose to ignore, and does that matter for the decision being made? A housing authority using mean salary to set affordability thresholds will systematically overestimate what residents can afford.
+</Callout>
+
+<RealWorldNote>
+The UK Office for National Statistics reported in recent years that median household disposable income was around £35,000 while mean household disposable income was around £52,000. Both numbers were correct. The gap — nearly 49% — is explained entirely by the top decile of earners pulling the mean upward. Political debates about living standards routinely cite whichever of these two numbers supports the speaker's argument.
+</RealWorldNote>
+
+The playground below lets you reshape the city's salary distribution and watch what happens to the mean, median, and standard deviation as you add high earners, change the spread, or switch to a bimodal two-group distribution. The mean and median lines update live as residents are added — when they are close together, the distribution is roughly symmetric; when they diverge, the mean is no longer telling an honest story.

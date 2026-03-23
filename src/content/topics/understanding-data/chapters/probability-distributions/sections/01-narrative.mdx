@@ -1,0 +1,98 @@
+---
+id: pd-narrative
+chapterId: probability-distributions
+type: narrative
+order: 1
+title: What Is a Probability Distribution?
+estimatedMinutes: 5
+glossaryTerms: ["probability-distribution", "normal-distribution", "exponential-distribution", "skewness"]
+mathIntensity: light
+hasCode: false
+---
+
+A weather station on the roof of a building in central London has been recording measurements automatically for forty years. Every twenty-four hours it produces a number: today's rainfall, today's high temperature, today's peak wind speed, today's total sunshine. Each measurement is different from yesterday's, and different again from the same day last year. But the measurements are not random in the sense of being uniformly scattered across all possible values. They cluster. They concentrate. They have shapes.
+
+The shape that describes how measurements cluster across their possible values is called a <KeyTerm id="probability-distribution">probability distribution</KeyTerm>. A distribution does not tell you what the next measurement will be. It tells you what values are plausible, how likely extreme values are, and where the bulk of observations will land over many measurements. Two variables with the same mean can have completely different distributions — and those differences determine which mathematical operations are meaningful, which models apply, and what predictions are trustworthy.
+
+---
+
+## The Normal Distribution
+
+Temperature in London varies around a long-run average. Most days are near the mean. Cold snaps and heat waves happen but are unusual, and extremely cold or extremely hot days are rarer still. The further a temperature is from the average, the less likely it becomes — and this decrease in likelihood is approximately symmetric: a day that is 8°C above average is about as rare as a day 8°C below average.
+
+This pattern — symmetric, bell-shaped concentration around a central value — is the <KeyTerm id="normal-distribution">normal distribution</KeyTerm>. It is characterised by two parameters:
+
+- **μ (mean):** the centre of the bell, where the distribution peaks
+- **σ (standard deviation):** the width of the bell — how spread out values are around the mean
+
+<MathBlock latex="f(x) = \frac{1}{\sigma\sqrt{2\pi}}\, e^{-\frac{1}{2}\left(\frac{x - \mu}{\sigma}\right)^2}" />
+
+A small σ produces a tall, narrow curve. Values stay close to the mean — like body temperature, which rarely deviates more than a degree or two from 37°C. A large σ produces a wide, flat curve. Values spread far from the mean — like annual wind speed across different climate regions.
+
+<Figure
+  src="/images/data-features/understanding-data/probability-distributions-normal-curves.svg"
+  alt="Three normal distribution curves with σ = 2, σ = 5, and σ = 9, all centred at zero. The σ = 2 curve is tall and narrow. The σ = 5 curve is medium. The σ = 9 curve is wide and flat."
+  caption="Increasing σ flattens and widens the bell curve. The area under each curve is always 1 — wider curves trade height for spread."
+/>
+
+<Callout type="history">
+The normal distribution was formalised independently by Carl Friedrich Gauss and Pierre-Simon Laplace in the early nineteenth century while studying measurement errors in astronomy. Gauss showed that if measurement errors are independent and arise from many small additive sources, their distribution converges to a bell curve. The *central limit theorem* — which makes this precise — explains why the normal distribution appears so often in nature: many real-world measurements are the sum of many independent small effects.
+</Callout>
+
+---
+
+## The Exponential Distribution
+
+Daily rainfall behaves differently. Most days in London produce a few millimetres of rain or nothing at all. Moderate rain events occur but are less common. Heavy downpours are rare. The probability of observing a given rainfall amount does not peak at some central value — it is highest near zero and decreases continuously as values increase. There is no bell shape, no symmetric spread.
+
+This pattern — highest probability near zero, decaying continuously toward higher values — is the <KeyTerm id="exponential-distribution">exponential distribution</KeyTerm>. It is characterised by a single parameter:
+
+- **λ (rate):** how steeply the distribution decays. High λ means heavy concentration near zero — most events are small. Low λ means a slower decay — larger values occur with more relative frequency.
+
+<Figure
+  src="/images/data-features/understanding-data/probability-distributions-rainfall-histogram.svg"
+  alt="Histogram of daily rainfall in millimetres showing exponential distribution shape. The leftmost bar is tall, representing the many days with light rain or drizzle. Bars decrease rapidly from left to right. A dashed curve shows the theoretical exponential distribution."
+  caption="Daily rainfall follows an exponential distribution. The first bar — days with near-zero rainfall — is by far the tallest. The dashed curve is the theoretical exponential PDF."
+/>
+
+The exponential distribution applies whenever events happen independently at a constant average rate. The time between customers arriving at a service desk. The gap between earthquakes above a threshold magnitude. The amount of rainfall on a randomly chosen day. In each case: small values are common, large values are rare, and the decay from small to large is exponential.
+
+<KeyTerm id="skewness">Skewness</KeyTerm> is the name for this asymmetry — a distribution is right-skewed when its tail extends to the right. The exponential distribution is maximally right-skewed: the mean is always larger than the median, which is always larger than the mode (zero). Fitting a symmetric model like the normal distribution to skewed data will systematically underestimate the probability of large values while overestimating the probability of negative values that cannot physically exist.
+
+---
+
+## Two More Shapes
+
+**Uniform distributions** appear when all values in a range are equally likely. Daily sunshine hours in London range from zero (overcast all day) to roughly sixteen (summer solstice). Within this range, any amount is approximately equally likely across the year — there is no central clustering. The uniform distribution is perfectly flat: the probability density is the same at every point between the minimum and maximum.
+
+**Bimodal distributions** have two peaks. Extreme rainfall records sometimes show bimodal structure: one cluster of values around ordinary frontal rainfall and a separate cluster at higher values corresponding to convective storm events. A bimodal histogram signals that the data comes from two distinct sub-populations — fitting a single unimodal model to bimodal data will produce a poor fit at both peaks.
+
+<ComparisonTable
+  columns={["Distribution", "Shape", "Parameters", "When to use"]}
+  rows={[
+    ["Normal", "Symmetric bell curve", "μ (mean), σ (std dev)", "Temperatures, measurement errors, heights — continuous values that vary symmetrically around a central average"],
+    ["Exponential", "Peaks at zero, decays right", "λ (rate)", "Rainfall intensity, waiting times, failure rates — non-negative values where small is common and large is rare"],
+    ["Uniform", "Perfectly flat", "min, max", "Sunshine hours, random draws from a bounded range — when all values are equally likely"],
+    ["Bimodal", "Two peaks", "μ₁, μ₂, σ", "Mixture populations — data from two distinct sub-groups with different typical values"]
+  ]}
+/>
+
+---
+
+## Why Distribution Shape Matters for Machine Learning
+
+A model that predicts London temperatures as normally distributed will produce calibrated forecasts: it correctly assigns low probability to extreme heat and extreme cold. The same model applied to rainfall will assign meaningful probability to negative rainfall — an impossibility. It will also underestimate the probability of heavy rain events, because the normal distribution's tail decays much faster than an exponential tail.
+
+<CommonMistake>
+Assuming your data follows a normal distribution without checking. Many introductory ML courses use normally distributed toy datasets. Real-world data — income, time-to-event, sensor counts, rare occurrences — is frequently right-skewed, bounded at zero, or multimodal. Fitting a normal-distribution model to skewed data produces residuals that are systematically non-random, which violates the model's assumptions and produces unreliable prediction intervals.
+</CommonMistake>
+
+<Callout type="insight">
+Checking distribution shape is one of the first steps in exploratory data analysis. A histogram or kernel density estimate takes seconds to produce and reveals: whether the distribution is symmetric or skewed; whether there are multiple modes; whether there are sharp boundaries at zero or at a maximum value; and whether extreme values are more or less common than a normal distribution would predict. These observations directly constrain which models are appropriate.
+</Callout>
+
+<RealWorldNote>
+Credit scoring models predict the probability that a loan applicant will default. Default rates are rare events — typically under 5% of applicants. The distribution of risk is heavily right-skewed: most applicants carry very low risk, and a small tail carries very high risk. Models that assume symmetric risk distributions consistently misclassify high-risk applicants by underestimating how extreme the tail is. Specialised approaches — extreme value theory, Poisson regression — exist specifically to handle right-skewed rare-event data.
+</RealWorldNote>
+
+The playground below uses the London weather station dataset. Five measurement types are available, each producing a different distribution shape. Before interacting, think about which shape each measurement will produce — and why.

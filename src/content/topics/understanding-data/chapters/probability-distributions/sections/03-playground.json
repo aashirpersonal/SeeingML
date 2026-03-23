@@ -1,0 +1,261 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "pd-playground",
+  "chapterId": "probability-distributions",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "probability-sampler",
+  "title": "London Weather Station",
+  "subtitle": "See how different weather measurements produce completely different distribution shapes",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A weather station on the roof of a building in central London has been recording daily measurements for forty years. Five measurement types are available — rainfall, wind speed, temperature, extreme rainfall events, and sunshine hours. Each produces a different distribution shape that reflects the underlying physics of that weather variable.",
+    "elementMeaning": "Each falling dot is one day's measurement being recorded. The growing bars show how many days had measurements in each range. The dashed curve shows the theoretical distribution shape you would expect with unlimited data.",
+    "axes": {
+      "x": "Daily rainfall (mm)"
+    },
+    "defaultStateDescription": "Showing daily rainfall — an exponential distribution. Most days record very little rain; bars decrease steeply from left to right. The dashed curve shows the theoretical exponential PDF with the current λ (rate) value.",
+    "whatToNotice": "The tallest bar is on the left — most London days have near-zero rainfall. Bars decay exponentially to the right. There is no peak in the middle and no symmetric shape. This decaying-from-zero pattern is the visual signature of an exponential distribution."
+  },
+  "parameters": [
+    {
+      "id": "measurementType",
+      "label": "Measurement",
+      "scenarioLabel": "Which weather measurement to show",
+      "description": "Select which weather variable from the London station to display.",
+      "tooltip": "Switch between different weather measurements. Each produces a completely different distribution shape — rainfall decays from zero (exponential), temperature and wind speed form symmetric bells (normal), extreme events show two clusters (bimodal), and sunshine hours are approximately flat (uniform).",
+      "type": "select",
+      "default": "rainfall",
+      "options": [
+        { "value": "rainfall",         "label": "Rainfall (exponential)",  "description": "Daily precipitation in mm — peaks near zero, decays right" },
+        { "value": "wind_speed",       "label": "Wind speed (normal)",     "description": "Daily peak wind speed in km/h — symmetric around a mean" },
+        { "value": "temperature",      "label": "Temperature (normal)",    "description": "Daily high temperature in °C — symmetric bell shape" },
+        { "value": "extreme_rainfall", "label": "Extreme events (bimodal)","description": "Rainfall on days with recorded storm events — two distinct clusters" },
+        { "value": "sunny_hours",      "label": "Sunshine hours (uniform)","description": "Daily sunshine duration — approximately flat across the seasonal range" }
+      ],
+      "group": "measurement",
+      "affects": "distribution type, shape, and all axis labels",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "lambda",
+      "label": "Rate (λ)",
+      "scenarioLabel": "Exponential rate — how steeply rainfall decays",
+      "description": "The rate parameter λ of the exponential distribution. Higher λ concentrates more probability near zero — most days have barely any rain. Lower λ means a slower decay with more probability of moderate and heavy rain.",
+      "tooltip": "λ is the rate parameter of the exponential distribution. It equals 1/mean — so λ = 1.2 means the average daily rainfall is 0.83mm. Increase λ to make heavy rain even rarer. Decrease it to spread probability toward larger rainfall amounts.",
+      "type": "slider",
+      "default": 1.2,
+      "min": 0.2,
+      "max": 4.0,
+      "step": 0.2,
+      "unit": "mm⁻¹",
+      "showWhen": [{ "param": "measurementType", "operator": "==", "value": "rainfall" }],
+      "group": "distribution",
+      "affects": "exponential decay rate and distribution spread",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "mean",
+      "label": "Mean (μ)",
+      "scenarioLabel": "Centre of the distribution",
+      "description": "The mean of the normal distribution — the value where the bell curve peaks. For wind speed this is the typical daily peak in km/h; for temperature it is the typical daily high in °C.",
+      "tooltip": "μ is the mean of the normal distribution — the centre of the bell curve. Changing μ shifts the entire distribution left or right without changing its shape. The mean is also the median and mode for a symmetric normal distribution.",
+      "type": "slider",
+      "default": 14,
+      "min": 2,
+      "max": 25,
+      "step": 1,
+      "showWhen": [
+        { "param": "measurementType", "operator": "!=", "value": "rainfall" },
+        { "param": "measurementType", "operator": "!=", "value": "extreme_rainfall" },
+        { "param": "measurementType", "operator": "!=", "value": "sunny_hours" }
+      ],
+      "group": "distribution",
+      "affects": "centre of normal distribution",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "standardDeviation",
+      "label": "Std dev (σ)",
+      "scenarioLabel": "Spread of the distribution",
+      "description": "The standard deviation of the normal distribution — how widely values spread around the mean. A small σ produces a tall narrow bell; a large σ produces a wide flat bell.",
+      "tooltip": "σ is the standard deviation. Approximately 68% of values fall within one σ of the mean, and 95% within two σ. Increasing σ flattens the bell curve and extends the tails — extreme values become more probable.",
+      "type": "slider",
+      "default": 4,
+      "min": 1,
+      "max": 12,
+      "step": 0.5,
+      "showWhen": [
+        { "param": "measurementType", "operator": "!=", "value": "rainfall" },
+        { "param": "measurementType", "operator": "!=", "value": "extreme_rainfall" },
+        { "param": "measurementType", "operator": "!=", "value": "sunny_hours" }
+      ],
+      "group": "distribution",
+      "affects": "spread of normal distribution",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "animation_speed",
+      "label": "Speed",
+      "scenarioLabel": "How fast days are recorded",
+      "description": "How quickly new daily measurements arrive in the histogram.",
+      "tooltip": "Controls how quickly new measurements appear. Slow lets you watch each dot fall individually. Fast builds the full shape quickly.",
+      "type": "slider",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "group": "animation",
+      "affects": "sampling interval",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "sample_size",
+      "label": "Days to record",
+      "scenarioLabel": "Total days of weather data to collect",
+      "description": "Sampling stops after this many days.",
+      "tooltip": "How many days of measurements to collect before stopping. With fewer days the shape looks jagged. With more days it converges toward the theoretical curve. Compare 50 vs 500 days to see how sample size affects how reliably the distribution shape emerges.",
+      "type": "slider",
+      "default": 300,
+      "min": 50,
+      "max": 500,
+      "step": 50,
+      "unit": "days",
+      "group": "animation",
+      "affects": "stopping point",
+      "pedagogicalWeight": "secondary"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "measurement",
+      "label": "Measurement",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "distribution",
+      "label": "Distribution Parameters",
+      "collapsible": true,
+      "defaultExpanded": true
+    },
+    {
+      "id": "animation",
+      "label": "Animation",
+      "collapsible": true,
+      "defaultExpanded": false
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "probabilitySampler",
+    "expectedShape": {}
+  },
+  "interpretations": [
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Exponential distribution — decays from zero",
+      "body": "Daily rainfall forms a distribution that is tallest near zero and decays to the right. Most London days are dry or drizzly. Heavier rain events happen but become increasingly rare. This is the defining shape of the exponential distribution: no peak in the middle, no symmetric spread — just a continuous decay from the most common small values to increasingly rare large ones.",
+      "implication": "Fitting a normal distribution to this data would assign positive probability to negative rainfall (impossible) and severely underestimate the frequency of heavy rain days. The exponential distribution is the correct model for non-negative measurements where small values dominate.",
+      "leadsTo": "Poisson regression — designed for count and rate data following exponential-family distributions — is covered in the Classical ML domain."
+    },
+    {
+      "id": "interp-wind-speed",
+      "conditions": [{ "param": "measurementType", "operator": "==", "value": "wind_speed" }],
+      "headline": "Normal distribution — symmetric bell",
+      "body": "Daily peak wind speed forms a symmetric bell curve centred on the mean μ. Calm days and gusty days occur with roughly equal probability at any given distance from the mean. The parameter σ controls the width of the bell — a small σ means most days have similar wind speeds, a large σ means highly variable conditions. Try increasing σ to see the bell flatten and widen.",
+      "implication": "The normal distribution is appropriate here because wind speed arises from many independent additive atmospheric factors. The central limit theorem predicts this convergence to a bell shape. Algorithms using distance calculations or assuming Gaussian residuals — like linear regression — are well-matched to normally distributed variables.",
+      "leadsTo": "Linear regression assumes normally distributed residuals. You will explore this assumption explicitly in the Classical ML domain."
+    },
+    {
+      "id": "interp-temperature",
+      "conditions": [{ "param": "measurementType", "operator": "==", "value": "temperature" }],
+      "headline": "Normal distribution — symmetric around the mean",
+      "body": "Daily high temperature forms a bell curve centred on the annual mean for London (around 11°C). Temperatures equally far above and below the mean are equally probable — the distribution is symmetric. Unlike rainfall, temperature has no hard lower boundary: the normal distribution's tails can extend in both directions without assigning probability to impossible values.",
+      "implication": "Temperature is one of the clearest real-world examples of the normal distribution. The symmetry means the mean, median, and mode all coincide. Reducing σ (try σ = 2) shows what a climate with very stable, predictable temperatures would look like — a tall narrow bell.",
+      "leadsTo": "When you reach descriptive statistics, you will see how mean and standard deviation are defined precisely, and why they fully characterise the normal distribution."
+    },
+    {
+      "id": "interp-extreme-rainfall",
+      "conditions": [{ "param": "measurementType", "operator": "==", "value": "extreme_rainfall" }],
+      "headline": "Bimodal distribution — two distinct weather regimes",
+      "body": "Extreme rainfall records show two clusters: one group of moderate events (frontal rainfall, typical of low-pressure systems moving through) and a second group at higher values (convective storms producing intense short-duration downpours). The two peaks reflect two different physical mechanisms — two distinct sub-populations in the data.",
+      "implication": "A single unimodal model fitted to this data would smooth over both peaks and produce a poor fit at both. The bimodal shape signals that the data should be split into two groups — one model per regime — or that a mixture model is needed. In ML, bimodal residuals are a diagnostic signal that a model is missing an important feature or sub-population.",
+      "leadsTo": "Gaussian mixture models — a probabilistic approach to modelling data from multiple sub-populations — are covered in the Unsupervised Learning domain."
+    },
+    {
+      "id": "interp-sunny-hours",
+      "conditions": [{ "param": "measurementType", "operator": "==", "value": "sunny_hours" }],
+      "headline": "Uniform distribution — no preferred value",
+      "body": "Daily sunshine hours distribute approximately uniformly between zero (completely overcast) and the seasonal maximum (around 16 hours at midsummer). Every amount of sunshine is roughly equally likely — there is no central peak, no preferred value, no clustering. The histogram is flat rather than peaked.",
+      "implication": "The uniform distribution appears when there is no physical mechanism preferring one value over another within a bounded range. In ML, uniform distributions are used as uninformative priors, for random initialisation, and for generating random samples from a range. The flat shape means no value in the range provides more information than any other.",
+      "leadsTo": "Bayesian inference uses the uniform distribution as a prior when no prior knowledge is available. This is covered in the Probability and Statistics topic."
+    },
+    {
+      "id": "interp-small-sample",
+      "conditions": [{ "param": "sample_size", "operator": "<=", "value": 100 }],
+      "headline": "Too few days — the shape is unreliable",
+      "body": "With fewer than 100 days of data, the histogram is jagged and irregular. Gaps and spikes are artefacts of small sample size, not real features of the distribution. The dashed theoretical curve shows the true shape you would see with hundreds of days of data. At 50 days, distinguishing an exponential from a normal distribution is difficult — both look like noisy, irregular bars.",
+      "implication": "Sample size directly affects how reliably you can identify a distribution's shape. Rushing to fit a model before the distribution shape is clear leads to wrong model choice. The law of large numbers — which guarantees convergence of the empirical distribution to the theoretical one — requires enough samples to kick in.",
+      "leadsTo": "Sample size, statistical power, and convergence rates are covered in the Probability and Statistics topic."
+    }
+  ],
+  "dataBudgetKB": 32,
+  "randomSeed": 99,
+  "visualizationLayers": [
+    {
+      "id": "histogram-layer",
+      "layerType": "bar",
+      "config": { "opacity": 0.65, "transitionDuration": 200 },
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "a11yDescription": "Histogram of sampled weather measurements building up over time"
+    },
+    {
+      "id": "curve-layer",
+      "layerType": "line",
+      "config": { "strokeDasharray": "4 3", "strokeWidth": 2 },
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Theoretical distribution",
+      "a11yDescription": "Theoretical probability density or mass function overlay"
+    }
+  ],
+  "insights": [
+    {
+      "id": "pd-insight-1",
+      "trigger": "Switch from rainfall to temperature",
+      "observation": "The distribution changes from a right-skewed decay (tall bar on left, decreasing to the right) to a symmetric bell curve centred in the middle.",
+      "explanation": "Rainfall and temperature are generated by completely different physical processes. Rainfall depends on precipitation events that happen at a roughly constant rate — each millimetre of additional rain is less likely than the previous one. Temperature depends on the balance of solar heating and atmospheric cooling — a value near the seasonal mean is most likely, with symmetric tails in both directions. Different processes produce different distribution shapes."
+    },
+    {
+      "id": "pd-insight-2",
+      "trigger": "Switch to rainfall and increase λ from 1.2 to 3.0",
+      "observation": "The first bar (near-zero rainfall) grows much taller and bars to the right become nearly invisible.",
+      "explanation": "A higher rate parameter λ means the average event size is smaller — most days become very dry. The mean of the exponential distribution is 1/λ, so λ = 3 gives a mean of 0.33mm per day, compared to 0.83mm at λ = 1.2. The distribution concentrates almost all its probability near zero. This matches a drier climate where rain events are both rare and light when they occur."
+    },
+    {
+      "id": "pd-insight-3",
+      "trigger": "Switch to wind speed and increase σ from 4 to 10",
+      "observation": "The bell curve flattens and widens. The peak lowers and the tails extend further to both sides.",
+      "explanation": "Standard deviation σ controls how much values spread around the mean. A small σ means most days cluster tightly around the average wind speed — predictable conditions. A large σ means high day-to-day variability. The total area under the curve stays constant at 1 — making the curve wider forces the peak lower. The probability of observing an extreme value (very calm or very gusty) increases noticeably as σ grows."
+    }
+  ],
+  "initialState": {
+    "measurementType": "rainfall",
+    "lambda": 1.2,
+    "mean": 14,
+    "standardDeviation": 4,
+    "animation_speed": 5,
+    "sample_size": 300
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "fallbackMdxPath": "/fallbacks/probability-distributions/playground-01.md",
+  "noscriptFallback": "This playground shows animated histograms of five weather measurements from a London weather station. Switch the 'Measurement' selector to see: Rainfall (exponential) — a histogram that is tallest near zero and decays steeply to the right, with a dashed exponential curve overlay. The rate parameter λ controls how steeply it decays; increasing λ concentrates more probability near zero. Wind speed (normal) — a symmetric bell-shaped histogram centred around a mean, with parameters for the mean μ and standard deviation σ. Temperature (normal) — another bell-shaped histogram, symmetric around London's annual mean temperature. Extreme events (bimodal) — a histogram with two distinct peaks reflecting two different rainfall mechanisms: moderate frontal rain and intense convective storms. Sunshine hours (uniform) — a flat histogram with roughly equal bars across the range from 0 to 16 hours, showing no preferred value. Each dot that falls represents one day's measurement. The dashed curve shows the theoretical distribution. With fewer than 100 days the shape is jagged; with 300–500 days it closely matches the theoretical curve.",
+  "a11yDescription": "An animated histogram showing weather measurement distributions from London. Dots fall from the top into histogram bins as days are recorded. Use the measurement selector to switch between rainfall, wind speed, temperature, extreme events, and sunshine hours. For rainfall, adjust the rate parameter λ. For wind speed and temperature, adjust the mean μ and standard deviation σ."
+}

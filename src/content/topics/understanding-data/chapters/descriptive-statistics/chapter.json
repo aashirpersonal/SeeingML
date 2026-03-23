@@ -1,0 +1,120 @@
+{
+  "id": "descriptive-statistics",
+  "topicId": "understanding-data",
+  "domainId": "data-features",
+  "slug": "descriptive-statistics",
+  "order": 4,
+  "title": "Descriptive Statistics",
+  "shortTitle": "Descriptive Stats",
+  "tagline": "Numbers that summarise thousands of values — and the ways they can mislead",
+  "overview": "Descriptive statistics compress an entire dataset into a handful of numbers: where is the centre, how spread out are the values, how symmetric is the shape. Mean, median, variance, and standard deviation are the core tools. But each statistic makes assumptions about the data, and choosing the wrong one produces summaries that are technically correct but deeply misleading. Understanding what each statistic measures — and what it ignores — is fundamental to any honest data analysis.",
+  "realWorldHook": "When a politician claims 'average salary in this city is £45,000', they almost certainly mean the mean — a number pulled upward by a few very high earners that most residents never come close to earning.",
+  "learningObjectives": [
+    {
+      "id": "ds-obj-1",
+      "bloom": "remember",
+      "text": "Define mean, median, variance, and standard deviation in plain English."
+    },
+    {
+      "id": "ds-obj-2",
+      "bloom": "understand",
+      "text": "Explain why the mean and median diverge in skewed distributions and which is more representative of the typical case."
+    },
+    {
+      "id": "ds-obj-3",
+      "bloom": "apply",
+      "text": "Given a described dataset, choose the appropriate measure of centre and justify the choice."
+    },
+    {
+      "id": "ds-obj-4",
+      "bloom": "analyse",
+      "text": "Identify how a reported statistic could be technically accurate but misleading, and explain what additional statistic would give a more complete picture."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between mean and median?",
+      "answer": "The mean is the arithmetic average — sum divided by count. The median is the middle value when all values are sorted. For symmetric distributions they are equal. For skewed distributions the mean is pulled toward the long tail while the median stays near the true centre of the data."
+    },
+    {
+      "question": "What does standard deviation actually measure?",
+      "answer": "Standard deviation measures how far typical values are from the mean. A small standard deviation means most values are clustered close to the mean. A large standard deviation means values are spread widely. Roughly 68% of values in a normal distribution fall within one standard deviation of the mean."
+    },
+    {
+      "question": "Why is variance the square of standard deviation?",
+      "answer": "Variance is defined as the average squared distance from the mean. Squaring eliminates negative distances and penalises large deviations more than small ones. Taking the square root gives standard deviation — which is in the same units as the original data and easier to interpret."
+    },
+    {
+      "question": "What is the interquartile range and when should I use it?",
+      "answer": "The interquartile range (IQR) is the distance between the 25th and 75th percentiles — the range covering the middle 50% of values. Unlike standard deviation it is not affected by outliers. IQR is the better measure of spread when a dataset has extreme values, heavy skew, or when you want to describe the typical experience rather than the mathematical average."
+    },
+    {
+      "question": "What does it mean for a statistic to be robust?",
+      "answer": "A robust statistic does not change dramatically when a small number of extreme values are added or removed. Median and IQR are robust — one outlier barely moves them. Mean and standard deviation are not robust — one extreme value can shift both dramatically."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ds-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Mean, Median, Spread"
+    },
+    {
+      "id": "ds-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "ds-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/03-playground.json",
+      "title": "City Salary Distribution"
+    },
+    {
+      "id": "ds-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "ds-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 19,
+  "difficulty": "foundational",
+  "previousChapterId": "probability-distributions",
+  "nextChapterId": "data-quality-outliers",
+  "seo": {
+    "title": "Descriptive Statistics — SeeingML",
+    "description": "Learn mean, median, variance, and standard deviation. Understand why mean income overstates what most people earn and when to use IQR instead of standard deviation.",
+    "keywords": ["mean", "median", "standard deviation", "variance", "descriptive statistics", "interquartile range", "skewness"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/understanding-data/descriptive-statistics",
+    "ogTitle": "Descriptive Statistics — SeeingML",
+    "ogDescription": "Numbers that summarise thousands of values — and the ways they can mislead.",
+    "ogImage": "https://seeingml.com/og/descriptive-statistics.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Descriptive Statistics — SeeingML",
+    "twitterDescription": "Numbers that summarise thousands of values — and the ways they can mislead.",
+    "twitterImage": "https://seeingml.com/og/descriptive-statistics.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

@@ -1,0 +1,120 @@
+{
+  "id": "types-of-data",
+  "topicId": "understanding-data",
+  "domainId": "data-features",
+  "slug": "types-of-data",
+  "order": 2,
+  "title": "Types of Data",
+  "shortTitle": "Data Types",
+  "tagline": "Not all measurements are equal — and algorithms care deeply about the difference",
+  "overview": "Data comes in fundamentally different types: continuous measurements that can take any value, categorical labels with no natural order, ordinal rankings with order but unequal gaps, and binary yes/no flags. Each type has different statistical properties, different visualisation approaches, and different encoding requirements before an algorithm can use it. Choosing the wrong encoding for a data type is one of the most common sources of silent bugs in ML pipelines.",
+  "realWorldHook": "A hospital patient intake form contains every data type simultaneously — age is continuous, blood type is categorical, pain level is ordinal, and smoker status is binary — and each field must be handled differently by any ML system.",
+  "difficulty": "foundational",
+  "estimatedMinutes": 20,
+  "previousChapterId": "what-is-a-dataset",
+  "nextChapterId": "probability-distributions",
+  "learningObjectives": [
+    {
+      "id": "tod-obj-1",
+      "bloom": "remember",
+      "text": "Name the four main data types and give one example of each"
+    },
+    {
+      "id": "tod-obj-2",
+      "bloom": "understand",
+      "text": "Explain why ordinal data cannot be treated as continuous"
+    },
+    {
+      "id": "tod-obj-3",
+      "bloom": "apply",
+      "text": "Identify the correct data type for each field in a given dataset"
+    },
+    {
+      "id": "tod-obj-4",
+      "bloom": "analyse",
+      "text": "Identify which data type encoding is wrong in a described ML pipeline and explain what bug it would cause"
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between ordinal and continuous data?",
+      "answer": "Ordinal data has a natural order but the gaps between values are not equal or meaningful. Pain level 3 is not necessarily twice as bad as pain level 1.5, and the gap between 7 and 8 is not the same as the gap between 1 and 2. Continuous data has equal, meaningful gaps — the difference between 37.0°C and 38.0°C is the same as between 38.0°C and 39.0°C."
+    },
+    {
+      "question": "Can you use a number to represent a categorical variable?",
+      "answer": "You can, but only with proper encoding. Assigning blood type A=1, B=2, AB=3, O=4 implies that O is four times A and that AB is between A and O — neither is true. One-hot encoding avoids this by creating a separate binary column for each category."
+    },
+    {
+      "question": "Is age continuous or ordinal?",
+      "answer": "It depends on how it is recorded. Raw age in years with decimals is continuous. Age recorded as 'child/teenager/adult/senior' is ordinal. Age recorded as exact years (18, 19, 20...) is technically discrete but usually treated as continuous because the gaps are equal and meaningful."
+    },
+    {
+      "question": "Why does data type matter for machine learning?",
+      "answer": "Algorithms make mathematical assumptions about their inputs. Distance-based algorithms like KNN assume equal gaps between values. Tree-based algorithms handle categorical data differently from continuous. Using the wrong type causes the algorithm to find patterns that do not exist or miss patterns that do."
+    },
+    {
+      "question": "What is binary data?",
+      "answer": "A special case of categorical data with exactly two possible values. Smoker/non-smoker, fraud/not-fraud, pass/fail. It gets special treatment because it can be encoded as a single 0/1 number without implying any ordering or magnitude."
+    }
+  ],
+  "sections": [
+    {
+      "id": "tod-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Types of Data"
+    },
+    {
+      "id": "tod-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Explore"
+    },
+    {
+      "id": "tod-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Hospital Data Explorer"
+    },
+    {
+      "id": "tod-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "tod-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "seo": {
+    "title": "Types of Data — SeeingML",
+    "description": "Learn the four data types — continuous, categorical, ordinal, and binary — and why encoding matters for machine learning algorithms.",
+    "keywords": ["data types", "continuous data", "categorical data", "ordinal data", "binary data", "feature encoding", "machine learning data"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/understanding-data/types-of-data",
+    "ogTitle": "Types of Data — SeeingML",
+    "ogDescription": "Not all measurements are equal — and algorithms care deeply about the difference.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Types of Data — SeeingML",
+    "twitterDescription": "Not all measurements are equal — and algorithms care deeply about the difference.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

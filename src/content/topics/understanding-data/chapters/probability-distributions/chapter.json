@@ -1,0 +1,120 @@
+{
+  "id": "probability-distributions",
+  "topicId": "understanding-data",
+  "domainId": "data-features",
+  "slug": "probability-distributions",
+  "order": 3,
+  "title": "Probability Distributions",
+  "shortTitle": "Distributions",
+  "tagline": "The shape of data before any model sees it",
+  "overview": "A dataset is not just numbers — it is numbers drawn from some underlying process. The shape of that process, called its probability distribution, determines which mathematical operations are valid, which models apply, and what the data can and cannot tell you. This chapter introduces the four distributions that appear most often in machine learning: Normal, Exponential, Uniform, and Bimodal.",
+  "realWorldHook": "A London weather station records daily rainfall — most days produce a few millimetres or nothing, but a handful of days produce heavy downpours, and the distribution of these values explains why forecasting rain is fundamentally different from forecasting temperature.",
+  "learningObjectives": [
+    {
+      "id": "pd-obj-1",
+      "bloom": "remember",
+      "text": "Name the defining parameters of the Normal and Exponential distributions and describe what each parameter controls."
+    },
+    {
+      "id": "pd-obj-2",
+      "bloom": "understand",
+      "text": "Explain why the exponential distribution is appropriate for modelling measurements like daily rainfall, while the normal distribution suits measurements that vary symmetrically around a mean."
+    },
+    {
+      "id": "pd-obj-3",
+      "bloom": "apply",
+      "text": "Given a description of a variable and its measurement context, identify which distribution is most appropriate and justify the choice."
+    },
+    {
+      "id": "pd-obj-4",
+      "bloom": "analyse",
+      "text": "Identify when a wrong distributional assumption will cause model predictions to be systematically biased, and describe what histogram shape signals the mismatch."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a probability distribution?",
+      "answer": "A probability distribution describes how likely different values are for a measurement. For continuous data it is represented by a density function — a curve where the area under the curve over any interval gives the probability of observing a value in that interval. For discrete data it is represented by a mass function assigning a probability to each possible value."
+    },
+    {
+      "question": "What is the difference between a distribution and a histogram?",
+      "answer": "A histogram is an empirical approximation built from observed data — it shows how many data points fell into each bin. A distribution is a theoretical model describing the underlying data-generating process. With enough data, a histogram approaches the theoretical distribution shape; with little data it is jagged and may look nothing like the true distribution."
+    },
+    {
+      "question": "Why does the exponential distribution start high and decrease?",
+      "answer": "The exponential distribution models non-negative measurements where small values are most common and large values become progressively rarer. Daily rainfall follows this pattern — most days have a little precipitation and very heavy downpours are uncommon. The rate parameter λ controls how steeply the probability decays: high λ means the distribution falls off quickly, concentrating probability near zero."
+    },
+    {
+      "question": "Can the same variable follow different distributions in different contexts?",
+      "answer": "Yes. Whether a distribution is a good fit is always an empirical question. You fit multiple candidates, compare using goodness-of-fit tests, and choose the one that best explains held-out data. Real-world variables rarely follow any theoretical distribution exactly — distributions are approximations that are useful when the approximation is close enough."
+    },
+    {
+      "question": "Why does it matter which distribution a variable follows?",
+      "answer": "Machine learning models embed distributional assumptions. Linear regression assumes normally distributed residuals; Poisson regression assumes count data; logistic regression models binary outcomes. Using the wrong distributional assumption produces predictions that may look plausible but are systematically wrong — the model will give confidently incorrect probability estimates for values in the tails."
+    }
+  ],
+  "sections": [
+    {
+      "id": "pd-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "What Is a Probability Distribution?"
+    },
+    {
+      "id": "pd-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "pd-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "London Weather Station"
+    },
+    {
+      "id": "pd-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "pd-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 16,
+  "difficulty": "foundational",
+  "previousChapterId": "types-of-data",
+  "nextChapterId": "descriptive-statistics",
+  "seo": {
+    "title": "Probability Distributions — SeeingML",
+    "description": "Learn the four distributions that appear most often in machine learning: Normal, Exponential, Uniform, and Bimodal. Interactive London weather station playground.",
+    "keywords": ["probability distribution", "normal distribution", "exponential distribution", "machine learning statistics", "data distribution", "bell curve"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/understanding-data/probability-distributions",
+    "ogTitle": "Probability Distributions — SeeingML",
+    "ogDescription": "The shape of data before any model sees it.",
+    "ogImage": "https://seeingml.com/og/probability-distributions.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Probability Distributions — SeeingML",
+    "twitterDescription": "The shape of data before any model sees it.",
+    "twitterImage": "https://seeingml.com/og/probability-distributions.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

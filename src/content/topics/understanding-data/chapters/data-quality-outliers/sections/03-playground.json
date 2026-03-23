@@ -1,0 +1,225 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "dq-playground",
+  "chapterId": "data-quality-outliers",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 6,
+  "playgroundType": "scatter-boundary",
+  "title": "Patient Records Quality Audit",
+  "subtitle": "Examine how noise, outliers, missing data, and systematic errors corrupt a clean dataset",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A hospital's patient records system contains age and blood pressure measurements for 200 patients. In a clean dataset, these measurements form a recognisable cluster — most patients are adults with plausible blood pressure readings, and the cluster has a slight upward trend because blood pressure tends to increase with age. Real datasets are never this clean. This playground lets you introduce the types of data quality problems that appear in real healthcare data and watch how each one corrupts the visible structure.",
+    "elementMeaning": "Each dot is one patient. Their horizontal position is their age. Their vertical position is their blood pressure reading. Dots in the main cluster are plausible patients. Red dots are flagged as statistical outliers — values more than 2.5 standard deviations from the cluster centre. Hollow circles are patients with missing measurements.",
+    "axes": {
+      "x": "Patient age (years)",
+      "y": "Blood pressure (mmHg)"
+    },
+    "defaultStateDescription": "A clean dataset — 200 patients with realistic ages and blood pressures. The cluster has a slight upward trend: blood pressure tends to increase with age. No outliers, no noise, no missing values. The relationship is clearly visible.",
+    "whatToNotice": "The cluster has a clear shape and a recognisable upward direction. Any pattern-finding algorithm given this data would correctly identify the age-blood pressure relationship. Introduce quality problems and watch what happens to that shape."
+  },
+  "parameters": [
+    {
+      "id": "noiseLevel",
+      "label": "Measurement noise",
+      "scenarioLabel": "Measurement noise in patient records",
+      "description": "Adds random error to each patient measurement, simulating equipment variability, transcription errors, and rounding.",
+      "tooltip": "Noise is random error added independently to each measurement. Low noise means measurements are precise and the cluster is tight. High noise means measurements are unreliable — the cluster spreads and blurs, burying any real pattern under random variation.",
+      "type": "slider",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "group": "quality",
+      "affects": "scatter width of all patient measurements",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "outlierCount",
+      "label": "Injected errors",
+      "scenarioLabel": "Number of erroneous records to inject",
+      "description": "Injects impossible or extreme measurements into the dataset — negative ages, blood pressure of 0, or implausibly extreme values. Simulates the kinds of errors that appear in real electronic health records.",
+      "tooltip": "Each injected error is a record with an impossible value: a negative age, a blood pressure of 0 or 300, or an age over 150. These simulate data entry mistakes and equipment failures. Watch how they appear as isolated points far from the main cluster.",
+      "type": "slider",
+      "default": 0,
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "unit": "errors",
+      "group": "quality",
+      "affects": "number of impossible records added to the dataset",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "missingFraction",
+      "label": "Missing fraction",
+      "scenarioLabel": "Fraction of measurements that are missing",
+      "description": "Removes a random fraction of measurements, shown as hollow circles. The remaining filled dots are what any algorithm actually sees.",
+      "tooltip": "Missing values are a reality in healthcare data — patients refuse some measurements, equipment fails, or fields are left blank. Hollow circles show where a measurement was expected but absent. At high fractions, large sections of the cluster go dark — and any algorithm must either ignore those patients or estimate their missing values.",
+      "type": "slider",
+      "default": 0,
+      "min": 0,
+      "max": 0.4,
+      "step": 0.05,
+      "unit": "",
+      "group": "quality",
+      "affects": "fraction of base patients shown as hollow missing circles",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "showOutlierFlags",
+      "label": "Highlight statistical outliers",
+      "scenarioLabel": "Highlight statistical outliers",
+      "description": "When on, dots more than 2.5 standard deviations from the cluster centre are highlighted in red. This is the IQR and z-score detection approach.",
+      "tooltip": "Statistical outlier detection flags candidates for review — it does not confirm that a flagged point is an error. A genuine 95-year-old patient will be flagged. An impossible age of -5 will also be flagged. The flag means 'unusual', not 'wrong'. Domain knowledge determines the response.",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "whether statistically unusual points are highlighted red",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "systematicBias",
+      "label": "Systematic bias",
+      "scenarioLabel": "Systematic error in one ward's equipment",
+      "description": "Shifts all blood pressure measurements from one ward upward by a fixed amount, simulating a miscalibrated blood pressure cuff.",
+      "tooltip": "Systematic errors are directional and consistent — they look like a real pattern, not random noise. This shifts all patients in the older age group by a fixed amount. Without knowing the true values, this shift is invisible from within the dataset alone. It looks like older patients simply have higher blood pressure than they actually do.",
+      "type": "slider",
+      "default": 0,
+      "min": 0,
+      "max": 50,
+      "step": 5,
+      "unit": "mmHg",
+      "group": "quality",
+      "affects": "upward shift of blood pressure for patients in the older age ward",
+      "pedagogicalWeight": "core"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "quality",
+      "label": "Data Quality Problems",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "patientDataset",
+    "expectedShape": {
+      "pointCount": 200
+    }
+  },
+  "dataBudgetKB": 32,
+  "randomSeed": 42,
+  "interpretations": [
+    {
+      "id": "interp-compound",
+      "conditions": [
+        { "param": "noiseLevel", "operator": ">", "value": 0.3 },
+        { "param": "outlierCount", "operator": ">", "value": 3 }
+      ],
+      "headline": "Multiple quality problems — compounding corruption",
+      "body": "The dataset now has both noise and injected errors simultaneously. The cluster is spread, blurred, and punctuated with impossible values. This is a realistic picture of a real healthcare dataset before any cleaning has been done.",
+      "implication": "Data quality problems compound. Noise plus outliers is worse than either alone because outlier detection methods rely on spread — and when noise artificially inflates spread, the statistical threshold for flagging an outlier rises, making real errors harder to detect.",
+      "leadsTo": "The entire next topic — Features and Representations — assumes reasonably clean data as its starting point. Data quality is not a preprocessing footnote: it is the foundation everything else is built on."
+    },
+    {
+      "id": "interp-systematic",
+      "conditions": [{ "param": "systematicBias", "operator": ">", "value": 20 }],
+      "headline": "Systematic error — one ward's readings are shifted",
+      "body": "A cluster of patients has blood pressure readings shifted upward by a consistent amount — a miscalibrated cuff. The shift is invisible from within the dataset alone. An algorithm will confidently learn a pattern that does not exist: that patients in this age group have higher blood pressure than they actually do.",
+      "implication": "Systematic errors are the most dangerous data quality problem because they produce confident wrong models. Statistical checks cannot detect them — only cross-validation against external data sources or clinical knowledge can. A model trained on systematically shifted readings will misclassify those patients in production."
+    },
+    {
+      "id": "interp-outliers",
+      "conditions": [{ "param": "outlierCount", "operator": ">", "value": 5 }],
+      "headline": "Injected errors — impossible measurements visible",
+      "body": "Several impossible measurements have appeared: negative ages, zero blood pressures, implausibly high values. These are clearly errors — no real patient has these values. Any algorithm that includes them will have its learned patterns corrupted.",
+      "implication": "Distance-based algorithms like KNN will classify real patients as similar to impossible ones. Linear models will have their coefficients pulled toward the outliers. Only tree-based models naturally isolate these errors in their own leaf nodes, making them more robust to this type of contamination."
+    },
+    {
+      "id": "interp-missing",
+      "conditions": [{ "param": "missingFraction", "operator": ">", "value": 0.2 }],
+      "headline": "20%+ missing — substantial information loss",
+      "body": "More than one in five measurements is missing. The hollow circles show what is absent. Any algorithm must either ignore these patients entirely or impute their missing values — both choices introduce bias.",
+      "implication": "When missingness is not random — when sicker patients are more likely to have missing measurements — imputing with the mean fills in a healthy value for the sickest patients. The model then learns the opposite of the true pattern, because the most informative cases have been given misleading imputed values."
+    },
+    {
+      "id": "interp-noise",
+      "conditions": [{ "param": "noiseLevel", "operator": ">", "value": 0.5 }],
+      "headline": "High noise — the signal is drowning",
+      "body": "Random measurement error has spread the cluster widely. The underlying age-blood pressure relationship still exists, but it is buried in noise. An algorithm would need many more patients to reliably detect it at this noise level.",
+      "implication": "Noisy features reduce a model's ability to find patterns. More noise requires more data to achieve the same accuracy. This is why data collection quality directly determines model performance ceilings — no amount of algorithm sophistication recovers a signal that has been destroyed by noise."
+    },
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Clean data — the relationship is clear",
+      "body": "200 patients with no quality issues. Age and blood pressure form a recognisable cluster with a slight upward trend. Any algorithm given this data can learn the relationship accurately.",
+      "implication": "Clean data is the exception, not the rule. This baseline shows what algorithms are designed for. Everything that follows shows what they actually receive in practice."
+    }
+  ],
+  "visualizationLayers": [
+    {
+      "id": "patient-scatter",
+      "layerType": "scatter",
+      "config": { "radius": 5.5, "opacity": 0.65, "transitionDuration": 300 },
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Patient records",
+      "a11yDescription": "Scatter plot of 200 patient records, each showing age on the horizontal axis and blood pressure on the vertical axis. Normal patients appear as filled circles; missing values appear as hollow circles; statistical outliers are highlighted in red."
+    },
+    {
+      "id": "outlier-flags",
+      "layerType": "annotation-pins",
+      "config": {},
+      "zIndex": 3,
+      "visible": true,
+      "toggleable": false,
+      "label": "Outlier flags",
+      "a11yDescription": "Red highlight on patients whose age or blood pressure is more than 2.5 standard deviations from the cluster centre, indicating statistical outlier status"
+    }
+  ],
+  "insights": [
+    {
+      "id": "dq-insight-1",
+      "trigger": "Set outlierCount to 10 and toggle showOutlierFlags off then on",
+      "observation": "With flags off, the outliers blend into the background and the cluster looks merely noisy. With flags on, the impossible values are immediately obvious as isolated red points.",
+      "explanation": "Automated outlier detection makes the invisible visible. Without it, erroneous records look like legitimate variation at the edges of the distribution. Statistical flagging is the first step in any data quality audit — it surfaces candidates for human review. Domain knowledge then determines what to do with each flagged record."
+    },
+    {
+      "id": "dq-insight-2",
+      "trigger": "Set systematicBias to 40",
+      "observation": "A cluster of patients shifts upward — their blood pressures all increase by the same amount, creating a distinct elevated sub-cluster.",
+      "explanation": "Systematic errors have a signature: they are consistent and directional. Random noise spreads data in all directions around the true value. A systematic error moves a subset of points in one direction by a fixed amount. This pattern — a shifted sub-cluster — is how quality analysts detect equipment failures when they have reason to look. Without prior suspicion, it looks like a genuine clinical subgroup."
+    },
+    {
+      "id": "dq-insight-3",
+      "trigger": "Set missingFraction to 0.35 and noiseLevel to 0.4",
+      "observation": "The dataset is now both sparse and noisy — many hollow circles and a widely spread cluster with few remaining dense regions.",
+      "explanation": "Real clinical datasets routinely look like this. The gap between a textbook dataset and a production dataset is mostly explained by noise and missing values. This gap is why data scientists spend more time on data preparation than on modelling — and why models that perform well in clean benchmarks often fail when deployed on real data from real hospital systems."
+    }
+  ],
+  "initialState": {
+    "noiseLevel": 0,
+    "outlierCount": 0,
+    "missingFraction": 0,
+    "showOutlierFlags": true,
+    "systematicBias": 0
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/data-quality-outliers/playground-01.webp",
+  "noscriptFallback": "This playground shows a scatter plot of 200 simulated hospital patients, with patient age on the horizontal axis (0–160 years to accommodate impossible values) and blood pressure on the vertical axis (0–320 mmHg). Five controls introduce data quality problems one at a time. Measurement noise (0 to 1): adds random error to each patient's measurements, spreading the cluster from a tight arc to a wide cloud. Injected errors (0 to 20): adds impossible records — patients with negative ages, zero blood pressure readings, or implausibly extreme values — displayed as isolated red points far from the main cluster. Missing fraction (0 to 0.4): marks a random fraction of measurements as absent, displayed as hollow circles. The 'Highlight statistical outliers' toggle turns on red highlighting for any point more than 2.5 standard deviations from the cluster centre, making impossible values immediately visible. Systematic bias (0 to 50 mmHg): shifts all blood pressure readings from patients in the older age group by a fixed amount, simulating a miscalibrated blood pressure cuff. In the clean default state, 200 filled circles form a tight cluster with a slight upward slope — blood pressure increasing with age. As each quality problem is introduced, the shape degrades in a distinct way: noise blurs the cluster, injected errors scatter impossible points at the extremes, missing data hollows out sections of the cluster, and systematic bias lifts one subgroup above where it should be.",
+  "a11yDescription": "An interactive scatter plot showing a simulated hospital patient dataset with age on the horizontal axis and blood pressure on the vertical axis. Five sliders and a toggle control data quality problems: measurement noise, injected impossible records, missing value fraction, statistical outlier highlighting, and systematic equipment bias. In the default clean state the 200 patients form a tight upward-sloping cluster. Each quality problem degrades this structure in a characteristic way."
+}

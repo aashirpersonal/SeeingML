@@ -11,6 +11,7 @@ import { GradientDescentPlayground } from '@components/playgrounds/GradientDesce
 import { FunctionPlayground } from '@components/playgrounds/FunctionPlayground';
 import { MatrixTransformPlayground } from '@components/playgrounds/MatrixTransformPlayground';
 import { ScatterBoundaryPlayground } from '@components/playgrounds/ScatterBoundaryPlayground';
+import { ProbabilitySamplerPlayground } from '@components/playgrounds/ProbabilitySamplerPlayground';
 import type { PlaygroundContent, Parameter, ParameterGroup } from '@lib/types';
 
 interface PlaygroundSectionProps {
@@ -134,6 +135,9 @@ export function PlaygroundSection({ config }: PlaygroundSectionProps) {
           )}
           {config.playgroundType === 'scatter-boundary' && (
             <ScatterBoundaryPlayground config={config} values={values} setParameter={setParameter} />
+          )}
+          {config.playgroundType === 'probability-sampler' && (
+            <ProbabilitySamplerPlayground config={config} values={values} setParameter={setParameter} />
           )}
         </div>
 

@@ -1,0 +1,196 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "tod-playground",
+  "chapterId": "types-of-data",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "probability-sampler",
+  "title": "Hospital Data Explorer",
+  "subtitle": "Watch how different types of patient measurements produce completely different distribution shapes",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A hospital has recorded measurements from 500 patients admitted over one year. Each patient was measured in multiple ways — some measurements are numbers that can take any value, some are labels from a fixed list, some are rankings, and some are simply yes or no. The playground shows one measurement at a time, building up the distribution as patients arrive.",
+    "elementMeaning": "Each falling dot is one patient's measurement being recorded. The growing bars show how many patients had measurements in each range or category. The dashed curve shows the theoretical shape you would expect if the distribution were perfectly sampled.",
+    "axes": {
+      "x": "Patient age (years)"
+    },
+    "defaultStateDescription": "Showing patient ages — a continuous measurement. Ages cluster between 35 and 65, thinning out toward younger and older patients. The smooth bell-curve shape is the signature of continuous data measured from a real population.",
+    "whatToNotice": "The distribution forms a smooth hill with no gaps. Any value between the left and right edges of the axis is a valid age. This smoothness — no isolated bars, no missing gaps — is the visual signature of continuous data."
+  },
+  "parameters": [
+    {
+      "id": "dataField",
+      "label": "Patient measurement",
+      "scenarioLabel": "Which patient measurement to show",
+      "description": "Select which field from the patient record to display.",
+      "tooltip": "Switch between different types of patient measurements. Each type produces a completely different distribution shape — continuous measurements form smooth curves, categorical data forms discrete equal bars, ordinal data shows a spread of discrete whole-number values, and binary data fills exactly two bars.",
+      "type": "select",
+      "default": "age",
+      "options": [
+        { "value": "age", "label": "Age (continuous)", "description": "Patient age in years — any value is possible" },
+        { "value": "temperature", "label": "Temperature (continuous)", "description": "Body temperature in °C — continuous around 37°C" },
+        { "value": "blood_type", "label": "Blood type (categorical)", "description": "One of four unordered categories: A, B, AB, O" },
+        { "value": "pain_level", "label": "Pain level (ordinal)", "description": "Self-reported pain on an integer scale 1–10" },
+        { "value": "smoker", "label": "Smoker status (binary)", "description": "Yes or No — exactly two possible values" },
+        { "value": "admissions", "label": "Prior admissions (count)", "description": "Number of previous hospital visits — non-negative integer" }
+      ],
+      "group": "data",
+      "affects": "distribution type and shape",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "animation_speed",
+      "label": "Speed",
+      "scenarioLabel": "How fast patients are recorded",
+      "description": "How quickly new patient measurements arrive.",
+      "tooltip": "Controls how quickly new patient measurements appear. Slow lets you watch each dot fall and each bin grow individually. Fast builds the full picture quickly so you can see the completed shape.",
+      "type": "slider",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "group": "animation",
+      "affects": "sampling interval",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "sample_size",
+      "label": "Patients to record",
+      "scenarioLabel": "Total patient admissions to collect",
+      "description": "Sampling stops after this many patients.",
+      "tooltip": "How many patient measurements to collect before stopping. With fewer patients the distribution looks jagged and incomplete. With more patients the shape becomes smoother and closer to the theoretical curve. Compare 50 vs 500 to see how sample size affects how reliably the shape emerges.",
+      "type": "slider",
+      "default": 300,
+      "min": 50,
+      "max": 500,
+      "step": 50,
+      "unit": "patients",
+      "group": "animation",
+      "affects": "stopping point",
+      "pedagogicalWeight": "core"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "data",
+      "label": "Data Field",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "animation",
+      "label": "Animation",
+      "collapsible": true,
+      "defaultExpanded": false
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "probabilitySampler",
+    "expectedShape": {}
+  },
+  "interpretations": [
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Continuous data — a smooth hill",
+      "body": "Patient ages form a smooth, bell-shaped distribution. Most patients are middle-aged. Fewer are very young or very old. There are no gaps — any age between the minimum and maximum is a valid measurement. This smooth continuity is the defining property of continuous data.",
+      "implication": "Algorithms can use continuous data directly. They can calculate meaningful averages, find midpoints, and measure distances between values. No special encoding is required.",
+      "leadsTo": "When you reach normalisation and scaling, you will see why the range and spread of continuous data matters — algorithms sensitive to distance behave differently when age is measured in years versus decades."
+    },
+    {
+      "id": "interp-blood-type",
+      "conditions": [{ "param": "dataField", "operator": "==", "value": "blood_type" }],
+      "headline": "Categorical data — four isolated bars",
+      "body": "Blood types form four separate, roughly equal bars with empty space between them. There is no hill, no smooth curve, no meaningful ordering. The bars are discrete islands — O is not between AB and A, and A is not half of B. The space between bars is not a gap in the data; it represents values that do not exist.",
+      "implication": "An algorithm given raw numbers (A=1, B=2, AB=3, O=4) would calculate that the average blood type is 2.5 — which corresponds to nothing real. Categorical data must be one-hot encoded before distance-based algorithms can use it correctly.",
+      "leadsTo": "The next chapter in Features and Representations covers categorical encoding — exactly how to convert these labels into numbers that do not mislead your algorithm."
+    },
+    {
+      "id": "interp-pain-level",
+      "conditions": [{ "param": "dataField", "operator": "==", "value": "pain_level" }],
+      "headline": "Ordinal data — ordered but unequal",
+      "body": "Pain levels form discrete bars at whole-number values from 1 to 10. Unlike blood type, these bars have a natural order — higher values mean more pain. But unlike age, the gaps between values are not guaranteed to be equal. Patients cluster toward mid-range values (5–7); extreme values (1–2 or 9–10) are less common.",
+      "implication": "Ordinal data lives in a grey zone. It can sometimes be treated as continuous — many practitioners do — but this assumes equal gaps between levels that may not exist. Tree-based algorithms handle ordinal data well without making this assumption.",
+      "leadsTo": "Logistic regression and tree-based models treat ordinal inputs differently. You will explore both in the Classical ML domain."
+    },
+    {
+      "id": "interp-smoker",
+      "conditions": [{ "param": "dataField", "operator": "==", "value": "smoker" }],
+      "headline": "Binary data — exactly two outcomes",
+      "body": "Smoker status produces exactly two bars: smoker and non-smoker. About 25% of this hospital's patients smoke. There are no other possibilities, no ordering, no gradations. Every patient falls into exactly one of two categories.",
+      "implication": "Binary data is the simplest encoding in machine learning — just 0 and 1. No information is lost and no false ordering is implied. This is why binary outcomes like fraud/not-fraud and spam/not-spam are among the most tractable classification targets.",
+      "leadsTo": "Logistic regression is designed specifically for binary outcomes. You will build one in the Classical ML domain."
+    },
+    {
+      "id": "interp-admissions",
+      "conditions": [{ "param": "dataField", "operator": "==", "value": "admissions" }],
+      "headline": "Count data — whole numbers with a right tail",
+      "body": "Number of previous admissions produces a distribution that starts high at zero and decays to the right. Most patients have never been admitted before. A small number have been admitted many times. Count data is always a whole number and always non-negative.",
+      "implication": "Count data looks superficially like continuous data but has important constraints — no negative values, no decimals, and a distribution that is often heavily skewed. Poisson regression is designed specifically for this structure.",
+      "leadsTo": "You will encounter count data and Poisson processes in the Probability and Statistics topic."
+    },
+    {
+      "id": "interp-small-sample",
+      "conditions": [{ "param": "sample_size", "operator": "<=", "value": 100 }],
+      "headline": "Too few patients — the shape is misleading",
+      "body": "With fewer than 100 patients, the histogram looks jagged and irregular. The gaps and spikes are accidents of small sample size, not real features of the data. The theoretical curve shows what the true shape should look like as more data is collected.",
+      "implication": "Small samples are one of the most common sources of wrong conclusions in data analysis. A pattern visible in 50 patients may completely disappear in 500. Sample size is never just a technical detail.",
+      "leadsTo": "Sample size, statistical power, and the law of large numbers are covered in detail in the Probability and Statistics topic."
+    }
+  ],
+  "dataBudgetKB": 32,
+  "randomSeed": 42,
+  "visualizationLayers": [
+    {
+      "id": "histogram-layer",
+      "layerType": "bar",
+      "config": { "opacity": 0.65, "transitionDuration": 200 },
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "a11yDescription": "Histogram of sampled patient measurements building up over time"
+    },
+    {
+      "id": "curve-layer",
+      "layerType": "line",
+      "config": { "strokeDasharray": "4 3", "strokeWidth": 2 },
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Theoretical distribution",
+      "a11yDescription": "Theoretical probability density or mass function overlay"
+    }
+  ],
+  "insights": [
+    {
+      "id": "tod-insight-1",
+      "trigger": "Switch to blood type then back to age",
+      "observation": "The distribution shape changes completely — from a smooth hill to four isolated bars, then back to a hill.",
+      "explanation": "The shape of a distribution is a visual signature of its data type. Continuous data forms smooth curves with no gaps. Categorical data forms isolated bars with empty space between them. This shape difference is not cosmetic — it reflects which mathematical operations are valid on the data and which encoding strategy is required."
+    },
+    {
+      "id": "tod-insight-2",
+      "trigger": "Set patients to 50, then to 500",
+      "observation": "At 50 patients the histogram is jagged and irregular. At 500 it becomes smoother and closer to the theoretical curve.",
+      "explanation": "Real distributions only reveal their true shape with enough data. This is the law of large numbers — with more samples, the empirical distribution converges toward the theoretical one. In practice, 50 patients is rarely enough to distinguish a bell curve from a skewed or bimodal distribution."
+    },
+    {
+      "id": "tod-insight-3",
+      "trigger": "Switch to pain level and observe which values are most common",
+      "observation": "Pain levels 5, 6, and 7 have the tallest bars. Patients rarely report pain level 1 or pain level 10.",
+      "explanation": "Even ordinal scales have distributional patterns. Patients tend to anchor to middle values on pain scales — a well-documented psychological effect. This clustering is not random: it affects how pain scores should be interpreted and whether averaging them is meaningful."
+    }
+  ],
+  "initialState": {
+    "dataField": "age",
+    "animation_speed": 5,
+    "sample_size": 300
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "fallbackMdxPath": "/fallbacks/types-of-data/playground-01.md",
+  "noscriptFallback": "This playground shows animated histograms of six different patient measurements from a hospital dataset. Switch the 'Patient measurement' selector to see: Age (continuous) — a smooth bell-shaped distribution clustering between 35 and 65 years. Temperature (continuous) — a narrow bell shape centred near 37°C. Blood type (categorical) — four roughly equal isolated bars labelled A, B, AB, and O with empty space between them, showing no natural ordering. Pain level (ordinal) — discrete bars at whole-number values from 1 to 10, with the tallest bars at mid-range values. Smoker status (binary) — exactly two bars, one for smokers (~25%) and one for non-smokers (~75%). Prior admissions (count) — bars starting high at zero and decaying to the right. Each dot that falls represents one patient's measurement being recorded. The dashed curve shows the theoretical distribution shape. The shape of each histogram — smooth or discrete, symmetric or skewed, two bars or many — is the visual signature of the underlying data type.",
+  "a11yDescription": "An animated histogram showing patient measurement distributions. Dots fall from the top into histogram bins as patients are recorded. Use the patient measurement selector to switch between age, temperature, blood type, pain level, smoker status, and prior admissions. Each data type produces a completely different distribution shape."
+}

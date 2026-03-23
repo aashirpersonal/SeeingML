@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 210">
+  <!-- Background -->
+  <rect width="480" height="210" fill="var(--color-bg-elevated)" rx="8"/>
+
+  <!-- Tile A (top-left) -->
+  <rect x="20" y="16" width="210" height="82" rx="6" fill="var(--color-bg-subtle)" stroke="var(--color-border)" stroke-width="1"/>
+  <text x="125" y="54" text-anchor="middle" font-size="30" font-weight="700" font-family="inherit" fill="var(--color-accent)">A</text>
+  <text x="125" y="78" text-anchor="middle" font-size="11" font-family="inherit" fill="var(--color-text-subtle)">ABO type A</text>
+
+  <!-- Tile B (top-right) -->
+  <rect x="250" y="16" width="210" height="82" rx="6" fill="var(--color-bg-subtle)" stroke="var(--color-border)" stroke-width="1"/>
+  <text x="355" y="54" text-anchor="middle" font-size="30" font-weight="700" font-family="inherit" fill="var(--color-accent)">B</text>
+  <text x="355" y="78" text-anchor="middle" font-size="11" font-family="inherit" fill="var(--color-text-subtle)">ABO type B</text>
+
+  <!-- Tile AB (bottom-left) -->
+  <rect x="20" y="114" width="210" height="82" rx="6" fill="var(--color-bg-subtle)" stroke="var(--color-border)" stroke-width="1"/>
+  <text x="125" y="152" text-anchor="middle" font-size="30" font-weight="700" font-family="inherit" fill="var(--color-accent)">AB</text>
+  <text x="125" y="176" text-anchor="middle" font-size="11" font-family="inherit" fill="var(--color-text-subtle)">ABO type AB</text>
+
+  <!-- Tile O (bottom-right) -->
+  <rect x="250" y="114" width="210" height="82" rx="6" fill="var(--color-bg-subtle)" stroke="var(--color-border)" stroke-width="1"/>
+  <text x="355" y="152" text-anchor="middle" font-size="30" font-weight="700" font-family="inherit" fill="var(--color-accent)">O</text>
+  <text x="355" y="176" text-anchor="middle" font-size="11" font-family="inherit" fill="var(--color-text-subtle)">ABO type O</text>
+
+  <!-- "No order" label between the columns -->
+  <text x="240" y="106" text-anchor="middle" font-size="9" font-family="inherit" fill="var(--color-text-subtle)" letter-spacing="1">NO ORDER</text>
+</svg>

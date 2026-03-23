@@ -1,0 +1,22 @@
+---
+id: ds-reflection
+chapterId: descriptive-statistics
+type: reflection
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "The mean is the arithmetic average — efficient and accurate for symmetric distributions, misleading for skewed ones where it is pulled toward the long tail by a small number of extreme values."
+  - "The median is the middle value when sorted — robust to outliers and skew, always representing the typical case regardless of how extreme the extremes are."
+  - "Standard deviation measures how far typical values are from the mean — large SD signals high spread, but when SD is large relative to the mean, a single unimodal distribution may not be the right model."
+  - "Choosing the wrong summary statistic produces technically correct but misleading descriptions — reporting mean salary in a right-skewed income distribution overstates what most residents earn."
+---
+
+The housing authority's 1,000 salary records produce a mean of £47,200 and a median of £31,400. The 50% gap between them is not noise or error — it is the mathematical signature of right skew. A small number of high earners pull the mean upward without moving the median, because the mean responds to how extreme values are while the median responds only to their rank. In a dataset of 1,000 sorted values, one person earning £2,000,000 instead of £50,000 moves the mean by £1,950 but moves the median by less than one position.
+
+Standard deviation squared is variance — the average squared distance from the mean. For a salary dataset with mean £31,000 and standard deviation £8,000, roughly 68% of residents earn between £23,000 and £39,000. This interpretation requires the distribution to be roughly normal. When the distribution is right-skewed, the ±1 SD range extends further right than left — the shading is asymmetric relative to the actual distribution. Standard deviation is calculated symmetrically from the mean, so in a skewed distribution it misleads about where most values sit.
+
+The interquartile range (IQR = Q3 − Q1) avoids this problem. It describes the middle 50% of the actual data regardless of what happens in the tails. In the housing authority dataset, the IQR might be £18,000–£42,000, placing a typical resident's salary inside that range no matter how many high-earner outliers exist. IQR and median together give a complete, outlier-resistant picture of the distribution.
+
+A bimodal salary distribution — one cluster of low-income residents and a separate cluster of high-income residents — exposes the deepest failure mode of summary statistics. The mean lands between the two peaks, in a region where few residents actually earn. The median lands near the lower peak (which contains more residents), which is better but still describes only one of the two groups. Both statistics describe the combined population accurately but describe neither sub-population well. When a histogram shows two peaks, the honest analysis is to separate the two groups and describe each with its own mean and standard deviation.
+
+For machine learning, right-skewed features cause problems for algorithms that assume symmetric feature distributions or that use Euclidean distance. A feature with mean £32,000 and standard deviation £52,000 has a coefficient of variation above 1.0 — extreme spread relative to the mean. Distance-based algorithms including KNN, K-means, and SVMs treat raw salary values as if the feature is normally distributed. Log transformation compresses the right tail, brings the distribution closer to symmetric, and makes distance calculations meaningful. This is covered in Topic 2 of this domain, Features and Representations.

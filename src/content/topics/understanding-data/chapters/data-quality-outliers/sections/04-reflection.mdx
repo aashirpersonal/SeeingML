@@ -1,0 +1,24 @@
+---
+id: dq-reflection
+chapterId: data-quality-outliers
+type: reflection
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "Data quality problems — missing values, outliers, duplicates, and systematic errors — are the norm in real datasets, not the exception. ML models process dirty data without raising errors, learning wrong patterns silently."
+  - "Outliers require domain knowledge to handle correctly: an impossible age of -3 is an error to remove, while a genuine 95-year-old patient is real data to keep. Statistical detection flags candidates — it does not make the decision."
+  - "Systematic errors are the most dangerous quality problem because they produce confident wrong models. A miscalibrated sensor creates a pattern the algorithm learns with high certainty — a certainty that is entirely misplaced."
+  - "Data leakage — when future information contaminates training data — produces models that appear excellent in testing and fail completely in production. High test accuracy is not always a good sign."
+---
+
+A hospital dataset with 47,000 patient records and eight percent missing values will train a model without a single error message. The algorithm will silently exclude or impute the missing rows, fit to the remaining data, and report a performance metric. Whether that metric reflects anything real depends entirely on whether the data quality problems were caught and handled before training began.
+
+Missing values become dangerous when missingness is correlated with the outcome. In healthcare, the sickest patients are most likely to have incomplete records — they may be unable to complete questionnaires, their condition may prevent certain measurements, or their care may be more chaotic. A model that imputes their missing values with the population mean assigns healthy-looking inputs to the unhealthiest patients. The model then learns that patients with healthy-looking imputed inputs tend to have bad outcomes — the opposite of what the underlying data says about healthy patients. Deletion makes this worse: removing rows with missing values drops the most informative patients from the training set entirely.
+
+Statistical outlier detection identifies patients whose age or blood pressure falls more than 2.5 standard deviations from the cluster centre. A blood pressure of 0 mmHg and a blood pressure of 195 mmHg are both flagged. The first is a sensor failure — every patient with a recorded blood pressure of 0 was discharged quickly after the error was discovered, which means the model learned that BP = 0 predicts good outcomes. The second is a hypertensive crisis — a real and clinically important value that should be kept, studied, and given appropriate weight in the model. Automated deletion of both, based on the same statistical threshold, discards valid clinical information while it tries to remove noise. The z-score is a flag, not a verdict.
+
+Systematic errors do not look like errors at all. A blood pressure cuff in one ward that reads 18 mmHg too high produces a cluster of patients with elevated readings — and an ML model that confidently learns that patients from that ward have higher blood pressure. The model is not wrong given its training data. The training data is wrong given reality. Statistical tests cannot detect this from within the dataset alone because the error is perfectly consistent: the ward's readings are systematically wrong, but consistently wrong. Only cross-validation against another device, or domain knowledge that the readings are clinically implausible, reveals the problem.
+
+Data leakage produces the most misleading test results. A model predicting whether a patient will be readmitted within 30 days, trained on features that include the number of specialist consultations scheduled after discharge, will appear to achieve very high accuracy. At training time, patients who were readmitted have no scheduled specialist consultations — those consultations were never booked because the patients returned to hospital. At inference time, this signal does not exist for new patients whose future is not yet known. The model has learned a pattern that perfectly describes the training data and perfectly fails to generalise to new patients.
+
+Every subsequent topic in this domain — Features and Representations, Dimensionality, Data Splits and Evaluation — assumes the data has been through a quality audit. Data quality is not a preliminary step that can be deferred until the modelling work begins. Models that are built on dirty data and then evaluated on clean data will look good in testing and fail in production. Models built on dirty data and evaluated on equally dirty data will look good in testing and fail in production in a different way. The only safe path is to address data quality before any algorithm sees the data.

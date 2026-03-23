@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 175" role="img" aria-label="Box plot of salary distribution showing minimum, Q1, median, Q3, maximum whisker, and outlier dots beyond the whisker">
+  <rect width="480" height="175" fill="var(--color-bg-elevated)" rx="4"/>
+
+  <!-- Axis line -->
+  <line x1="44" y1="125" x2="460" y2="125" stroke="var(--color-border)" stroke-width="1.5"/>
+
+  <!-- Tick marks (0, 25k, 50k, 75k, 100k) -->
+  <line x1="44"  y1="125" x2="44"  y2="131" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="148" y1="125" x2="148" y2="131" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="252" y1="125" x2="252" y2="131" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="356" y1="125" x2="356" y2="131" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="460" y1="125" x2="460" y2="131" stroke="var(--color-border)" stroke-width="1"/>
+
+  <!-- Tick labels -->
+  <text x="44"  y="143" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£0k</text>
+  <text x="148" y="143" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£25k</text>
+  <text x="252" y="143" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£50k</text>
+  <text x="356" y="143" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£75k</text>
+  <text x="460" y="143" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£100k</text>
+
+  <!-- SD shading region (roughly Q1–Q3 and a bit beyond) -->
+  <rect x="124" y="90" width="123" height="35" fill="var(--color-accent)" opacity="0.10" rx="2"/>
+
+  <!-- Box (Q1=£24k → x=144, Q3=£44k → x=227) -->
+  <rect x="144" y="90" width="83" height="35" fill="none" stroke="var(--color-accent)" stroke-width="2" rx="1"/>
+
+  <!-- Median line inside box (£32k → x=177) -->
+  <line x1="177" y1="90" x2="177" y2="125" stroke="var(--color-accent)" stroke-width="2.5"/>
+
+  <!-- Lower whisker (min £12k → x=94, to Q1 x=144) -->
+  <line x1="94" y1="107" x2="144" y2="107" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+  <!-- Lower whisker end cap -->
+  <line x1="94" y1="98" x2="94" y2="116" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+
+  <!-- Upper whisker (Q3 x=227, to max £65k → x=314) -->
+  <line x1="227" y1="107" x2="314" y2="107" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+  <!-- Upper whisker end cap -->
+  <line x1="314" y1="98" x2="314" y2="116" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+
+  <!-- Outlier dots (£78k → x=368, £90k → x=418) -->
+  <circle cx="368" cy="107" r="4" fill="none" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <circle cx="418" cy="107" r="4" fill="none" stroke="var(--color-accent)" stroke-width="1.5"/>
+
+  <!-- Labels above box plot elements -->
+  <text x="94"  y="86" text-anchor="middle" font-size="9"  font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">Min £12k</text>
+  <text x="144" y="79" text-anchor="middle" font-size="9"  font-family="system-ui,sans-serif" fill="var(--color-text-muted)">Q1 £24k</text>
+  <text x="177" y="72" text-anchor="middle" font-size="9"  font-family="system-ui,sans-serif" fill="var(--color-accent)" font-weight="600">Median £32k</text>
+  <text x="227" y="79" text-anchor="middle" font-size="9"  font-family="system-ui,sans-serif" fill="var(--color-text-muted)">Q3 £44k</text>
+  <text x="314" y="86" text-anchor="middle" font-size="9"  font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">Max £65k</text>
+  <text x="393" y="86" text-anchor="middle" font-size="9"  font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">Outliers</text>
+  <!-- Outlier bracket -->
+  <path d="M 358,92 L 358,88 L 428,88 L 428,92" fill="none" stroke="var(--color-text-subtle)" stroke-width="1"/>
+
+  <!-- Axis unit label -->
+  <text x="252" y="160" text-anchor="middle" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-muted)">Annual salary</text>
+</svg>

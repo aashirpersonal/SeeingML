@@ -1,0 +1,23 @@
+---
+title: Key Ideas
+estimatedMinutes: 2
+keyPoints:
+  - "Continuous data has equal, meaningful gaps between values — age and temperature can be averaged, compared by distance, and used directly in most algorithms without transformation."
+  - "Categorical data has no natural order — encoding blood type as 1/2/3/4 creates false mathematical relationships that corrupt any algorithm using distance or arithmetic."
+  - "Ordinal data has order but unequal gaps — pain level 8 is higher than pain level 4 but not necessarily twice as severe, placing it in a grey zone between categorical and continuous."
+  - "The distribution shape is the visual signature of data type — smooth curves for continuous, isolated bars for categorical, whole-number spikes for counts, exactly two bars for binary."
+---
+
+A hospital patient intake form contains every data type simultaneously. Age in years is continuous: any value within a biological range is possible, the gap between 47.0 and 48.0 is exactly the same as the gap between 23.0 and 24.0, and arithmetic operations on ages are fully meaningful. Body temperature is also continuous, clustered narrowly around 37°C with equal gaps at every decimal place.
+
+Blood type is categorical: one of four labels (A, B, AB, O) with no natural ordering. The label O carries no implication of being "more" or "greater" than A. There is no midpoint between B and AB. The only valid question about two blood type values is whether they are the same category or different categories. Ward assignment — cardiology, neurology, oncology, general — is categorical for the same reasons.
+
+Pain level on a 1–10 scale is ordinal. The values have a natural ordering: a patient reporting 8 is in more pain than one reporting 4. But the gap between 4 and 5 is not guaranteed to equal the gap between 8 and 9. The numbers represent ranks, not equally-spaced positions on a ruler. This places ordinal data in a grey zone. Ranking operations (greater-than, less-than) are valid. Arithmetic operations — subtraction, averaging — require the assumption of equal gaps, which ordinal scales do not formally provide. Whether that assumption is acceptable depends on the measurement context and is actively contested in statistics.
+
+Smoker status is binary: yes or no, with no other values. Binary data is a special case of categorical data that receives separate treatment because encoding it as 0 and 1 does not introduce false mathematical structure. Unlike encoding three or more categories as consecutive integers (which implies ordering and equal spacing), a 0/1 encoding for two categories only implies difference.
+
+The practical consequence of misidentifying a data type is invisible at training time. If blood type is encoded as A=1, B=2, AB=3, O=4 and fed into a KNN classifier, the algorithm computes distances between patients using those numbers. Blood type O (encoded 4) becomes numerically far from blood type A (encoded 1), and blood type B (encoded 2) becomes close to blood type A (encoded 1). These numerical relationships do not correspond to any biological or clinical reality — they are artefacts of the encoding. The training loss will decrease, predictions will be produced, and no error will be raised. The bug lives silently in the assumption.
+
+The correct strategy depends on the data type. Continuous data can often be used directly after scaling. Categorical data requires encoding that eliminates false ordering — one-hot encoding creates a separate binary column for each category so that no category is numerically closer to any other. Ordinal data occupies a grey zone where tree-based methods handle it well without arithmetic assumptions, while distance-based methods may require careful treatment. Binary data is encoded as 0 and 1.
+
+The encoding strategies for categorical data — one-hot encoding, ordinal encoding, target encoding, and embeddings — are covered in the Features and Representations domain, Chapter 2: Categorical Encoding.

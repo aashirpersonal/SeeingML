@@ -1,0 +1,93 @@
+---
+id: dq-narrative
+chapterId: data-quality-outliers
+type: narrative
+order: 1
+title: "When Data Lies"
+estimatedMinutes: 7
+glossaryTerms: ["outlier", "missing-data", "imputation", "data-leakage", "noise"]
+mathIntensity: "none"
+hasCode: false
+---
+
+The data scientist opens the hospital's patient records dataset. 47,000 rows. 23 columns. Before writing a single line of model code, they run a quality audit. What they find is typical of real healthcare data: 8% of rows have at least one missing value. Twelve patients have a recorded age of 0. Three have blood pressure readings of 0 mmHg. One patient appears 14 times with slightly different name spellings. A cluster of patients from one ward have systematically lower temperature readings than clinically plausible — a miscalibrated thermometer, later confirmed. None of these issues crashed the data pipeline. All of them would have silently corrupted any model trained on the raw data.
+
+## Types of Data Quality Problems
+
+Every ML pipeline encounters the same four categories of data quality problems. Each has a different cause and requires a different response.
+
+**Missing values.** A cell in the dataset has no recorded value. Equipment failed, the field was optional, the patient refused to answer, or the data entry system had a bug. Missing values are visible — a null check finds them instantly — but handling them correctly requires understanding *why* they are missing. A sensor that randomly malfunctioned is different from a patient who deliberately left the pain severity field blank.
+
+**Outliers.** Values far from the rest of the distribution. A 95-year-old patient is unusual in a hospital dataset, but real. A patient with recorded age −3 is impossible. A blood pressure reading of 0 mmHg is a sensor error or data entry mistake. The challenge is distinguishing genuine extreme cases from errors — and the distinction matters enormously, because the correct responses are opposite. <KeyTerm id="outlier">Outliers</KeyTerm> that are real must be kept. Outliers that are errors must be removed.
+
+**Duplicate records.** The same entity appearing multiple times. In healthcare, the same patient under different name spellings or hospital ID numbers. In e-commerce, the same transaction recorded twice during a system synchronisation. Duplicates inflate counts and bias any model toward patterns that appear in the repeated records, which may be entirely accidental.
+
+**Systematic errors.** A consistent, directional bias introduced by faulty equipment or a flawed data collection protocol. The miscalibrated thermometer records every reading 1.4°C too low. A scale reads 2 kg too heavy. These errors are the most dangerous because they are consistent — the model learns the wrong pattern with high confidence, not with uncertainty. There is no statistical test that can detect a systematic error from within the dataset alone; you need external reference data or domain knowledge.
+
+<Figure
+  src="/images/data-features/understanding-data/data-quality-types.svg"
+  alt="Scatter plot of patient age versus blood pressure showing four types of data quality problems: a main cluster of legitimate patient data, a shifted systematic-error cluster from a miscalibrated ward, three impossible outlier points, and three hollow missing-value points"
+  caption="Four data quality problem types in a single patient dataset. The amber cluster sits above where it should be — shifted by a consistent calibration error. Red dots are impossible values. Hollow circles are missing. The main cluster is what any algorithm should see, but rarely does."
+/>
+
+<ComparisonTable
+  columns={["Problem type", "Detectable by", "Typical cause", "Handling approach"]}
+  rows={[
+    ["Missing values", "Null checks, completeness reports", "Optional fields, equipment failure, patient refusal", "Imputation, row removal, or algorithm that handles missingness natively"],
+    ["Outliers", "IQR rule, z-score > 2.5–3", "Measurement error or genuine extreme case", "Domain-knowledge review — remove errors, keep genuine extremes"],
+    ["Duplicate records", "Exact or fuzzy matching across records", "Data entry errors, system merges, sync failures", "Deduplication with entity resolution"],
+    ["Systematic errors", "Cross-source validation, domain expertise", "Faulty equipment, flawed protocol", "Recalibration or removal of the affected time window"]
+  ]}
+/>
+
+## Outlier Detection
+
+Two statistical methods flag values for human review: the **z-score** and the **IQR rule**. The z-score measures how many standard deviations a value sits from the mean. A z-score above 3 is unusual. The IQR rule defines outliers as values below Q1 − 1.5 × IQR or above Q3 + 1.5 × IQR. Both methods flag the same thing: values that are statistically unusual. Neither method decides what to do with them.
+
+<KeyTerm id="outlier">Statistical outlier detection</KeyTerm> identifies candidates for review, not candidates for deletion.
+
+<Callout type="warning">
+A z-score of 3.5 does not mean a value is wrong. It means a value is unusual. A 95-year-old patient has an unusual age for a hospital dataset — but they are real and their data is valid. Statistical outlier detection identifies candidates for review, not candidates for deletion. The decision requires domain knowledge.
+</Callout>
+
+<CommonMistake>
+Automatically removing all statistical outliers. This discards genuine extreme cases, which are often the most important data points in medical and fraud detection datasets. A fraud detection model that removes unusual transactions during training will be blind to fraud in production — because fraud is, by definition, an unusual transaction. Outlier removal without domain knowledge is a reliable way to destroy the information content of a dataset.
+</CommonMistake>
+
+## Missing Data Strategies
+
+Three strategies handle missing values, each with different assumptions and trade-offs.
+
+**Deletion** removes every row that has a missing value. It is simple and introduces no imputed values. It is only safe when missingness is completely random and the deleted rows are representative of the rest of the dataset. When sicker patients are more likely to have missing measurements — which is common in healthcare — deletion produces a dataset that systematically underrepresents the cases that matter most.
+
+**Simple imputation** replaces missing values with the mean, median, or mode of the non-missing values for that column. It is fast and produces a complete dataset. It assumes missing values look like present values — an assumption that is explicitly false whenever missingness is related to the value itself.
+
+**Model-based imputation** predicts the missing value from other features in the same row. A patient with missing blood pressure but known age, weight, and diagnosis may have their missing BP predicted reasonably well. This is more accurate than mean imputation but more complex, and it can amplify errors if the predictor features are themselves noisy.
+
+<KeyTerm id="missing-data">Missing data</KeyTerm> that is related to the missing value itself is called **missing not at random** (MNAR). In MNAR situations, the missingness pattern is itself informative — it tells you something about what the missing value probably was. Imputing with the mean destroys this signal.
+
+<KeyTerm id="imputation">Imputation</KeyTerm> always introduces bias. The question is whether the bias introduced by imputation is smaller than the bias introduced by leaving values missing or deleting rows.
+
+<Callout type="history">
+The framework for classifying missing data was formalised by Donald Rubin in 1976 in his foundational paper "Inference and Missing Data." Rubin distinguished three mechanisms — missing completely at random (MCAR), missing at random (MAR), and missing not at random (MNAR) — based on whether the probability of missingness is related to the missing value. This classification is still used by every statistical package today and is the reason data scientists think carefully about *why* data is missing, not just *how much* is missing.
+</Callout>
+
+## Data Leakage
+
+Data leakage is when information that would not be available at prediction time contaminates the training data. The hospital example: including the number of post-discharge follow-up appointments as a feature when building a model to predict whether a patient will be readmitted. Patients who are readmitted have not yet had post-discharge appointments at the time the prediction needs to be made. The model trains on a feature that is only measurable after the prediction window has closed. It learns a spuriously perfect pattern that does not exist at inference time.
+
+<Callout type="insight">
+Data leakage is the most seductive data quality problem because it makes your model look good. A leakage-affected model can achieve 99% accuracy in testing and 50% in production. The test results are not wrong — they just measure the wrong thing. High test accuracy is not always a good sign: it is sometimes a sign that the training and test data have both been contaminated with future information.
+</Callout>
+
+<KeyTerm id="data-leakage">Data leakage</KeyTerm> is particularly common when features are engineered from the full dataset before the train/test split. Any aggregation that includes test examples — such as computing mean age across all patients before splitting — leaks information from the test set into the training process.
+
+<Figure
+  src="/images/data-features/understanding-data/data-quality-regression-corruption.svg"
+  alt="Two scatter plots side by side. Left panel shows clean data with six points on a positive trend and a correctly fitted regression line. Right panel shows the same six points plus two extreme outliers, with the regression line pulled nearly flat."
+  caption="Two extreme outliers flatten a regression line that would otherwise correctly recover a positive trend. The left panel shows what the algorithm should learn. The right panel shows what it actually learns when outlier contamination is present."
+/>
+
+## Bridge to the Playground
+
+The playground presents the hospital patient dataset as a 2D scatter plot of age versus blood pressure. Starting from a clean baseline — a recognisable cluster with a slight upward trend — you can introduce each type of quality problem and watch in real time what any pattern-finding algorithm would see. Noise spreads the cluster. Injected errors place impossible measurements at extreme positions. Missing values hollow out the dataset. Systematic bias shifts an entire ward. Each problem has a distinct visual signature — and a distinct failure mode for any model trained on the corrupted data.

@@ -1,0 +1,22 @@
+---
+id: pd-reflection
+chapterId: probability-distributions
+type: reflection
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "The normal distribution is characterised by two parameters — mean μ and standard deviation σ — and is symmetric: values above and below the mean are equally likely at every distance from the centre."
+  - "The exponential distribution is characterised by a single rate parameter λ and is right-skewed: probability is highest near zero and decays continuously toward larger values, making small measurements common and large ones rare."
+  - "Distribution shape constrains valid modelling choices: fitting a normal distribution to rainfall assigns positive probability to negative values, underestimates the frequency of heavy events, and produces systematically wrong prediction intervals."
+  - "The uniform distribution (equal probability across a bounded range) and bimodal distribution (two distinct peaks) appear in measurement data and signal that uniform random draws or mixture populations are involved."
+---
+
+A London weather station produces five measurement types, each with a distinct distribution shape. Daily temperature clusters symmetrically around a long-run average — cold and warm deviations are equally likely, producing the bell-curve shape of the normal distribution. The mean μ controls where the bell is centred; the standard deviation σ controls how wide the bell is. A small σ means most days are close to the mean. A large σ means the weather is highly variable.
+
+Daily rainfall has a fundamentally different structure. Most days record a few millimetres or nothing — the modal value is near zero. Heavy rainfall events occur but become exponentially less probable as amounts increase. The exponential distribution captures this: it peaks at zero and decays to the right. Its single parameter λ (the rate) controls how steeply the decay happens. A high λ concentrates nearly all probability near zero. A low λ allows more probability mass in the higher-value tail.
+
+The distinction between these shapes is not cosmetic. A normal distribution assigns symmetric probability to values equally far above and below the mean. For temperature this is appropriate — a day 10°C above average is as plausible as a day 10°C below average. For rainfall this is not appropriate: a normal distribution with mean 3mm assigns meaningful probability to −3mm, which is physically impossible. It also severely underestimates the probability of days with 20mm or more, because normal distribution tails decay faster than exponential tails.
+
+Sunshine hours distribute approximately uniformly between zero and the seasonal maximum — each amount is roughly as likely as any other, with no central clustering. When a histogram is flat rather than peaked, the uniform distribution is the appropriate model. Extreme rainfall events sometimes show two distinct clusters — ordinary frontal rain and rare convective storms — producing a bimodal histogram. When two peaks appear, fitting a single unimodal model blurs both peaks and misrepresents the data-generating process.
+
+The practical rule: look at the histogram before fitting a model. If the distribution is symmetric and bell-shaped, normal assumptions are reasonable. If it decays from zero, exponential or log-normal models apply. If it is flat, uniform. If it has two peaks, a mixture model is needed. Each shape corresponds to a different generative story about the physical process producing the data — and the generative story constrains which predictions the model can make reliably.

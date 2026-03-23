@@ -1,0 +1,61 @@
+{
+  "id": "ds-checkpoint",
+  "chapterId": "descriptive-statistics",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Four questions on mean, median, spread, and how summary statistics can mislead. Click a question to reveal the answer — there is no score.",
+  "questions": [
+    {
+      "id": "ds-q1",
+      "type": "multiple-choice",
+      "question": "A dataset of 1,000 house prices has a mean of £380,000 and a median of £245,000. What does the gap between these two values most likely indicate?",
+      "options": [
+        "The data contains measurement errors that should be cleaned before analysis",
+        "The distribution is right-skewed — a relatively small number of very expensive properties are pulling the mean upward",
+        "The median was calculated incorrectly — it should always be close to the mean",
+        "The distribution is left-skewed — most properties are very expensive"
+      ],
+      "correct": 1,
+      "explanation": "When mean > median, the distribution is right-skewed. The mean is being pulled toward the right tail by a small number of very high-priced properties. The median, sitting at the 500th sorted value, is unaffected by how expensive the most expensive houses are and sits closer to where most prices actually cluster. A gap this large — mean 55% higher than median — indicates a significant concentration of very high-value properties forming a long right tail. This pattern is extremely common in property markets.",
+      "linkedObjective": "ds-obj-2"
+    },
+    {
+      "id": "ds-q2",
+      "type": "true-or-false",
+      "statement": "Standard deviation and interquartile range both measure spread, so they can always be used interchangeably.",
+      "correct": false,
+      "explanation": "False. Both measure spread but they are not interchangeable. Standard deviation uses all values and weights large deviations heavily (via squaring) — one extreme outlier can double the standard deviation. IQR uses only the middle 50% of values and is completely unaffected by values below Q1 or above Q3. For a symmetric, well-behaved distribution they tell similar stories. For a right-skewed distribution with outliers — like income, property prices, or website session times — they give very different pictures. Standard deviation would suggest a wide spread including the outlier range; IQR would describe the typical middle range where most observations sit.",
+      "linkedObjective": "ds-obj-1"
+    },
+    {
+      "id": "ds-q3",
+      "type": "multiple-choice",
+      "question": "A data analyst reports that the 'average' time users spend on a webpage is 4 minutes 20 seconds. A colleague argues the median would be more informative. When would the colleague be right?",
+      "options": [
+        "Always — median is always more informative than mean for time-based data",
+        "Never — mean is the correct standard measure of average",
+        "When a small number of users spend very long times on the page (such as leaving a tab open for hours), pulling the mean far above what a typical user experiences",
+        "Only when the sample size is greater than 1,000 sessions"
+      ],
+      "correct": 2,
+      "explanation": "The colleague is right whenever session times are right-skewed — which they almost always are. Most users spend a short time on a page; a few leave tabs open for hours or return the next day. These extreme values pull the mean far above the typical user experience. A mean of 4 minutes 20 seconds might correspond to a median of 45 seconds — the mean describes the mathematical average including outlier sessions, while the median describes what a typical user actually experiences. This is why most web analytics platforms report median session duration for precisely this reason.",
+      "linkedObjective": "ds-obj-3"
+    },
+    {
+      "id": "ds-q4",
+      "type": "ordering",
+      "question": "Order these statistics from most to least robust against the effect of extreme outliers (most robust first):",
+      "items": [
+        "Mean",
+        "Standard deviation",
+        "IQR",
+        "Median"
+      ],
+      "correctOrder": [3, 2, 1, 0],
+      "explanation": "Median is the most robust — adding an extreme outlier to a sorted list of 1,000 values moves the median by at most one position, because the median depends only on rank. IQR uses only values between the 25th and 75th percentiles — outliers beyond Q1 and Q3 have zero effect on IQR. Standard deviation squares deviations from the mean, so large outliers have disproportionate effect — one value far from the mean inflates standard deviation significantly. Mean is the least robust — every value including outliers contributes equally to the sum, so one extreme salary, price, or measurement directly shifts the mean by (outlier value − mean) / n.",
+      "linkedObjective": "ds-obj-1"
+    }
+  ]
+}

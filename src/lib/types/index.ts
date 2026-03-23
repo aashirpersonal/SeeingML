@@ -396,6 +396,10 @@ export interface PlaygroundContent {
 
   // NEW v3.3 — Optional. Glossary terms surfaced by playground interaction itself.
   readonly glossaryBridge?: readonly string[];
+
+  // Optional. When true, ProbabilitySamplerPlayground renders live mean, median,
+  // and ±1 SD overlay lines on the canvas.
+  readonly showStatisticsOverlay?: boolean;
 }
 
 // ─── Section 14 — Checkpoint ─────────────────────────────────────────────────

@@ -1,0 +1,251 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "ds-playground",
+  "chapterId": "descriptive-statistics",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 6,
+  "playgroundType": "probability-sampler",
+  "title": "City Salary Distribution",
+  "subtitle": "Watch how mean, median, and standard deviation respond as you reshape how salaries are distributed",
+  "computationEngine": "browser-math",
+  "showStatisticsOverlay": true,
+  "context": {
+    "scenario": "The city housing authority has salary records for residents. The distribution of those salaries — how many people earn each amount — determines what statistics like mean and median actually represent. This playground lets you control the shape of that distribution and watch the statistics update live.",
+    "elementMeaning": "Each falling dot is one resident's salary being recorded. The growing bars show how many residents fall into each salary band. The solid vertical line shows the current mean salary; the dashed vertical line shows the median. The shaded region spans mean ± one standard deviation.",
+    "axes": {
+      "x": "Annual salary (£ thousands)"
+    },
+    "defaultStateDescription": "A roughly symmetric salary distribution centred around £32k. The mean line and median line sit close together — both near £32k. Standard deviation shading covers roughly £24k–£40k.",
+    "whatToNotice": "The mean and median lines are nearly on top of each other. This happens when the distribution is roughly symmetric. Switch to 'High earners' and watch what happens to each line independently."
+  },
+  "parameters": [
+    {
+      "id": "distributionShape",
+      "label": "Income distribution",
+      "scenarioLabel": "Shape of the city's income distribution",
+      "description": "Controls how salaries are distributed across the city's residents.",
+      "tooltip": "Symmetric means most people earn near the average with equal tails. Right-skewed adds a long tail of high earners. High earners adds a small cluster of extreme salaries that pull the mean upward. Bimodal creates two distinct income groups. Uniform makes all salary levels roughly equally common.",
+      "type": "select",
+      "default": "symmetric",
+      "options": [
+        { "value": "symmetric",    "label": "Symmetric",    "description": "Bell-shaped distribution centred around a typical salary" },
+        { "value": "right_skewed", "label": "Right-skewed", "description": "Long tail of high earners pulling the mean right" },
+        { "value": "high_earners", "label": "High earners", "description": "Normal base plus a cluster of very high salaries" },
+        { "value": "bimodal",      "label": "Bimodal",      "description": "Two distinct income groups — low-paid and high-paid" },
+        { "value": "uniform",      "label": "Uniform",      "description": "All salary levels equally likely across the range" }
+      ],
+      "group": "distribution",
+      "affects": "distribution type and shape",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "spread",
+      "label": "Inequality",
+      "scenarioLabel": "Income inequality — how spread out salaries are",
+      "description": "Controls the standard deviation of the distribution. Low inequality means most residents earn similar amounts. High inequality means salaries vary widely.",
+      "tooltip": "This multiplier scales the standard deviation of the distribution. At 0.5×, salaries cluster tightly around the centre. At 3×, the spread is very wide — the typical salary range covers most of the axis.",
+      "type": "slider",
+      "default": 1,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.25,
+      "unit": "×",
+      "group": "distribution",
+      "affects": "standard deviation and spread of distribution",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "highEarnerIntensity",
+      "label": "Outlier scale",
+      "scenarioLabel": "How extreme the top earners are",
+      "description": "Controls how far above average the top earners sit. Low intensity means top earners earn 3–4× the typical salary. High intensity means they earn 15–20× the typical salary.",
+      "tooltip": "Only active when 'High earners' is selected. This controls how extreme the outlier cluster is — how many multiples of the median the top earners reach. Higher values make the mean diverge dramatically from the median.",
+      "type": "slider",
+      "default": 3,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "unit": "×",
+      "showWhen": [{ "param": "distributionShape", "operator": "==", "value": "high_earners" }],
+      "group": "distribution",
+      "affects": "position of outlier cluster relative to main distribution",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "sample_size",
+      "label": "Residents to sample",
+      "scenarioLabel": "Number of residents sampled",
+      "description": "How many salary records to collect before stopping.",
+      "tooltip": "With fewer than 150 residents the statistics are noisy and jump around. With 400–1000 residents they stabilise. Compare statistics at 100 vs 800 to see how sample size affects reliability.",
+      "type": "slider",
+      "default": 400,
+      "min": 100,
+      "max": 1000,
+      "step": 100,
+      "unit": "residents",
+      "group": "animation",
+      "affects": "stopping point",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "animation_speed",
+      "label": "Speed",
+      "scenarioLabel": "How fast residents are recorded",
+      "description": "How quickly new salary records appear in the histogram.",
+      "tooltip": "Slow lets you watch individual dots fall and see statistics update one by one. Fast builds the full picture quickly.",
+      "type": "select",
+      "default": "5",
+      "options": [
+        { "value": "2", "label": "Slow" },
+        { "value": "5", "label": "Normal" },
+        { "value": "9", "label": "Fast" }
+      ],
+      "group": "animation",
+      "affects": "sampling interval",
+      "pedagogicalWeight": "secondary"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "distribution",
+      "label": "Income Distribution",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "animation",
+      "label": "Animation",
+      "collapsible": true,
+      "defaultExpanded": false
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "probabilitySampler",
+    "expectedShape": {}
+  },
+  "interpretations": [
+    {
+      "id": "interp-right-skewed",
+      "conditions": [{ "param": "distributionShape", "operator": "==", "value": "right_skewed" }],
+      "headline": "Right-skewed — the mean is pulled upward",
+      "body": "The distribution has a long tail of higher earners. The mean line has shifted right of the median line — the mean now describes the mathematical average, which no single resident may actually earn. The median line stays near the centre of the actual distribution, where most residents sit.",
+      "implication": "Right-skewed features are common in real datasets — income, website traffic, transaction amounts. Feeding raw skewed features to distance-based algorithms distorts similarity calculations. Log transformation often corrects this by compressing the right tail.",
+      "leadsTo": "Feature engineering — specifically log transformation of skewed features — is covered in Topic 2 of this domain."
+    },
+    {
+      "id": "interp-high-earners",
+      "conditions": [{ "param": "distributionShape", "operator": "==", "value": "high_earners" }],
+      "headline": "Outlier effect — a few high earners distort the mean",
+      "body": "A small number of very high earners have pulled the mean line far to the right of the median. The vast majority of residents earn well below the mean. Reporting 'average salary' here is technically accurate and deeply misleading — it overstates what a typical resident earns by design.",
+      "implication": "This is why robust statistics exist. The median is resistant to outliers — it describes the typical case regardless of how extreme the top earners are. The mean is sensitive — it is a global property of all values simultaneously. Try increasing the outlier scale to see how far the mean can be pulled.",
+      "leadsTo": ""
+    },
+    {
+      "id": "interp-bimodal",
+      "conditions": [{ "param": "distributionShape", "operator": "==", "value": "bimodal" }],
+      "headline": "Bimodal — two income groups, one misleading average",
+      "body": "The distribution has two distinct peaks — a lower-income group and a higher-income group. The mean lands between the two peaks, in a region where very few residents actually earn. The median also sits in a region that may not represent either group well.",
+      "implication": "When data is bimodal, summary statistics describe a fictional average between two real populations. The right analysis is to identify the two groups and describe each separately with its own mean and standard deviation.",
+      "leadsTo": "Clustering algorithms — covered in Unsupervised Learning — are designed to find and separate these subpopulations automatically."
+    },
+    {
+      "id": "interp-uniform",
+      "conditions": [{ "param": "distributionShape", "operator": "==", "value": "uniform" }],
+      "headline": "Uniform — mean and median agree, but spread is maximal",
+      "body": "When salaries are uniformly distributed, the mean and median lines sit close together at the centre of the range. But the standard deviation shading spans nearly the entire salary range — every salary level is equally likely. There is no 'typical' salary in a uniform distribution.",
+      "implication": "Uniform distributions appear in random sampling, baseline models, and uninformative priors. High standard deviation relative to the mean signals high variability — but in a uniform distribution this is the expected structure, not a sign of outliers.",
+      "leadsTo": ""
+    },
+    {
+      "id": "interp-high-spread",
+      "conditions": [{ "param": "spread", "operator": ">", "value": 2 }],
+      "headline": "High inequality — standard deviation spans most of the range",
+      "body": "The standard deviation is now so large that the ±1 SD shading covers most of the salary distribution. When standard deviation is very large relative to the mean, it signals high income inequality — a typical resident's salary could be almost anywhere in the range.",
+      "implication": "A high coefficient of variation (SD / mean above 1.0) often signals that a single distribution model is not appropriate. The data may contain multiple subpopulations, or the feature may benefit from log transformation before being used in a model.",
+      "leadsTo": ""
+    },
+    {
+      "id": "interp-small-sample",
+      "conditions": [{ "param": "sample_size", "operator": "<=", "value": 150 }],
+      "headline": "Small sample — statistics are unstable",
+      "body": "With fewer than 150 residents sampled, the mean and median lines jump noticeably as each new salary is added. The statistics have not yet converged to their true values. This instability is not a bug — it is what small samples genuinely look like.",
+      "implication": "Statistical estimates require sufficient sample size to be reliable. In ML, this means sufficient training examples. A model trained on 100 examples may have very different performance than one trained on 10,000 — not because the algorithm changed, but because the statistics describing the training data are more stable.",
+      "leadsTo": ""
+    },
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Symmetric distribution — mean and median agree",
+      "body": "The salary distribution is roughly symmetric. The mean and median lines sit close together — both near £32k — telling the same story about the typical resident's salary. The standard deviation shading shows that most residents earn within £8k of the centre.",
+      "implication": "When a distribution is symmetric, mean and standard deviation are efficient summaries. Most ML algorithms that assume normally distributed features perform well on symmetric data. This is the best case — the mean genuinely represents what a typical resident earns.",
+      "leadsTo": ""
+    }
+  ],
+  "dataBudgetKB": 32,
+  "randomSeed": 7,
+  "visualizationLayers": [
+    {
+      "id": "histogram-layer",
+      "layerType": "bar",
+      "config": { "opacity": 0.65, "transitionDuration": 200 },
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "a11yDescription": "Histogram of resident salaries building up over time"
+    },
+    {
+      "id": "stats-layer",
+      "layerType": "annotation-pins",
+      "config": {},
+      "zIndex": 3,
+      "visible": true,
+      "toggleable": false,
+      "label": "Mean and median lines",
+      "a11yDescription": "Vertical lines showing current mean (solid) and median (dashed) salary values, with standard deviation shading between mean minus one SD and mean plus one SD"
+    },
+    {
+      "id": "curve-layer",
+      "layerType": "line",
+      "config": { "strokeDasharray": "4 3", "strokeWidth": 2 },
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Theoretical distribution",
+      "a11yDescription": "Theoretical probability density function overlay"
+    }
+  ],
+  "insights": [
+    {
+      "id": "ds-insight-1",
+      "trigger": "Switch from Symmetric to High earners",
+      "observation": "The mean line jumps far to the right while the median line barely moves.",
+      "explanation": "The median is determined by rank — it is the middle value of the sorted dataset. Adding a cluster of very high earners moves the median by only a few positions. The mean is determined by value — every salary contributes proportionally to it. Very high salaries contribute disproportionately, pulling the mean far from where most salaries sit."
+    },
+    {
+      "id": "ds-insight-2",
+      "trigger": "Switch to Bimodal and observe where the mean and median sit",
+      "observation": "Both lines land in the gap between the two peaks — a region almost no resident actually earns.",
+      "explanation": "Summary statistics describe the distribution as a whole. When a distribution has two distinct groups, a single summary statistic describes neither group accurately. The mean lands in the gap between peaks; the median lands at the boundary between the two groups. Both are technically correct but practically misleading. This is why exploratory analysis — looking at the histogram before computing summaries — matters."
+    },
+    {
+      "id": "ds-insight-3",
+      "trigger": "Switch to Symmetric and increase Inequality (spread) to maximum",
+      "observation": "The standard deviation shading expands to cover almost the entire salary axis.",
+      "explanation": "Standard deviation is in the same units as the data. When spread is tripled, ±1 SD covers a range from near zero to over £55k on a £32k mean distribution. The coefficient of variation (SD / mean) exceeds 0.7 — very high for salary data. This signals that 'most residents earn within one SD of the mean' now means 'most residents earn somewhere in this very wide range', which is nearly uninformative."
+    }
+  ],
+  "initialState": {
+    "distributionShape": "symmetric",
+    "spread": 1,
+    "highEarnerIntensity": 3,
+    "sample_size": 400,
+    "animation_speed": "5"
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "fallbackMdxPath": "/fallbacks/descriptive-statistics/playground-01.md",
+  "noscriptFallback": "This playground shows the salary distribution of 400 city residents as an animated histogram, with live-updating vertical lines for the mean (solid) and median (dashed), and a shaded region showing mean ± one standard deviation. Five distribution shapes are available. Symmetric: a bell curve centred around £32k with mean and median close together — this is the baseline where both statistics accurately represent the typical resident. Right-skewed: a long right tail of higher earners pulls the mean well above the median, demonstrating how the mean overstates typical earnings in a skewed distribution. High earners: a small cluster of very high salaries (controlled by the outlier scale slider) drags the mean far above the median while most residents remain in the lower salary range. Bimodal: two distinct income groups produce two histogram peaks, with the mean and median landing between the peaks in a region where few residents actually earn. Uniform: all salary levels are equally common, mean and median agree but standard deviation spans the full range. The inequality slider multiplies the standard deviation of the distribution. The residents-to-sample slider controls how many salary records are collected — with fewer than 150, the statistics jump visibly as each new record is added.",
+  "a11yDescription": "An animated salary histogram for city residents. Dots fall into histogram bins as residents are sampled. A solid vertical line shows the mean salary and a dashed line shows the median. A shaded region spans mean plus and minus one standard deviation. Use the income distribution selector to switch between symmetric, right-skewed, high earners, bimodal, and uniform shapes, and the inequality slider to adjust spread."
+}

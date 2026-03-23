@@ -1,0 +1,61 @@
+{
+  "id": "tod-checkpoint",
+  "chapterId": "types-of-data",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Four questions on data types, encoding, and what happens when you get them wrong. Click a question to reveal the answer — there is no score.",
+  "questions": [
+    {
+      "id": "tod-q1",
+      "type": "multiple-choice",
+      "question": "A dataset contains a 'satisfaction rating' field where customers rate their experience as Poor / Fair / Good / Very Good / Excellent. What data type is this?",
+      "options": [
+        "Continuous",
+        "Categorical (unordered)",
+        "Ordinal",
+        "Binary"
+      ],
+      "correct": 2,
+      "explanation": "Satisfaction ratings are ordinal. The values have a natural order — Excellent is better than Good, which is better than Poor. But the gaps between levels are not guaranteed to be equal: the increase in satisfaction from Poor to Fair may not be the same as from Good to Very Good. This order-without-equal-gaps is the defining property of ordinal data.",
+      "linkedObjective": "tod-obj-1"
+    },
+    {
+      "id": "tod-q2",
+      "type": "multiple-choice",
+      "question": "A developer encodes the 'department' field in an HR dataset as: Engineering=1, Marketing=2, Sales=3, HR=4, Finance=5. What problem does this create for a KNN classifier?",
+      "options": [
+        "No problem — numbers are easier to process than strings",
+        "The algorithm will treat Finance and Engineering as very different (distance 4) and Engineering and Marketing as similar (distance 1), even though no such relationships exist in the data",
+        "The encoding will cause a runtime error because KNN cannot handle integers",
+        "The algorithm will ignore the department field entirely because it detects the encoding as artificial"
+      ],
+      "correct": 1,
+      "explanation": "KNN computes distances between data points. With this encoding, Finance (5) and Engineering (1) have a numerical distance of 4, while Engineering (1) and Marketing (2) have a distance of 1. This implies that Marketing is much more similar to Engineering than Finance is — a relationship invented by the encoding, not present in organisational reality. One-hot encoding eliminates this by treating each department as a separate binary dimension with no implied distance relationship to any other.",
+      "linkedObjective": "tod-obj-4"
+    },
+    {
+      "id": "tod-q3",
+      "type": "true-or-false",
+      "statement": "Binary data is a special case of categorical data and can always be safely encoded as 0 and 1 without implying any false mathematical relationship.",
+      "correct": true,
+      "explanation": "True. Unlike encoding three or more categories as consecutive integers — which implies ordering (3 is greater than 2, which is greater than 1) and equal spacing — encoding exactly two categories as 0 and 1 only implies difference. The distance between 0 and 1 simply means 'these are different categories', which is the only relationship binary categories have. This is why binary outcomes like fraud/not-fraud, spam/not-spam, and sick/healthy can be encoded as 0/1 without introducing false structure.",
+      "linkedObjective": "tod-obj-2"
+    },
+    {
+      "id": "tod-q4",
+      "type": "ordering",
+      "question": "Order these data types from most to least restrictive in terms of what mathematical operations are valid on them (most restrictive first):",
+      "items": [
+        "Continuous",
+        "Ordinal",
+        "Categorical",
+        "Binary"
+      ],
+      "correctOrder": [2, 3, 1, 0],
+      "explanation": "Categorical data is the most restrictive — only equality and inequality are valid. You can ask 'is this the same category?' but not 'is this greater than?' or 'what is the average?'. Binary data is similarly restricted but gains the convenience of 0/1 encoding without false ordering. Ordinal data adds ordering (greater-than and less-than comparisons are valid) but arithmetic remains questionable because gaps are unequal. Continuous data is the least restrictive — all operations including addition, subtraction, averaging, and distance calculation are fully valid and meaningful.",
+      "linkedObjective": "tod-obj-2"
+    }
+  ]
+}

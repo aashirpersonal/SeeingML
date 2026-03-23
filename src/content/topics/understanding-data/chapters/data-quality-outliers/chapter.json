@@ -1,0 +1,120 @@
+{
+  "id": "data-quality-outliers",
+  "topicId": "understanding-data",
+  "domainId": "data-features",
+  "slug": "data-quality-outliers",
+  "order": 5,
+  "title": "Data Quality & Outliers",
+  "shortTitle": "Data Quality",
+  "tagline": "Garbage in, garbage out — and the garbage is usually invisible",
+  "overview": "Real-world datasets are never clean. They contain missing values, measurement errors, duplicate records, and outliers — values so far from the rest that they either reveal something genuinely important or corrupt every analysis that includes them. Data quality issues are the most common reason ML models fail in production. They are also the hardest to catch because most algorithms process dirty data without raising any errors — they simply learn the wrong patterns.",
+  "realWorldHook": "A faulty blood pressure sensor in one hospital ward recorded readings of 0 mmHg for six months. The ML model trained on that data learned that patients with blood pressure 0 had excellent outcomes — because they were all discharged quickly after the error was discovered.",
+  "learningObjectives": [
+    {
+      "id": "dq-obj-1",
+      "bloom": "remember",
+      "text": "Name four types of data quality problems and give one example of each."
+    },
+    {
+      "id": "dq-obj-2",
+      "bloom": "understand",
+      "text": "Explain the difference between an outlier that should be removed and one that should be kept."
+    },
+    {
+      "id": "dq-obj-3",
+      "bloom": "apply",
+      "text": "Given a described dataset with quality issues, identify which type of problem each issue represents and propose an appropriate handling strategy."
+    },
+    {
+      "id": "dq-obj-4",
+      "bloom": "analyse",
+      "text": "Explain how a specific data quality issue would corrupt a specific type of ML model's predictions."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Should outliers always be removed?",
+      "answer": "No. Outliers fall into two categories: errors (a blood pressure reading of 0 is impossible and should be removed) and genuine extremes (a patient who spent 180 days in hospital is unusual but real and important). Removing genuine extremes discards valuable information. The decision requires domain knowledge — not just statistical thresholds."
+    },
+    {
+      "question": "What is the difference between missing at random and missing not at random?",
+      "answer": "Missing at random means the probability of a value being missing is unrelated to the missing value itself — a sensor randomly failed. Missing not at random means missingness is related to the value — patients with very high pain levels may leave the pain field blank because they find the question distressing. The second type is much harder to handle because the missingness itself is informative."
+    },
+    {
+      "question": "What is imputation?",
+      "answer": "Replacing missing values with estimated values. Simple imputation replaces with the mean or median. More sophisticated methods use other features to predict the missing value. Imputation introduces its own biases — it assumes missing values look like non-missing values, which may not be true."
+    },
+    {
+      "question": "How do outliers affect ML models differently?",
+      "answer": "Linear regression coefficients are pulled toward outliers because the loss function penalises large errors heavily. K-means clustering can have entire cluster centres pulled toward a single outlier. KNN can misclassify points near outliers. Tree-based models are more robust — splits naturally isolate outliers in their own leaf nodes."
+    },
+    {
+      "question": "What is data leakage?",
+      "answer": "Data leakage occurs when information from outside the training period or from the target variable itself contaminates the features. A model predicting hospital readmission that includes the number of post-discharge follow-up appointments as a feature has leaked the target — patients who are readmitted haven't had follow-up appointments yet. Leakage produces models that appear to perform extremely well in testing but fail completely in production."
+    }
+  ],
+  "sections": [
+    {
+      "id": "dq-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "When Data Lies"
+    },
+    {
+      "id": "dq-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "dq-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/03-playground.json",
+      "title": "Patient Records Quality Audit"
+    },
+    {
+      "id": "dq-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "dq-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 22,
+  "difficulty": "foundational",
+  "previousChapterId": "descriptive-statistics",
+  "nextChapterId": null,
+  "seo": {
+    "title": "Data Quality & Outliers — SeeingML",
+    "description": "Learn how missing values, outliers, systematic errors, and data leakage corrupt ML models. Understand imputation, outlier detection, and why dirty data causes models to fail silently in production.",
+    "keywords": ["data quality", "outliers", "missing data", "imputation", "data leakage", "systematic errors", "data cleaning", "machine learning"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/understanding-data/data-quality-outliers",
+    "ogTitle": "Data Quality & Outliers — SeeingML",
+    "ogDescription": "Garbage in, garbage out — and the garbage is usually invisible.",
+    "ogImage": "https://seeingml.com/og/data-quality-outliers.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Data Quality & Outliers — SeeingML",
+    "twitterDescription": "Garbage in, garbage out — and the garbage is usually invisible.",
+    "twitterImage": "https://seeingml.com/og/data-quality-outliers.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}
