@@ -1,0 +1,118 @@
+{
+  "playgroundSchemaVersion": 1,
+  "id": "wv-playground",
+  "chapterId": "what-is-a-vector",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "matrix-transform",
+  "title": "Drag the Vector",
+  "subtitle": "Drag the arrowhead to explore how components, magnitude, and direction change.",
+  "computationEngine": "browser-math",
+  "parameters": [
+    {
+      "id": "show_components",
+      "label": "Show Components",
+      "description": "Display the x and y component lines.",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "visualization",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "show_magnitude",
+      "label": "Show Magnitude",
+      "description": "Label the vector with its magnitude ||v||.",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "visualization",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "show_unit_vector",
+      "label": "Show Unit Vector",
+      "description": "Overlay a unit vector pointing in the same direction.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "visualization",
+      "pedagogicalWeight": "secondary"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline",
+    "inlineData": null
+  },
+  "visualizationLayers": [
+    {
+      "id": "axes",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "a11yDescription": "Coordinate axes"
+    },
+    {
+      "id": "vector-arrow",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "a11yDescription": "Draggable vector arrow"
+    },
+    {
+      "id": "components",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 3,
+      "visible": true,
+      "toggleable": true,
+      "label": "Component lines",
+      "a11yDescription": "Dashed lines showing x and y projections"
+    },
+    {
+      "id": "unit-vector",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 4,
+      "visible": false,
+      "toggleable": true,
+      "label": "Unit vector",
+      "a11yDescription": "Unit vector pointing in the same direction as v"
+    }
+  ],
+  "insights": [
+    {
+      "id": "wv-insight-1",
+      "trigger": "Try dragging the vector along one of the axes",
+      "observation": "When the vector lies along the x-axis, its y-component is zero and the magnitude equals |vₓ|.",
+      "explanation": "A vector's components are its shadows onto each axis. When there's no vertical component, all the magnitude lives in the horizontal direction."
+    },
+    {
+      "id": "wv-insight-2",
+      "trigger": "Turn on the unit vector and drag outward",
+      "observation": "The unit vector stays the same length as you drag, even as the original vector grows.",
+      "explanation": "Dividing by the magnitude strips out size information, leaving only direction. This normalisation step appears in cosine similarity, attention mechanisms, and layer normalisation."
+    }
+  ],
+  "initialState": {
+    "vx": 3,
+    "vy": 2
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "This interactive playground requires JavaScript. The vector (3, 2) has magnitude √13 ≈ 3.61.",
+  "a11yDescription": "Interactive vector diagram. Drag the arrowhead to change the vector's direction and magnitude. Toggle components, magnitude, and unit vector overlays using the controls on the left."
+}

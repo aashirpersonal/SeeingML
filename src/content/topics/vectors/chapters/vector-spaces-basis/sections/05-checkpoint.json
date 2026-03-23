@@ -1,0 +1,47 @@
+{
+  "id": "vsb-checkpoint",
+  "chapterId": "vector-spaces-basis",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on vector spaces, span, and basis. Select an answer, then reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "vsb-q1",
+      "type": "multiple-choice",
+      "question": "Vectors u = (2, 4) and v = (1, 2) are parallel (v is a scalar multiple of u). What is the span of {u, v}?",
+      "options": [
+        "A single line through the origin",
+        "The entire 2D plane",
+        "Two separate lines through the origin",
+        "A single point at the origin"
+      ],
+      "correct": 0,
+      "explanation": "Because v = (1/2)u, every linear combination c₁u + c₂v = c₁(2, 4) + c₂(1, 2) = (2c₁ + c₂)(1, 2) collapses to a single scalar multiple of (1, 2). No matter what values c₁ and c₂ take, the result always lies on the line through the origin in the direction (1, 2). The span is a 1D line, not the full plane. Two vectors span a plane only when they are linearly independent — each one pointing in a genuinely new direction.",
+      "linkedObjective": "vsb-obj-2"
+    },
+    {
+      "id": "vsb-q2",
+      "type": "true-or-false",
+      "statement": "The standard basis e₁ = (1, 0) and e₂ = (0, 1) is the only valid basis for 2D space.",
+      "correct": false,
+      "explanation": "Any two non-parallel vectors form a valid basis for 2D space. For example, (1, 1) and (1, −1) are linearly independent and their span covers the entire plane — they form a valid basis. So do (2, 0) and (0, 3), or (1, 0.5) and (0.5, 1). The standard basis is convenient because arithmetic is simple, but it is one choice among infinitely many. Different bases assign different coordinates to the same geometric points, but the underlying plane is the same.",
+      "linkedObjective": "vsb-obj-3"
+    },
+    {
+      "id": "vsb-q3",
+      "type": "multiple-choice",
+      "question": "A language model represents each token as a vector in a 768-dimensional space. Why does the model need 768 dimensions rather than, say, 3?",
+      "options": [
+        "Each dimension encodes an independent axis of variation the model learned, and distinguishing thousands of tokens with nuanced meanings requires hundreds of independent directions",
+        "768-dimensional vectors are faster to compute with than 3-dimensional ones",
+        "Higher dimensions always improve model accuracy regardless of what the dimensions encode",
+        "The training data contains 768 distinct words, one per dimension"
+      ],
+      "correct": 0,
+      "explanation": "Each of the 768 dimensions corresponds to an independent direction the model found useful during training — aspects like formality, tense, topic, syntactic role. To distinguish thousands of tokens with overlapping but distinct meanings, you need enough independent axes of variation. With only 3 dimensions you have only 3 independent directions, which cannot encode the fine-grained distinctions between \"king\", \"queen\", \"monarch\", \"emperor\", and thousands of similar concepts. If any two of the 768 dimensions were parallel (linearly dependent), one would be redundant — the model would effectively have only 767 independent directions. Training pressure drives the representations toward using each direction for something distinct.",
+      "linkedObjective": "vsb-obj-4"
+    }
+  ]
+}

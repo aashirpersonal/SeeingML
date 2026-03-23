@@ -1,0 +1,76 @@
+---
+id: "ev-narrative"
+chapterId: "eigenvectors"
+type: "narrative"
+order: 1
+estimatedMinutes: 5
+title: "Directions That Don't Rotate"
+glossaryTerms: ["eigenvector", "eigenvalue", "pca"]
+mathIntensity: "medium"
+hasCode: false
+---
+
+Apply a matrix to most vectors and something changes: the vector rotates to a new direction, not just a new length. But a few special directions survive the transformation with their direction intact — they only stretch or shrink, never rotating. These are **eigenvectors**.
+
+The word "eigen" is German for "own" or "characteristic." An eigenvector is a matrix's own direction — the direction the transformation acts along most simply.
+
+## The eigenvector equation
+
+If **v** is an eigenvector of matrix A with eigenvalue λ, then:
+
+<MathBlock
+  label="The eigenvector equation"
+  latex="A\mathbf{v} = \lambda\mathbf{v}"
+/>
+
+Reading this left to right: multiply the matrix A by the vector **v**, and you get back the exact same vector **v**, scaled by the scalar λ. The direction of **v** is unchanged. Its length is multiplied by |λ|.
+
+Each symbol's role:
+- **A** — the matrix (the transformation)
+- **v** — the eigenvector (a direction the transformation acts along)
+- **λ** — the eigenvalue (the stretch factor — how much **v** scales)
+
+## What eigenvalues mean
+
+The eigenvalue λ determines the effect on the eigenvector's length and direction:
+
+<ComparisonTable
+  columns={["λ value", "Effect on eigenvector", "Example"]}
+  rows={[
+    ["λ > 1", "Stretches in that direction", "λ = 2 doubles the length"],
+    ["0 < λ < 1", "Shrinks in that direction", "λ = 0.5 halves the length"],
+    ["λ = 1", "Eigenvector is fixed — no change", "Identity matrix: every vector is an eigenvector"],
+    ["λ = −1", "Flips direction, same length", "Reflection through origin along that axis"],
+    ["λ = 0", "Collapses to zero — direction is destroyed", "Singular matrix: that direction is lost"]
+  ]}
+/>
+
+<Callout type="insight">
+A diagonal matrix's eigenvectors are exactly the standard basis vectors. For A = [[3, 0], [0, 1]], multiplying A by (1, 0) gives (3, 0) — same direction, scaled by 3. Multiplying A by (0, 1) gives (0, 1) — unchanged. The diagonal entries 3 and 1 are the eigenvalues. Reading eigenvectors off a diagonal matrix requires no computation at all.
+</Callout>
+
+## Not every matrix has real eigenvectors
+
+A pure rotation matrix — one that turns every vector by the same angle θ (with θ ≠ 0° and θ ≠ 180°) — has no real eigenvectors. Every real vector changes direction under such a rotation; there is no stable direction in the plane. The eigenvalues of a rotation matrix are complex numbers e^(iθ) and e^(−iθ), which have no real-valued eigenvectors.
+
+Symmetric matrices (where the entry at row i, column j equals the entry at row j, column i) are special: they always have real eigenvalues and their eigenvectors are always perpendicular to each other. The covariance matrices used in PCA are symmetric by construction — this is why PCA always yields real, perpendicular principal components.
+
+## PCA: eigenvectors of a dataset
+
+<Callout type="history">
+Karl Pearson introduced principal component analysis in 1901 as a method for fitting lines and planes to point clouds in multi-dimensional space. The same mathematical structure now operates on datasets with hundreds of thousands of features — from face-recognition systems that represent faces as high-dimensional vectors and compress them with PCA, to genomic studies where PCA of genetic variation data separates population clusters across continents.
+</Callout>
+
+<RealWorldNote>
+**Principal Component Analysis** finds the eigenvectors of a dataset's covariance matrix — the matrix that encodes how much each pair of features varies together. Each eigenvector is a direction in feature space. The corresponding eigenvalue is the variance of the data projected onto that direction: the larger the eigenvalue, the more information that direction carries.
+
+Compressing a 1000-feature dataset to 10 dimensions via PCA retains the 10 eigenvectors with the largest eigenvalues and discards the rest. This is the best 10-dimensional approximation of the data in the least-squares sense. In practice, PCA is computed via singular value decomposition of the data matrix rather than explicitly forming the covariance matrix, which avoids numerical issues with large feature counts.
+</RealWorldNote>
+
+<CommonMistake>
+Eigenvectors are not always the x and y axes. This is only true for diagonal matrices. For a symmetric matrix like [[2, 1], [1, 2]], the eigenvectors point along the diagonal directions (1, 1) and (1, −1), normalised — not along the coordinate axes. The eigenvectors depend entirely on the specific entries of the matrix.
+</CommonMistake>
+
+<KeyTerm id="eigenvector" />
+<KeyTerm id="eigenvalue" />
+<KeyTerm id="pca" />

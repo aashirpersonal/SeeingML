@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 185">
+  <defs>
+    <marker id="arr-acc" viewBox="0 -5 10 10" refX="9" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-accent)"/>
+    </marker>
+    <marker id="arr-d5" viewBox="0 -5 10 10" refX="9" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-domain-5)"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="450" height="185" fill="var(--color-bg-elevated)" rx="8"/>
+
+  <!-- LEFT PANEL: BEFORE -->
+  <!-- Subtle grid -->
+  <line x1="95" y1="20" x2="95" y2="165" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <line x1="140" y1="20" x2="140" y2="165" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <line x1="20" y1="150" x2="180" y2="150" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <line x1="20" y1="105" x2="180" y2="105" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <!-- Axes -->
+  <line x1="20" y1="150" x2="175" y2="150" stroke="var(--color-text-subtle)" stroke-width="1"/>
+  <line x1="95" y1="20" x2="95" y2="165" stroke="var(--color-text-subtle)" stroke-width="1"/>
+  <!-- Unit square filled -->
+  <path d="M95,150 L140,150 L140,105 L95,105 Z" fill="var(--color-accent)" fill-opacity="0.15" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <!-- e₁ arrow -->
+  <line x1="95" y1="150" x2="130" y2="150" stroke="var(--color-accent)" stroke-width="2" marker-end="url(#arr-acc)"/>
+  <text x="145" y="147" font-size="11" fill="var(--color-accent)" font-weight="600">e₁</text>
+  <!-- e₂ arrow -->
+  <line x1="95" y1="150" x2="95" y2="115" stroke="var(--color-domain-5)" stroke-width="2" marker-end="url(#arr-d5)"/>
+  <text x="80" y="104" font-size="11" fill="var(--color-domain-5)" font-weight="600">e₂</text>
+  <!-- "Before" label -->
+  <text x="100" y="178" text-anchor="middle" font-size="10" fill="var(--color-text-subtle)">Before</text>
+
+  <!-- SEPARATOR -->
+  <text x="225" y="133" text-anchor="middle" font-size="22" fill="var(--color-text-subtle)">→</text>
+  <text x="225" y="149" text-anchor="middle" font-size="9" fill="var(--color-text-subtle)">shear</text>
+
+  <!-- RIGHT PANEL: AFTER — shear [[1, 0.7], [0, 1]], origin (335, 150), scale 45px -->
+  <!-- Subtle grid -->
+  <line x1="335" y1="20" x2="335" y2="165" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <line x1="380" y1="20" x2="380" y2="165" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <line x1="260" y1="150" x2="435" y2="150" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <line x1="260" y1="105" x2="435" y2="105" stroke="var(--color-border-subtle)" stroke-width="0.5"/>
+  <!-- Axes -->
+  <line x1="260" y1="150" x2="430" y2="150" stroke="var(--color-text-subtle)" stroke-width="1"/>
+  <line x1="335" y1="20" x2="335" y2="165" stroke="var(--color-text-subtle)" stroke-width="1"/>
+  <!-- Ghost unit square (dashed, original position) -->
+  <path d="M335,150 L380,150 L380,105 L335,105 Z" fill="none" stroke="var(--color-text-subtle)" stroke-width="1" stroke-dasharray="4 3" opacity="0.45"/>
+  <!-- Transformed square: corners (0,0)→(335,150), (1,0)→(380,150), (1,1)→(411.5,105), (0,1)→(366.5,105) -->
+  <path d="M335,150 L380,150 L412,105 L367,105 Z" fill="var(--color-accent)" fill-opacity="0.15" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <!-- col₁ arrow: e₁ → (1,0) → same position (shear leaves e₁ unchanged) -->
+  <line x1="335" y1="150" x2="370" y2="150" stroke="var(--color-accent)" stroke-width="2" marker-end="url(#arr-acc)"/>
+  <text x="385" y="147" font-size="11" fill="var(--color-accent)" font-weight="600">col₁</text>
+  <!-- col₂ arrow: e₂ → (0.7, 1) → pixel (335+31.5, 150-45) = (366.5, 105) -->
+  <line x1="335" y1="150" x2="361" y2="114" stroke="var(--color-domain-5)" stroke-width="2" marker-end="url(#arr-d5)"/>
+  <text x="368" y="103" font-size="11" fill="var(--color-domain-5)" font-weight="600">col₂</text>
+  <!-- "After" label -->
+  <text x="370" y="178" text-anchor="middle" font-size="10" fill="var(--color-text-subtle)">After (shear)</text>
+</svg>

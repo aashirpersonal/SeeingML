@@ -1,0 +1,47 @@
+{
+  "id": "mm-checkpoint",
+  "chapterId": "matrix-multiplication",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on matrix multiplication and composition. Select an answer, then reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "mm-q1",
+      "type": "multiple-choice",
+      "question": "To apply transformation B to a vector v and then apply transformation A to the result, which expression is correct?",
+      "options": [
+        "ABv — multiply A and B first, then apply to v",
+        "BAv — B is written on the left because it is applied first",
+        "A + Bv — add the two transformed vectors",
+        "Both ABv and BAv give the same result"
+      ],
+      "correct": 0,
+      "explanation": "ABv = A(Bv). B acts on v first (it is rightmost, closest to v), producing an intermediate vector. Then A acts on that intermediate vector. Writing AB captures both operations: when you compute the product AB first and then apply it to v, you get the same result as applying B then A individually. BA would mean A acts on v first, then B — the reverse order.",
+      "linkedObjective": "mm-obj-1"
+    },
+    {
+      "id": "mm-q2",
+      "type": "true-or-false",
+      "statement": "Matrix multiplication is commutative: AB = BA for any two 2×2 matrices A and B.",
+      "correct": false,
+      "explanation": "False. Matrix multiplication is not commutative in general. A concrete counterexample: let A = [[0, -1], [1, 0]] (rotation 90° CCW) and B = [[1, 1], [0, 1]] (horizontal shear). Then AB = [[0, -1], [1, 1]] and BA = [[1, -1], [1, 0]], which are different matrices. Geometrically, rotating a sheared shape differs from shearing a rotated shape. Commutativity holds only in special cases, such as when both matrices are diagonal or when one is a scalar multiple of the identity.",
+      "linkedObjective": "mm-obj-2"
+    },
+    {
+      "id": "mm-q3",
+      "type": "multiple-choice",
+      "question": "A neural network has two linear layers with weight matrices W₁ and W₂, and no activation function between them. Why does this have the same expressive power as a single linear layer?",
+      "options": [
+        "The composition W₂(W₁x) = (W₂W₁)x, where W₂W₁ is a single matrix — any two linear transformations composed are still linear",
+        "The two matrices cancel each other out, leaving only the identity",
+        "The gradient signal cannot flow backwards through two linear layers",
+        "Adding more linear layers increases the rank of the weight matrix, which limits expressiveness"
+      ],
+      "correct": 0,
+      "explanation": "The key property is that the composition of any two linear transformations is itself linear. W₂(W₁x) = (W₂W₁)x by associativity of matrix multiplication, and W₂W₁ is just another matrix M. The two-layer network y = W₂W₁x is equivalent to the single-layer network y = Mx for M = W₂W₁. This extends to any number of stacked linear layers: the entire stack collapses to one matrix. Nonlinear activations (ReLU, GELU, etc.) are the only way to break this collapse and give depth genuine representational benefit.",
+      "linkedObjective": "mm-obj-3"
+    }
+  ]
+}

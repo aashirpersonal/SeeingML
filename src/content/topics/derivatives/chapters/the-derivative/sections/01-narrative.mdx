@@ -1,0 +1,79 @@
+---
+title: The Slope at a Point
+estimatedMinutes: 5
+mathIntensity: medium
+hasCode: false
+glossaryTerms: [derivative, tangent-line, critical-point]
+---
+
+## Instantaneous rate of change
+
+A straight line has a single slope — rise over run — that is the same everywhere along it. A curve is different. Its steepness changes from point to point: a parabola is flat at its vertex and becomes steeper as you move away; a sine wave accelerates toward zero and flattens out at its peaks.
+
+The **derivative** at a point is the answer to the question: *what is the slope of this curve right here?* Not the average slope between two distant points, but the instantaneous rate of change at a single location.
+
+<KeyTerm id="derivative">The **derivative** f′(x) of a function f at a point x is the instantaneous rate of change of f at x — the slope of the tangent line to the graph of f at that point.</KeyTerm>
+
+## The tangent line
+
+The geometric interpretation of the derivative is the **tangent line**: the unique straight line that just touches the curve at a single point without crossing it, matching the curve's direction exactly at that location.
+
+<Figure
+  src="/images/mathematical-foundations/derivatives/derivative-tangent-line.svg"
+  alt="The parabola y = x² with a tangent line drawn at x₀ = 1. The tangent line has slope 2, shown by a small right triangle with labels run and rise. The slope equals rise divided by run."
+  caption="The tangent line at x₀ = 1 on y = x². The slope of this line — rise divided by run — equals f ′(x₀) = 2."
+  width={480}
+  className="mx-auto"
+/>
+
+<KeyTerm id="tangent-line">The **tangent line** at a point on a curve is the straight line that matches the curve's direction at that point. Its slope is the derivative at that point.</KeyTerm>
+
+The slope of the tangent can be computed by taking two points on the curve very close together and measuring their slope, then letting the gap shrink to zero. This limiting process is the formal definition:
+
+<MathBlock latex="f'(x) = \lim_{h \to 0} \frac{f(x+h) - f(x)}{h}" />
+
+This is the formal definition — the slope of the line between two points as the gap h between them shrinks to zero.
+
+## Common derivatives
+
+Rather than computing limits every time, a set of standard rules covers the functions that appear most often in practice.
+
+<ComparisonTable
+  columns={["f(x)", "f′(x)", "In plain English"]}
+  rows={[
+    ["xⁿ", "n xⁿ⁻¹", "Bring down the exponent, reduce it by 1"],
+    ["eˣ", "eˣ", "The exponential is its own derivative"],
+    ["ln x", "1/x", "The slope shrinks as x grows; undefined at x ≤ 0"],
+    ["constant c", "0", "A constant never changes — its derivative is zero"]
+  ]}
+/>
+
+## Where the derivative is zero — critical points
+
+The derivative is zero wherever the tangent line is horizontal. These locations — called **critical points** — are the candidates for local minima and maxima: the peaks and valleys of the function's graph.
+
+<Figure
+  src="/images/mathematical-foundations/derivatives/derivative-critical-points.svg"
+  alt="The curve y = x³ − 3x with horizontal dashed tangent lines at its local maximum at x = −1 and its local minimum at x = 1. Both are labelled f′(x) = 0."
+  caption="Critical points on y = x³ − 3x. At each marked point the tangent is horizontal — f ′(x) = 0 — but one is a maximum and the other a minimum."
+  width={480}
+  className="mx-auto"
+/>
+
+<KeyTerm id="critical-point">A **critical point** is a location where f′(x) = 0. Critical points include local minima, local maxima, and saddle points.</KeyTerm>
+
+<Callout type="insight">
+A zero derivative is necessary for a minimum or maximum, but not sufficient. The function f(x) = x³ has f′(0) = 0, yet x = 0 is neither a minimum nor a maximum — the function is still increasing on both sides. Context (the second derivative, or simply looking at nearby values) is required to distinguish minima, maxima, and saddle points.
+</Callout>
+
+## The ML connection
+
+Every neural network training loop reduces to the problem of finding where the loss function's derivative (or gradient, in the multi-dimensional case) is zero — or acceptably small. Gradient descent navigates the loss surface by following the slope downhill at each step.
+
+<RealWorldNote>
+**Gradient descent** works by computing the derivative of the loss with respect to every weight, then nudging each weight in the direction that reduces the loss. Each training step moves the weights slightly in the negative gradient direction. The process continues until the gradient is near zero everywhere — a point where the loss function is locally flat, meaning no single-step adjustment can reduce the loss further.
+</RealWorldNote>
+
+<CommonMistake>
+Reaching f′(x) = 0 does not guarantee you have found a minimum. Neural network loss landscapes are high-dimensional and contain saddle points — locations where the gradient is zero but the loss can still decrease by moving in a different direction. Optimisers like Adam use momentum and adaptive learning rates partly to escape these flat regions.
+</CommonMistake>

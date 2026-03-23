@@ -1,0 +1,111 @@
+{
+  "id": "the-chain-rule",
+  "topicId": "derivatives",
+  "domainId": "mathematical-foundations",
+  "slug": "the-chain-rule",
+  "order": 3,
+  "title": "The Chain Rule — How Backpropagation Works",
+  "shortTitle": "The Chain Rule",
+  "tagline": "Differentiating compositions — the mechanism behind every training update in neural networks",
+  "overview": "The chain rule is the single mathematical fact that makes training neural networks possible. It says how to differentiate a composition of functions: multiply the derivatives at each stage. A neural network is a long composition — input through weights and activations, repeated layer by layer. Backpropagation is simply the chain rule applied in reverse from the loss back to every weight, multiplying local gradients at each step. Understanding the chain rule explains both how networks learn and why they can fail to learn when those local gradients become very small.",
+  "realWorldHook": "Every time PyTorch or TensorFlow calls .backward(), it is executing the chain rule through a computation graph. The partial derivative that flows back to each weight is a product of many local derivatives — one per layer. When those derivatives are repeatedly small numbers, their product can shrink to nearly zero, leaving early weights with no useful training signal. That is the vanishing gradient problem, and it is the reason transformers and residual networks were designed the way they were.",
+  "learningObjectives": [
+    {
+      "id": "chain-obj-1",
+      "bloom": "apply",
+      "text": "Apply the chain rule to a two-function composition y = f(g(x)) by computing the inner derivative du/dx, the outer derivative dy/du, and multiplying them to obtain dy/dx."
+    },
+    {
+      "id": "chain-obj-2",
+      "bloom": "analyse",
+      "text": "Trace the chain rule through a two-layer neural network, identifying which partial derivative is computed at each layer during the backward pass and explaining why the order reverses relative to the forward pass."
+    },
+    {
+      "id": "chain-obj-3",
+      "bloom": "understand",
+      "text": "Explain why vanishing gradients occur in deep networks: when many local derivatives are less than 1, their product shrinks exponentially, leaving early weights with an effectively zero training signal."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the chain rule?",
+      "answer": "If y = f(g(x)), the chain rule says dy/dx = (dy/du) · (du/dx), where u = g(x). In words: to differentiate a composition, multiply the derivative of the outer function (evaluated at the inner function's output) by the derivative of the inner function. The rule extends to any number of composed functions: if y = f(g(h(x))), then dy/dx = (dy/dv) · (dv/du) · (du/dx) where v = g(u) and u = h(x). Each arrow in the chain contributes a multiplicative factor."
+    },
+    {
+      "question": "What is backpropagation?",
+      "answer": "Backpropagation is the algorithm for computing the gradient of a neural network's loss function with respect to every weight in a single backward pass. It applies the chain rule layer by layer, starting at the loss and working backward to the input. At each layer it computes the local derivative of that layer's output with respect to its input, then multiplies by the gradient flowing in from the layer above. The result is the gradient with respect to that layer's weights — the number that tells gradient descent how to adjust those weights."
+    },
+    {
+      "question": "What are vanishing gradients?",
+      "answer": "Vanishing gradients occur when the product of local derivatives along a backpropagation chain becomes extremely small. If each layer's local derivative has magnitude less than 1 — for example, the sigmoid function's derivative peaks at 0.25 — then multiplying ten such values gives a gradient of order 10⁻⁷ or smaller at the first layer. That layer's weights effectively receive no training signal and stop learning. Architectures like LSTMs, ResNets, and Transformers were designed specifically to prevent this."
+    },
+    {
+      "question": "Why does the backward pass run in reverse order?",
+      "answer": "Because the chain rule requires the derivative of each function's output with respect to its input, and those outputs were computed in forward order. To differentiate a composition f(g(h(x))), you need dy/dv first (from f), then multiply by dv/du (from g), then by du/dx (from h). That is the reverse of how x → h → g → f → y was computed. Backpropagation exploits this structure by storing intermediate activations during the forward pass, then consuming them in reverse to compute local derivatives."
+    }
+  ],
+  "sections": [
+    {
+      "id": "chain-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Composition, the Chain Rule, and Backpropagation"
+    },
+    {
+      "id": "chain-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "chain-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Explore the Chain Rule"
+    },
+    {
+      "id": "chain-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Chain Rule, Backprop, and Vanishing Gradients"
+    },
+    {
+      "id": "chain-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 16,
+  "difficulty": "intermediate",
+  "previousChapterId": "the-gradient",
+  "nextChapterId": null,
+  "seo": {
+    "title": "The Chain Rule — How Backpropagation Works — SeeingML",
+    "description": "Understand the chain rule for composed functions and how backpropagation applies it in reverse through a neural network. Learn why vanishing gradients occur and how modern architectures address them.",
+    "keywords": ["chain rule", "backpropagation", "vanishing gradients", "composition", "derivative", "neural network", "calculus", "machine learning", "gradient descent"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/derivatives/the-chain-rule",
+    "ogTitle": "The Chain Rule — How Backpropagation Works — SeeingML",
+    "ogDescription": "Differentiating compositions — the mechanism behind every training update in neural networks.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "The Chain Rule — How Backpropagation Works — SeeingML",
+    "twitterDescription": "Differentiating compositions — the mechanism behind every training update in neural networks.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

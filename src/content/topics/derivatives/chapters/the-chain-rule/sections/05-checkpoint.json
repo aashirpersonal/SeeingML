@@ -1,0 +1,47 @@
+{
+  "id": "chain-rule-checkpoint",
+  "chapterId": "the-chain-rule",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Pick an answer and click reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "cr-q1",
+      "type": "multiple-choice",
+      "question": "If $g(x) = x^2$ and $f(u) = e^u$, what is $\\frac{d}{dx}f(g(x))$ at $x = 2$?",
+      "options": [
+        "$2e^4$",
+        "$4e^4$",
+        "$2e^2$",
+        "$e^4$"
+      ],
+      "correct": 1,
+      "explanation": "By the chain rule: dy/dx = f'(g(x)) · g'(x). Here g(2) = 4, f'(u) = eᵘ so f'(g(2)) = e⁴, and g'(x) = 2x so g'(2) = 4. Product: 4e⁴.",
+      "linkedObjective": "cr-obj-1"
+    },
+    {
+      "id": "cr-q2",
+      "type": "true-or-false",
+      "statement": "Backpropagation computes gradients by applying the chain rule in the same forward order as the network's forward pass.",
+      "correct": false,
+      "explanation": "Backpropagation applies the chain rule in reverse — starting from the loss and working backward through each layer toward the input. This is why it is called backpropagation: the gradient signal propagates backwards.",
+      "linkedObjective": "cr-obj-2"
+    },
+    {
+      "id": "cr-q3",
+      "type": "multiple-choice",
+      "question": "A 10-layer network has a derivative of 0.1 at every layer. Approximately what is the gradient magnitude at the first layer?",
+      "options": [
+        "1.0",
+        "0.1",
+        "0.0000000001",
+        "It depends on the learning rate"
+      ],
+      "correct": 2,
+      "explanation": "The chain rule multiplies derivatives across layers: 0.1¹⁰ = 10⁻¹⁰ = 0.0000000001. This exponentially small gradient means the first layer receives almost no learning signal — the vanishing gradient problem.",
+      "linkedObjective": "cr-obj-3"
+    }
+  ]
+}

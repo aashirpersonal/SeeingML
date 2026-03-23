@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240">
+  <!-- Background -->
+  <rect width="480" height="240" fill="var(--color-bg-elevated)" rx="8"/>
+
+  <!-- Light grid -->
+  <line x1="70" y1="30"  x2="430" y2="30"  stroke="var(--color-border-subtle)" stroke-width="0.5" stroke-dasharray="3 3"/>
+  <line x1="70" y1="210" x2="430" y2="210" stroke="var(--color-border-subtle)" stroke-width="0.5" stroke-dasharray="3 3"/>
+  <line x1="170" y1="15" x2="170" y2="225" stroke="var(--color-border-subtle)" stroke-width="0.5" stroke-dasharray="3 3"/>
+  <line x1="310" y1="15" x2="310" y2="225" stroke="var(--color-border-subtle)" stroke-width="0.5" stroke-dasharray="3 3"/>
+
+  <!-- Axes -->
+  <line x1="65"  y1="120" x2="430" y2="120" stroke="var(--color-text-subtle)" stroke-width="1"/>
+  <polygon points="430,117 437,120 430,123" fill="var(--color-text-subtle)"/>
+  <line x1="240" y1="15"  x2="240" y2="228" stroke="var(--color-text-subtle)" stroke-width="1"/>
+  <polygon points="237,15 240,8 243,15" fill="var(--color-text-subtle)"/>
+
+  <!-- Axis tick labels -->
+  <text x="170" y="132" font-size="9" fill="var(--color-text-subtle)" text-anchor="middle">−1</text>
+  <text x="310" y="132" font-size="9" fill="var(--color-text-subtle)" text-anchor="middle">1</text>
+  <text x="248" y="34"  font-size="9" fill="var(--color-text-subtle)">2</text>
+  <text x="248" y="214" font-size="9" fill="var(--color-text-subtle)">−2</text>
+
+  <!-- Curve f(x) = x³ − 3x (origin (240,120), x_scale=70, y_scale=45) -->
+  <!-- Key points: x=-2→y=-2 (px=100,py=210), x=-1→y=2 (px=170,py=30), x=1→y=-2 (px=310,py=210), x=2→y=2 (px=380,py=30) -->
+  <polyline
+    points="100,210 114,139 128,88 142,55 156,36 170,30 184,35 205,58 240,120 275,182 296,205 310,210 324,204 338,186 352,152 366,101 380,30"
+    fill="none"
+    stroke="var(--color-text-muted)"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+    stroke-linecap="round"/>
+
+  <!-- Horizontal dashed tangent at local MAX (−1, 2) → pixel (170, 30) -->
+  <line x1="120" y1="30" x2="225" y2="30"
+        stroke="var(--color-accent)" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.85"/>
+  <!-- Point at local max -->
+  <circle cx="170" cy="30" r="5" fill="var(--color-accent)"/>
+  <!-- Label for local max -->
+  <text x="120" y="22" font-size="10" fill="var(--color-accent)" font-weight="600">f ′(x) = 0</text>
+  <text x="120" y="14" font-size="10" fill="var(--color-accent)">local maximum</text>
+
+  <!-- Horizontal dashed tangent at local MIN (1, −2) → pixel (310, 210) -->
+  <line x1="258" y1="210" x2="365" y2="210"
+        stroke="var(--color-domain-5)" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.85"/>
+  <!-- Point at local min -->
+  <circle cx="310" cy="210" r="5" fill="var(--color-domain-5)"/>
+  <!-- Label for local min -->
+  <text x="268" y="228" font-size="10" fill="var(--color-domain-5)" font-weight="600">f ′(x) = 0</text>
+  <text x="268" y="238" font-size="10" fill="var(--color-domain-5)">local minimum</text>
+
+  <!-- Curve label -->
+  <text x="388" y="36" font-size="11" fill="var(--color-text-muted)" font-style="italic">y = x³ − 3x</text>
+</svg>

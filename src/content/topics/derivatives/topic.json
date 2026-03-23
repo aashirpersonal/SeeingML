@@ -1,0 +1,69 @@
+{
+  "id": "derivatives",
+  "domainId": "mathematical-foundations",
+  "slug": "derivatives",
+  "order": 3,
+  "title": "Derivatives and Gradients",
+  "shortTitle": "Derivatives",
+  "tagline": "The rate of change at a point — and why it drives every training loop",
+  "description": "A derivative measures how fast a function's output changes as its input changes. That single idea — the slope of a curve at a point — underlies every training algorithm in machine learning. Gradient descent moves in the direction the derivative points downhill; backpropagation computes derivatives through every layer; second-order optimisers use curvature. This topic builds the geometric intuition from the ground up.",
+  "overviewMdx": "topics/derivatives/overview.mdx",
+  "glossaryTerms": [],
+  "chapters": ["the-derivative", "the-gradient", "the-chain-rule"],
+  "estimatedMinutes": 40,
+  "difficulty": "intermediate",
+  "prerequisites": [
+    {
+      "topicId": "vectors",
+      "reason": "The gradient is a vector of partial derivatives — you need to understand vectors first",
+      "essential": true
+    },
+    {
+      "topicId": "matrices",
+      "reason": "The Jacobian is a matrix of derivatives — useful context for understanding how derivatives extend to vector-valued functions",
+      "essential": false
+    }
+  ],
+  "relatedTopics": ["vectors", "matrices"],
+  "furtherReading": [
+    {
+      "title": "3Blue1Brown — Essence of Calculus",
+      "type": "video",
+      "url": "https://www.youtube.com/playlist?list=PLZHQObOWTQDMsr9K-rj53DwVRMYO3t5Yr",
+      "description": "Grant Sanderson's twelve-video series on calculus, beginning with the derivative as a slope and building to the fundamental theorem. Each video uses animated geometry to build intuition before introducing notation.",
+      "free": true
+    },
+    {
+      "title": "Khan Academy — Differential Calculus",
+      "type": "course",
+      "url": "https://www.khanacademy.org/math/differential-calculus",
+      "description": "A complete free course on derivatives from first principles through the chain rule and implicit differentiation, with interactive exercises and worked examples.",
+      "free": true
+    },
+    {
+      "title": "Deep Learning — Chapter 4: Numerical Computation",
+      "type": "book",
+      "url": "https://www.deeplearningbook.org/contents/numerical.html",
+      "description": "Goodfellow, Bengio, and Courville's treatment of derivatives in the context of numerical optimisation for deep learning, covering gradient descent, Jacobians, and the Hessian.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Derivatives and Gradients — SeeingML",
+    "description": "Build geometric intuition for derivatives and gradients. Learn what the derivative measures, why f′(x) = 0 marks critical points, and how gradient descent uses derivatives to train neural networks.",
+    "keywords": ["derivative", "gradient", "tangent line", "critical point", "gradient descent", "calculus", "machine learning mathematics", "loss function", "backpropagation"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/derivatives",
+    "ogTitle": "Derivatives and Gradients — SeeingML",
+    "ogDescription": "The rate of change at a point — and why it drives every training loop.",
+    "ogImage": "https://seeingml.com/og/derivatives.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Derivatives and Gradients — SeeingML",
+    "twitterDescription": "The rate of change at a point — and why it drives every training loop.",
+    "twitterImage": "https://seeingml.com/og/derivatives.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

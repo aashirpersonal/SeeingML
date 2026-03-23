@@ -1,0 +1,26 @@
+---
+id: "mm-reflection"
+chapterId: "matrix-multiplication"
+type: "reflection"
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "AB means apply B first, then A. The right-hand matrix acts first because ABv = A(Bv). Reading the product left-to-right gives the reverse of the application order."
+  - "Matrix multiplication is not commutative in general. A concrete geometric case: let A be a 90° CCW rotation and B be a horizontal shear. AB shears first and then rotates; BA rotates first and then shears. The two composed squares land in different positions — AB ≠ BA."
+  - "The identity matrix I leaves every vector unchanged: Iv = v. It is the multiplicative neutral element: MI = IM = M for any matrix M. It plays the same role as 1 in ordinary multiplication."
+  - "Stacking linear layers in a neural network without nonlinear activations collapses to a single linear layer. W₂(W₁x) = (W₂W₁)x, and W₂W₁ is just another matrix. Depth without nonlinearity adds no expressive power."
+---
+
+Matrix multiplication encodes the composition of two linear transformations. The product AB represents B acting first, then A — because in the expression AB**v**, the vector **v** is closest to B, so B multiplies it first, and then A multiplies the intermediate result. This is the most common source of confusion with matrix products: the left-to-right reading order is the reverse of the geometric application order.
+
+The non-commutativity of matrix multiplication has a direct geometric interpretation. Take A to be the 90° CCW rotation matrix [[0, −1], [1, 0]] and B to be the horizontal shear [[1, 1], [0, 1]]. Applying B first and then A (the product AB) shears the unit square into a parallelogram and then rotates that parallelogram. Applying A first and then B (the product BA) rotates the unit square into a rotated square and then shears that rotated shape. The resulting shapes occupy different regions of the plane — AB ≠ BA. You can verify algebraically:
+
+AB = [[0, −1], [1, 0]] · [[1, 1], [0, 1]] = [[0·1 + (−1)·0, 0·1 + (−1)·1], [1·1 + 0·0, 1·1 + 0·1]] = [[0, −1], [1, 1]]
+
+BA = [[1, 1], [0, 1]] · [[0, −1], [1, 0]] = [[1·0 + 1·1, 1·(−1) + 1·0], [0·0 + 1·1, 0·(−1) + 1·0]] = [[1, −1], [1, 0]]
+
+The two products are different matrices with different columns and different determinants.
+
+The **identity matrix** I = [[1, 0], [0, 1]] is the geometric no-op: it maps every vector to itself — I**v** = **v** for all **v**. Multiplying any matrix M by I on either side returns M unchanged: MI = IM = M. This makes I the multiplicative neutral element for matrix multiplication, analogous to the number 1 for scalar multiplication. The identity serves as the reference point for matrix inverses: a matrix M is invertible if and only if there exists M⁻¹ such that M⁻¹M = MM⁻¹ = I.
+
+The practical consequence for neural networks is stark. Two linear layers with weight matrices W₁ and W₂ compute **y** = W₂(W₁**x**) = (W₂W₁)**x**. The parenthesized product W₂W₁ is itself a matrix — a single linear transformation. No matter how many linear layers you stack, the composition is always expressible as one matrix multiplication. The entire depth of the network collapses. The only escape is a nonlinear function between layers: once σ is nonlinear, **y** = W₂σ(W₁**x**) cannot be written as a single matrix-vector product, and depth genuinely increases what the network can represent.

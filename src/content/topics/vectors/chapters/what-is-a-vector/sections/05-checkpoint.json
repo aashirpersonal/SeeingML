@@ -1,0 +1,47 @@
+{
+  "id": "wv-checkpoint",
+  "chapterId": "what-is-a-vector",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on vectors, magnitude, and direction. Answers are revealed when you expand each question — there is no score.",
+  "questions": [
+    {
+      "id": "wv-q1",
+      "type": "multiple-choice",
+      "question": "You multiply every component of a vector by 3. What changes?",
+      "options": [
+        "Magnitude only",
+        "Direction only",
+        "Both magnitude and direction",
+        "Neither — the vector is unchanged"
+      ],
+      "correct": 0,
+      "explanation": "Multiplying all components by the same positive scalar scales the vector uniformly: the magnitude is multiplied by 3, but the direction is preserved. Each component grows proportionally, so the arrow points in exactly the same direction — just three times longer. This is what scalar multiplication means geometrically.",
+      "linkedObjective": "wv-obj-1"
+    },
+    {
+      "id": "wv-q2",
+      "type": "true-or-false",
+      "statement": "The vector (1, 0) and the vector (5, 0) point in the same direction.",
+      "correct": true,
+      "explanation": "True. Both vectors lie along the positive x-axis — (1, 0) is a unit vector along x, and (5, 0) is five times longer in exactly the same direction. Direction is determined by the ratio of components, not their absolute values. Normalising either vector gives (1, 0), confirming they are parallel and co-directional.",
+      "linkedObjective": "wv-obj-2"
+    },
+    {
+      "id": "wv-q3",
+      "type": "multiple-choice",
+      "question": "What is the magnitude of the vector (3, 4)?",
+      "options": [
+        "7",
+        "5",
+        "√7",
+        "25"
+      ],
+      "correct": 1,
+      "explanation": "Magnitude = √(3² + 4²) = √(9 + 16) = √25 = 5. This is a classic 3-4-5 Pythagorean triple. The components form the legs of a right triangle; the magnitude is the hypotenuse. Many students instinctively add components (3 + 4 = 7) rather than taking the Euclidean norm — option A is the most common wrong answer.",
+      "linkedObjective": "wv-obj-2"
+    }
+  ]
+}

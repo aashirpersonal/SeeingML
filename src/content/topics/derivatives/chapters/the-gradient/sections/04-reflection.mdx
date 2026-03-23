@@ -1,0 +1,30 @@
+---
+title: Direction, Magnitude, and the Descent Step
+estimatedMinutes: 2
+keyPoints:
+  - "The gradient ∇f(x) is the vector of partial derivatives — it points in the direction of steepest ascent and has magnitude equal to the rate of that ascent. The negative gradient −∇f points downhill."
+  - "One gradient descent step is w_{t+1} = w_t − η∇L. The learning rate η controls the step size: too small and convergence is slow; too large and the update overshoots the minimum."
+  - "In neural networks, backpropagation computes ∇L with respect to every weight in a single backward pass. Training is the process of taking gradient descent steps until ‖∇L‖ is acceptably small."
+---
+
+## What the gradient encodes
+
+The gradient ∇f(x) is a vector in the input space — the same space as x. Its direction is the direction of steepest ascent; its magnitude is the steepness. At a minimum, the gradient is the zero vector: no direction increases the function, so the loss surface is locally flat.
+
+The gradient lives in the input space, not the output space. For a loss function with a million weights, the gradient has a million components — one measuring how much the loss changes per unit change in each weight.
+
+## The descent update
+
+Moving in the negative gradient direction from any point guarantees that you are stepping downhill — at least for a small enough step. The update:
+
+<MathBlock latex="\mathbf{w}_{t+1} = \mathbf{w}_t - \eta \,\nabla L(\mathbf{w}_t)" />
+
+subtracts η times the gradient from every weight simultaneously. If ∂L/∂wᵢ is positive, the loss is rising in the wᵢ direction, so the update decreases wᵢ to reduce the loss. If ∂L/∂wᵢ is negative, the update increases wᵢ. The sign of the partial derivative tells the optimiser which way to push each weight.
+
+## What gradient descent cannot guarantee
+
+Reaching ‖∇L(w)‖ ≈ 0 confirms that no single-step gradient adjustment reduces the loss further from this point — but it does not confirm that the point is the global minimum. Loss surfaces for deep networks contain many saddle points where the gradient is zero but the loss could still decrease by moving in a different direction. Modern optimisers use momentum and adaptive step sizes to navigate past these flat regions, but the core operation remains: follow the negative gradient.
+
+<Callout type="insight">
+The gradient is a first-order object — it carries information about the local linear shape of the loss surface but nothing about its curvature. Second-order methods (Newton's method, natural gradient descent) use the Hessian (the matrix of second partial derivatives) to account for curvature, enabling larger and more accurate steps. They are rarely used for large neural networks because the Hessian has n² entries for n weights — intractable when n is in the billions.
+</Callout>

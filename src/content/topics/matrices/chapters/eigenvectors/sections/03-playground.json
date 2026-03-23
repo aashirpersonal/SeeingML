@@ -1,0 +1,123 @@
+{
+  "id": "ev-playground",
+  "chapterId": "eigenvectors",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "title": "Eigenvectors and the Vector Field",
+  "playgroundType": "matrix-transform",
+  "playgroundSchemaVersion": 1,
+  "description": "Set the matrix entries and observe how vectors on the unit circle transform. Arrows that point in the same direction before and after the transformation — only changing length — are eigenvectors. Toggle the eigenvector overlay to see them highlighted.",
+  "parameters": [
+    {
+      "id": "ev_preset",
+      "label": "Preset",
+      "type": "select",
+      "options": [
+        { "value": "symmetric",   "label": "Symmetric (two perpendicular eigenvectors)" },
+        { "value": "diagonal",    "label": "Diagonal (eigenvectors on axes)" },
+        { "value": "rotation-90", "label": "Pure rotation (no real eigenvectors)" },
+        { "value": "shear",       "label": "Shear (single repeated eigenvector)" }
+      ],
+      "defaultValue": "symmetric"
+    },
+    {
+      "id": "a",
+      "label": "Row 1 col 1",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 2
+    },
+    {
+      "id": "b",
+      "label": "Row 1 col 2",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 1
+    },
+    {
+      "id": "c",
+      "label": "Row 2 col 1",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 1
+    },
+    {
+      "id": "d",
+      "label": "Row 2 col 2",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 2
+    },
+    {
+      "id": "show_vector_field",
+      "label": "Show vector field",
+      "type": "toggle",
+      "defaultValue": true
+    },
+    {
+      "id": "show_eigenvectors",
+      "label": "Show eigenvectors",
+      "type": "toggle",
+      "defaultValue": true
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "presets-group",
+      "label": "Preset",
+      "parameterIds": ["ev_preset"],
+      "defaultExpanded": true
+    },
+    {
+      "id": "matrix-entries-group",
+      "label": "Matrix entries",
+      "parameterIds": ["a", "b", "c", "d"],
+      "defaultExpanded": true
+    },
+    {
+      "id": "display-group",
+      "label": "Display",
+      "parameterIds": ["show_vector_field", "show_eigenvectors"],
+      "defaultExpanded": true
+    }
+  ],
+  "initialState": {
+    "ev_preset": "symmetric",
+    "a": 2, "b": 1, "c": 1, "d": 2,
+    "show_vector_field": true,
+    "show_eigenvectors": true
+  },
+  "insights": [
+    {
+      "id": "insight-diagonal-eigenvectors",
+      "trigger": "Select the 'Diagonal' preset or set b=0 and c=0",
+      "observation": "The two eigenvectors point exactly along the x-axis and y-axis",
+      "explanation": "A diagonal matrix has zero off-diagonal entries, so each basis vector is unaffected by the other — the x-component and y-component transform independently. The diagonal entries are the eigenvalues: the first scales e₁ = (1, 0), the second scales e₂ = (0, 1). This is why diagonal form is so useful: eigenvectors and eigenvalues can be read off directly without solving any equation."
+    },
+    {
+      "id": "insight-symmetric-perpendicular",
+      "trigger": "Select the 'Symmetric' preset — notice the two eigenvector arrows",
+      "observation": "The two eigenvectors are perpendicular to each other",
+      "explanation": "Symmetric matrices (where entry (i,j) equals entry (j,i)) always produce real, mutually perpendicular eigenvectors. The covariance matrices used in PCA are always symmetric, which is why PCA principal components are always orthogonal directions — you can project onto them independently without mixing signals between components."
+    },
+    {
+      "id": "insight-rotation-no-eigenvectors",
+      "trigger": "Select the 'Pure rotation' preset",
+      "observation": "The 'No real eigenvectors' label appears and every vector field arrow rotates — none points in its original direction",
+      "explanation": "A rotation matrix (other than 0° or 180°) has no real eigenvectors because every real vector changes direction under rotation. There is no stable axis in the 2D plane. The eigenvalues are complex numbers, not real — they encode the rotation angle but cannot be visualised as real stretching directions. This is a fundamental difference between rotation and scaling or shearing."
+    }
+  ],
+  "a11yDescription": "Interactive canvas showing how a 2×2 matrix transforms vectors on the unit circle. Arrows show the direction and magnitude of each transformation. Highlighted eigenvectors remain pointing in the same direction, only changing length.",
+  "noscriptFallback": "Enable JavaScript to explore how eigenvectors remain stable under a matrix transformation while other vectors rotate.",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/eigenvectors/playground-01.webp"
+}

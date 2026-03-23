@@ -1,0 +1,38 @@
+---
+import { DOMAINS } from '@lib/data/domains';
+
+interface Props {
+  activeSlug?: string;
+}
+
+const { activeSlug } = Astro.props;
+---
+
+<div class="flex flex-col gap-1 p-4">
+  <span class="mb-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+    Domains
+  </span>
+
+  {DOMAINS.map((domain) => {
+    const isActive = domain.slug === activeSlug;
+    return (
+      <a
+        href={`/domains/${domain.slug}`}
+        class={`flex items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm transition-colors ${
+          isActive
+            ? 'bg-[var(--color-bg-elevated)] font-medium text-[var(--color-text)]'
+            : 'text-[var(--color-text-subtle)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]'
+        }`}
+      >
+        <span
+          class="h-1.5 w-1.5 shrink-0 rounded-full"
+          style={`background: ${domain.color}`}
+        />
+        <span class="truncate">{domain.title}</span>
+        {isActive && (
+          <span class="ml-auto h-1 w-1 shrink-0 rounded-full bg-[var(--color-accent)]" />
+        )}
+      </a>
+    );
+  })}
+</div>

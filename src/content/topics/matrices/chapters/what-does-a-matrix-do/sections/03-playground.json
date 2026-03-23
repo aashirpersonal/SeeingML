@@ -1,0 +1,171 @@
+{
+  "playgroundSchemaVersion": 1,
+  "id": "wmm-playground",
+  "chapterId": "what-does-a-matrix-do",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 4,
+  "playgroundType": "matrix-transform",
+  "title": "Transform the Unit Square",
+  "subtitle": "Adjust the four matrix entries a, b, c, d to see how the unit square transforms. Load a preset to jump to a rotation, scale, shear, or reflection.",
+  "computationEngine": "browser-math",
+  "parameters": [
+    {
+      "id": "preset",
+      "label": "Load preset",
+      "description": "Jump to a canonical transformation. Updates a, b, c, d automatically.",
+      "type": "select",
+      "default": "identity",
+      "group": "presets",
+      "options": [
+        { "value": "identity", "label": "Identity", "description": "The do-nothing matrix — every vector maps to itself." },
+        { "value": "rotation-90", "label": "Rotation 90° CCW", "description": "Rotate every vector 90° counterclockwise." },
+        { "value": "scale-2", "label": "Uniform scale ×2", "description": "Double every vector's length in both axes." },
+        { "value": "shear", "label": "Horizontal shear", "description": "Slide each point rightward by its height." },
+        { "value": "reflection-x", "label": "Reflect across x-axis", "description": "Flip every point across the x-axis." }
+      ],
+      "affects": "all four matrix entries (a, b, c, d)",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "a",
+      "label": "a  (top-left)",
+      "description": "Top-left entry of the matrix. Controls the x-component of where e₁ = (1, 0) lands.",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "x-component of the first column (where e₁ lands)",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "b",
+      "label": "b  (top-right)",
+      "description": "Top-right entry of the matrix. Controls the x-component of where e₂ = (0, 1) lands.",
+      "type": "slider",
+      "default": 0,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "x-component of the second column (where e₂ lands)",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "c",
+      "label": "c  (bottom-left)",
+      "description": "Bottom-left entry of the matrix. Controls the y-component of where e₁ = (1, 0) lands.",
+      "type": "slider",
+      "default": 0,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "y-component of the first column (where e₁ lands)",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "d",
+      "label": "d  (bottom-right)",
+      "description": "Bottom-right entry of the matrix. Controls the y-component of where e₂ = (0, 1) lands.",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "y-component of the second column (where e₂ lands)",
+      "pedagogicalWeight": "core"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "presets",
+      "label": "Presets",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "matrix-entries",
+      "label": "Matrix Entries",
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "visualizationLayers": [
+    {
+      "id": "ghost-square",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": false,
+      "label": "Original unit square",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Dashed outline of the original unit square before transformation"
+    },
+    {
+      "id": "transformed-square",
+      "layerType": "fill",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "label": "Transformed unit square",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Filled parallelogram showing the unit square after the matrix transformation"
+    },
+    {
+      "id": "column-arrows",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Column vectors col₁ and col₂",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Two arrows from the origin: col₁ in purple shows where e₁ lands, col₂ in amber shows where e₂ lands"
+    }
+  ],
+  "insights": [
+    {
+      "id": "wmm-insight-identity",
+      "trigger": "Load the Identity preset, or set a=1, b=0, c=0, d=1",
+      "observation": "The transformed square exactly overlaps the ghost square — nothing moves",
+      "explanation": "The identity matrix maps every vector to itself: M*v = v for all v. Its first column is e₁ = (1, 0) and its second column is e₂ = (0, 1). The transformation sends every point to the same point. This is the neutral element for matrix multiplication."
+    },
+    {
+      "id": "wmm-insight-collapse",
+      "trigger": "Set a=1, b=1, c=1, d=1 (all entries equal)",
+      "observation": "The transformed square collapses to a line and the warning appears",
+      "explanation": "When ad − bc = 1·1 − 1·1 = 0, the determinant is zero and the two columns [1, 1] and [1, 1] are identical — they point in the same direction. The transformation cannot spread space into two dimensions: every input vector maps to some multiple of (1, 1). The entire plane collapses onto that single line through the origin."
+    },
+    {
+      "id": "wmm-insight-rotation",
+      "trigger": "Load the Rotation 90° CCW preset",
+      "observation": "The unit square rotates to a new position — shape and size unchanged, orientation changed",
+      "explanation": "The rotation matrix has columns (0, 1) and (−1, 0): e₁ = (1, 0) maps to (0, 1) pointing up, and e₂ = (0, 1) maps to (−1, 0) pointing left. Every vector rotates exactly 90° counterclockwise. The determinant is 0·0 − (−1)·1 = 1 — area is preserved."
+    }
+  ],
+  "initialState": {
+    "preset": "identity",
+    "a": 1,
+    "b": 0,
+    "c": 0,
+    "d": 1
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/what-does-a-matrix-do/playground-01.webp",
+  "noscriptFallback": "This playground shows how a 2×2 matrix with entries a, b, c, d transforms the unit square. The original square (dashed ghost) has corners at (0,0), (1,0), (1,1), and (0,1). Applying the matrix maps each corner to a new position — (1,0) goes to (a, c), the first column of the matrix; (0,1) goes to (b, d), the second column. The filled parallelogram shows the transformed square. Two coloured arrows from the origin show where e₁ and e₂ land. When the determinant ad − bc reaches zero, the matrix is singular — the transformed square collapses to a line because the two columns point in the same direction. Use the preset selector to load canonical transformations: the identity (no change), a 90° rotation (det = 1, shape preserved), a 2× scale (det = 4, area quadruples), a horizontal shear (det = 1, shape distorts), and a reflection across the x-axis (det = −1, orientation reverses).",
+  "a11yDescription": "Interactive matrix transformation playground. A unit square is shown at the coordinate origin. Four sliders control the matrix entries a (top-left), b (top-right), c (bottom-left), and d (bottom-right). A dashed outline shows the original unit square; a filled parallelogram shows the transformed square. Two arrows show where the basis vectors e₁ and e₂ land: col₁ (purple, first column) and col₂ (amber, second column). A preset selector loads canonical transformations. When the determinant ad − bc is near zero, a warning indicates that space has collapsed to a line."
+}

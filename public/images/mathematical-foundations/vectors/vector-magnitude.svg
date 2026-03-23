@@ -1,0 +1,59 @@
+<svg viewBox="0 0 280 220" xmlns="http://www.w3.org/2000/svg" font-family="Inter, ui-sans-serif, sans-serif" overflow="hidden">
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="var(--color-bg-elevated)" rx="8"/>
+
+  <!-- Grid lines -->
+  <g stroke="var(--color-border)" stroke-width="0.5">
+    <line x1="40" y1="20" x2="40" y2="200"/>
+    <line x1="80" y1="20" x2="80" y2="200"/>
+    <line x1="120" y1="20" x2="120" y2="200"/>
+    <line x1="160" y1="20" x2="160" y2="200"/>
+    <line x1="200" y1="20" x2="200" y2="200"/>
+    <line x1="240" y1="20" x2="240" y2="200"/>
+    <line x1="20" y1="40" x2="260" y2="40"/>
+    <line x1="20" y1="80" x2="260" y2="80"/>
+    <line x1="20" y1="120" x2="260" y2="120"/>
+    <line x1="20" y1="160" x2="260" y2="160"/>
+  </g>
+
+  <!-- Axes -->
+  <line x1="20" y1="160" x2="260" y2="160" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+  <line x1="60" y1="20" x2="60" y2="200" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+
+  <!-- Axis labels -->
+  <text x="256" y="155" font-size="12" fill="var(--color-text-muted)" font-family="Inter, ui-sans-serif, sans-serif">x</text>
+  <text x="64" y="18" font-size="12" fill="var(--color-text-muted)" font-family="Inter, ui-sans-serif, sans-serif">y</text>
+
+  <!-- Defs -->
+  <defs>
+    <marker id="arr2" viewBox="0 -5 10 10" refX="9" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-accent)"/>
+    </marker>
+  </defs>
+
+  <!-- Right-angle triangle fill -->
+  <polygon points="60,160 180,160 180,80" fill="var(--color-accent)" opacity="0.06"/>
+
+  <!-- Component legs -->
+  <line x1="60" y1="160" x2="180" y2="160" stroke="var(--color-text-subtle)" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.8"/>
+  <line x1="180" y1="160" x2="180" y2="80" stroke="var(--color-text-subtle)" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.8"/>
+
+  <!-- Right-angle mark -->
+  <path d="M172,160 L172,152 L180,152" fill="none" stroke="var(--color-border)" stroke-width="1"/>
+
+  <!-- Vector arrow (hypotenuse) -->
+  <line x1="60" y1="160" x2="177" y2="83" stroke="var(--color-accent)" stroke-width="2.5" marker-end="url(#arr2)"/>
+
+  <!-- Origin dot -->
+  <circle cx="60" cy="160" r="3.5" fill="var(--color-accent)" opacity="0.7"/>
+
+  <!-- Component labels -->
+  <text x="120" y="176" font-size="12" fill="var(--color-text-muted)" text-anchor="middle" font-family="Inter, ui-sans-serif, sans-serif">3</text>
+  <text x="196" y="123" font-size="12" fill="var(--color-text-muted)" text-anchor="middle" font-family="Inter, ui-sans-serif, sans-serif">4</text>
+
+  <!-- Magnitude label along hypotenuse -->
+  <text x="105" y="108" font-size="12" fill="var(--color-accent)" transform="rotate(-34,105,108)" font-family="Inter, ui-sans-serif, sans-serif">‖v‖ = 5</text>
+
+  <!-- Formula -->
+  <text x="140" y="205" font-size="12" fill="var(--color-text-muted)" text-anchor="middle" font-family="Inter, ui-sans-serif, sans-serif">√(3² + 4²) = √25 = 5</text>
+</svg>

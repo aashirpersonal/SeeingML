@@ -1,0 +1,111 @@
+{
+  "id": "what-does-a-matrix-do",
+  "topicId": "matrices",
+  "domainId": "mathematical-foundations",
+  "slug": "what-does-a-matrix-do",
+  "order": 1,
+  "title": "What Does a Matrix Do?",
+  "shortTitle": "What Does a Matrix Do?",
+  "tagline": "A matrix is a transformation — it takes a vector and produces a new vector",
+  "overview": "A 2×2 matrix is a recipe for transforming space. Every matrix rotates, scales, shears, or reflects — and the geometry of what it does is encoded directly in its columns. This chapter builds the intuition for matrix-vector multiplication before introducing the four fundamental transformation types and connecting them to the weight matrices at the heart of every neural network.",
+  "realWorldHook": "Every linear layer in a neural network applies a weight matrix to transform one embedding vector into another — learning a recipe that routes useful information to the next layer.",
+  "learningObjectives": [
+    {
+      "id": "wmm-obj-1",
+      "bloom": "remember",
+      "text": "Recognise matrix-vector multiplication as a row-by-column dot product that produces one output component per row of the matrix."
+    },
+    {
+      "id": "wmm-obj-2",
+      "bloom": "apply",
+      "text": "Identify the transformation a 2×2 matrix performs by reading its columns: the first column shows where e₁ = (1, 0) lands, the second shows where e₂ = (0, 1) lands."
+    },
+    {
+      "id": "wmm-obj-3",
+      "bloom": "understand",
+      "text": "Explain what a weight matrix in a linear neural network layer does: it applies a linear transformation that rotates and stretches the input vector into a new vector space."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What does matrix-vector multiplication do geometrically?",
+      "answer": "Multiplying a 2×2 matrix M by a vector v rotates, scales, shears, or reflects v to produce a new vector. The specific transformation depends on the entries of M. Geometrically, the matrix acts on the entire plane: every point gets mapped to a new point according to the same linear rule."
+    },
+    {
+      "question": "What do the columns of a matrix represent?",
+      "answer": "The first column of a 2×2 matrix is where the basis vector e₁ = (1, 0) lands after the transformation. The second column is where e₂ = (0, 1) lands. Reading the columns tells you the complete geometry of what the matrix does to space — you can reconstruct the full transformation from the two column vectors alone."
+    },
+    {
+      "question": "How is a rotation matrix different from a scaling matrix?",
+      "answer": "A rotation matrix preserves the length and shape of every vector — it only changes direction. Its determinant is exactly 1, so area is unchanged. A scaling matrix stretches or compresses vectors along one or both axes, changing lengths but not angles when the scale factors are equal. Its determinant equals the product of the scale factors, measuring how much area changes."
+    },
+    {
+      "question": "Why are weight matrices in neural networks called linear layers?",
+      "answer": "A linear layer applies matrix multiplication y = Wx to its input vector x, which is a linear transformation satisfying W(u + v) = Wu + Wv and W(cu) = cW(u). No nonlinear operations are applied. The word 'linear' refers to this algebraic property. Activation functions such as ReLU are added after the linear layer specifically to introduce nonlinearity."
+    }
+  ],
+  "sections": [
+    {
+      "id": "wmm-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Matrices as Transformations"
+    },
+    {
+      "id": "wmm-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "wmm-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/03-playground.json",
+      "title": "Transform the Unit Square"
+    },
+    {
+      "id": "wmm-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Columns and the Geometry of Transformation"
+    },
+    {
+      "id": "wmm-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 12,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "matrix-multiplication",
+  "seo": {
+    "title": "What Does a Matrix Do? — SeeingML",
+    "description": "Build geometric intuition for matrix-vector multiplication. Learn what the columns of a matrix represent, how rotation, scale, shear, and reflection work, and why weight matrices in neural networks are called linear layers.",
+    "keywords": ["matrix", "linear transformation", "matrix-vector multiplication", "rotation matrix", "scaling matrix", "shear", "determinant", "weight matrix", "linear layer", "neural network"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/matrices/what-does-a-matrix-do",
+    "ogTitle": "What Does a Matrix Do? — SeeingML",
+    "ogDescription": "A matrix is a transformation. Build visual intuition for rotation, scaling, shear, and reflection.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "What Does a Matrix Do? — SeeingML",
+    "twitterDescription": "A matrix is a transformation. Build visual intuition for rotation, scaling, shear, and reflection.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

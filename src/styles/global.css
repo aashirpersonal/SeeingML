@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+@theme {
+  /* Typography — fluid, modern, geometric */
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Base scale — full width, generous spacing */
+  --spacing-page: 1.5rem;
+  --spacing-page-lg: 3rem;
+  --max-w-content: 72rem;
+  --max-w-prose: 68ch;
+
+  /* Colours — warm dark (default)
+     Aesthetic: aged parchment inverted. Warm brown-charcoal.
+     No pure black or pure white. Warm undertones for extended reading. */
+  --color-bg:           #1a1614;
+  --color-bg-subtle:    #211d1a;
+  --color-bg-elevated:  #2a2420;
+  --color-bg-overlay:   #332d28;
+  --color-border:       #3d3530;
+  --color-border-subtle:#2e2925;
+
+  --color-text:         #f5f0e8;
+  --color-text-muted:   #c4b8aa;
+  --color-text-subtle:  #8a7d72;
+
+  --color-accent:        #7c6fcd;
+  --color-accent-hover:  #6b5eb8;
+  --color-accent-subtle: #2d2748;
+  --color-accent-text:   #a99ff0;
+
+  /* Callout tints — semantic background for each callout type */
+  --color-warning-subtle:  #26200a;
+  --color-tip-subtle:      #0e1a12;
+  --color-history-subtle:  #242020;
+
+  /* Domain colours — warm-shifted, less saturated than v1 */
+  --color-domain-1: #7c6fcd;  /* Mathematical Foundations */
+  --color-domain-2: #9b7fcc;  /* Data & Features */
+  --color-domain-3: #4aadbd;  /* Classical ML */
+  --color-domain-4: #4aaa80;  /* Unsupervised Learning */
+  --color-domain-5: #d4904a;  /* Neural Networks — warm amber */
+  --color-domain-6: #c45c5c;  /* Deep Learning — muted red */
+  --color-domain-7: #c45c99;  /* Modern AI */
+  --color-domain-8: #3daa9e;  /* Applied Systems */
+  --color-domain-9: #7aaa3d;  /* Reinforcement Learning */
+
+  /* Radius */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+}
+
+/* Light theme overrides — toggled via .light-theme class on <html>
+   Aesthetic: quality book paper. Warm cream, not clinical white. */
+.light-theme {
+  --color-bg:           #f7f3ee;
+  --color-bg-subtle:    #f0ebe4;
+  --color-bg-elevated:  #e8e2da;
+  --color-bg-overlay:   #ddd6cc;
+  --color-border:       #cec5ba;
+  --color-border-subtle:#dbd3c8;
+
+  --color-text:         #1c1714;
+  --color-text-muted:   #4a3f38;
+  --color-text-subtle:  #7a6d65;
+
+  --color-accent:        #4f43a8;
+  --color-accent-hover:  #3d338a;
+  --color-accent-subtle: #e8e5f7;
+  --color-accent-text:   #4f43a8;
+
+  --color-warning-subtle:  #fef3e2;
+  --color-tip-subtle:      #e6f5ec;
+  --color-history-subtle:  #e8e2da;
+
+  --color-domain-1: #4f43a8;
+  --color-domain-2: #7c3faa;
+  --color-domain-3: #0e8fa0;
+  --color-domain-4: #1a8a5e;
+  --color-domain-5: #b86e1a;
+  --color-domain-6: #a83030;
+  --color-domain-7: #a8306e;
+  --color-domain-8: #1a8a84;
+  --color-domain-9: #5a8a1a;
+}
+
+/* Derived tokens — computed from theme vars, invalid inside @theme */
+html {
+  --color-header-bg: color-mix(in srgb, var(--color-bg) 85%, transparent);
+  scroll-behavior: smooth;
+}
+
+/* Selection colour */
+::selection {
+  background: var(--color-accent-subtle);
+  color: var(--color-text);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--color-bg); }
+::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+
+/* Base resets */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* App-level typography — tighter than landing page defaults */
+h1 { font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+h2 { font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+h3 { font-size: clamp(1rem, 1.5vw, 1.375rem); font-weight: 600; line-height: 1.35; }
+h4 { font-size: 1rem; font-weight: 500; line-height: 1.4; }
+p  { line-height: 1.75; color: var(--color-text-muted); }
+code, pre { font-family: var(--font-mono); font-size: 0.875em; }
+
+/* KaTeX math rendering — colour only; MathBlock component handles bg/border/padding */
+.katex { color: var(--color-text); }
+.katex-display { color: var(--color-text); overflow-x: auto; }
+
+/* Full width layout utility */
+.full-bleed { width: 100vw; margin-left: calc(50% - 50vw); }
+.page-padding { padding-inline: var(--spacing-page); }
+@media (min-width: 1024px) { .page-padding { padding-inline: var(--spacing-page-lg); } }
+
+/* Hero heading shimmer — accent band sweeps across base text colour */
+@keyframes text-shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+
+.hero-heading {
+  background-image: linear-gradient(
+    105deg,
+    var(--color-text) 0%,
+    var(--color-text) 35%,
+    var(--color-accent) 45%,
+    color-mix(in srgb, var(--color-accent) 60%, white) 50%,
+    var(--color-accent) 55%,
+    var(--color-text) 65%,
+    var(--color-text) 100%
+  );
+  background-size: 200% auto;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: text-shimmer 5s linear infinite;
+  animation-delay: 1.5s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-heading {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: var(--color-text);
+    color: var(--color-text);
+  }
+}

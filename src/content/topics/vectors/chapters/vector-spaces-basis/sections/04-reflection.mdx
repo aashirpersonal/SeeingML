@@ -1,0 +1,22 @@
+---
+id: "vsb-reflection"
+chapterId: "vector-spaces-basis"
+type: "reflection"
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "A linear combination c₁v₁ + c₂v₂ produces a new vector by scaling and adding. Varying c₁ and c₂ over all real numbers sweeps out the span — the complete set of reachable points."
+  - "Two vectors span a full 2D plane if and only if they are linearly independent — neither is a scalar multiple of the other. When they are parallel, their span collapses to a single line through the origin."
+  - "A basis is a minimal spanning set: linearly independent and spanning. Every point has exactly one address in a given basis; change the basis and the addresses change, but the underlying geometry does not."
+  - "High-dimensional ML embeddings require many independent directions because each dimension encodes a distinct axis of meaning the model learned. Dependent dimensions would be redundant — they could be described by the others."
+---
+
+When e₁ and e₂ are set to **(1, 0)** and **(0, 1)**, the deformed grid in the playground aligns exactly with the coordinate axes. The address of every point is just its (x, y) pair — this is why Cartesian coordinates feel natural. But when e₁ = (1, 1) and e₂ = (1, −1), the grid rotates. The same geometric plane gets a different coordinate system. Every point is still reachable — the span is unchanged — but the addresses are different numbers.
+
+That is the core geometry of a basis. A basis is not the space itself; it is a way of describing the space. Change the basis and the coordinates change. Keep the basis fixed and every point has exactly one address — the unique pair of scalars (c₁, c₂) such that c₁e₁ + c₂e₂ = point. This uniqueness is guaranteed precisely by linear independence.
+
+When you dragged e₁ toward e₂ in the playground, two things happened simultaneously: the grid narrowed and the shaded region shrank. At the moment the two vectors became parallel — determinant exactly zero — the grid collapsed to a single line and the shading vanished from the plane. No combination of scalars could reach any point off that line. Two vectors that differ only by a scalar multiple contribute only one independent direction, not two. The span loses a dimension.
+
+Linear independence is therefore not a technicality. It is the condition that prevents this collapse. A basis must be independent because any redundant vector can be expressed as a combination of the others — it contributes no new direction, only a new label for a point already reachable.
+
+This is why BERT represents each token as a vector in a **768-dimensional space** with 768 independent directions, not 2. To distinguish "bank" (financial institution) from "bank" (river bank) from "bank" (to tilt in a turn), and to do so for the roughly 30 000 tokens in its vocabulary, the model needs enough independent axes of meaning. Each of the 768 dimensions captures something the training pressure found useful — formality, tense, topic, emotional register, syntactic role. If two of those 768 dimensions were parallel, one would be redundant: the model would be carrying a direction it had already described. 768 independent axes provide 768 genuinely distinct ways to vary; a dependent set would give fewer actual degrees of freedom.

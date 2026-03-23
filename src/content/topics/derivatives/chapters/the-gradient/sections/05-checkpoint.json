@@ -1,0 +1,47 @@
+{
+  "id": "grad-checkpoint",
+  "chapterId": "the-gradient",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on partial derivatives, the gradient, and the gradient descent update. Select an answer, then reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "grad-q1",
+      "type": "multiple-choice",
+      "question": "What does the partial derivative ∂f/∂x₁ measure at a point?",
+      "options": [
+        "The rate of change of f when x₁ changes and all other variables are held fixed",
+        "The total rate of change of f across all variables simultaneously",
+        "The magnitude of the gradient vector at that point",
+        "The rate of change of f in the direction of steepest ascent"
+      ],
+      "correct": 0,
+      "explanation": "A partial derivative isolates the effect of one variable by freezing all others. ∂f/∂x₁ answers the question: if x₁ changes by a tiny amount and nothing else moves, how fast does f change? This is exactly the one-variable derivative of f with respect to x₁, treating every other input as a constant. The gradient then assembles all these individual partial derivatives into a single vector.",
+      "linkedObjective": "grad-obj-1"
+    },
+    {
+      "id": "grad-q2",
+      "type": "true-or-false",
+      "statement": "The gradient ∇f(x) always points toward the nearest local minimum of f.",
+      "correct": false,
+      "explanation": "False. The gradient points in the direction of steepest ascent — away from the nearest minimum, not toward it. To descend, gradient descent moves in the negative gradient direction: −∇f. The gradient tells you the direction that increases f most steeply; to find a minimum you must negate it. At a minimum, the gradient is zero — there is no uphill direction, so the negative gradient is also zero and descent stops.",
+      "linkedObjective": "grad-obj-2"
+    },
+    {
+      "id": "grad-q3",
+      "type": "multiple-choice",
+      "question": "In the gradient descent update w_{t+1} = w_t − η∇L, what happens if the learning rate η is set too large?",
+      "options": [
+        "The update step may overshoot the minimum, landing in a higher-loss region and causing instability",
+        "Convergence slows down because each weight moves by a smaller amount",
+        "The gradient becomes zero faster, so fewer steps are needed",
+        "The gradient is scaled to unit length before the update, making η irrelevant"
+      ],
+      "correct": 0,
+      "explanation": "The gradient is only a reliable direction indicator over a small neighbourhood of the current point — the region where the linear approximation of the loss is accurate. When η is large, the step ηˑ∇L can carry the weights far outside this neighbourhood, landing where the actual loss is higher than where you started. This causes the loss to increase, and subsequent steps may continue oscillating or diverging. Choosing η too small is safe but slow; choosing it too large risks instability. Adaptive optimisers like Adam mitigate this by scaling the step size differently for each parameter.",
+      "linkedObjective": "grad-obj-3"
+    }
+  ]
+}

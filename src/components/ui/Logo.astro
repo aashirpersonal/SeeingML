@@ -1,0 +1,12 @@
+---
+interface Props {
+  size?: 'sm' | 'md';
+}
+
+const { size = 'md' } = Astro.props;
+const textSizeClass = size === 'sm' ? 'text-lg' : 'text-xl';
+---
+
+<a href="/" class={`inline-flex items-center no-underline ${textSizeClass}`}>
+  <span class="font-light text-[var(--color-text)]">Seeing</span><span class="font-bold tracking-tight text-[var(--color-accent-text)]">ML</span>
+</a>

@@ -1,0 +1,47 @@
+{
+  "id": "deriv-checkpoint",
+  "chapterId": "the-derivative",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on derivatives, critical points, and their role in machine learning. Select an answer, then reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "deriv-q1",
+      "type": "multiple-choice",
+      "question": "What does f′(x₀) measure geometrically?",
+      "options": [
+        "The slope of the tangent line to the graph of f at x₀",
+        "The area under the curve f between 0 and x₀",
+        "The distance from the origin to the point (x₀, f(x₀))",
+        "The average rate of change of f over the interval [0, x₀]"
+      ],
+      "correct": 0,
+      "explanation": "The derivative f′(x₀) is the slope of the tangent line to the graph of f at the point x₀ — the instantaneous rate of change at that exact location. It is not an average over an interval, not a distance, and not an area. The formal definition as a limit (f(x₀+h)−f(x₀))/h as h→0 formalises the idea of measuring slope at a single point by taking the limit of slopes between two nearby points as they are brought together.",
+      "linkedObjective": "deriv-obj-1"
+    },
+    {
+      "id": "deriv-q2",
+      "type": "true-or-false",
+      "statement": "If f′(x₀) = 0, then x₀ must be a local minimum of f.",
+      "correct": false,
+      "explanation": "False. A zero derivative means the tangent line is horizontal at x₀ — the function is momentarily flat. This is a necessary condition for a local minimum or maximum, but not sufficient. The function f(x) = x³ has f′(0) = 0, yet x = 0 is neither a minimum nor a maximum — the function increases on both sides. This is a saddle point. A zero derivative identifies a critical point; to determine whether it is a minimum, maximum, or saddle point, you need the second derivative or an inspection of nearby function values.",
+      "linkedObjective": "deriv-obj-2"
+    },
+    {
+      "id": "deriv-q3",
+      "type": "multiple-choice",
+      "question": "Why does gradient descent require computing derivatives during neural network training?",
+      "options": [
+        "The derivative of the loss with respect to each weight tells the optimiser which direction to adjust that weight to reduce the loss",
+        "Derivatives are used to normalise the weights so they stay within a bounded range",
+        "The derivative determines the learning rate — a larger derivative means a larger step size",
+        "Derivatives are computed to verify that the network's predictions are differentiable"
+      ],
+      "correct": 0,
+      "explanation": "Gradient descent adjusts every weight in the network by a small step in the direction that reduces the loss. The derivative of the loss with respect to a weight tells you exactly that direction: if the derivative is positive, the loss increases when you increase the weight, so you should decrease it; if it is negative, you should increase it. The gradient — the vector of all these partial derivatives — points in the direction of steepest ascent, so the negative gradient points downhill. Backpropagation is the efficient algorithm for computing these derivatives through every layer of a deep network.",
+      "linkedObjective": "deriv-obj-3"
+    }
+  ]
+}

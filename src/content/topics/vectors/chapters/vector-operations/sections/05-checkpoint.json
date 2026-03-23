@@ -1,0 +1,46 @@
+{
+  "id": "vo-checkpoint",
+  "chapterId": "vector-operations",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on vector operations. Select an answer, then reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "vo-q1",
+      "type": "multiple-choice",
+      "question": "Vectors a = (2, 0) and b = (0, 5) are perpendicular. What is their dot product?",
+      "options": [
+        "0",
+        "7",
+        "10",
+        "−10"
+      ],
+      "correct": 0,
+      "explanation": "The dot product is a₁b₁ + a₂b₂ = (2)(0) + (0)(5) = 0. Perpendicular vectors have zero dot product because neither has any component in the other's direction. Geometrically, the angle between them is 90° and cos(90°) = 0, so a·b = |a||b|cos(θ) = 0.",
+      "linkedObjective": "vo-obj-1"
+    },
+    {
+      "id": "vo-q2",
+      "type": "true-or-false",
+      "statement": "Cosine similarity between two vectors always stays the same if you double the length of one of them.",
+      "correct": true,
+      "explanation": "Cosine similarity equals the dot product divided by the product of both magnitudes: cos(θ) = (a·b) / (|a| × |b|). Doubling |a| doubles the dot product but also doubles |a| in the denominator. The two changes cancel exactly, so cosine similarity is unchanged. This magnitude-invariance is precisely why it is preferred over raw dot product for comparing embeddings.",
+      "linkedObjective": "vo-obj-3"
+    },
+    {
+      "id": "vo-q3",
+      "type": "ordering",
+      "question": "To compute the cosine similarity between a = (3, 4) and b = (1, 2), put these steps in the correct order:",
+      "items": [
+        "Divide the dot product by the product of the magnitudes",
+        "Compute the dot product: a₁b₁ + a₂b₂",
+        "Compute |a| = √(3² + 4²) and |b| = √(1² + 2²)"
+      ],
+      "correctOrder": [1, 2, 0],
+      "explanation": "First compute the dot product: (3)(1) + (4)(2) = 3 + 8 = 11. Then compute the magnitudes: |a| = √(9 + 16) = 5 and |b| = √(1 + 4) = √5 ≈ 2.24. Finally divide: 11 / (5 × √5) = 11 / 11.18 ≈ 0.984 — the two vectors point in nearly the same direction.",
+      "linkedObjective": "vo-obj-2"
+    }
+  ]
+}

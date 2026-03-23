@@ -1,0 +1,21 @@
+---
+id: "lr-reflection"
+chapterId: "learning-rate"
+type: "reflection"
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "The gradient gives direction. The learning rate gives magnitude."
+  - "A learning rate above ~0.5 on a convex surface causes divergence because each step overshoots the minimum."
+  - "Adaptive optimisers like Adam remove the need to tune this manually in most cases."
+---
+
+The gradient descent update rule is **w_\{t+1\} = w\_t − η · ∇L(w\_t)**. The gradient ∇L tells the optimiser which direction to move; the learning rate η determines how far. These two roles are separate and both matter.
+
+At a low learning rate, the path to the minimum is smooth but long. Each step is small relative to the curvature of the surface, so the update always moves toward lower loss. The cost is iteration count: a rate of 0.01 on a standard bowl surface takes roughly five times as many steps to converge as a rate of 0.1.
+
+A learning rate above approximately 0.5 on a convex surface causes the optimisation path to overshoot the minimum on every step. Instead of converging, the parameters land on the far side of the valley, where the gradient points back across in the opposite direction. The path oscillates, and if the rate is high enough, the amplitude of each oscillation grows — a condition called divergence. On non-convex surfaces the situation is worse: an overshooting step can carry the parameters out of a useful basin of attraction entirely and into a region of much higher loss.
+
+The saddle point surface demonstrates a separate failure mode: regions where the gradient vanishes because the curvature is negative in one direction and positive in another. At a saddle point, gradient descent stalls regardless of learning rate, because there is no gradient signal to follow.
+
+For real training runs, this is why learning rate warmup exists: starting small and increasing gradually lets the optimiser settle into a promising region before taking larger steps.

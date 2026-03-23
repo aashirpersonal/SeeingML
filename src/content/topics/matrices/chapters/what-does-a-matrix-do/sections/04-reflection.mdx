@@ -1,0 +1,22 @@
+---
+id: "wmm-reflection"
+chapterId: "what-does-a-matrix-do"
+type: "reflection"
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "The first column [a, c] of a 2×2 matrix shows where e₁ = (1, 0) lands. The second column [b, d] shows where e₂ = (0, 1) lands. Reading the columns is the most direct way to understand what a matrix does to space."
+  - "The determinant ad − bc measures the factor by which the transformation scales area. A rotation matrix has determinant 1 — area is preserved. A 2× uniform scale has determinant 4 — area quadruples. A shear matrix has determinant 1 — area is preserved, but shape changes."
+  - "When the determinant equals zero, the two columns are parallel. The transformation collapses the entire plane onto a single line through the origin, losing a full dimension of information. A matrix with determinant zero is called singular."
+  - "A linear layer in a neural network applies a weight matrix to rotate and stretch the input embedding. Each column of the weight matrix encodes the direction in the output space that a particular input dimension maps to — the learned geometry of what the network found useful to preserve."
+---
+
+The two columns of a matrix [[a, b], [c, d]] are the complete specification of a linear transformation. The first column [a, c] is where the vector (1, 0) goes after multiplication — verify this directly: M(1, 0)ᵀ = (a·1 + b·0, c·1 + d·0)ᵀ = (a, c)ᵀ. The second column [b, d] is where (0, 1) goes: M(0, 1)ᵀ = (b, d)ᵀ. No other information is needed to reconstruct the transformation — once you know where e₁ and e₂ land, you can compute where any vector lands as a linear combination of those two destinations.
+
+The rotation matrix [[0, −1], [1, 0]] has columns (0, 1) and (−1, 0). Column 1 says e₁ = (1, 0) lands at (0, 1) — pointing up. Column 2 says e₂ = (0, 1) lands at (−1, 0) — pointing left. Every vector rotates 90° counterclockwise. The shape of the unit square is preserved exactly — it becomes a congruent square, just rotated. The shear matrix [[1, 1], [0, 1]] has columns (1, 0) and (1, 1). Column 1 says e₁ stays at (1, 0). Column 2 says e₂ moves to (1, 1). The square tilts: its top edge slides rightward while the bottom stays fixed. Area is unchanged, but shape is not.
+
+The **determinant** ad − bc measures how much the transformation scales area. For the rotation matrix [[0, −1], [1, 0]], det = 0·0 − (−1)·1 = 1 — area is multiplied by 1, unchanged. For the uniform scale matrix [[2, 0], [0, 2]], det = 2·2 − 0·0 = 4 — a unit square of area 1 becomes a square of area 4. For the shear matrix [[1, 1], [0, 1]], det = 1·1 − 1·0 = 1 — a parallelogram with exactly the same area as the original square.
+
+When the determinant reaches zero — when ad = bc — the columns become parallel. The transformation collapses the entire 2D plane onto a single line through the origin. Every input vector, regardless of direction, maps to a point on that one line, losing a full dimension of information. A matrix with determinant zero is **singular** — it cannot be inverted because you cannot recover the original 2D position from a 1D output.
+
+In a neural network, a linear layer with weight matrix W applies the transformation **y** = W**x**. The columns of W are vectors in the output space: each column encodes where one input dimension gets sent. During training, gradient descent adjusts these columns so that directions the network finds informative are preserved or amplified. A (3072 × 768) weight matrix in a transformer's feed-forward layer has 768 columns — each is a direction in the 3072-dimensional output space that a particular input dimension of the 768-dimensional token embedding maps to. The transformation is learned geometry.

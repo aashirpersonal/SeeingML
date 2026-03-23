@@ -1,0 +1,208 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import SidebarLayout from '@layouts/SidebarLayout.astro';
+import TopBar from '@components/ui/TopBar.astro';
+import Badge from '@components/ui/Badge.astro';
+import { getDomain } from '@lib/data/domains';
+import type { Topic as TopicType, Chapter } from '@lib/types';
+
+const DIFFICULTY_COLORS: Record<string, string> = {
+  foundational: 'var(--color-domain-4)',
+  intermediate: 'var(--color-domain-5)',
+  advanced: 'var(--color-domain-6)',
+};
+
+export async function getStaticPaths() {
+  const [allTopics, allChapters] = await Promise.all([
+    getCollection('topics'),
+    getCollection('chapters'),
+  ]);
+
+  // Build a map of topicId → topic title for prerequisite rendering
+  const topicTitleMap: Record<string, string> = Object.fromEntries(
+    allTopics.map((t) => [t.data.id, t.data.title]),
+  );
+
+  return allTopics.map((topicEntry) => {
+    const topic = topicEntry.data as unknown as TopicType;
+    const chapters = allChapters
+      .filter((c) => c.data.topicId === topic.id)
+      .sort((a, b) => (a.data as unknown as Chapter).order - (b.data as unknown as Chapter).order)
+      .map((c) => c.data as unknown as Chapter);
+
+    return {
+      params: { domain: topic.domainId, topic: topic.slug },
+      props: { topic, chapters, topicTitleMap },
+    };
+  });
+}
+
+const { domain: domainSlug, topic: topicSlug } = Astro.params;
+const { topic, chapters, topicTitleMap } = Astro.props as {
+  topic: TopicType;
+  chapters: Chapter[];
+  topicTitleMap: Record<string, string>;
+};
+const domain = getDomain(domainSlug);
+
+if (!domain) throw new Error(`Domain not found: ${domainSlug}`);
+
+const totalMinutes = chapters.reduce((sum, ch) => sum + ch.estimatedMinutes, 0);
+const playgroundCount = chapters.reduce(
+  (sum, ch) => sum + ch.sections.filter((s) => s.type === 'playground').length,
+  0,
+);
+---
+
+<BaseLayout title={`${topic.title} — SeeingML`} description={topic.description} showFooter={false}>
+  <SidebarLayout>
+    <!-- Topic sidebar -->
+    <nav slot="sidebar" class="flex flex-col p-4">
+      <!-- Prominent domain back-link -->
+      <a
+        href={`/domains/${domainSlug}`}
+        class="-mx-4 -mt-4 mb-4 flex items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-3 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-subtle)] hover:text-[var(--color-accent-text)]"
+      >
+        <span aria-hidden="true">←</span>
+        <span>{domain.title}</span>
+      </a>
+
+      <div class="mb-4 border-t border-[var(--color-border-subtle)]"></div>
+
+      <p class="mb-3 truncate text-sm font-medium text-[var(--color-text)]">{topic.title}</p>
+
+      <span class="mb-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+        Chapters
+      </span>
+
+      {chapters.map((ch, i) => (
+        <a
+          href={`/topics/${domainSlug}/${topicSlug}/${ch.slug}`}
+          class="flex items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm text-[var(--color-text-subtle)] transition-colors hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
+        >
+          <span class="font-mono text-[10px]">{String(i + 1).padStart(2, '0')}</span>
+          <span class="truncate">{ch.shortTitle}</span>
+        </a>
+      ))}
+    </nav>
+
+    <!-- Main content -->
+    <TopBar
+      breadcrumbs={[
+        { label: 'Domains', href: '/domains' },
+        { label: domain.title, href: `/domains/${domainSlug}` },
+        { label: topic.title },
+      ]}
+    />
+
+    <!-- Topic header -->
+    <div class="px-[var(--spacing-page)] pb-8 pt-10 lg:px-[var(--spacing-page-lg)]">
+      <h1 class="font-bold text-[var(--color-text)]">{topic.title}</h1>
+      <p class="mt-2 max-w-2xl text-sm text-[var(--color-text-muted)]">{topic.description}</p>
+      <div class="mt-3 text-xs text-[var(--color-text-subtle)]">
+        <span class="font-medium">Prerequisites:</span>
+        {topic.prerequisites.length === 0 ? (
+          <span class="ml-1">None</span>
+        ) : (
+          <ul class="mt-1.5 flex flex-col gap-1.5">
+            {topic.prerequisites.map((prereq) => {
+              const title = topicTitleMap[prereq.topicId] ?? prereq.topicId.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+              return (
+                <li class="flex flex-wrap items-baseline gap-2">
+                  <a
+                    href={`/topics/${topic.domainId}/${prereq.topicId}`}
+                    class="text-[var(--color-accent-text)] hover:underline"
+                  >
+                    {title}
+                  </a>
+                  {prereq.essential && (
+                    <span class="rounded bg-[var(--color-accent-subtle)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--color-accent-text)]">
+                      Required
+                    </span>
+                  )}
+                  <span class="text-[var(--color-text-subtle)]">— {prereq.reason}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <div class="mt-4 flex items-center gap-4">
+        <Badge
+          icon=""
+          label={topic.difficulty}
+          color={DIFFICULTY_COLORS[topic.difficulty.toLowerCase()] ?? 'var(--color-border)'}
+        />
+      </div>
+    </div>
+
+    <!-- Stats bar -->
+    <div class="border-b border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-[var(--spacing-page)] py-3 lg:px-[var(--spacing-page-lg)]">
+      <div class="flex items-center gap-2 text-xs text-[var(--color-text-subtle)]">
+        <span>◷ {totalMinutes} min total</span>
+        <span aria-hidden="true">·</span>
+        <span>① {chapters.length} chapter{chapters.length !== 1 ? 's' : ''}</span>
+        <span aria-hidden="true">·</span>
+        <span>⬡ {playgroundCount} playground{playgroundCount !== 1 ? 's' : ''}</span>
+      </div>
+    </div>
+
+    <!-- Chapters -->
+    <div class="px-[var(--spacing-page)] py-8 lg:px-[var(--spacing-page-lg)]">
+      <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+        Chapters
+      </span>
+
+      {chapters.length === 0 ? (
+        <p class="mt-4 py-4 text-sm text-[var(--color-text-subtle)]">Coming soon</p>
+      ) : (
+        <!-- Timeline container -->
+        <div class="relative mt-6">
+          {/* Vertical connector line — runs between first and last node */}
+          {chapters.length > 1 && (
+            <div class="absolute left-[0.875rem] top-7 bottom-7 w-px bg-[var(--color-border)]" />
+          )}
+
+          <div class="flex flex-col gap-5">
+            {chapters.map((ch, i) => (
+              <a
+                href={`/topics/${domainSlug}/${topicSlug}/${ch.slug}`}
+                class="group relative flex items-start gap-4"
+              >
+                <!-- Timeline node: filled circle with order number -->
+                <div class="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[var(--color-border)] bg-[var(--color-bg)] font-mono text-[10px] font-semibold text-[var(--color-text-subtle)] transition-colors group-hover:border-[var(--color-accent)] group-hover:text-[var(--color-accent-text)]">
+                  {String(i + 1).padStart(2, '0')}
+                </div>
+
+                <!-- Chapter card -->
+                <div class="min-w-0 flex-1 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-4 transition-all group-hover:border-[var(--color-accent)] group-hover:shadow-[0_0_0_1px_var(--color-accent)]">
+                  <!-- Badges row -->
+                  <div class="flex items-center gap-3">
+                    <Badge
+                      icon=""
+                      label={ch.difficulty}
+                      color={DIFFICULTY_COLORS[ch.difficulty.toLowerCase()] ?? 'var(--color-border)'}
+                    />
+                    <Badge icon="◷" label={`${ch.estimatedMinutes} min`} />
+                  </div>
+                  <!-- Title -->
+                  <p class="mt-2.5 font-semibold text-[var(--color-text)]">{ch.title}</p>
+                  <!-- Overview -->
+                  <p class="mt-1 line-clamp-2 text-sm text-[var(--color-text-muted)]">{ch.overview}</p>
+                  <!-- Bottom row -->
+                  <div class="mt-3 flex items-center justify-between">
+                    <span class="text-xs text-[var(--color-text-subtle)]">{ch.sections.length} sections</span>
+                    <span class="text-xs text-[var(--color-accent-text)] transition-transform group-hover:translate-x-0.5">
+                      Start →
+                    </span>
+                  </div>
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  </SidebarLayout>
+</BaseLayout>

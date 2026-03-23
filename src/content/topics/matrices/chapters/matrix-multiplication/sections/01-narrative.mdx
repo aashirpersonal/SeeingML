@@ -1,0 +1,75 @@
+---
+id: "mm-narrative"
+chapterId: "matrix-multiplication"
+type: "narrative"
+order: 1
+estimatedMinutes: 5
+title: "Chaining Transformations"
+glossaryTerms: ["composition", "identity-matrix", "matrix-multiplication"]
+mathIntensity: "medium"
+hasCode: false
+---
+
+A single matrix transforms space once. Two matrices in sequence transform it twice. The question is how to combine the two operations into one — and the answer is **matrix multiplication**.
+
+If B maps vectors to intermediate positions and A then maps those intermediate positions to final positions, the combined effect is written **AB**. Applied to a vector **v**, the expression AB**v** means B acts first: compute B**v**, then apply A to the result. The product AB is a single matrix that does both operations in sequence without storing the intermediate result.
+
+## The row-by-column rule
+
+To compute AB, each entry of the result is the dot product of a row of A with a column of B. For 2×2 matrices:
+
+<MathBlock
+  label="Matrix product (2×2)"
+  latex="AB = \begin{pmatrix} a_1 & b_1 \\ c_1 & d_1 \end{pmatrix}\begin{pmatrix} a_2 & b_2 \\ c_2 & d_2 \end{pmatrix} = \begin{pmatrix} a_1 a_2 + b_1 c_2 & a_1 b_2 + b_1 d_2 \\ c_1 a_2 + d_1 c_2 & c_1 b_2 + d_1 d_2 \end{pmatrix}"
+/>
+
+As a concrete example, let A be a 2× vertical scale and B be a horizontal shear:
+
+<MathBlock
+  label="Setup: scale and shear"
+  latex="A = \begin{pmatrix} 1 & 0 \\ 0 & 2 \end{pmatrix}, \quad B = \begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix}"
+/>
+
+<MathBlock
+  label="AB: shear first, then scale"
+  latex="AB = \begin{pmatrix} 1 \cdot 1 + 0 \cdot 0 & 1 \cdot 1 + 0 \cdot 1 \\ 0 \cdot 1 + 2 \cdot 0 & 0 \cdot 1 + 2 \cdot 1 \end{pmatrix} = \begin{pmatrix} 1 & 1 \\ 0 & 2 \end{pmatrix}"
+/>
+
+<MathBlock
+  label="BA: scale first, then shear"
+  latex="BA = \begin{pmatrix} 1 \cdot 1 + 1 \cdot 0 & 1 \cdot 0 + 1 \cdot 2 \\ 0 \cdot 1 + 1 \cdot 0 & 0 \cdot 0 + 1 \cdot 2 \end{pmatrix} = \begin{pmatrix} 1 & 2 \\ 0 & 2 \end{pmatrix}"
+/>
+
+AB ≠ BA. Shearing first and then scaling produces a different transformation than scaling first and then shearing.
+
+<CommonMistake>
+**AB means B is applied first.** Reading left to right, A appears before B — but B acts on the input first. The convention comes from matrix-vector notation: AB**v** = A(B**v**). B is closest to the vector, so it acts first. When you say "apply A after B," you write AB.
+</CommonMistake>
+
+## Order matters geometrically
+
+<ComparisonTable
+  columns={["", "AB", "BA"]}
+  rows={[
+    ["Verbal meaning", "Apply B, then A", "Apply A, then B"],
+    ["Acts on v as", "A(Bv)", "B(Av)"],
+    ["Generally equal?", "No", "No"]
+  ]}
+/>
+
+The product AB is commutative only in special cases — for example, two pure scalings, or a matrix multiplied by its inverse. In general, the order of matrix multiplication encodes the order of geometric operations.
+
+## The identity matrix
+
+One matrix leaves everything unchanged: the **identity matrix** I, which has 1s on the main diagonal and 0s everywhere else.
+
+<MathBlock
+  label="Identity matrix"
+  latex="I = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}, \qquad MI = IM = M \text{ for any matrix } M"
+/>
+
+The identity matrix is the starting point for understanding matrix inverses: if M⁻¹ exists, then M⁻¹M = MM⁻¹ = I. Geometrically, I is the transformation that does nothing — every vector maps to itself.
+
+<RealWorldNote>
+A transformer's feed-forward block applies two linear layers with a nonlinear activation in between: **y** = W₂σ(W₁**x**). If σ were the identity function, then W₂(W₁**x**) = (W₂W₁)**x** — the two layers collapse into one matrix W₂W₁. The network would have the same expressive power as a single linear layer regardless of how wide W₁ and W₂ are. The activation σ (ReLU, GELU, etc.) is the only reason depth adds capacity.
+</RealWorldNote>

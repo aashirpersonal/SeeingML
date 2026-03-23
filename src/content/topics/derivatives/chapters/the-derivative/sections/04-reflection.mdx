@@ -1,0 +1,26 @@
+---
+title: Slope, Zero, and Descent
+estimatedMinutes: 2
+keyPoints:
+  - "The derivative f'(x) is the slope of the tangent line at x — how fast the function's output is changing at that exact point."
+  - "A zero derivative means the function is momentarily flat — but this could be a minimum, a maximum, or a saddle point. The function x³ has f'(0) = 0 but x=0 is neither a minimum nor a maximum."
+  - "Gradient descent finds the minimum of a loss function by repeatedly stepping in the direction the derivative points downhill — training a neural network is the process of finding where the loss surface's derivative reaches zero."
+---
+
+## What the derivative measures at a point
+
+The derivative f′(x) is the slope of the tangent line to the graph of f at x — the instantaneous rate of change of the output per unit of input at that exact location. If f′(2) = 3, a small increase of 0.01 in x near x = 2 produces an increase of approximately 0.03 in f(x). If f′(2) = −3, the same increase in x produces a decrease of approximately 0.03 in f(x). The sign gives direction; the magnitude gives steepness.
+
+## Why f′(x) = 0 is not enough to conclude a minimum
+
+A zero derivative marks a horizontal tangent — the function is momentarily flat. For a local minimum or maximum, f′(x₀) = 0 is necessary: the function must stop increasing and start decreasing, or vice versa, at that point. But the function x³ at x = 0 illustrates that zero derivative alone is insufficient. At x = 0, f′(x) = 3x² = 0 and the tangent is horizontal. Yet the function is still increasing on both sides — it passes through x = 0 without reversing. Zooming in confirms this: f(−0.1) = −0.001 and f(0.1) = 0.001, so the function is increasing through zero. This is a **saddle point**: the derivative is zero, but it is neither a minimum nor a maximum.
+
+To determine which case applies at a critical point x₀, the second derivative provides the answer. If f′′(x₀) > 0, the function is concave up at x₀ — a minimum. If f′′(x₀) < 0, the function is concave down — a maximum. If f′′(x₀) = 0, higher-order analysis is needed.
+
+## The loss minimisation connection
+
+A neural network's loss function is a surface over a space with millions of dimensions — one for each weight. Gradient descent navigates this surface by, at each step, computing the gradient (the vector of partial derivatives of the loss with respect to every weight) and moving every weight slightly in the negative gradient direction. That step moves the weights to a lower point on the loss surface.
+
+The process continues until the gradient is zero — or acceptably close to zero — in every direction. At that point no first-order adjustment reduces the loss further. This is why understanding the derivative is foundational for machine learning: the entire training procedure is a structured search for a point where the gradient vanishes.
+
+What gradient descent cannot guarantee is that the zero-gradient point it finds is the global minimum. Like x³ at x = 0, many deep networks have saddle points where the gradient is zero but the loss could still decrease. Modern optimisers combine gradient information with momentum and adaptive step sizes to navigate past these regions, but the core operation — follow the negative gradient — remains unchanged.

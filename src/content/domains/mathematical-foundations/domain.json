@@ -1,0 +1,32 @@
+{
+  "id": "mathematical-foundations",
+  "slug": "mathematical-foundations",
+  "title": "Mathematical Foundations",
+  "shortTitle": "Maths",
+  "tagline": "The language every ML algorithm speaks",
+  "description": "Vectors, matrices, derivatives, and probability — the mathematical building blocks that every ML algorithm is built on. You do not need to be a mathematician to learn ML, but understanding these ideas visually will make every other domain click into place.",
+  "overviewMdx": "domains/mathematical-foundations/overview.mdx",
+  "icon": "∑",
+  "color": "var(--color-domain-1)",
+  "order": 1,
+  "topics": ["vectors", "matrices", "derivatives"],
+  "prerequisiteDomains": [],
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z",
+  "seo": {
+    "title": "Mathematical Foundations — SeeingML",
+    "description": "Vectors, matrices, derivatives, and probability — the mathematical building blocks that every ML algorithm is built on.",
+    "keywords": ["vectors", "matrices", "derivatives", "gradients", "probability", "linear algebra", "calculus", "machine learning mathematics"],
+    "canonicalUrl": "https://seeingml.com/domains/mathematical-foundations",
+    "ogTitle": "Mathematical Foundations — SeeingML",
+    "ogDescription": "The language every ML algorithm speaks. Build visual intuition for vectors, matrices, and derivatives.",
+    "ogImage": "https://seeingml.com/og/mathematical-foundations.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Mathematical Foundations — SeeingML",
+    "twitterDescription": "The language every ML algorithm speaks. Build visual intuition for vectors, matrices, and derivatives.",
+    "twitterImage": "https://seeingml.com/og/mathematical-foundations.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  }
+}

@@ -1,0 +1,56 @@
+---
+id: "lr-narrative"
+chapterId: "learning-rate"
+type: "narrative"
+order: 1
+title: "What Is the Learning Rate?"
+estimatedMinutes: 4
+glossaryTerms: ["learning-rate", "gradient", "loss-function"]
+mathIntensity: "light"
+hasCode: false
+---
+
+Training a neural network is an act of repeated correction. The network makes a prediction, measures how wrong it is, and then adjusts its weights in a direction that should make the next prediction slightly less wrong. The <KeyTerm id="learning-rate">learning rate</KeyTerm> is the dial that controls how large those adjustments are.
+
+Without a learning rate, the update would move the weights by exactly the raw gradient — a derivative whose magnitude can vary enormously across different parameters and different points in training. The learning rate scales that signal down to a manageable step size.
+
+## The Update Rule
+
+Every gradient descent step follows the same formula:
+
+<MathBlock label="Gradient Descent Update" latex="w_{t+1} = w_t - \eta \cdot \nabla_w L(w_t)" />
+
+Reading it left to right: the new weights **w_\{t+1\}** equal the old weights **w\_t** minus the gradient **∇\_w L(w\_t)** multiplied by η (the Greek letter eta, pronounced "ay-ta").
+
+Each symbol has a precise role:
+
+- **w_t** — the current weights at iteration t. These are the parameters being optimised: every number in every layer of the network.
+- **∇_w L(w_t)** — the gradient of the loss with respect to the weights. It points in the direction that would increase the loss most steeply. Subtracting it moves the weights downhill.
+- **η** — the learning rate. A single positive number, typically between 0.0001 and 1.0. It multiplies the gradient before the subtraction, controlling the size of the step.
+
+That single scalar η has an outsized effect on everything that follows. Set it too small and training crawls: you might need ten times as many iterations to reach the same loss value, burning compute without making proportional progress. Set it too large and each step overshoots the minimum — the parameters jump past the optimal point and the loss bounces or climbs instead of falling.
+
+## Why Tuning It Matters
+
+<RealWorldNote>
+Adaptive optimisers like Adam, AdaGrad, and RMSProp were invented specifically because hand-tuning the learning rate is so painful. Each maintains a running estimate of gradient magnitudes and uses it to rescale the update per-parameter automatically, making training far less sensitive to the global η setting. Despite this, even teams using Adam invest significant effort in choosing the initial rate and its decay schedule — particularly for large language models, where a diverged run can waste days of compute. The learning rate remains one of the most consequential hyperparameters in any training run.
+</RealWorldNote>
+
+## Three Regimes
+
+The consequences of η fall into three broad categories:
+
+<ComparisonTable
+  columns={["Too Small", "Just Right", "Too Large"]}
+  rows={[
+    ["Very slow — many iterations to converge", "Steady progress — loss falls smoothly each step", "Unstable — loss oscillates or grows"],
+    ["Wastes compute on redundant fine-grained steps", "Efficient use of compute budget", "Wastes compute recovering from each overshoot"],
+    ["Stable but prone to getting trapped in poor local minima", "Stable convergence toward a useful minimum", "Unstable — may diverge entirely on non-convex surfaces"]
+  ]}
+/>
+
+## A Common Misconception
+
+<CommonMistake>
+It is tempting to think that a smaller learning rate is always the safer choice. It is not. A learning rate that is too small causes updates to become negligibly tiny. The optimiser inches toward the minimum so slowly that it can exhaust the compute budget before arriving, or become permanently trapped in a poor local minimum that a slightly larger step would have escaped. Safety and smallness are not the same thing. The goal is the right size — and that depends on the curvature of the surface being optimised.
+</CommonMistake>

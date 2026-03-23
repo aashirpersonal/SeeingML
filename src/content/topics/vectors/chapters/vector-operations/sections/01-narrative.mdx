@@ -1,0 +1,92 @@
+---
+id: "vo-narrative"
+chapterId: "vector-operations"
+type: "narrative"
+order: 1
+title: "Operations on Vectors"
+estimatedMinutes: 7
+glossaryTerms: ["vector", "scalar", "dot-product", "cosine-similarity"]
+mathIntensity: "medium"
+hasCode: false
+---
+
+Knowing what a vector is — a directed arrow with magnitude and direction — gets you started. Knowing how to operate on vectors is what lets you do ML.
+
+Three operations cover most of what you will ever need: addition, scalar multiplication, and the dot product.
+
+## Vector Addition
+
+Two vectors can be added together by placing the tail of the second at the tip of the first. The result is the single arrow that goes from the start of the first vector to the tip of the second.
+
+<Figure
+  src="/images/mathematical-foundations/vectors/vector-addition.svg"
+  alt="Vector A drawn as a blue arrow, vector B placed at A's tip as an orange arrow, and the resultant A+B drawn from A's tail to B's tip"
+  caption="The tip-to-tail rule: place B at the tip of A, and the resultant vector A+B runs from A's tail to B's tip."
+  width={480}
+  className="mx-auto"
+/>
+
+Algebraically, addition is component-wise:
+
+<MathBlock
+  label="Vector Addition"
+  latex="\mathbf{a} + \mathbf{b} = \begin{pmatrix} a_1 + b_1 \\ a_2 + b_2 \end{pmatrix}"
+/>
+
+The order does not matter — vector addition is commutative: **a + b = b + a**.
+
+## Scalar Multiplication
+
+A <KeyTerm id="scalar">scalar</KeyTerm> is a plain number with no direction. Multiplying a vector by a scalar scales its length without changing its direction (unless the scalar is negative, which reverses the direction).
+
+<MathBlock
+  label="Scalar Multiplication"
+  latex="c\,\mathbf{v} = \begin{pmatrix} c \cdot v_1 \\ c \cdot v_2 \end{pmatrix}"
+/>
+
+Multiplying **v** = (2, 1) by the scalar 3 gives (6, 3) — the same direction, three times the length. Multiplying by −1 flips the vector to point the opposite way.
+
+## The Dot Product
+
+The <KeyTerm id="dot-product">dot product</KeyTerm> takes two vectors and returns a single number — a scalar — that measures how much the vectors point in the same direction.
+
+There are two equivalent ways to compute it. The algebraic definition multiplies corresponding components and sums:
+
+<MathBlock
+  label="Dot Product — algebraic"
+  latex="\mathbf{a} \cdot \mathbf{b} = \sum_{i=1}^{n} a_i b_i = a_1 b_1 + a_2 b_2 + \cdots + a_n b_n"
+/>
+
+The geometric definition connects the result to the angle θ between the two vectors:
+
+<MathBlock
+  label="Dot Product — geometric"
+  latex="\mathbf{a} \cdot \mathbf{b} = \|\mathbf{a}\| \, \|\mathbf{b}\| \cos\theta"
+/>
+
+These are the same number reached by two different routes. The geometric form reveals the interpretation: the dot product is largest when the vectors point the same way (θ = 0, cos θ = 1), zero when perpendicular (θ = 90°, cos θ = 0), and negative when they point in opposite directions (θ > 90°, cos θ < 0).
+
+<CommonMistake>
+  The dot product is not the same as the magnitude. Taking **v · v** gives ‖**v**‖², not ‖**v**‖. The dot product of a vector with itself equals the sum of its squared components — a useful identity, but it is a scalar, not a vector, and not the same as the length.
+</CommonMistake>
+
+## Cosine Similarity
+
+Rearranging the geometric dot product formula gives a way to isolate the angle from the magnitudes:
+
+<MathBlock
+  label="Cosine Similarity"
+  latex="\cos\theta = \frac{\mathbf{a} \cdot \mathbf{b}}{\|\mathbf{a}\| \, \|\mathbf{b}\|}"
+/>
+
+This quantity — the dot product divided by the product of the magnitudes — is called <KeyTerm id="cosine-similarity">cosine similarity</KeyTerm>. It ranges from −1 (opposite directions) through 0 (perpendicular) to +1 (identical directions), and it is **magnitude-invariant**: scaling either vector up or down does not change it.
+
+That invariance is exactly why ML systems prefer cosine similarity over the raw dot product when comparing embeddings.
+
+<RealWorldNote>
+  **Semantic search** encodes each document and query as a high-dimensional vector. Comparing them with cosine similarity means that a short tweet and a long article about the same topic can score nearly 1.0 — their scale differs but their direction matches.
+
+  **Recommendation systems** represent users and items as vectors. A cosine similarity close to +1 between a user vector and a film vector means the film is likely to be well-received regardless of how long the user's watch history is.
+
+  **Word embeddings** like Word2Vec or GloVe place semantically similar words at similar angles. The classic demonstration: the cosine similarity between "king − man + woman" and "queen" is very close to 1.0, showing the embedding geometry captures real-world relationships.
+</RealWorldNote>

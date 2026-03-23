@@ -1,0 +1,94 @@
+---
+title: Composition, the Chain Rule, and Backpropagation
+mathIntensity: high
+keyTerms:
+  - chain-rule
+  - backpropagation
+  - vanishing-gradient
+  - composition
+---
+
+## Functions inside functions
+
+Most functions in machine learning are compositions. A sigmoid activation takes a linear transformation as its input. A loss function takes a network output as its input. A network output is itself the result of ten or twenty composed transformations. To train any of these systems, you need to differentiate through the composition — that is exactly what the chain rule does.
+
+The chain rule states: if <InlineMath latex="y = f(g(x))" />, then
+
+<MathBlock latex="\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx}, \quad \text{where } u = g(x)" />
+
+The outer derivative <InlineMath latex="dy/du" /> is evaluated at <InlineMath latex="u = g(x)" />, not at <InlineMath latex="x" />. The inner derivative <InlineMath latex="du/dx" /> is evaluated at <InlineMath latex="x" />. Their product gives the total rate of change of <InlineMath latex="y" /> with respect to <InlineMath latex="x" />.
+
+<Figure
+  src="/images/mathematical-foundations/derivatives/chain-rule-composition.svg"
+  alt="Two boxes labelled g and f in sequence. x enters g to produce u; u enters f to produce y. The annotation du/dx appears above g and dy/du above f. Below: dy/dx = dy/du · du/dx."
+  caption="A two-stage composition. The chain rule says the total derivative is the product of the local derivatives at each stage."
+  width={480}
+  height={160}
+/>
+
+## A worked example
+
+Let <InlineMath latex="g(x) = x^2" /> and <InlineMath latex="f(u) = \sin(u)" />, so <InlineMath latex="y = \sin(x^2)" />.
+
+- Inner derivative: <InlineMath latex="du/dx = 2x" />
+- Outer derivative: <InlineMath latex="dy/du = \cos(u) = \cos(x^2)" />
+- Chain rule result: <InlineMath latex="dy/dx = \cos(x^2) \cdot 2x" />
+
+You can verify this makes sense at <InlineMath latex="x = 0" />: <InlineMath latex="dy/dx = \cos(0) \cdot 0 = 0" />. The function <InlineMath latex="\sin(x^2)" /> is flat at the origin, which is geometrically correct.
+
+The rule extends to any number of composed functions. For <InlineMath latex="y = f(g(h(x)))" />:
+
+<MathBlock latex="\frac{dy}{dx} = \frac{dy}{dv} \cdot \frac{dv}{du} \cdot \frac{du}{dx}" />
+
+where <InlineMath latex="u = h(x)" /> and <InlineMath latex="v = g(u)" />. Each arrow in the chain contributes one multiplicative factor.
+
+## Neural networks are long compositions
+
+A two-layer network computes:
+
+<MathBlock latex="\hat{y} = f_2(W_2 \, f_1(W_1 x))" />
+
+This is <InlineMath latex="f_2 \circ \text{linear}_2 \circ f_1 \circ \text{linear}_1" /> applied to <InlineMath latex="x" />. To adjust <InlineMath latex="W_1" /> — the first layer's weights — you need <InlineMath latex="\partial L / \partial W_1" />, the derivative of the loss all the way back to the first layer. The chain rule provides it:
+
+<MathBlock latex="\frac{\partial L}{\partial W_1} = \frac{\partial L}{\partial \hat{y}} \cdot \frac{\partial \hat{y}}{\partial h} \cdot \frac{\partial h}{\partial W_1}" />
+
+where <InlineMath latex="h = f_1(W_1 x)" /> is the hidden layer output. Each factor is the local derivative at one stage of the forward computation.
+
+<Figure
+  src="/images/mathematical-foundations/derivatives/backprop-chain.svg"
+  alt="Three nodes labelled x, h, ŷ and a loss box L connected by forward arrows (grey) and backward arrows (purple) labelled ∂L/∂ŷ, ∂L/∂h, ∂L/∂w₁."
+  caption="Backpropagation runs the chain rule in reverse. Each backward arrow carries the gradient accumulated so far; each node multiplies it by the local derivative before passing it further left."
+  width={520}
+  height={200}
+/>
+
+## Backpropagation in plain English
+
+Backpropagation is the chain rule applied systematically:
+
+1. **Forward pass**: run the input through the network, recording each intermediate value.
+2. **Start at the loss**: compute <InlineMath latex="\partial L / \partial \hat{y}" /> — how much the loss changes per unit change in the prediction.
+3. **Propagate backward**: at each layer, multiply the incoming gradient by the local derivative of that layer's output with respect to its input.
+4. **Accumulate weight gradients**: at each layer, also compute the local derivative with respect to the weights. This gives <InlineMath latex="\partial L / \partial W_\ell" /> for every layer <InlineMath latex="\ell" />.
+
+The backward pass visits layers in the reverse order of the forward pass — last layer first, first layer last — because the chain rule requires outer derivatives before inner ones.
+
+<CommonMistake title="Backpropagation is not magic">
+Backpropagation is sometimes presented as a clever trick discovered by researchers. It is not. It is the direct application of the chain rule to a computation graph. Any software library that can represent a neural network as a graph of differentiable operations can implement backpropagation automatically — this is what PyTorch's autograd and TensorFlow's gradient tape do.
+</CommonMistake>
+
+## Vanishing gradients
+
+The chain rule multiplies derivatives together. If each local derivative has magnitude less than one, their product shrinks with each additional layer. A network with ten sigmoid activations can produce a gradient at the first layer of order <InlineMath latex="0.1^{10} = 10^{-10}" /> — effectively zero. The first layers stop receiving any training signal.
+
+<Callout type="warning">
+The sigmoid function's derivative peaks at 0.25. In a ten-layer network, the gradient passing through ten sigmoid layers is multiplied by up to ten factors of 0.25, giving at most <InlineMath latex="0.25^{10} \approx 10^{-6}" />. In practice the values are often smaller. Early layers in deep sigmoid networks train extraordinarily slowly or not at all. This was the central obstacle in deep learning until ReLU activations, residual connections, and careful initialisation schemes became standard.
+</Callout>
+
+<Callout type="history">
+The chain rule as a rule of calculus is due to Leibniz (1676). Its application to training neural networks was formalised by Rumelhart, Hinton, and Williams in their 1986 paper "Learning representations by back-propagating errors" in Nature. They did not invent backpropagation — Werbos had described the idea in his 1974 PhD thesis — but the 1986 paper brought it to widespread attention and established the vocabulary still in use today.
+</Callout>
+
+<RealWorldNote>
+Modern deep learning frameworks (PyTorch, JAX, TensorFlow) implement backpropagation via automatic differentiation. You define a computation graph by writing forward-pass code; the framework records each operation and its local derivative. Calling `.backward()` or `grad()` traverses the graph in reverse, applying the chain rule at each node. You never write a backward pass by hand.
+</RealWorldNote>

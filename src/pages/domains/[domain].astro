@@ -1,0 +1,181 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import SidebarLayout from '@layouts/SidebarLayout.astro';
+import TopBar from '@components/ui/TopBar.astro';
+import DomainSidebar from '@components/ui/DomainSidebar.astro';
+import Badge from '@components/ui/Badge.astro';
+import { DOMAINS, getDomain } from '@lib/data/domains';
+import type { Topic, Chapter } from '@lib/types';
+
+const DIFFICULTY_COLORS: Record<string, string> = {
+  foundational: 'var(--color-domain-4)',
+  intermediate: 'var(--color-domain-5)',
+  advanced: 'var(--color-domain-6)',
+};
+
+type ChapterPreview = { id: string; shortTitle: string; order: number };
+type TopicWithChapters = Topic & { chapterPreviews: ChapterPreview[] };
+
+export async function getStaticPaths() {
+  const [allTopics, allChapters] = await Promise.all([
+    getCollection('topics'),
+    getCollection('chapters'),
+  ]);
+
+  return DOMAINS.map((domain) => {
+    const domainTopics: TopicWithChapters[] = allTopics
+      .filter((t) => t.data.domainId === domain.id)
+      .sort((a, b) => (a.data as unknown as Topic).order - (b.data as unknown as Topic).order)
+      .map((t) => {
+        const topic = t.data as unknown as Topic;
+        const chapterPreviews: ChapterPreview[] = allChapters
+          .filter((c) => c.data.topicId === topic.id)
+          .sort(
+            (a, b) =>
+              (a.data as unknown as Chapter).order -
+              (b.data as unknown as Chapter).order,
+          )
+          .map((c) => ({
+            id: c.data.id,
+            shortTitle: c.data.shortTitle,
+            order: (c.data as unknown as Chapter).order,
+          }));
+        return { ...topic, chapterPreviews };
+      });
+
+    return {
+      params: { domain: domain.slug },
+      props: { topics: domainTopics },
+    };
+  });
+}
+
+const { domain: domainSlug } = Astro.params;
+const { topics } = Astro.props as { topics: TopicWithChapters[] };
+const domain = getDomain(domainSlug);
+
+if (!domain) throw new Error(`Domain not found: ${domainSlug}`);
+
+const totalMinutes = topics.reduce((sum, t) => sum + t.estimatedMinutes, 0);
+const domainStats = {
+  topics: `${topics.length} topic${topics.length !== 1 ? 's' : ''}`,
+  time:
+    totalMinutes >= 60
+      ? `~${Math.ceil(totalMinutes / 60)} hr`
+      : totalMinutes > 0
+        ? `${totalMinutes} min`
+        : '—',
+};
+---
+
+<BaseLayout title={`${domain.title} — SeeingML`} description={domain.tagline} showFooter={false}>
+  <SidebarLayout>
+    <DomainSidebar slot="sidebar" activeSlug={domainSlug} />
+
+    <!-- Main content -->
+    <TopBar
+      breadcrumbs={[
+        { label: 'Domains', href: '/domains' },
+        { label: domain.title },
+      ]}
+    />
+    <div>
+      <!-- Domain colour accent line -->
+      <div class="h-[3px] w-full" style={`background: ${domain.color}`}></div>
+
+      <div class="px-[var(--spacing-page)] py-10 lg:px-[var(--spacing-page-lg)]">
+        <h1 class="font-bold text-[var(--color-text)]">{domain.title}</h1>
+        <p class="mt-2 max-w-2xl text-sm text-[var(--color-text-muted)]">
+          {domain.description}
+        </p>
+        <p class="mt-3 text-xs text-[var(--color-text-subtle)]">
+          ⬡ {domainStats.topics} · ◷ {domainStats.time}
+        </p>
+
+        <div class="my-8 border-t border-[var(--color-border-subtle)]"></div>
+
+        <!-- Topics -->
+        <div>
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+            Topics
+          </span>
+
+          <div class="mt-4 flex flex-col gap-3">
+            {topics.length > 0 ? (
+              topics.map((topic) => (
+                <a
+                  href={`/topics/${domainSlug}/${topic.slug}`}
+                  class="group flex items-stretch overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] transition-all duration-200 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] hover:shadow-[0_0_0_1px_var(--color-accent)]"
+                >
+                  <!-- Left accent strip + order number -->
+                  <div
+                    class="flex w-12 shrink-0 flex-col items-center justify-start gap-1 py-4"
+                    style={`background: ${domain.color}18; border-right: 3px solid ${domain.color}`}
+                  >
+                    <span class="font-mono text-[10px] font-semibold text-[var(--color-text-subtle)]">
+                      {String(topic.order).padStart(2, '0')}
+                    </span>
+                  </div>
+
+                  <!-- Main content -->
+                  <div class="flex min-w-0 flex-1 flex-col px-5 py-4">
+                    <!-- Title row -->
+                    <div class="flex items-start justify-between gap-4">
+                      <div class="min-w-0">
+                        <p class="font-semibold text-[var(--color-text)]">{topic.title}</p>
+                        <p class="mt-1 text-sm text-[var(--color-text-muted)]">{topic.tagline}</p>
+                      </div>
+                      <span class="mt-0.5 shrink-0 text-sm text-[var(--color-text-subtle)] transition-transform group-hover:translate-x-0.5">
+                        →
+                      </span>
+                    </div>
+
+                    <!-- Badges -->
+                    <div class="mt-3 flex flex-wrap items-center gap-3">
+                      <Badge
+                        icon=""
+                        label={topic.difficulty}
+                        color={DIFFICULTY_COLORS[topic.difficulty.toLowerCase()] ?? 'var(--color-border)'}
+                      />
+                      <Badge icon="◷" label={`${topic.estimatedMinutes} min`} />
+                      <Badge
+                        icon="≡"
+                        label={`${topic.chapterPreviews.length} chapter${topic.chapterPreviews.length !== 1 ? 's' : ''}`}
+                      />
+                    </div>
+
+                    <!-- Chapter preview list -->
+                    {topic.chapterPreviews.length > 0 && (
+                      <div class="mt-4 border-t border-[var(--color-border-subtle)] pt-3">
+                        <div class="flex flex-col gap-1">
+                          {topic.chapterPreviews.slice(0, 3).map((ch) => (
+                            <div class="flex items-center gap-2">
+                              <span class="font-mono text-[9px] text-[var(--color-text-subtle)]">
+                                {String(ch.order).padStart(2, '0')}
+                              </span>
+                              <span class="text-xs text-[var(--color-text-subtle)]">
+                                {ch.shortTitle}
+                              </span>
+                            </div>
+                          ))}
+                          {topic.chapterPreviews.length > 3 && (
+                            <span class="text-[11px] text-[var(--color-text-subtle)] opacity-60">
+                              +{topic.chapterPreviews.length - 3} more
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </a>
+              ))
+            ) : (
+              <p class="py-4 text-sm text-[var(--color-text-subtle)]">Coming soon</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  </SidebarLayout>
+</BaseLayout>

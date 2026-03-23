@@ -1,0 +1,181 @@
+{
+  "playgroundSchemaVersion": 1,
+  "id": "vsb-playground",
+  "chapterId": "vector-spaces-basis",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "matrix-transform",
+  "title": "Drag the Basis Vectors",
+  "subtitle": "Drag the arrowheads or use the sliders to explore how the basis grid changes — and what happens when the two vectors become parallel.",
+  "computationEngine": "browser-math",
+  "parameters": [
+    {
+      "id": "e1_x",
+      "label": "e₁ x",
+      "description": "Horizontal component of basis vector e₁",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "basis-e1",
+      "affects": "e₁ direction and the deformed grid",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "e1_y",
+      "label": "e₁ y",
+      "description": "Vertical component of basis vector e₁",
+      "type": "slider",
+      "default": 0,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "basis-e1",
+      "affects": "e₁ direction and the deformed grid",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "e2_x",
+      "label": "e₂ x",
+      "description": "Horizontal component of basis vector e₂",
+      "type": "slider",
+      "default": 0,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "basis-e2",
+      "affects": "e₂ direction and the deformed grid",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "e2_y",
+      "label": "e₂ y",
+      "description": "Vertical component of basis vector e₂",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "basis-e2",
+      "affects": "e₂ direction and the deformed grid",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "show_grid",
+      "label": "Show grid",
+      "description": "Toggle the deformed grid lines",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "grid line visibility",
+      "pedagogicalWeight": "supporting"
+    },
+    {
+      "id": "show_span_shading",
+      "label": "Show span shading",
+      "description": "Shade the region spanned by the basis vectors",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "span shading visibility",
+      "pedagogicalWeight": "supporting"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "basis-e1",
+      "label": "Basis Vector e₁",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "basis-e2",
+      "label": "Basis Vector e₂",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "visualizationLayers": [
+    {
+      "id": "span-shading",
+      "layerType": "fill",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": true,
+      "label": "Span shading",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Shaded region indicating the span of the two basis vectors"
+    },
+    {
+      "id": "basis-grid",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": true,
+      "label": "Deformed grid",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Grid lines deformed by the current basis vectors, showing the lattice of reachable integer combinations"
+    },
+    {
+      "id": "basis-arrows",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Basis vectors e₁ and e₂",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Two arrows from the origin: e₁ in purple and e₂ in amber, with draggable arrowheads"
+    }
+  ],
+  "insights": [
+    {
+      "id": "vsb-insight-parallel",
+      "trigger": "Drag e₁ and e₂ until they point in the same direction — for example set both to approximately (1, 0)",
+      "observation": "The grid collapses to a single line and the span shading disappears",
+      "explanation": "When e₁ and e₂ are parallel, no combination of them can reach points off their shared line. The determinant drops to zero: every linear combination lands on the same 1D line through the origin. These vectors are linearly dependent — they cannot form a basis for the full plane."
+    },
+    {
+      "id": "vsb-insight-identity",
+      "trigger": "Set e₁ = (1, 0) and e₂ = (0, 1) — the standard basis",
+      "observation": "The deformed grid aligns exactly with the coordinate grid",
+      "explanation": "The standard basis vectors are aligned with the x and y axes. The grid lines coincide with the coordinate lines, and every point (a, b) has coordinates (a, b) in this basis. This is why Cartesian coordinates feel natural — they are just coordinates in the standard basis."
+    },
+    {
+      "id": "vsb-insight-oblique",
+      "trigger": "Try e₁ = (1, 1) and e₂ = (1, −1) — two diagonal vectors",
+      "observation": "The grid rotates 45° and stretches, but every point is still reachable",
+      "explanation": "These two vectors are not parallel, so their span is still the full 2D plane — just described with a rotated, stretched coordinate system. Any point (x, y) has a unique address in this oblique basis. This shows that the standard basis is not special geometrically: any two non-parallel vectors span the same plane with an equally valid coordinate system."
+    }
+  ],
+  "initialState": {
+    "e1_x": 1,
+    "e1_y": 0,
+    "e2_x": 0,
+    "e2_y": 1,
+    "show_grid": true,
+    "show_span_shading": true
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/vector-spaces-basis/playground-01.webp",
+  "noscriptFallback": "This playground shows two basis vectors e₁ and e₂ as coloured arrows on a coordinate grid. A deformed grid traces the lattice of points reachable by integer combinations of the two vectors, and a shaded region indicates the full span. Drag the arrowheads or use the sliders to change e₁ and e₂. When the vectors are non-parallel, the shading covers the entire plane. As you drag one vector toward the other, the grid collapses toward a line and the shading narrows to 1D — the span shrinks from the full plane to a single line when the vectors become parallel.",
+  "a11yDescription": "Interactive basis vector playground. Two arrows, e₁ (purple) and e₂ (amber), originate from the centre of a coordinate grid spanning −5 to 5. A deformed grid shows the lattice of points reachable by integer combinations of the vectors, and optional span shading covers the reachable region. Drag either arrowhead or use the sliders to change the basis. When the vectors are linearly independent their span covers the full plane; when they become parallel the span collapses to a line."
+}

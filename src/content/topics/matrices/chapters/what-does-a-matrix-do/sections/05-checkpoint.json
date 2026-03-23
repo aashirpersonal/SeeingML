@@ -1,0 +1,47 @@
+{
+  "id": "wmm-checkpoint",
+  "chapterId": "what-does-a-matrix-do",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on matrix transformations. Select an answer, then reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "wmm-q1",
+      "type": "multiple-choice",
+      "question": "A 2×2 matrix has columns (3, 0) and (0, 2). What does this matrix do to the unit square?",
+      "options": [
+        "Stretches it horizontally by 3× and vertically by 2×, producing a 3×2 rectangle",
+        "Rotates it by an angle determined by 3 and 2",
+        "Collapses it to a line because the columns are not equal",
+        "Reflects it across both axes simultaneously"
+      ],
+      "correct": 0,
+      "explanation": "The first column (3, 0) shows where e₁ = (1, 0) lands — it maps to (3, 0), three units to the right. The second column (0, 2) shows where e₂ = (0, 1) lands — it maps to (0, 2), two units up. The unit square with corners at (0,0), (1,0), (1,1), (0,1) becomes a rectangle with corners at (0,0), (3,0), (3,2), (0,2). Horizontal stretch by 3, vertical stretch by 2. Determinant = 3·2 − 0·0 = 6, so area increases from 1 to 6.",
+      "linkedObjective": "wmm-obj-2"
+    },
+    {
+      "id": "wmm-q2",
+      "type": "true-or-false",
+      "statement": "Matrix-vector multiplication is commutative: Mv = vM for any 2D vector v and 2×2 matrix M.",
+      "correct": false,
+      "explanation": "False. A 2D column vector v is a 2×1 matrix. The product Mv (2×2 · 2×1) produces a 2×1 result. The product vM (2×1 · 2×2) is undefined because the inner dimensions do not match — a (2×1) matrix cannot left-multiply a (2×2) matrix. Even for square matrix products, MN ≠ NM in general: matrix multiplication is not commutative. The order of operations matters for matrix products.",
+      "linkedObjective": "wmm-obj-1"
+    },
+    {
+      "id": "wmm-q3",
+      "type": "ordering",
+      "question": "Put the following steps in the correct order to apply the 2×2 matrix M = [[a, b], [c, d]] to the 2D vector v = (vₓ, vᵧ):",
+      "items": [
+        "Identify the matrix entries a, b, c, d and the input vector components vₓ and vᵧ",
+        "Compute the first output component by dotting the first row with v: a·vₓ + b·vᵧ",
+        "Compute the second output component by dotting the second row with v: c·vₓ + d·vᵧ",
+        "Write the result as the output vector: (a·vₓ + b·vᵧ, c·vₓ + d·vᵧ)"
+      ],
+      "correctOrder": [0, 1, 2, 3],
+      "explanation": "The row-dot-column rule processes one output component per row. First extract the inputs (step 1). Then apply each row as a dot product independently — steps 2 and 3 can be done in either order since they are independent computations. Finally collect both components into the output vector (step 4). Each output component mixes all input components: a·vₓ + b·vᵧ uses both vₓ and vᵧ, not just the matching one.",
+      "linkedObjective": "wmm-obj-1"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import SidebarLayout from '@layouts/SidebarLayout.astro';
+import TopBar from '@components/ui/TopBar.astro';
+import DomainSidebar from '@components/ui/DomainSidebar.astro';
+import { DOMAINS } from '@lib/data/domains';
+---
+
+<BaseLayout
+  title="All Domains — SeeingML"
+  description="Choose a domain to start exploring machine learning with interactive visualisations."
+  showFooter={false}
+>
+  <SidebarLayout>
+    <DomainSidebar slot="sidebar" />
+
+    <!-- Main content — TopBar must be inside layout so it gets sidebar offset -->
+    <TopBar breadcrumbs={[{ label: 'Domains' }]} />
+    <div class="px-[var(--spacing-page)] py-12 lg:px-[var(--spacing-page-lg)]">
+      <h1 class="text-[var(--color-text)]">All Domains</h1>
+      <p class="mt-2 text-[var(--color-text-subtle)]">
+        Choose a domain to start exploring.
+      </p>
+
+      <!-- Domain cards — full-width list -->
+      <div class="mt-10 flex flex-col gap-2">
+        {DOMAINS.map((domain) => (
+          <a
+            href={`/domains/${domain.slug}`}
+            class="group flex items-center gap-5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] py-5 transition-all duration-200 hover:bg-[var(--color-bg-elevated)] hover:shadow-sm"
+            style={`border-left: 3px solid ${domain.color}`}
+          >
+            <!-- Domain number -->
+            <span class="w-8 shrink-0 pl-4 font-mono text-sm text-[var(--color-text-subtle)]">
+              {String(domain.order).padStart(2, '0')}
+            </span>
+
+            <!-- Title + tagline -->
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-[var(--color-text)]">{domain.title}</p>
+              <p class="mt-0.5 text-sm text-[var(--color-text-muted)]">{domain.tagline}</p>
+            </div>
+
+            <!-- Right: chapter count + arrow -->
+            <div class="flex shrink-0 items-center gap-3 pr-4">
+              <span class="text-xs text-[var(--color-text-subtle)]">0 chapters</span>
+              <span class="text-[var(--color-text-subtle)] transition-transform group-hover:translate-x-0.5">
+                →
+              </span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </SidebarLayout>
+</BaseLayout>

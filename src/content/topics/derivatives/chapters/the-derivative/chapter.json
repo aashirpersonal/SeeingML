@@ -1,0 +1,111 @@
+{
+  "id": "the-derivative",
+  "topicId": "derivatives",
+  "domainId": "mathematical-foundations",
+  "slug": "the-derivative",
+  "order": 1,
+  "title": "The Derivative — Rate of Change",
+  "shortTitle": "The Derivative",
+  "tagline": "The slope of a curve at a single point — and why that slope drives every training algorithm",
+  "overview": "Most functions curve — they speed up, slow down, or reverse direction. The derivative measures exactly how fast a function's output is changing at any given input: it is the slope of the tangent line at that point. Where the derivative is zero, the function is momentarily flat — a condition that marks every minimum, maximum, and saddle point. Because training a neural network means minimising a loss function, finding where the derivative is zero is the central task of every optimiser.",
+  "realWorldHook": "Every time a neural network takes a training step, it computes the derivative of the loss with respect to every weight in the network. That collection of derivatives — the gradient — tells the optimiser which direction to adjust each weight to reduce the loss. Without derivatives, there is no gradient descent, no backpropagation, and no learning.",
+  "learningObjectives": [
+    {
+      "id": "deriv-obj-1",
+      "bloom": "understand",
+      "text": "Explain what a derivative measures geometrically: the slope of the tangent line to the function's graph at a specific point, representing the instantaneous rate of change of the output per unit of input."
+    },
+    {
+      "id": "deriv-obj-2",
+      "bloom": "understand",
+      "text": "Identify what a zero derivative means at a point on a curve and explain why it does not necessarily indicate a minimum — the point could be a local maximum or a saddle point."
+    },
+    {
+      "id": "deriv-obj-3",
+      "bloom": "understand",
+      "text": "Connect the derivative to loss minimisation in gradient descent: gradient descent follows the negative derivative — the direction of steepest descent — at each step until it reaches a point where the derivative is zero in every direction."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a derivative?",
+      "answer": "The derivative of a function f at a point x is the slope of the tangent line to the graph of f at x. It measures how fast the function's output changes per unit increase in its input at that exact location. If you move a tiny step Δx along the x-axis, the output changes by approximately f′(x)·Δx. Formally, the derivative is the limit of the ratio (f(x+h) − f(x))/h as h approaches zero — the slope between two nearby points as the gap between them shrinks."
+    },
+    {
+      "question": "What does it mean when the derivative is zero?",
+      "answer": "When f′(x₀) = 0, the tangent line at x₀ is horizontal — the function is momentarily neither increasing nor decreasing. This condition is necessary for a local minimum or maximum, but not sufficient. x³ at x = 0 has f′(0) = 0, yet the function is still increasing on both sides — x = 0 is a saddle point, not a minimum. To confirm which case you have, you need either the second derivative (f′′ > 0 means minimum, f′′ < 0 means maximum) or an inspection of function values in a neighbourhood of x₀."
+    },
+    {
+      "question": "What is the difference between a derivative and a gradient?",
+      "answer": "A derivative is defined for functions of a single variable: it returns a scalar measuring the slope of f at a point. A gradient is the multi-variable extension: for a function f(x₁, x₂, …, xₙ), the gradient is the vector of all partial derivatives ∇f = (∂f/∂x₁, ∂f/∂x₂, …, ∂f/∂xₙ). Each partial derivative measures the slope in one coordinate direction while holding the others fixed. The gradient points in the direction of steepest ascent of the function; its negative points downhill."
+    },
+    {
+      "question": "Why do neural networks need derivatives?",
+      "answer": "Neural networks are trained by minimising a loss function — a number that measures how wrong the network's predictions are. The loss depends on millions of weights, and the network needs to know how to adjust each weight to reduce the loss. That information comes from the derivative of the loss with respect to each weight. Backpropagation computes these derivatives efficiently using the chain rule. Gradient descent then moves every weight slightly in the direction that reduces the loss — the negative gradient direction."
+    }
+  ],
+  "sections": [
+    {
+      "id": "deriv-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "The Slope at a Point"
+    },
+    {
+      "id": "deriv-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "deriv-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Explore the Derivative"
+    },
+    {
+      "id": "deriv-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Slope, Zero, and Descent"
+    },
+    {
+      "id": "deriv-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 12,
+  "difficulty": "intermediate",
+  "previousChapterId": null,
+  "nextChapterId": "the-gradient",
+  "seo": {
+    "title": "The Derivative — Rate of Change — SeeingML",
+    "description": "Understand the derivative as the slope of the tangent line. Learn what f′(x) = 0 means, why it does not always mean a minimum, and how gradient descent uses derivatives to train neural networks.",
+    "keywords": ["derivative", "tangent line", "critical point", "gradient descent", "calculus", "rate of change", "machine learning", "loss function", "saddle point"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/derivatives/the-derivative",
+    "ogTitle": "The Derivative — Rate of Change — SeeingML",
+    "ogDescription": "The slope at a point — and why it drives every training algorithm.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "The Derivative — Rate of Change — SeeingML",
+    "twitterDescription": "The slope at a point — and why it drives every training algorithm.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

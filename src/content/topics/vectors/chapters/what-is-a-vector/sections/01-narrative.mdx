@@ -1,0 +1,78 @@
+---
+title: Vectors as Arrows and Coordinates
+estimatedMinutes: 7
+---
+
+## The arrow that carries two ideas at once
+
+Draw an arrow on a piece of paper. That arrow has two properties: it is a certain **length**, and it points in a particular **direction**. Change either property and you have a different arrow.
+
+That arrow is a vector.
+
+<KeyTerm id="vector">A **vector** is any quantity that has both magnitude (size) and direction. A number with only magnitude — like temperature or price — is a **scalar**.</KeyTerm>
+
+In two dimensions, a vector from the origin to the point (4, 2) looks like the diagram below. The horizontal axis registers the x-component; the vertical axis registers the y-component.
+
+<Figure
+  src="/images/mathematical-foundations/vectors/vector-as-arrow.svg"
+  alt="A vector drawn as an arrow from the origin to (4, 2), showing its x-component of 4 and y-component of 2"
+  caption="The vector (4, 2) as an arrow. The dashed lines show its components projected onto each axis."
+  width={480}
+  className="mx-auto"
+/>
+
+The components are simply the shadow of the arrow onto each axis. A vector with a large x-component points far to the right; a vector with a large y-component points steeply upward.
+
+## From arrows to coordinate notation
+
+Writing vectors as arrows is fine in 2D, but impractical in 768 dimensions (a common size for language model embeddings). So we write them as **ordered lists of numbers** — one number per dimension.
+
+<MathBlock label="Vector notation" latex="\mathbf{v} = \begin{pmatrix} v_1 \\ v_2 \\ \vdots \\ v_n \end{pmatrix}" />
+
+The order matters: (4, 2) and (2, 4) are different vectors — they point in different directions. Each position in the list corresponds to a specific axis.
+
+## Magnitude: the length of the arrow
+
+The **magnitude** (or **norm**) of a vector is its length. For a 2D vector, it is the hypotenuse of the right triangle formed by the components — which is exactly the Pythagorean theorem.
+
+<Figure
+  src="/images/mathematical-foundations/vectors/vector-magnitude.svg"
+  alt="A vector (3, 4) with its right-triangle construction showing the magnitude is 5"
+  caption="Magnitude via Pythagoras. The vector (3, 4) has components 3 and 4; its magnitude is √(9 + 16) = 5."
+  width={480}
+  className="mx-auto"
+/>
+
+<KeyTerm id="magnitude">The **magnitude** of vector **v** is written ‖**v**‖ and equals the square root of the sum of squared components: ‖**v**‖ = √(v₁² + v₂² + … + vₙ²).</KeyTerm>
+
+This formula works in any number of dimensions — the geometry of distance does not care how many axes you have.
+
+## Direction without size: unit vectors
+
+Sometimes you care only about which way a vector points, not how long it is. A **unit vector** is a vector with magnitude exactly 1 — pure direction, no size.
+
+<KeyTerm id="unit-vector">To produce a unit vector, divide by the magnitude: **û** = **v** / ‖**v**‖. This operation is called **normalisation**.</KeyTerm>
+
+<CommonMistake>
+  Normalisation sets magnitude to 1 — it does **not** make all components equal to 1. The vector (3, 4) normalised becomes (0.6, 0.8), not (1, 1).
+</CommonMistake>
+
+## Why ML systems love vectors
+
+Machine learning algorithms need to do arithmetic on data. Vectors make that possible.
+
+<RealWorldNote>
+  **Recommendation systems** represent every user and every film as a vector of learned numbers. The closer two vectors point (measured by the dot product), the more similar those items are. This is why "users who watched X also watched Y" works — X and Y have similar vectors.
+
+  **Language models** map every word into a high-dimensional vector (an *embedding*) such that semantically similar words have geometrically similar vectors. The word "king" minus "man" plus "woman" famously produces a vector close to "queen" — vector arithmetic capturing meaning.
+</RealWorldNote>
+
+<Figure
+  src="/images/mathematical-foundations/vectors/vector-real-world.svg"
+  alt="Three panels: a temperature scalar (22°), a wind velocity vector (20 km/h NE), and a word embedding as a bar chart of 768 values"
+  caption="Scalars vs vectors in the real world — and the high-dimensional version used in language models."
+  width={480}
+  className="mx-auto"
+/>
+
+The pattern is always the same: take something complex (a word, a film, a user's history), map it to a list of numbers, and suddenly the entire toolkit of linear algebra becomes available.

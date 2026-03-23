@@ -1,0 +1,109 @@
+{
+  "id": "chain-rule-playground",
+  "chapterId": "the-chain-rule",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "title": "Explore the Chain Rule",
+  "subtitle": "Choose an outer function f and an inner function g, then drag the point to see how the composed derivative dy/dx = dy/du · du/dx changes at each location.",
+  "computationEngine": "browser-math",
+  "playgroundType": "function-2d",
+  "playgroundSchemaVersion": 1,
+  "dataSource": { "type": "inline" },
+  "visualizationLayers": [],
+  "resetBehavior": "full-reset",
+  "a11yDescription": "A curve showing the composition f(g(x)). A draggable point sits on the curve; an annotation panel shows the inner derivative du/dx, the outer derivative dy/du, and their product dy/dx at the current x position. The tangent line is coloured amber when the composed derivative is near zero, indicating a vanishing contribution.",
+  "noscriptFallback": "The interactive chain rule explorer requires JavaScript. The composition y = f(g(x)) can be differentiated using dy/dx = (dy/du) · (du/dx) where u = g(x).",
+  "fallbackMode": "static-image",
+  "parameters": [
+    {
+      "id": "outer-function",
+      "label": "Outer function f(u)",
+      "description": "The outer function applied to the output of the inner function.",
+      "type": "select",
+      "default": "sin",
+      "group": "chain-rule-group",
+      "affects": "composed curve and outer derivative",
+      "pedagogicalWeight": "core",
+      "options": [
+        { "value": "sin",    "label": "sin(u)" },
+        { "value": "exp",    "label": "eᵘ" },
+        { "value": "square", "label": "u²" },
+        { "value": "cube",   "label": "u³" }
+      ]
+    },
+    {
+      "id": "inner-function",
+      "label": "Inner function g(x)",
+      "description": "The inner function applied to the input x.",
+      "type": "select",
+      "default": "square",
+      "group": "chain-rule-group",
+      "affects": "composed curve and inner derivative",
+      "pedagogicalWeight": "core",
+      "options": [
+        { "value": "square", "label": "x²" },
+        { "value": "linear", "label": "x" },
+        { "value": "cube",   "label": "x³" },
+        { "value": "sqrt",   "label": "√|x|" }
+      ]
+    },
+    {
+      "id": "x-position",
+      "label": "x",
+      "description": "The input value at which to evaluate the composed derivative. Drag the point on the curve or adjust this slider.",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.01,
+      "default": 1,
+      "group": "chain-rule-group",
+      "affects": "point position and derivative readout",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "show-components",
+      "label": "Show component derivatives",
+      "description": "Display du/dx and dy/du separately alongside their product dy/dx.",
+      "type": "toggle",
+      "default": true,
+      "group": "chain-rule-group",
+      "affects": "annotation panel",
+      "pedagogicalWeight": "secondary"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "chain-rule-group",
+      "label": "Chain Rule Explorer",
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "initialState": {
+    "outer-function": "sin",
+    "inner-function": "square",
+    "x-position": 1,
+    "show-components": true
+  },
+  "insights": [
+    {
+      "id": "chain-insight-1",
+      "trigger": "Set inner function to x² and outer to sin(u), then move x near 0.",
+      "observation": "The composed derivative dy/dx approaches 0 at x = 0 even though sin(u) has a nonzero derivative there.",
+      "explanation": "The inner derivative du/dx = 2x is zero at x = 0, so the product (dy/du) · (du/dx) = 0 regardless of the outer derivative. The inner function's flat point suppresses the entire composed derivative."
+    },
+    {
+      "id": "chain-insight-2",
+      "trigger": "Set outer function to eᵘ and inner to x³, then move x to a large value like 2.5.",
+      "observation": "The composed derivative becomes extremely large — the tangent line is almost vertical.",
+      "explanation": "Both du/dx = 3x² and dy/du = eˣ³ grow rapidly. Their product amplifies the gradient. This is the exploding gradient phenomenon: the mirror image of vanishing gradients."
+    },
+    {
+      "id": "chain-insight-3",
+      "trigger": "Set inner function to x and outer to u², so the composition is x². Move the point to x = 0.",
+      "observation": "The component derivatives are du/dx = 1 and dy/du = 2u = 2x, giving dy/dx = 2x — which matches differentiating x² directly.",
+      "explanation": "When the inner function is the identity, the chain rule collapses to the standard derivative. The chain rule is a generalisation, not a separate rule."
+    }
+  ]
+}

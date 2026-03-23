@@ -1,0 +1,57 @@
+{
+  "id": "matrices",
+  "domainId": "mathematical-foundations",
+  "slug": "matrices",
+  "order": 2,
+  "title": "Matrices and Transformations",
+  "shortTitle": "Matrices",
+  "tagline": "Linear maps that rotate, scale, shear, and reflect",
+  "description": "A matrix is not a grid of numbers — it is a transformation of space. This topic builds geometric intuition for what matrices do to vectors and why the columns of a matrix tell you everything about its effect. The machinery here is at the heart of every linear layer in a neural network.",
+  "overviewMdx": "topics/matrices/overview.mdx",
+  "glossaryTerms": [],
+  "chapters": ["what-does-a-matrix-do", "matrix-multiplication", "eigenvectors"],
+  "estimatedMinutes": 41,
+  "difficulty": "foundational",
+  "prerequisites": [
+    {
+      "topicId": "vectors",
+      "reason": "Matrices act on vectors — you need to know what a vector is first",
+      "essential": true
+    }
+  ],
+  "relatedTopics": ["vectors"],
+  "furtherReading": [
+    {
+      "title": "3Blue1Brown — Linear transformations and matrices",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=kYB8IZa5AuE",
+      "description": "Grant Sanderson's visual explanation of matrices as transformations of space, with animated visualisations of rotation, shear, and scale. Chapter 3 of the Essence of Linear Algebra series.",
+      "free": true
+    },
+    {
+      "title": "Gilbert Strang — Introduction to Linear Algebra",
+      "type": "book",
+      "url": "https://math.mit.edu/~gs/linearalgebra/",
+      "description": "The standard university textbook for linear algebra, covering matrix operations, transformations, determinants, and eigenvalues with clear notation and many worked examples.",
+      "free": false
+    }
+  ],
+  "seo": {
+    "title": "Matrices and Transformations — SeeingML",
+    "description": "Build geometric intuition for matrices as linear transformations. Learn what the columns of a matrix represent, how rotation, scale, shear, and reflection work, and why weight matrices in neural networks are called linear layers.",
+    "keywords": ["matrix", "linear transformation", "matrix-vector multiplication", "rotation matrix", "determinant", "weight matrix", "linear layer", "machine learning", "linear algebra"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/matrices",
+    "ogTitle": "Matrices and Transformations — SeeingML",
+    "ogDescription": "Linear maps that rotate, scale, shear, and reflect. Build visual intuition for matrices.",
+    "ogImage": "https://seeingml.com/og/matrices.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Matrices and Transformations — SeeingML",
+    "twitterDescription": "Linear maps that rotate, scale, shear, and reflect. Build visual intuition for matrices.",
+    "twitterImage": "https://seeingml.com/og/matrices.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

@@ -1,0 +1,102 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { HeroCanvas } from '@components/ui/HeroCanvas';
+import { DOMAINS } from '@lib/data/domains';
+---
+
+<BaseLayout
+  title="SeeingML — See Machine Learning"
+  description="Interactive visual explanations of every major concept in ML — from vectors to transformers."
+>
+  <!-- Hero — canvas lives behind text as an absolute layer -->
+  <section class="relative overflow-hidden min-h-[80vh]">
+    <!-- Particle flow-field canvas (z-0, pointer-events: none) -->
+    <HeroCanvas client:load />
+
+    <!-- Vignette overlay: fades particles out toward right edge and corners,
+         keeping the text area as the focal point (z-1, above canvas) -->
+    <div
+      class="absolute inset-0 z-[1] pointer-events-none"
+      style="background: radial-gradient(ellipse at 30% 50%, transparent 40%, var(--color-bg) 100%)"
+    ></div>
+
+    <!-- Content layer (z-10, sits above vignette) -->
+    <div class="relative z-10 flex flex-col justify-center min-h-[80vh] px-[var(--spacing-page)] lg:px-[var(--spacing-page-lg)] max-w-2xl">
+      <h1
+        class="hero-heading font-light tracking-[-0.03em]"
+        style="font-size: clamp(3.5rem, 8vw, 7rem); line-height: 1.05;"
+      >
+        See Machine
+      </h1>
+      <h1
+        class="hero-heading font-black tracking-[-0.03em]"
+        style="font-size: clamp(3.5rem, 8vw, 7rem); line-height: 1.05;"
+      >
+        Learning.
+      </h1>
+
+      <p class="mt-8 max-w-[var(--max-w-prose)] text-lg text-[var(--color-text-muted)]">
+        Interactive visual explanations of every major concept in ML —
+        from linear algebra to transformers. All free.
+      </p>
+
+      <div class="mt-10 flex flex-wrap items-center gap-4">
+        <a
+          href="/domains"
+          class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+        >
+          Start Learning
+        </a>
+        <a
+          href="https://github.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rounded-[var(--radius-md)] border border-[var(--color-border)] px-6 py-2.5 text-sm font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+        >
+          View on GitHub ↗
+        </a>
+      </div>
+
+      <!-- Stats line — left-aligned, directly below buttons -->
+      <p class="mt-6 text-xs uppercase tracking-widest text-[var(--color-text-subtle)]">
+        9 Domains · 50+ Chapters · All Free
+      </p>
+    </div>
+  </section>
+
+  <!-- Domain list -->
+  <section class="px-[var(--spacing-page)] pb-24 pt-16 lg:px-[var(--spacing-page-lg)]">
+    <div class="mb-8 border-b border-[var(--color-border-subtle)] pb-4">
+      <span class="text-xs font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+        Domains
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 gap-2 md:grid-cols-3">
+      {DOMAINS.map((domain) => (
+        <a
+          href={`/domains/${domain.slug}`}
+          class="group flex items-start gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-4 transition-all duration-200 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
+          style={`--dc: ${domain.color}`}
+        >
+          <span
+            class="mt-[5px] h-2 w-2 shrink-0 rounded-full"
+            style={`background: ${domain.color}`}
+          />
+          <div class="min-w-0 flex-1">
+            <div class="flex items-baseline gap-2">
+              <span class="font-mono text-[10px] text-[var(--color-text-subtle)]">
+                {String(domain.order).padStart(2, '0')}
+              </span>
+              <p class="truncate text-sm font-medium text-[var(--color-text)]">{domain.title}</p>
+            </div>
+            <p class="mt-0.5 truncate text-xs text-[var(--color-text-subtle)]">{domain.tagline}</p>
+          </div>
+          <span class="mt-0.5 shrink-0 text-xs text-[var(--color-text-subtle)] opacity-0 transition-opacity group-hover:opacity-100">
+            →
+          </span>
+        </a>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

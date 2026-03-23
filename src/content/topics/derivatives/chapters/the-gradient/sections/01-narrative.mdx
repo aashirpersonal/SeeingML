@@ -1,0 +1,101 @@
+---
+title: From Slope to Direction
+estimatedMinutes: 5
+mathIntensity: medium
+hasCode: false
+glossaryTerms: [partial-derivative, gradient, loss-surface]
+---
+
+## One variable → many variables
+
+A function of one variable — f(x) = x² — has a single derivative at each point: one number measuring how steeply the output changes as the input increases. A function of two variables — f(x₁, x₂) = x₁² + x₂² — has no single "slope" because there are infinitely many directions you could move from any point.
+
+To handle multiple variables, calculus fixes all but one variable at a time and asks: how does the output change as just this one input changes? The answer is a **partial derivative**.
+
+## Partial derivatives: the slope in one direction
+
+<KeyTerm id="partial-derivative">The **partial derivative** ∂f/∂xᵢ measures the rate of change of f when xᵢ changes and all other variables are held fixed — the slope of the function in the xᵢ direction at a given point.</KeyTerm>
+
+For f(x₁, x₂) = x₁² + x₂², the two partial derivatives are:
+
+<MathBlock latex="\frac{\partial f}{\partial x_1} = 2x_1 \qquad \frac{\partial f}{\partial x_2} = 2x_2" />
+
+The ∂ notation (a rounded d) signals that other variables are frozen. Computing ∂f/∂x₁ means treating x₂ as a constant and differentiating with respect to x₁ exactly as you would for a one-variable function.
+
+<Callout type="insight">
+Partial derivatives are evaluated at a specific point, not over a range. At the point (1, 2), for example, ∂f/∂x₁ = 2·1 = 2 and ∂f/∂x₂ = 2·2 = 4. The slope in the x₁ direction is 2; the slope in the x₂ direction is 4 — steeper.
+</Callout>
+
+## The gradient: assembling all the partial derivatives
+
+The **gradient** collects every partial derivative into a single vector.
+
+<KeyTerm id="gradient">The **gradient** of a scalar function f at a point x is the vector of all partial derivatives: ∇f(x) = (∂f/∂x₁, ∂f/∂x₂, …, ∂f/∂xₙ). It lives in the same space as x — one component per input dimension.</KeyTerm>
+
+<MathBlock latex="\nabla f(\mathbf{x}) = \begin{pmatrix} \partial f / \partial x_1 \\ \partial f / \partial x_2 \\ \vdots \\ \partial f / \partial x_n \end{pmatrix}" />
+
+For f(x₁, x₂) = x₁² + x₂² at the point (1, 2), the gradient is (2, 4). At the point (−1, 0), it is (−2, 0).
+
+## What the gradient points at
+
+The gradient has two geometric properties that make it useful:
+
+1. **Direction**: the gradient points in the direction of steepest ascent of f at that point.
+2. **Magnitude**: ‖∇f(x)‖ equals the steepness of that ascent — the rate at which f increases per unit step in the gradient direction.
+
+<Figure
+  src="/images/mathematical-foundations/derivatives/gradient-contour-map.svg"
+  alt="A contour map of the bowl function f(x₁, x₂) = x₁² + x₂², showing concentric circular contours and gradient arrows at five points. Each arrow points radially outward from the minimum — perpendicular to the nearest contour and in the direction of steepest ascent."
+  caption="Contour map of f(x₁, x₂) = x₁² + x₂². The gradient at each point (purple arrow) is perpendicular to the contour through that point and points directly away from the minimum — the direction that increases f most steeply."
+  width={480}
+  className="mx-auto"
+/>
+
+Two consequences follow from this:
+
+- The gradient is **always perpendicular to the contour lines** of f. Moving along a contour keeps the loss constant; moving in the gradient direction increases it as fast as possible.
+- The gradient at the minimum is **zero in every direction** — the loss surface is flat there. This is why gradient descent converges when ‖∇L‖ ≈ 0.
+
+## The gradient descent update
+
+The gradient points uphill. To descend, move in the opposite direction.
+
+<KeyTerm id="loss-surface">The **loss surface** is the graph of the loss function L over the space of all model weights. Training a neural network is the problem of navigating this surface to find a point where the gradient is near zero — a (local) minimum of L.</KeyTerm>
+
+The gradient descent update at step t is:
+
+<MathBlock latex="\mathbf{w}_{t+1} = \mathbf{w}_t - \eta \,\nabla L(\mathbf{w}_t)" />
+
+where η (eta) is the **learning rate** — a small positive scalar controlling the step size. Each step moves every weight slightly in the direction that reduces the loss.
+
+<Figure
+  src="/images/mathematical-foundations/derivatives/gradient-descent-step.svg"
+  alt="A parabola representing the loss as a function of a single weight w. At the current position wₜ, a purple arrow pointing uphill labels the gradient ∇L, and an amber dashed arrow pointing downhill to the new position wₜ₊₁ labels the step −η∇L."
+  caption="One gradient descent step. The gradient ∇L (purple) points uphill; the update −η∇L (amber) moves the weight to a lower point on the loss surface."
+  width={480}
+  className="mx-auto"
+/>
+
+## Why the learning rate matters
+
+The learning rate controls how much to trust the gradient at any given point:
+
+- **Too small**: convergence is correct but slow — many steps to reach the minimum.
+- **Too large**: the step overshoots the minimum. The loss may increase on the next step, causing oscillation or divergence.
+- **Adaptive**: optimisers like Adam automatically scale η per parameter, making the effective step size smaller for parameters with large, consistent gradients and larger for parameters with small or noisy ones.
+
+<CommonMistake>
+A learning rate that is too large does not just slow down training — it can cause the loss to increase. If the step size is larger than the region where the local gradient is a good linear approximation of the loss, the update lands somewhere worse than where it started. This is why learning rate warmup (starting small and increasing gradually) is standard in large-scale training.
+</CommonMistake>
+
+## Why this scales to millions of dimensions
+
+In a neural network, the gradient ∇L has one component per weight — potentially hundreds of millions. Backpropagation computes all of those components in a single backward pass through the network using the chain rule. The update then subtracts η∇L from every weight simultaneously.
+
+<RealWorldNote>
+GPT-4 was trained with roughly 1.8 trillion parameters. Each training step computed the gradient of the language modelling loss with respect to all 1.8 trillion weights and subtracted η∇L in one vectorised operation. The mathematics is identical to the two-dimensional case on the contour map above — just in 1.8 trillion dimensions instead of two.
+</RealWorldNote>
+
+<Callout type="history">
+Gradient descent was first formalised by Augustin-Louis Cauchy in 1847, who used it to solve systems of equations numerically. The method sat largely dormant for over a century before Frank Rosenblatt applied a version of it to train the Perceptron in 1958. It became central to machine learning only when backpropagation made computing gradients through multi-layer networks practical — a development formalised by Rumelhart, Hinton, and Williams in 1986.
+</Callout>

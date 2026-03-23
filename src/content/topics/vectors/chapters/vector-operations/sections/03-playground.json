@@ -1,0 +1,176 @@
+{
+  "playgroundSchemaVersion": 1,
+  "id": "vo-playground",
+  "chapterId": "vector-operations",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "function-2d",
+  "title": "Vector Operations",
+  "subtitle": "Drag the arrowheads or use the sliders to explore addition, dot product, and cosine similarity.",
+  "computationEngine": "browser-math",
+  "parameters": [
+    {
+      "id": "vec_a_x",
+      "label": "A x",
+      "description": "Horizontal component of vector A",
+      "type": "slider",
+      "default": 3,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "vector-a",
+      "affects": "vector A position and all derived quantities",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "vec_a_y",
+      "label": "A y",
+      "description": "Vertical component of vector A",
+      "type": "slider",
+      "default": 1,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "vector-a",
+      "affects": "vector A position and all derived quantities",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "vec_b_x",
+      "label": "B x",
+      "description": "Horizontal component of vector B",
+      "type": "slider",
+      "default": 1,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "vector-b",
+      "affects": "vector B position and all derived quantities",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "vec_b_y",
+      "label": "B y",
+      "description": "Vertical component of vector B",
+      "type": "slider",
+      "default": 3,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "displayFormat": "{{value}}",
+      "group": "vector-b",
+      "affects": "vector B position and all derived quantities",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "display_mode",
+      "label": "Display mode",
+      "description": "Choose what the canvas visualises",
+      "type": "select",
+      "default": "addition",
+      "options": [
+        {
+          "value": "addition",
+          "label": "Vector Addition",
+          "description": "Shows the resultant A+B using the tip-to-tail rule"
+        },
+        {
+          "value": "dot-product",
+          "label": "Dot Product",
+          "description": "Displays a·b as a scalar and shows the projection of A onto B"
+        },
+        {
+          "value": "cosine-similarity",
+          "label": "Cosine Similarity",
+          "description": "Displays cos(θ) — the dot product normalised by both magnitudes"
+        }
+      ],
+      "group": "display",
+      "affects": "canvas visualisation mode",
+      "pedagogicalWeight": "core"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "vector-a",
+      "label": "Vector A",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "vector-b",
+      "label": "Vector B",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "visualizationLayers": [
+    {
+      "id": "grid",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": false,
+      "label": "Coordinate grid",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "2D coordinate grid from -5 to 5 on both axes with labelled x and y axes"
+    },
+    {
+      "id": "vectors",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "label": "Vectors A and B",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Two arrows originating from the origin representing vectors A and B, with draggable arrowheads"
+    }
+  ],
+  "insights": [
+    {
+      "id": "insight-perpendicular",
+      "trigger": "Set A = (3, 0) and B = (0, 2) so the vectors are perpendicular",
+      "observation": "The dot product equals exactly zero",
+      "explanation": "When two vectors meet at 90°, neither has any component in the direction of the other. The formula a·b = |a||b|cos(θ) gives zero because cos(90°) = 0. Perpendicular vectors are called orthogonal — a concept central to how neural network layers are initialised."
+    },
+    {
+      "id": "insight-negative-dot",
+      "trigger": "Point A and B in opposite directions — for example A = (3, 0) and B = (-2, 0)",
+      "observation": "The dot product is a large negative number",
+      "explanation": "When vectors face opposite directions, the angle between them exceeds 90° and cos(θ) becomes negative. The more directly they oppose each other, the more negative the dot product. Cosine similarity shows −1 in this limiting case."
+    },
+    {
+      "id": "insight-cosine-invariant",
+      "trigger": "Switch to Cosine Similarity mode, then double the length of A by sliding A x from 2 to 4 while keeping its direction",
+      "observation": "The cosine similarity value stays the same",
+      "explanation": "Cosine similarity divides the dot product by both magnitudes, cancelling any scale. Changing the length of a vector changes its direction's influence on the raw dot product, but the division removes that scaling exactly. This is why semantic search engines can compare document embeddings of very different magnitudes — only the angle matters."
+    }
+  ],
+  "initialState": {
+    "vec_a_x": 3,
+    "vec_a_y": 1,
+    "vec_b_x": 1,
+    "vec_b_y": 3,
+    "display_mode": "addition"
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/vector-operations/playground-01.webp",
+  "noscriptFallback": "This playground shows two 2D vectors, A and B, on a coordinate grid spanning from -5 to 5 on both axes. In Addition mode, it draws the resultant vector A+B using the tip-to-tail construction, with dashed ghost lines showing how each vector contributes. In Dot Product mode, it computes a·b = a₁b₁ + a₂b₂, displays the scalar result, shades the angle between the vectors, and draws the projection of A onto B as a dashed line. In Cosine Similarity mode, it displays cos(θ) = (a·b) / (|a| × |b|), which ranges from −1 (opposite directions) through 0 (perpendicular) to +1 (identical directions), with the angle θ labelled on an arc between the two vectors. All values update live as you move the arrowheads.",
+  "a11yDescription": "Interactive 2D vector playground. Two arrows, A and B, originate from the centre of a coordinate grid. Drag either arrowhead to change the vector's direction and magnitude. Use the parameter sliders to set precise values. The Display mode selector switches between three visualisations: vector addition (shows A+B), dot product (shows the scalar a·b and the projection of A onto B), and cosine similarity (shows the angle-based similarity score)."
+}

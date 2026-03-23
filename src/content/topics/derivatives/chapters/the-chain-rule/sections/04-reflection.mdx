@@ -1,0 +1,28 @@
+---
+title: Chain Rule, Backprop, and Vanishing Gradients
+estimatedMinutes: 2
+keyPoints:
+  - "The chain rule states dy/dx = (dy/du) · (du/dx) for a composition y = f(g(x)). It extends to any number of composed functions by multiplying the local derivative at each stage."
+  - "Backpropagation is the chain rule applied in reverse through a neural network. Starting from the loss, it multiplies accumulated gradients by local derivatives layer by layer, visiting layers in the reverse order of the forward pass."
+  - "Vanishing gradients occur when many local derivatives are less than 1. In a 10-layer network with sigmoid activations, the gradient at the first layer can be as small as 10⁻¹⁰ — too small to drive any useful weight update."
+---
+
+## The chain rule
+
+For a composition <InlineMath latex="y = f(g(x))" />, the chain rule gives:
+
+<MathBlock latex="\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx}, \quad u = g(x)" />
+
+The outer derivative is evaluated at <InlineMath latex="u" />, not at <InlineMath latex="x" />. For more layers, multiply one local derivative per stage.
+
+## Backpropagation
+
+Backpropagation executes the chain rule backward through a computation graph. The forward pass stores intermediate activations. The backward pass visits each layer in reverse order, multiplying the incoming gradient by that layer's local derivative and accumulating the weight gradient. No magic is involved — it is a systematic application of the chain rule.
+
+## Vanishing gradients
+
+When local derivatives have magnitude less than 1, they multiply to produce very small numbers. Ten sigmoid layers, each contributing a derivative of at most 0.25, produce a chain of:
+
+<MathBlock latex="0.25 \times 0.25 \times \cdots \times 0.25 = 0.25^{10} \approx 10^{-6}" />
+
+The first layer receives a gradient near zero and its weights do not update. ReLU activations (derivative 1 or 0, never fractional), residual connections (which add a direct gradient path bypassing intermediate layers), and careful weight initialisation all exist specifically to keep gradients flowing through deep networks.

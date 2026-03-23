@@ -1,0 +1,47 @@
+{
+  "id": "ev-checkpoint",
+  "chapterId": "eigenvectors",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on eigenvectors, eigenvalues, and PCA. Select an answer, then reveal to see the explanation.",
+  "questions": [
+    {
+      "id": "ev-q1",
+      "type": "multiple-choice",
+      "question": "A matrix A has an eigenvector v with eigenvalue λ = −2. Which statement correctly describes what happens when A is applied to v?",
+      "options": [
+        "The eigenvector flips direction and doubles in length",
+        "The eigenvector rotates 90° and doubles in length",
+        "The eigenvector shrinks to half its original length",
+        "The eigenvector is unchanged because eigenvalues only affect direction"
+      ],
+      "correct": 0,
+      "explanation": "For eigenvalue λ = −2, the equation Av = −2v says the transformed vector equals −2 times the original. The negative sign flips the direction (the vector now points the other way), and the magnitude 2 doubles the length. The result is a vector twice as long pointing in the opposite direction. Eigenvalues affect length (|λ| is the scale factor) and, when negative, also flip direction.",
+      "linkedObjective": "ev-obj-3"
+    },
+    {
+      "id": "ev-q2",
+      "type": "true-or-false",
+      "statement": "A pure 2D rotation matrix (rotating by 45°) has two real eigenvectors.",
+      "correct": false,
+      "explanation": "False. A rotation by 45° — or any angle other than 0° or 180° — has no real eigenvectors. Every real vector in the 2D plane changes direction under such a rotation; there is no real direction that stays on its own line. The eigenvalues are the complex numbers e^(iπ/4) and e^(−iπ/4), which encode the rotation angle. Real eigenvectors only exist for rotations by 0° (identity, every vector is an eigenvector with λ = 1) and 180° (negation, every vector is an eigenvector with λ = −1).",
+      "linkedObjective": "ev-obj-2"
+    },
+    {
+      "id": "ev-q3",
+      "type": "multiple-choice",
+      "question": "In Principal Component Analysis (PCA), what are the principal components?",
+      "options": [
+        "The eigenvectors of the data's covariance matrix, sorted by their eigenvalues from largest to smallest",
+        "The rows of the data matrix after normalisation",
+        "The columns of the original feature matrix sorted by variance",
+        "The eigenvectors of the data matrix itself, not the covariance matrix"
+      ],
+      "correct": 0,
+      "explanation": "PCA computes the covariance matrix Σ of the centred data — a symmetric matrix whose (i, j) entry measures how much feature i and feature j vary together. The eigenvectors of Σ are the principal components: directions in feature space. Each eigenvalue measures the variance of the data projected onto its eigenvector. Sorting by eigenvalue from largest to smallest puts the most informative direction first. Keeping only the top k eigenvectors gives the best k-dimensional compression of the data.",
+      "linkedObjective": "ev-obj-4"
+    }
+  ]
+}

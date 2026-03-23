@@ -1,0 +1,81 @@
+{
+  "id": "deriv-playground",
+  "chapterId": "the-derivative",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "title": "Explore the Derivative",
+  "instructions": "Select a function, then drag the point along the curve. The tangent line shows the slope at that exact location, and the readout displays the derivative value. Try finding where the tangent is horizontal.",
+  "playgroundType": "function-2d",
+  "playgroundSchemaVersion": 1,
+  "a11yDescription": "Interactive function explorer showing a selected curve with a draggable point. The tangent line at the point is drawn in colour — blue for positive slope, red for negative, grey for near-zero — and the derivative value is displayed numerically.",
+  "noscriptFallback": "Interactive derivative explorer. The parabola f(x) = x² has derivative f′(x) = 2x. At x = 0 the derivative is zero and the tangent is horizontal. At x = 1 the derivative is 2 and the tangent rises steeply. At x = −1 the derivative is −2 and the tangent falls steeply. Moving the point right along the parabola increases the derivative; moving left decreases it.",
+  "fallbackMode": "static-image",
+  "parameters": [
+    {
+      "id": "function",
+      "label": "Function",
+      "type": "select",
+      "options": [
+        { "value": "x2",  "label": "f(x) = x²"    },
+        { "value": "x3",  "label": "f(x) = x³"    },
+        { "value": "sin", "label": "f(x) = sin(x)" },
+        { "value": "exp", "label": "f(x) = eˣ"    },
+        { "value": "ln",  "label": "f(x) = ln(x)"  }
+      ],
+      "default": "x2"
+    },
+    {
+      "id": "x-position",
+      "label": "x position",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.01,
+      "default": 1
+    },
+    {
+      "id": "show_tangent",
+      "label": "Show tangent line",
+      "type": "toggle",
+      "default": true
+    },
+    {
+      "id": "show_derivative_value",
+      "label": "Show derivative value",
+      "type": "toggle",
+      "default": true
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "function-explorer-group",
+      "label": "Function Explorer",
+      "parameterIds": ["function", "x-position", "show_tangent", "show_derivative_value"],
+      "defaultOpen": true
+    }
+  ],
+  "initialState": {
+    "function": "x2",
+    "x-position": 1,
+    "show_tangent": true,
+    "show_derivative_value": true
+  },
+  "insights": [
+    {
+      "trigger": "Set the function to x² and drag x-position to 0",
+      "observation": "The derivative value reads exactly 0.00 and the tangent line is horizontal",
+      "explanation": "At the bottom of the parabola, the function is momentarily flat — neither increasing nor decreasing. The tangent line is perfectly horizontal because the slope is zero. The derivative f′(x) = 2x evaluates to 2 × 0 = 0 at x = 0, marking the vertex of the parabola. This is a global minimum: every nearby point has a larger output value."
+    },
+    {
+      "trigger": "Switch to x³ and drag x-position to 0",
+      "observation": "The derivative still reads 0.00 and the tangent is horizontal, but this is not a minimum",
+      "explanation": "At x = 0, the derivative of x³ is f′(x) = 3x² = 0. Yet the function is not at a minimum — x³ is increasing on both sides of zero, passing through without reversing. This is a saddle point: the derivative is zero, but the function does not turn around. A zero derivative identifies a candidate for a minimum or maximum; it does not confirm which."
+    },
+    {
+      "trigger": "Switch to sin(x) and drag x-position slowly from −3 to 3",
+      "observation": "The derivative oscillates smoothly between −1 and 1, tracing a cosine wave",
+      "explanation": "The derivative of sin(x) is cos(x). As x moves from −π to π, cos(x) starts at −1, rises to 1 at x = 0, and falls back to −1 at x = π. The derivative is positive when sin(x) is climbing, zero at each peak and trough, and negative when sin(x) is descending. The tangent colour changes from red (negative) to grey (near-zero) to blue (positive) as you slide through each half-cycle."
+    }
+  ]
+}

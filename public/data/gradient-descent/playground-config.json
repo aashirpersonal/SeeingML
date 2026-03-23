@@ -1,0 +1,134 @@
+{
+  "playgroundSchemaVersion": 1,
+  "id": "gd-playground-learning-rate",
+  "chapterId": "learning-rate",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "gradient-descent",
+  "title": "Descent on a Loss Surface",
+  "subtitle": "Adjust the learning rate and watch how the path to the minimum changes",
+  "computationEngine": "browser-math",
+  "parameters": [
+    {
+      "id": "learning_rate",
+      "label": "Learning Rate",
+      "description": "Controls the step size at each iteration of gradient descent",
+      "type": "slider",
+      "default": 0.1,
+      "min": 0.001,
+      "max": 1.0,
+      "step": 0.001,
+      "displayFormat": "η = {{value}}",
+      "group": "optimisation",
+      "affects": "Step size each iteration",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "loss_function",
+      "label": "Loss Function",
+      "description": "The shape of the loss surface to descend",
+      "type": "select",
+      "default": "bowl",
+      "options": [
+        { "value": "bowl",       "label": "Bowl",       "description": "Simple convex surface — one global minimum" },
+        { "value": "saddle",     "label": "Saddle",     "description": "Saddle point — minimum in one direction, maximum in another" },
+        { "value": "ravine",     "label": "Ravine",     "description": "Narrow valley — gradients differ sharply across axes" },
+        { "value": "multimodal", "label": "Multimodal", "description": "Multiple local minima — descent can get trapped" }
+      ],
+      "group": "problem",
+      "affects": "Shape of the loss surface",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "steps",
+      "label": "Steps",
+      "description": "Number of gradient descent iterations to run",
+      "type": "slider",
+      "default": 20,
+      "min": 5,
+      "max": 100,
+      "step": 1,
+      "group": "optimisation",
+      "affects": "Length of the optimisation path",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "show_gradient",
+      "label": "Show Gradient",
+      "description": "Display the gradient direction arrow at the final descent position",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "Gradient arrow visibility",
+      "pedagogicalWeight": "secondary"
+    }
+  ],
+  "parameterGroups": [
+    { "id": "optimisation", "label": "Optimisation", "collapsible": false, "defaultExpanded": true },
+    { "id": "problem",      "label": "Problem",      "collapsible": false, "defaultExpanded": true },
+    { "id": "display",      "label": "Display",      "collapsible": true,  "defaultExpanded": false }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "lossSurface"
+  },
+  "dataBudgetKB": 500,
+  "randomSeed": 42,
+  "visualizationLayers": [
+    {
+      "id": "surface",
+      "layerType": "contour",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": false,
+      "a11yDescription": "Contour plot of the loss surface showing valleys and peaks"
+    },
+    {
+      "id": "path",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "label": "Optimisation path",
+      "a11yDescription": "The path taken by gradient descent from start to current position"
+    },
+    {
+      "id": "gradient-arrow",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": true,
+      "label": "Gradient direction",
+      "a11yDescription": "Arrow showing the gradient direction at the final descent position"
+    }
+  ],
+  "insights": [
+    {
+      "id": "insight-overshoot",
+      "trigger": "Try setting the learning rate above 0.7",
+      "observation": "The path starts jumping past the minimum",
+      "explanation": "When step size exceeds the curvature, each update overshoots. The parameters jump past the optimal point rather than toward it — a phenomenon called divergence."
+    },
+    {
+      "id": "insight-saddle",
+      "trigger": "Switch to Saddle Point and start near the centre",
+      "observation": "Descent stalls even though it is not a minimum",
+      "explanation": "Saddle points have zero gradient in all directions but are not minima. Gradient descent gets stuck because there is no gradient signal to follow."
+    }
+  ],
+  "initialState": {
+    "learning_rate": 0.1,
+    "loss_function": "bowl",
+    "steps": 20,
+    "show_gradient": true
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/gradient-descent-playground-01.webp",
+  "noscriptFallback": "This playground shows gradient descent optimising a loss surface. A small learning rate causes slow, steady progress toward the minimum. A large learning rate causes the path to overshoot the minimum, leading to oscillation or divergence. The saddle point surface demonstrates how gradient descent can stall when the gradient vanishes at a non-minimum point.",
+  "a11yDescription": "Interactive gradient descent visualisation. Adjust the learning rate slider to see how step size affects convergence on different loss surface shapes. A lower rate produces smooth convergence; a higher rate produces overshooting."
+}

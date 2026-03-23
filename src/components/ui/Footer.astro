@@ -1,0 +1,81 @@
+---
+import Logo from '@components/ui/Logo.astro';
+
+const learnLinks = [
+  { href: '/topics/mathematical-foundations', label: 'Mathematical Foundations' },
+  { href: '/topics/neural-networks',          label: 'Neural Networks'          },
+  { href: '/topics/modern-ai',                label: 'Modern AI'                },
+  { href: '/topics/reinforcement-learning',   label: 'Reinforcement Learning'   },
+];
+
+const platformLinks = [
+  { href: '/domains',              label: 'All Domains', external: false },
+  { href: '/about',                label: 'About',       external: false },
+  { href: 'https://github.com',    label: 'GitHub',      external: true  },
+];
+---
+
+<footer class="mt-auto border-t border-[var(--color-border-subtle)]">
+  <!-- Row 1: three-column grid -->
+  <div
+    class="px-4 py-16 lg:px-6"
+  >
+    <div class="grid grid-cols-1 gap-12 md:grid-cols-3">
+
+      <!-- Column 1: Logo + tagline -->
+      <div class="flex flex-col gap-3">
+        <Logo size="sm" />
+        <p class="text-sm italic text-[var(--color-text-subtle)]">
+          Interactive machine learning, visually.
+        </p>
+      </div>
+
+      <!-- Column 2: Learn links -->
+      <div class="flex flex-col gap-4">
+        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+          Learn
+        </span>
+        <nav class="flex flex-col gap-2" aria-label="Learn">
+          {learnLinks.map(({ href, label }) => (
+            <a
+              href={href}
+              class="text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+      </div>
+
+      <!-- Column 3: Platform links -->
+      <div class="flex flex-col gap-4">
+        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+          Platform
+        </span>
+        <nav class="flex flex-col gap-2" aria-label="Platform">
+          {platformLinks.map(({ href, label, external }) => (
+            <a
+              href={href}
+              class="text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+              target={external ? '_blank' : undefined}
+              rel={external ? 'noopener noreferrer' : undefined}
+            >
+              {label}{external && <span class="ml-1 text-[var(--color-text-subtle)]" aria-hidden="true">↗</span>}
+            </a>
+          ))}
+        </nav>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Row 2: bottom bar -->
+  <div class="border-t border-[var(--color-border-subtle)]">
+    <div
+      class="flex items-center justify-between px-4 py-4 lg:px-6"
+    >
+      <span class="text-sm text-[var(--color-text-subtle)]">© 2026 SeeingML</span>
+      <span class="text-sm italic text-[var(--color-text-subtle)]">Built for curious minds.</span>
+    </div>
+  </div>
+</footer>

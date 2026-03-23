@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 200" width="520" height="200" role="img" aria-label="Backpropagation through a three-layer network. Forward pass arrows (input to hidden to output to loss) flow left to right in grey. Backward pass arrows flow right to left in purple, labeled with partial derivatives: ∂L/∂ŷ, ∂L/∂h, and ∂L/∂w₁.">
+  <rect width="520" height="200" fill="var(--color-bg-elevated, #1a1a2e)" rx="12"/>
+
+  <!-- Node circles -->
+  <!-- Input layer -->
+  <circle cx="60" cy="100" r="28" fill="none" stroke="var(--color-border, #333)" stroke-width="1.5"/>
+  <text x="60" y="105" text-anchor="middle" fill="var(--color-text-subtle, #aaa)" font-size="12" font-family="serif" font-style="italic">x</text>
+
+  <!-- Hidden layer -->
+  <circle cx="200" cy="100" r="28" fill="none" stroke="var(--color-border, #333)" stroke-width="1.5"/>
+  <text x="200" y="105" text-anchor="middle" fill="var(--color-text-subtle, #aaa)" font-size="12" font-family="serif" font-style="italic">h</text>
+
+  <!-- Output layer -->
+  <circle cx="340" cy="100" r="28" fill="none" stroke="var(--color-border, #333)" stroke-width="1.5"/>
+  <text x="340" y="105" text-anchor="middle" fill="var(--color-text-subtle, #aaa)" font-size="12" font-family="serif" font-style="italic">ŷ</text>
+
+  <!-- Loss box -->
+  <rect x="430" y="76" width="56" height="48" rx="8" fill="none" stroke="var(--color-border, #333)" stroke-width="1.5"/>
+  <text x="458" y="105" text-anchor="middle" fill="var(--color-text-muted, #888)" font-size="13" font-family="serif" font-style="italic">L</text>
+
+  <!-- Forward arrows (text-subtle) -->
+  <line x1="88" y1="100" x2="168" y2="100" stroke="var(--color-text-subtle, #aaa)" stroke-width="1.5" marker-end="url(#fwd)"/>
+  <line x1="228" y1="100" x2="308" y2="100" stroke="var(--color-text-subtle, #aaa)" stroke-width="1.5" marker-end="url(#fwd)"/>
+  <line x1="368" y1="100" x2="428" y2="100" stroke="var(--color-text-subtle, #aaa)" stroke-width="1.5" marker-end="url(#fwd)"/>
+
+  <!-- Forward label -->
+  <text x="260" y="22" text-anchor="middle" fill="var(--color-text-subtle, #aaa)" font-size="11" font-family="sans-serif">forward pass →</text>
+
+  <!-- Backward arrows (accent) — drawn below the nodes -->
+  <line x1="428" y1="132" x2="370" y2="132" stroke="var(--color-accent, #7c6fcd)" stroke-width="2" marker-end="url(#bwd)"/>
+  <line x1="308" y1="132" x2="230" y2="132" stroke="var(--color-accent, #7c6fcd)" stroke-width="2" marker-end="url(#bwd)"/>
+  <line x1="170" y1="132" x2="90" y2="132" stroke="var(--color-accent, #7c6fcd)" stroke-width="2" marker-end="url(#bwd)"/>
+
+  <!-- Backward labels -->
+  <text x="399" y="150" text-anchor="middle" fill="var(--color-accent, #7c6fcd)" font-size="10" font-family="serif" font-style="italic">∂L/∂ŷ</text>
+  <text x="269" y="150" text-anchor="middle" fill="var(--color-accent, #7c6fcd)" font-size="10" font-family="serif" font-style="italic">∂L/∂h</text>
+  <text x="130" y="150" text-anchor="middle" fill="var(--color-accent, #7c6fcd)" font-size="10" font-family="serif" font-style="italic">∂L/∂w₁</text>
+
+  <!-- Backward label -->
+  <text x="260" y="178" text-anchor="middle" fill="var(--color-accent, #7c6fcd)" font-size="11" font-family="sans-serif">← backward pass</text>
+
+  <defs>
+    <marker id="fwd" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-text-subtle, #aaa)"/>
+    </marker>
+    <marker id="bwd" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-accent, #7c6fcd)"/>
+    </marker>
+  </defs>
+</svg>

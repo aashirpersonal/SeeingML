@@ -1,0 +1,73 @@
+---
+id: "wmm-narrative"
+chapterId: "what-does-a-matrix-do"
+type: "narrative"
+order: 1
+title: "Matrices as Transformations"
+estimatedMinutes: 5
+glossaryTerms: ["matrix", "linear-transformation"]
+mathIntensity: "medium"
+hasCode: false
+---
+
+A <KeyTerm id="matrix">**matrix**</KeyTerm> is not a spreadsheet of values. It is a <KeyTerm id="linear-transformation">**linear transformation**</KeyTerm> — a function that takes a vector as input and produces a new vector as output. The numbers inside the matrix are the parameters of that transformation. Everything a matrix does geometrically — rotating, stretching, shearing, reflecting — is encoded in those four numbers.
+
+## Matrix-vector multiplication
+
+A 2×2 matrix M multiplied by a 2D vector **v** gives a new 2D vector. The rule is **row times column**: the first output component is the dot product of the first row of M with **v**; the second is the dot product of the second row with **v**:
+
+<MathBlock
+  label="Matrix-vector multiplication"
+  latex="M\mathbf{v} = \begin{pmatrix} a & b \\ c & d \end{pmatrix} \begin{pmatrix} v_x \\ v_y \end{pmatrix} = \begin{pmatrix} av_x + bv_y \\ cv_x + dv_y \end{pmatrix}"
+/>
+
+Every output component is a weighted sum of _all_ the input components. The first output mixes v_x and v_y according to weights a and b. The second mixes them according to c and d. This is why the transformation is called _linear_ — it scales and adds, never multiplies inputs together or applies any other nonlinear operation.
+
+## The column interpretation
+
+There is a more revealing way to read the same formula. Factor out v_x and v_y:
+
+<MathBlock
+  label="Column interpretation"
+  latex="M\mathbf{v} = v_x \begin{pmatrix} a \\ c \end{pmatrix} + v_y \begin{pmatrix} b \\ d \end{pmatrix}"
+/>
+
+The output is a linear combination of the two columns of M. The first column — (a, c) — is the vector that **e₁** = (1, 0) maps to under M. Substitute v_x = 1, v_y = 0 and the formula gives exactly (a, c). The second column — (b, d) — is where **e₂** = (0, 1) lands: substitute v_x = 0, v_y = 1 and you get (b, d).
+
+<Callout type="insight">
+  To understand what a matrix does, read its columns. The first column tells you where the x-axis goes. The second column tells you where the y-axis goes. Knowing these two destinations completely determines the transformation — any other vector's destination follows by linear combination.
+</Callout>
+
+## The four fundamental transformations
+
+Any 2×2 matrix performs a combination of four basic transformation types:
+
+<ComparisonTable
+  columns={["Type", "Matrix [[a, b], [c, d]]", "What it does geometrically"]}
+  rows={[
+    ["Rotation 90° CCW", "[[0, −1], [1, 0]]", "Rotates every vector 90° counterclockwise. Lengths and angles preserved. Determinant = 1."],
+    ["Uniform scale ×2", "[[2, 0], [0, 2]]", "Doubles all lengths in both axes. Area quadruples. Determinant = 4."],
+    ["Horizontal shear", "[[1, 1], [0, 1]]", "Slides each point rightward by its height. Squares become parallelograms. Determinant = 1."],
+    ["Reflection (x-axis)", "[[1, 0], [0, −1]]", "Flips every point across the x-axis: (x, y) → (x, −y). Determinant = −1."]
+  ]}
+/>
+
+<Figure
+  src="/images/mathematical-foundations/matrices/unit-square-transform.svg"
+  alt="Two panels side by side. Left panel labelled 'Before': a unit square at the origin with e₁ pointing right and e₂ pointing up. Right panel labelled 'After': the same unit square transformed by a horizontal shear — the top edge has slid rightward, making a parallelogram. The col₂ arrow shows where e₂ moved."
+  caption="A horizontal shear — matrix [[1, 0.7], [0, 1]] — leaves e₁ unchanged and tilts e₂ rightward. The unit square becomes a parallelogram. The dashed ghost shows the original position."
+  width={480}
+  className="mx-auto"
+/>
+
+## In neural networks
+
+<RealWorldNote>
+  Every **linear layer** in a neural network is matrix multiplication. Given an input vector **x** of dimension n, a linear layer applies a weight matrix W of shape (m × n) to produce an output **y** = W**x** of dimension m.
+
+  The weight matrix W is not hand-crafted — it is learned during training. Each column of W encodes what direction in the output space a particular input dimension maps to. When a transformer model converts a 768-dimensional token embedding into a 3072-dimensional hidden state in a feed-forward sublayer, it is applying a (3072 × 768) weight matrix — a linear transformation from one vector space into a higher-dimensional one. The learned columns point toward the directions the network found useful to distinguish tokens.
+</RealWorldNote>
+
+<CommonMistake>
+  Matrix multiplication is **not** element-wise. For a 2×2 matrix M and vector **v**, the first output component is a·v_x + b·v_y — mixing both input components — not simply a·v_x. Element-wise multiplication of matrices (the Hadamard product) is a separate, rarely-used operation. When you see M**v** in a neural network context, it always means the full row-column dot product defined above.
+</CommonMistake>

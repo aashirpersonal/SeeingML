@@ -1,0 +1,22 @@
+---
+id: "ev-reflection"
+chapterId: "eigenvectors"
+type: "reflection"
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "An eigenvector v satisfies Av = λv. Geometrically, it stays on the same line through the origin after transformation — only its length changes. The eigenvalue λ is the stretch factor: positive means same direction, negative means flipped, zero means collapsed."
+  - "A pure rotation matrix in 2D has no real eigenvectors. Every real vector changes direction under rotation; there is no stable axis in the plane. This is fundamentally different from scaling or shearing, both of which preserve at least one direction."
+  - "Symmetric matrices always have real eigenvalues and perpendicular eigenvectors. The covariance matrices used in PCA are always symmetric — which is why PCA always yields real, orthogonal principal components."
+  - "The first principal component of a dataset is the eigenvector of the covariance matrix with the largest eigenvalue — the direction along which the data varies most. Projecting onto the top k eigenvectors gives the best k-dimensional summary of the data."
+---
+
+A vector **v** is an eigenvector of matrix A when applying A leaves **v** on the same line through the origin. Formally, Av = λ**v** for some scalar λ. The transformation scales **v** by λ but never rotates it to a new direction. Geometrically, the eigenvector is a fixed direction of the transformation: an axis along which the matrix acts purely as a stretch.
+
+The sign of λ determines whether the vector flips. If λ = 3, the eigenvector triples in length pointing the same way. If λ = −2, it doubles in length and points the opposite way. If λ = 0, the eigenvector is crushed to zero — the matrix destroys that direction entirely, making it singular.
+
+A rotation matrix [[cos θ, −sin θ], [sin θ, cos θ]] for θ ≠ 0° and θ ≠ 180° has no real eigenvectors. Every vector in the plane rotates by θ; none remains on its original line. The eigenvalues are complex (e^(iθ) and e^(−iθ)) — they encode the rotation angle but correspond to no real direction in 2D space. This is why the vector field of a rotation matrix shows all arrows turning uniformly with no stable axis.
+
+Symmetric matrices — where A[i][j] = A[j][i] for all i, j — are the most important special case. The spectral theorem guarantees they always have real eigenvalues and that their eigenvectors are mutually perpendicular. A 2×2 symmetric matrix [[a, b], [b, d]] always has exactly two real eigenvalues and two perpendicular real eigenvectors, regardless of the specific entries.
+
+The data covariance matrix in PCA is always symmetric: Σ = (1/n)XᵀX for centred data X. Its eigenvectors are the principal components — the directions in feature space along which the data has the most spread. The eigenvalues measure the variance along each eigenvector. Sorting eigenvectors by eigenvalue from largest to smallest and projecting the data onto the top k gives the best possible k-dimensional representation in the least-squares sense. This is why PCA consistently outperforms arbitrary linear projections for data compression: it finds the mathematically optimal directions by solving an eigenvalue problem.

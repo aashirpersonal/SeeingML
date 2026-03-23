@@ -1,0 +1,85 @@
+---
+id: "vsb-narrative"
+chapterId: "vector-spaces-basis"
+type: "narrative"
+order: 1
+title: "Combinations, Span, and Basis"
+estimatedMinutes: 7
+glossaryTerms: ["linear-combination", "span", "linear-independence", "basis"]
+mathIntensity: "medium"
+hasCode: false
+---
+
+Take any two vectors. You can scale each one by a number, then add the results together. The output is a new vector. Do this for every possible pair of scaling numbers and you sweep out a set of reachable points. That set is what this chapter is about.
+
+## Linear combinations
+
+A <KeyTerm id="linear-combination">**linear combination**</KeyTerm> of vectors **v₁** and **v₂** is any sum of the form:
+
+<MathBlock
+  label="Linear combination"
+  latex="\mathbf{w} = c_1 \mathbf{v}_1 + c_2 \mathbf{v}_2"
+/>
+
+where c₁ and c₂ are scalars — any real numbers, positive, negative, or zero. The vector **w** is the result: you scale **v₁** by c₁, scale **v₂** by c₂, then add them component-wise.
+
+Every specific choice of (c₁, c₂) lands you at a specific point. Change the scalars and you land somewhere else. The question is: which points can you reach by varying the scalars freely?
+
+## Span: the set of all reachable points
+
+The <KeyTerm id="span">**span**</KeyTerm> of a set of vectors is exactly that: the complete collection of points reachable through all possible linear combinations.
+
+<Callout type="insight">
+  The span is not just the two vectors themselves — it is every point you can reach by combining them. Think of the scalars as dials you can turn to any value. The span is the full sweep of where those dials can take you.
+</Callout>
+
+Whether the span fills a line, a plane, or a higher-dimensional space depends entirely on the vectors you start with. Two vectors that point in the same direction (or opposite directions) only reach points along that one direction — their span is a line. Two vectors that genuinely point in different directions reach every point in the plane — their span is the whole 2D space.
+
+<Figure
+  src="/images/mathematical-foundations/vectors/basis-vectors.svg"
+  alt="Two basis vectors e₁ and e₂ drawn as colored arrows from the origin, with a deformed parallelogram grid showing the lattice of points reachable by integer combinations"
+  caption="Two non-parallel vectors e₁ and e₂ define a grid. Every grid intersection is reachable by an integer linear combination; every point in the plane is reachable by a real-valued combination."
+  width={480}
+  className="mx-auto"
+/>
+
+## Linear independence: each vector adds a new direction
+
+Two vectors are <KeyTerm id="linear-independence">**linearly independent**</KeyTerm> when neither can be expressed as a scalar multiple of the other — each one genuinely points in a new direction.
+
+When independence holds, combining the two vectors can reach points in a full 2D plane. When independence fails — when one vector is just a stretched or flipped version of the other — the two vectors only span a line. There is only one direction available, no matter what the scalars are.
+
+<CommonMistake>
+  A common misconception is that more vectors always means a larger span. Adding a third vector to a linearly independent pair in 2D does **not** expand the span beyond the plane — the third vector is already reachable as a combination of the first two. Adding a redundant vector adds no new directions, only more parameters to describe the same set of points.
+</CommonMistake>
+
+The condition for independence generalises to any number of vectors: **v₁, v₂, …, vₙ** are linearly independent when the only way to combine them to get the zero vector is to set all the scalars to zero. If you can combine them to get zero with at least one non-zero scalar, they are dependent — one of them can be written as a combination of the others.
+
+## Basis: the minimal spanning set
+
+A <KeyTerm id="basis">**basis**</KeyTerm> is a set of vectors that is simultaneously:
+
+1. **Linearly independent** — no vector is redundant
+2. **Spanning** — every point in the space can be reached
+
+A basis is the minimal complete description of a space. Remove any vector from a basis and some points become unreachable. Add any vector and it is automatically a combination of the ones already there — redundant.
+
+<Callout type="insight">
+  A basis is a coordinate system. Once you choose a basis, every point in the space has exactly one address: the pair of scalars (c₁, c₂) that produces it as a linear combination of the basis vectors. Change the basis and the addresses change — but the points do not.
+</Callout>
+
+The most familiar basis in 2D is the **standard basis**: **e₁** = (1, 0) and **e₂** = (0, 1). The address of any point (x, y) in the standard basis is just x units of **e₁** plus y units of **e₂** — which is why coordinates look natural. But this is not the only valid basis. Any two non-parallel vectors form a valid basis for 2D space. They give a different coordinate system to the same geometric plane.
+
+## Dimension and the necessity of independence
+
+The **dimension** of a vector space is the number of vectors in any basis for it. This is always well-defined: any two bases for the same space have the same number of vectors.
+
+In 2D, every basis has exactly 2 vectors. In 3D, every basis has exactly 3. In the vector spaces that ML models use — typically 128, 256, 768, or 4096 dimensions — every basis has exactly that many vectors.
+
+<RealWorldNote>
+  **Word embeddings** (Word2Vec, GloVe, BERT) map each word or token to a vector in a high-dimensional space — 768 dimensions is a typical size for BERT. Each of those 768 dimensions is an independent direction that the model learned during training: something like formality, tense, topic, emotional register. To distinguish between "king", "queen", "duke", "empress", and thousands of other words with similar meanings but distinct roles, you need enough independent directions. 768 independent axes provide far more resolution than 2 or 3 could.
+
+  **Image feature vectors** work the same way. A CNN's penultimate layer produces a vector of 2048 or 4096 numbers. Each dimension corresponds to a learned visual feature — curves, textures, object parts. The vector space they live in has 2048 independent directions, each encoding something the model learned to recognise.
+
+  The key word is **independent**: if two of those 768 directions were parallel, one would be redundant — you would need only 767. The model's training pressure drives the representations toward using each direction for something distinct.
+</RealWorldNote>

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 280" width="480" height="280" font-family="Inter, ui-sans-serif, sans-serif" overflow="hidden">
+  <!-- Background -->
+  <rect width="480" height="280" fill="var(--color-bg-elevated)" rx="8"/>
+
+  <!-- Grid -->
+  <g stroke="var(--color-border)" stroke-width="0.5" opacity="0.5">
+    <line x1="45" y1="0" x2="45" y2="280"/>
+    <line x1="100" y1="0" x2="100" y2="280"/>
+    <line x1="155" y1="0" x2="155" y2="280"/>
+    <line x1="210" y1="0" x2="210" y2="280"/>
+    <line x1="265" y1="0" x2="265" y2="280"/>
+    <line x1="320" y1="0" x2="320" y2="280"/>
+    <line x1="375" y1="0" x2="375" y2="280"/>
+    <line x1="430" y1="0" x2="430" y2="280"/>
+    <line x1="0" y1="55" x2="480" y2="55"/>
+    <line x1="0" y1="110" x2="480" y2="110"/>
+    <line x1="0" y1="165" x2="480" y2="165"/>
+    <line x1="0" y1="220" x2="480" y2="220"/>
+    <line x1="0" y1="275" x2="480" y2="275"/>
+  </g>
+
+  <!-- Axes -->
+  <line x1="40" y1="220" x2="440" y2="220" stroke="var(--color-border)" stroke-width="1.2"/>
+  <line x1="100" y1="30" x2="100" y2="260" stroke="var(--color-border)" stroke-width="1.2"/>
+
+  <!-- Arrowhead markers -->
+  <defs>
+    <marker id="arrow-a" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-accent)"/>
+    </marker>
+    <marker id="arrow-b" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-domain-5)"/>
+    </marker>
+    <marker id="arrow-b-ghost" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-domain-5)" opacity="0.5"/>
+    </marker>
+    <marker id="arrow-result" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-text-subtle)"/>
+    </marker>
+  </defs>
+
+  <!-- Vector A: origin=(100,220) to tip=(265,165) -->
+  <line x1="100" y1="220" x2="261" y2="168"
+        stroke="var(--color-accent)" stroke-width="2.5" stroke-linecap="round"
+        marker-end="url(#arrow-a)"/>
+  <text x="188" y="206" fill="var(--color-accent)" font-size="12" font-weight="bold">A = (3, 1)</text>
+
+  <!-- Vector B from origin: (100,220) to (155,110) -->
+  <line x1="100" y1="220" x2="151" y2="113"
+        stroke="var(--color-domain-5)" stroke-width="2.5" stroke-linecap="round"
+        marker-end="url(#arrow-b)"/>
+  <text x="108" y="158" fill="var(--color-domain-5)" font-size="12" font-weight="bold">B = (1, 2)</text>
+
+  <!-- Ghost of B starting from tip of A: (265,165) to (320,55) -->
+  <line x1="265" y1="165" x2="316" y2="58"
+        stroke="var(--color-domain-5)" stroke-width="1.5" stroke-dasharray="5,3" opacity="0.6"
+        marker-end="url(#arrow-b-ghost)"/>
+
+  <!-- Resultant A+B: (100,220) to (320,55) -->
+  <line x1="100" y1="220" x2="316" y2="58"
+        stroke="var(--color-text-subtle)" stroke-width="2.5" stroke-linecap="round"
+        marker-end="url(#arrow-result)"/>
+  <text x="325" y="52" fill="var(--color-text-subtle)" font-size="12" font-weight="bold">A+B = (4, 3)</text>
+
+  <!-- Origin dot -->
+  <circle cx="100" cy="220" r="3.5" fill="var(--color-text-muted)"/>
+  <text x="86" y="236" fill="var(--color-text-muted)" font-size="10">O</text>
+</svg>

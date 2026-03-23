@@ -1,0 +1,716 @@
+---
+import { readFileSync } from 'node:fs';
+import { getCollection, getEntry, render } from 'astro:content';
+import glossaryData from '@content/glossary.json';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import SidebarLayout from '@layouts/SidebarLayout.astro';
+import TopBar from '@components/ui/TopBar.astro';
+import { PlaygroundSection } from '@components/sections/PlaygroundSection';
+import { CheckpointSection } from '@components/sections/CheckpointSection';
+import { getDomain } from '@lib/data/domains';
+import type { PlaygroundContent, Chapter as ChapterType, Topic, CheckpointContent } from '@lib/types';
+
+type NavChapter = { id: string; slug: string; shortTitle: string; order: number };
+type NavTopic = { id: string; slug: string; shortTitle: string };
+import {
+  KeyTerm, MathBlock, InlineMath, Callout,
+  Figure, CodeBlock, ComparisonTable,
+  RealWorldNote, CommonMistake, QuickRecap,
+} from '@components/mdx';
+
+export async function getStaticPaths() {
+  const [allChapters, allTopics] = await Promise.all([
+    getCollection('chapters'),
+    getCollection('topics'),
+  ]);
+
+  return allChapters.map((chapterEntry) => {
+    const chapter = chapterEntry.data as unknown as ChapterType;
+    const topicEntry = allTopics.find((t) => t.data.id === chapter.topicId);
+    const topic = topicEntry?.data as unknown as Topic | undefined;
+
+    // Resolve prev/next chapters by id
+    const prevEntry = chapter.previousChapterId
+      ? (allChapters.find((c) => c.data.id === chapter.previousChapterId) ?? null)
+      : null;
+    const nextEntry = chapter.nextChapterId
+      ? (allChapters.find((c) => c.data.id === chapter.nextChapterId) ?? null)
+      : null;
+
+    // All chapters in this topic sorted by order for sidebar
+    const topicChapters: NavChapter[] = allChapters
+      .filter((c) => c.data.topicId === chapter.topicId)
+      .sort(
+        (a, b) =>
+          (a.data as unknown as ChapterType).order -
+          (b.data as unknown as ChapterType).order,
+      )
+      .map((c) => ({
+        id: c.data.id,
+        slug: c.data.slug,
+        shortTitle: c.data.shortTitle,
+        order: (c.data as unknown as ChapterType).order,
+      }));
+
+    // All topics in this domain sorted by order for sidebar
+    const domainTopics: NavTopic[] = allTopics
+      .filter((t) => t.data.domainId === chapter.domainId)
+      .sort(
+        (a, b) =>
+          (a.data as unknown as Topic).order - (b.data as unknown as Topic).order,
+      )
+      .map((t) => ({
+        id: t.data.id,
+        slug: t.data.slug,
+        shortTitle: t.data.shortTitle,
+      }));
+
+    return {
+      params: {
+        domain: chapter.domainId,
+        topic: topic?.slug ?? chapter.topicId,
+        chapter: chapter.slug,
+      },
+      props: {
+        chapter,
+        topicTitle: topic?.title ?? chapter.topicId,
+        topicShortTitle: topic?.shortTitle ?? chapter.topicId,
+        prevChapter: prevEntry
+          ? {
+              title: (prevEntry.data as unknown as ChapterType).title,
+              shortTitle: prevEntry.data.shortTitle,
+              slug: prevEntry.data.slug,
+            }
+          : null,
+        nextChapter: nextEntry
+          ? {
+              title: (nextEntry.data as unknown as ChapterType).title,
+              shortTitle: nextEntry.data.shortTitle,
+              slug: nextEntry.data.slug,
+            }
+          : null,
+        topicChapters,
+        domainTopics,
+      },
+    };
+  });
+}
+
+const { domain: domainSlug, topic: topicSlug } = Astro.params;
+const {
+  chapter,
+  topicTitle,
+  topicShortTitle,
+  prevChapter,
+  nextChapter,
+  topicChapters,
+  domainTopics,
+} = Astro.props as {
+  chapter: ChapterType;
+  topicTitle: string;
+  topicShortTitle: string;
+  prevChapter: { title: string; shortTitle: string; slug: string } | null;
+  nextChapter: { title: string; shortTitle: string; slug: string } | null;
+  topicChapters: NavChapter[];
+  domainTopics: NavTopic[];
+};
+const domain = getDomain(domainSlug);
+if (!domain) throw new Error(`Domain not found: ${domainSlug}`);
+
+const prevUrl = prevChapter ? `/topics/${domainSlug}/${topicSlug}/${prevChapter.slug}` : null;
+const nextUrl = nextChapter ? `/topics/${domainSlug}/${topicSlug}/${nextChapter.slug}` : null;
+
+const contentBase = `./src/content/topics/${chapter.topicId}/chapters/${chapter.slug}`;
+
+// Section metadata from chapter schema
+const narrativeSection = chapter.sections.find((s) => s.type === 'narrative');
+const intuitionSection = chapter.sections.find((s) => s.type === 'intuition');
+const playgroundSection = chapter.sections.find((s) => s.type === 'playground');
+const reflectionSection = chapter.sections.find((s) => s.type === 'reflection');
+const checkpointSection = chapter.sections.find((s) => s.type === 'checkpoint');
+
+// Extract intuition body: text after the second '---' in the MDX file
+let intuitionBody = '';
+if (intuitionSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${intuitionSection.contentPath}`, 'utf-8');
+    intuitionBody = raw.split('---').slice(2).join('---').trim();
+  } catch { /* keep empty */ }
+}
+
+// Extract reflection key points from frontmatter YAML list: `  - "text"`
+let keyPoints: string[] = [];
+if (reflectionSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${reflectionSection.contentPath}`, 'utf-8');
+    keyPoints = [...raw.matchAll(/^ {2}-\s+"(.+)"$/gm)].map((m) => m[1]);
+  } catch { /* keep empty */ }
+}
+
+// Load checkpoint JSON
+let checkpoint: CheckpointContent | null = null;
+if (checkpointSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${checkpointSection.contentPath}`, 'utf-8');
+    checkpoint = JSON.parse(raw) as CheckpointContent;
+  } catch { /* keep null */ }
+}
+
+// Load playground config: try content directory first, fall back to public/data/
+let playgroundConfig: PlaygroundContent | null = null;
+if (playgroundSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${playgroundSection.contentPath}`, 'utf-8');
+    playgroundConfig = JSON.parse(raw) as PlaygroundContent;
+  } catch {
+    try {
+      const raw = readFileSync(`./public/data/${chapter.topicId}/playground-config.json`, 'utf-8');
+      playgroundConfig = JSON.parse(raw) as PlaygroundContent;
+    } catch { /* keep null */ }
+  }
+}
+
+// ── MDX section rendering ─────────────────────────────────────────────────────
+
+/** Derive mdxSections collection entry ID from chapter data + contentPath. */
+function mdxSectionId(topicId: string, chapterSlug: string, contentPath: string): string {
+  return `topics/${topicId}/chapters/${chapterSlug}/${contentPath.replace(/\.mdx$/, '')}`;
+}
+
+const mdxComponents = {
+  KeyTerm, MathBlock, InlineMath, Callout,
+  Figure, CodeBlock, ComparisonTable,
+  RealWorldNote, CommonMistake, QuickRecap,
+};
+
+// Narrative — fetch entry and render
+let NarrativeContent: any = null;
+if (narrativeSection?.contentPath.endsWith('.mdx')) {
+  const entry = await getEntry(
+    'mdxSections',
+    mdxSectionId(chapter.topicId, chapter.slug, narrativeSection.contentPath),
+  );
+  if (entry) {
+    const rendered = await render(entry);
+    NarrativeContent = rendered.Content;
+  }
+}
+
+// Reflection — fetch entry, extract keyPoints from data, render body
+let ReflectionContent: any = null;
+if (reflectionSection?.contentPath.endsWith('.mdx')) {
+  const entry = await getEntry(
+    'mdxSections',
+    mdxSectionId(chapter.topicId, chapter.slug, reflectionSection.contentPath),
+  );
+  if (entry) {
+    // Prefer schema-parsed keyPoints; fall back to readFileSync regex if absent
+    if (entry.data.keyPoints && entry.data.keyPoints.length > 0) {
+      keyPoints = entry.data.keyPoints as string[];
+    }
+    const rendered = await render(entry);
+    ReflectionContent = rendered.Content;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SECTION_ICONS: Record<string, string> = {
+  narrative: '¶',
+  intuition: '◎',
+  playground: '⬡',
+  reflection: '↺',
+  checkpoint: '✓',
+};
+
+const totalSections = chapter.sections.length;
+
+type GlossaryEntry = {
+  id: string; term: string; definition: string;
+  formalDefinition?: string; relatedTerms: string[];
+  introducedIn?: string;
+};
+const chapterTerms = (glossaryData as GlossaryEntry[]).filter(
+  (g) => g.introducedIn === chapter.slug,
+);
+---
+
+<BaseLayout title={`${chapter.title} — SeeingML`} description={chapter.overview} showFooter={false}>
+  <SidebarLayout>
+
+    <!-- Enhanced chapter navigation sidebar -->
+    <nav slot="sidebar" class="flex flex-col p-4" aria-label="Chapter navigation">
+      <!-- Back to domain — prominent button-style -->
+      <a
+        href={`/domains/${domainSlug}`}
+        class="-mx-4 -mt-4 mb-3 flex items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-3 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-subtle)] hover:text-[var(--color-accent-text)]"
+      >
+        <span aria-hidden="true">←</span>
+        <span>{domain.shortTitle}</span>
+      </a>
+
+      <div class="mb-2 border-t border-[var(--color-border-subtle)]"></div>
+
+      <!-- Domain topics with current topic expanded to show chapters -->
+      <div class="mb-2 flex flex-col gap-0.5">
+        {domainTopics.map((t) => {
+          const isCurrent = t.id === chapter.topicId;
+          return (
+            <div>
+              {isCurrent ? (
+                <span class="flex items-center rounded-[var(--radius-sm)] px-2 py-1.5 text-xs font-semibold text-[var(--color-text)]">
+                  {t.shortTitle}
+                </span>
+              ) : (
+                <a
+                  href={`/topics/${domainSlug}/${t.slug}`}
+                  class="flex items-center rounded-[var(--radius-sm)] px-2 py-1.5 text-xs text-[var(--color-text-subtle)] transition-colors hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
+                >
+                  {t.shortTitle}
+                </a>
+              )}
+              {isCurrent && (
+                <div class="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-[var(--color-border-subtle)] pl-2">
+                  {topicChapters.map((ch) => {
+                    const isCurrentChapter = ch.id === chapter.id;
+                    return isCurrentChapter ? (
+                      <span class="flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs font-semibold text-[var(--color-accent)]">
+                        <span class="shrink-0 font-mono text-[10px]">{String(ch.order).padStart(2, '0')}</span>
+                        <span class="truncate">{ch.shortTitle}</span>
+                      </span>
+                    ) : (
+                      <a
+                        href={`/topics/${domainSlug}/${topicSlug}/${ch.slug}`}
+                        class="flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
+                      >
+                        <span class="shrink-0 font-mono text-[10px]">{String(ch.order).padStart(2, '0')}</span>
+                        <span class="truncate">{ch.shortTitle}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div class="mb-2 border-t border-[var(--color-border-subtle)]"></div>
+
+      <!-- Section list (in this chapter) -->
+      <span class="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+        In this chapter
+      </span>
+
+      <div class="flex flex-col gap-0.5" id="section-nav">
+        {chapter.sections.map((section, i) => (
+          <a
+            href={`#${section.id}`}
+            data-nav-section={section.id}
+            class={`group flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs transition-all ${
+              i === 0
+                ? 'border-l-2 border-l-[var(--color-accent)] bg-[var(--color-bg-elevated)] font-medium text-[var(--color-text)]'
+                : 'border-l-2 border-l-transparent text-[var(--color-text-subtle)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]'
+            }`}
+          >
+            <span class="w-3 shrink-0 text-center text-[10px] leading-none">
+              {SECTION_ICONS[section.type] ?? '·'}
+            </span>
+            <span class="truncate">{section.title}</span>
+          </a>
+        ))}
+      </div>
+
+      <div class="mt-4 border-t border-[var(--color-border-subtle)]"></div>
+
+      <!-- Progress -->
+      <div class="mt-3">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="text-[10px] text-[var(--color-text-subtle)]">Progress</span>
+          <span class="text-[10px] text-[var(--color-text-subtle)]" id="progress-label">
+            0 / {totalSections}
+          </span>
+        </div>
+        <div class="h-0.5 w-full overflow-hidden rounded-full bg-[var(--color-border)]">
+          <div
+            id="progress-bar"
+            class="h-full rounded-full bg-[var(--color-accent)] transition-all duration-300"
+            style="width: 0%"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Compact prev/next chapter links -->
+      {(prevChapter || nextChapter) && (
+        <div class="mt-4 flex flex-col gap-1.5 border-t border-[var(--color-border-subtle)] pt-4">
+          {prevChapter && (
+            <a
+              href={prevUrl!}
+              class="flex items-center gap-1 text-xs text-[var(--color-text-subtle)] transition-colors hover:text-[var(--color-accent-text)]"
+            >
+              <span aria-hidden="true">←</span>
+              <span class="truncate">{prevChapter.shortTitle}</span>
+            </a>
+          )}
+          {nextChapter && (
+            <a
+              href={nextUrl!}
+              class="flex items-center justify-end gap-1 text-xs text-[var(--color-text-subtle)] transition-colors hover:text-[var(--color-accent-text)]"
+            >
+              <span class="truncate">{nextChapter.shortTitle}</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          )}
+        </div>
+      )}
+    </nav>
+
+    <!-- Mobile chapter list — collapsible, shown only below lg breakpoint -->
+    {topicChapters.length > 1 && (
+      <details class="lg:hidden border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]">
+        <summary class="flex cursor-pointer select-none items-center justify-between px-6 py-3 text-xs font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-bg-elevated)]">
+          <span>{topicShortTitle} — Chapters</span>
+          <span class="text-[var(--color-text-subtle)]" aria-hidden="true">▾</span>
+        </summary>
+        <div class="flex flex-col gap-0.5 px-4 pb-3 pt-1">
+          {topicChapters.map((ch) => {
+            const isCurrentChapter = ch.id === chapter.id;
+            return isCurrentChapter ? (
+              <span class="flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs font-semibold text-[var(--color-accent)]">
+                <span class="font-mono text-[10px]">{String(ch.order).padStart(2, '0')}</span>
+                <span>{ch.shortTitle}</span>
+              </span>
+            ) : (
+              <a
+                href={`/topics/${domainSlug}/${topicSlug}/${ch.slug}`}
+                class="flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
+              >
+                <span class="font-mono text-[10px]">{String(ch.order).padStart(2, '0')}</span>
+                <span>{ch.shortTitle}</span>
+              </a>
+            );
+          })}
+        </div>
+      </details>
+    )}
+
+    <!-- Main content -->
+    <TopBar
+      breadcrumbs={[
+        { label: 'Domains', href: '/domains' },
+        { label: domain.title, href: `/domains/${domainSlug}` },
+        { label: topicTitle, href: `/topics/${domainSlug}/${topicSlug}` },
+        { label: chapter.shortTitle },
+      ]}
+    />
+
+    <!-- Chapter header -->
+    <div class="px-8 py-10">
+      <h1 class="font-bold text-[var(--color-text)]">{chapter.title}</h1>
+      <p class="mt-2 text-[var(--color-text-muted)]">{chapter.tagline}</p>
+
+      <!-- Real-world hook -->
+      <div class="mt-6 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-5 py-4">
+        <p class="text-sm italic text-[var(--color-text-muted)]">{chapter.realWorldHook}</p>
+      </div>
+
+      <!-- Learning objectives -->
+      <div class="mt-8">
+        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+          Learning Objectives
+        </span>
+        <ol class="mt-3 flex flex-col gap-3">
+          {chapter.learningObjectives.map((obj, i) => (
+            <li class="flex items-start gap-3 text-sm text-[var(--color-text-muted)]">
+              <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] font-mono text-[10px] text-[var(--color-text-subtle)]">
+                {i + 1}
+              </span>
+              <span>{obj.text}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+
+    <!-- ── SECTIONS ── -->
+
+    <!-- NARRATIVE -->
+    {narrativeSection && (
+      <section
+        id={narrativeSection.id}
+        data-section={narrativeSection.id}
+        class="relative scroll-mt-24 border-t border-[var(--color-border-subtle)]"
+      >
+        <div class="flex flex-col md:flex-row">
+          <!-- Left: prose, full width on mobile, 65% on md+ -->
+          <div class="min-w-0 px-6 py-8 md:w-[65%] md:px-8 md:py-10">
+            <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+              {SECTION_ICONS.narrative} Narrative
+            </span>
+            <h2 class="mt-2 font-semibold text-[var(--color-text)]">{narrativeSection.title}</h2>
+            <div class="mt-6 [&_h2]:mb-3 [&_h2]:mt-8 [&_h2]:text-[1rem] [&_h2]:font-semibold [&_h2]:text-[var(--color-text)] [&_h2:first-child]:mt-0 [&_p]:mb-4 [&_p]:text-sm [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&_ul]:mb-4 [&_ul]:ml-5 [&_ul]:list-disc [&_ul]:text-sm [&_ul]:text-[var(--color-text-muted)] [&_li]:mb-1 [&_ol]:mb-4 [&_ol]:ml-5 [&_ol]:list-decimal [&_ol]:text-sm [&_ol]:text-[var(--color-text-muted)] [&>*:last-child]:mb-0">
+              {NarrativeContent
+                ? <NarrativeContent components={mdxComponents} />
+                : <p class="text-sm text-[var(--color-text-subtle)]">Content coming soon</p>
+              }
+            </div>
+          </div>
+          <!-- Right: FAQ / "In this section", full width on mobile, 35% on md+ -->
+          <div class="border-t border-[var(--color-border-subtle)] px-6 py-8 md:w-[35%] md:shrink-0 md:border-l md:border-t-0 md:py-10">
+            <div class="lg:sticky lg:top-24 lg:self-start">
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                In this section
+              </span>
+              <div class="mt-4 flex flex-col divide-y divide-[var(--color-border-subtle)]">
+                {chapter.faq.slice(0, 3).map(({ question, answer }) => (
+                  <div class="py-3 first:pt-0 last:pb-0">
+                    <p class="text-xs font-medium text-[var(--color-text)]">{question}</p>
+                    <p class="mt-0.5 text-xs text-[var(--color-text-subtle)]">{answer}</p>
+                  </div>
+                ))}
+              </div>
+
+              {chapterTerms.length > 0 && (
+                <div class="mt-6 border-t border-[var(--color-border-subtle)] pt-5">
+                  <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                    Key Terms
+                  </span>
+                  <div class="mt-3 flex flex-wrap gap-1.5">
+                    {chapterTerms.map((term) => (
+                      <span
+                        class="group relative inline-block"
+                        title={term.definition}
+                      >
+                        <span class="cursor-help rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)]">
+                          {term.term}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    )}
+
+    <!-- INTUITION -->
+    {intuitionSection && (
+      <section
+        id={intuitionSection.id}
+        data-section={intuitionSection.id}
+        class="scroll-mt-24 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
+      >
+        <div class="mx-auto max-w-2xl px-8 py-12 text-center">
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+            {SECTION_ICONS.intuition} Intuition
+          </span>
+          <p class="mt-6 text-xl italic leading-relaxed text-[var(--color-text-muted)]">
+            {intuitionBody}
+          </p>
+          <div class="mt-8 animate-bounce text-lg text-[var(--color-text-subtle)]" aria-hidden="true">↓</div>
+        </div>
+      </section>
+    )}
+
+    <!-- PLAYGROUND -->
+    {playgroundSection && playgroundConfig && (
+      <section
+        id={playgroundSection.id}
+        data-section={playgroundSection.id}
+        class="scroll-mt-24 border-b border-t border-[var(--color-border-subtle)] px-6 py-8 lg:px-8"
+      >
+        <PlaygroundSection
+          client:load
+          config={playgroundConfig}
+        />
+      </section>
+    )}
+
+    <!-- REFLECTION -->
+    {reflectionSection && (
+      <section
+        id={reflectionSection.id}
+        data-section={reflectionSection.id}
+        class="scroll-mt-24 border-t border-[var(--color-border-subtle)]"
+      >
+        <div class="flex flex-col md:flex-row">
+          <!-- Left: prose, full width on mobile, 60% on md+ -->
+          <div class="min-w-0 px-6 py-8 md:w-[60%] md:px-8 md:py-10">
+            <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+              {SECTION_ICONS.reflection} Reflection
+            </span>
+            <h2 class="mt-2 font-semibold text-[var(--color-text)]">{reflectionSection.title}</h2>
+            <div class="mt-6 [&_p]:mb-4 [&_p]:text-sm [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&>*:last-child]:mb-0">
+              {ReflectionContent
+                ? <ReflectionContent components={mdxComponents} />
+                : <p class="text-sm text-[var(--color-text-subtle)]">Content coming soon</p>
+              }
+            </div>
+          </div>
+
+          <!-- Right: key points, full width on mobile, 40% on md+ -->
+          <div class="border-t border-[var(--color-border-subtle)] px-6 py-8 md:w-[40%] md:shrink-0 md:border-l md:border-t-0 md:py-10">
+            <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+              Key Points
+            </span>
+            <div class="mt-4 flex flex-col gap-2">
+              {keyPoints.map((point) => (
+                <div class="rounded-[var(--radius-sm)] border-l-2 border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-3">
+                  <p class="text-xs text-[var(--color-text-muted)]">{point}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+    )}
+
+    <!-- CHECKPOINT -->
+    {checkpointSection && checkpoint && (
+      <section
+        id={checkpointSection.id}
+        data-section={checkpointSection.id}
+        class="scroll-mt-24 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
+      >
+        <CheckpointSection
+          client:load
+          checkpoint={checkpoint}
+          sectionIcon={SECTION_ICONS.checkpoint}
+        />
+      </section>
+    )}
+
+    <!-- PREV / NEXT CHAPTER NAVIGATION -->
+    {(prevChapter || nextChapter) && (
+      <nav
+        class="border-t border-[var(--color-border)] bg-[var(--color-bg-elevated)]"
+        aria-label="Adjacent chapters"
+      >
+        <div class="flex min-h-[80px] items-stretch divide-x divide-[var(--color-border)]">
+          <!-- Previous -->
+          <div class="flex flex-1 items-center">
+            {prevChapter ? (
+              <a
+                href={prevUrl!}
+                class="flex h-full w-full flex-col justify-center px-6 py-5 transition-colors hover:bg-[var(--color-bg)]"
+              >
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                  ← Previous Chapter
+                </span>
+                <span class="mt-1.5 font-medium text-[var(--color-text)]">{prevChapter.title}</span>
+              </a>
+            ) : (
+              <div class="flex-1" />
+            )}
+          </div>
+          <!-- Next -->
+          <div class="flex flex-1 items-center justify-end">
+            {nextChapter ? (
+              <a
+                href={nextUrl!}
+                class="flex h-full w-full flex-col items-end justify-center px-6 py-5 transition-colors hover:bg-[var(--color-bg)]"
+              >
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                  Next Chapter →
+                </span>
+                <span class="mt-1.5 text-right font-medium text-[var(--color-text)]">{nextChapter.title}</span>
+              </a>
+            ) : (
+              <div class="flex-1" />
+            )}
+          </div>
+        </div>
+      </nav>
+    )}
+
+  </SidebarLayout>
+</BaseLayout>
+
+<script>
+  // Track active section via IntersectionObserver and update sidebar + progress
+  const navItems = document.querySelectorAll<HTMLAnchorElement>('[data-nav-section]');
+  const sections = document.querySelectorAll<HTMLElement>('[data-section]');
+  const progressBar = document.getElementById('progress-bar');
+  const progressLabel = document.getElementById('progress-label');
+  const totalSections = sections.length;
+
+  let completedSections = new Set<string>();
+  let activeSection = '';
+
+  function updateProgress(count: number) {
+    if (progressBar) progressBar.style.width = `${(count / totalSections) * 100}%`;
+    if (progressLabel) progressLabel.textContent = `${count} / ${totalSections}`;
+  }
+
+  function updateNav(sectionId: string) {
+    if (activeSection === sectionId) return;
+    activeSection = sectionId;
+
+    navItems.forEach((item) => {
+      const id = item.dataset.navSection ?? '';
+      const isActive = id === sectionId;
+
+      item.className = item.className
+        .replace(/border-l-\S+/g, '')
+        .replace(/bg-\S+/g, '')
+        .replace(/font-medium/g, '')
+        .replace(/text-\[var\(--color-text\)\]/g, '')
+        .replace(/text-\[var\(--color-text-subtle\)\]/g, '')
+        .trim();
+
+      if (isActive) {
+        item.classList.add(
+          'border-l-2', 'border-l-[var(--color-accent)]',
+          'bg-[var(--color-bg-elevated)]', 'font-medium', 'text-[var(--color-text)]'
+        );
+      } else {
+        item.classList.add('border-l-2', 'border-l-transparent', 'text-[var(--color-text-subtle)]');
+      }
+    });
+
+    // Count this section + all before it as completed
+    let found = false;
+    sections.forEach((s) => {
+      if (!found) completedSections.add(s.id);
+      if (s.id === sectionId) found = true;
+    });
+    updateProgress(completedSections.size);
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          updateNav(entry.target.id);
+        }
+      });
+    },
+    { threshold: 0.3 }
+  );
+
+  // Last section uses threshold 0 so any visibility marks it active
+  const lastSection = sections[sections.length - 1];
+  const regularSections = Array.from(sections).slice(0, -1);
+
+  regularSections.forEach((s) => observer.observe(s));
+
+  if (lastSection) {
+    const lastObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) updateNav(entry.target.id);
+        });
+      },
+      { threshold: 0 }
+    );
+    lastObserver.observe(lastSection);
+  }
+
+  // Reach bottom → force 100% progress
+  window.addEventListener('scroll', () => {
+    const nearBottom = window.scrollY + window.innerHeight >= document.body.scrollHeight - 100;
+    if (nearBottom) updateProgress(totalSections);
+  }, { passive: true });
+</script>

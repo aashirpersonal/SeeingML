@@ -1,0 +1,120 @@
+{
+  "id": "vector-spaces-basis",
+  "topicId": "vectors",
+  "domainId": "mathematical-foundations",
+  "slug": "vector-spaces-basis",
+  "order": 3,
+  "title": "Vector Spaces and Basis",
+  "shortTitle": "Vector Spaces and Basis",
+  "tagline": "Linear combinations, span, and the coordinate systems that power ML embeddings",
+  "overview": "Every vector lives in a vector space — a structured arena where addition and scaling are always valid. The choice of basis for that space determines how vectors are described as lists of numbers. Understanding why a basis must be linearly independent, and what it means for vectors to span a space, provides the geometric foundation for making sense of why ML models learn in hundreds of dimensions.",
+  "realWorldHook": "A large language model stores every word as a point in a 768-dimensional space where each dimension encodes something the model learned to distinguish — tense, formality, topic. This chapter shows what that means: what a dimension is, why 768 of them are needed, and why they must all point in independent directions.",
+  "difficulty": "foundational",
+  "estimatedMinutes": 17,
+  "previousChapterId": "vector-operations",
+  "nextChapterId": null,
+  "learningObjectives": [
+    {
+      "id": "vsb-obj-1",
+      "bloom": "remember",
+      "text": "Recognise a linear combination as a sum of vectors each scaled by a scalar coefficient."
+    },
+    {
+      "id": "vsb-obj-2",
+      "bloom": "understand",
+      "text": "Explain what the span of a set of vectors means geometrically — the complete set of points reachable by linear combinations of those vectors."
+    },
+    {
+      "id": "vsb-obj-3",
+      "bloom": "understand",
+      "text": "Explain why a basis must be linearly independent, using the grid-collapse example to show what happens when two basis vectors become parallel."
+    },
+    {
+      "id": "vsb-obj-4",
+      "bloom": "understand",
+      "text": "Connect high-dimensional vector spaces to ML embeddings, explaining why hundreds of independent directions are needed to encode nuanced meaning."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a basis for a vector space?",
+      "answer": "A basis is a minimal set of linearly independent vectors that spans the entire space. Minimal means no vector in the set is redundant — removing any one of them leaves some points unreachable. In 2D, any two non-parallel vectors form a valid basis. In n-dimensional space, you need exactly n linearly independent vectors."
+    },
+    {
+      "question": "What does span mean in linear algebra?",
+      "answer": "The span of a set of vectors is the complete collection of points you can reach by forming linear combinations — adding scaled versions of those vectors together. Two non-parallel vectors in 2D span the entire plane. Two parallel vectors span only a single line through the origin."
+    },
+    {
+      "question": "What does it mean for vectors to be linearly independent?",
+      "answer": "Vectors are linearly independent when none of them can be expressed as a linear combination of the others — each one contributes a genuinely new direction. In 2D, two vectors are linearly independent if and only if they are not parallel. When independence fails, the span collapses: two parallel vectors span only a line, not a plane."
+    },
+    {
+      "question": "Why do machine learning models use hundreds of dimensions?",
+      "answer": "Each dimension in an embedding space corresponds to one independent direction of variation. A single number cannot encode the difference between 'king' and 'queen' and 'monarch', but 768 independent numbers can — each dimension captures a different axis of meaning the model learned. More independent dimensions means finer-grained distinctions, up to the point of diminishing returns."
+    },
+    {
+      "question": "Is the standard basis the only valid basis for 2D space?",
+      "answer": "No. Any two non-parallel vectors form a valid basis for 2D space. The standard basis e₁=(1,0) and e₂=(0,1) is the most common choice because it makes arithmetic simple, but oblique, rotated, or scaled bases work equally well — they assign different coordinates to the same geometric points."
+    }
+  ],
+  "sections": [
+    {
+      "id": "vsb-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Combinations, Span, and Basis"
+    },
+    {
+      "id": "vsb-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "vsb-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Drag the Basis Vectors"
+    },
+    {
+      "id": "vsb-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Basis and the Geometry of Space"
+    },
+    {
+      "id": "vsb-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "seo": {
+    "title": "Vector Spaces and Basis — SeeingML",
+    "description": "Learn what a vector space is, how linear combinations and span work, why basis vectors must be linearly independent, and why ML embeddings live in high-dimensional spaces.",
+    "keywords": ["vector space", "basis", "span", "linear independence", "linear combination", "ML embeddings", "machine learning", "linear algebra"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/vectors/vector-spaces-basis",
+    "ogTitle": "Vector Spaces and Basis — SeeingML",
+    "ogDescription": "Linear combinations, span, and the coordinate systems that power ML embeddings.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Vector Spaces and Basis — SeeingML",
+    "twitterDescription": "Linear combinations, span, and the coordinate systems that power ML embeddings.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

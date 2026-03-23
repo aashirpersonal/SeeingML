@@ -1,0 +1,116 @@
+{
+  "id": "eigenvectors",
+  "topicId": "matrices",
+  "domainId": "mathematical-foundations",
+  "slug": "eigenvectors",
+  "order": 3,
+  "title": "Eigenvectors — Directions That Don't Rotate",
+  "shortTitle": "Eigenvectors",
+  "tagline": "Some vectors only stretch — never rotate. Those directions encode the geometry of every matrix.",
+  "overview": "Most vectors change direction when a matrix is applied to them. Eigenvectors are the exception: they stay on the same line through the origin, only changing in length. The amount of stretching is the eigenvalue. These special directions reveal the skeleton of a transformation and underpin the most important dimensionality-reduction algorithm in data science: PCA.",
+  "realWorldHook": "Principal Component Analysis — the algorithm behind face recognition, genomic analysis, and data visualisation — finds the eigenvectors of a dataset's covariance matrix. Each principal component is an eigenvector, and its eigenvalue is the variance of the data along that direction.",
+  "learningObjectives": [
+    {
+      "id": "ev-obj-1",
+      "bloom": "remember",
+      "text": "Recognise the eigenvector equation Av = λv and identify what each symbol represents: A is the matrix, v is the eigenvector, and λ is the eigenvalue."
+    },
+    {
+      "id": "ev-obj-2",
+      "bloom": "understand",
+      "text": "Explain geometrically what an eigenvector is: a direction that stays on the same line through the origin after the transformation, only changing in length."
+    },
+    {
+      "id": "ev-obj-3",
+      "bloom": "analyse",
+      "text": "Interpret the sign and magnitude of an eigenvalue to predict how the transformation acts on its eigenvector: positive stretches or shrinks, negative flips, zero collapses to zero."
+    },
+    {
+      "id": "ev-obj-4",
+      "bloom": "understand",
+      "text": "Explain how PCA uses eigenvectors: the principal components are the eigenvectors of the data's covariance matrix, sorted by eigenvalue from largest to smallest."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is an eigenvector?",
+      "answer": "An eigenvector of a matrix A is a nonzero vector v such that Av = λv — applying A to v gives back the same direction, scaled by λ. Geometrically, the eigenvector stays on its line through the origin: the transformation only stretches or flips it, never rotating it to a different direction. Every matrix has at most n independent eigenvectors in n-dimensional space."
+    },
+    {
+      "question": "What does the eigenvalue tell you?",
+      "answer": "The eigenvalue λ measures how much the eigenvector stretches. λ = 2 doubles the vector's length in that direction. λ = 0.5 halves it. λ = −1 flips the direction without changing length. λ = 0 collapses the eigenvector to zero — the matrix destroys all information in that direction, making it singular."
+    },
+    {
+      "question": "Does every matrix have eigenvectors?",
+      "answer": "Every 2×2 matrix has eigenvalues, but they may not be real numbers. A pure rotation matrix (other than 0° or 180°) has complex eigenvalues — no real eigenvector exists because every real vector changes direction under rotation. Symmetric matrices are the important special case: they always have real eigenvalues and their eigenvectors are perpendicular to each other."
+    },
+    {
+      "question": "How are eigenvectors used in machine learning?",
+      "answer": "Principal Component Analysis (PCA) computes the eigenvectors of the data's covariance matrix. Each eigenvector is a direction in feature space; its eigenvalue is the variance of the data projected onto that direction. Sorting by eigenvalue and keeping only the top k eigenvectors gives the best k-dimensional compression of the original data. In transformers, attention heads can also be analysed through the eigenstructure of the attention weight matrices to understand which directions in token embedding space they amplify."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ev-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Directions That Don't Rotate"
+    },
+    {
+      "id": "ev-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "ev-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Eigenvectors and the Vector Field"
+    },
+    {
+      "id": "ev-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "What Eigenvectors Reveal"
+    },
+    {
+      "id": "ev-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 15,
+  "difficulty": "intermediate",
+  "previousChapterId": "matrix-multiplication",
+  "nextChapterId": null,
+  "seo": {
+    "title": "Eigenvectors — Directions That Don't Rotate — SeeingML",
+    "description": "Build geometric intuition for eigenvectors and eigenvalues. See how PCA finds the eigenvectors of a covariance matrix, and why rotation matrices have no real eigenvectors.",
+    "keywords": ["eigenvector", "eigenvalue", "PCA", "principal component analysis", "covariance matrix", "linear algebra", "machine learning", "data science"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/matrices/eigenvectors",
+    "ogTitle": "Eigenvectors — Directions That Don't Rotate — SeeingML",
+    "ogDescription": "Some vectors only stretch — never rotate. These eigenvectors encode the geometry of every matrix.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Eigenvectors — Directions That Don't Rotate — SeeingML",
+    "twitterDescription": "Some vectors only stretch — never rotate. These eigenvectors encode the geometry of every matrix.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

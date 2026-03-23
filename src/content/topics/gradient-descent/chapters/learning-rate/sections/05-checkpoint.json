@@ -1,0 +1,47 @@
+{
+  "id": "lr-checkpoint",
+  "chapterId": "learning-rate",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on the learning rate and gradient descent. Answers are revealed when you submit each question — there is no score.",
+  "questions": [
+    {
+      "id": "lr-q1",
+      "type": "multiple-choice",
+      "question": "If the gradient at a point is very large, what does that tell you about the loss surface there?",
+      "options": [
+        "The surface is steeply sloped at that point",
+        "The loss value is high at that point",
+        "The model is close to a local minimum",
+        "The learning rate needs to be increased"
+      ],
+      "correct": 0,
+      "explanation": "The gradient measures the rate of change of the loss with respect to the weights — it is the slope of the loss surface. A large gradient magnitude means the surface is steep: a small movement in parameter space produces a large change in loss. It says nothing directly about the absolute loss value or proximity to a minimum. This is why large gradients can be dangerous with a fixed learning rate — the update step w_t − η · ∇L(w_t) can overshoot the minimum when the gradient is large and η is not adjusted to compensate.",
+      "linkedObjective": "lr-obj-1"
+    },
+    {
+      "id": "lr-q2",
+      "type": "true-or-false",
+      "statement": "A smaller learning rate always leads to better final model performance.",
+      "correct": false,
+      "explanation": "False. A learning rate that is too small has two failure modes. First, training becomes extremely slow — you may exhaust your compute budget before reaching a good minimum. Second, tiny updates make it very unlikely that the optimiser will escape a poor local minimum or saddle point; a slightly larger step would provide the momentum to move past it. The optimal learning rate balances convergence speed against stability. Adaptive optimisers and learning rate schedules exist precisely because neither extreme — too small nor too large — produces reliably good results.",
+      "linkedObjective": "lr-obj-2"
+    },
+    {
+      "id": "lr-q3",
+      "type": "ordering",
+      "question": "Put the steps of one gradient descent iteration in the correct order.",
+      "items": [
+        "Compute the loss on a batch of training data",
+        "Calculate the gradient of the loss with respect to the weights",
+        "Multiply the gradient by the learning rate",
+        "Subtract the scaled gradient from the current weights"
+      ],
+      "correctOrder": [0, 1, 2, 3],
+      "explanation": "The order follows the update rule w_{t+1} = w_t − η · ∇L(w_t). First, you need the loss value L(w_t) — this requires a forward pass on a batch of data. Second, you differentiate the loss with respect to every weight to obtain the gradient ∇L(w_t) — this is backpropagation. Third, you scale the gradient by η to produce the update magnitude. Fourth, you subtract the scaled gradient from the current weights to get w_{t+1}. Each step is logically dependent on the previous one: you cannot compute the gradient without first computing the loss, and you cannot update the weights without first scaling the gradient.",
+      "linkedObjective": "lr-obj-3"
+    }
+  ]
+}

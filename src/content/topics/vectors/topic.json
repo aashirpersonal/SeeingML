@@ -1,0 +1,51 @@
+{
+  "id": "vectors",
+  "domainId": "mathematical-foundations",
+  "slug": "vectors",
+  "order": 1,
+  "title": "Vectors",
+  "shortTitle": "Vectors",
+  "tagline": "Direction, magnitude, and the arrows that describe ML",
+  "description": "A vector is an arrow. That simple idea — something with a direction and a size — is the foundation of everything from image recognition to language models. This topic builds geometric intuition first, notation second.",
+  "overviewMdx": "topics/vectors/overview.mdx",
+  "glossaryTerms": ["vector", "scalar", "dot-product", "magnitude", "unit-vector", "basis-vector"],
+  "chapters": ["what-is-a-vector", "vector-operations", "vector-spaces-basis"],
+  "estimatedMinutes": 35,
+  "difficulty": "foundational",
+  "prerequisites": [],
+  "relatedTopics": [],
+  "furtherReading": [
+    {
+      "title": "3Blue1Brown — Essence of Linear Algebra",
+      "type": "video",
+      "url": "https://www.youtube.com/playlist?list=PLZHQObOWTQDPD3MizzM2xVFitgF8hE_ab",
+      "description": "Grant Sanderson's visual series on linear algebra. The first two episodes on vectors and linear combinations are directly relevant to this topic and give exactly the kind of geometric intuition this course builds on.",
+      "free": true
+    },
+    {
+      "title": "Linear Algebra — Khan Academy",
+      "type": "course",
+      "url": "https://www.khanacademy.org/math/linear-algebra",
+      "description": "Khan Academy's free linear algebra course. The vectors unit covers magnitude, direction, and operations with interactive exercises — a solid complement to the visual approach taken here.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Vectors — SeeingML",
+    "description": "Build geometric intuition for vectors — direction, magnitude, dot products, and basis vectors. The foundation for understanding data, weights, and embeddings in ML.",
+    "keywords": ["vectors", "linear algebra", "dot product", "magnitude", "unit vector", "basis vector", "machine learning", "mathematics"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/vectors",
+    "ogTitle": "Vectors — SeeingML",
+    "ogDescription": "Direction, magnitude, and the arrows that describe ML. Build visual intuition for vectors.",
+    "ogImage": "https://seeingml.com/og/vectors.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Vectors — SeeingML",
+    "twitterDescription": "Direction, magnitude, and the arrows that describe ML. Build visual intuition for vectors.",
+    "twitterImage": "https://seeingml.com/og/vectors.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

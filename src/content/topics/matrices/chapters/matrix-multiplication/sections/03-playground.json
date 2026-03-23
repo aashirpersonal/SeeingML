@@ -1,0 +1,147 @@
+{
+  "id": "mm-playground",
+  "chapterId": "matrix-multiplication",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "title": "Compose Two Transformations",
+  "playgroundType": "matrix-transform",
+  "playgroundSchemaVersion": 1,
+  "description": "Set entries for Matrix A and Matrix B, then toggle the order to see how AB and BA differ. Ghost outlines show each matrix acting alone; the solid filled square shows the composed result.",
+  "parameters": [
+    {
+      "id": "combo_preset",
+      "label": "Preset",
+      "type": "select",
+      "options": [
+        { "value": "identity-both",       "label": "Both identity" },
+        { "value": "rotation-then-shear", "label": "Rotation + Shear (A=rot, B=shear)" },
+        { "value": "shear-then-rotation", "label": "Shear + Rotation (A=shear, B=rot)" },
+        { "value": "scale-and-rotate",    "label": "Scale + Rotation" }
+      ],
+      "defaultValue": "identity-both"
+    },
+    {
+      "id": "swap_order",
+      "label": "Swap order (show BA instead of AB)",
+      "type": "toggle",
+      "defaultValue": false
+    },
+    {
+      "id": "a1",
+      "label": "A row 1 col 1",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 1
+    },
+    {
+      "id": "b1",
+      "label": "A row 1 col 2",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 0
+    },
+    {
+      "id": "c1",
+      "label": "A row 2 col 1",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 0
+    },
+    {
+      "id": "d1",
+      "label": "A row 2 col 2",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 1
+    },
+    {
+      "id": "a2",
+      "label": "B row 1 col 1",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 1
+    },
+    {
+      "id": "b2",
+      "label": "B row 1 col 2",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 0
+    },
+    {
+      "id": "c2",
+      "label": "B row 2 col 1",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 0
+    },
+    {
+      "id": "d2",
+      "label": "B row 2 col 2",
+      "type": "slider",
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "defaultValue": 1
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "matrix-a-group",
+      "label": "Matrix A",
+      "parameterIds": ["a1", "b1", "c1", "d1"],
+      "defaultExpanded": true
+    },
+    {
+      "id": "matrix-b-group",
+      "label": "Matrix B",
+      "parameterIds": ["a2", "b2", "c2", "d2"],
+      "defaultExpanded": true
+    }
+  ],
+  "initialState": {
+    "combo_preset": "identity-both",
+    "swap_order": false,
+    "a1": 1, "b1": 0, "c1": 0, "d1": 1,
+    "a2": 1, "b2": 0, "c2": 0, "d2": 1
+  },
+  "insights": [
+    {
+      "id": "insight-order-matters",
+      "trigger": "Try enabling 'Swap Order' while matrix A is a rotation and matrix B is a shear",
+      "observation": "The composed shape changes — rotating then shearing looks different from shearing then rotating",
+      "explanation": "Matrix multiplication is not commutative. AB applies B first, then A. Reversing to BA changes which transformation happens first, producing a different result. The order you stack operations in a neural network matters for the same reason."
+    },
+    {
+      "id": "insight-identity",
+      "trigger": "Set either matrix A or matrix B to the identity matrix (1,0,0,1)",
+      "observation": "The composed transformation looks identical to the other matrix alone",
+      "explanation": "The identity matrix is the 'do nothing' transformation — multiplying any matrix by the identity leaves it unchanged. This is why it is called the multiplicative identity: IA = AI = A."
+    },
+    {
+      "id": "insight-collapse",
+      "trigger": "Set matrix B to have a zero determinant — for example a=1, b=2, c=0.5, d=1",
+      "observation": "The composed transformation collapses to a line regardless of what matrix A is",
+      "explanation": "If B collapses space to a line, no subsequent transformation A can recover the lost dimension. Information destroyed by B is gone permanently. In neural networks, a weight matrix with near-zero determinant creates a bottleneck that cannot be undone by later layers."
+    }
+  ],
+  "a11yDescription": "Interactive canvas showing two matrix transformations applied in sequence. Ghost outlines show each matrix acting alone; a solid filled square shows the composed result. A toggle swaps the multiplication order between AB and BA.",
+  "noscriptFallback": "Enable JavaScript to explore how matrix multiplication chains two geometric transformations.",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/matrix-multiplication/playground-01.webp"
+}

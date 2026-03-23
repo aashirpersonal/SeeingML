@@ -1,0 +1,9 @@
+---
+// Applies the saved theme class synchronously before first paint.
+// Must be the first element in <head> to prevent flash of wrong theme.
+// is:inline runs in the browser without bundling — no framework overhead.
+---
+<script is:inline>
+  const theme = localStorage.getItem('seeingml-theme');
+  if (theme === 'light') document.documentElement.classList.add('light-theme');
+</script>

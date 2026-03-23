@@ -1,0 +1,23 @@
+import type { ControlProps } from './types';
+
+export function SelectControl({ param, value, onChange }: ControlProps) {
+  const strValue = value as string;
+
+  return (
+    <div className="py-2">
+      <label htmlFor={`select-${param.id}`} className="mb-1 block text-sm text-[var(--color-text-muted)]">{param.label}</label>
+      <select
+        id={`select-${param.id}`}
+        value={strValue}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+      >
+        {(param.options ?? []).map((opt) => (
+          <option key={opt.value} value={opt.value} title={opt.description}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

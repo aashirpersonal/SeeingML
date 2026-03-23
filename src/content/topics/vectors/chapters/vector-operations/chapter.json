@@ -1,0 +1,111 @@
+{
+  "id": "vector-operations",
+  "topicId": "vectors",
+  "domainId": "mathematical-foundations",
+  "slug": "vector-operations",
+  "order": 2,
+  "title": "Vector Operations",
+  "shortTitle": "Vector Operations",
+  "tagline": "Addition, scaling, and the dot product — three operations that power all of ML",
+  "overview": "Three arithmetic operations on vectors — addition, scalar multiplication, and the dot product — appear constantly in machine learning. This chapter builds geometric intuition for each and shows how the dot product leads directly to cosine similarity, the comparison metric at the heart of embedding search.",
+  "realWorldHook": "When you search for 'machine learning basics' in a semantic search engine, the system computes the cosine similarity between your query vector and millions of document vectors, then returns the most aligned results. This chapter shows exactly what that computation means and why it works.",
+  "difficulty": "foundational",
+  "estimatedMinutes": 17,
+  "previousChapterId": "what-is-a-vector",
+  "nextChapterId": null,
+  "learningObjectives": [
+    {
+      "id": "vo-obj-1",
+      "bloom": "understand",
+      "text": "Explain what the dot product measures geometrically and how to compute it algebraically from two vectors."
+    },
+    {
+      "id": "vo-obj-2",
+      "bloom": "apply",
+      "text": "Calculate vector addition, scalar multiplication, and cosine similarity for given 2D vectors."
+    },
+    {
+      "id": "vo-obj-3",
+      "bloom": "analyse",
+      "text": "Distinguish between dot product and cosine similarity, and explain why cosine similarity is magnitude-invariant."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What does a negative dot product mean?",
+      "answer": "A negative dot product means the two vectors point in generally opposite directions — the angle between them is greater than 90°. The more directly they oppose each other, the more negative the value. A dot product of zero means the vectors are exactly perpendicular."
+    },
+    {
+      "question": "Why do ML models use cosine similarity instead of Euclidean distance?",
+      "answer": "Cosine similarity measures only the angle between two vectors, ignoring their magnitudes. This matters in ML because two embeddings can represent the same semantic concept at very different scales — one document may have many words and another few. Euclidean distance would penalise the difference in scale; cosine similarity does not."
+    },
+    {
+      "question": "Is the dot product the same as multiplying two vectors?",
+      "answer": "No. Multiplying two vectors component-by-component gives a new vector (the Hadamard product). The dot product sums those component products into a single number — a scalar. The dot product collapses two vectors into one number that measures their alignment."
+    },
+    {
+      "question": "Can cosine similarity be negative?",
+      "answer": "Yes. Cosine similarity equals the cosine of the angle between two vectors, so it ranges from −1 (opposite directions) through 0 (perpendicular) to +1 (identical directions). In NLP embeddings, a negative cosine similarity indicates semantically opposing concepts."
+    }
+  ],
+  "sections": [
+    {
+      "id": "vo-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Operations on Vectors"
+    },
+    {
+      "id": "vo-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "vo-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Explore Vector Operations"
+    },
+    {
+      "id": "vo-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "What the Operations Reveal"
+    },
+    {
+      "id": "vo-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "seo": {
+    "title": "Vector Operations — SeeingML",
+    "description": "Learn vector addition, scalar multiplication, the dot product, and cosine similarity — the operations behind ML embeddings and similarity search.",
+    "keywords": ["vector operations", "dot product", "cosine similarity", "vector addition", "scalar multiplication", "ML foundations", "linear algebra"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/vectors/vector-operations",
+    "ogTitle": "Vector Operations — SeeingML",
+    "ogDescription": "Addition, scaling, and the dot product — the operations that power all of ML.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Vector Operations — SeeingML",
+    "twitterDescription": "Addition, scaling, and the dot product — the operations that power all of ML.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

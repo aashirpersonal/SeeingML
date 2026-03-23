@@ -1,0 +1,51 @@
+{
+  "id": "gradient-descent",
+  "domainId": "neural-networks",
+  "slug": "gradient-descent",
+  "order": 1,
+  "title": "Gradient Descent",
+  "shortTitle": "Gradient Descent",
+  "tagline": "The engine of learning",
+  "description": "How machine learning models improve through iterative optimisation",
+  "overviewMdx": "topics/gradient-descent/overview.mdx",
+  "glossaryTerms": ["learning-rate", "gradient", "loss-function"],
+  "chapters": ["learning-rate"],
+  "estimatedMinutes": 45,
+  "difficulty": "foundational",
+  "prerequisites": [],
+  "relatedTopics": [],
+  "furtherReading": [
+    {
+      "title": "An Overview of Gradient Descent Optimisation Algorithms",
+      "type": "article",
+      "url": "https://arxiv.org/abs/1609.04747",
+      "description": "Sebastian Ruder's comprehensive survey of gradient descent variants, covering SGD, momentum, Adam, and more. The standard reference for understanding how modern optimisers differ from vanilla gradient descent.",
+      "free": true
+    },
+    {
+      "title": "Cyclical Learning Rates for Training Neural Networks",
+      "type": "paper",
+      "url": "https://arxiv.org/abs/1506.01186",
+      "description": "Leslie Smith's paper introducing cyclical learning rates — the finding that periodically increasing the learning rate during training can escape saddle points and reach better minima than monotonically decaying schedules.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Gradient Descent — SeeingML",
+    "description": "Understand gradient descent from first principles. Interactive visualisations show how learning rate, step size, and loss surface shape determine whether training converges or diverges.",
+    "keywords": ["gradient descent", "learning rate", "loss function", "optimisation", "machine learning", "neural networks", "SGD", "Adam"],
+    "canonicalUrl": "https://seeingml.com/topics/gradient-descent",
+    "ogTitle": "Gradient Descent — SeeingML",
+    "ogDescription": "The engine behind every neural network. Learn gradient descent with interactive loss surface visualisations.",
+    "ogImage": "https://seeingml.com/og/gradient-descent.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Gradient Descent — SeeingML",
+    "twitterDescription": "The engine behind every neural network. Learn gradient descent with interactive loss surface visualisations.",
+    "twitterImage": "https://seeingml.com/og/gradient-descent.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

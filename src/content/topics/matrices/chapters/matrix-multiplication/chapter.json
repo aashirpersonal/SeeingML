@@ -1,0 +1,111 @@
+{
+  "id": "matrix-multiplication",
+  "topicId": "matrices",
+  "domainId": "mathematical-foundations",
+  "slug": "matrix-multiplication",
+  "order": 2,
+  "title": "Matrix Multiplication as Composition",
+  "shortTitle": "Matrix Multiplication",
+  "tagline": "Multiplying two matrices chains their transformations — AB means apply B first, then A",
+  "overview": "Two matrices can be combined into a single matrix that performs both transformations in sequence. This operation — matrix multiplication — is not commutative: AB and BA describe different sequences and generally produce different results. Understanding composition is the key to understanding deep neural networks, where each layer applies a matrix and the sequence of layers defines a pipeline of transformations.",
+  "realWorldHook": "Every forward pass through a multi-layer neural network is a composition of matrix multiplications. The reason nonlinear activations are required between layers is that the composition of linear transformations is always a single linear transformation — depth without nonlinearity adds no expressive power.",
+  "learningObjectives": [
+    {
+      "id": "mm-obj-1",
+      "bloom": "apply",
+      "text": "Compute the product of two 2×2 matrices using the row-by-column rule."
+    },
+    {
+      "id": "mm-obj-2",
+      "bloom": "understand",
+      "text": "Explain why AB ≠ BA in general by giving a geometric example where the order of rotation and shear matters."
+    },
+    {
+      "id": "mm-obj-3",
+      "bloom": "understand",
+      "text": "Explain why stacking linear layers in a neural network without nonlinear activations collapses to a single linear transformation."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why does the order of matrix multiplication matter?",
+      "answer": "Matrix multiplication represents chained transformations, and the order in which you apply two geometric operations generally changes the result. Rotating a sheared shape produces a different configuration than shearing a rotated shape. Algebraically, the row-by-column computation mixes entries asymmetrically: entry (i, j) of AB depends on row i of A and column j of B, so swapping the matrices changes which rows and columns are dotted together."
+    },
+    {
+      "question": "What does AB mean geometrically?",
+      "answer": "AB means apply transformation B first, then apply transformation A to the result. The right-hand matrix acts first because matrix-vector multiplication is written Mv, so ABv = A(Bv) — B acts on v first, then A acts on the result. Reading left-to-right gives the reverse of the application order, which is the most common source of confusion with composition."
+    },
+    {
+      "question": "What is the identity matrix and why does it matter?",
+      "answer": "The identity matrix I has 1s on the diagonal and 0s elsewhere. Multiplying any vector by I leaves it unchanged. Multiplying any matrix M by I gives back M: MI = IM = M. The identity matrix is the multiplicative neutral element for matrices — the matrix equivalent of multiplying a number by 1. It also serves as the starting point for understanding matrix inverses."
+    },
+    {
+      "question": "Why do deep networks need nonlinear activations?",
+      "answer": "The composition of any two linear transformations is itself a linear transformation. If W₂ and W₁ are both matrices, then W₂(W₁x) = (W₂W₁)x, where W₂W₁ is a single matrix. No matter how many linear layers you stack, the entire network collapses to a single matrix multiplication — equivalent to a network with one layer. Nonlinear activations such as ReLU break this collapse by making each layer's output a nonlinear function of its input."
+    }
+  ],
+  "sections": [
+    {
+      "id": "mm-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Chaining Transformations"
+    },
+    {
+      "id": "mm-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "mm-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Compose Two Transformations"
+    },
+    {
+      "id": "mm-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Order, Identity, and Collapse"
+    },
+    {
+      "id": "mm-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 14,
+  "difficulty": "foundational",
+  "previousChapterId": "what-does-a-matrix-do",
+  "nextChapterId": "eigenvectors",
+  "seo": {
+    "title": "Matrix Multiplication as Composition — SeeingML",
+    "description": "Understand matrix multiplication as the composition of two geometric transformations. Learn why AB ≠ BA, what the identity matrix does, and why deep neural networks need nonlinear activations.",
+    "keywords": ["matrix multiplication", "composition", "linear transformation", "AB not BA", "identity matrix", "neural network", "linear layers", "nonlinear activation", "ReLU", "linear algebra"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/matrices/matrix-multiplication",
+    "ogTitle": "Matrix Multiplication as Composition — SeeingML",
+    "ogDescription": "Chain two transformations. See why order matters and why deep networks need nonlinearity.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Matrix Multiplication as Composition — SeeingML",
+    "twitterDescription": "Chain two transformations. See why order matters and why deep networks need nonlinearity.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

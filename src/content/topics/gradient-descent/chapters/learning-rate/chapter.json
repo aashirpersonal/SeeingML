@@ -1,0 +1,107 @@
+{
+  "id": "learning-rate",
+  "topicId": "gradient-descent",
+  "domainId": "neural-networks",
+  "slug": "learning-rate",
+  "order": 1,
+  "title": "The Learning Rate",
+  "shortTitle": "Learning Rate",
+  "tagline": "One number that changes everything",
+  "overview": "Every gradient descent step has a size. The learning rate controls that size. Too small and training crawls. Too large and it diverges. Understanding this one parameter unlocks the rest of optimisation theory.",
+  "realWorldHook": "When GPT-4 was trained, engineers spent weeks just tuning this single number before the main run began.",
+  "difficulty": "foundational",
+  "estimatedMinutes": 12,
+  "previousChapterId": null,
+  "nextChapterId": null,
+  "learningObjectives": [
+    {
+      "id": "lr-obj-1",
+      "bloom": "understand",
+      "text": "Explain how the learning rate controls the size of each weight update and why it appears as a scalar multiplier in the gradient descent update rule."
+    },
+    {
+      "id": "lr-obj-2",
+      "bloom": "apply",
+      "text": "Select an appropriate learning rate for a given training scenario by reasoning about convergence speed, stability, and the curvature of the loss surface."
+    },
+    {
+      "id": "lr-obj-3",
+      "bloom": "analyse",
+      "text": "Diagnose whether a training run is suffering from a too-small or too-large learning rate by examining the shape of the loss curve and the optimisation path."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the learning rate in gradient descent?",
+      "answer": "The learning rate (η) is a positive scalar that multiplies the gradient before it is subtracted from the current weights. At each step, the update rule is w_{t+1} = w_t − η · ∇L(w_t). It controls how far the parameters move in the direction of steepest descent. A larger η means bigger steps; a smaller η means smaller steps. The gradient gives direction; the learning rate gives magnitude."
+    },
+    {
+      "question": "Why does a learning rate that is too large cause divergence?",
+      "answer": "When the learning rate is larger than the inverse of the loss surface's curvature at that point, each step overshoots the minimum. The next gradient then points back across the valley in the opposite direction, and the parameters oscillate with growing amplitude. In convex problems this produces visible oscillation in the loss curve. In non-convex settings — like those typical in deep networks — overshooting often sends the parameters into a region where the loss is dramatically higher, causing the run to diverge entirely."
+    },
+    {
+      "question": "Do I need to tune the learning rate when using Adam or other adaptive optimisers?",
+      "answer": "Adam and similar adaptive optimisers (AdaGrad, RMSProp) maintain per-parameter estimates of gradient magnitudes and use them to rescale the effective step size automatically. This makes training far less sensitive to the global learning rate. In practice you still provide an initial rate — 1e-3 is the conventional default for Adam — but the range of workable values is much wider than with vanilla SGD. For large models, learning rate schedules (warmup followed by cosine or linear decay) remain important even with adaptive optimisers, because the right rate early in training differs significantly from the right rate late in training."
+    }
+  ],
+  "sections": [
+    {
+      "id": "lr-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "What Is the Learning Rate?"
+    },
+    {
+      "id": "lr-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "lr-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Descent on a Loss Surface"
+    },
+    {
+      "id": "lr-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "What You Just Saw"
+    },
+    {
+      "id": "lr-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "seo": {
+    "title": "The Learning Rate — Gradient Descent — SeeingML",
+    "description": "Master the learning rate in gradient descent. Understand why step size determines whether training converges, diverges, or gets stuck — with interactive loss surface visualisations.",
+    "keywords": ["learning rate", "gradient descent", "step size", "convergence", "divergence", "loss surface", "optimisation", "neural network training"],
+    "canonicalUrl": "https://seeingml.com/topics/gradient-descent/chapters/learning-rate",
+    "ogTitle": "The Learning Rate — SeeingML",
+    "ogDescription": "One number that determines whether your model learns at all. Interactive gradient descent visualisation included.",
+    "ogImage": "https://seeingml.com/og/learning-rate.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "The Learning Rate — SeeingML",
+    "twitterDescription": "One number that determines whether your model learns at all. Interactive gradient descent visualisation included.",
+    "twitterImage": "https://seeingml.com/og/learning-rate.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

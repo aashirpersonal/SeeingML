@@ -1,0 +1,111 @@
+{
+  "id": "the-gradient",
+  "topicId": "derivatives",
+  "domainId": "mathematical-foundations",
+  "slug": "the-gradient",
+  "order": 2,
+  "title": "The Gradient — Derivative in Multiple Dimensions",
+  "shortTitle": "The Gradient",
+  "tagline": "The derivative extended to many variables — the engine of every training step",
+  "overview": "A neural network's loss depends on millions of weights simultaneously. To minimise it you need to know how the loss changes as each weight changes — but you need all those rates of change at once, packaged as a single object you can act on. That object is the gradient: the vector of partial derivatives, one per dimension. The gradient points in the direction of steepest ascent; its negative points downhill. One subtraction — w ← w − η∇L — is every gradient descent step ever taken.",
+  "realWorldHook": "Every time you read that a model was 'trained for N GPU-hours', what was happening during those hours was gradient descent: computing the gradient of the loss with respect to every weight, then nudging every weight slightly in the direction the gradient says is downhill. The gradient is computed once per batch via backpropagation; the update is applied once per step. Millions of steps later, the weights have settled near a minimum of the loss surface.",
+  "learningObjectives": [
+    {
+      "id": "grad-obj-1",
+      "bloom": "understand",
+      "text": "Explain what a partial derivative ∂f/∂xᵢ measures: the rate of change of f when xᵢ changes and all other variables are held fixed."
+    },
+    {
+      "id": "grad-obj-2",
+      "bloom": "understand",
+      "text": "Describe the gradient vector ∇f geometrically: it lives in the input space, points in the direction of steepest ascent of f, and has magnitude equal to the steepness of that ascent."
+    },
+    {
+      "id": "grad-obj-3",
+      "bloom": "apply",
+      "text": "Apply the gradient descent update rule w_{t+1} = w_t − η∇L to move one step downhill on a loss surface, identifying the role of the learning rate η and explaining what happens when η is too large or too small."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a partial derivative?",
+      "answer": "A partial derivative ∂f/∂xᵢ measures the rate of change of f when the single variable xᵢ changes and all other variables are held fixed. Geometrically, it is the slope of the function in the xᵢ direction — the derivative you would compute if you stood at a point on the surface and moved only along the xᵢ axis. The notation ∂ (a rounded d) signals that other variables are frozen."
+    },
+    {
+      "question": "What is the gradient?",
+      "answer": "The gradient of a scalar function f(x₁, x₂, …, xₙ) at a point x is the vector of all its partial derivatives: ∇f(x) = (∂f/∂x₁, ∂f/∂x₂, …, ∂f/∂xₙ). It lives in the same space as x — if f takes an n-dimensional input, the gradient is an n-dimensional vector. The key geometric property: the gradient points in the direction that increases f most steeply, and its magnitude is the steepness of that ascent."
+    },
+    {
+      "question": "Why does the gradient point uphill and not toward the minimum?",
+      "answer": "The gradient is the direction of maximum increase of f — the direction you would walk on the loss surface to climb as steeply as possible. To minimise the loss you want to descend, so gradient descent moves in the negative gradient direction: −∇L. Each step subtracts a small multiple of the gradient from the current weights, moving them slightly downhill. The gradient itself never points toward the minimum; it points away from it."
+    },
+    {
+      "question": "What is the learning rate?",
+      "answer": "The learning rate η (eta) is the scalar that controls how large each gradient descent step is. The update w ← w − η∇L moves the weights by η times the gradient magnitude in the downhill direction. A learning rate that is too small means slow convergence — many tiny steps. A learning rate that is too large causes the update to overshoot the minimum and may cause the loss to increase or oscillate. Modern optimisers like Adam adapt the effective learning rate per parameter automatically."
+    }
+  ],
+  "sections": [
+    {
+      "id": "grad-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "From Slope to Direction"
+    },
+    {
+      "id": "grad-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "grad-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Explore the Gradient"
+    },
+    {
+      "id": "grad-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Direction, Magnitude, and the Descent Step"
+    },
+    {
+      "id": "grad-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 12,
+  "difficulty": "intermediate",
+  "previousChapterId": "the-derivative",
+  "nextChapterId": "the-chain-rule",
+  "seo": {
+    "title": "The Gradient — Derivative in Multiple Dimensions — SeeingML",
+    "description": "Understand the gradient as the vector of partial derivatives. Learn why the gradient points uphill, how the gradient descent update moves weights downhill, and what the learning rate controls.",
+    "keywords": ["gradient", "partial derivative", "gradient descent", "loss surface", "learning rate", "calculus", "machine learning", "neural network training"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/derivatives/the-gradient",
+    "ogTitle": "The Gradient — SeeingML",
+    "ogDescription": "The derivative in many dimensions — and why it drives every training step.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "The Gradient — SeeingML",
+    "twitterDescription": "The derivative in many dimensions — and why it drives every training step.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}

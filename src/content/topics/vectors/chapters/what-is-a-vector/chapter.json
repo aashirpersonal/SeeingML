@@ -1,0 +1,107 @@
+{
+  "id": "what-is-a-vector",
+  "topicId": "vectors",
+  "domainId": "mathematical-foundations",
+  "slug": "what-is-a-vector",
+  "order": 1,
+  "title": "What Is a Vector?",
+  "shortTitle": "What Is a Vector?",
+  "tagline": "From directed arrows to lists of numbers — and why that matters in ML",
+  "overview": "Vectors are the atoms of machine learning. Before neural networks, embeddings, or matrix operations make sense, you need a solid geometric and algebraic feel for what a vector actually is.",
+  "realWorldHook": "When Netflix recommends a film, your viewing history exists as a vector of hundreds of numbers. The algorithm finds films whose vectors point in the same direction as yours — quite literally. This chapter shows you what that means.",
+  "difficulty": "foundational",
+  "estimatedMinutes": 17,
+  "previousChapterId": null,
+  "nextChapterId": "vector-operations",
+  "learningObjectives": [
+    {
+      "id": "wv-obj-1",
+      "bloom": "understand",
+      "text": "Explain what makes a vector different from a plain number, in both geometric and algebraic terms."
+    },
+    {
+      "id": "wv-obj-2",
+      "bloom": "apply",
+      "text": "Identify the components, magnitude, and direction of a vector given its arrow or coordinate notation."
+    },
+    {
+      "id": "wv-obj-3",
+      "bloom": "apply",
+      "text": "Recognise at least two concrete ways ML systems use vectors to represent real-world data."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Is a vector just a list of numbers?",
+      "answer": "In code, yes — but that misses the geometry. A vector is a directed displacement: it has both a magnitude (how far) and a direction (which way). The list of numbers is a coordinate description relative to a chosen basis; the underlying object is independent of those coordinates."
+    },
+    {
+      "question": "What's the difference between a vector and a scalar?",
+      "answer": "A scalar is a single number with magnitude only — temperature, price, probability. A vector carries magnitude and direction. Scalars can scale vectors (change their length without changing direction), but cannot replace them when direction matters."
+    },
+    {
+      "question": "Why do ML models represent data as vectors?",
+      "answer": "Vectors let you do arithmetic on structure: measure similarity (dot product), transform data (matrix multiplication), and optimise objectives (gradient descent). Converting text, images, or user histories to vectors means every ML tool becomes available."
+    }
+  ],
+  "sections": [
+    {
+      "id": "wv-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Vectors as Arrows and Coordinates"
+    },
+    {
+      "id": "wv-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "wv-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Drag the Vector"
+    },
+    {
+      "id": "wv-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "What You Just Saw"
+    },
+    {
+      "id": "wv-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "seo": {
+    "title": "What Is a Vector? — SeeingML",
+    "description": "From directed arrows to lists of numbers — and why that matters in machine learning.",
+    "keywords": ["vector", "magnitude", "direction", "ML foundations", "linear algebra"],
+    "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/vectors/what-is-a-vector",
+    "ogTitle": "What Is a Vector? — SeeingML",
+    "ogDescription": "From directed arrows to lists of numbers — and why that matters in machine learning.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "What Is a Vector? — SeeingML",
+    "twitterDescription": "From directed arrows to lists of numbers — and why that matters in machine learning.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-03-22T00:00:00Z"
+}
