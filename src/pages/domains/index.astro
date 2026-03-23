@@ -1,15 +1,52 @@
 ---
+import { getCollection } from 'astro:content';
 import BaseLayout from '@layouts/BaseLayout.astro';
 import SidebarLayout from '@layouts/SidebarLayout.astro';
 import TopBar from '@components/ui/TopBar.astro';
 import DomainSidebar from '@components/ui/DomainSidebar.astro';
 import { DOMAINS } from '@lib/data/domains';
+import type { Topic, Chapter } from '@lib/types';
+
+const [allTopics, allChapters] = await Promise.all([
+  getCollection('topics'),
+  getCollection('chapters'),
+]);
+
+// Build per-domain stats from collections
+type DomainStats = { topicCount: number; chapterCount: number; totalMinutes: number };
+const domainStatsMap = new Map<string, DomainStats>();
+
+for (const domain of DOMAINS) {
+  const topics = allTopics.filter((t) => t.data.domainId === domain.id);
+  const chapters = allChapters.filter(
+    (c) => (c.data as unknown as Chapter).domainId === domain.id,
+  );
+  const totalMinutes = chapters.reduce(
+    (sum, c) => sum + (c.data as unknown as Chapter).estimatedMinutes,
+    0,
+  );
+  domainStatsMap.set(domain.id, {
+    topicCount: topics.length,
+    chapterCount: chapters.length,
+    totalMinutes,
+  });
+}
+
+function formatStats(stats: DomainStats, domainTopicsLength: number): string {
+  // Fall back to topics array length in domain.json if no topic JSON files exist yet
+  const tc = stats.topicCount > 0 ? stats.topicCount : domainTopicsLength;
+  const topicStr = `${tc} topic${tc !== 1 ? 's' : ''}`;
+  if (stats.chapterCount === 0) return topicStr;
+  const hrs = (stats.totalMinutes / 60).toFixed(1);
+  return `${topicStr} · ${stats.chapterCount} chapter${stats.chapterCount !== 1 ? 's' : ''} · ${hrs} hrs`;
+}
 ---
 
 <BaseLayout
   title="All Domains — SeeingML"
   description="Choose a domain to start exploring machine learning with interactive visualisations."
   showFooter={false}
+  canonicalUrl="https://seeingml.com/domains"
 >
   <SidebarLayout>
     <DomainSidebar slot="sidebar" />
@@ -24,32 +61,39 @@ import { DOMAINS } from '@lib/data/domains';
 
       <!-- Domain cards — full-width list -->
       <div class="mt-10 flex flex-col gap-2">
-        {DOMAINS.map((domain) => (
-          <a
-            href={`/domains/${domain.slug}`}
-            class="group flex items-center gap-5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] py-5 transition-all duration-200 hover:bg-[var(--color-bg-elevated)] hover:shadow-sm"
-            style={`border-left: 3px solid ${domain.color}`}
-          >
-            <!-- Domain number -->
-            <span class="w-8 shrink-0 pl-4 font-mono text-sm text-[var(--color-text-subtle)]">
-              {String(domain.order).padStart(2, '0')}
-            </span>
-
-            <!-- Title + tagline -->
-            <div class="min-w-0 flex-1">
-              <p class="font-semibold text-[var(--color-text)]">{domain.title}</p>
-              <p class="mt-0.5 text-sm text-[var(--color-text-muted)]">{domain.tagline}</p>
-            </div>
-
-            <!-- Right: chapter count + arrow -->
-            <div class="flex shrink-0 items-center gap-3 pr-4">
-              <span class="text-xs text-[var(--color-text-subtle)]">0 chapters</span>
-              <span class="text-[var(--color-text-subtle)] transition-transform group-hover:translate-x-0.5">
-                →
+        {DOMAINS.map((domain) => {
+          const stats = domainStatsMap.get(domain.id) ?? { topicCount: 0, chapterCount: 0, totalMinutes: 0 };
+          return (
+            <a
+              href={`/domains/${domain.slug}`}
+              class="group flex items-center gap-5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] py-5 transition-all duration-200 hover:bg-[var(--color-bg-elevated)] hover:shadow-sm"
+              style={`border-left: 3px solid ${domain.color}`}
+            >
+              <!-- Domain number -->
+              <span class="w-8 shrink-0 pl-4 font-mono text-sm text-[var(--color-text-subtle)]">
+                {String(domain.order).padStart(2, '0')}
               </span>
-            </div>
-          </a>
-        ))}
+
+              <!-- Title + tagline -->
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold text-[var(--color-text)]">{domain.title}</p>
+                <p class="mt-0.5 text-sm text-[var(--color-text-muted)]">{domain.tagline}</p>
+              </div>
+
+              <!-- Right: chapter count + arrow -->
+              <div class="flex shrink-0 items-center gap-3 pr-4">
+                <span class="text-xs text-[var(--color-text-subtle)]">
+                  {stats.chapterCount > 0
+                    ? `${stats.chapterCount} chapter${stats.chapterCount !== 1 ? 's' : ''}`
+                    : 'Coming soon'}
+                </span>
+                <span class="text-[var(--color-text-subtle)] transition-transform group-hover:translate-x-0.5">
+                  →
+                </span>
+              </div>
+            </a>
+          );
+        })}
       </div>
     </div>
   </SidebarLayout>

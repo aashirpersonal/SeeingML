@@ -1,0 +1,57 @@
+{
+  "id": "data-splits-evaluation",
+  "domainId": "data-features",
+  "slug": "data-splits-evaluation",
+  "order": 4,
+  "title": "Data Splits & Evaluation Foundations",
+  "shortTitle": "Evaluation",
+  "tagline": "How to know whether your model has actually learned anything",
+  "description": "Training a model and measuring its accuracy on the same data it learned from tells you nothing about whether it has learned anything generalisable. This topic covers how to split data into training, validation, and test sets, why cross-validation produces more reliable estimates, what overfitting and underfitting look like geometrically, and how to handle datasets where one class is far more common than another.",
+  "overviewMdx": "topics/data-splits-evaluation/overview.mdx",
+  "glossaryTerms": ["train-test-split", "cross-validation", "overfitting", "underfitting", "generalisation", "class-imbalance"],
+  "chapters": ["train-validation-test-splits", "cross-validation", "overfitting-underfitting", "imbalanced-data"],
+  "estimatedMinutes": 45,
+  "difficulty": "intermediate",
+  "prerequisites": [
+    {
+      "topicId": "understanding-data",
+      "reason": "Evaluation requires understanding what datasets are and what training means",
+      "essential": true
+    }
+  ],
+  "relatedTopics": ["understanding-data", "features-representations"],
+  "furtherReading": [
+    {
+      "title": "An Introduction to Statistical Learning — Chapter 5: Resampling Methods",
+      "type": "book",
+      "url": "https://www.statlearning.com/",
+      "description": "James, Witten, Hastie, and Tibshirani's treatment of cross-validation and the bootstrap, with clear explanations of bias-variance tradeoff and why test error differs from training error.",
+      "free": true
+    },
+    {
+      "title": "Overfitting and Regularisation — Distill.pub",
+      "type": "article",
+      "url": "https://distill.pub/2019/visual-exploration-gaussian-processes/",
+      "description": "Distill's visual exploration of model complexity, overfitting, and regularisation — animated diagrams showing how adding model capacity eventually hurts generalisation.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Data Splits & Evaluation Foundations — SeeingML",
+    "description": "Learn train/validation/test splits, cross-validation, overfitting, and class imbalance. The foundations of evaluating whether a model has truly learned.",
+    "keywords": ["train test split", "cross validation", "overfitting", "underfitting", "generalisation", "class imbalance", "machine learning evaluation"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/data-splits-evaluation",
+    "ogTitle": "Data Splits & Evaluation Foundations — SeeingML",
+    "ogDescription": "How to know whether your model has actually learned anything.",
+    "ogImage": "https://seeingml.com/og/data-splits-evaluation.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Data Splits & Evaluation Foundations — SeeingML",
+    "twitterDescription": "How to know whether your model has actually learned anything.",
+    "twitterImage": "https://seeingml.com/og/data-splits-evaluation.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

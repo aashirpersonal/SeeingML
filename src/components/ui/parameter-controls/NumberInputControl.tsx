@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { ControlProps } from './types';
 import { useDebounce } from '@lib/hooks/useDebounce';
 import { validateParameter } from '@lib/utils/validateParameter';
+import { ParameterTooltip } from '@components/ui/ParameterTooltip';
 
 export function NumberInputControl({ param, value, onChange, allValues = {} }: ControlProps) {
   const numValue = value as number;
@@ -25,7 +26,11 @@ export function NumberInputControl({ param, value, onChange, allValues = {} }: C
 
   return (
     <div className="py-2">
-      <label htmlFor={`number-${param.id}`} className="mb-1 block text-sm text-[var(--color-text-muted)]">{param.label}</label>
+      <label htmlFor={`number-${param.id}`} className="mb-1 flex items-center text-sm text-[var(--color-text-muted)]">
+        {param.label}
+        {param.unit && <span className="ml-1 text-xs text-[var(--color-text-subtle)]">({param.unit})</span>}
+        {param.tooltip && <ParameterTooltip tooltip={param.tooltip} />}
+      </label>
       <input
         id={`number-${param.id}`}
         type="number"

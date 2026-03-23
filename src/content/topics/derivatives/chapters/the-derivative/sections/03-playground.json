@@ -1,58 +1,193 @@
 {
+  "playgroundSchemaVersion": 2,
   "id": "deriv-playground",
   "chapterId": "the-derivative",
   "type": "playground",
   "order": 3,
   "estimatedMinutes": 5,
-  "title": "Explore the Derivative",
-  "instructions": "Select a function, then drag the point along the curve. The tangent line shows the slope at that exact location, and the readout displays the derivative value. Try finding where the tangent is horizontal.",
   "playgroundType": "function-2d",
-  "playgroundSchemaVersion": 1,
-  "a11yDescription": "Interactive function explorer showing a selected curve with a draggable point. The tangent line at the point is drawn in colour — blue for positive slope, red for negative, grey for near-zero — and the derivative value is displayed numerically.",
-  "noscriptFallback": "Interactive derivative explorer. The parabola f(x) = x² has derivative f′(x) = 2x. At x = 0 the derivative is zero and the tangent is horizontal. At x = 1 the derivative is 2 and the tangent rises steeply. At x = −1 the derivative is −2 and the tangent falls steeply. Moving the point right along the parabola increases the derivative; moving left decreases it.",
-  "fallbackMode": "static-image",
+  "title": "Explore the Derivative",
+  "subtitle": "Select a function, then drag the point along the curve. The tangent line shows the slope at that exact location, and the readout displays the derivative value. Try finding where the tangent is horizontal.",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A car's GPS tracker records its position along a straight road every millisecond. The position data traces a smooth curve over time. The instantaneous speed at any moment is the slope of the position curve — the derivative of position with respect to time.",
+    "elementMeaning": "The moving point on the curve marks the car's position at a chosen time. The tangent line shows the instantaneous speed: a steep upward line means the car is moving fast; a flat line means the car is momentarily stopped or at a turning point.",
+    "axes": {
+      "x": "t",
+      "y": "f(t)"
+    },
+    "defaultStateDescription": "The car follows a parabolic position profile — accelerating steadily. At t = 1 second, the tangent shows a positive slope, meaning the car is moving forward.",
+    "whatToNotice": "Notice how the tangent line tilts as you drag the point. Where the tangent is flat, the car is momentarily not moving. The derivative value in the readout is exactly the slope — the signed speed — at that instant."
+  },
+  "interpretations": [
+    {
+      "id": "deriv-interp-default",
+      "conditions": [],
+      "headline": "Speed as slope — the derivative in action",
+      "body": "The tangent line at each point on the position curve has a slope equal to the car's instantaneous speed. Drag the point to trace how speed changes over time. Where the curve is rising steeply, the car is accelerating; where it flattens, the car is slowing.",
+      "leadsTo": "In neural networks, the backward pass computes the derivative of the loss with respect to every weight — the gradient. These derivatives tell the optimiser which direction to nudge each weight to reduce the loss."
+    },
+    {
+      "id": "deriv-interp-x2",
+      "conditions": [
+        { "param": "function", "operator": "==", "value": "x2" }
+      ],
+      "headline": "Uniformly accelerating car — speed grows steadily",
+      "body": "The parabolic position curve accelerates steadily. Speed doubles for every unit increase in time: at t = 1 the car climbs gently; at t = 2 it climbs fast; at t = 0 the car is momentarily stopped — the tangent is flat. For negative time, the car moves backward.",
+      "implication": "The speed (slope of the parabola) itself grows as a straight line — the signature of uniform acceleration. A steeper parabola means faster acceleration."
+    },
+    {
+      "id": "deriv-interp-x3",
+      "conditions": [
+        { "param": "function", "operator": "==", "value": "x3" }
+      ],
+      "headline": "Cubic road — flat at the origin but not stopped",
+      "body": "At t = 0 the road is momentarily flat — the speed reads zero — but the car does not stop and reverse. It passes straight through without changing direction. This is an inflection point: a flat road does not always mean the car is at a minimum distance. Check the shape on both sides to know for sure.",
+      "implication": "A flat tangent identifies a candidate for a turning point; it does not confirm which. Checking the slope just before and just after resolves the ambiguity."
+    },
+    {
+      "id": "deriv-interp-sin",
+      "conditions": [
+        { "param": "function", "operator": "==", "value": "sin" }
+      ],
+      "headline": "Oscillating road — speed cycles between forward and backward",
+      "body": "The position profile oscillates like a wave. The car's speed oscillates in step: fastest forward at t = 0, slowing to a stop at t = π/2, reversing to fastest backward at t = π. Drag the point slowly to watch the tangent colour shift from climbing to flat to descending.",
+      "implication": "The speed oscillation is a shifted copy of the position oscillation — a 90° phase delay. This relationship between position and speed shapes how oscillating signals are processed throughout signal processing."
+    },
+    {
+      "id": "deriv-interp-exp",
+      "conditions": [
+        { "param": "function", "operator": "==", "value": "exp" }
+      ],
+      "headline": "Exponential road — speed equals current position",
+      "body": "The exponential curve has a remarkable property: the car's speed at any moment equals its current position. The further the car has already travelled, the faster it accelerates. Drag the point rightward and watch the tangent steepen in exact proportion to the curve's height at that point.",
+      "implication": "This self-similarity — speed proportional to position — is the defining property of exponential growth. It explains why compound interest, population growth, and viral spread all follow the same curve shape."
+    }
+  ],
   "parameters": [
     {
       "id": "function",
       "label": "Function",
+      "scenarioLabel": "Position profile",
+      "tooltip": "The shape of the car's position curve over time. Each profile has a different speed signature — the derivative at each point.",
+      "description": "Select the function to differentiate.",
       "type": "select",
+      "default": "x2",
+      "group": "function-explorer-group",
       "options": [
-        { "value": "x2",  "label": "f(x) = x²"    },
-        { "value": "x3",  "label": "f(x) = x³"    },
-        { "value": "sin", "label": "f(x) = sin(x)" },
-        { "value": "exp", "label": "f(x) = eˣ"    },
-        { "value": "ln",  "label": "f(x) = ln(x)"  }
+        { "value": "x2",  "label": "f(x) = x²",    "description": "Parabola — uniformly accelerating car." },
+        { "value": "x3",  "label": "f(x) = x³",    "description": "Cubic — saddle point at origin." },
+        { "value": "sin", "label": "f(x) = sin(x)", "description": "Sine wave — oscillating speed." },
+        { "value": "exp", "label": "f(x) = eˣ",    "description": "Exponential — self-similar growth." },
+        { "value": "ln",  "label": "f(x) = ln(x)",  "description": "Logarithm — defined for positive x only." }
       ],
-      "default": "x2"
+      "affects": "curve shape and derivative computation",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "x-position",
       "label": "x position",
+      "scenarioLabel": "Time (seconds)",
+      "tooltip": "The current moment along the car's journey. Drag this slider or the point on the curve to move through time and read off the instantaneous speed.",
+      "description": "The x-value at which to evaluate the derivative.",
       "type": "slider",
       "min": -3,
       "max": 3,
       "step": 0.01,
-      "default": 1
+      "default": 1,
+      "group": "function-explorer-group",
+      "affects": "point position and derivative readout",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "show_tangent",
       "label": "Show tangent line",
+      "scenarioLabel": "Show speed line",
+      "tooltip": "Draws the tangent line at the current point — the best linear approximation to the position curve. Its slope equals the car's speed at that instant.",
+      "description": "Show the tangent line at the current x position.",
       "type": "toggle",
-      "default": true
+      "default": true,
+      "group": "function-explorer-group",
+      "affects": "tangent line visibility",
+      "pedagogicalWeight": "supporting"
     },
     {
       "id": "show_derivative_value",
       "label": "Show derivative value",
+      "scenarioLabel": "Show speed readout",
+      "tooltip": "Displays the numerical value of the derivative f′(x) — the instantaneous speed of the car — at the current position.",
+      "description": "Show the numerical derivative value as an annotation.",
       "type": "toggle",
-      "default": true
+      "default": true,
+      "group": "function-explorer-group",
+      "affects": "derivative annotation visibility",
+      "pedagogicalWeight": "supporting"
     }
   ],
   "parameterGroups": [
     {
       "id": "function-explorer-group",
       "label": "Function Explorer",
-      "parameterIds": ["function", "x-position", "show_tangent", "show_derivative_value"],
-      "defaultOpen": true
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "visualizationLayers": [
+    {
+      "id": "function-curve",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": false,
+      "label": "Position curve",
+      "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -4, "yMax": 4 },
+      "a11yDescription": "Smooth curve showing the car's position as a function of time"
+    },
+    {
+      "id": "tangent-line",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": true,
+      "label": "Tangent line (speed)",
+      "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -4, "yMax": 4 },
+      "a11yDescription": "Tangent line at the current point, coloured by sign of the derivative: blue for positive, red for negative, grey for near-zero"
+    },
+    {
+      "id": "current-point",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Current position",
+      "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -4, "yMax": 4 },
+      "a11yDescription": "Draggable point on the curve marking the current time and position"
+    }
+  ],
+  "insights": [
+    {
+      "id": "insight-zero-derivative",
+      "trigger": "Set the function to x² and drag x-position to 0",
+      "observation": "The derivative value reads exactly 0.00 and the tangent line is horizontal",
+      "explanation": "At the bottom of the parabola, the function is momentarily flat — neither increasing nor decreasing. The tangent line is perfectly horizontal because the slope is zero. The derivative f′(x) = 2x evaluates to 2 × 0 = 0 at x = 0, marking the vertex of the parabola. This is a global minimum: every nearby point has a larger output value."
+    },
+    {
+      "id": "insight-saddle",
+      "trigger": "Switch to x³ and drag x-position to 0",
+      "observation": "The derivative still reads 0.00 and the tangent is horizontal, but this is not a minimum",
+      "explanation": "At x = 0, the derivative of x³ is f′(x) = 3x² = 0. Yet the function is not at a minimum — x³ is increasing on both sides of zero, passing through without reversing. This is an inflection point: the derivative is zero, but the function does not turn around. A zero derivative identifies a candidate for a minimum or maximum; it does not confirm which."
+    },
+    {
+      "id": "insight-sin-oscillation",
+      "trigger": "Switch to sin(x) and drag x-position slowly from −3 to 3",
+      "observation": "The derivative oscillates smoothly between −1 and 1, tracing a cosine wave",
+      "explanation": "The derivative of sin(x) is cos(x). As x moves from −π to π, cos(x) starts at −1, rises to 1 at x = 0, and falls back to −1 at x = π. The derivative is positive when sin(x) is climbing, zero at each peak and trough, and negative when sin(x) is descending."
     }
   ],
   "initialState": {
@@ -61,21 +196,9 @@
     "show_tangent": true,
     "show_derivative_value": true
   },
-  "insights": [
-    {
-      "trigger": "Set the function to x² and drag x-position to 0",
-      "observation": "The derivative value reads exactly 0.00 and the tangent line is horizontal",
-      "explanation": "At the bottom of the parabola, the function is momentarily flat — neither increasing nor decreasing. The tangent line is perfectly horizontal because the slope is zero. The derivative f′(x) = 2x evaluates to 2 × 0 = 0 at x = 0, marking the vertex of the parabola. This is a global minimum: every nearby point has a larger output value."
-    },
-    {
-      "trigger": "Switch to x³ and drag x-position to 0",
-      "observation": "The derivative still reads 0.00 and the tangent is horizontal, but this is not a minimum",
-      "explanation": "At x = 0, the derivative of x³ is f′(x) = 3x² = 0. Yet the function is not at a minimum — x³ is increasing on both sides of zero, passing through without reversing. This is a saddle point: the derivative is zero, but the function does not turn around. A zero derivative identifies a candidate for a minimum or maximum; it does not confirm which."
-    },
-    {
-      "trigger": "Switch to sin(x) and drag x-position slowly from −3 to 3",
-      "observation": "The derivative oscillates smoothly between −1 and 1, tracing a cosine wave",
-      "explanation": "The derivative of sin(x) is cos(x). As x moves from −π to π, cos(x) starts at −1, rises to 1 at x = 0, and falls back to −1 at x = π. The derivative is positive when sin(x) is climbing, zero at each peak and trough, and negative when sin(x) is descending. The tangent colour changes from red (negative) to grey (near-zero) to blue (positive) as you slide through each half-cycle."
-    }
-  ]
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/the-derivative/playground-01.webp",
+  "noscriptFallback": "Interactive derivative explorer. The parabola f(x) = x² has derivative f′(x) = 2x. At x = 0 the derivative is zero and the tangent is horizontal. At x = 1 the derivative is 2 and the tangent rises steeply. At x = −1 the derivative is −2 and the tangent falls steeply. Moving the point right along the parabola increases the derivative; moving left decreases it.",
+  "a11yDescription": "Interactive function explorer showing a selected curve with a draggable point. The tangent line at the point is drawn in colour — blue for positive slope, red for negative, grey for near-zero — and the derivative value is displayed numerically. The scenario frames the curve as a car's position over time, where the slope is the instantaneous speed."
 }

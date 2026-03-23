@@ -1,125 +1,287 @@
 {
+  "playgroundSchemaVersion": 2,
   "id": "mm-playground",
   "chapterId": "matrix-multiplication",
   "type": "playground",
   "order": 3,
   "estimatedMinutes": 5,
-  "title": "Compose Two Transformations",
   "playgroundType": "matrix-transform",
-  "playgroundSchemaVersion": 1,
-  "description": "Set entries for Matrix A and Matrix B, then toggle the order to see how AB and BA differ. Ghost outlines show each matrix acting alone; the solid filled square shows the composed result.",
+  "title": "Compose Two Transformations",
+  "subtitle": "Set entries for Matrix A and Matrix B, then toggle the order to see how AB and BA differ.",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A manufacturing robot performs two sequential operations on a part: first a shaping step (Matrix B), then an orientation step (Matrix A). The combined effect is the product of the two matrices. The order matters — shape-then-orient is different from orient-then-shape.",
+    "elementMeaning": "The unit square represents a manufactured part. Ghost outlines show each matrix acting alone; the solid filled square shows the composed result.",
+    "axes": {
+      "x": "x",
+      "y": "y"
+    },
+    "defaultStateDescription": "Both matrices set to identity — no transformation applied. The part remains in its original shape and position.",
+    "whatToNotice": "Toggle 'Swap order' to see that AB ≠ BA — performing the shaping step before orientation gives a different final part position than the reverse order."
+  },
+  "interpretations": [
+    {
+      "id": "mm-interp-default",
+      "conditions": [],
+      "headline": "Two sequential manufacturing operations",
+      "body": "Matrix B is applied first (the shaping step), then Matrix A (the orientation step). The composed result AB is a single matrix that captures both operations in sequence. Ghost outlines show each matrix acting alone for comparison.",
+      "leadsTo": "In a neural network, each layer applies a matrix transformation followed by a nonlinearity. The composition of all layers defines what the network computes. Without nonlinearities, all the layers would collapse to a single matrix product."
+    },
+    {
+      "id": "mm-interp-normal-order",
+      "conditions": [
+        { "param": "swap_order", "operator": "==", "value": false }
+      ],
+      "headline": "Shape → Orient: shaping first, then orientation",
+      "body": "In the standard order, Matrix B acts on the part first (shaping step), then Matrix A acts on the result (orientation step). The solid square shows the final part after both operations in this order.",
+      "implication": "The application order runs right-to-left inside the expression. B acts first because it is closest to the part when you write A(B·v) — shaping first, then orientation."
+    },
+    {
+      "id": "mm-interp-swapped-order",
+      "conditions": [
+        { "param": "swap_order", "operator": "==", "value": true }
+      ],
+      "headline": "Orient → Shape: orientation first, then shaping",
+      "body": "With the order swapped, Matrix A acts on the part first (orientation step), then Matrix B acts on the result (shaping step). The solid square shows the final part after both operations in this reversed order.",
+      "implication": "The result is generally different — orienting before shaping produces a different outcome than shaping before orienting. The order of manufacturing operations always matters."
+    },
+    {
+      "id": "mm-interp-rotation-then-shear",
+      "conditions": [
+        { "param": "combo_preset", "operator": "==", "value": "rotation-then-shear" }
+      ],
+      "headline": "Rotation followed by shear (A=rotation, B=shear)",
+      "body": "Matrix B is a horizontal shear; Matrix A is a 90° rotation. In the standard order (AB), the shear is applied first and the rotation follows. In the swapped order (BA), the rotation is applied first and the shear follows. Toggle swap to see both final part positions.",
+      "implication": "These two final positions are different matrices with different determinants. The order of operations in linear algebra — like the order of operations in a manufacturing process — produces different results."
+    },
+    {
+      "id": "mm-interp-identity-both",
+      "conditions": [
+        { "param": "combo_preset", "operator": "==", "value": "identity-both" }
+      ],
+      "headline": "Both identity — a special commutative case",
+      "body": "When both matrices are identity, AB = BA = I. Toggling the order changes nothing. This is the one case where commutativity trivially holds: two do-nothing operations in any order still do nothing.",
+      "implication": "Two identical matrices always commute. Two diagonal matrices always commute. These are rare exceptions — in general, matrix multiplication does not commute."
+    }
+  ],
   "parameters": [
     {
       "id": "combo_preset",
       "label": "Preset",
+      "scenarioLabel": "Operation sequence",
+      "tooltip": "Select a preset pair of manufacturing operations. Each preset loads specific matrix entries for A and B and illustrates a particular composition scenario.",
+      "description": "Jump to a canonical pair of transformations.",
       "type": "select",
+      "default": "identity-both",
+      "group": "presets",
       "options": [
-        { "value": "identity-both",       "label": "Both identity" },
-        { "value": "rotation-then-shear", "label": "Rotation + Shear (A=rot, B=shear)" },
-        { "value": "shear-then-rotation", "label": "Shear + Rotation (A=shear, B=rot)" },
-        { "value": "scale-and-rotate",    "label": "Scale + Rotation" }
+        { "value": "identity-both",       "label": "Both identity",               "description": "No transformation — identity in both steps." },
+        { "value": "rotation-then-shear", "label": "Rotation + Shear",            "description": "A=rotation 90°, B=horizontal shear." },
+        { "value": "shear-then-rotation", "label": "Shear + Rotation",            "description": "A=shear, B=rotation 90°." },
+        { "value": "scale-and-rotate",    "label": "Scale + Rotation",            "description": "A=uniform scale ×2, B=rotation 90°." }
       ],
-      "defaultValue": "identity-both"
+      "affects": "all entries of both matrices",
+      "pedagogicalWeight": "secondary"
     },
     {
       "id": "swap_order",
       "label": "Swap order (show BA instead of AB)",
+      "scenarioLabel": "Swap operation order",
+      "tooltip": "When off, the robot applies B first then A (standard AB order). When on, the robot applies A first then B (BA order). Toggle to see how the order of operations changes the final part position.",
+      "description": "Toggle between AB and BA multiplication order.",
       "type": "toggle",
-      "defaultValue": false
+      "default": false,
+      "group": "presets",
+      "affects": "composed transformation displayed",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "a1",
       "label": "A row 1 col 1",
+      "scenarioLabel": "A[1,1] — orientation right-edge x",
+      "tooltip": "Top-left entry of Matrix A (the orientation step). Controls where the part's right edge goes horizontally after the orientation operation.",
+      "description": "Top-left entry of Matrix A.",
       "type": "slider",
+      "default": 1,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 1
+      "displayFormat": "{{value}}",
+      "group": "matrix-a",
+      "affects": "Matrix A and composed result",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "b1",
       "label": "A row 1 col 2",
+      "scenarioLabel": "A[1,2] — orientation top-edge x",
+      "tooltip": "Top-right entry of Matrix A. Controls where the part's top edge goes horizontally after the orientation operation.",
+      "description": "Top-right entry of Matrix A.",
       "type": "slider",
+      "default": 0,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 0
+      "displayFormat": "{{value}}",
+      "group": "matrix-a",
+      "affects": "Matrix A and composed result",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "c1",
       "label": "A row 2 col 1",
+      "scenarioLabel": "A[2,1] — orientation right-edge y",
+      "tooltip": "Bottom-left entry of Matrix A. Controls where the part's right edge goes vertically after the orientation operation.",
+      "description": "Bottom-left entry of Matrix A.",
       "type": "slider",
+      "default": 0,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 0
+      "displayFormat": "{{value}}",
+      "group": "matrix-a",
+      "affects": "Matrix A and composed result",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "d1",
       "label": "A row 2 col 2",
+      "scenarioLabel": "A[2,2] — orientation top-edge y",
+      "tooltip": "Bottom-right entry of Matrix A. Controls where the part's top edge goes vertically after the orientation operation.",
+      "description": "Bottom-right entry of Matrix A.",
       "type": "slider",
+      "default": 1,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 1
+      "displayFormat": "{{value}}",
+      "group": "matrix-a",
+      "affects": "Matrix A and composed result",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "a2",
       "label": "B row 1 col 1",
+      "scenarioLabel": "B[1,1] — shaping right-edge x",
+      "tooltip": "Top-left entry of Matrix B (the shaping step). Controls where the part's right edge goes horizontally after the shaping operation.",
+      "description": "Top-left entry of Matrix B.",
       "type": "slider",
+      "default": 1,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 1
+      "displayFormat": "{{value}}",
+      "group": "matrix-b",
+      "affects": "Matrix B and composed result",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "b2",
       "label": "B row 1 col 2",
+      "scenarioLabel": "B[1,2] — shaping top-edge x",
+      "tooltip": "Top-right entry of Matrix B. Controls where the part's top edge goes horizontally after the shaping operation.",
+      "description": "Top-right entry of Matrix B.",
       "type": "slider",
+      "default": 0,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 0
+      "displayFormat": "{{value}}",
+      "group": "matrix-b",
+      "affects": "Matrix B and composed result",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "c2",
       "label": "B row 2 col 1",
+      "scenarioLabel": "B[2,1] — shaping right-edge y",
+      "tooltip": "Bottom-left entry of Matrix B. Controls where the part's right edge goes vertically after the shaping operation.",
+      "description": "Bottom-left entry of Matrix B.",
       "type": "slider",
+      "default": 0,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 0
+      "displayFormat": "{{value}}",
+      "group": "matrix-b",
+      "affects": "Matrix B and composed result",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "d2",
       "label": "B row 2 col 2",
+      "scenarioLabel": "B[2,2] — shaping top-edge y",
+      "tooltip": "Bottom-right entry of Matrix B. Controls where the part's top edge goes vertically after the shaping operation.",
+      "description": "Bottom-right entry of Matrix B.",
       "type": "slider",
+      "default": 1,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 1
+      "displayFormat": "{{value}}",
+      "group": "matrix-b",
+      "affects": "Matrix B and composed result",
+      "pedagogicalWeight": "core"
     }
   ],
   "parameterGroups": [
     {
-      "id": "matrix-a-group",
-      "label": "Matrix A",
-      "parameterIds": ["a1", "b1", "c1", "d1"],
+      "id": "presets",
+      "label": "Operation Sequence",
+      "collapsible": false,
       "defaultExpanded": true
     },
     {
-      "id": "matrix-b-group",
-      "label": "Matrix B",
-      "parameterIds": ["a2", "b2", "c2", "d2"],
+      "id": "matrix-a",
+      "label": "Matrix A (Orientation Step)",
+      "collapsible": true,
+      "defaultExpanded": true
+    },
+    {
+      "id": "matrix-b",
+      "label": "Matrix B (Shaping Step)",
+      "collapsible": true,
       "defaultExpanded": true
     }
   ],
-  "initialState": {
-    "combo_preset": "identity-both",
-    "swap_order": false,
-    "a1": 1, "b1": 0, "c1": 0, "d1": 1,
-    "a2": 1, "b2": 0, "c2": 0, "d2": 1
+  "dataSource": {
+    "type": "inline"
   },
+  "visualizationLayers": [
+    {
+      "id": "ghost-a",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": false,
+      "label": "A alone (ghost)",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Dashed outline showing the unit square after Matrix A alone"
+    },
+    {
+      "id": "ghost-b",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "label": "B alone (ghost)",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Dashed outline showing the unit square after Matrix B alone"
+    },
+    {
+      "id": "composed-square",
+      "layerType": "fill",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Composed transformation",
+      "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
+      "a11yDescription": "Solid filled square showing the unit square after the composed transformation AB (or BA)"
+    }
+  ],
   "insights": [
     {
       "id": "insight-order-matters",
@@ -140,8 +302,15 @@
       "explanation": "If B collapses space to a line, no subsequent transformation A can recover the lost dimension. Information destroyed by B is gone permanently. In neural networks, a weight matrix with near-zero determinant creates a bottleneck that cannot be undone by later layers."
     }
   ],
-  "a11yDescription": "Interactive canvas showing two matrix transformations applied in sequence. Ghost outlines show each matrix acting alone; a solid filled square shows the composed result. A toggle swaps the multiplication order between AB and BA.",
-  "noscriptFallback": "Enable JavaScript to explore how matrix multiplication chains two geometric transformations.",
+  "initialState": {
+    "combo_preset": "identity-both",
+    "swap_order": false,
+    "a1": 1, "b1": 0, "c1": 0, "d1": 1,
+    "a2": 1, "b2": 0, "c2": 0, "d2": 1
+  },
+  "resetBehavior": "full-reset",
   "fallbackMode": "static-image",
-  "fallbackAssetPath": "/fallbacks/matrix-multiplication/playground-01.webp"
+  "fallbackAssetPath": "/fallbacks/matrix-multiplication/playground-01.webp",
+  "noscriptFallback": "Enable JavaScript to explore how matrix multiplication chains two geometric transformations. The composed result AB applies B first then A — the order matters because matrix multiplication is not commutative.",
+  "a11yDescription": "Interactive canvas showing two matrix transformations applied in sequence to a unit square. Ghost outlines show each matrix acting alone; a solid filled square shows the composed result. A toggle swaps the multiplication order between AB and BA to demonstrate non-commutativity."
 }

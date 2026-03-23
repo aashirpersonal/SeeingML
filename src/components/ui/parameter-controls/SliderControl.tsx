@@ -1,15 +1,20 @@
 import type { ControlProps } from './types';
 import { applyDisplayFormat } from './types';
+import { ParameterTooltip } from '@components/ui/ParameterTooltip';
 
 export function SliderControl({ param, value, onChange }: ControlProps) {
   const numValue = value as number;
   const formatted = applyDisplayFormat(param.displayFormat, numValue);
+  const displayValue = param.unit ? `${formatted} ${param.unit}` : formatted;
 
   return (
     <div className="py-2">
-      <div className="mb-1 flex items-baseline justify-between">
-        <label htmlFor={`slider-${param.id}`} className="text-sm text-[var(--color-text-muted)]">{param.label}</label>
-        <span className="font-[var(--font-mono)] text-sm text-[var(--color-text)]">{formatted}</span>
+      <div className="mb-1 flex items-center justify-between">
+        <label htmlFor={`slider-${param.id}`} className="flex items-center text-sm text-[var(--color-text-muted)]">
+          {param.label}
+          {param.tooltip && <ParameterTooltip tooltip={param.tooltip} />}
+        </label>
+        <span className="font-[var(--font-mono)] text-sm text-[var(--color-text)]">{displayValue}</span>
       </div>
       <input
         id={`slider-${param.id}`}

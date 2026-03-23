@@ -295,7 +295,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
           .attr('font-size', 10)
           .attr('fill', accent)
           .attr('opacity', 0.8)
-          .text('Vectors are linearly dependent — span is 1D');
+          .text('Streets are parallel — whole neighbourhoods become unreachable');
       }
 
       // ── e₁ arrow ───────────────────────────────────────────────────────
@@ -325,7 +325,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', tip1x + 6).attr('y', tip1y - 6)
         .attr('font-size', 11).attr('fill', accent).attr('font-weight', '600')
-        .text('e₁');
+        .text('Street A');
 
       // ── e₂ arrow ───────────────────────────────────────────────────────
       const tip2x = ox + e2x * ppu;
@@ -354,7 +354,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', tip2x + 6).attr('y', tip2y - 6)
         .attr('font-size', 11).attr('fill', domain5).attr('font-weight', '600')
-        .text('e₂');
+        .text('Street B');
 
     } else if (isEigenvectorMode) {
       // ── Eigenvector mode ─────────────────────────────────────────────
@@ -461,19 +461,24 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
               .attr('marker-end', mid);
 
             const labelOffX = evx >= 0 ? 6 : -6;
+            const lamAbs = Math.abs(lam);
+            const lamLabel = lam > 1.05 ? `Stretches ×${lamAbs.toFixed(1)}` :
+              lam > 0.95 ? `Unchanged` :
+              lam >= 0 ? `Compresses ×${lamAbs.toFixed(2)}` :
+              `Flips ×${lamAbs.toFixed(1)}`;
             g.append('text')
               .attr('x', ox + evx * reach + labelOffX)
               .attr('y', oy - evy * reach - 4)
               .attr('text-anchor', evx >= 0 ? 'start' : 'end')
               .attr('font-size', 10).attr('fill', col).attr('font-weight', '700')
-              .text(`λ=${lam.toFixed(2)}`);
+              .text(lamLabel);
           });
         } else {
           g.append('text')
             .attr('x', size / 2).attr('y', 20)
             .attr('text-anchor', 'middle')
             .attr('font-size', 10).attr('fill', textMuted).attr('opacity', 0.75)
-            .text('No real eigenvectors — rotation moves every direction');
+            .text('No stable directions — every direction rotates under this transformation');
         }
       }
 
@@ -553,7 +558,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', col1px + 6).attr('y', col1py - 4)
         .attr('font-size', 11).attr('fill', accent).attr('font-weight', '600')
-        .text('col₁');
+        .text('Right edge →');
 
       // col₂ arrow: origin → (b, d) — where e₂ = (0, 1) lands
       const col2px = transformX(0, 1);
@@ -573,7 +578,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', col2px + 6).attr('y', col2py - 4)
         .attr('font-size', 11).attr('fill', domain5).attr('font-weight', '600')
-        .text('col₂');
+        .text('Top edge ↑');
 
       // Collapse warning
       if (isCollapsed) {
@@ -581,7 +586,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
           .attr('x', size / 2).attr('y', 14)
           .attr('text-anchor', 'middle')
           .attr('font-size', 10).attr('fill', accent).attr('opacity', 0.85)
-          .text('Determinant ≈ 0 — space collapses');
+          .text('Area → 0 — image flattens to a line');
       }
 
     } else if (isCompositionMode) {
@@ -673,7 +678,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', comp1px + 6).attr('y', comp1py - 4)
         .attr('font-size', 11).attr('fill', accent).attr('font-weight', '600')
-        .text('col₁');
+        .text('Step 1 →');
 
       // col₂ of composed matrix (domain5 arrow)
       const [comp2px, comp2py] = txBy(0, 1, ca, cb, cc, cd);
@@ -692,10 +697,10 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', comp2px + 6).attr('y', comp2py - 4)
         .attr('font-size', 11).attr('fill', domain5).attr('font-weight', '600')
-        .text('col₂');
+        .text('Step 2 →');
 
       // Order label
-      const orderLabel = swapOrder ? 'BA: A then B' : 'AB: B then A';
+      const orderLabel = swapOrder ? 'Orient → Shape (A first, then B)' : 'Shape → Orient (B first, then A)';
       g.append('text')
         .attr('x', size / 2).attr('y', 14)
         .attr('text-anchor', 'middle')
@@ -708,100 +713,270 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
           .attr('x', size / 2).attr('y', 28)
           .attr('text-anchor', 'middle')
           .attr('font-size', 10).attr('fill', accent).attr('opacity', 0.85)
-          .text('Determinant ≈ 0 — composed transformation collapses');
+          .text('Area → 0 — combined transformation flattens to a line');
       }
 
     } else {
-      // ── Vector mode ────────────────────────────────────────────────────
+      // ── CITY GPS NAVIGATION MAP ────────────────────────────────────────
+      const isDark = document.documentElement.classList.contains('dark');
+      const MAP_BG = isDark ? '#1a1614' : '#f5f0e8';
+      const MAP_MAJOR = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(180,165,145,0.5)';
+      const MAP_MINOR = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(180,165,145,0.25)';
+      const MAP_AXIS_STROKE = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(140,120,100,0.6)';
+      const MAP_LABEL_COLOR = isDark ? '#c4b8aa' : '#8a7060';
+      const MAP_TEXT_COLOR = isDark ? '#c4b8aa' : '#5c4a3a';
+      const MAP_ROSE_FAINT = isDark ? 'rgba(196,184,170,0.3)' : 'rgba(92,74,58,0.4)';
+      const MAP_BEARING_DASH = isDark ? 'rgba(196,184,170,0.2)' : 'rgba(92,74,58,0.35)';
+      const MAP_SHADOW = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.2)';
+      const PIN_COLOR = '#e05c3a';
+      const EAST_COLOR = '#c47a3a';
+      const NORTH_COLOR = '#3a8a6a';
+
       const { vx, vy } = vec;
-
-      const gridTicks = d3.range(-DOMAIN, DOMAIN + 1);
-
-      g.selectAll<SVGLineElement, number>('line.mt-grid-v')
-        .data(gridTicks).enter().append('line').attr('class', 'mt-grid-v')
-        .attr('x1', (d) => xScale(d)).attr('x2', (d) => xScale(d))
-        .attr('y1', 0).attr('y2', size)
-        .attr('stroke', borderSubtle).attr('stroke-width', 0.5);
-
-      g.selectAll<SVGLineElement, number>('line.mt-grid-h')
-        .data(gridTicks).enter().append('line').attr('class', 'mt-grid-h')
-        .attr('x1', 0).attr('x2', size)
-        .attr('y1', (d) => yScale(d)).attr('y2', (d) => yScale(d))
-        .attr('stroke', borderSubtle).attr('stroke-width', 0.5);
-
-      g.append('line')
-        .attr('x1', 0).attr('x2', size)
-        .attr('y1', yScale(0)).attr('y2', yScale(0))
-        .attr('stroke', textSubtle).attr('stroke-width', 1.5);
-
-      g.append('line')
-        .attr('x1', xScale(0)).attr('x2', xScale(0))
-        .attr('y1', 0).attr('y2', size)
-        .attr('stroke', textSubtle).attr('stroke-width', 1.5);
-
-      g.append('text').attr('x', size + 4).attr('y', yScale(0) + 4)
-        .attr('font-size', 11).attr('fill', textSubtle).text('x');
-      g.append('text').attr('x', xScale(0) + 4).attr('y', -6)
-        .attr('font-size', 11).attr('fill', textSubtle).text('y');
-
-      gridTicks.filter((t) => t !== 0 && Math.abs(t) < DOMAIN).forEach((t) => {
-        g.append('text').attr('x', xScale(t)).attr('y', yScale(0) + 14)
-          .attr('text-anchor', 'middle').attr('font-size', 9).attr('fill', textSubtle).text(t);
-        g.append('text').attr('x', xScale(0) - 8).attr('y', yScale(t) + 3)
-          .attr('text-anchor', 'end').attr('font-size', 9).attr('fill', textSubtle).text(t);
-      });
-
       const ox = xScale(0);
       const oy = yScale(0);
       const tx = xScale(vx);
       const ty = yScale(vy);
+      const routeMag = Math.hypot(tx - ox, ty - oy);
 
-      if (showComponents) {
-        g.append('line').attr('x1', ox).attr('y1', oy).attr('x2', tx).attr('y2', oy)
-          .attr('stroke', textSubtle).attr('stroke-width', 1.5).attr('stroke-dasharray', '5 3').attr('opacity', 0.85);
-        g.append('line').attr('x1', tx).attr('y1', oy).attr('x2', tx).attr('y2', ty)
-          .attr('stroke', textSubtle).attr('stroke-width', 1.5).attr('stroke-dasharray', '5 3').attr('opacity', 0.85);
-        g.append('text').attr('x', (ox + tx) / 2).attr('y', oy + 16)
-          .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', textMuted).text(vx.toFixed(1));
-        g.append('text').attr('x', tx + (vx >= 0 ? 10 : -10)).attr('y', (oy + ty) / 2 + 3)
-          .attr('text-anchor', vx >= 0 ? 'start' : 'end').attr('font-size', 10).attr('fill', textMuted).text(vy.toFixed(1));
+      // Full-canvas map background, inserted before defs so it sits behind everything
+      svg.insert('rect', 'defs')
+        .attr('x', 0).attr('y', 0)
+        .attr('width', '100%').attr('height', '100%')
+        .attr('fill', MAP_BG);
+
+      // Route arrowhead marker
+      defs.append('marker').attr('id', 'mt-route-arrow')
+        .attr('viewBox', '0 -5 10 10').attr('refX', 10).attr('refY', 0)
+        .attr('markerWidth', 8).attr('markerHeight', 6).attr('orient', 'auto')
+        .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', accent);
+
+      // ── City block street grid ─────────────────────────────────────────
+      const gridSpacing = size / 10;
+
+      // Minor streets at half-grid intervals
+      for (let i = 0; i < 10; i++) {
+        const px = (i + 0.5) * gridSpacing;
+        g.append('line')
+          .attr('x1', px).attr('y1', 0).attr('x2', px).attr('y2', size)
+          .attr('stroke', MAP_MINOR).attr('stroke-width', 0.75);
+        g.append('line')
+          .attr('x1', 0).attr('y1', px).attr('x2', size).attr('y2', px)
+          .attr('stroke', MAP_MINOR).attr('stroke-width', 0.75);
+      }
+      // Major streets
+      for (let i = 0; i <= 10; i++) {
+        const px = i * gridSpacing;
+        g.append('line')
+          .attr('x1', px).attr('y1', 0).attr('x2', px).attr('y2', size)
+          .attr('stroke', MAP_MAJOR).attr('stroke-width', 1.5);
+        g.append('line')
+          .attr('x1', 0).attr('y1', px).attr('x2', size).attr('y2', px)
+          .attr('stroke', MAP_MAJOR).attr('stroke-width', 1.5);
       }
 
-      if (showUnitVector) {
-        const mag = Math.sqrt(vx * vx + vy * vy);
-        if (mag > 0.05) {
-          g.append('line').attr('x1', ox).attr('y1', oy)
-            .attr('x2', xScale(vx / mag)).attr('y2', yScale(vy / mag))
-            .attr('stroke', textMuted).attr('stroke-width', 2)
-            .attr('marker-end', 'url(#mt-unit-arrow)').attr('opacity', 0.75);
+      // ── Compass axes ──────────────────────────────────────────────────
+      g.append('line')
+        .attr('x1', 0).attr('y1', oy).attr('x2', size).attr('y2', oy)
+        .attr('stroke', MAP_AXIS_STROKE).attr('stroke-width', 2);
+      g.append('line')
+        .attr('x1', ox).attr('y1', 0).attr('x2', ox).attr('y2', size)
+        .attr('stroke', MAP_AXIS_STROKE).attr('stroke-width', 2);
+
+      g.append('text').attr('x', size - 4).attr('y', oy - 5)
+        .attr('text-anchor', 'end').attr('font-size', 11)
+        .attr('fill', MAP_LABEL_COLOR).text('East →');
+      g.append('text').attr('x', 4).attr('y', oy - 5)
+        .attr('text-anchor', 'start').attr('font-size', 11)
+        .attr('fill', MAP_LABEL_COLOR).text('← West');
+      g.append('text').attr('x', ox + 5).attr('y', 14)
+        .attr('text-anchor', 'start').attr('font-size', 11)
+        .attr('fill', MAP_LABEL_COLOR).text('↑ North');
+      g.append('text').attr('x', ox + 5).attr('y', size - 5)
+        .attr('text-anchor', 'start').attr('font-size', 11)
+        .attr('fill', MAP_LABEL_COLOR).text('↓ South');
+
+      // ── Compass rose (top-right corner) ───────────────────────────────
+      const roseR = 14;
+      const roseCX = size - 20 - roseR;
+      const roseCY = 20 + roseR;
+      const roseG = g.append('g').attr('transform', `translate(${roseCX}, ${roseCY})`);
+      roseG.append('path').attr('d', 'M 0,-12 L -4,0 L 0,-5 L 4,0 Z')
+        .attr('fill', MAP_TEXT_COLOR);
+      roseG.append('path').attr('d', 'M 0,12 L -4,0 L 0,5 L 4,0 Z')
+        .attr('fill', MAP_ROSE_FAINT);
+      roseG.append('path').attr('d', 'M 12,0 L 0,-4 L 5,0 L 0,4 Z')
+        .attr('fill', MAP_ROSE_FAINT);
+      roseG.append('path').attr('d', 'M -12,0 L 0,-4 L -5,0 L 0,4 Z')
+        .attr('fill', MAP_ROSE_FAINT);
+      roseG.append('text').attr('x', 0).attr('y', -15)
+        .attr('text-anchor', 'middle').attr('font-size', 8)
+        .attr('fill', MAP_TEXT_COLOR).attr('font-weight', '700')
+        .text('N');
+
+      // ── "You are here" marker at origin ───────────────────────────────
+      g.append('circle').attr('cx', ox).attr('cy', oy)
+        .attr('r', 10).attr('fill', accent).attr('opacity', 0.2);
+      g.append('circle').attr('cx', ox).attr('cy', oy)
+        .attr('r', 5).attr('fill', accent).attr('opacity', 1);
+      g.append('text').attr('x', ox).attr('y', oy + 26)
+        .attr('text-anchor', 'middle').attr('font-size', 10)
+        .attr('fill', MAP_TEXT_COLOR)
+        .text('You are here');
+
+      // ── Bearing line (showUnitVector = "Show compass direction only") ──
+      if (showUnitVector && routeMag > 5) {
+        const dx_n = (tx - ox) / routeMag;
+        const dy_n = (ty - oy) / routeMag;
+
+        const tCandidates: number[] = [];
+        if (dx_n > 0.001) tCandidates.push((size - ox) / dx_n);
+        if (dx_n < -0.001) tCandidates.push(-ox / dx_n);
+        if (dy_n > 0.001) tCandidates.push((size - oy) / dy_n);
+        if (dy_n < -0.001) tCandidates.push(-oy / dy_n);
+        const tEdge = tCandidates
+          .filter((v) => v > 1)
+          .reduce((a, b) => Math.min(a, b), Infinity);
+
+        if (isFinite(tEdge)) {
+          const edgeX = ox + dx_n * tEdge;
+          const edgeY = oy + dy_n * tEdge;
+          g.append('line')
+            .attr('x1', ox).attr('y1', oy)
+            .attr('x2', edgeX).attr('y2', edgeY)
+            .attr('stroke', MAP_BEARING_DASH)
+            .attr('stroke-width', 1)
+            .attr('stroke-dasharray', '8,5');
+
+          const bearing = ((Math.atan2(vx, vy) * 180 / Math.PI) + 360) % 360;
+          let cardinal = 'N';
+          if (bearing >= 22.5 && bearing < 67.5) cardinal = 'NE';
+          else if (bearing >= 67.5 && bearing < 112.5) cardinal = 'E';
+          else if (bearing >= 112.5 && bearing < 157.5) cardinal = 'SE';
+          else if (bearing >= 157.5 && bearing < 202.5) cardinal = 'S';
+          else if (bearing >= 202.5 && bearing < 247.5) cardinal = 'SW';
+          else if (bearing >= 247.5 && bearing < 292.5) cardinal = 'W';
+          else if (bearing >= 292.5 && bearing < 337.5) cardinal = 'NW';
+          const bearingLabel = `${Math.round(bearing)}° ${cardinal}`;
+
+          const lblX = Math.max(35, Math.min(size - 35, edgeX - dx_n * 14));
+          const lblY = Math.max(14, Math.min(size - 5, edgeY - dy_n * 14));
+          g.append('text')
+            .attr('x', lblX).attr('y', lblY)
+            .attr('text-anchor', 'middle').attr('font-size', 10)
+            .attr('fill', MAP_TEXT_COLOR)
+            .text(bearingLabel);
         }
       }
 
-      const mag = Math.sqrt(vx * vx + vy * vy);
-      const arrowShrink = mag > 0.05 ? 12 / Math.max(size, 1) : 0;
-      const dirX = mag > 0 ? vx / mag : 0;
-      const dirY = mag > 0 ? -vy / mag : 0;
+      // ── Component lines (showComponents = "Show east/north readings") ─
+      if (showComponents) {
+        const axStr = config.context?.axes?.x ?? '';
+        const unitMatch = axStr.match(/\(([^)]+)\)/);
+        const unit = unitMatch ? unitMatch[1] : '';
+        const absVx = Math.abs(vx);
+        const absVy = Math.abs(vy);
 
-      g.append('line').attr('x1', ox).attr('y1', oy)
-        .attr('x2', tx - dirX * arrowShrink * size)
-        .attr('y2', ty - dirY * arrowShrink * size)
-        .attr('stroke', accent).attr('stroke-width', 2.5)
-        .attr('marker-end', 'url(#mt-vec-arrow)');
+        if (absVx > 0.05) {
+          g.append('line')
+            .attr('x1', ox).attr('y1', oy)
+            .attr('x2', tx).attr('y2', oy)
+            .attr('stroke', EAST_COLOR).attr('stroke-width', 1.5)
+            .attr('stroke-dasharray', '5,4');
+          const ewDir = vx >= 0 ? 'east' : 'west';
+          g.append('text')
+            .attr('x', (ox + tx) / 2)
+            .attr('y', oy + (vy >= 0 ? 16 : -6))
+            .attr('text-anchor', 'middle').attr('font-size', 10)
+            .attr('fill', EAST_COLOR)
+            .text(`${absVx.toFixed(1)}${unit ? ' ' + unit : ''} ${ewDir}`);
+        }
 
-      if (showMagnitude && mag > 0.05) {
+        if (absVy > 0.05) {
+          g.append('line')
+            .attr('x1', tx).attr('y1', oy)
+            .attr('x2', tx).attr('y2', ty)
+            .attr('stroke', NORTH_COLOR).attr('stroke-width', 1.5)
+            .attr('stroke-dasharray', '5,4');
+          const nsDir = vy >= 0 ? 'north' : 'south';
+          g.append('text')
+            .attr('x', tx + (vx >= 0 ? 8 : -8))
+            .attr('y', (oy + ty) / 2 + 3)
+            .attr('text-anchor', vx >= 0 ? 'start' : 'end')
+            .attr('font-size', 10).attr('fill', NORTH_COLOR)
+            .text(`${absVy.toFixed(1)}${unit ? ' ' + unit : ''} ${nsDir}`);
+        }
+
+        if (absVx > 0.05 && absVy > 0.05) {
+          const sq = 6;
+          const sqX = vx >= 0 ? tx - sq : tx;
+          const sqY = vy >= 0 ? oy - sq : oy;
+          g.append('rect')
+            .attr('x', sqX).attr('y', sqY)
+            .attr('width', sq).attr('height', sq)
+            .attr('fill', 'none')
+            .attr('stroke', MAP_SHADOW).attr('stroke-width', 1);
+        }
+      }
+
+      // ── Navigation route arrow ─────────────────────────────────────────
+      if (routeMag > 8) {
+        g.append('line')
+          .attr('x1', ox).attr('y1', oy)
+          .attr('x2', tx).attr('y2', ty)
+          .attr('stroke', accent).attr('stroke-width', 5)
+          .attr('stroke-linecap', 'round')
+          .attr('stroke-linejoin', 'round')
+          .attr('marker-end', 'url(#mt-route-arrow)');
+      }
+
+      // ── Distance pill (showMagnitude = "Show total distance") ─────────
+      if (showMagnitude && routeMag > 8) {
         const midX = (ox + tx) / 2;
         const midY = (oy + ty) / 2;
         const angle = Math.atan2(ty - oy, tx - ox);
-        const perpX = -Math.sin(angle) * 18;
-        const perpY = Math.cos(angle) * 18;
-        g.append('text').attr('x', midX + perpX).attr('y', midY + perpY)
-          .attr('text-anchor', 'middle').attr('font-size', 10)
-          .attr('fill', accent).attr('font-weight', '500')
-          .text(`‖v‖ = ${mag.toFixed(2)}`);
+        const perpX = -Math.sin(angle) * 14;
+        const perpY = Math.cos(angle) * 14;
+        const pillCX = midX + perpX;
+        const pillCY = midY + perpY;
+
+        const mag = Math.sqrt(vx * vx + vy * vy);
+        const axStr = config.context?.axes?.x ?? '';
+        const unitMatch = axStr.match(/\(([^)]+)\)/);
+        const unit = unitMatch ? unitMatch[1] : '';
+        const distText = unit ? `${mag.toFixed(1)} ${unit}` : mag.toFixed(1);
+        const pillW = distText.length * 7.5 + 16;
+        const pillH = 22;
+
+        g.append('rect')
+          .attr('x', pillCX - pillW / 2).attr('y', pillCY - pillH / 2)
+          .attr('width', pillW).attr('height', pillH)
+          .attr('rx', 10).attr('ry', 10)
+          .attr('fill', accent);
+        g.append('text')
+          .attr('x', pillCX).attr('y', pillCY + 4)
+          .attr('text-anchor', 'middle').attr('font-size', 11)
+          .attr('fill', 'white').attr('font-weight', '600')
+          .text(distText);
       }
 
-      g.append('circle').attr('cx', tx).attr('cy', ty).attr('r', 12)
-        .attr('fill', 'transparent').attr('stroke', accent).attr('stroke-width', 1.5)
+      // ── Destination pin ────────────────────────────────────────────────
+      const pinG = g.append('g').attr('transform', `translate(${tx}, ${ty})`);
+      pinG.append('path')
+        .attr('d', 'M 0,-14 C -6,-14 -6,-8 0,-8 C 6,-8 6,-14 0,-14 Z M 0,-8 L 0,0')
+        .attr('fill', PIN_COLOR)
+        .attr('stroke', MAP_SHADOW)
+        .attr('stroke-width', 0.5);
+      pinG.append('text')
+        .attr('x', 10).attr('y', -6)
+        .attr('text-anchor', 'start').attr('font-size', 11)
+        .attr('fill', MAP_TEXT_COLOR).attr('font-weight', '600')
+        .text('Destination');
+
+      // Transparent drag handle — preserves existing pointer hit detection
+      g.append('circle').attr('cx', tx).attr('cy', ty)
+        .attr('r', 12)
+        .attr('fill', 'transparent').attr('stroke', 'none')
         .attr('cursor', 'grab');
     }
   }, [containerWidth, isBasisMode, isMatrixEntryMode, isCompositionMode, isEigenvectorMode,
@@ -953,81 +1128,71 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
         </div>
       </div>
 
-      {/* Readout panel */}
-      <div className="border-t border-[var(--color-border-subtle)] px-6 py-3">
-        {isBasisMode ? (
-          <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
-            <span>
-              <span className="text-[var(--color-accent)]">e₁</span>
-              {' = '}({e1x.toFixed(1)}, {e1y.toFixed(1)})
-            </span>
-            <span>
-              <span className="text-[var(--color-domain-5)]">e₂</span>
-              {' = '}({e2x.toFixed(1)}, {e2y.toFixed(1)})
-            </span>
-            <span>
-              <span className="text-[var(--color-text-muted)]">det</span>
-              {' = '}
-              {det.toFixed(2)}
-            </span>
-          </div>
-        ) : isEigenvectorMode ? (
-          <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
-            <span>
-              <span className="text-[var(--color-text-muted)]">M</span>
-              {' = '}[[{a.toFixed(1)}, {b.toFixed(1)}], [{c.toFixed(1)}, {d.toFixed(1)}]]
-            </span>
-            <span>
-              <span className="text-[var(--color-accent)]">λ₁</span>
-              {' = '}{evLambda1 !== null ? evLambda1.toFixed(2) : 'complex'}
-            </span>
-            <span>
-              <span className="text-[var(--color-domain-5)]">λ₂</span>
-              {' = '}{evLambda2 !== null ? evLambda2.toFixed(2) : 'complex'}
-            </span>
-          </div>
-        ) : isMatrixEntryMode ? (
-          <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
-            <span>
-              <span className="text-[var(--color-text-muted)]">M</span>
-              {' = '}[[{a.toFixed(1)}, {b.toFixed(1)}], [{c.toFixed(1)}, {d.toFixed(1)}]]
-            </span>
-            <span>
-              <span className="text-[var(--color-text-muted)]">det</span>
-              {' = '}
-              {matDet.toFixed(2)}
-            </span>
-          </div>
-        ) : isCompositionMode ? (
-          <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
-            <span>
-              <span className="text-[var(--color-accent)]">A</span>
-              {' = '}[[{a1.toFixed(1)}, {b1.toFixed(1)}], [{c1.toFixed(1)}, {d1.toFixed(1)}]]
-            </span>
-            <span>
-              <span className="text-[var(--color-domain-5)]">B</span>
-              {' = '}[[{a2.toFixed(1)}, {b2.toFixed(1)}], [{c2.toFixed(1)}, {d2.toFixed(1)}]]
-            </span>
-            <span>
-              <span className="text-[var(--color-text-muted)]">det</span>
-              {' = '}
-              {composedDet.toFixed(2)}
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
-            <span>
-              <span className="text-[var(--color-text-muted)]">v</span>
-              {' = '}({vec.vx.toFixed(1)}, {vec.vy.toFixed(1)})
-            </span>
-            <span>
-              <span className="text-[var(--color-text-muted)]">‖v‖</span>
-              {' = '}
-              {vecMag.toFixed(3)}
-            </span>
-          </div>
-        )}
-      </div>
+      {/* Readout panel — hidden for vector mode (GPS map canvas is self-labelling) */}
+      {(isBasisMode || isEigenvectorMode || isMatrixEntryMode || isCompositionMode) && (
+        <div className="border-t border-[var(--color-border-subtle)] px-6 py-3">
+          {isBasisMode ? (
+            <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
+              <span>
+                <span className="text-[var(--color-accent)]">Street A</span>
+                {' = '}({e1x.toFixed(1)}, {e1y.toFixed(1)})
+              </span>
+              <span>
+                <span className="text-[var(--color-domain-5)]">Street B</span>
+                {' = '}({e2x.toFixed(1)}, {e2y.toFixed(1)})
+              </span>
+              <span>
+                <span className="text-[var(--color-text-muted)]">Coverage</span>
+                {' = '}
+                {Math.abs(det).toFixed(2)}
+              </span>
+            </div>
+          ) : isEigenvectorMode ? (
+            <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
+              <span>
+                <span className="text-[var(--color-text-muted)]">M</span>
+                {' = '}[[{a.toFixed(1)}, {b.toFixed(1)}], [{c.toFixed(1)}, {d.toFixed(1)}]]
+              </span>
+              <span>
+                <span className="text-[var(--color-accent)]">Scale 1</span>
+                {' = '}{evLambda1 !== null ? `×${evLambda1.toFixed(2)}` : 'none (complex)'}
+              </span>
+              <span>
+                <span className="text-[var(--color-domain-5)]">Scale 2</span>
+                {' = '}{evLambda2 !== null ? `×${evLambda2.toFixed(2)}` : 'none (complex)'}
+              </span>
+            </div>
+          ) : isMatrixEntryMode ? (
+            <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
+              <span>
+                <span className="text-[var(--color-text-muted)]">M</span>
+                {' = '}[[{a.toFixed(1)}, {b.toFixed(1)}], [{c.toFixed(1)}, {d.toFixed(1)}]]
+              </span>
+              <span>
+                <span className="text-[var(--color-text-muted)]">det</span>
+                {' = '}
+                {matDet.toFixed(2)}
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-6 font-mono text-xs text-[var(--color-text-subtle)]">
+              <span>
+                <span className="text-[var(--color-accent)]">A</span>
+                {' = '}[[{a1.toFixed(1)}, {b1.toFixed(1)}], [{c1.toFixed(1)}, {d1.toFixed(1)}]]
+              </span>
+              <span>
+                <span className="text-[var(--color-domain-5)]">B</span>
+                {' = '}[[{a2.toFixed(1)}, {b2.toFixed(1)}], [{c2.toFixed(1)}, {d2.toFixed(1)}]]
+              </span>
+              <span>
+                <span className="text-[var(--color-text-muted)]">det</span>
+                {' = '}
+                {composedDet.toFixed(2)}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -30,3 +30,6 @@ pnpm-debug.log*
 
 # Misc
 *.tsbuildinfo
+
+# Local development docs — not for repo
+/docs/

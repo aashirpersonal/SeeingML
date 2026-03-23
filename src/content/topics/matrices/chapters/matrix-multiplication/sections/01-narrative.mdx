@@ -73,3 +73,7 @@ The identity matrix is the starting point for understanding matrix inverses: if 
 <RealWorldNote>
 A transformer's feed-forward block applies two linear layers with a nonlinear activation in between: **y** = W₂σ(W₁**x**). If σ were the identity function, then W₂(W₁**x**) = (W₂W₁)**x** — the two layers collapse into one matrix W₂W₁. The network would have the same expressive power as a single linear layer regardless of how wide W₁ and W₂ are. The activation σ (ReLU, GELU, etc.) is the only reason depth adds capacity.
 </RealWorldNote>
+
+<Callout type="tip">
+  The playground frames matrix multiplication as two sequential operations on a manufacturing robot assembly line — a shaping step (Matrix B) followed by an orientation step (Matrix A). Toggle the swap button to reverse the order and see directly that AB ≠ BA: shaping then orienting leaves the part in a different position from orienting then shaping.
+</Callout>

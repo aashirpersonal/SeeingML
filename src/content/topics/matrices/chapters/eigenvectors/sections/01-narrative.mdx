@@ -71,6 +71,10 @@ Compressing a 1000-feature dataset to 10 dimensions via PCA retains the 10 eigen
 Eigenvectors are not always the x and y axes. This is only true for diagonal matrices. For a symmetric matrix like [[2, 1], [1, 2]], the eigenvectors point along the diagonal directions (1, 1) and (1, −1), normalised — not along the coordinate axes. The eigenvectors depend entirely on the specific entries of the matrix.
 </CommonMistake>
 
+<Callout type="tip">
+  The playground frames the matrix as a stress tensor acting on a structural material. Most directions both stretch and rotate under the stress — but the eigenvector directions only stretch. Load the four presets in turn: symmetric stress gives two perpendicular eigenvectors, diagonal stress gives eigenvectors on the coordinate axes, pure rotation gives no real eigenvectors at all, and shear stress gives a single repeated direction.
+</Callout>
+
 <KeyTerm id="eigenvector" />
 <KeyTerm id="eigenvalue" />
 <KeyTerm id="pca" />

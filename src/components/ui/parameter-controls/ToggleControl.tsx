@@ -1,11 +1,15 @@
 import type { ControlProps } from './types';
+import { ParameterTooltip } from '@components/ui/ParameterTooltip';
 
 export function ToggleControl({ param, value, onChange }: ControlProps) {
   const boolValue = value as boolean;
 
   return (
     <div className="flex items-center justify-between py-2">
-      <label className="text-sm text-[var(--color-text-muted)]">{param.label}</label>
+      <label className="flex items-center text-sm text-[var(--color-text-muted)]">
+        {param.label}
+        {param.tooltip && <ParameterTooltip tooltip={param.tooltip} />}
+      </label>
       <button
         type="button"
         role="switch"

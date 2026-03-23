@@ -1,5 +1,5 @@
 {
-  "playgroundSchemaVersion": 1,
+  "playgroundSchemaVersion": 2,
   "id": "wv-playground",
   "chapterId": "what-is-a-vector",
   "type": "playground",
@@ -9,10 +9,71 @@
   "title": "Drag the Vector",
   "subtitle": "Drag the arrowhead to explore how components, magnitude, and direction change.",
   "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A hiker tracks displacement from base camp using a GPS device. Each reading is a displacement vector — how far east or west and how far north or south the hiker has moved from camp.",
+    "elementMeaning": "The arrow represents one GPS displacement reading — a displacement vector from base camp to the hiker's current position",
+    "axes": {
+      "x": "east (km)",
+      "y": "north (km)"
+    },
+    "defaultStateDescription": "A displacement of 3 km east and 2 km north from base camp — about 3.6 km straight-line distance",
+    "whatToNotice": "Notice how the component lines project the arrow onto each axis — the east and north readings are independent. The total distance (magnitude) changes via Pythagoras, not proportionally to either component alone."
+  },
+  "interpretations": [
+    {
+      "id": "wv-interp-default",
+      "conditions": [],
+      "headline": "A journey with direction and distance",
+      "body": "The arrow shows one GPS reading — how far east and how far north the hiker has travelled from base camp. The direction the arrow points is the compass heading; its length is the straight-line distance to the destination. Two numbers fully describe the journey: east displacement and north displacement.",
+      "leadsTo": "Every ML embedding follows the same structure: two or more numbers that together specify a position in a high-dimensional space. Changing either number changes both the destination and the distance."
+    },
+    {
+      "id": "wv-interp-unit-vector",
+      "conditions": [
+        { "param": "show_unit_vector", "operator": "==", "value": true }
+      ],
+      "headline": "The compass heading — direction without distance",
+      "body": "The shorter arrow shows the compass heading only: same direction as the hiker's route, but shrunk to exactly 1 km long. Dividing by the total distance removes all information about how far the hiker went — only the heading remains. Two hikers walking in the same direction have identical unit vectors regardless of how far each one travels.",
+      "implication": "This normalisation step appears in cosine similarity, layer normalisation, and attention weight computation in neural networks.",
+      "leadsTo": "When ML systems compare embedding vectors by direction rather than magnitude, they are computing cosine similarity — the dot product of their unit vectors."
+    },
+    {
+      "id": "wv-interp-full-display",
+      "conditions": [
+        { "param": "show_components", "operator": "==", "value": true },
+        { "param": "show_magnitude", "operator": "==", "value": true }
+      ],
+      "headline": "Full navigation readout: east, north, and total distance",
+      "body": "The dashed lines show the east and north readings separately; the distance label shows the total straight-line distance. These are three numbers, but any two fully describe the journey — the east and north components together are equivalent to the magnitude plus one component.",
+      "implication": "In higher dimensions, n components describe a vector exactly. The total distance is always derived from the components via the Pythagorean theorem."
+    },
+    {
+      "id": "wv-interp-components-only",
+      "conditions": [
+        { "param": "show_components", "operator": "==", "value": true },
+        { "param": "show_magnitude", "operator": "==", "value": false }
+      ],
+      "headline": "Reading the axis projections — east and north separately",
+      "body": "The dashed lines project the route onto the east–west and north–south axes. These are the GPS coordinates — the numbers a spreadsheet would store. The arrow and the pair of coordinates are two ways of describing the same journey: one visual, one numerical.",
+      "implication": "Storing a vector as a list of coordinates (3.0, 2.0) is how computers represent it — a list of numbers, one per axis direction."
+    },
+    {
+      "id": "wv-interp-magnitude-only",
+      "conditions": [
+        { "param": "show_magnitude", "operator": "==", "value": true },
+        { "param": "show_components", "operator": "==", "value": false }
+      ],
+      "headline": "Straight-line distance — the Pythagorean result",
+      "body": "The distance label shows how far the hiker is from base camp as the crow flies — ignoring whether the route went east or north. This straight-line distance is calculated from the two coordinates using Pythagoras: √(east² + north²). It tells you how far, but not in which direction.",
+      "implication": "Distance alone cannot tell you which way the hiker went. Both the distance and the direction — or equivalently, both coordinates — are needed to fully describe a displacement."
+    }
+  ],
   "parameters": [
     {
       "id": "show_components",
       "label": "Show Components",
+      "scenarioLabel": "Show east/north readings",
+      "tooltip": "Projects the displacement arrow onto the east–west and north–south axes, showing the two separate readings a GPS would record. These projections are the vector's components.",
       "description": "Display the x and y component lines.",
       "type": "toggle",
       "default": true,
@@ -23,6 +84,8 @@
     {
       "id": "show_magnitude",
       "label": "Show Magnitude",
+      "scenarioLabel": "Show total distance",
+      "tooltip": "Displays the straight-line distance from base camp — the length of the arrow, computed from the east and north components via the Pythagorean theorem: √(east² + north²).",
       "description": "Label the vector with its magnitude ||v||.",
       "type": "toggle",
       "default": true,
@@ -33,6 +96,8 @@
     {
       "id": "show_unit_vector",
       "label": "Show Unit Vector",
+      "scenarioLabel": "Show compass direction only",
+      "tooltip": "Divides the displacement by its magnitude to produce a vector of length exactly 1 — pure direction, no distance. This normalisation step appears in cosine similarity and layer normalisation in neural networks.",
       "description": "Overlay a unit vector pointing in the same direction.",
       "type": "toggle",
       "default": false,
@@ -113,6 +178,6 @@
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "text-only",
-  "noscriptFallback": "This interactive playground requires JavaScript. The vector (3, 2) has magnitude √13 ≈ 3.61.",
-  "a11yDescription": "Interactive vector diagram. Drag the arrowhead to change the vector's direction and magnitude. Toggle components, magnitude, and unit vector overlays using the controls on the left."
+  "noscriptFallback": "This interactive playground requires JavaScript. The displacement vector (3, 2) represents 3 km east and 2 km north from base camp — a straight-line distance of √13 ≈ 3.61 km.",
+  "a11yDescription": "Interactive GPS displacement diagram. Drag the arrowhead to change the hiker's displacement from base camp. Toggle east/north component lines, total distance label, and unit vector overlay using the controls."
 }

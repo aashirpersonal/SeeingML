@@ -6,6 +6,7 @@ import TopBar from '@components/ui/TopBar.astro';
 import Badge from '@components/ui/Badge.astro';
 import { getDomain } from '@lib/data/domains';
 import type { Topic as TopicType, Chapter } from '@lib/types';
+import { topicJsonLd } from '@lib/seo/jsonld';
 
 const DIFFICULTY_COLORS: Record<string, string> = {
   foundational: 'var(--color-domain-4)',
@@ -53,9 +54,18 @@ const playgroundCount = chapters.reduce(
   (sum, ch) => sum + ch.sections.filter((s) => s.type === 'playground').length,
   0,
 );
+
+const pageUrl = `https://seeingml.com/topics/${domainSlug}/${topicSlug}`;
+const pageJsonLd = topicJsonLd(topic, domainSlug, pageUrl);
 ---
 
-<BaseLayout title={`${topic.title} — SeeingML`} description={topic.description} showFooter={false}>
+<BaseLayout
+  title={`${topic.title} — SeeingML`}
+  description={topic.description}
+  showFooter={false}
+  canonicalUrl={pageUrl}
+  jsonLd={pageJsonLd}
+>
   <SidebarLayout>
     <!-- Topic sidebar -->
     <nav slot="sidebar" class="flex flex-col p-4">

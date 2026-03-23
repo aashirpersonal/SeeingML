@@ -82,6 +82,7 @@ export function GradientDescentPlayground({
     const textMuted = style.getPropertyValue('--color-text-muted').trim();
     const textSubtle = style.getPropertyValue('--color-text-subtle').trim();
     const border = style.getPropertyValue('--color-border').trim();
+    const textColor = style.getPropertyValue('--color-text').trim();
 
     const svg = d3.select(svgRef.current);
     svg.selectAll('*').remove();
@@ -147,17 +148,37 @@ export function GradientDescentPlayground({
         },
       });
       const geoPath = d3.geoPath(geoProjection);
-      const colorScale = d3.scaleSequential(d3.interpolateViridis).domain([0, 1]);
 
-      g.selectAll<SVGPathElement, d3.ContourMultiPolygon>('path.contour')
+      // Topographic palette for explorer mode; viridis for descent mode.
+      const topoInterpolator = (t: number): string => {
+        const stops: Array<[number, string]> = [
+          [0, '#2d6a4f'], [0.25, '#40916c'], [0.5, '#74c69d'], [0.75, '#d4a373'], [1.0, '#fefae0'],
+        ];
+        for (let i = 0; i < stops.length - 1; i++) {
+          const [t0, c0] = stops[i]!;
+          const [t1, c1] = stops[i + 1]!;
+          if (t >= t0 && t <= t1) return d3.interpolateRgb(c0, c1)((t - t0) / (t1 - t0));
+        }
+        return stops[stops.length - 1]![1];
+      };
+      const colorScale = d3.scaleSequential(
+        isGradientExplorerMode ? topoInterpolator : d3.interpolateViridis
+      ).domain([0, 1]);
+
+      const paths = g.selectAll<SVGPathElement, d3.ContourMultiPolygon>('path.contour')
         .data(contourData)
         .enter()
         .append('path')
         .attr('class', 'contour')
         .attr('d', geoPath)
-        .attr('fill', (d) => colorScale(d.value))
-        .attr('stroke', border)
-        .attr('stroke-width', 0.5);
+        .attr('fill', (d) => colorScale(d.value));
+      if (isGradientExplorerMode) {
+        paths
+          .attr('stroke', (_d, i) => (i % 5 === 0 ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.35)'))
+          .attr('stroke-width', (_d, i) => (i % 5 === 0 ? 1.5 : 0.5));
+      } else {
+        paths.attr('stroke', border).attr('stroke-width', 0.5);
+      }
     }
 
     const xScale = d3.scaleLinear([-3, 3], [0, innerW]);
@@ -182,6 +203,11 @@ export function GradientDescentPlayground({
         .attr('stroke-width', 1)
         .attr('opacity', 0.5);
 
+      g.append('text').attr('x', innerW + 4).attr('y', yScale(0) + 4)
+        .attr('font-size', 11).attr('fill', textSubtle).text(config.context?.axes?.x ?? 'x₁');
+      g.append('text').attr('x', xScale(0) + 4).attr('y', -6)
+        .attr('font-size', 11).attr('fill', textSubtle).text(config.context?.axes?.y ?? 'x₂');
+
       // ── Gradient computation (inline central finite differences) ──────────
       const fn = SURFACE_FNS[activeSurface];
       const eps = 0.001;
@@ -198,7 +224,7 @@ export function GradientDescentPlayground({
         const arrowPx = Math.min(55, gradMag * 18);
         const stepPx = Math.min(55, gradMag * (learningRate ?? 0.2) * 18);
 
-        // ∇L — uphill arrow
+        // Steepest ascent arrow (no label — direction is self-evident from context)
         g.append('line')
           .attr('x1', ptX)
           .attr('y1', ptY)
@@ -207,40 +233,30 @@ export function GradientDescentPlayground({
           .attr('stroke', accent)
           .attr('stroke-width', 2.5)
           .attr('marker-end', 'url(#gd-uphill)');
-        g.append('text')
-          .attr('x', ptX + nX * (arrowPx + 14))
-          .attr('y', ptY - nY * (arrowPx + 14))
-          .attr('fill', accent)
-          .attr('font-size', 11)
-          .attr('font-family', 'serif')
-          .attr('font-style', 'italic')
-          .attr('text-anchor', 'middle')
-          .text('∇L');
 
-        // −η∇L — downhill step arrow
+        // Downhill direction arrow
         g.append('line')
           .attr('x1', ptX)
           .attr('y1', ptY)
           .attr('x2', ptX - nX * stepPx)
           .attr('y2', ptY + nY * stepPx)
           .attr('stroke', domain5)
-          .attr('stroke-width', 2.5)
+          .attr('stroke-width', 3.5)
           .attr('marker-end', 'url(#gd-downhill)');
         g.append('text')
-          .attr('x', ptX - nX * (stepPx + 18))
-          .attr('y', ptY + nY * (stepPx + 18))
+          .attr('x', ptX - nX * (stepPx + 22))
+          .attr('y', ptY + nY * (stepPx + 22))
           .attr('fill', domain5)
-          .attr('font-size', 11)
-          .attr('font-family', 'serif')
-          .attr('font-style', 'italic')
+          .attr('font-size', 10)
+          .attr('font-family', 'system-ui, sans-serif')
           .attr('text-anchor', 'middle')
-          .text('−η∇L');
+          .text('Downhill direction');
       }
 
-      // ── Draggable point ────────────────────────────────────────────────────
+      // ── Draggable hiker marker ─────────────────────────────────────────────
       const svgEl = svgRef.current;
       const dragBehaviour = d3
-        .drag<SVGCircleElement, unknown>()
+        .drag<SVGGElement, unknown>()
         .on('drag', function (event) {
           if (!svgEl) return;
           const [px, py] = d3.pointer(event.sourceEvent ?? event, svgEl);
@@ -250,14 +266,39 @@ export function GradientDescentPlayground({
           setParameterRef.current('y-position', Math.round(ny * 100) / 100);
         });
 
-      g.append('circle')
-        .attr('cx', ptX)
-        .attr('cy', ptY)
-        .attr('r', 8)
-        .attr('fill', accent)
-        .attr('opacity', 0.85)
+      const hikerGroup = g.append('g')
+        .attr('transform', `translate(${ptX},${ptY})`)
         .attr('cursor', 'grab')
         .call(dragBehaviour);
+
+      // Base disc
+      hikerGroup.append('circle')
+        .attr('r', 13)
+        .attr('fill', '#e07b39')
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', 2.5)
+        .attr('opacity', 0.95);
+
+      // Person silhouette: head circle + body triangle
+      hikerGroup.append('circle')
+        .attr('cy', -4.5)
+        .attr('r', 3)
+        .attr('fill', '#ffffff')
+        .attr('pointer-events', 'none');
+      hikerGroup.append('path')
+        .attr('d', 'M0,-1.5 L-3.5,5 L3.5,5 Z')
+        .attr('fill', '#ffffff')
+        .attr('pointer-events', 'none');
+
+      // "You are here" label
+      hikerGroup.append('text')
+        .attr('y', 28)
+        .attr('text-anchor', 'middle')
+        .attr('font-size', 10)
+        .attr('font-family', 'system-ui, sans-serif')
+        .attr('fill', textColor || '#f5f0e8')
+        .attr('pointer-events', 'none')
+        .text('You are here');
 
       return; // Explorer mode complete — skip descent path rendering.
     }

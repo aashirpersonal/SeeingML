@@ -1,5 +1,5 @@
 {
-  "playgroundSchemaVersion": 1,
+  "playgroundSchemaVersion": 2,
   "id": "vsb-playground",
   "chapterId": "vector-spaces-basis",
   "type": "playground",
@@ -9,10 +9,71 @@
   "title": "Drag the Basis Vectors",
   "subtitle": "Drag the arrowheads or use the sliders to explore how the basis grid changes — and what happens when the two vectors become parallel.",
   "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A city navigator uses two street directions as a coordinate system. Any address in the city can be reached by combining a number of steps along each street direction. The two streets together form the city's basis.",
+    "elementMeaning": "Each arrow is a street direction — a basis vector that defines one axis of the city's coordinate system. The grid shows all intersections reachable by integer steps.",
+    "axes": {
+      "x": "east",
+      "y": "north"
+    },
+    "defaultStateDescription": "Standard city grid: Street 1 runs due east (1, 0) and Street 2 runs due north (0, 1). Every address is reachable.",
+    "whatToNotice": "Notice that when the streets point in genuinely different directions, the shaded region covers the entire city — every address is reachable. Move one street toward the other until they are parallel and watch the shading collapse to a single line: entire neighbourhoods become unreachable."
+  },
+  "interpretations": [
+    {
+      "id": "vsb-interp-default",
+      "conditions": [],
+      "headline": "A valid city coordinate system",
+      "body": "The two streets define a basis for the city. Any address can be reached by walking some number of steps along Street 1 and some number along Street 2. As long as the streets point in different directions, the full city is navigable.",
+      "leadsTo": "High-dimensional ML embeddings work the same way: each of the 768 dimensions in a BERT embedding is an independent direction. All 768 are needed because each encodes something distinct — removing any one makes some concepts unreachable."
+    },
+    {
+      "id": "vsb-interp-standard-basis",
+      "conditions": [
+        { "param": "e1_x", "operator": "==", "value": 1 },
+        { "param": "e1_y", "operator": "==", "value": 0 },
+        { "param": "e2_x", "operator": "==", "value": 0 },
+        { "param": "e2_y", "operator": "==", "value": 1 }
+      ],
+      "headline": "Standard city grid — the familiar street layout",
+      "body": "Street A runs due east and Street B runs due north. The address of any location is simply its east count and its north count. This is the most natural layout: the grid aligns exactly with the compass directions, making addresses easy to describe.",
+      "implication": "This familiar layout is not the only valid one — any two streets pointing in different directions can serve as a coordinate system. The standard grid is convenient, not geometrically special."
+    },
+    {
+      "id": "vsb-interp-span-and-grid",
+      "conditions": [
+        { "param": "show_span_shading", "operator": "==", "value": true },
+        { "param": "show_grid", "operator": "==", "value": true }
+      ],
+      "headline": "Grid and reachable region both visible",
+      "body": "The grid intersections show addresses reachable by whole-number steps. The shading shows all addresses reachable by any combination — including fractional steps. When the streets are non-parallel, the shading fills the entire plane: the basis spans the full 2D city.",
+      "implication": "A basis that spans the full space means every point has a unique address. Change the basis — change the streets — and the addresses change, but the set of reachable points does not."
+    },
+    {
+      "id": "vsb-interp-no-shading",
+      "conditions": [
+        { "param": "show_span_shading", "operator": "==", "value": false }
+      ],
+      "headline": "Street grid without span shading",
+      "body": "The grid shows the lattice of integer addresses without the reachable-region overlay. Each grid intersection is reachable by an integer combination of the two street directions. The grid makes the coordinate structure visible without the full span overlay.",
+      "implication": "In a vector space with a given basis, coordinates are the unique pair of scalars that reach any point. The grid visualises these coordinates as integer steps."
+    },
+    {
+      "id": "vsb-interp-no-grid",
+      "conditions": [
+        { "param": "show_grid", "operator": "==", "value": false }
+      ],
+      "headline": "Basis arrows without the street grid",
+      "body": "Without the grid overlay, the focus shifts to the two basis arrows themselves. Their directions determine the entire coordinate system. The shading (if visible) shows the full span — all points reachable by combining the two street directions with any real-valued scalars.",
+      "implication": "The basis vectors are all you need to specify a coordinate system. The grid is a visualisation aid, not a fundamental part of the basis."
+    }
+  ],
   "parameters": [
     {
       "id": "e1_x",
       "label": "e₁ x",
+      "scenarioLabel": "Street 1 — east/west direction",
+      "tooltip": "How far east (positive) or west (negative) Street 1 runs per step. In the standard city grid, Street 1 runs due east: value = 1.",
       "description": "Horizontal component of basis vector e₁",
       "type": "slider",
       "default": 1,
@@ -27,6 +88,8 @@
     {
       "id": "e1_y",
       "label": "e₁ y",
+      "scenarioLabel": "Street 1 — north/south direction",
+      "tooltip": "How far north (positive) or south (negative) Street 1 runs per step. In the standard city grid, Street 1 is purely east–west: value = 0.",
       "description": "Vertical component of basis vector e₁",
       "type": "slider",
       "default": 0,
@@ -41,6 +104,8 @@
     {
       "id": "e2_x",
       "label": "e₂ x",
+      "scenarioLabel": "Street 2 — east/west direction",
+      "tooltip": "How far east (positive) or west (negative) Street 2 runs per step. In the standard city grid, Street 2 is purely north–south: value = 0.",
       "description": "Horizontal component of basis vector e₂",
       "type": "slider",
       "default": 0,
@@ -55,6 +120,8 @@
     {
       "id": "e2_y",
       "label": "e₂ y",
+      "scenarioLabel": "Street 2 — north/south direction",
+      "tooltip": "How far north (positive) or south (negative) Street 2 runs per step. In the standard city grid, Street 2 runs due north: value = 1.",
       "description": "Vertical component of basis vector e₂",
       "type": "slider",
       "default": 1,
@@ -69,6 +136,8 @@
     {
       "id": "show_grid",
       "label": "Show grid",
+      "scenarioLabel": "Show block grid",
+      "tooltip": "Displays the grid of all intersections reachable by whole-number steps along the two street directions — the lattice of city blocks.",
       "description": "Toggle the deformed grid lines",
       "type": "toggle",
       "default": true,
@@ -79,6 +148,8 @@
     {
       "id": "show_span_shading",
       "label": "Show span shading",
+      "scenarioLabel": "Show reachable region",
+      "tooltip": "Shades all positions reachable by any combination of steps along the two streets. When the streets are non-parallel, the shading fills the entire city. When parallel, it collapses to a single line.",
       "description": "Shade the region spanned by the basis vectors",
       "type": "toggle",
       "default": true,
@@ -90,13 +161,13 @@
   "parameterGroups": [
     {
       "id": "basis-e1",
-      "label": "Basis Vector e₁",
+      "label": "Street 1 (e₁)",
       "collapsible": false,
       "defaultExpanded": true
     },
     {
       "id": "basis-e2",
-      "label": "Basis Vector e₂",
+      "label": "Street 2 (e₂)",
       "collapsible": false,
       "defaultExpanded": true
     },
@@ -176,6 +247,6 @@
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",
   "fallbackAssetPath": "/fallbacks/vector-spaces-basis/playground-01.webp",
-  "noscriptFallback": "This playground shows two basis vectors e₁ and e₂ as coloured arrows on a coordinate grid. A deformed grid traces the lattice of points reachable by integer combinations of the two vectors, and a shaded region indicates the full span. Drag the arrowheads or use the sliders to change e₁ and e₂. When the vectors are non-parallel, the shading covers the entire plane. As you drag one vector toward the other, the grid collapses toward a line and the shading narrows to 1D — the span shrinks from the full plane to a single line when the vectors become parallel.",
-  "a11yDescription": "Interactive basis vector playground. Two arrows, e₁ (purple) and e₂ (amber), originate from the centre of a coordinate grid spanning −5 to 5. A deformed grid shows the lattice of points reachable by integer combinations of the vectors, and optional span shading covers the reachable region. Drag either arrowhead or use the sliders to change the basis. When the vectors are linearly independent their span covers the full plane; when they become parallel the span collapses to a line."
+  "noscriptFallback": "This playground shows two basis vectors e₁ and e₂ as coloured arrows on a coordinate grid. A deformed grid traces the lattice of points reachable by integer combinations of the two vectors, and a shaded region indicates the full span. When the vectors are non-parallel, the shading covers the entire plane. As you move one vector toward the other until they are parallel, the grid collapses toward a line and the shading narrows to 1D.",
+  "a11yDescription": "Interactive basis vector playground representing a city navigation system. Two arrows, Street 1 (e₁, purple) and Street 2 (e₂, amber), originate from the centre of a coordinate grid. A deformed grid shows the lattice of points reachable by integer combinations. Optional span shading covers the reachable region. When vectors are linearly independent their span covers the full plane; when parallel the span collapses to a line."
 }

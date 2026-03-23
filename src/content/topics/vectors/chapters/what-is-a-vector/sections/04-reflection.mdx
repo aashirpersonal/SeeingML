@@ -3,14 +3,12 @@ title: What You Just Saw
 estimatedMinutes: 2
 keyPoints:
   - "A vector is fully described by its components — two numbers in 2D, n numbers in n dimensions."
-  - "Magnitude is the Euclidean length of the arrow: √(vₓ² + v_y²). It grows when you drag outward."
+  - "Magnitude is the Euclidean length of the arrow: √(vₓ² + v_y²). It combines both components via Pythagoras — changing only one component still changes the magnitude."
   - "Normalising (dividing by magnitude) keeps direction while collapsing magnitude to 1 — the core of many ML similarity measures."
 ---
 
-You just dragged a vector around a 2D plane. A few things to carry forward:
+A vector in 2D is completely described by its two components. Changing one component changes both the direction and the magnitude of the arrow — the other component is unaffected. Magnitude combines both components via Pythagoras: ‖(3, 4)‖ = √(9 + 16) = 5. Moving from (3, 4) to (3, 8) changes the magnitude from 5 to √(9 + 64) = √73 ≈ 8.5 — not proportional to the component change.
 
-When you moved the tip along one axis, the component on that axis changed while the other stayed put. The magnitude changed too — but not proportionally, because magnitude combines both components via Pythagoras.
+The unit vector of any non-zero vector **v** is **û** = **v** / ‖**v**‖ — the same direction, rescaled so that ‖**û**‖ = 1. The unit vector captures direction without magnitude. This is what normalisation layers in neural networks do to activation vectors: the direction is preserved, but the magnitude is discarded.
 
-When you turned on the unit vector overlay, you saw it stay exactly length 1 no matter how far you dragged. The unit vector captures only the direction information. This is what happens inside normalisation layers in neural networks: the direction of an activation vector is preserved, but the magnitude is discarded.
-
-Real-world vectors have hundreds or thousands of components, but the geometry is the same. "Similar" items in an ML system correspond to vectors whose directions are close — their dot product is large, their angle is small. The playground made that geometric intuition concrete in 2D; the same logic scales to 768D, 4096D, or beyond.
+Real-world vectors have hundreds or thousands of components, but the geometry is the same. "Similar" items in an ML system correspond to vectors whose directions are close — their dot product is large, their angle is small. The intuition that works in 2D — direction as meaning, magnitude as scale — applies unchanged in 768D, 4096D, or beyond.

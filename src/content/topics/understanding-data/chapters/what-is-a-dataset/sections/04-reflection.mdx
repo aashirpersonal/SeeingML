@@ -1,0 +1,19 @@
+---
+title: Key Ideas
+estimatedMinutes: 3
+keyPoints:
+  - "A dataset is a table: each row is one instance, each column is one feature. The label is the column recording the output the model is trained to predict. Its presence distinguishes supervised from unsupervised learning."
+  - "The feature space is the geometric interpretation of a dataset. Each instance becomes a point; each feature becomes an axis. Two instances that share similar feature values will be geometrically close in that space."
+  - "When noise is below 0.15, class clusters are compact and well separated — a model can draw a clean boundary. When noise exceeds 0.4, clusters overlap and no algorithm can achieve perfect separation because the same feature values appear in both classes."
+  - "Feature choice determines what is learnable. A model trained on features that do not distinguish the target classes cannot improve beyond chance, regardless of its architecture or training time."
+---
+
+A dataset is a table: rows are instances, columns are features, one column (when present) is the label. That structure — compact but precise — is the prerequisite for every learning algorithm.
+
+The geometric interpretation of a dataset is the feature space. Each instance becomes a point; each feature becomes an axis. Two instances that are numerically similar in their feature values sit near each other in feature space. Two instances that differ substantially in feature values sit far apart. Distance in feature space carries meaning — it is the foundation on which every distance-based and boundary-based learning algorithm is built.
+
+Measurement quality governs whether feature separability is achievable. When measurements are precise, instances from different classes cluster in distinct regions of feature space and any boundary placed between those regions will classify new instances reliably. When measurements are imprecise, the same feature values appear in both classes — the clusters overlap. At that point, no algorithm can do better than chance for the overlapping region. This is a data quality problem, not an algorithm problem; the information the algorithm needs is simply absent from the features.
+
+Adding more outcome classes multiplies the number of boundaries needed to partition the feature space. With two classes, one boundary suffices. With three classes, boundaries are needed between every pair. This structural difference — the number of decision surfaces required — is one reason multiclass problems demand different algorithmic treatments than binary ones.
+
+The deeper principle: including uninformative features does not add information — it adds noise. A feature whose distribution is identical across all classes provides no signal and may actively harm learning by increasing the dimensionality the algorithm must navigate. What you leave out of a dataset is as important as what you include.

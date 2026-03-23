@@ -1,11 +1,15 @@
 import type { ControlProps } from './types';
+import { ParameterTooltip } from '@components/ui/ParameterTooltip';
 
 export function SelectControl({ param, value, onChange }: ControlProps) {
   const strValue = value as string;
 
   return (
     <div className="py-2">
-      <label htmlFor={`select-${param.id}`} className="mb-1 block text-sm text-[var(--color-text-muted)]">{param.label}</label>
+      <label htmlFor={`select-${param.id}`} className="mb-1 flex items-center text-sm text-[var(--color-text-muted)]">
+        {param.label}
+        {param.tooltip && <ParameterTooltip tooltip={param.tooltip} />}
+      </label>
       <select
         id={`select-${param.id}`}
         value={strValue}

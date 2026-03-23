@@ -1,0 +1,73 @@
+<svg viewBox="0 0 400 280" xmlns="http://www.w3.org/2000/svg" font-family="Inter, ui-sans-serif, sans-serif" overflow="hidden">
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="var(--color-bg-elevated)" rx="8"/>
+
+  <!-- Plot area: origin at (60, 220), x range 0–280, y range 0–200 -->
+  <!-- Grid lines (subtle) -->
+  <g stroke="var(--color-border-subtle)" stroke-width="0.5">
+    <!-- Vertical -->
+    <line x1="130" y1="20" x2="130" y2="220"/>
+    <line x1="200" y1="20" x2="200" y2="220"/>
+    <line x1="270" y1="20" x2="270" y2="220"/>
+    <!-- Horizontal -->
+    <line x1="60" y1="87" x2="340" y2="87"/>
+    <line x1="60" y1="153" x2="340" y2="153"/>
+  </g>
+
+  <!-- Axes -->
+  <line x1="60" y1="220" x2="340" y2="220" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+  <line x1="60" y1="20" x2="60" y2="220" stroke="var(--color-text-muted)" stroke-width="1.5"/>
+
+  <!-- Arrowheads -->
+  <defs>
+    <marker id="fsarr" viewBox="0 -5 10 10" refX="9" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,-5L10,0L0,5" fill="var(--color-text-muted)"/>
+    </marker>
+  </defs>
+  <line x1="60" y1="220" x2="344" y2="220" stroke="var(--color-text-muted)" stroke-width="1.5" marker-end="url(#fsarr)"/>
+  <line x1="60" y1="220" x2="60" y2="16" stroke="var(--color-text-muted)" stroke-width="1.5" marker-end="url(#fsarr)"/>
+
+  <!-- Tick labels x-axis -->
+  <text x="60" y="234" font-size="10" fill="var(--color-text-subtle)" text-anchor="middle">0</text>
+  <text x="130" y="234" font-size="10" fill="var(--color-text-subtle)" text-anchor="middle">25</text>
+  <text x="200" y="234" font-size="10" fill="var(--color-text-subtle)" text-anchor="middle">50</text>
+  <text x="270" y="234" font-size="10" fill="var(--color-text-subtle)" text-anchor="middle">75</text>
+  <text x="340" y="234" font-size="10" fill="var(--color-text-subtle)" text-anchor="middle">100</text>
+
+  <!-- Tick labels y-axis -->
+  <text x="52" y="224" font-size="10" fill="var(--color-text-subtle)" text-anchor="end">500</text>
+  <text x="52" y="157" font-size="10" fill="var(--color-text-subtle)" text-anchor="end">650</text>
+  <text x="52" y="91" font-size="10" fill="var(--color-text-subtle)" text-anchor="end">800</text>
+
+  <!-- Axis labels -->
+  <text x="200" y="252" font-size="12" fill="var(--color-text-muted)" text-anchor="middle">Income (£k) — Feature 1</text>
+  <text x="16" y="120" font-size="12" fill="var(--color-text-muted)" text-anchor="middle" transform="rotate(-90,16,120)">Credit Score — Feature 2</text>
+
+  <!-- Class 0 points (rejected — domain-5 amber) -->
+  <!-- Alice rejected: income 28 → x=130, credit 580 → y=197 -->
+  <circle cx="138" cy="197" r="7" fill="var(--color-domain-6)" fill-opacity="0.55" stroke="var(--color-domain-6)" stroke-width="1.5"/>
+  <!-- Dana rejected: income 41 → x=152, credit 620 → y=180 -->
+  <circle cx="158" cy="180" r="7" fill="var(--color-domain-6)" fill-opacity="0.55" stroke="var(--color-domain-6)" stroke-width="1.5"/>
+
+  <!-- Class 1 points (approved — domain-4 green) -->
+  <!-- Alice: income 62, credit 740 → x=201, y=127 -->
+  <circle cx="201" cy="127" r="7" fill="var(--color-domain-4)" fill-opacity="0.55" stroke="var(--color-domain-4)" stroke-width="1.5"/>
+  <!-- Chidi: income 95, credit 810 → x=270, y=100 -->
+  <circle cx="270" cy="100" r="7" fill="var(--color-domain-4)" fill-opacity="0.55" stroke="var(--color-domain-4)" stroke-width="1.5"/>
+  <!-- Elena: income 78, credit 765 → x=238, y=114 -->
+  <circle cx="238" cy="114" r="7" fill="var(--color-domain-4)" fill-opacity="0.55" stroke="var(--color-domain-4)" stroke-width="1.5"/>
+
+  <!-- Point labels -->
+  <text x="125" y="192" font-size="9" fill="var(--color-text-subtle)" text-anchor="end">Ben</text>
+  <text x="145" y="175" font-size="9" fill="var(--color-text-subtle)" text-anchor="end">Dana</text>
+  <text x="188" y="122" font-size="9" fill="var(--color-text-subtle)" text-anchor="end">Alice</text>
+  <text x="257" y="95" font-size="9" fill="var(--color-text-subtle)" text-anchor="end">Chidi</text>
+  <text x="225" y="109" font-size="9" fill="var(--color-text-subtle)" text-anchor="end">Elena</text>
+
+  <!-- Legend -->
+  <rect x="280" y="20" width="110" height="52" fill="var(--color-bg-overlay)" rx="4"/>
+  <circle cx="293" cy="35" r="5" fill="var(--color-domain-4)" fill-opacity="0.6" stroke="var(--color-domain-4)" stroke-width="1.5"/>
+  <text x="303" y="39" font-size="10" fill="var(--color-text-muted)">Approved</text>
+  <circle cx="293" cy="55" r="5" fill="var(--color-domain-6)" fill-opacity="0.6" stroke="var(--color-domain-6)" stroke-width="1.5"/>
+  <text x="303" y="59" font-size="10" fill="var(--color-text-muted)">Rejected</text>
+</svg>

@@ -1,0 +1,37 @@
+# SeeingML
+
+> An interactive visual learning platform for machine learning. Every concept is taught through a real-world scenario, an interactive playground, and plain-English explanations. No accounts, no scores, no tracking. Open a chapter, interact, understand, leave.
+
+## What SeeingML Is
+
+SeeingML teaches machine learning through interactive visual playgrounds — not videos, not textbooks. Each chapter pairs a narrative explanation with a scenario-grounded playground where the learner can manipulate parameters and see exactly what changes and why.
+
+Inspired by Seeing Theory (seeing-theory.brown.edu) but covering all of ML: mathematical foundations, data and features, classical ML, neural networks, deep learning, modern AI, applied systems, and reinforcement learning.
+
+## Content Structure
+
+Content is organised as: Domain → Topic → Chapter → Sections (narrative, intuition, playground, reflection, checkpoint).
+
+Each chapter takes 15–25 minutes. Each playground has a real-world scenario, a context panel explaining what you are looking at, and an interpretation panel that updates in plain English as you interact.
+
+## Current Content
+
+### Domain 1 — Mathematical Foundations
+- Topic: Vectors — [What Is a Vector?](https://seeingml.com/topics/mathematical-foundations/vectors/what-is-a-vector), [Vector Operations](https://seeingml.com/topics/mathematical-foundations/vectors/vector-operations), [Vector Spaces and Basis](https://seeingml.com/topics/mathematical-foundations/vectors/vector-spaces-basis)
+- Topic: Matrices — [What Does a Matrix Do?](https://seeingml.com/topics/mathematical-foundations/matrices/what-does-a-matrix-do), [Matrix Multiplication](https://seeingml.com/topics/mathematical-foundations/matrices/matrix-multiplication), [Eigenvectors](https://seeingml.com/topics/mathematical-foundations/matrices/eigenvectors)
+- Topic: Derivatives — [The Derivative](https://seeingml.com/topics/mathematical-foundations/derivatives/the-derivative), [The Gradient](https://seeingml.com/topics/mathematical-foundations/derivatives/the-gradient), [The Chain Rule](https://seeingml.com/topics/mathematical-foundations/derivatives/the-chain-rule)
+
+### Domain 2 — Data & Features (in progress)
+- Topic: Understanding Data — [What Is a Dataset?](https://seeingml.com/topics/data-features/understanding-data/what-is-a-dataset)
+
+## Platform Philosophy
+
+- No accounts, no progress tracking, no certificates, no gamification
+- Every playground has a noscript fallback with full plain-English description for accessibility and indexing
+- Every chapter has a FAQ section answering common learner questions
+- Static site — all computation runs in the browser, zero API calls during interaction
+
+## Optional
+
+- [Changelog](https://seeingml.com/changelog): full history of content additions and platform changes
+- [All Domains](https://seeingml.com/domains): overview of all 9 ML domains

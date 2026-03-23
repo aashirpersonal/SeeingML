@@ -1,93 +1,251 @@
 {
+  "playgroundSchemaVersion": 2,
   "id": "ev-playground",
   "chapterId": "eigenvectors",
   "type": "playground",
   "order": 3,
   "estimatedMinutes": 5,
-  "title": "Eigenvectors and the Vector Field",
   "playgroundType": "matrix-transform",
-  "playgroundSchemaVersion": 1,
-  "description": "Set the matrix entries and observe how vectors on the unit circle transform. Arrows that point in the same direction before and after the transformation — only changing length — are eigenvectors. Toggle the eigenvector overlay to see them highlighted.",
+  "title": "Eigenvectors and the Vector Field",
+  "subtitle": "Set the matrix entries and observe how vectors on the unit circle transform. Arrows that stay pointing in the same direction — only changing length — are eigenvectors.",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "An engineer analyses stress on a structural material. Under load, most directions in the material distort and rotate. But certain special directions — the eigenvector directions — only stretch or compress, never rotating. These are the natural axes of the stress pattern.",
+    "elementMeaning": "Each arrow shows how a unit vector in that direction is transformed by the stress matrix. Eigenvectors are the arrows that emerge pointing in their original direction — just scaled.",
+    "axes": {
+      "x": "x",
+      "y": "y"
+    },
+    "defaultStateDescription": "A symmetric stress matrix with equal off-diagonal entries. The two eigenvectors are perpendicular — the natural stress axes of this material.",
+    "whatToNotice": "Notice that eigenvectors are the only arrows that emerge from the transformation still pointing in their original direction — just scaled. All other directions both scale and rotate."
+  },
+  "interpretations": [
+    {
+      "id": "ev-interp-default",
+      "conditions": [],
+      "headline": "Stress directions on the material",
+      "body": "The arrows show how the stress matrix transforms each direction. Most directions rotate — the arrow tips land in different directions from where they started. The eigenvectors (highlighted) are the exceptions: they scale but do not rotate.",
+      "leadsTo": "In PCA, the principal components are the eigenvectors of the data's covariance matrix. They are the directions along which the data varies most — the natural axes of the dataset's structure."
+    },
+    {
+      "id": "ev-interp-symmetric",
+      "conditions": [
+        { "param": "ev_preset", "operator": "==", "value": "symmetric" }
+      ],
+      "headline": "Symmetric stress — two perpendicular eigenvectors",
+      "body": "The symmetric stress matrix [[2, 1], [1, 2]] has two real eigenvectors that are perpendicular to each other. This is guaranteed by the spectral theorem: symmetric matrices always have real, mutually orthogonal eigenvectors.",
+      "implication": "Real-world stress tensors are always symmetric — so their eigenvectors (the principal stress directions) are always perpendicular. This is why structural engineers can analyse horizontal and vertical stress independently.",
+      "leadsTo": "The covariance matrix in PCA is symmetric by construction, guaranteeing real, orthogonal principal components."
+    },
+    {
+      "id": "ev-interp-diagonal",
+      "conditions": [
+        { "param": "ev_preset", "operator": "==", "value": "diagonal" }
+      ],
+      "headline": "Diagonal stress — eigenvectors on the coordinate axes",
+      "body": "The diagonal matrix [[3, 0], [0, 1]] has zero off-diagonal entries. The horizontal and vertical components of the stress decouple completely. The eigenvectors point exactly along the x and y axes — you can read the eigenvalues (3 and 1) directly from the diagonal.",
+      "implication": "A diagonal stress matrix means the material can be analysed as two independent one-dimensional problems. This is the simplest possible stress state geometrically."
+    },
+    {
+      "id": "ev-interp-rotation",
+      "conditions": [
+        { "param": "ev_preset", "operator": "==", "value": "rotation-90" }
+      ],
+      "headline": "Pure rotation — no stable directions exist",
+      "body": "This stress pattern rotates every direction by 90°. No direction in the material remains pointing the same way — everything rotates. There are no stable stress directions to highlight, because every direction changes under this transformation.",
+      "implication": "A material under pure rotation has no fixed stress axes in the 2D plane. The 'No stable directions' label appears because the transformation spins every direction without any axis remaining fixed."
+    },
+    {
+      "id": "ev-interp-shear",
+      "conditions": [
+        { "param": "ev_preset", "operator": "==", "value": "shear" }
+      ],
+      "headline": "Shear stress — only one stable direction",
+      "body": "This shear pattern has only one stable stress direction — the horizontal axis. Material fibres aligned horizontally stay aligned; they just maintain their length (scale factor = 1). Any fibre pointing off-horizontal both stretches and rotates sideways.",
+      "implication": "When a material has only one stable direction instead of two, the stress cannot be fully separated into independent axes. Shear is a canonical example of this incomplete decomposition."
+    }
+  ],
   "parameters": [
     {
       "id": "ev_preset",
       "label": "Preset",
+      "scenarioLabel": "Material stress type",
+      "tooltip": "Different material stress patterns have different eigenvector structures. Symmetric materials always have two perpendicular eigenvector directions. Pure rotation has none.",
+      "description": "Select a stress pattern preset.",
       "type": "select",
+      "default": "symmetric",
+      "group": "preset-group",
       "options": [
-        { "value": "symmetric",   "label": "Symmetric (two perpendicular eigenvectors)" },
-        { "value": "diagonal",    "label": "Diagonal (eigenvectors on axes)" },
-        { "value": "rotation-90", "label": "Pure rotation (no real eigenvectors)" },
-        { "value": "shear",       "label": "Shear (single repeated eigenvector)" }
+        { "value": "symmetric",   "label": "Symmetric (two perpendicular eigenvectors)", "description": "Symmetric stress tensor — two real, perpendicular eigenvectors." },
+        { "value": "diagonal",    "label": "Diagonal (eigenvectors on axes)",             "description": "Diagonal stress — eigenvectors align with coordinate axes." },
+        { "value": "rotation-90", "label": "Pure rotation (no real eigenvectors)",        "description": "Pure rotation — no real eigenvectors exist in 2D." },
+        { "value": "shear",       "label": "Shear (single repeated eigenvector)",         "description": "Shear stress — only one independent eigenvector direction." }
       ],
-      "defaultValue": "symmetric"
+      "affects": "all matrix entries and eigenvector display",
+      "pedagogicalWeight": "secondary"
     },
     {
       "id": "a",
       "label": "Row 1 col 1",
+      "scenarioLabel": "Stress M[1,1]",
+      "tooltip": "The horizontal normal stress component. Controls how much the material stretches or compresses in the horizontal direction when loaded horizontally.",
+      "description": "Top-left matrix entry.",
       "type": "slider",
+      "default": 2,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 2
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "matrix transformation and eigenvector computation",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "b",
       "label": "Row 1 col 2",
+      "scenarioLabel": "Stress M[1,2]",
+      "tooltip": "The off-diagonal shear stress component. When nonzero, horizontal and vertical stresses interact — the material shears under load. For a physically realistic stress tensor, M[1,2] should equal M[2,1].",
+      "description": "Top-right matrix entry.",
       "type": "slider",
+      "default": 1,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 1
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "matrix transformation and eigenvector computation",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "c",
       "label": "Row 2 col 1",
+      "scenarioLabel": "Stress M[2,1]",
+      "tooltip": "The other off-diagonal shear component. Equal to M[1,2] in a symmetric (physically realistic) stress tensor. Setting M[2,1] ≠ M[1,2] creates a non-symmetric matrix.",
+      "description": "Bottom-left matrix entry.",
       "type": "slider",
+      "default": 1,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 1
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "matrix transformation and eigenvector computation",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "d",
       "label": "Row 2 col 2",
+      "scenarioLabel": "Stress M[2,2]",
+      "tooltip": "The vertical normal stress component. Controls how much the material stretches or compresses in the vertical direction when loaded vertically.",
+      "description": "Bottom-right matrix entry.",
       "type": "slider",
+      "default": 2,
       "min": -3,
       "max": 3,
       "step": 0.1,
-      "defaultValue": 2
+      "displayFormat": "{{value}}",
+      "group": "matrix-entries",
+      "affects": "matrix transformation and eigenvector computation",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "show_vector_field",
       "label": "Show vector field",
+      "scenarioLabel": "Show transformation arrows",
+      "tooltip": "Arrows show where unit vectors in each direction are sent by the stress transformation. Eigenvectors are the arrows that don't rotate — they only change length.",
+      "description": "Show transformation arrows for unit-circle directions.",
       "type": "toggle",
-      "defaultValue": true
+      "default": true,
+      "group": "display-group",
+      "affects": "vector field visibility",
+      "pedagogicalWeight": "supporting"
     },
     {
       "id": "show_eigenvectors",
       "label": "Show eigenvectors",
+      "scenarioLabel": "Highlight stable directions",
+      "tooltip": "Highlights the special directions that only scale under the transformation — the stress directions that don't rotate. These are the natural axes of the material's stress pattern.",
+      "description": "Highlight the eigenvector directions.",
       "type": "toggle",
-      "defaultValue": true
+      "default": true,
+      "group": "display-group",
+      "affects": "eigenvector overlay visibility",
+      "pedagogicalWeight": "core"
     }
   ],
   "parameterGroups": [
     {
-      "id": "presets-group",
-      "label": "Preset",
-      "parameterIds": ["ev_preset"],
+      "id": "preset-group",
+      "label": "Stress Type",
+      "collapsible": false,
       "defaultExpanded": true
     },
     {
-      "id": "matrix-entries-group",
-      "label": "Matrix entries",
-      "parameterIds": ["a", "b", "c", "d"],
+      "id": "matrix-entries",
+      "label": "Matrix Entries",
+      "collapsible": false,
       "defaultExpanded": true
     },
     {
       "id": "display-group",
       "label": "Display",
-      "parameterIds": ["show_vector_field", "show_eigenvectors"],
+      "collapsible": false,
       "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "visualizationLayers": [
+    {
+      "id": "unit-circle",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": false,
+      "label": "Unit circle",
+      "a11yDescription": "Dashed unit circle showing where sampled directions originate"
+    },
+    {
+      "id": "vector-field",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": true,
+      "label": "Transformation field",
+      "a11yDescription": "Arrows showing where unit-circle vectors land after the matrix transformation"
+    },
+    {
+      "id": "eigenvector-lines",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": true,
+      "label": "Eigenvector directions",
+      "a11yDescription": "Highlighted arrows showing eigenvector directions with eigenvalue labels"
+    }
+  ],
+  "insights": [
+    {
+      "id": "insight-diagonal-eigenvectors",
+      "trigger": "Select the 'Diagonal' preset or set b=0 and c=0",
+      "observation": "The two eigenvectors point exactly along the x-axis and y-axis",
+      "explanation": "A diagonal matrix has zero off-diagonal entries, so each basis vector is unaffected by the other — the x-component and y-component transform independently. The diagonal entries are the eigenvalues. This is why diagonal form is so useful: eigenvectors and eigenvalues can be read off directly without solving any equation."
+    },
+    {
+      "id": "insight-symmetric-perpendicular",
+      "trigger": "Select the 'Symmetric' preset — notice the two eigenvector arrows",
+      "observation": "The two eigenvectors are perpendicular to each other",
+      "explanation": "Symmetric matrices always produce real, mutually perpendicular eigenvectors. The covariance matrices used in PCA are always symmetric, which is why PCA principal components are always orthogonal directions — you can project onto them independently without mixing signals between components."
+    },
+    {
+      "id": "insight-rotation-no-eigenvectors",
+      "trigger": "Select the 'Pure rotation' preset",
+      "observation": "The 'No real eigenvectors' label appears and every vector field arrow rotates — none points in its original direction",
+      "explanation": "A rotation matrix has no real eigenvectors because every real vector changes direction under rotation. There is no stable axis in the 2D plane. The eigenvalues are complex numbers — they encode the rotation angle but cannot be visualised as real stretching directions."
     }
   ],
   "initialState": {
@@ -96,28 +254,9 @@
     "show_vector_field": true,
     "show_eigenvectors": true
   },
-  "insights": [
-    {
-      "id": "insight-diagonal-eigenvectors",
-      "trigger": "Select the 'Diagonal' preset or set b=0 and c=0",
-      "observation": "The two eigenvectors point exactly along the x-axis and y-axis",
-      "explanation": "A diagonal matrix has zero off-diagonal entries, so each basis vector is unaffected by the other — the x-component and y-component transform independently. The diagonal entries are the eigenvalues: the first scales e₁ = (1, 0), the second scales e₂ = (0, 1). This is why diagonal form is so useful: eigenvectors and eigenvalues can be read off directly without solving any equation."
-    },
-    {
-      "id": "insight-symmetric-perpendicular",
-      "trigger": "Select the 'Symmetric' preset — notice the two eigenvector arrows",
-      "observation": "The two eigenvectors are perpendicular to each other",
-      "explanation": "Symmetric matrices (where entry (i,j) equals entry (j,i)) always produce real, mutually perpendicular eigenvectors. The covariance matrices used in PCA are always symmetric, which is why PCA principal components are always orthogonal directions — you can project onto them independently without mixing signals between components."
-    },
-    {
-      "id": "insight-rotation-no-eigenvectors",
-      "trigger": "Select the 'Pure rotation' preset",
-      "observation": "The 'No real eigenvectors' label appears and every vector field arrow rotates — none points in its original direction",
-      "explanation": "A rotation matrix (other than 0° or 180°) has no real eigenvectors because every real vector changes direction under rotation. There is no stable axis in the 2D plane. The eigenvalues are complex numbers, not real — they encode the rotation angle but cannot be visualised as real stretching directions. This is a fundamental difference between rotation and scaling or shearing."
-    }
-  ],
-  "a11yDescription": "Interactive canvas showing how a 2×2 matrix transforms vectors on the unit circle. Arrows show the direction and magnitude of each transformation. Highlighted eigenvectors remain pointing in the same direction, only changing length.",
-  "noscriptFallback": "Enable JavaScript to explore how eigenvectors remain stable under a matrix transformation while other vectors rotate.",
+  "resetBehavior": "full-reset",
   "fallbackMode": "static-image",
-  "fallbackAssetPath": "/fallbacks/eigenvectors/playground-01.webp"
+  "fallbackAssetPath": "/fallbacks/eigenvectors/playground-01.webp",
+  "noscriptFallback": "Enable JavaScript to explore how eigenvectors remain stable under a matrix transformation while other vectors rotate. Eigenvectors are the directions a matrix acts along most simply — scaling without rotating.",
+  "a11yDescription": "Interactive canvas showing how a 2×2 stress matrix transforms vectors on the unit circle. Arrows show the direction and magnitude of each transformation. Highlighted eigenvectors remain pointing in the same direction, only changing length. A preset selector loads canonical stress patterns."
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { ControlProps } from './types';
 import { useDebounce } from '@lib/hooks/useDebounce';
+import { ParameterTooltip } from '@components/ui/ParameterTooltip';
 
 export function TextInputControl({ param, value, onChange }: ControlProps) {
   const strValue = value as string;
@@ -23,7 +24,10 @@ export function TextInputControl({ param, value, onChange }: ControlProps) {
 
   return (
     <div className="py-2">
-      <label htmlFor={`text-${param.id}`} className="mb-1 block text-sm text-[var(--color-text-muted)]">{param.label}</label>
+      <label htmlFor={`text-${param.id}`} className="mb-1 flex items-center text-sm text-[var(--color-text-muted)]">
+        {param.label}
+        {param.tooltip && <ParameterTooltip tooltip={param.tooltip} />}
+      </label>
       <input
         id={`text-${param.id}`}
         type="text"

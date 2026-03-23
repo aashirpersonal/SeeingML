@@ -1,0 +1,116 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+
+const entries = [
+  {
+    version: 'v0.3.0',
+    date: 'March 2026',
+    type: 'Design' as const,
+    changes: [
+      'Playground v3.3: ContextPanel, InterpretationPanel, ParameterTooltip added to all playgrounds',
+      'All Domain 1 playground visuals rebuilt to match real-world scenarios (city map, ocean chart, terrain, factory pipeline)',
+      'Interpretation panel language rewritten to stay inside each chapter\'s scenario — no jargon without definition',
+      'Conditional parameter visibility (showWhen) implemented — controls only appear when relevant',
+      'scenarioLabel and tooltip on every parameter — plain English, no mathematical notation',
+    ],
+  },
+  {
+    version: 'v0.2.0',
+    date: 'March 2026',
+    type: 'Content' as const,
+    changes: [
+      'Domain 2: Data & Features started',
+      'Chapter 1: What Is a Dataset? — scatter boundary playground, loan applicant scenario',
+      'ScatterBoundaryPlayground component built',
+      'Playground schema upgraded to v3.3',
+    ],
+  },
+  {
+    version: 'v0.1.0',
+    date: 'March 2026',
+    type: 'Platform' as const,
+    changes: [
+      'Initial release',
+      'Domain 1: Mathematical Foundations complete — 9 chapters across Vectors, Matrices, Derivatives',
+      'FunctionPlayground, GradientDescentPlayground, MatrixTransformPlayground built',
+      'Full design system: warm-dark and warm-light themes, CSS custom properties throughout',
+      'Content pipeline: MDX narrative sections, JSON playground configs, Astro Content Collections',
+      'ParameterPanel, InsightPanel, GlossaryPopover, ThemeSwitcher',
+      'Static build — zero backend, zero API calls, CDN-ready',
+    ],
+  },
+];
+
+const TYPE_STYLES: Record<string, string> = {
+  Content:  'bg-[var(--color-domain-4)] text-white',
+  Design:   'bg-[var(--color-accent)] text-white',
+  Platform: 'bg-[var(--color-domain-5)] text-white',
+};
+---
+
+<BaseLayout
+  title="Changelog — SeeingML"
+  description="Every content addition, design change, and platform update to SeeingML."
+  canonicalUrl="https://seeingml.com/changelog"
+  keywords={['changelog', 'updates', 'release notes', 'SeeingML']}
+>
+  <div class="mx-auto max-w-2xl px-6 pb-24 pt-16 lg:px-8">
+
+    <div class="mb-12">
+      <h1 class="font-bold text-[var(--color-text)]">Changelog</h1>
+      <p class="mt-2 text-sm text-[var(--color-text-muted)]">
+        Every content addition, design change, and platform update.
+      </p>
+    </div>
+
+    <!-- Vertical timeline -->
+    <div class="relative">
+      <!-- Connector line -->
+      <div
+        class="absolute left-[7px] top-2 bottom-2 w-px"
+        style="background: var(--color-border)"
+        aria-hidden="true"
+      ></div>
+
+      <div class="flex flex-col gap-12">
+        {entries.map((entry) => (
+          <div class="relative flex gap-6">
+            <!-- Timeline node -->
+            <div class="relative mt-1 shrink-0">
+              <div
+                class="h-[15px] w-[15px] rounded-full ring-2 ring-[var(--color-bg)]"
+                style="background: var(--color-accent)"
+                aria-hidden="true"
+              ></div>
+            </div>
+
+            <!-- Entry content -->
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-baseline gap-3">
+                <span class="font-mono text-sm font-semibold text-[var(--color-text)]">
+                  {entry.version}
+                </span>
+                <span class="text-xs text-[var(--color-text-subtle)]">{entry.date}</span>
+                <span
+                  class={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${TYPE_STYLES[entry.type] ?? ''}`}
+                >
+                  {entry.type}
+                </span>
+              </div>
+
+              <ul class="mt-4 flex flex-col gap-2">
+                {entry.changes.map((change) => (
+                  <li class="flex items-start gap-2 text-sm text-[var(--color-text-muted)]">
+                    <span class="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-[var(--color-accent)]" aria-hidden="true"></span>
+                    <span>{change}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+
+  </div>
+</BaseLayout>

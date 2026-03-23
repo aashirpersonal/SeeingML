@@ -2,6 +2,7 @@
 // Import ParameterGroup type with alias to avoid name clash with the component function.
 import type { ParameterGroup as PGConfig, Parameter } from '@lib/types';
 import { CONTROL_MAP } from './parameter-controls/index';
+import { evaluateConditions } from '@lib/utils/evaluateConditions';
 
 interface ParameterGroupProps {
   group: PGConfig;
@@ -11,12 +12,19 @@ interface ParameterGroupProps {
 }
 
 export function ParameterGroup({ group, parameters, values, onChange }: ParameterGroupProps) {
-  const controls = parameters.map((param) => {
+  // showWhen conditions hide individual controls until all conditions are met.
+  const visible = parameters.filter(
+    (p) => !p.showWhen?.length || evaluateConditions(p.showWhen, values),
+  );
+
+  const controls = visible.map((param) => {
     const Control = CONTROL_MAP[param.type];
+    // scenarioLabel replaces label when present (v3.3+).
+    const effectiveParam = param.scenarioLabel ? { ...param, label: param.scenarioLabel } : param;
     return (
       <Control
         key={param.id}
-        param={param}
+        param={effectiveParam}
         value={values[param.id]}
         onChange={(v) => onChange(param.id, v)}
         allValues={values}

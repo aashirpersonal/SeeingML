@@ -1,57 +1,116 @@
 {
+  "playgroundSchemaVersion": 2,
   "id": "chain-rule-playground",
   "chapterId": "the-chain-rule",
   "type": "playground",
   "order": 3,
   "estimatedMinutes": 5,
+  "playgroundType": "function-2d",
   "title": "Explore the Chain Rule",
   "subtitle": "Choose an outer function f and an inner function g, then drag the point to see how the composed derivative dy/dx = dy/du · du/dx changes at each location.",
   "computationEngine": "browser-math",
-  "playgroundType": "function-2d",
-  "playgroundSchemaVersion": 1,
-  "dataSource": { "type": "inline" },
-  "visualizationLayers": [],
-  "resetBehavior": "full-reset",
-  "a11yDescription": "A curve showing the composition f(g(x)). A draggable point sits on the curve; an annotation panel shows the inner derivative du/dx, the outer derivative dy/du, and their product dy/dx at the current x position. The tangent line is coloured amber when the composed derivative is near zero, indicating a vanishing contribution.",
-  "noscriptFallback": "The interactive chain rule explorer requires JavaScript. The composition y = f(g(x)) can be differentiated using dy/dx = (dy/du) · (du/dx) where u = g(x).",
-  "fallbackMode": "static-image",
+  "context": {
+    "scenario": "A signal processing pipeline applies two operations in sequence. The inner stage (function g) transforms the raw input signal. The outer stage (function f) processes the transformed signal. The chain rule computes how sensitively the final output responds to a tiny change at the raw input — the composed derivative.",
+    "elementMeaning": "The curve shows the composed output y = f(g(x)) as the raw input x varies. The sliding point marks a specific input value. The annotation panel shows how the inner stage's sensitivity (du/dx) and the outer stage's sensitivity (dy/du) multiply together to give the total sensitivity (dy/dx = dy/du · du/dx).",
+    "axes": {
+      "x": "x",
+      "y": "y"
+    },
+    "defaultStateDescription": "Outer function sin(u), inner function x². The composed output is sin(x²). The derivative dy/dx = cos(x²) · 2x vanishes at x = 0 because the inner derivative du/dx = 2x is zero there.",
+    "whatToNotice": "Notice how the composed derivative can be zero even when neither the outer nor the inner function has a zero derivative alone. The chain rule multiplies them: if either factor is zero, the product is zero. This multiplication effect shapes how gradients flow backward through neural network layers."
+  },
+  "interpretations": [
+    {
+      "id": "chain-interp-default",
+      "conditions": [],
+      "headline": "Total rate is the product of stage rates",
+      "body": "The total rate (how sensitively the final output responds to the input) equals the inner stage rate multiplied by the outer stage rate. If either stage is nearly flat — insensitive to its input — the total rate collapses toward zero regardless of what the other stage does.",
+      "leadsTo": "Backpropagation in neural networks is this multiplication applied repeatedly through every layer. If any layer has a near-zero rate, the total rate vanishes for all earlier layers — the vanishing gradient problem."
+    },
+    {
+      "id": "chain-interp-sin-square",
+      "conditions": [
+        { "param": "outer-function", "operator": "==", "value": "sin" },
+        { "param": "inner-function", "operator": "==", "value": "square" }
+      ],
+      "headline": "Inner stage flat at x = 0 — total rate drops to zero",
+      "body": "At x = 0, the inner stage is momentarily flat — its rate drops to zero. No change in the raw input reaches the intermediate signal. The outer stage's rate (which is nonzero at this point) is multiplied by zero, so the total rate is also zero. One flat stage silences the whole pipeline.",
+      "implication": "Saturated activation functions in neural networks act like a flat inner stage — when the activation is nearly flat, no gradient flows back through it. This blocks earlier layers from learning."
+    },
+    {
+      "id": "chain-interp-exp-cube",
+      "conditions": [
+        { "param": "outer-function", "operator": "==", "value": "exp" },
+        { "param": "inner-function", "operator": "==", "value": "cube" }
+      ],
+      "headline": "Both stages amplify — total rate explodes at large input",
+      "body": "For large input values, both stages amplify: the inner stage rate grows as the square of the input, and the outer stage rate grows exponentially with the inner output. Their product is enormous at x = 2 — the tangent line is nearly vertical. A tiny change in input produces a huge change in output.",
+      "implication": "This is the exploding gradient phenomenon. When both stages amplify, the total rate can become destabilisingly large. Gradient clipping limits the step size; careful weight initialisation keeps each stage's amplification close to 1 at the start of training."
+    },
+    {
+      "id": "chain-interp-sin-linear",
+      "conditions": [
+        { "param": "outer-function", "operator": "==", "value": "sin" },
+        { "param": "inner-function", "operator": "==", "value": "linear" }
+      ],
+      "headline": "Identity inner stage — total rate equals outer rate alone",
+      "body": "When the inner stage is the identity (output equals input), its rate is always exactly ×1. Multiplying the outer stage rate by ×1 leaves it unchanged — the total rate is simply the outer stage rate. Composing with the identity inner stage adds nothing.",
+      "implication": "Composing with an identity stage is the limiting case — there is nothing to chain. This shows that the composition rule is a generalisation of the plain rate formula rather than a separate concept."
+    },
+    {
+      "id": "chain-interp-square-square",
+      "conditions": [
+        { "param": "outer-function", "operator": "==", "value": "square" },
+        { "param": "inner-function", "operator": "==", "value": "square" }
+      ],
+      "headline": "Both stages quadratic — total rate from multiplying two rates",
+      "body": "The inner stage rate and the outer stage rate are each quadratic, and the total rate is their product. At x = 1 both are moderate; at x = 2 both are large and their product is larger still. The two stages contribute symmetrically — neither dominates.",
+      "implication": "Composing stages of similar sensitivity gives a total rate that grows as the product. This symmetry breaks down when stages have very different sensitivity ranges — one will dominate the total rate."
+    }
+  ],
   "parameters": [
     {
       "id": "outer-function",
       "label": "Outer function f(u)",
+      "scenarioLabel": "Outer stage",
+      "tooltip": "The second stage of the pipeline — applied to the output of the inner function. The outer derivative dy/du measures how sensitive the final output is to changes in the intermediate signal u.",
       "description": "The outer function applied to the output of the inner function.",
       "type": "select",
       "default": "sin",
       "group": "chain-rule-group",
-      "affects": "composed curve and outer derivative",
-      "pedagogicalWeight": "core",
       "options": [
-        { "value": "sin",    "label": "sin(u)" },
-        { "value": "exp",    "label": "eᵘ" },
-        { "value": "square", "label": "u²" },
-        { "value": "cube",   "label": "u³" }
-      ]
+        { "value": "sin",    "label": "sin(u)",  "description": "Oscillating outer stage with bounded derivative." },
+        { "value": "exp",    "label": "eᵘ",      "description": "Exponential outer stage — grows rapidly." },
+        { "value": "square", "label": "u²",      "description": "Quadratic outer stage — derivative = 2u." },
+        { "value": "cube",   "label": "u³",      "description": "Cubic outer stage — derivative = 3u²." }
+      ],
+      "affects": "composed curve and outer derivative",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "inner-function",
       "label": "Inner function g(x)",
+      "scenarioLabel": "Inner stage",
+      "tooltip": "The first stage of the pipeline — applied to the raw input x. The inner derivative du/dx measures how sensitive the intermediate signal is to the input. A zero inner derivative blocks the composed gradient entirely.",
       "description": "The inner function applied to the input x.",
       "type": "select",
       "default": "square",
       "group": "chain-rule-group",
-      "affects": "composed curve and inner derivative",
-      "pedagogicalWeight": "core",
       "options": [
-        { "value": "square", "label": "x²" },
-        { "value": "linear", "label": "x" },
-        { "value": "cube",   "label": "x³" },
-        { "value": "sqrt",   "label": "√|x|" }
-      ]
+        { "value": "square", "label": "x²",   "description": "Quadratic inner stage — zero derivative at x = 0." },
+        { "value": "linear", "label": "x",    "description": "Identity inner stage — chain rule reduces to plain derivative." },
+        { "value": "cube",   "label": "x³",   "description": "Cubic inner stage — zero at x = 0, large elsewhere." },
+        { "value": "sqrt",   "label": "√|x|", "description": "Square root — large derivative near x = 0." }
+      ],
+      "affects": "composed curve and inner derivative",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "x-position",
       "label": "x",
-      "description": "The input value at which to evaluate the composed derivative. Drag the point on the curve or adjust this slider.",
+      "scenarioLabel": "Input value",
+      "tooltip": "The raw input value fed into the first stage of the pipeline. Drag the point on the curve or adjust this slider to see how the composed derivative changes at each input.",
+      "description": "The input value at which to evaluate the composed derivative.",
       "type": "slider",
       "min": -3,
       "max": 3,
@@ -64,11 +123,13 @@
     {
       "id": "show-components",
       "label": "Show component derivatives",
+      "scenarioLabel": "Show stage-by-stage breakdown",
+      "tooltip": "Displays the inner derivative du/dx and outer derivative dy/du separately alongside their product dy/dx. Turn this on to see how the two pipeline stages contribute to the composed sensitivity.",
       "description": "Display du/dx and dy/du separately alongside their product dy/dx.",
       "type": "toggle",
       "default": true,
       "group": "chain-rule-group",
-      "affects": "annotation panel",
+      "affects": "annotation panel breakdown",
       "pedagogicalWeight": "secondary"
     }
   ],
@@ -80,30 +141,73 @@
       "defaultExpanded": true
     }
   ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "visualizationLayers": [
+    {
+      "id": "composed-curve",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": false,
+      "label": "Composed function curve",
+      "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -4, "yMax": 4 },
+      "a11yDescription": "Smooth curve showing the composed output y = f(g(x)) as the input x varies"
+    },
+    {
+      "id": "tangent-line",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "label": "Tangent line at current point",
+      "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -4, "yMax": 4 },
+      "a11yDescription": "Tangent line at the current point, coloured amber when the composed derivative is near zero"
+    },
+    {
+      "id": "current-point",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Current input point",
+      "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -4, "yMax": 4 },
+      "a11yDescription": "Draggable point on the curve marking the current input value"
+    }
+  ],
+  "insights": [
+    {
+      "id": "chain-insight-1",
+      "trigger": "Set inner function to x² and outer to sin(u), then move x near 0",
+      "observation": "The composed derivative dy/dx approaches 0 at x = 0 even though sin(u) has a nonzero derivative there",
+      "explanation": "The inner derivative du/dx = 2x is zero at x = 0, so the product (dy/du) · (du/dx) = 0 regardless of the outer derivative. The inner function's flat point suppresses the entire composed derivative. In neural networks, this is the vanishing gradient phenomenon: a saturated or flat inner layer blocks gradient flow to earlier layers."
+    },
+    {
+      "id": "chain-insight-2",
+      "trigger": "Set outer function to eᵘ and inner to x³, then move x to a large value like 2.5",
+      "observation": "The composed derivative becomes extremely large — the tangent line is almost vertical",
+      "explanation": "Both du/dx = 3x² and dy/du = exp(x³) grow rapidly. Their product amplifies the gradient enormously. This is the exploding gradient phenomenon: the mirror image of vanishing gradients. Gradient clipping and careful weight initialisation are designed to prevent this in deep networks."
+    },
+    {
+      "id": "chain-insight-3",
+      "trigger": "Set inner function to x and outer to u², so the composition is x². Move the point to x = 0",
+      "observation": "The component derivatives are du/dx = 1 and dy/du = 2u = 2x, giving dy/dx = 2x — which matches differentiating x² directly",
+      "explanation": "When the inner function is the identity, the chain rule collapses to the standard derivative. The chain rule is a generalisation, not a separate rule. All ordinary derivative rules are special cases of the chain rule."
+    }
+  ],
   "initialState": {
     "outer-function": "sin",
     "inner-function": "square",
     "x-position": 1,
     "show-components": true
   },
-  "insights": [
-    {
-      "id": "chain-insight-1",
-      "trigger": "Set inner function to x² and outer to sin(u), then move x near 0.",
-      "observation": "The composed derivative dy/dx approaches 0 at x = 0 even though sin(u) has a nonzero derivative there.",
-      "explanation": "The inner derivative du/dx = 2x is zero at x = 0, so the product (dy/du) · (du/dx) = 0 regardless of the outer derivative. The inner function's flat point suppresses the entire composed derivative."
-    },
-    {
-      "id": "chain-insight-2",
-      "trigger": "Set outer function to eᵘ and inner to x³, then move x to a large value like 2.5.",
-      "observation": "The composed derivative becomes extremely large — the tangent line is almost vertical.",
-      "explanation": "Both du/dx = 3x² and dy/du = eˣ³ grow rapidly. Their product amplifies the gradient. This is the exploding gradient phenomenon: the mirror image of vanishing gradients."
-    },
-    {
-      "id": "chain-insight-3",
-      "trigger": "Set inner function to x and outer to u², so the composition is x². Move the point to x = 0.",
-      "observation": "The component derivatives are du/dx = 1 and dy/du = 2u = 2x, giving dy/dx = 2x — which matches differentiating x² directly.",
-      "explanation": "When the inner function is the identity, the chain rule collapses to the standard derivative. The chain rule is a generalisation, not a separate rule."
-    }
-  ]
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/the-chain-rule/playground-01.webp",
+  "noscriptFallback": "The interactive chain rule explorer requires JavaScript. The composition y = f(g(x)) can be differentiated using dy/dx = (dy/du) · (du/dx) where u = g(x). For example, y = sin(x²) has derivative dy/dx = cos(x²) · 2x. At x = 0, the inner derivative 2x = 0 forces the composed derivative to zero even though cos(0) = 1.",
+  "a11yDescription": "Interactive chain rule playground showing a composed function curve. A draggable point marks the current input value. An annotation panel shows the inner derivative du/dx, the outer derivative dy/du, and their product dy/dx. Select menus choose the inner and outer functions. The scenario frames the composition as a two-stage signal processing pipeline."
 }

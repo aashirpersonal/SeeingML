@@ -7,6 +7,7 @@ import DomainSidebar from '@components/ui/DomainSidebar.astro';
 import Badge from '@components/ui/Badge.astro';
 import { DOMAINS, getDomain } from '@lib/data/domains';
 import type { Topic, Chapter } from '@lib/types';
+import { domainJsonLd } from '@lib/seo/jsonld';
 
 const DIFFICULTY_COLORS: Record<string, string> = {
   foundational: 'var(--color-domain-4)',
@@ -58,18 +59,31 @@ const domain = getDomain(domainSlug);
 if (!domain) throw new Error(`Domain not found: ${domainSlug}`);
 
 const totalMinutes = topics.reduce((sum, t) => sum + t.estimatedMinutes, 0);
+const totalChapters = topics.reduce((sum, t) => sum + t.chapterPreviews.length, 0);
 const domainStats = {
   topics: `${topics.length} topic${topics.length !== 1 ? 's' : ''}`,
+  chapters: totalChapters > 0
+    ? `${totalChapters} chapter${totalChapters !== 1 ? 's' : ''}`
+    : null,
   time:
     totalMinutes >= 60
-      ? `~${Math.ceil(totalMinutes / 60)} hr`
+      ? `~${(totalMinutes / 60).toFixed(1)} hrs`
       : totalMinutes > 0
         ? `${totalMinutes} min`
-        : '—',
+        : null,
 };
+
+const pageUrl = `https://seeingml.com/domains/${domainSlug}`;
+const pageJsonLd = domainJsonLd(domain, pageUrl);
 ---
 
-<BaseLayout title={`${domain.title} — SeeingML`} description={domain.tagline} showFooter={false}>
+<BaseLayout
+  title={`${domain.title} — SeeingML`}
+  description={domain.tagline}
+  showFooter={false}
+  canonicalUrl={pageUrl}
+  jsonLd={pageJsonLd}
+>
   <SidebarLayout>
     <DomainSidebar slot="sidebar" activeSlug={domainSlug} />
 
@@ -90,7 +104,7 @@ const domainStats = {
           {domain.description}
         </p>
         <p class="mt-3 text-xs text-[var(--color-text-subtle)]">
-          ⬡ {domainStats.topics} · ◷ {domainStats.time}
+          ⬡ {domainStats.topics}{domainStats.chapters ? ` · ${domainStats.chapters}` : ''}{domainStats.time ? ` · ◷ ${domainStats.time}` : ''}
         </p>
 
         <div class="my-8 border-t border-[var(--color-border-subtle)]"></div>
@@ -141,7 +155,9 @@ const domainStats = {
                       <Badge icon="◷" label={`${topic.estimatedMinutes} min`} />
                       <Badge
                         icon="≡"
-                        label={`${topic.chapterPreviews.length} chapter${topic.chapterPreviews.length !== 1 ? 's' : ''}`}
+                        label={topic.chapterPreviews.length > 0
+                          ? `${topic.chapterPreviews.length} chapter${topic.chapterPreviews.length !== 1 ? 's' : ''}`
+                          : 'Coming soon'}
                       />
                     </div>
 

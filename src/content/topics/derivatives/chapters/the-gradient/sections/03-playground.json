@@ -1,75 +1,223 @@
 {
+  "playgroundSchemaVersion": 2,
   "id": "grad-playground",
   "chapterId": "the-gradient",
   "type": "playground",
   "order": 3,
   "estimatedMinutes": 5,
-  "title": "Explore the Gradient",
-  "instructions": "Drag the point to any location on the loss surface. The purple arrow shows the gradient ∇L — pointing uphill. The amber arrow shows −η∇L — the direction and distance of one gradient descent step. Switch surfaces to see how the gradient field changes. On the saddle surface, notice that the gradient can point toward a region of lower loss in one direction but higher loss in another.",
   "playgroundType": "gradient-descent",
-  "playgroundSchemaVersion": 1,
-  "a11yDescription": "Interactive gradient explorer showing a loss surface as a contour map. A draggable point can be placed anywhere on the surface. Two arrows indicate the gradient direction (uphill, purple) and the negative gradient scaled by the learning rate (downhill step, amber). Controls allow choosing the surface type and learning rate.",
-  "noscriptFallback": "Interactive gradient explorer. On the bowl surface f(x₁,x₂)=x₁²+x₂², the gradient at (1,1) is (2,2), pointing toward the upper-right corner — away from the minimum at the origin. The gradient descent update subtracts a small multiple of this vector from the current position, moving toward the minimum. On the saddle surface f(x₁,x₂)=x₁²−x₂², the gradient at (1,1) is (2,−2): the surface is a valley in the x₂ direction and a ridge in x₁, so the gradient points toward the ridge.",
-  "fallbackMode": "static-image",
+  "title": "Explore the Gradient",
+  "subtitle": "Drag the marker to any location on the terrain. The amber arrow shows the steepest downhill direction from where you stand. Switch terrains to see how the slope changes across different landscapes.",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A hiker explores a mountain range using a topographic map. The contour lines show surfaces of equal elevation. At each position, the hiker wants to know: which direction leads downhill most steeply? The arrow shows that direction. The hiker's goal is to reach the valley floor.",
+    "elementMeaning": "The 'You are here' marker shows your current position on the terrain. Drag it anywhere on the map to move. When gradient arrows are enabled, an amber arrow labelled 'Downhill direction' shows the steepest route to lower ground from your current position. The length of the arrow shows how steep the slope is at that location — longer means steeper.",
+    "axes": {
+      "x": "Longitude",
+      "y": "Latitude"
+    },
+    "defaultStateDescription": "A bowl-shaped valley: the terrain rises in every direction away from the centre. The minimum is at the origin. The downhill arrow always points toward the valley floor, regardless of where you stand.",
+    "whatToNotice": "On the bowl terrain, the arrow always points toward the centre — the valley floor. On the saddle terrain, drag toward the origin and notice the arrow shrinks toward zero, even though the origin is not a valley. On the ravine terrain, watch how the arrow bounces between the steep walls instead of pointing along the valley floor."
+  },
+  "interpretations": [
+    {
+      "id": "grad-interp-default",
+      "conditions": [],
+      "headline": "Standing on the slope — the arrow shows the way down",
+      "body": "The amber arrow points in the direction that descends most steeply from where you are standing. Walking in that direction takes you downhill faster than any other route. The steeper the terrain, the longer the arrow. At the valley floor, the arrow vanishes entirely — there is no lower point to walk toward.",
+      "leadsTo": "A learning algorithm does exactly this — it reads the slope at its current position and takes a step downhill. The mathematical name for the slope of a function measured in every direction at once is the gradient. Gradient descent means repeatedly stepping in the downhill direction until the slope reaches zero."
+    },
+    {
+      "id": "grad-interp-bowl",
+      "conditions": [
+        { "param": "surface_type", "operator": "==", "value": "bowl" }
+      ],
+      "headline": "The valley floor — no direction is downhill from here",
+      "body": "This terrain is a perfectly shaped bowl. The surface rises in every direction away from the centre. If you drag the marker to the very centre, the downhill arrow vanishes — the terrain is flat there. There is no lower point to walk toward. The hiker has reached the bottom of the valley.",
+      "implication": "When the slope reaches zero, the descent stops. On this bowl terrain, the centre is always the lowest point, so stopping here means success. The hiker is guaranteed to find the valley floor no matter where they start — because every path on a bowl leads down to the same bottom.",
+      "leadsTo": "In neural network training, finding the valley floor means the model has stopped improving. Whether it found the best valley or just a local one is one of the central questions in deep learning. Bowl-shaped loss surfaces — which appear in simple linear models — guarantee that the bottom found is always the global one."
+    },
+    {
+      "id": "grad-interp-saddle",
+      "conditions": [
+        { "param": "surface_type", "operator": "==", "value": "saddle" }
+      ],
+      "headline": "A mountain pass — downhill one way, uphill the other",
+      "body": "This terrain is shaped like a mountain pass — called a saddle point because it resembles the middle of a horse's saddle. Walk north and you descend; walk east and you climb. At the very centre, the downhill arrow shrinks toward zero — not because you have reached a valley, but because the slopes in opposite directions cancel each other out. The centre is neither a peak nor a valley: it is a crossing point between two ridges.",
+      "implication": "Saddle points are treacherous for a hiker trying to find the lowest valley. The slope is near zero at the crossing point, so the hiker barely moves. It looks like progress has stopped — but the hiker has not reached the bottom. Stepping sideways off the pass would reveal a genuine downward slope in a direction the arrow could not see.",
+      "leadsTo": "Saddle points are far more common than dead ends in high-dimensional neural networks. Much of modern optimisation research is about escaping them efficiently. Optimisers like Adam accumulate a history of past steps, which gives them momentum to push through nearly-flat regions and continue moving even when the local slope is almost zero."
+    },
+    {
+      "id": "grad-interp-ravine",
+      "conditions": [
+        { "param": "surface_type", "operator": "==", "value": "ravine" }
+      ],
+      "headline": "A narrow ravine — steep walls, shallow floor",
+      "body": "This terrain is shaped like a deep ravine. The walls drop sharply in one direction but the floor runs almost flat toward the valley's end. A hiker walking straight downhill at each step bounces back and forth across the ravine rather than walking along the floor toward the exit. The descent arrow is long where the walls are steep, but the hiker makes very little progress toward the valley's end with each bounce.",
+      "implication": "When the terrain is much steeper in one direction than another, walking straight downhill is inefficient. The hiker zigzags across the ravine instead of making progress along it. Using a smaller step size reduces the zigzag but makes the whole journey much longer.",
+      "leadsTo": "This ravine shape is common in neural network loss landscapes. Optimisers like Adam were designed specifically for this — they learn the shape of the terrain and adjust their step size in each direction independently, effectively smoothing the ravine walls so the descent can proceed along the floor instead of bouncing across it."
+    },
+    {
+      "id": "grad-interp-multimodal",
+      "conditions": [
+        { "param": "surface_type", "operator": "==", "value": "multimodal" }
+      ],
+      "headline": "Many peaks and valleys — where you start determines where you end up",
+      "body": "This terrain has multiple hills and valleys scattered across the map. At any location, the downhill arrow points toward the nearest valley — but not necessarily the deepest one. A hiker starting near one valley will descend into it, never seeing the deeper valley on the other side of a ridge. The slope is steep on the hillsides, gentle near the peaks, and zero at every valley floor.",
+      "implication": "A hiker can only see the local slope — the downhill direction from where they stand. They cannot see distant valleys. Starting position strongly influences which valley is found, and there is no guarantee it is the deepest one on the map.",
+      "leadsTo": "Neural network loss surfaces are similarly irregular, with many local valleys. In practice, the local valleys found by gradient descent are often good enough — their depth is close to the global minimum. Adding randomness to the step direction, known as stochastic gradient descent, can help a hiker escape shallow valleys and explore more of the terrain before settling."
+    }
+  ],
   "parameters": [
     {
       "id": "surface_type",
       "label": "Surface",
+      "scenarioLabel": "Terrain type",
+      "tooltip": "Choose the mountain terrain for the hiker to explore. Each terrain illustrates a different landscape shape and has different behaviour when walking downhill.",
+      "description": "Select the loss surface type.",
       "type": "select",
+      "default": "bowl",
+      "group": "grad-explorer-group",
       "options": [
-        { "value": "bowl",       "label": "Bowl — x₁² + x₂²"       },
-        { "value": "saddle",     "label": "Saddle — x₁² − x₂²"     },
-        { "value": "ravine",     "label": "Ravine — x₁² + 10x₂²"   },
-        { "value": "multimodal", "label": "Multimodal — sin×cos + 0.1r²" }
+        { "value": "bowl",       "label": "Bowl — valley with a single floor",           "description": "Convex bowl with a single global minimum at the origin." },
+        { "value": "saddle",     "label": "Saddle — a mountain pass",                    "description": "Saddle point at the origin — uphill in one direction, downhill in another." },
+        { "value": "ravine",     "label": "Ravine — steep walls, shallow floor",         "description": "Ill-conditioned terrain with very different steepness per direction." },
+        { "value": "multimodal", "label": "Hills and valleys — many local floors",       "description": "Multiple local minima — starting position determines which valley you reach." }
       ],
-      "default": "bowl"
+      "affects": "terrain contour map and gradient field",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "learning_rate",
-      "label": "Learning rate η",
+      "label": "Step size",
+      "scenarioLabel": "Step size",
+      "tooltip": "How far the hiker moves in each step. A small step size means slow but stable descent. A large step size can overshoot the valley and bounce back and forth.",
+      "description": "Scaling factor for the gradient descent step.",
       "type": "slider",
       "min": 0.01,
       "max": 0.8,
       "step": 0.01,
-      "default": 0.2
+      "default": 0.2,
+      "group": "grad-explorer-group",
+      "affects": "length of the descent step arrow",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "show_gradient",
-      "label": "Show gradient arrows",
+      "label": "Show downhill arrow",
+      "scenarioLabel": "Show downhill arrow",
+      "tooltip": "Shows an arrow pointing in the steepest downhill direction from your current position. Hide it to focus on reading the contour map alone.",
+      "description": "Toggle gradient and descent step arrows.",
       "type": "toggle",
-      "default": true
+      "default": true,
+      "group": "grad-explorer-group",
+      "affects": "gradient arrow visibility",
+      "pedagogicalWeight": "supporting"
     },
     {
       "id": "show_contours",
       "label": "Show contours",
+      "scenarioLabel": "Show elevation contours",
+      "tooltip": "Draws the topographic contour lines — curves of equal elevation on the terrain. Contours close together mean steep terrain; spread contours mean a gentle slope.",
+      "description": "Toggle the contour map overlay.",
       "type": "toggle",
-      "default": true
+      "default": true,
+      "group": "grad-explorer-group",
+      "affects": "contour line visibility",
+      "pedagogicalWeight": "supporting"
     },
     {
       "id": "x-position",
       "label": "x₁ position",
+      "scenarioLabel": "East–west location",
+      "tooltip": "The hiker's east–west coordinate on the terrain. Combined with x₂ (north–south), this fixes the current position on the map.",
+      "description": "Horizontal coordinate of the current point.",
       "type": "slider",
       "min": -2.5,
       "max": 2.5,
       "step": 0.01,
-      "default": 1.5
+      "default": 1.5,
+      "group": "grad-explorer-group",
+      "affects": "point position and gradient computation",
+      "pedagogicalWeight": "core"
     },
     {
       "id": "y-position",
       "label": "x₂ position",
+      "scenarioLabel": "North–south location",
+      "tooltip": "The hiker's north–south coordinate on the terrain. Combined with x₁ (east–west), this fixes the current position on the map.",
+      "description": "Vertical coordinate of the current point.",
       "type": "slider",
       "min": -2.5,
       "max": 2.5,
       "step": 0.01,
-      "default": 1.5
+      "default": 1.5,
+      "group": "grad-explorer-group",
+      "affects": "point position and gradient computation",
+      "pedagogicalWeight": "core"
     }
   ],
   "parameterGroups": [
     {
       "id": "grad-explorer-group",
       "label": "Gradient Explorer",
-      "parameterIds": ["surface_type", "learning_rate", "show_gradient", "show_contours", "x-position", "y-position"],
-      "defaultOpen": true
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "visualizationLayers": [
+    {
+      "id": "contour-map",
+      "layerType": "fill",
+      "config": {},
+      "zIndex": 0,
+      "visible": true,
+      "toggleable": true,
+      "label": "Terrain contours",
+      "a11yDescription": "Topographic contour map showing elevation levels of the mountain terrain as concentric curves, coloured from dark green valleys to pale tan peaks"
+    },
+    {
+      "id": "gradient-arrows",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": true,
+      "label": "Downhill direction arrow",
+      "a11yDescription": "Amber arrow labelled Downhill direction showing the steepest route to lower ground from the hiker's current position"
+    },
+    {
+      "id": "current-point",
+      "layerType": "vector-arrows",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Hiker location",
+      "a11yDescription": "Draggable marker labelled You are here, representing the hiker's current location on the terrain"
+    }
+  ],
+  "insights": [
+    {
+      "id": "insight-zero-gradient",
+      "trigger": "Drag the marker to the centre of the bowl surface",
+      "observation": "The downhill arrow vanishes — the terrain is flat at the valley floor",
+      "explanation": "At the minimum of the bowl terrain, the slope is zero in every direction. There is no lower point to walk toward. Gradient descent stops here because there is nothing to descend toward. This is the only location on the bowl where the downhill arrow disappears completely."
+    },
+    {
+      "id": "insight-saddle-stall",
+      "trigger": "Switch to the saddle surface and drag the marker toward the centre of the map",
+      "observation": "The downhill arrow shrinks toward zero at the centre, even though it is not a valley",
+      "explanation": "The saddle terrain rises in one direction and falls in another. At the crossing point, the two slopes cancel and the arrow nearly vanishes. But the centre is not a valley — move sideways and you will find a downward slope again. A hiker pausing here would mistake the crossing point for a destination."
+    },
+    {
+      "id": "insight-large-lr",
+      "trigger": "Increase the step size to 0.7 and watch the amber arrow near the steep ravine walls",
+      "observation": "The step arrow is very long — it points past the valley floor and up the opposite wall",
+      "explanation": "A large step size moves the hiker further than the slope suggests is safe. When the step overshoots the valley floor, the next step overshoots back in the opposite direction. The hiker bounces back and forth across the ravine rather than settling at the bottom. Reducing the step size tames the bounce."
     }
   ],
   "initialState": {
@@ -80,21 +228,9 @@
     "x-position": 1.5,
     "y-position": 1.5
   },
-  "insights": [
-    {
-      "trigger": "Drag the point to the centre of the bowl surface",
-      "observation": "Both arrows vanish — the gradient is zero at the minimum",
-      "explanation": "At the minimum of f(x₁,x₂)=x₁²+x₂², both partial derivatives are zero: ∂f/∂x₁=2x₁=0 and ∂f/∂x₂=2x₂=0. The gradient vector is (0,0). There is no uphill direction from the minimum — the loss surface is flat there. Gradient descent stops (or nearly stops) when ‖∇L‖ is close to zero, which is why reaching the minimum causes the update magnitude to shrink to nearly nothing."
-    },
-    {
-      "trigger": "Switch to the saddle surface and drag the point to (1, 0)",
-      "observation": "The gradient points along the x₁ axis — directly away from the saddle point at the origin",
-      "explanation": "At (1, 0) on f(x₁,x₂)=x₁²−x₂², the gradient is (2·1, −2·0)=(2,0). The surface rises in the x₁ direction and descends in the x₂ direction at this location. Moving to exactly (0,0) would make the gradient zero, but (0,0) is a saddle point — not a minimum. The loss is lower at (0,1) than at (0,0), but gradient descent starting from (1,0) on this surface will converge to the saddle, illustrating that zero gradient does not always mean minimum."
-    },
-    {
-      "trigger": "Increase the learning rate to 0.7 and observe the amber step arrow near a contour",
-      "observation": "The step arrow is long — it can overshoot the minimum",
-      "explanation": "A large learning rate η makes the update step η∇L large relative to the curvature of the surface. When the step is larger than the region where the gradient is a reliable linear approximation of the loss, the update can land in a higher-loss region than where it started. This is why learning rate tuning is important: too small means slow convergence; too large means instability."
-    }
-  ]
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/the-gradient/playground-01.webp",
+  "noscriptFallback": "Interactive gradient explorer showing a mountain terrain as a topographic map. On the bowl surface f(x₁,x₂)=x₁²+x₂², the gradient at (1,1) is (2,2), pointing toward the upper-right corner away from the minimum at the origin. The gradient descent update subtracts a small multiple of this vector from the current position, moving toward the minimum. On the saddle surface f(x₁,x₂)=x₁²−x₂², the gradient at (1,1) is (2,−2): the surface is a valley in the x₂ direction and a ridge in x₁. The saddle point at the origin has zero gradient but is not a minimum.",
+  "a11yDescription": "Interactive gradient explorer showing a mountain landscape as a topographic map. Terrain is coloured from dark green valleys to pale tan peaks. A marker labelled You are here represents the hiker's current location and can be dragged anywhere on the map. An amber arrow labelled Downhill direction shows the steepest route to lower ground. Controls select the terrain type and step size."
 }

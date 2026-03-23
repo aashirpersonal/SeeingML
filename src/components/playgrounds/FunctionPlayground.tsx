@@ -157,6 +157,11 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
         .attr('x2', xScaleC(0)).attr('y2', innerH)
         .attr('stroke', border).attr('stroke-width', 1);
 
+      g.append('text').attr('x', innerW + 4).attr('y', yScaleC(0) + 4)
+        .attr('font-size', 11).attr('fill', textSubtle).text(config.context?.axes?.x ?? 'x');
+      g.append('text').attr('x', xScaleC(0) + 4).attr('y', -6)
+        .attr('font-size', 11).attr('fill', textSubtle).text(config.context?.axes?.y ?? 'y');
+
       const outer = CHAIN_FUNCTIONS[outerFnId] ?? CHAIN_FUNCTIONS['sin'];
       const inner = CHAIN_FUNCTIONS[innerFnId] ?? CHAIN_FUNCTIONS['square'];
 
@@ -216,7 +221,7 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
         .attr('x', 6).attr('y', 18)
         .attr('fill', textSubtle).attr('font-size', 11)
         .attr('font-family', 'var(--font-mono, monospace)')
-        .text(`y = ${composedLabel}`);
+        .text('Composed output');
 
       // Component derivatives annotation panel
       if (showComponents && isFinite(y) && isFinite(dyDx)) {
@@ -225,9 +230,9 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
         const baseY = ptPy - 48;
         const lineH = 16;
         const rows = [
-          { label: `du/dx = ${duDx.toFixed(3)}`, color: colorA },
-          { label: `dy/du = ${dyDu.toFixed(3)}`, color: colorB },
-          { label: `dy/dx = ${dyDx.toFixed(3)}`, color: isVanishing ? domain5 : textMuted },
+          { label: `Inner rate: ×${duDx.toFixed(3)}`, color: colorA },
+          { label: `Outer rate: ×${dyDu.toFixed(3)}`, color: colorB },
+          { label: `Total rate: ×${dyDx.toFixed(3)}`, color: isVanishing ? domain5 : textMuted },
         ];
         rows.forEach((row, i) => {
           g.append('text')
@@ -288,6 +293,11 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
         .attr('x2', xScaleD(0)).attr('y2', innerH)
         .attr('stroke', border).attr('stroke-width', 1);
 
+      g.append('text').attr('x', innerW + 4).attr('y', yScaleD(0) + 4)
+        .attr('font-size', 11).attr('fill', textSubtle).text(config.context?.axes?.x ?? 'x');
+      g.append('text').attr('x', xScaleD(0) + 4).attr('y', -6)
+        .attr('font-size', 11).attr('fill', textSubtle).text(config.context?.axes?.y ?? 'y');
+
       // Function curve — 200 sampled points with NaN handling for ln
       const curvePoints: [number, number][] = d3.range(0, 200).map((i) => {
         const x = -DERIV_RANGE + i * (2 * DERIV_RANGE / 199);
@@ -336,11 +346,11 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       // Function name label (top-left) and derivative readout near point
       if (showDerivValue && isFinite(yAtX)) {
         const fnLabel =
-          fnId === 'x2'  ? 'f(x) = x²'    :
-          fnId === 'x3'  ? 'f(x) = x³'    :
-          fnId === 'sin' ? 'f(x) = sin(x)' :
-          fnId === 'exp' ? 'f(x) = eˣ'    :
-                           'f(x) = ln(x)';
+          fnId === 'x2'  ? 'Accelerating'       :
+          fnId === 'x3'  ? 'Cubic curve'        :
+          fnId === 'sin' ? 'Oscillating'        :
+          fnId === 'exp' ? 'Exponential growth' :
+                           'Logarithmic';
         g.append('text')
           .attr('x', 6).attr('y', 18)
           .attr('fill', textSubtle).attr('font-size', 11)
@@ -350,12 +360,16 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
         if (isFinite(derivAtX)) {
           const labelX = ptPx < innerW * 0.75 ? ptPx + 14 : ptPx - 14;
           const labelAnchor = ptPx < innerW * 0.75 ? 'start' : 'end';
+          const speedLabel = Math.abs(derivAtX) < 0.15 ? 'Flat road' :
+            derivAtX > 2  ? 'Climbing fast'    :
+            derivAtX > 0  ? 'Climbing'         :
+            derivAtX < -2 ? 'Descending fast'  : 'Descending';
           g.append('text')
             .attr('x', labelX).attr('y', ptPy - 12)
             .attr('fill', textMuted).attr('font-size', 11)
             .attr('text-anchor', labelAnchor)
             .attr('font-family', 'var(--font-mono, monospace)')
-            .text(`f′(${clampedX.toFixed(2)}) = ${derivAtX.toFixed(2)}`);
+            .text(speedLabel);
         }
       }
 
@@ -382,126 +396,186 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       return; // skip vector-ops rendering
     }
 
-    // ── Grid ──────────────────────────────────────────────────────────────────
-    d3.range(-AXIS_RANGE, AXIS_RANGE + 1, 1).forEach((v) => {
-      g.append('line')
-        .attr('x1', xScale(v)).attr('y1', 0)
-        .attr('x2', xScale(v)).attr('y2', innerH)
-        .attr('stroke', borderSubtle).attr('stroke-width', 0.5);
-      g.append('line')
-        .attr('x1', 0).attr('y1', yScale(v))
-        .attr('x2', innerW).attr('y2', yScale(v))
-        .attr('stroke', borderSubtle).attr('stroke-width', 0.5);
-    });
+    // ── OCEAN NAVIGATION CHART ───────────────────────────────────────────────
+    const OCEAN_BG = '#0a2a3a';
+    const COLOR_WIND = '#5ba4cf';
+    const COLOR_CURRENT = '#52b788';
+    const COLOR_RESULTANT = '#f4a261';
 
-    // ── Axes ──────────────────────────────────────────────────────────────────
-    g.append('line')
-      .attr('x1', 0).attr('y1', yScale(0))
-      .attr('x2', innerW).attr('y2', yScale(0))
-      .attr('stroke', border).attr('stroke-width', 1);
-    g.append('line')
-      .attr('x1', xScale(0)).attr('y1', 0)
-      .attr('x2', xScale(0)).attr('y2', innerH)
-      .attr('stroke', border).attr('stroke-width', 1);
+    // Full-SVG ocean background, inserted before defs so it sits behind everything
+    svg.insert('rect', 'defs')
+      .attr('x', 0).attr('y', 0)
+      .attr('width', '100%').attr('height', '100%')
+      .attr('fill', OCEAN_BG);
 
+    // Ocean-specific arrowhead markers
+    function addOceanArrow(id: string, fill: string, mw: number, mh: number) {
+      defs.append('marker')
+        .attr('id', id)
+        .attr('viewBox', '0 -5 10 10')
+        .attr('refX', 8)
+        .attr('refY', 0)
+        .attr('markerWidth', mw)
+        .attr('markerHeight', mh)
+        .attr('orient', 'auto')
+        .append('path')
+        .attr('d', 'M0,-5L10,0L0,5')
+        .attr('fill', fill);
+    }
+    addOceanArrow('oc-wind', COLOR_WIND, 10, 7);
+    addOceanArrow('oc-current', COLOR_CURRENT, 10, 7);
+    addOceanArrow('oc-resultant', COLOR_RESULTANT, 12, 9);
+
+    // ── Wave texture ──────────────────────────────────────────────────────────
+    const waveCount = 14;
+    const amplitude = 4;
+    const wavelength = innerW / 3;
+    const waveLineGen = d3.line<[number, number]>()
+      .x((d) => d[0])
+      .y((d) => d[1])
+      .curve(d3.curveCatmullRom);
+
+    for (let row = 0; row <= waveCount; row++) {
+      const rowY = (row / waveCount) * innerH;
+      const phaseOffset = row * 0.7;
+      const wavePoints: [number, number][] = d3.range(0, 81).map((i) => {
+        const wx = (i / 80) * innerW;
+        const wy = rowY + amplitude * Math.sin((wx / wavelength) * 2 * Math.PI + phaseOffset);
+        return [wx, wy];
+      });
+      g.append('path')
+        .datum(wavePoints)
+        .attr('d', waveLineGen)
+        .attr('stroke', 'rgba(255,255,255,0.06)')
+        .attr('stroke-width', 1)
+        .attr('fill', 'none');
+    }
+
+    // ── Compass grid (centre H + V lines only) ────────────────────────────────
     const ox = xScale(0);
     const oy = yScale(0);
 
-    // ── Mode-specific layer ────────────────────────────────────────────────────
+    g.append('line')
+      .attr('x1', 0).attr('y1', oy)
+      .attr('x2', innerW).attr('y2', oy)
+      .attr('stroke', 'rgba(255,255,255,0.15)')
+      .attr('stroke-width', 1);
+    g.append('line')
+      .attr('x1', ox).attr('y1', 0)
+      .attr('x2', ox).attr('y2', innerH)
+      .attr('stroke', 'rgba(255,255,255,0.15)')
+      .attr('stroke-width', 1);
+
+    g.append('text')
+      .attr('x', innerW - 4).attr('y', oy - 6)
+      .attr('fill', 'rgba(255,255,255,0.4)').attr('font-size', 10)
+      .attr('text-anchor', 'end')
+      .text('East →');
+    g.append('text')
+      .attr('x', ox + 6).attr('y', 14)
+      .attr('fill', 'rgba(255,255,255,0.4)').attr('font-size', 10)
+      .text('↑ North');
+
+    // ── Boat at origin ────────────────────────────────────────────────────────
+    const boatG = g.append('g').attr('transform', `translate(${ox}, ${oy})`);
+    boatG.append('path')
+      .attr('d', 'M -8,5 C -10,5 -10,-5 0,-6 C 10,-5 10,5 8,5 Z')
+      .attr('fill', '#f0e6d3')
+      .attr('stroke', 'rgba(0,0,0,0.3)')
+      .attr('stroke-width', 0.5);
+    boatG.append('line')
+      .attr('x1', 0).attr('y1', -6)
+      .attr('x2', 0).attr('y2', -14)
+      .attr('stroke', '#f0e6d3')
+      .attr('stroke-width', 1);
+    boatG.append('path')
+      .attr('d', 'M 0,-13 L 7,-6 L 0,-6 Z')
+      .attr('fill', '#e8d5b7')
+      .attr('stroke', 'rgba(0,0,0,0.3)')
+      .attr('stroke-width', 0.5);
+    boatG.append('text')
+      .attr('x', 0).attr('y', 20)
+      .attr('fill', 'rgba(255,255,255,0.6)')
+      .attr('font-size', 10)
+      .attr('text-anchor', 'middle')
+      .text('Boat');
+
+    // ── Mode-specific layer ───────────────────────────────────────────────────
+    const aTipX = xScale(vecAx);
+    const aTipY = yScale(vecAy);
+    const bTipX = xScale(vecBx);
+    const bTipY = yScale(vecBy);
+
     if (displayMode === 'addition') {
       const sumX = vecAx + vecBx;
       const sumY = vecAy + vecBy;
-      const axTipX = xScale(vecAx);
-      const axTipY = yScale(vecAy);
-      const bxTipX = xScale(vecBx);
-      const bxTipY = yScale(vecBy);
       const sumTipX = xScale(sumX);
       const sumTipY = yScale(sumY);
 
+      // Dashed parallelogram construction lines (no arrowhead)
       g.append('line')
-        .attr('x1', axTipX).attr('y1', axTipY)
+        .attr('x1', aTipX).attr('y1', aTipY)
         .attr('x2', sumTipX).attr('y2', sumTipY)
-        .attr('stroke', colorB).attr('stroke-width', 1.5)
-        .attr('stroke-dasharray', '5 3').attr('opacity', 0.5);
-
+        .attr('stroke', 'rgba(255,255,255,0.2)')
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '4,4');
       g.append('line')
-        .attr('x1', bxTipX).attr('y1', bxTipY)
+        .attr('x1', bTipX).attr('y1', bTipY)
         .attr('x2', sumTipX).attr('y2', sumTipY)
-        .attr('stroke', colorA).attr('stroke-width', 1.5)
-        .attr('stroke-dasharray', '5 3').attr('opacity', 0.5);
+        .attr('stroke', 'rgba(255,255,255,0.2)')
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '4,4');
 
+      // Resultant arrow
       g.append('line')
         .attr('x1', ox).attr('y1', oy)
         .attr('x2', sumTipX).attr('y2', sumTipY)
-        .attr('stroke', textMuted).attr('stroke-width', 2.5)
+        .attr('stroke', COLOR_RESULTANT)
+        .attr('stroke-width', 4)
         .attr('stroke-linecap', 'round')
-        .attr('marker-end', 'url(#fn-arrow-result)');
-
+        .attr('marker-end', 'url(#oc-resultant)');
       g.append('text')
-        .attr('x', sumTipX + 8).attr('y', sumTipY)
-        .attr('fill', textMuted).attr('font-size', 11)
-        .attr('font-family', 'var(--font-mono, monospace)')
-        .text(`(${sumX.toFixed(1)}, ${sumY.toFixed(1)})`);
-
-      g.append('text')
-        .attr('x', 8).attr('y', 18)
-        .attr('fill', textSubtle).attr('font-size', 11)
-        .attr('font-family', 'var(--font-mono, monospace)')
-        .text(`A + B = (${sumX.toFixed(1)}, ${sumY.toFixed(1)})`);
+        .attr('x', sumTipX + 10).attr('y', sumTipY - 6)
+        .attr('fill', COLOR_RESULTANT).attr('font-size', 11).attr('font-weight', 'bold')
+        .text('Where the boat moves');
     }
 
     if (displayMode === 'dot-product') {
-      const dot = vecAx * vecBx + vecAy * vecBy;
       const magA = Math.sqrt(vecAx ** 2 + vecAy ** 2);
-      const magB = Math.sqrt(vecBx ** 2 + vecBy ** 2);
+      if (magA > 0.01) {
+        // Projection of B onto A (foot of perpendicular from B tip onto A line)
+        const dot = vecAx * vecBx + vecAy * vecBy;
+        const projScalar = dot / (magA * magA);
+        const projX = projScalar * vecAx;
+        const projY = projScalar * vecAy;
+        const projTipX = xScale(projX);
+        const projTipY = yScale(projY);
 
-      if (magA > 0.01 && magB > 0.01) {
-        const angleA = Math.atan2(yScale(vecAy) - oy, xScale(vecAx) - ox);
-        const angleB = Math.atan2(yScale(vecBy) - oy, xScale(vecBx) - ox);
-        const arcR = Math.min(innerW, innerH) * 0.13;
-
-        let diff = angleB - angleA;
-        while (diff > Math.PI) diff -= 2 * Math.PI;
-        while (diff < -Math.PI) diff += 2 * Math.PI;
-        const sweep = diff > 0 ? 1 : 0;
-        const largeArc = Math.abs(diff) > Math.PI ? 1 : 0;
-        const x1 = ox + arcR * Math.cos(angleA);
-        const y1 = oy + arcR * Math.sin(angleA);
-        const x2 = ox + arcR * Math.cos(angleB);
-        const y2 = oy + arcR * Math.sin(angleB);
-
-        g.append('path')
-          .attr('d', `M ${ox} ${oy} L ${x1} ${y1} A ${arcR} ${arcR} 0 ${largeArc} ${sweep} ${x2} ${y2} Z`)
-          .attr('fill', colorA).attr('opacity', 0.12);
-
-        if (magB > 0.01) {
-          const projScalar = dot / (magB * magB);
-          const projX = projScalar * vecBx;
-          const projY = projScalar * vecBy;
-          g.append('line')
-            .attr('x1', xScale(projX)).attr('y1', yScale(projY))
-            .attr('x2', xScale(vecAx)).attr('y2', yScale(vecAy))
-            .attr('stroke', colorA).attr('stroke-width', 1)
-            .attr('stroke-dasharray', '4 3').attr('opacity', 0.6);
-          g.append('circle')
-            .attr('cx', xScale(projX)).attr('cy', yScale(projY))
-            .attr('r', 3).attr('fill', colorA).attr('opacity', 0.6);
-        }
+        // Dashed line from B tip to projection foot
+        g.append('line')
+          .attr('x1', bTipX).attr('y1', bTipY)
+          .attr('x2', projTipX).attr('y2', projTipY)
+          .attr('stroke', 'rgba(255,255,255,0.35)')
+          .attr('stroke-width', 1)
+          .attr('stroke-dasharray', '3,3');
+        // Foot circle
+        g.append('circle')
+          .attr('cx', projTipX).attr('cy', projTipY)
+          .attr('r', 3)
+          .attr('fill', 'rgba(255,255,255,0.5)');
+        // Label at midpoint of projection line
+        const midX = (bTipX + projTipX) / 2 + 8;
+        const midY = (bTipY + projTipY) / 2;
+        g.append('text')
+          .attr('x', midX).attr('y', midY)
+          .attr('fill', 'rgba(255,255,255,0.6)').attr('font-size', 10)
+          .text('How much current helps wind direction');
       }
-
-      g.append('text')
-        .attr('x', 8).attr('y', 18)
-        .attr('fill', textSubtle).attr('font-size', 11)
-        .attr('font-family', 'var(--font-mono, monospace)')
-        .text(`A · B = ${(vecAx * vecBx + vecAy * vecBy).toFixed(2)}`);
     }
 
     if (displayMode === 'cosine-similarity') {
-      const dot = vecAx * vecBx + vecAy * vecBy;
       const magA = Math.sqrt(vecAx ** 2 + vecAy ** 2);
       const magB = Math.sqrt(vecBx ** 2 + vecBy ** 2);
-      const cosim = magA > 0.001 && magB > 0.001 ? dot / (magA * magB) : 0;
-
       if (magA > 0.01 && magB > 0.01) {
         const angleA = Math.atan2(yScale(vecAy) - oy, xScale(vecAx) - ox);
         const angleB = Math.atan2(yScale(vecBy) - oy, xScale(vecBx) - ox);
@@ -520,32 +594,25 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
 
         g.append('path')
           .attr('d', `M ${ox} ${oy} L ${x1} ${y1} A ${arcR} ${arcR} 0 ${largeArc} ${sweep} ${x2} ${y2} Z`)
-          .attr('fill', colorA).attr('opacity', 0.15);
-
-        const labelR = arcR + 14;
+          .attr('fill', COLOR_WIND).attr('opacity', 0.15);
+        const labelR = arcR + 18;
         g.append('text')
           .attr('x', ox + Math.cos(midAngle) * labelR)
           .attr('y', oy + Math.sin(midAngle) * labelR)
-          .attr('fill', textSubtle).attr('font-size', 11)
+          .attr('fill', 'rgba(255,255,255,0.5)').attr('font-size', 10)
           .attr('text-anchor', 'middle').attr('dominant-baseline', 'middle')
-          .text('θ');
+          .text('Alignment angle');
       }
-
-      g.append('text')
-        .attr('x', 8).attr('y', 18)
-        .attr('fill', textSubtle).attr('font-size', 11)
-        .attr('font-family', 'var(--font-mono, monospace)')
-        .text(`cos(θ) = ${cosim.toFixed(3)}`);
     }
 
-    // ── Vectors A and B ───────────────────────────────────────────────────────
+    // ── Draggable Wind and Current arrows ─────────────────────────────────────
     const svgEl = svgRef.current;
 
-    function drawVector(
+    function drawOceanVector(
       color: string,
       tipX: number,
       tipY: number,
-      arrowId: string,
+      arrowMarkerId: string,
       label: string,
       paramX: string,
       paramY: string,
@@ -553,9 +620,9 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       g.append('line')
         .attr('x1', ox).attr('y1', oy)
         .attr('x2', tipX).attr('y2', tipY)
-        .attr('stroke', color).attr('stroke-width', 2.5)
+        .attr('stroke', color).attr('stroke-width', 3)
         .attr('stroke-linecap', 'round')
-        .attr('marker-end', `url(#${arrowId})`);
+        .attr('marker-end', `url(#${arrowMarkerId})`);
 
       const drag = d3.drag<SVGCircleElement, unknown>()
         .on('drag', function (event) {
@@ -581,8 +648,8 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
         .text(label);
     }
 
-    drawVector(colorA, xScale(vecAx), yScale(vecAy), 'fn-arrow-a', 'A', 'vec_a_x', 'vec_a_y');
-    drawVector(colorB, xScale(vecBx), yScale(vecBy), 'fn-arrow-b', 'B', 'vec_b_x', 'vec_b_y');
+    drawOceanVector(COLOR_WIND, aTipX, aTipY, 'oc-wind', 'Wind', 'vec_a_x', 'vec_a_y');
+    drawOceanVector(COLOR_CURRENT, bTipX, bTipY, 'oc-current', 'Current', 'vec_b_x', 'vec_b_y');
 
   }, [vecAx, vecAy, vecBx, vecBy, displayMode, containerWidth,
       isDerivativeMode, fnId, xPosition, showTangent, showDerivValue,

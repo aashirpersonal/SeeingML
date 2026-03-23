@@ -1,5 +1,5 @@
 {
-  "playgroundSchemaVersion": 1,
+  "playgroundSchemaVersion": 2,
   "id": "vo-playground",
   "chapterId": "vector-operations",
   "type": "playground",
@@ -9,16 +9,77 @@
   "title": "Vector Operations",
   "subtitle": "Drag the arrowheads or use the sliders to explore addition, dot product, and cosine similarity.",
   "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A sailing boat experiences two forces simultaneously: the force from its sails and the force from the ocean current. Each force is a vector — direction and magnitude. The net effect determines the boat's actual motion.",
+    "elementMeaning": "Each arrow is a force vector acting on the boat. The direction it points is the direction of force; its length represents the magnitude in knots.",
+    "axes": {
+      "x": "east (kn)",
+      "y": "north (kn)"
+    },
+    "defaultStateDescription": "Sail force (A) pointing mostly east and slightly north; ocean current (B) pointing mostly north and slightly east",
+    "whatToNotice": "In Addition mode, the combined force can point in a different direction from either individual force. In Dot Product mode, notice when the value reaches zero — that is when the two forces are perpendicular and neither pushes in the other's direction."
+  },
+  "interpretations": [
+    {
+      "id": "vo-interp-default",
+      "conditions": [],
+      "headline": "Two forces on the sailing boat",
+      "body": "Vector A is the sail force; Vector B is the ocean current. Both act simultaneously. The 'Addition' mode shows what happens when you account for both at once — the boat responds to the combined effect, not each force separately.",
+      "leadsTo": "In neural networks, residual connections add vectors the same way: the layer's output is added to its input, creating a combined vector that carries both the original information and the newly learned transformation."
+    },
+    {
+      "id": "vo-interp-addition",
+      "conditions": [
+        { "param": "display_mode", "operator": "==", "value": "addition" }
+      ],
+      "headline": "Net force — the combined effect",
+      "body": "The resultant arrow shows the single force that would produce the same motion as the sail and current together. It is computed component-by-component: net east force = A east + B east, net north force = A north + B north.",
+      "implication": "The tip-to-tail rule makes this geometric: place B at the tip of A, and the resultant runs from A's tail to B's tip."
+    },
+    {
+      "id": "vo-interp-dot-product",
+      "conditions": [
+        { "param": "display_mode", "operator": "==", "value": "dot-product" }
+      ],
+      "headline": "Alignment between sail and current",
+      "body": "The dot product measures how much the two forces point in the same direction. A large positive value means the current is helping the sails. A value of zero means the current is pushing at 90° — sideways, with no assistance. A negative value means the current is fighting the sails.",
+      "implication": "The dot product equals |A||B|cos(θ) — it is positive when the angle between forces is acute, zero when perpendicular, and negative when obtuse."
+    },
+    {
+      "id": "vo-interp-cosine-similarity",
+      "conditions": [
+        { "param": "display_mode", "operator": "==", "value": "cosine-similarity" }
+      ],
+      "headline": "Directional agreement — regardless of force strength",
+      "body": "Cosine similarity ranges from −1 (opposing forces) to +1 (identical directions), with 0 indicating perpendicular forces. Crucially, it does not depend on how strong the forces are — only on the angle between them.",
+      "implication": "Doubling the sail force changes the dot product but leaves cosine similarity unchanged. This is why semantic search systems compare document embeddings with cosine similarity rather than raw dot products — document length should not affect the relevance score.",
+      "leadsTo": "Word embeddings and sentence embeddings in language models are compared with cosine similarity: the direction of an embedding encodes meaning; its magnitude is a training artifact."
+    },
+    {
+      "id": "vo-interp-large-a",
+      "conditions": [
+        { "param": "display_mode", "operator": "==", "value": "dot-product" },
+        { "param": "vec_a_x", "operator": ">=", "value": 3 },
+        { "param": "vec_b_x", "operator": "<=", "value": -2 }
+      ],
+      "headline": "Opposing forces — the current fights the sails",
+      "body": "When the sail force pushes east and the current pushes west, the alignment score is a large negative number. The forces are working against each other. A boat sailing into a strong headcurrent makes less net progress than either force alone would suggest.",
+      "implication": "Forces pointing in opposite directions have a negative alignment score. The sign reliably indicates whether two forces cooperate (positive) or oppose (negative)."
+    }
+  ],
   "parameters": [
     {
       "id": "vec_a_x",
       "label": "A x",
+      "scenarioLabel": "Sail force — east/west",
+      "tooltip": "Positive = eastward sail force; negative = westward. This is the horizontal component of the force the sails generate, measured in knots.",
       "description": "Horizontal component of vector A",
       "type": "slider",
       "default": 3,
       "min": -5,
       "max": 5,
       "step": 0.1,
+      "unit": "kn",
       "displayFormat": "{{value}}",
       "group": "vector-a",
       "affects": "vector A position and all derived quantities",
@@ -27,12 +88,15 @@
     {
       "id": "vec_a_y",
       "label": "A y",
+      "scenarioLabel": "Sail force — north/south",
+      "tooltip": "Positive = northward sail force; negative = southward. The vertical component of the force the sails generate.",
       "description": "Vertical component of vector A",
       "type": "slider",
       "default": 1,
       "min": -5,
       "max": 5,
       "step": 0.1,
+      "unit": "kn",
       "displayFormat": "{{value}}",
       "group": "vector-a",
       "affects": "vector A position and all derived quantities",
@@ -41,12 +105,15 @@
     {
       "id": "vec_b_x",
       "label": "B x",
+      "scenarioLabel": "Current — east/west",
+      "tooltip": "The east–west component of the ocean current pushing the boat. Positive = eastward current. Negative = westward current (headcurrent).",
       "description": "Horizontal component of vector B",
       "type": "slider",
       "default": 1,
       "min": -5,
       "max": 5,
       "step": 0.1,
+      "unit": "kn",
       "displayFormat": "{{value}}",
       "group": "vector-b",
       "affects": "vector B position and all derived quantities",
@@ -55,12 +122,15 @@
     {
       "id": "vec_b_y",
       "label": "B y",
+      "scenarioLabel": "Current — north/south",
+      "tooltip": "The north–south component of the ocean current. Positive = northward current carrying the boat north. Negative = southward current.",
       "description": "Vertical component of vector B",
       "type": "slider",
       "default": 3,
       "min": -5,
       "max": 5,
       "step": 0.1,
+      "unit": "kn",
       "displayFormat": "{{value}}",
       "group": "vector-b",
       "affects": "vector B position and all derived quantities",
@@ -69,6 +139,8 @@
     {
       "id": "display_mode",
       "label": "Display mode",
+      "scenarioLabel": "What to measure",
+      "tooltip": "Addition: shows the combined force on the boat as a single resultant arrow. Dot product: shows how aligned the two forces are — zero when perpendicular, positive when cooperative, negative when opposing. Cosine similarity: shows directional agreement independent of force strength.",
       "description": "Choose what the canvas visualises",
       "type": "select",
       "default": "addition",
@@ -97,13 +169,13 @@
   "parameterGroups": [
     {
       "id": "vector-a",
-      "label": "Vector A",
+      "label": "Sail Force (A)",
       "collapsible": false,
       "defaultExpanded": true
     },
     {
       "id": "vector-b",
-      "label": "Vector B",
+      "label": "Ocean Current (B)",
       "collapsible": false,
       "defaultExpanded": true
     },
@@ -127,7 +199,7 @@
       "toggleable": false,
       "label": "Coordinate grid",
       "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
-      "a11yDescription": "2D coordinate grid from -5 to 5 on both axes with labelled x and y axes"
+      "a11yDescription": "2D coordinate grid from -5 to 5 on both axes"
     },
     {
       "id": "vectors",
@@ -138,7 +210,7 @@
       "toggleable": false,
       "label": "Vectors A and B",
       "coordinateSpace": { "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5 },
-      "a11yDescription": "Two arrows originating from the origin representing vectors A and B, with draggable arrowheads"
+      "a11yDescription": "Two arrows originating from the origin representing the sail force (A) and ocean current (B), with draggable arrowheads"
     }
   ],
   "insights": [
@@ -158,7 +230,7 @@
       "id": "insight-cosine-invariant",
       "trigger": "Switch to Cosine Similarity mode, then double the length of A by sliding A x from 2 to 4 while keeping its direction",
       "observation": "The cosine similarity value stays the same",
-      "explanation": "Cosine similarity divides the dot product by both magnitudes, cancelling any scale. Changing the length of a vector changes its direction's influence on the raw dot product, but the division removes that scaling exactly. This is why semantic search engines can compare document embeddings of very different magnitudes — only the angle matters."
+      "explanation": "Cosine similarity divides the dot product by both magnitudes, cancelling any scale. Changing the length of a vector changes its influence on the raw dot product, but the division removes that scaling exactly. This is why semantic search engines can compare document embeddings of very different magnitudes — only the angle matters."
     }
   ],
   "initialState": {
@@ -171,6 +243,6 @@
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",
   "fallbackAssetPath": "/fallbacks/vector-operations/playground-01.webp",
-  "noscriptFallback": "This playground shows two 2D vectors, A and B, on a coordinate grid spanning from -5 to 5 on both axes. In Addition mode, it draws the resultant vector A+B using the tip-to-tail construction, with dashed ghost lines showing how each vector contributes. In Dot Product mode, it computes a·b = a₁b₁ + a₂b₂, displays the scalar result, shades the angle between the vectors, and draws the projection of A onto B as a dashed line. In Cosine Similarity mode, it displays cos(θ) = (a·b) / (|a| × |b|), which ranges from −1 (opposite directions) through 0 (perpendicular) to +1 (identical directions), with the angle θ labelled on an arc between the two vectors. All values update live as you move the arrowheads.",
-  "a11yDescription": "Interactive 2D vector playground. Two arrows, A and B, originate from the centre of a coordinate grid. Drag either arrowhead to change the vector's direction and magnitude. Use the parameter sliders to set precise values. The Display mode selector switches between three visualisations: vector addition (shows A+B), dot product (shows the scalar a·b and the projection of A onto B), and cosine similarity (shows the angle-based similarity score)."
+  "noscriptFallback": "This playground shows two 2D force vectors on a coordinate grid. Vector A is the sail force; Vector B is the ocean current. In Addition mode, it draws the resultant A+B — the combined force — using the tip-to-tail construction. In Dot Product mode, it computes a·b and shows the angle between the forces. In Cosine Similarity mode, it shows cos(θ) = (a·b)/(|a||b|), ranging from −1 (opposing forces) to +1 (same direction), independent of force magnitude.",
+  "a11yDescription": "Interactive sailing force playground. Two arrows, A (sail force) and B (ocean current), originate from the centre of a coordinate grid. Drag either arrowhead to change the force direction and magnitude. The Display mode selector switches between vector addition, dot product, and cosine similarity views."
 }

@@ -1,0 +1,201 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "wid-playground",
+  "chapterId": "what-is-a-dataset",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "scatter-boundary",
+  "title": "Feature Space Explorer",
+  "subtitle": "Each point is one loan applicant. Each axis is one financial measurement. Colour is the outcome.",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A bank wants to automate loan decisions using two financial measurements it collects from every applicant. Each dot represents one historical applicant whose decision is already known. The model's job is to learn a boundary that separates the two outcomes.",
+    "elementMeaning": "Each dot is one loan applicant. Horizontal position = first financial measurement. Vertical position = second financial measurement. Colour = whether the bank approved or rejected that applicant.",
+    "axes": {
+      "x": "Financial measurement A",
+      "y": "Financial measurement B"
+    },
+    "defaultStateDescription": "You are looking at 60 approved and 60 rejected applicants, spread with low measurement noise. The two groups occupy distinct regions — a boundary between them is learnable.",
+    "whatToNotice": "Notice that the two colour groups cluster in separate areas. The gap between them is where a classifier would place its decision rule."
+  },
+  "parameters": [
+    {
+      "id": "pointsPerClass",
+      "label": "Points per Class",
+      "scenarioLabel": "Historical applicants per outcome",
+      "description": "How many instances to generate for each class.",
+      "tooltip": "How many past applicants to show for each outcome. More data generally helps a model find a reliable boundary, but the quality of the features matters more than the total count.",
+      "type": "slider",
+      "default": 60,
+      "min": 20,
+      "max": 150,
+      "step": 5,
+      "group": "data",
+      "affects": "scatter plot",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "noiseLevel",
+      "label": "Noise Level",
+      "scenarioLabel": "Measurement precision",
+      "description": "How spread out each class cluster is. High noise causes classes to overlap.",
+      "tooltip": "Controls how precisely the two financial measurements distinguish applicants. Low noise means each measurement reliably separates outcomes. High noise means the same measurement values appear in both groups — the features carry less signal.",
+      "type": "slider",
+      "default": 0.1,
+      "min": 0,
+      "max": 0.5,
+      "step": 0.01,
+      "displayFormat": "noise: {{value}}",
+      "group": "data",
+      "affects": "cluster spread",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "numClasses",
+      "label": "Number of Classes",
+      "scenarioLabel": "Number of loan outcomes",
+      "description": "How many distinct outcome categories to show.",
+      "tooltip": "Switch between a binary decision (approved / rejected) and a three-way decision (approved / conditional / rejected). More outcome categories require more decision boundaries between them.",
+      "type": "select",
+      "default": "2",
+      "options": [
+        { "value": "2", "label": "2 outcomes", "description": "Binary: approved vs rejected" },
+        { "value": "3", "label": "3 outcomes", "description": "Three distinct outcome categories" }
+      ],
+      "group": "data",
+      "affects": "class structure",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "showBoundary",
+      "label": "Show Decision Boundary",
+      "scenarioLabel": "Show decision boundary",
+      "description": "Overlay the nearest-centroid decision boundary between classes.",
+      "tooltip": "Overlays the nearest-centroid boundary — the simplest possible decision rule. Every point is assigned to whichever outcome centre it is geometrically closest to in the two-measurement space.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "boundary overlay",
+      "pedagogicalWeight": "secondary"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "data",
+      "label": "Data",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": false
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "randomClassificationDataset",
+    "expectedShape": {
+      "coordinateRange": [-3, 3]
+    }
+  },
+  "interpretations": [
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Two groups, two regions",
+      "body": "Approved and rejected applicants cluster in different parts of the plot. A classifier's job is to find a boundary that separates them — a rule that uses these two measurements to predict the outcome for a new applicant.",
+      "implication": "When classes occupy distinct regions, even a simple linear boundary may be sufficient. The model does not need to be complex.",
+      "leadsTo": "Later you will see how different algorithms draw this boundary and how the noise level determines whether any boundary can succeed."
+    },
+    {
+      "id": "interp-low-noise",
+      "conditions": [{ "param": "noiseLevel", "operator": "<=", "value": 0.05 }],
+      "headline": "Near-perfect separation — the best case",
+      "body": "With very low noise, each outcome forms a tight, compact cluster with no overlap. Any boundary placed between the cluster centres will correctly classify every applicant. This is what supervised learning looks like when measurements are highly reliable.",
+      "implication": "Real-world financial data is rarely this clean. Measurement error, missing fields, and natural variation always introduce some overlap.",
+      "leadsTo": "Increase measurement precision past 0.3 to see what happens when data quality degrades."
+    },
+    {
+      "id": "interp-high-noise",
+      "conditions": [{ "param": "noiseLevel", "operator": ">=", "value": 0.35 }],
+      "headline": "Classes overlap — the limit of learning",
+      "body": "At high noise, approved and rejected applicants share large regions of the measurement space. The same pair of measurements appears in both outcomes. No algorithm can reliably predict the decision from these two measurements alone.",
+      "implication": "This is a data limitation, not an algorithm limitation. Better measurements — not a better model — would solve this problem. This directly motivates feature engineering.",
+      "leadsTo": "The next topic covers how to construct features that do separate classes reliably."
+    },
+    {
+      "id": "interp-three-classes",
+      "conditions": [{ "param": "numClasses", "operator": "==", "value": "3" }],
+      "headline": "Three outcomes, more boundaries needed",
+      "body": "Adding a third outcome multiplies the classification problem. With two classes, one boundary suffices. With three, you need a boundary between every pair of outcomes. The measurement space now partitions into three regions.",
+      "implication": "Multiclass algorithms must handle this structural difference. Some extend binary methods (one-vs-rest); others are designed for multiple classes from the start.",
+      "leadsTo": "You will encounter multiclass problems in neural networks and decision trees."
+    },
+    {
+      "id": "interp-boundary-on",
+      "conditions": [{ "param": "showBoundary", "operator": "==", "value": true }],
+      "headline": "The nearest-centroid decision rule",
+      "body": "The dashed line shows the nearest-centroid boundary: every point on one side is geometrically closer to the approved cluster centre; every point on the other side is closer to the rejected centre. This is the simplest possible classifier for this data.",
+      "implication": "More sophisticated algorithms draw more flexible boundaries, but they are all solving the same geometric problem: find a surface that separates the classes.",
+      "leadsTo": "You will build and adjust these boundaries in the Classical ML domain."
+    }
+  ],
+  "dataBudgetKB": 64,
+  "randomSeed": 42,
+  "visualizationLayers": [
+    {
+      "id": "scatter-layer",
+      "layerType": "scatter",
+      "config": { "radius": 6, "fillOpacity": 0.5 },
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -3, "yMax": 3 },
+      "a11yDescription": "Scatter plot of labelled data points in 2D feature space"
+    },
+    {
+      "id": "boundary-layer",
+      "layerType": "line",
+      "config": { "strokeDasharray": "6 3" },
+      "zIndex": 1,
+      "visible": false,
+      "toggleable": true,
+      "label": "Decision boundary",
+      "a11yDescription": "Nearest-centroid decision boundary between class regions"
+    }
+  ],
+  "insights": [
+    {
+      "id": "wid-insight-1",
+      "trigger": "Set noise to 0",
+      "observation": "Points cluster tightly around two separate centres with no overlap between outcomes.",
+      "explanation": "Real financial data is never this clean — every measurement has error. Zero noise here means the generator places points from a very tight Gaussian. In practice, measurement uncertainty and natural variation always spread classes into each other."
+    },
+    {
+      "id": "wid-insight-2",
+      "trigger": "Set noise above 0.4",
+      "observation": "The two outcomes overlap heavily — both colours share large regions of the measurement space.",
+      "explanation": "When outcomes overlap in feature space, no algorithm can achieve perfect accuracy. The same pair of measurement values appears in both outcomes, so no rule based only on those two measurements can separate them reliably."
+    },
+    {
+      "id": "wid-insight-3",
+      "trigger": "Switch to 3 outcomes",
+      "observation": "A third cluster appears and the space partitions into three distinct regions.",
+      "explanation": "With more outcomes, the decision problem multiplies. Instead of one boundary between two regions, you now need boundaries between every pair of outcomes. This is why multiclass classification is structurally harder than binary classification."
+    }
+  ],
+  "initialState": {
+    "numClasses": "2",
+    "pointsPerClass": 60,
+    "noiseLevel": 0.1,
+    "showBoundary": false
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/what-is-a-dataset/playground-01.webp",
+  "noscriptFallback": "This playground shows a 2D scatter plot of labelled data points in a feature space. Each point represents one loan applicant. The horizontal axis is one financial measurement; the vertical axis is a second financial measurement. Points are coloured by their outcome: amber for rejected and teal for approved. At low noise the two outcomes form distinct compact clusters; at high noise the clusters spread and overlap. Switching to three outcomes adds a third cluster in a separate region of the space.",
+  "a11yDescription": "Scatter plot of 2D feature space for loan applicant data. Points represent applicants coloured by loan outcome. Use the controls to adjust the number of applicants, the measurement precision, and the number of outcome categories. Hover over any point to see its coordinates and outcome."
+}

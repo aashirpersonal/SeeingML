@@ -3,8 +3,9 @@ import Logo from '@components/ui/Logo.astro';
 import { ThemeSwitcher } from '@components/ui/ThemeSwitcher';
 
 const navLinks = [
-  { href: '/domains', label: 'Domains' },
-  { href: '/about',   label: 'About'   },
+  { href: '/domains',   label: 'Domains'   },
+  { href: '/changelog', label: 'Changelog' },
+  { href: '/about',     label: 'About'     },
 ];
 
 const path = Astro.url.pathname;
@@ -13,9 +14,7 @@ const path = Astro.url.pathname;
 <header
   class="fixed left-0 right-0 top-0 z-50 h-14 border-b border-[var(--color-border-subtle)] bg-[var(--color-header-bg)] backdrop-blur-[12px] backdrop-saturate-150"
 >
-  <div
-    class="flex h-full items-center justify-between px-4 lg:px-6"
-  >
+  <div class="flex h-full items-center justify-between px-4 lg:px-6">
     <!-- Left: logo -->
     <Logo />
 
@@ -39,16 +38,186 @@ const path = Astro.url.pathname;
     <div class="flex items-center gap-3">
       <ThemeSwitcher client:load />
 
-      <!-- Mobile only: hamburger (no functionality yet) -->
+      <!-- Mobile only: hamburger button — 44×44px hit target -->
       <button
+        id="sml-menu-btn"
         type="button"
-        aria-label="Open menu"
-        class="flex flex-col gap-[5px] md:hidden"
+        aria-label="Open navigation menu"
+        aria-expanded="false"
+        aria-controls="sml-drawer"
+        class="flex h-11 w-11 items-center justify-center text-[var(--color-text-subtle)] md:hidden"
       >
-        <span class="block h-px w-5 bg-[var(--color-text-subtle)]"></span>
-        <span class="block h-px w-5 bg-[var(--color-text-subtle)]"></span>
-        <span class="block h-px w-5 bg-[var(--color-text-subtle)]"></span>
+        <!-- Hamburger icon (drawer closed) -->
+        <svg id="sml-icon-ham" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <line x1="2" y1="5"  x2="18" y2="5"  stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <line x1="2" y1="10" x2="18" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <line x1="2" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <!-- × icon (drawer open) -->
+        <svg id="sml-icon-x" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" style="display:none">
+          <line x1="4" y1="4"  x2="16" y2="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <line x1="16" y1="4" x2="4"  y2="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
       </button>
     </div>
   </div>
 </header>
+
+<!-- Backdrop: fixed overlay, tap to close -->
+<div
+  id="sml-backdrop"
+  aria-hidden="true"
+  class="fixed inset-0 z-40 bg-black/50"
+  style="display: none; opacity: 0; transition: opacity 0.3s ease-in-out;"
+></div>
+
+<!-- Drawer panel: slides in from right -->
+<div
+  id="sml-drawer"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Navigation menu"
+  aria-hidden="true"
+  class="fixed right-0 top-0 z-50 flex h-full w-72 flex-col"
+  style="background: var(--color-bg-elevated); border-left: 1px solid var(--color-border); transform: translateX(100%); transition: transform 0.3s ease-in-out;"
+>
+
+  <!-- Top bar -->
+  <div class="flex shrink-0 items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
+    <a href="/" class="inline-flex items-center text-xl no-underline">
+      <span class="font-light text-[var(--color-text)]">Seeing</span><span class="font-bold tracking-tight text-[var(--color-accent-text)]">ML</span>
+    </a>
+    <button
+      id="sml-drawer-close"
+      type="button"
+      aria-label="Close navigation menu"
+      class="flex h-11 w-11 items-center justify-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <line x1="3" y1="3" x2="13" y2="13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        <line x1="13" y1="3" x2="3"  y2="13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Scrollable nav content -->
+  <div class="flex-1 overflow-y-auto">
+
+    <!-- NAVIGATE -->
+    <p class="px-5 pb-2 pt-6 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+      Navigate
+    </p>
+    <nav aria-label="Mobile main navigation">
+      {navLinks.map(({ href, label }) => (
+        <a
+          href={href}
+          data-drawer-close=""
+          class={`block w-full px-5 py-3 text-base transition-colors hover:bg-[var(--color-bg-subtle)] ${
+            path.startsWith(href)
+              ? 'text-[var(--color-accent)]'
+              : 'text-[var(--color-text)]'
+          }`}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+
+    <!-- START LEARNING -->
+    <p class="px-5 pb-2 pt-6 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+      Start Learning
+    </p>
+
+    <!-- Mathematical Foundations — Live -->
+    <a
+      href="/domains/mathematical-foundations"
+      data-drawer-close=""
+      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-accent)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+      style="border-left: 3px solid var(--color-accent);"
+    >
+      <span>Mathematical Foundations</span>
+      <span
+        class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-[var(--color-accent)]"
+        style="background: color-mix(in srgb, var(--color-accent) 15%, transparent);"
+      >Live</span>
+    </a>
+
+    <!-- Data & Features — In progress -->
+    <a
+      href="/domains/data-features"
+      data-drawer-close=""
+      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+      style="border-left: 3px solid var(--color-border);"
+    >
+      <span>Data &amp; Features</span>
+      <span class="ml-auto shrink-0 rounded-full bg-[var(--color-bg-subtle)] px-2 py-0.5 text-xs text-[var(--color-text-subtle)]">
+        In progress
+      </span>
+    </a>
+
+    <div class="mx-5 my-6 border-t border-[var(--color-border-subtle)]"></div>
+  </div>
+
+  <!-- Bottom: CTA (always visible) -->
+  <div class="shrink-0 border-t border-[var(--color-border-subtle)] px-5 pb-8 pt-4">
+    <a
+      href="/domains"
+      data-drawer-close=""
+      class="block w-full rounded-lg bg-[var(--color-accent)] py-3 text-center text-sm font-semibold text-white transition-opacity hover:opacity-90"
+    >
+      Start Learning →
+    </a>
+  </div>
+
+</div>
+
+<script is:inline>
+  (function () {
+    var backdrop = document.getElementById('sml-backdrop');
+    var drawer   = document.getElementById('sml-drawer');
+    var menuBtn  = document.getElementById('sml-menu-btn');
+    var closeBtn = document.getElementById('sml-drawer-close');
+    var iconHam  = document.getElementById('sml-icon-ham');
+    var iconX    = document.getElementById('sml-icon-x');
+
+    function openDrawer() {
+      backdrop.style.display = 'block';
+      requestAnimationFrame(function () {
+        backdrop.style.opacity   = '1';
+        drawer.style.transform   = 'translateX(0)';
+      });
+      menuBtn.setAttribute('aria-expanded', 'true');
+      menuBtn.setAttribute('aria-label', 'Close navigation menu');
+      drawer.setAttribute('aria-hidden', 'false');
+      backdrop.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+      iconHam.style.display = 'none';
+      iconX.style.display   = 'block';
+    }
+
+    function closeDrawer() {
+      backdrop.style.opacity = '0';
+      drawer.style.transform = 'translateX(100%)';
+      menuBtn.setAttribute('aria-expanded', 'false');
+      menuBtn.setAttribute('aria-label', 'Open navigation menu');
+      drawer.setAttribute('aria-hidden', 'true');
+      backdrop.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+      iconHam.style.display = 'block';
+      iconX.style.display   = 'none';
+      setTimeout(function () { backdrop.style.display = 'none'; }, 300);
+    }
+
+    menuBtn.addEventListener('click', openDrawer);
+    closeBtn.addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', closeDrawer);
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeDrawer();
+    });
+
+    drawer.querySelectorAll('[data-drawer-close]').forEach(function (el) {
+      el.addEventListener('click', closeDrawer);
+    });
+  })();
+</script>

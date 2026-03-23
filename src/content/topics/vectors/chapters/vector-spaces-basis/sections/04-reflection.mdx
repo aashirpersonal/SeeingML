@@ -11,11 +11,11 @@ keyPoints:
   - "High-dimensional ML embeddings require many independent directions because each dimension encodes a distinct axis of meaning the model learned. Dependent dimensions would be redundant — they could be described by the others."
 ---
 
-When e₁ and e₂ are set to **(1, 0)** and **(0, 1)**, the deformed grid in the playground aligns exactly with the coordinate axes. The address of every point is just its (x, y) pair — this is why Cartesian coordinates feel natural. But when e₁ = (1, 1) and e₂ = (1, −1), the grid rotates. The same geometric plane gets a different coordinate system. Every point is still reachable — the span is unchanged — but the addresses are different numbers.
+When e₁ = **(1, 0)** and e₂ = **(0, 1)**, the deformed grid aligns exactly with the coordinate axes. The address of every point is just its (x, y) pair — this is why Cartesian coordinates feel natural. But when e₁ = (1, 1) and e₂ = (1, −1), the grid rotates. The same geometric plane gets a different coordinate system. Every point is still reachable — the span is unchanged — but the addresses are different numbers.
 
 That is the core geometry of a basis. A basis is not the space itself; it is a way of describing the space. Change the basis and the coordinates change. Keep the basis fixed and every point has exactly one address — the unique pair of scalars (c₁, c₂) such that c₁e₁ + c₂e₂ = point. This uniqueness is guaranteed precisely by linear independence.
 
-When you dragged e₁ toward e₂ in the playground, two things happened simultaneously: the grid narrowed and the shaded region shrank. At the moment the two vectors became parallel — determinant exactly zero — the grid collapsed to a single line and the shading vanished from the plane. No combination of scalars could reach any point off that line. Two vectors that differ only by a scalar multiple contribute only one independent direction, not two. The span loses a dimension.
+As e₁ moves toward e₂, two things happen simultaneously: the grid narrows and the shaded region shrinks. At the moment the two vectors become parallel — determinant exactly zero — the grid collapses to a single line and the shading vanishes from the plane. No combination of scalars could reach any point off that line. Two vectors that differ only by a scalar multiple contribute only one independent direction, not two. The span loses a dimension.
 
 Linear independence is therefore not a technicality. It is the condition that prevents this collapse. A basis must be independent because any redundant vector can be expressed as a combination of the others — it contributes no new direction, only a new label for a point already reachable.
 

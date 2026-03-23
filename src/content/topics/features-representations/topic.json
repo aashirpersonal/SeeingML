@@ -1,0 +1,62 @@
+{
+  "id": "features-representations",
+  "domainId": "data-features",
+  "slug": "features-representations",
+  "order": 2,
+  "title": "Features & Representations",
+  "shortTitle": "Features",
+  "tagline": "Turning raw observations into numbers an algorithm can use",
+  "description": "An algorithm cannot learn from raw text, images, or categorical labels — it can only learn from numbers. This topic covers how to convert arbitrary observations into feature vectors: encoding categories numerically, normalising scales so no feature dominates, measuring similarity and distance in feature space, and engineering new features that expose structure the original measurements hide. Good feature representation is often the difference between a model that works and one that fails.",
+  "overviewMdx": "topics/features-representations/overview.mdx",
+  "glossaryTerms": ["feature-vector", "one-hot-encoding", "normalisation", "standardisation", "cosine-similarity", "euclidean-distance"],
+  "chapters": ["feature-vectors", "categorical-encoding", "normalisation-scaling", "similarity-distance", "feature-engineering", "feature-selection"],
+  "estimatedMinutes": 70,
+  "difficulty": "foundational",
+  "prerequisites": [
+    {
+      "topicId": "understanding-data",
+      "reason": "Features are the columns of a dataset — you need to understand datasets first",
+      "essential": true
+    },
+    {
+      "topicId": "vectors",
+      "reason": "Feature vectors are vectors in a high-dimensional space — geometric intuition is essential",
+      "essential": true
+    }
+  ],
+  "relatedTopics": ["understanding-data", "dimensionality"],
+  "furtherReading": [
+    {
+      "title": "Feature Engineering for Machine Learning",
+      "type": "book",
+      "url": "https://www.oreilly.com/library/view/feature-engineering-for/9781491953235/",
+      "description": "Alice Zheng and Amanda Casari's practical guide to encoding, normalisation, and feature creation techniques across text, categorical, and numerical data types.",
+      "free": false
+    },
+    {
+      "title": "Scikit-learn Preprocessing Guide",
+      "type": "article",
+      "url": "https://scikit-learn.org/stable/modules/preprocessing.html",
+      "description": "The scikit-learn documentation on preprocessing covers standardisation, normalisation, encoding, and binarisation with worked examples and code. A good reference for the practical side of feature preparation.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Features & Representations — SeeingML",
+    "description": "Learn how to turn raw observations into feature vectors. Covers categorical encoding, normalisation, distance metrics, and feature engineering.",
+    "keywords": ["feature vector", "one-hot encoding", "normalisation", "standardisation", "cosine similarity", "feature engineering", "machine learning preprocessing"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/features-representations",
+    "ogTitle": "Features & Representations — SeeingML",
+    "ogDescription": "Turning raw observations into numbers an algorithm can use.",
+    "ogImage": "https://seeingml.com/og/features-representations.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Features & Representations — SeeingML",
+    "twitterDescription": "Turning raw observations into numbers an algorithm can use.",
+    "twitterImage": "https://seeingml.com/og/features-representations.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

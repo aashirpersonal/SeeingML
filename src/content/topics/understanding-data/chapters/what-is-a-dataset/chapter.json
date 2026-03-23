@@ -1,0 +1,120 @@
+{
+  "id": "what-is-a-dataset",
+  "topicId": "understanding-data",
+  "domainId": "data-features",
+  "slug": "what-is-a-dataset",
+  "order": 1,
+  "title": "What Is a Dataset?",
+  "shortTitle": "Datasets",
+  "tagline": "Every ML model starts here — with a table of observations",
+  "overview": "A dataset is a structured collection of observations. Each row is one example — an instance. Each column is one measurable property — a feature. When one column records what we are trying to predict, it becomes the label. The entire discipline of supervised machine learning is the study of how to learn a mapping from features to labels.",
+  "realWorldHook": "When a bank decides whether to approve a loan, it has a spreadsheet of past applicants — each row one person, each column one measurement, one column the outcome. That spreadsheet is a dataset.",
+  "difficulty": "foundational",
+  "estimatedMinutes": 18,
+  "previousChapterId": null,
+  "nextChapterId": "types-of-data",
+  "learningObjectives": [
+    {
+      "id": "wid-obj-1",
+      "bloom": "remember",
+      "text": "Define the terms instance, feature, and label as components of a tabular dataset"
+    },
+    {
+      "id": "wid-obj-2",
+      "bloom": "understand",
+      "text": "Explain why the presence or absence of a label column distinguishes supervised from unsupervised learning"
+    },
+    {
+      "id": "wid-obj-3",
+      "bloom": "understand",
+      "text": "Describe what a feature space is geometrically — each instance maps to a point, each feature is an axis"
+    },
+    {
+      "id": "wid-obj-4",
+      "bloom": "apply",
+      "text": "Identify the features, instances, and label in an unfamiliar tabular dataset"
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between a dataset and a database?",
+      "answer": "A database is an organised system for storing and querying data. A dataset is a specific collection of examples used for a learning task — it is a table extracted from that system. Datasets are typically loaded into memory all at once; databases are queried on demand. In practice, you extract a dataset from a database before training a model on it."
+    },
+    {
+      "question": "What makes a label different from a feature?",
+      "answer": "A label is what the model is trying to predict. A feature is what the model uses as evidence to make that prediction. In a loan approval dataset, the loan outcome (approved or rejected) is the label; the applicant's income, age, and credit history are features. Whether a column is a feature or a label depends entirely on what the model is trying to learn — not on any property of the column itself."
+    },
+    {
+      "question": "Can the same column be a feature in one dataset and a label in another?",
+      "answer": "Yes. Income might be the label if you are building a model to predict income from years of education and occupation. It might be a feature if you are using it as an input to predict loan approval. The distinction is functional, not intrinsic to the column."
+    },
+    {
+      "question": "How many examples does a dataset need to be useful?",
+      "answer": "There is no universal minimum. Simple problems with clear patterns can be learned from dozens of examples; complex tasks like image recognition typically require thousands to millions. The more features a dataset has, the more examples are generally needed to estimate their relationships reliably. A dataset is sufficient when adding more examples stops improving the model's performance on data it has not yet seen."
+    },
+    {
+      "question": "What is the difference between supervised and unsupervised learning in terms of datasets?",
+      "answer": "A supervised dataset has a label column — each example comes with the output the model should produce. An unsupervised dataset has no label column — the algorithm explores structure in the inputs without guidance about what the correct output should be. Clustering algorithms, for example, group similar examples without being told in advance which group each belongs to."
+    }
+  ],
+  "sections": [
+    {
+      "id": "wid-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Instances, Features, Labels, and Feature Space"
+    },
+    {
+      "id": "wid-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Think About It"
+    },
+    {
+      "id": "wid-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Feature Space Explorer"
+    },
+    {
+      "id": "wid-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "wid-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "seo": {
+    "title": "What Is a Dataset? — SeeingML",
+    "description": "Learn what datasets are — instances, features, labels, and feature space. The starting point for every machine learning model.",
+    "keywords": ["dataset", "instance", "feature", "label", "feature space", "supervised learning", "machine learning data"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/understanding-data/what-is-a-dataset",
+    "ogTitle": "What Is a Dataset? — SeeingML",
+    "ogDescription": "Every ML model starts here — with a table of observations.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "What Is a Dataset? — SeeingML",
+    "twitterDescription": "Every ML model starts here — with a table of observations.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

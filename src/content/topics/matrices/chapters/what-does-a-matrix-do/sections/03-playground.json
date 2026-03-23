@@ -1,5 +1,5 @@
 {
-  "playgroundSchemaVersion": 1,
+  "playgroundSchemaVersion": 2,
   "id": "wmm-playground",
   "chapterId": "what-does-a-matrix-do",
   "type": "playground",
@@ -9,20 +9,77 @@
   "title": "Transform the Unit Square",
   "subtitle": "Adjust the four matrix entries a, b, c, d to see how the unit square transforms. Load a preset to jump to a rotation, scale, shear, or reflection.",
   "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A digital image editor applies a transformation to every pixel in an image. Each pixel's (x, y) position is multiplied by a 2×2 matrix to get its new position — this is how rotation, scaling, and shearing are implemented in graphics software.",
+    "elementMeaning": "Each corner of the unit square represents a pixel position. The transformation moves every pixel to a new location determined by the matrix entries.",
+    "axes": {
+      "x": "x",
+      "y": "y"
+    },
+    "defaultStateDescription": "The identity transformation — every pixel stays in its original position. The matrix has 1s on the diagonal and 0s elsewhere.",
+    "whatToNotice": "Read the two columns: the first column shows where the right edge of the image goes, the second shows where the top edge goes. The entire transformation is determined by those two destinations."
+  },
+  "interpretations": [
+    {
+      "id": "wmm-interp-default",
+      "conditions": [],
+      "headline": "A pixel transformation in the image editor",
+      "body": "The filled parallelogram shows where the image pixels end up after the transformation. The dashed ghost shows where they started. Two columns of the matrix — where the right edge goes and where the top edge goes — completely determine where every pixel lands.",
+      "leadsTo": "Every linear layer in a neural network applies a matrix transformation. The learned weight matrix determines which pixel values (or token embeddings) get combined and where they are sent."
+    },
+    {
+      "id": "wmm-interp-identity",
+      "conditions": [
+        { "param": "preset", "operator": "==", "value": "identity" }
+      ],
+      "headline": "Identity — no transformation applied",
+      "body": "Every pixel stays exactly where it started. The transformed image overlaps the ghost exactly. The right edge stays pointing right, and the top edge stays pointing up — nothing moves.",
+      "implication": "The identity transformation is the neutral element for composing operations — any transformation combined with identity is unchanged. In neural networks, identity connections let gradients bypass layers unchanged."
+    },
+    {
+      "id": "wmm-interp-rotation",
+      "conditions": [
+        { "param": "preset", "operator": "==", "value": "rotation-90" }
+      ],
+      "headline": "90° rotation — shape preserved, orientation changed",
+      "body": "Every pixel rotates 90° counterclockwise around the origin. The right edge now points up; the top edge now points left. The image shape and size are fully preserved — only the orientation changes.",
+      "implication": "Rotation preserves area — a rotated image covers the same number of pixels. A singular transformation, by contrast, collapses the image to a line."
+    },
+    {
+      "id": "wmm-interp-scale",
+      "conditions": [
+        { "param": "preset", "operator": "==", "value": "scale-2" }
+      ],
+      "headline": "Uniform scale ×2 — everything doubles",
+      "body": "Every pixel's distance from the origin doubles. The right edge moves twice as far right; the top edge moves twice as far up. The image grows uniformly — proportions are preserved, but the total area quadruples.",
+      "implication": "A non-uniform scale (different horizontal and vertical factors) stretches one axis more than the other, distorting the image's proportions."
+    },
+    {
+      "id": "wmm-interp-shear",
+      "conditions": [
+        { "param": "preset", "operator": "==", "value": "shear" }
+      ],
+      "headline": "Horizontal shear — rectangles become parallelograms",
+      "body": "Each pixel slides rightward by an amount equal to its height. The right edge stays put; the top edge slides rightward. The image tilts sideways — straight squares become slanted parallelograms.",
+      "implication": "Shear preserves area but distorts shape. Shear-like transformations appear in affine augmentation during ML training."
+    }
+  ],
   "parameters": [
     {
       "id": "preset",
       "label": "Load preset",
+      "scenarioLabel": "Transformation preset",
+      "tooltip": "Jump to a canonical image transformation. Each preset updates the four matrix entries to produce a named geometric effect on the image pixels.",
       "description": "Jump to a canonical transformation. Updates a, b, c, d automatically.",
       "type": "select",
       "default": "identity",
       "group": "presets",
       "options": [
-        { "value": "identity", "label": "Identity", "description": "The do-nothing matrix — every vector maps to itself." },
-        { "value": "rotation-90", "label": "Rotation 90° CCW", "description": "Rotate every vector 90° counterclockwise." },
-        { "value": "scale-2", "label": "Uniform scale ×2", "description": "Double every vector's length in both axes." },
-        { "value": "shear", "label": "Horizontal shear", "description": "Slide each point rightward by its height." },
-        { "value": "reflection-x", "label": "Reflect across x-axis", "description": "Flip every point across the x-axis." }
+        { "value": "identity", "label": "Identity", "description": "The do-nothing matrix — every pixel maps to itself." },
+        { "value": "rotation-90", "label": "Rotation 90° CCW", "description": "Rotate every pixel 90° counterclockwise." },
+        { "value": "scale-2", "label": "Uniform scale ×2", "description": "Double every pixel's distance from the origin." },
+        { "value": "shear", "label": "Horizontal shear", "description": "Slide each pixel rightward by its height." },
+        { "value": "reflection-x", "label": "Reflect across x-axis", "description": "Flip every pixel across the horizontal axis." }
       ],
       "affects": "all four matrix entries (a, b, c, d)",
       "pedagogicalWeight": "secondary"
@@ -30,6 +87,8 @@
     {
       "id": "a",
       "label": "a  (top-left)",
+      "scenarioLabel": "M[1,1] — right-edge x destination",
+      "tooltip": "Where the right edge of the image goes horizontally. When a=1 and c=0, the right edge stays horizontal. When a=0, the right edge has no horizontal component after transformation.",
       "description": "Top-left entry of the matrix. Controls the x-component of where e₁ = (1, 0) lands.",
       "type": "slider",
       "default": 1,
@@ -44,6 +103,8 @@
     {
       "id": "b",
       "label": "b  (top-right)",
+      "scenarioLabel": "M[1,2] — top-edge x destination",
+      "tooltip": "Where the top edge of the image goes horizontally. When b=0, the top edge doesn't shift horizontally. A positive b shears the top edge rightward.",
       "description": "Top-right entry of the matrix. Controls the x-component of where e₂ = (0, 1) lands.",
       "type": "slider",
       "default": 0,
@@ -58,6 +119,8 @@
     {
       "id": "c",
       "label": "c  (bottom-left)",
+      "scenarioLabel": "M[2,1] — right-edge y destination",
+      "tooltip": "Where the right edge of the image goes vertically. When c=0, there is no vertical movement of the right edge. When c=1, the right edge tilts upward.",
       "description": "Bottom-left entry of the matrix. Controls the y-component of where e₁ = (1, 0) lands.",
       "type": "slider",
       "default": 0,
@@ -72,6 +135,8 @@
     {
       "id": "d",
       "label": "d  (bottom-right)",
+      "scenarioLabel": "M[2,2] — top-edge y destination",
+      "tooltip": "Where the top edge of the image goes vertically. When d=1, the top edge stays at the same height. When d=−1, the image flips vertically.",
       "description": "Bottom-right entry of the matrix. Controls the y-component of where e₂ = (0, 1) lands.",
       "type": "slider",
       "default": 1,
@@ -166,6 +231,6 @@
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",
   "fallbackAssetPath": "/fallbacks/what-does-a-matrix-do/playground-01.webp",
-  "noscriptFallback": "This playground shows how a 2×2 matrix with entries a, b, c, d transforms the unit square. The original square (dashed ghost) has corners at (0,0), (1,0), (1,1), and (0,1). Applying the matrix maps each corner to a new position — (1,0) goes to (a, c), the first column of the matrix; (0,1) goes to (b, d), the second column. The filled parallelogram shows the transformed square. Two coloured arrows from the origin show where e₁ and e₂ land. When the determinant ad − bc reaches zero, the matrix is singular — the transformed square collapses to a line because the two columns point in the same direction. Use the preset selector to load canonical transformations: the identity (no change), a 90° rotation (det = 1, shape preserved), a 2× scale (det = 4, area quadruples), a horizontal shear (det = 1, shape distorts), and a reflection across the x-axis (det = −1, orientation reverses).",
-  "a11yDescription": "Interactive matrix transformation playground. A unit square is shown at the coordinate origin. Four sliders control the matrix entries a (top-left), b (top-right), c (bottom-left), and d (bottom-right). A dashed outline shows the original unit square; a filled parallelogram shows the transformed square. Two arrows show where the basis vectors e₁ and e₂ land: col₁ (purple, first column) and col₂ (amber, second column). A preset selector loads canonical transformations. When the determinant ad − bc is near zero, a warning indicates that space has collapsed to a line."
+  "noscriptFallback": "This playground shows how a 2×2 matrix with entries a, b, c, d transforms the unit square. The original square (dashed ghost) has corners at (0,0), (1,0), (1,1), and (0,1). Applying the matrix maps each corner to a new position — (1,0) goes to (a, c), the first column of the matrix; (0,1) goes to (b, d), the second column. The filled parallelogram shows the transformed square.",
+  "a11yDescription": "Interactive matrix transformation playground for image pixel transformations. A unit square is shown at the coordinate origin. Four sliders control the matrix entries a, b, c, d. A dashed outline shows the original unit square; a filled parallelogram shows the transformed result. Two arrows show where the basis vectors e₁ and e₂ land. A preset selector loads canonical transformations."
 }

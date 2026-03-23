@@ -1,0 +1,124 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+
+// Domain progress data — shown in the Coming Soon state
+const domainProgress = [
+  { label: 'Mathematical Foundations', state: 'live'        as const },
+  { label: 'Data & Features',          state: 'in-progress' as const },
+  { label: 'Classical ML',             state: 'coming-soon' as const },
+  { label: 'Unsupervised Learning',    state: 'coming-soon' as const },
+  { label: 'Neural Networks',          state: 'coming-soon' as const },
+  { label: 'Deep Learning',            state: 'coming-soon' as const },
+  { label: 'Modern AI',                state: 'coming-soon' as const },
+  { label: 'Applied Systems',          state: 'coming-soon' as const },
+  { label: 'Reinforcement Learning',   state: 'coming-soon' as const },
+];
+---
+
+<BaseLayout
+  title="Page Not Found — SeeingML"
+  description="This content is still being built, or the URL does not exist on SeeingML."
+>
+  <!--
+    Static 404: the actual visitor URL is only available at runtime.
+    Both states are rendered; a tiny inline script shows the correct one.
+    Default: Coming Soon (covers the majority of 404s on this site).
+  -->
+
+  <!-- STATE 1: Coming Soon — shown by default, hidden by script if true 404 -->
+  <div id="sml-coming-soon" class="mx-auto max-w-2xl px-6 pb-24 pt-20 lg:px-8">
+
+    <h1 class="text-2xl font-bold text-[var(--color-text)]">
+      This chapter is being built.
+    </h1>
+    <p class="mt-3 max-w-prose text-sm text-[var(--color-text-muted)]">
+      SeeingML is growing one domain at a time. Mathematical Foundations is live — more domains are on the way.
+    </p>
+
+    <!-- Domain progress -->
+    <div class="mt-10">
+      <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+        Platform progress
+      </span>
+      <div class="mt-4 flex flex-col gap-2">
+        {domainProgress.map((d, i) => (
+          <div class="flex items-center gap-3">
+            <span class="w-5 shrink-0 font-mono text-[10px] text-[var(--color-text-subtle)]">
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <span class="flex-1 text-sm text-[var(--color-text-muted)]">{d.label}</span>
+            {d.state === 'live' && (
+              <span class="text-xs font-medium text-[var(--color-accent)]">Live ✓</span>
+            )}
+            {d.state === 'in-progress' && (
+              <span class="text-xs text-[var(--color-text-muted)]">In progress</span>
+            )}
+            {d.state === 'coming-soon' && (
+              <span class="text-xs text-[var(--color-text-subtle)]">Coming soon</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <!-- Contribute section -->
+    <div class="mt-12 border-t border-[var(--color-border-subtle)] pt-10">
+      <h2 class="text-base font-semibold text-[var(--color-text)]">Want to help build it?</h2>
+      <p class="mt-2 max-w-prose text-sm text-[var(--color-text-muted)]">
+        SeeingML is an open project. If you want to contribute content, suggest a chapter, or report something broken — reach out.
+      </p>
+      <div class="mt-5 flex flex-wrap gap-3">
+        <a
+          href="mailto:contribute@seeingml.com"
+          class="rounded-[var(--radius-md)] border border-[var(--color-border)] px-5 py-2 text-sm text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+        >
+          Contribute
+        </a>
+        <a
+          href="https://github.com/aashirpersonal/SeeingML"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rounded-[var(--radius-md)] border border-[var(--color-border)] px-5 py-2 text-sm text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+        >
+          Follow updates ↗
+        </a>
+      </div>
+    </div>
+
+    <!-- Nav links -->
+    <div class="mt-10 flex gap-4 text-sm">
+      <a href="/" class="text-[var(--color-accent)] hover:underline">← Home</a>
+      <a href="/domains" class="text-[var(--color-accent)] hover:underline">All Domains</a>
+    </div>
+  </div>
+
+  <!-- STATE 2: True 404 — hidden by default, shown by script if not a content path -->
+  <div id="sml-true-404" style="display:none" class="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
+    <h1 class="text-2xl font-bold text-[var(--color-text)]">Page not found.</h1>
+    <p class="mt-3 text-sm text-[var(--color-text-muted)]">
+      This URL doesn't exist on SeeingML.
+    </p>
+    <a
+      href="/"
+      class="mt-8 text-sm text-[var(--color-accent)] hover:underline"
+    >
+      ← Back to home
+    </a>
+  </div>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var p = window.location.pathname;
+    // Content paths: /topics/* or /domains/<sub-path> (not /domains itself)
+    var isContent =
+      p.startsWith('/topics/') ||
+      (p.startsWith('/domains/') && p.replace(/\/$/, '') !== '/domains');
+    if (!isContent) {
+      var cs = document.getElementById('sml-coming-soon');
+      var t4 = document.getElementById('sml-true-404');
+      if (cs) cs.style.display = 'none';
+      if (t4) t4.style.display = 'flex';
+    }
+  })();
+</script>

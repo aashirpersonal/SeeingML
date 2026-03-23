@@ -77,3 +77,7 @@ Every neural network training loop reduces to the problem of finding where the l
 <CommonMistake>
 Reaching f′(x) = 0 does not guarantee you have found a minimum. Neural network loss landscapes are high-dimensional and contain saddle points — locations where the gradient is zero but the loss can still decrease by moving in a different direction. Optimisers like Adam use momentum and adaptive learning rates partly to escape these flat regions.
 </CommonMistake>
+
+<Callout type="tip">
+  The playground frames the derivative as the instantaneous speed of a car: the position curve shows where the car is over time, and the tangent line's slope is the speed at each moment. Drag the point to x = 0 on both the x² and x³ functions and compare: both have a horizontal tangent there, but only x² is at a minimum — x³ passes straight through without reversing direction.
+</Callout>

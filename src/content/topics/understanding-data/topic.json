@@ -1,0 +1,57 @@
+{
+  "id": "understanding-data",
+  "domainId": "data-features",
+  "slug": "understanding-data",
+  "order": 1,
+  "title": "Understanding Data",
+  "shortTitle": "Understanding Data",
+  "tagline": "What data actually is before any algorithm touches it",
+  "description": "Every ML system starts with data — but data as a concept is surprisingly slippery. A dataset is a table of observations: rows are examples, columns are measurements, one column (when present) records the outcome the model should learn. This topic builds a precise vocabulary for datasets, examines how data distributions behave, explores data quality and outliers, and develops the statistical intuition you need before any learning algorithm makes sense.",
+  "overviewMdx": "topics/understanding-data/overview.mdx",
+  "glossaryTerms": ["dataset", "instance", "feature", "label", "feature-space", "supervised-learning", "unsupervised-learning"],
+  "chapters": ["what-is-a-dataset", "types-of-data", "probability-distributions", "descriptive-statistics", "data-quality-outliers"],
+  "estimatedMinutes": 55,
+  "difficulty": "foundational",
+  "prerequisites": [
+    {
+      "topicId": "vectors",
+      "reason": "Feature vectors are vectors — understanding vector geometry makes feature space intuitive",
+      "essential": true
+    }
+  ],
+  "relatedTopics": ["features-representations"],
+  "furtherReading": [
+    {
+      "title": "Hands-On Machine Learning — Chapter 2: End-to-End ML Project",
+      "type": "book",
+      "url": "https://www.oreilly.com/library/view/hands-on-machine-learning/9781492032632/",
+      "description": "Aurélien Géron's walkthrough of the full data pipeline from raw CSV to trained model. Chapter 2 covers data exploration, cleaning, and feature preparation with real housing data and working code.",
+      "free": false
+    },
+    {
+      "title": "A Few Useful Things to Know About Machine Learning",
+      "type": "paper",
+      "url": "https://homes.cs.washington.edu/~pedrod/papers/cacm12.pdf",
+      "description": "Pedro Domingos' accessible paper covering twelve key lessons from ML practice — including why data alone is never enough, what generalisation means, and why feature engineering often matters more than algorithm choice.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Understanding Data — SeeingML",
+    "description": "Build a precise understanding of datasets, instances, features, labels, and feature space. The foundation for every ML workflow.",
+    "keywords": ["dataset", "feature", "label", "instance", "feature space", "supervised learning", "machine learning data"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/understanding-data",
+    "ogTitle": "Understanding Data — SeeingML",
+    "ogDescription": "What data actually is before any algorithm touches it.",
+    "ogImage": "https://seeingml.com/og/understanding-data.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Understanding Data — SeeingML",
+    "twitterDescription": "What data actually is before any algorithm touches it.",
+    "twitterImage": "https://seeingml.com/og/understanding-data.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

@@ -92,3 +92,7 @@ The chain rule as a rule of calculus is due to Leibniz (1676). Its application t
 <RealWorldNote>
 Modern deep learning frameworks (PyTorch, JAX, TensorFlow) implement backpropagation via automatic differentiation. You define a computation graph by writing forward-pass code; the framework records each operation and its local derivative. Calling `.backward()` or `grad()` traverses the graph in reverse, applying the chain rule at each node. You never write a backward pass by hand.
 </RealWorldNote>
+
+<Callout type="tip">
+  The playground frames composition as a two-stage signal processing pipeline. Select sin(u) as the outer function and x² as the inner function, then drag to x = 0: the composed derivative vanishes even though neither function is flat there — the inner stage's zero derivative (2x = 0 at x = 0) blocks the entire gradient. Then try exp(u) with x³ and drag to x = 2.5: watch the composed derivative explode as both stages amplify simultaneously.
+</Callout>

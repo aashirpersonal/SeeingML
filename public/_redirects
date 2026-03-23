@@ -1,0 +1,5 @@
+# Force www to non-www
+https://www.seeingml.com/* https://seeingml.com/:splat 301!
+
+# 404 fallback
+/* /404 404

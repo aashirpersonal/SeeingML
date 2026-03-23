@@ -1,0 +1,47 @@
+{
+  "id": "wid-checkpoint",
+  "chapterId": "what-is-a-dataset",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 2,
+  "title": "Check Your Understanding",
+  "instructions": "Three questions on datasets, feature spaces, and supervised learning. Click a question to reveal the answer — there is no score.",
+  "questions": [
+    {
+      "id": "wid-q1",
+      "type": "multiple-choice",
+      "question": "A dataset has columns: Age, Height, Weight, and Salary. A model is trained to predict Salary from the other three columns. Which column is the label?",
+      "options": [
+        "Age",
+        "Height",
+        "Weight",
+        "Salary"
+      ],
+      "correct": 3,
+      "explanation": "Salary is what the model is trying to predict — it is the label (also called the target or dependent variable). Age, Height, and Weight are the features: known inputs the model uses as evidence to produce its prediction. The distinction is defined by the learning task, not by any property of the column itself. A different model could use Salary as a feature to predict something else entirely.",
+      "linkedObjective": "wid-obj-1"
+    },
+    {
+      "id": "wid-q2",
+      "type": "true-or-false",
+      "statement": "A dataset without a label column can be used to train a supervised learning model.",
+      "correct": false,
+      "explanation": "False. Supervised learning requires labelled examples — instances where the correct output is already known. Without a label column, the algorithm has no target to learn toward. Unlabelled datasets are used in unsupervised learning, where the goal is to discover structure (clusters, components, anomalies) rather than to predict a specified output.",
+      "linkedObjective": "wid-obj-2"
+    },
+    {
+      "id": "wid-q3",
+      "type": "ordering",
+      "question": "Order these steps from first to last in preparing a supervised dataset for training:",
+      "items": [
+        "Identify which column is the label",
+        "Collect raw observations",
+        "Verify that all instances have a label value",
+        "Organise observations into a table with one row per instance"
+      ],
+      "correctOrder": [1, 3, 0, 2],
+      "explanation": "You collect observations first, then organise them into a table (one row per instance, one column per feature). Once the table exists, you identify which column is the label. Finally, you check that no label values are missing — instances without labels cannot be used in supervised training and must be either filled in or removed. This order reflects the practical data pipeline: collection → structuring → labelling → validation.",
+      "linkedObjective": "wid-obj-4"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import { PlaygroundSection } from '@components/sections/PlaygroundSection';
 import { CheckpointSection } from '@components/sections/CheckpointSection';
 import { getDomain } from '@lib/data/domains';
 import type { PlaygroundContent, Chapter as ChapterType, Topic, CheckpointContent } from '@lib/types';
+import { chapterJsonLd } from '@lib/seo/jsonld';
 
 type NavChapter = { id: string; slug: string; shortTitle: string; order: number };
 type NavTopic = { id: string; slug: string; shortTitle: string };
@@ -233,9 +234,19 @@ type GlossaryEntry = {
 const chapterTerms = (glossaryData as GlossaryEntry[]).filter(
   (g) => g.introducedIn === chapter.slug,
 );
+
+const pageUrl = `https://seeingml.com/topics/${domainSlug}/${topicSlug}/${chapter.slug}`;
+const pageJsonLd = chapterJsonLd(chapter, pageUrl);
 ---
 
-<BaseLayout title={`${chapter.title} — SeeingML`} description={chapter.overview} showFooter={false}>
+<BaseLayout
+  title={`${chapter.title} — SeeingML`}
+  description={chapter.overview}
+  showFooter={false}
+  canonicalUrl={pageUrl}
+  keywords={chapter.seo.keywords as string[]}
+  jsonLd={pageJsonLd}
+>
   <SidebarLayout>
 
     <!-- Enhanced chapter navigation sidebar -->

@@ -7,6 +7,7 @@
 import type { GeneratorKey } from '../../src/lib/types/index.ts';
 import { lossSurface } from '../../src/lib/generators/lossSurface.ts';
 import type { SurfaceType } from '../../src/lib/generators/lossSurface.ts';
+import { randomClassificationDataset } from '../../src/lib/generators/randomClassificationDataset.ts';
 
 export type { GeneratorKey };
 
@@ -22,6 +23,13 @@ export const registry: Partial<GeneratorRegistry> = {
     lossSurface({
       type: (params?.type as SurfaceType) ?? 'bowl',
       resolution: (params?.resolution as number) ?? 50,
+      seed: params?.seed as number | undefined,
+    }),
+  randomClassificationDataset: (params) =>
+    randomClassificationDataset({
+      numClasses: (params?.numClasses as number) ?? 2,
+      pointsPerClass: (params?.pointsPerClass as number) ?? 60,
+      noiseLevel: (params?.noiseLevel as number) ?? 0.1,
       seed: params?.seed as number | undefined,
     }),
 };

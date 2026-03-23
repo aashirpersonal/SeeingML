@@ -71,3 +71,7 @@ Any 2×2 matrix performs a combination of four basic transformation types:
 <CommonMistake>
   Matrix multiplication is **not** element-wise. For a 2×2 matrix M and vector **v**, the first output component is a·v_x + b·v_y — mixing both input components — not simply a·v_x. Element-wise multiplication of matrices (the Hadamard product) is a separate, rarely-used operation. When you see M**v** in a neural network context, it always means the full row-column dot product defined above.
 </CommonMistake>
+
+<Callout type="tip">
+  The playground frames the matrix as an image transformation in a photo editor — every pixel's position is multiplied by the four matrix entries. Load the rotation, scale, shear, and reflection presets in turn and read the two column arrows: the first column tells you where the right edge of the image goes; the second tells you where the top edge goes. Everything the transformation does is encoded in those two destination vectors.
+</Callout>

@@ -1,0 +1,32 @@
+{
+  "id": "data-features",
+  "slug": "data-features",
+  "title": "Data & Features",
+  "shortTitle": "Data & Features",
+  "tagline": "What ML actually operates on — and how to prepare it",
+  "description": "Raw data is never ready for an algorithm. Before any model can learn, data must be collected, cleaned, and converted into a numerical form that captures what matters. This domain covers what datasets are, how to represent observations as feature vectors, what happens geometrically as the number of features grows, and how to measure whether a trained model has actually learned anything or simply memorised.",
+  "overviewMdx": "domains/data-features/overview.mdx",
+  "icon": "database",
+  "color": "var(--color-domain-2)",
+  "order": 2,
+  "topics": ["understanding-data", "features-representations", "dimensionality", "data-splits-evaluation"],
+  "prerequisiteDomains": ["mathematical-foundations"],
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z",
+  "seo": {
+    "title": "Data & Features — SeeingML",
+    "description": "Learn what datasets are, how to represent observations as feature vectors, how distance and similarity work in feature space, and how to evaluate whether a model has learned anything.",
+    "keywords": ["dataset", "feature vector", "normalisation", "dimensionality reduction", "train test split", "overfitting", "machine learning data"],
+    "canonicalUrl": "https://seeingml.com/domains/data-features",
+    "ogTitle": "Data & Features — SeeingML",
+    "ogDescription": "What ML actually operates on — and how to prepare it.",
+    "ogImage": "https://seeingml.com/og/data-features.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Data & Features — SeeingML",
+    "twitterDescription": "What ML actually operates on — and how to prepare it.",
+    "twitterImage": "https://seeingml.com/og/data-features.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  }
+}

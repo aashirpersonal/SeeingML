@@ -8,9 +8,29 @@ interface Props {
   title: string;
   description: string;
   showFooter?: boolean;
+  canonicalUrl?: string;
+  keywords?: string[];
+  ogTitle?: string;
+  ogDescription?: string;
+  twitterCard?: 'summary' | 'summary_large_image';
+  twitterTitle?: string;
+  twitterDescription?: string;
+  jsonLd?: Record<string, unknown>[];
 }
 
-const { title, description, showFooter = true } = Astro.props;
+const {
+  title,
+  description,
+  showFooter = true,
+  canonicalUrl = `https://seeingml.com${Astro.url.pathname}`,
+  keywords = [],
+  ogTitle = title,
+  ogDescription = description,
+  twitterCard = 'summary',
+  twitterTitle = title,
+  twitterDescription = description,
+  jsonLd,
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -18,9 +38,35 @@ const { title, description, showFooter = true } = Astro.props;
   <head>
     <ThemeScript />
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#7c6fcd" />
+
+    <!-- Primary meta -->
     <meta name="description" content={description} />
+    {keywords.length > 0 && <meta name="keywords" content={keywords.join(', ')} />}
+
+    <!-- Canonical -->
+    <link rel="canonical" href={canonicalUrl} />
+
+    <!-- Favicons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <meta name="msapplication-TileColor" content="#1a1614" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={ogTitle} />
+    <meta property="og:description" content={ogDescription} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:site_name" content="SeeingML" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content={twitterCard} />
+    <meta name="twitter:title" content={twitterTitle} />
+    <meta name="twitter:description" content={twitterDescription} />
+
     <title>{title}</title>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -36,6 +82,11 @@ const { title, description, showFooter = true } = Astro.props;
       href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"
       crossorigin="anonymous"
     />
+
+    <!-- JSON-LD structured data -->
+    {jsonLd && jsonLd.map((schema) => (
+      <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+    ))}
   </head>
   <body class="flex min-h-screen w-full flex-col">
     <Header />

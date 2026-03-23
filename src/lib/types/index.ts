@@ -228,6 +228,22 @@ export interface Parameter {
   readonly affects: string;
   readonly pedagogicalWeight: 'core' | 'secondary';
   readonly validWhen?: readonly ParameterCondition[];
+
+  // NEW v3.3 — Conditional visibility (AND logic). Control not rendered until all conditions met.
+  // Uses ParameterCondition structure. Different from validWhen: controls render, not validity.
+  readonly showWhen?: readonly ParameterCondition[];
+
+  // NEW v3.3 — Optional for Domain 1 backwards compatibility; required in v3.3+ content.
+  // What this parameter means in this chapter's real-world scenario.
+  // This is the primary visible label on the control.
+  readonly scenarioLabel?: string;
+
+  // NEW v3.3 — Optional for Domain 1 backwards compatibility; required in v3.3+ content.
+  // 2–3 sentences: (1) what it is, (2) what increasing does, (3) what decreasing does.
+  readonly tooltip?: string;
+
+  // NEW v3.3 — Display unit shown after value. e.g. "applicants" or "%"
+  readonly unit?: string;
 }
 
 export interface ParameterGroup {
@@ -280,6 +296,62 @@ export interface Insight {
   readonly explanation: string;
 }
 
+// ─── NEW v3.3 — PlaygroundContext ────────────────────────────────────────────
+
+export interface PlaygroundContext {
+  // The real-world story this playground is set in.
+  readonly scenario: string;
+  // What each visual element represents in plain English.
+  readonly elementMeaning: string;
+  readonly axes?: {
+    readonly x: string;
+    readonly y?: string;
+    readonly z?: string;
+  };
+  // What the default configuration represents — shown before any interaction.
+  readonly defaultStateDescription: string;
+  // One priming observation to make before touching anything.
+  readonly whatToNotice: string;
+}
+
+// ─── NEW v3.3 — Interpretation ───────────────────────────────────────────────
+
+export interface InterpretationCondition {
+  readonly param: string;
+  readonly operator: '>' | '<' | '>=' | '<=' | '==' | '!=';
+  readonly value: number | string | boolean;
+}
+
+export interface Interpretation {
+  readonly id: string;
+  // Empty array = default interpretation, shown on load and when no conditions match.
+  // Every playground must have exactly one interpretation with an empty conditions array.
+  readonly conditions: readonly InterpretationCondition[];
+  readonly headline: string;
+  // 2–4 sentences. Plain English. States what this parameter state means directly.
+  readonly body: string;
+  // What this state means for any algorithm that will learn from this data.
+  readonly implication?: string;
+  // Forward thread to a later concept.
+  readonly leadsTo?: string;
+}
+
+// ─── NEW v3.3 — RevealStep, ComparisonMode ───────────────────────────────────
+
+export interface RevealStep {
+  readonly id: string;
+  readonly order: number;
+  readonly label: string;
+  readonly narration: string;
+  readonly visibleLayers: readonly string[];
+}
+
+export interface ComparisonMode {
+  readonly leftLabel: string;
+  readonly rightLabel: string;
+  readonly syncParameters: boolean;
+}
+
 // ─── Section 7 — PlaygroundContent ───────────────────────────────────────────
 
 export interface PlaygroundContent {
@@ -307,6 +379,23 @@ export interface PlaygroundContent {
   readonly fallbackMdxPath?: string;
   readonly noscriptFallback: string;
   readonly a11yDescription: string;
+
+  // NEW v3.3 — Optional for Domain 1 backwards compat; required in v3.3+ content.
+  // Grounds the learner in the real-world scenario before any interaction.
+  readonly context?: PlaygroundContext;
+
+  // NEW v3.3 — Optional for Domain 1 backwards compat; required in v3.3+ content (min 3).
+  // Always-visible reactive panel. One interpretation with empty conditions = default/fallback.
+  readonly interpretations?: readonly Interpretation[];
+
+  // NEW v3.3 — Optional. Staged revelation for concepts requiring sequential disclosure.
+  readonly revealSequence?: readonly RevealStep[];
+
+  // NEW v3.3 — Optional. Side-by-side before/after comparison.
+  readonly comparisonMode?: ComparisonMode;
+
+  // NEW v3.3 — Optional. Glossary terms surfaced by playground interaction itself.
+  readonly glossaryBridge?: readonly string[];
 }
 
 // ─── Section 14 — Checkpoint ─────────────────────────────────────────────────

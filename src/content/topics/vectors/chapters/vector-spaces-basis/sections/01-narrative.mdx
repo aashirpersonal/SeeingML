@@ -83,3 +83,7 @@ In 2D, every basis has exactly 2 vectors. In 3D, every basis has exactly 3. In t
 
   The key word is **independent**: if two of those 768 directions were parallel, one would be redundant — you would need only 767. The model's training pressure drives the representations toward using each direction for something distinct.
 </RealWorldNote>
+
+<Callout type="tip">
+  The playground represents the basis as two street directions in a city grid. Drag one street vector toward the other until they are parallel and watch the shaded reachable region collapse to a single line — the geometric proof that parallel vectors cannot form a basis. With two genuinely different directions, the shading fills the entire city plane: the basis spans the full 2D space.
+</Callout>

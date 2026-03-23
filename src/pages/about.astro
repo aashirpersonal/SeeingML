@@ -1,0 +1,96 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="About — SeeingML"
+  description="SeeingML is a solo project built by Muhammad Aashir Irshad — interactive visual learning for machine learning."
+  canonicalUrl="https://seeingml.com/about"
+  keywords={['about', 'SeeingML', 'machine learning', 'interactive learning']}
+>
+  <div class="mx-auto max-w-[var(--max-w-prose)] px-6 pb-24 pt-16 lg:px-8">
+
+    <!-- Section 1 — The problem -->
+    <section>
+      <h2
+        class="text-2xl font-bold"
+        style="color: var(--color-accent)"
+      >
+        ML shouldn't require a PhD to visualise.
+      </h2>
+
+      <div class="mt-6 flex flex-col gap-4 text-sm text-[var(--color-text-muted)]">
+        <p>
+          Most ML learning resources sit at one of two extremes. On one side: dense mathematical treatment — theorems, proofs, and notation that assume you already understand what you're trying to learn. On the other: shallow code-first tutorials that show you how to call <code class="rounded bg-[var(--color-bg-elevated)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-text)]">model.fit()</code> without explaining why the loss function looks the way it does, or what the gradient is actually doing to the weights.
+        </p>
+        <p>
+          SeeingML is built on a different belief: the right visual, grounded in the right real-world scenario, builds deeper intuition faster than either approach. When you see a gradient descent step as a skier navigating a loss surface rather than as a vector update equation, the equation becomes obvious — not the other way around.
+        </p>
+        <p>
+          Every chapter on this platform starts with a real-world story. Every playground makes the mathematics tangible. Every interpretation is written in plain English, inside the scenario, without switching register. The goal isn't to replace rigorous study — it's to make the intuition accessible first, so the rigour lands when you need it.
+        </p>
+      </div>
+    </section>
+
+    <div class="my-12 border-t border-[var(--color-border)]"></div>
+
+    <!-- Section 2 — Who built it -->
+    <section>
+      <h2
+        class="text-2xl font-bold"
+        style="color: var(--color-accent)"
+      >
+        Built by one person, for everyone learning ML.
+      </h2>
+
+      <div class="mt-6 flex flex-col gap-4 text-sm text-[var(--color-text-muted)]">
+        <p>
+          I'm Aashir — based in London, Master's in AI, researcher and developer. I built SeeingML because the resource I wanted didn't exist. Not a course, not a textbook, not a YouTube playlist — something you could open, interact with for twenty minutes, understand something genuinely new, and close.
+        </p>
+        <p>
+          This is a solo project. Every chapter, every playground, every interpretation panel is written and coded by one person. That's a constraint, but it's also what makes it coherent — the same design language, the same pedagogical philosophy, the same commitment to not wasting your time.
+        </p>
+        <p>
+          I use these concepts daily — in research, in competitions on <a href="https://www.kaggle.com" target="_blank" rel="noopener noreferrer" class="text-[var(--color-accent)] hover:underline">Kaggle</a>, and in the ML community on <a href="https://github.com/aashirpersonal" target="_blank" rel="noopener noreferrer" class="text-[var(--color-accent)] hover:underline">GitHub</a>. SeeingML is built by someone who isn't just teaching these ideas — it's built by someone who runs into them every week and has felt the difference between understanding something and being able to use it.
+        </p>
+      </div>
+    </section>
+
+    <div class="my-12 border-t border-[var(--color-border)]"></div>
+
+    <!-- Section 3 — Get involved -->
+    <section>
+      <h2
+        class="text-2xl font-bold"
+        style="color: var(--color-accent)"
+      >
+        This is an open project.
+      </h2>
+
+      <div class="mt-6 flex flex-col gap-4 text-sm text-[var(--color-text-muted)]">
+        <p>
+          SeeingML is being built in public. All 9 domains will be released over time — Mathematical Foundations is live now, Data & Features is in progress, and the rest follows. If something is wrong, missing, or could be better, I want to know.
+        </p>
+      </div>
+
+      <div class="mt-6 flex flex-wrap gap-3">
+        <a
+          href="mailto:hello@seeingml.com"
+          class="rounded-full border border-[var(--color-border)] px-5 py-2 text-sm text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+        >
+          Say hello
+        </a>
+        <a
+          href="mailto:contribute@seeingml.com"
+          class="rounded-full border border-[var(--color-border)] px-5 py-2 text-sm text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+        >
+          Contribute
+        </a>
+      </div>
+    </section>
+
+    <!-- Understated sign-off -->
+    <p class="mt-16 text-xs text-[var(--color-text-subtle)]">Made in London · 2026</p>
+
+  </div>
+</BaseLayout>

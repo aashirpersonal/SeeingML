@@ -99,3 +99,11 @@ GPT-4 was trained with roughly 1.8 trillion parameters. Each training step compu
 <Callout type="history">
 Gradient descent was first formalised by Augustin-Louis Cauchy in 1847, who used it to solve systems of equations numerically. The method sat largely dormant for over a century before Frank Rosenblatt applied a version of it to train the Perceptron in 1958. It became central to machine learning only when backpropagation made computing gradients through multi-layer networks practical — a development formalised by Rumelhart, Hinton, and Williams in 1986.
 </Callout>
+
+<RealWorldNote>
+  The canvas in the playground shows a topographic mountain map. The colours tell you the elevation: dark green for deep valleys, earthy browns for slopes, pale tan for peaks — exactly like a hiking map. A marker labelled "You are here" represents your position on the terrain. Drag it anywhere to move. When gradient arrows are enabled, an amber arrow labelled "Downhill direction" appears from your marker. It points in the direction that descends most steeply from where you stand. This is the gradient — translated from calculus into terrain.
+</RealWorldNote>
+
+<Callout type="tip">
+  Try the bowl, saddle, ravine, and multimodal terrains in turn. On the saddle terrain, drag the marker toward the centre of the map and notice the downhill arrow shrinks toward zero — yet this is not a valley. This is what makes saddle points dangerous: the slope appears to vanish, so the algorithm stalls, even though a genuine downward route exists just off the crossing point.
+</Callout>

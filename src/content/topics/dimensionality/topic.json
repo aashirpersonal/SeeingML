@@ -1,0 +1,67 @@
+{
+  "id": "dimensionality",
+  "domainId": "data-features",
+  "slug": "dimensionality",
+  "order": 3,
+  "title": "Dimensionality",
+  "shortTitle": "Dimensionality",
+  "tagline": "What happens to data and intuitions when features multiply",
+  "description": "Adding more features to a dataset seems like it can only help — more information, more signal. In practice, high-dimensional spaces behave strangely: distances lose meaning, data becomes sparse, and models overfit catastrophically. This topic develops intuition for the curse of dimensionality, explains why correlated features cause redundancy, and covers dimensionality reduction techniques including PCA — which uses the eigenvectors you studied in the matrices topic to find the directions of maximum variance.",
+  "overviewMdx": "topics/dimensionality/overview.mdx",
+  "glossaryTerms": ["curse-of-dimensionality", "principal-component-analysis", "explained-variance", "dimensionality-reduction", "correlation"],
+  "chapters": ["curse-of-dimensionality", "correlation-redundancy", "principal-component-analysis", "other-reduction-techniques"],
+  "estimatedMinutes": 50,
+  "difficulty": "intermediate",
+  "prerequisites": [
+    {
+      "topicId": "features-representations",
+      "reason": "Dimensionality reduction operates on feature vectors — you need to understand feature spaces first",
+      "essential": true
+    },
+    {
+      "topicId": "matrices",
+      "reason": "PCA decomposes the covariance matrix using eigenvectors — the matrix topic builds the required intuition",
+      "essential": true
+    },
+    {
+      "topicId": "derivatives",
+      "reason": "Variance maximisation in PCA involves optimising an objective — derivatives provide the necessary calculus background",
+      "essential": true
+    }
+  ],
+  "relatedTopics": ["features-representations", "matrices"],
+  "furtherReading": [
+    {
+      "title": "The Curse of Dimensionality — Wikipedia",
+      "type": "article",
+      "url": "https://en.wikipedia.org/wiki/Curse_of_dimensionality",
+      "description": "A clear treatment of the geometrical and statistical phenomena that make high-dimensional spaces pathological, with examples from nearest-neighbour search and volume concentration.",
+      "free": true
+    },
+    {
+      "title": "Principal Component Analysis — A Tutorial Introduction",
+      "type": "paper",
+      "url": "https://arxiv.org/abs/1404.1100",
+      "description": "Jonathan Shlens' tutorial on PCA from the perspective of change of basis and variance maximisation — covers the covariance matrix, eigenvectors, and the geometric interpretation of principal components.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Dimensionality — SeeingML",
+    "description": "Understand the curse of dimensionality, feature correlation, and dimensionality reduction. Includes an interactive PCA visualiser.",
+    "keywords": ["curse of dimensionality", "principal component analysis", "PCA", "dimensionality reduction", "feature correlation", "high dimensional data"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/dimensionality",
+    "ogTitle": "Dimensionality — SeeingML",
+    "ogDescription": "What happens to data and intuitions when features multiply.",
+    "ogImage": "https://seeingml.com/og/dimensionality.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Dimensionality — SeeingML",
+    "twitterDescription": "What happens to data and intuitions when features multiply.",
+    "twitterImage": "https://seeingml.com/og/dimensionality.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}
