@@ -40,8 +40,22 @@
         "Organise observations into a table with one row per instance"
       ],
       "correctOrder": [1, 3, 0, 2],
-      "explanation": "You collect observations first, then organise them into a table (one row per instance, one column per feature). Once the table exists, you identify which column is the label. Finally, you check that no label values are missing — instances without labels cannot be used in supervised training and must be either filled in or removed. This order reflects the practical data pipeline: collection → structuring → labelling → validation.",
+      "explanation": "You collect observations first, then organise them into a table (one row per instance, one column per feature). Once the table exists, you identify which column is the label. Finally, you check that no label values are missing — instances without labels cannot be used in supervised training and must be either filled in or removed. This order reflects the practical data pipeline: collection → structuring → labelling → validation. Note that label identification happens after structuring: the label is defined by the learning task, and the same raw dataset can have different label columns depending on what you want to predict.",
       "linkedObjective": "wid-obj-4"
+    },
+    {
+      "id": "wid-q4",
+      "type": "multiple-choice",
+      "question": "A dataset has two features: petal length and petal width. Each flower is plotted as a dot where petal length is the x-coordinate and petal width is the y-coordinate. What is this 2D plot an example of?",
+      "options": [
+        "A feature space with each instance mapped to one point",
+        "A label space showing the distribution of outcomes",
+        "A model output visualising predicted classes",
+        "A loss surface showing training error"
+      ],
+      "correct": 0,
+      "explanation": "The 2D scatter plot is a feature space: the two axes correspond to the two features, and each dot represents one instance mapped to the coordinates defined by its feature values. Instances that are similar in petal length and petal width appear close together; dissimilar ones are farther apart. The colour of each dot (if shown) would represent the label, but the axes and positions are defined entirely by the features.",
+      "linkedObjective": "wid-obj-3"
     }
   ]
 }

@@ -3,6 +3,18 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 
 const entries = [
   {
+    version: 'v0.16.3',
+    date: 'March 2026',
+    type: 'Content' as const,
+    changes: [
+      'What Is a Dataset? chapter: replaced static figures with two new animated figures — a three-phase table walkthrough (instances → features → label) and a split-screen table-to-scatter animation showing the correspondence between tabular and geometric representations.',
+      'Added a high-dimensional bridge paragraph explaining that the feature-space geometry extends identically to hundreds or thousands of dimensions, with a language model embedding as a concrete example.',
+      'Revised key point 3 in the chapter reflection to describe the general principle of measurement precision rather than referencing specific noise thresholds.',
+      'Added a fourth checkpoint question testing the feature-space objective: identifying a 2D scatter plot as a feature space.',
+      'Added a Show Data Table toggle to the Feature Space Explorer playground to let readers compare the table and scatter representations side by side.',
+    ],
+  },
+  {
     version: 'v0.16.2',
     date: 'March 2026',
     type: 'Platform' as const,

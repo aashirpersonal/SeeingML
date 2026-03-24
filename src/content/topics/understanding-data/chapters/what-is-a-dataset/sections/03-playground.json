@@ -78,6 +78,18 @@
       "group": "display",
       "affects": "boundary overlay",
       "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "showTable",
+      "label": "Show Data Table",
+      "scenarioLabel": "Show data table",
+      "description": "Display a sample of the underlying data table alongside the scatter plot.",
+      "tooltip": "Shows a small slice of the dataset as a table. Each row in the table corresponds to one dot in the scatter plot — the two representations contain identical information.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "table panel",
+      "pedagogicalWeight": "secondary"
     }
   ],
   "parameterGroups": [
@@ -141,6 +153,14 @@
       "body": "The dashed line shows the nearest-centroid boundary: every point on one side is geometrically closer to the approved cluster centre; every point on the other side is closer to the rejected centre. This is the simplest possible classifier for this data.",
       "implication": "More sophisticated algorithms draw more flexible boundaries, but they are all solving the same geometric problem: find a surface that separates the classes.",
       "leadsTo": "You will build and adjust these boundaries in the Classical ML domain."
+    },
+    {
+      "id": "wid-interp-table",
+      "conditions": [{ "param": "showTable", "operator": "==", "value": true }],
+      "headline": "Table and scatter plot: the same data, two views",
+      "body": "Every row in the table is one dot in the scatter plot. The two numerical columns become x and y coordinates; the outcome column becomes the dot's colour. Toggling between representations makes the relationship between tabular data and feature space concrete.",
+      "implication": "A dataset is not inherently a table or a scatter plot — those are representations. The underlying reality is a set of instances, each described by the same features.",
+      "leadsTo": "Once you understand this correspondence, feature engineering makes more sense: changing a feature column changes the axes of the scatter plot and reshapes the geometry the model must learn."
     }
   ],
   "dataBudgetKB": 64,
@@ -191,7 +211,8 @@
     "numClasses": "2",
     "pointsPerClass": 60,
     "noiseLevel": 0.1,
-    "showBoundary": false
+    "showBoundary": false,
+    "showTable": false
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",

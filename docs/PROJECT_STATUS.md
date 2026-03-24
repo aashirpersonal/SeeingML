@@ -241,7 +241,7 @@ Four collections:
 ### Domain 2 — Data & Features (IN PROGRESS)
 
 #### Topic 1 — Understanding Data (5/5 chapters COMPLETE)
-1. What Is a Dataset? ✅
+1. What Is a Dataset? ✅ *(revised v0.16.3 — animated figures, high-dim bridge, checkpoint Q4, show_table toggle)*
 2. Types of Data ✅
 3. Probability Distributions ✅
 4. Descriptive Statistics ✅

@@ -2,9 +2,11 @@
 title: Instances, Features, Labels, and Feature Space
 estimatedMinutes: 7
 mathIntensity: none
-hasCode: false
+hasCode: true
 glossaryTerms: ["instance", "feature", "label", "feature-space"]
 ---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
 
 ## The dataset as a table
 
@@ -14,19 +16,30 @@ Machine learning is a discipline of learning from examples. Before any algorithm
 
 The diagram below shows a small dataset. Each row records one loan applicant: a person who applied to a bank and received either an approval or a rejection.
 
-<Figure
-  src="/images/data-features/understanding-data/dataset-table.svg"
-  alt="A five-row dataset table showing four columns: Income (£k), Credit Score, Employment Years, and Loan Approved. The Loan Approved column is highlighted to show it is the label column."
-  caption="A small dataset with four columns. Three columns are features — measurable inputs. The fourth (highlighted) is the label — the outcome the model is trained to predict."
-  width={520}
-  className="mx-auto"
+<FigureCanvas
+  client:load
+  figureId="dataset-table-walkthrough"
+  caption="A loan dataset with five applicants. Each row is one instance — one applicant. The first three columns are features: measurements the model will use as input. The final column is the label: what the model is trying to predict."
+  alt="Animated table showing five rows and four columns. First the rows highlight to show instances. Then the feature columns highlight. Then the label column highlights in a distinct colour with a label annotation."
 />
+
+<CodeBlock language="python">{`import pandas as pd
+
+df = pd.read_csv('loan_data.csv')
+
+features = df[['income', 'credit_score', 'employment_years']]
+labels = df['approved']
+
+# features.shape → (5000, 3): 5000 instances, 3 features each
+`}</CodeBlock>
 
 <KeyTerm id="instance">Each row in a dataset is called an **instance** (also: example, sample, or observation). It represents one thing you have measured — one person, one transaction, one photograph, one day of weather readings.</KeyTerm>
 
 <KeyTerm id="feature">Each column (other than the label) is a **feature** — one measurable property of the instances. Features are sometimes called attributes or input variables. They are the evidence the model will use to make predictions.</KeyTerm>
 
 <KeyTerm id="label">The **label** is the column recording the outcome you want the model to predict. It is also called the target variable or dependent variable. A dataset without a label column is used for unsupervised learning; a dataset with one is used for supervised learning.</KeyTerm>
+
+Not all ML data starts as a table. Images are grids of pixels, text is sequences of words, audio is waveforms. But internally, every ML model converts its inputs into numerical vectors — feature vectors. The feature-space concept applies to all data types, not just spreadsheets.
 
 <RealWorldNote>
 When a bank decides whether to approve a loan, it has a record of past applicants — each row one person, each column one measurement, one column the decision. The algorithm studies that record and learns a mapping from the measurements to the outcome. When a new applicant arrives, the model applies that learned mapping to produce a prediction.
@@ -54,18 +67,14 @@ Once a dataset has numerical features, each instance can be represented as a poi
 
 <KeyTerm id="feature-space">The **feature space** is the coordinate space defined by a dataset's features. Each axis corresponds to one feature; each instance maps to exactly one point. Instances that are numerically similar in their features will be geometrically close in feature space.</KeyTerm>
 
-<Figure
-  src="/images/data-features/understanding-data/feature-space-points.svg"
-  alt="A 2D scatter plot with Feature 1 on the x-axis and Feature 2 on the y-axis. Four points are plotted: two amber points labelled class 0 (rejected) and two teal points labelled class 1 (approved), positioned in separate regions of the space."
-  caption="Four instances from the loan dataset plotted in a 2D feature space. Each point is one applicant; each axis is one feature. Class 0 (rejected) and class 1 (approved) occupy different regions — which is why a classifier can separate them."
-  width={480}
-  className="mx-auto"
+<FigureCanvas
+  client:load
+  figureId="table-to-scatter"
+  caption="Each row of the table becomes one point in feature space. The Income and Credit Score values become x and y coordinates. The label (Approved / Rejected) determines the point's colour. The scatter plot and the table are two views of exactly the same data."
+  alt="Split-screen animation. Left side shows the dataset table. Right side shows an initially empty scatter plot. One row at a time highlights in the table, then a corresponding coloured dot appears on the scatter plot at the matching coordinates."
 />
 
-In two dimensions, you can draw the feature space on paper. Real datasets have hundreds or thousands of features — the space is correspondingly high-dimensional and impossible to draw. But the geometry remains the same: similar instances cluster together, dissimilar ones are far apart.
+In two dimensions, you can draw the feature space on paper. Real datasets have hundreds or thousands of features — the space is correspondingly high-dimensional and impossible to draw. You can picture a 3-feature dataset as a cloud of points in 3D space — each feature adds one axis. Beyond 3 dimensions, you cannot draw the space, but the mathematics extends identically: distance, clustering, and boundary-drawing all work in any number of dimensions. A 768-feature language model embedding lives in 768-dimensional feature space — the same geometry, just more axes than you can see.
 
 This geometric view explains why feature choice matters so much. If the features you include do not capture the differences between classes, no algorithm can draw a useful boundary between them — the relevant information simply is not in the data.
 
-<Callout type="tip">
-The playground below casts the loan scenario in motion. Each dot is one historical applicant — one row of a dataset with two financial measurements. Colour is the label: whether the bank approved or rejected that applicant. Drag the measurement precision slider to see how data quality shapes whether the two outcomes separate in feature space. When they do, a boundary is learnable. When they do not, no algorithm can recover what the features do not contain.
-</Callout>
