@@ -79,7 +79,8 @@ const pageJsonLd = domainJsonLd(domain, pageUrl);
 
 <BaseLayout
   title={`${domain.title} — SeeingML`}
-  description={domain.tagline}
+  description={domain.seo.description}
+  ogDescription={domain.seo.ogDescription}
   showFooter={false}
   canonicalUrl={pageUrl}
   jsonLd={pageJsonLd}

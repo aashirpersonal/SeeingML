@@ -356,7 +356,7 @@ These rules apply to every chapter section before it can be declared done. Self-
 ## Known Issues / Todos
 
 - MatrixTransformPlayground: `marker` IDs (`arr`, `fwd`, `bwd`) are not namespaced — if two SVGs with the same marker IDs appear on the same page they will conflict. Namespace them per-instance.
-- `playground-test.astro` test page still exists — can be deleted
+- `playground-test.astro` test page still exists — can be deleted (noindex added so not indexed)
 - No OG image generation for social cards
 - GlossaryPopover opens on click but has no keyboard trigger (Tab + Enter) — accessibility gap
 - ParameterTooltip opens on click; no Escape key dismiss or focus-trap — accessibility gap

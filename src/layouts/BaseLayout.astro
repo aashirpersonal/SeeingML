@@ -16,6 +16,7 @@ interface Props {
   twitterTitle?: string;
   twitterDescription?: string;
   jsonLd?: Record<string, unknown>[];
+  noIndex?: boolean;
 }
 
 const {
@@ -30,6 +31,7 @@ const {
   twitterTitle = title,
   twitterDescription = description,
   jsonLd,
+  noIndex = false,
 } = Astro.props;
 ---
 
@@ -44,6 +46,7 @@ const {
     <!-- Primary meta -->
     <meta name="description" content={description} />
     {keywords.length > 0 && <meta name="keywords" content={keywords.join(', ')} />}
+    {noIndex && <meta name="robots" content="noindex, nofollow" />}
 
     <!-- Canonical -->
     <link rel="canonical" href={canonicalUrl} />

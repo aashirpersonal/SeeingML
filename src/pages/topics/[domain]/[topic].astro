@@ -61,7 +61,9 @@ const pageJsonLd = topicJsonLd(topic, domainSlug, pageUrl);
 
 <BaseLayout
   title={`${topic.title} — SeeingML`}
-  description={topic.description}
+  description={topic.seo.description}
+  ogTitle={topic.seo.ogTitle}
+  ogDescription={topic.seo.ogDescription}
   showFooter={false}
   canonicalUrl={pageUrl}
   jsonLd={pageJsonLd}

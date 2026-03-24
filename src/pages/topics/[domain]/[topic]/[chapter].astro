@@ -241,7 +241,9 @@ const pageJsonLd = chapterJsonLd(chapter, pageUrl);
 
 <BaseLayout
   title={`${chapter.title} — SeeingML`}
-  description={chapter.overview}
+  description={chapter.seo.description}
+  ogTitle={chapter.seo.ogTitle}
+  ogDescription={chapter.seo.ogDescription}
   showFooter={false}
   canonicalUrl={pageUrl}
   keywords={chapter.seo.keywords as string[]}
