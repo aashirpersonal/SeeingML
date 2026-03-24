@@ -26,7 +26,7 @@
       "type": "true-or-false",
       "statement": "Matrix-vector multiplication is commutative: Mv = vM for any 2D vector v and 2×2 matrix M.",
       "correct": false,
-      "explanation": "False. A 2D column vector v is a 2×1 matrix. The product Mv (2×2 · 2×1) produces a 2×1 result. The product vM (2×1 · 2×2) is undefined because the inner dimensions do not match — a (2×1) matrix cannot left-multiply a (2×2) matrix. Even for square matrix products, MN ≠ NM in general: matrix multiplication is not commutative. The order of operations matters for matrix products.",
+      "explanation": "False. A 2D column vector v is a 2×1 matrix. The product Mv (2×2 · 2×1) produces a 2×1 result. The product vM (2×1 · 2×2) is undefined because the inner dimensions do not match — a (2×1) matrix cannot left-multiply a (2×2) matrix. Even for square matrix products, MN ≠ NM in general: matrix multiplication is not commutative. The order of operations matters for matrix products. Note: if v were written as a row vector (1×2 shape), then vM would be defined — but it would give a different result than Mv. The order always matters in matrix multiplication.",
       "linkedObjective": "wmm-obj-1"
     },
     {
@@ -34,14 +34,28 @@
       "type": "ordering",
       "question": "Put the following steps in the correct order to apply the 2×2 matrix M = [[a, b], [c, d]] to the 2D vector v = (vₓ, vᵧ):",
       "items": [
+        "Write the result as the output vector — the two computed components assembled",
+        "Compute the second output component: dot the second row (c, d) with the input (vₓ, vᵧ) to get c·vₓ + d·vᵧ",
         "Identify the matrix entries a, b, c, d and the input vector components vₓ and vᵧ",
-        "Compute the first output component by dotting the first row with v: a·vₓ + b·vᵧ",
-        "Compute the second output component by dotting the second row with v: c·vₓ + d·vᵧ",
-        "Write the result as the output vector: (a·vₓ + b·vᵧ, c·vₓ + d·vᵧ)"
+        "Compute the first output component: dot the first row (a, b) with the input (vₓ, vᵧ) to get a·vₓ + b·vᵧ"
       ],
-      "correctOrder": [0, 1, 2, 3],
-      "explanation": "The row-dot-column rule processes one output component per row. First extract the inputs (step 1). Then apply each row as a dot product independently — steps 2 and 3 can be done in either order since they are independent computations. Finally collect both components into the output vector (step 4). Each output component mixes all input components: a·vₓ + b·vᵧ uses both vₓ and vᵧ, not just the matching one.",
+      "correctOrder": [2, 3, 1, 0],
+      "explanation": "The correct order starts with identifying all components (item index 2), then computing the first output via the first row dot product (item index 3), then the second output via the second row (item index 1), then assembling the result vector (item index 0). The row-dot-vector pattern produces one output component per row.",
       "linkedObjective": "wmm-obj-1"
+    },
+    {
+      "id": "wmm-q4",
+      "type": "multiple-choice",
+      "question": "A linear layer in a neural network has a weight matrix W of shape (512 × 768). The input is a 768-dimensional vector. What is the dimension of the output?",
+      "options": [
+        "768",
+        "512",
+        "512 × 768 = 393,216",
+        "It depends on the activation function applied afterward"
+      ],
+      "correct": 1,
+      "explanation": "Matrix-vector multiplication Wx produces one output component per row of W. W has 512 rows, so the output is 512-dimensional. The number of columns (768) must match the input dimension — this is the compatibility condition for the multiplication. The number of rows determines the output dimension. The activation function applied afterward (ReLU, sigmoid, etc.) transforms each of the 512 components independently but does not change the count — the output remains 512-dimensional.",
+      "linkedObjective": "wmm-obj-3"
     }
   ]
 }

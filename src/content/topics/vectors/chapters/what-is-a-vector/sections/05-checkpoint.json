@@ -5,7 +5,7 @@
   "order": 5,
   "estimatedMinutes": 2,
   "title": "Check Your Understanding",
-  "instructions": "Three questions on vectors, magnitude, and direction. Answers are revealed when you expand each question — there is no score.",
+  "instructions": "Four questions on vectors, magnitude, and direction. Answers are revealed when you expand each question — there is no score.",
   "questions": [
     {
       "id": "wv-q1",
@@ -18,7 +18,7 @@
         "Neither — the vector is unchanged"
       ],
       "correct": 0,
-      "explanation": "Multiplying all components by the same positive scalar scales the vector uniformly: the magnitude is multiplied by 3, but the direction is preserved. Each component grows proportionally, so the arrow points in exactly the same direction — just three times longer. This is what scalar multiplication means geometrically.",
+      "explanation": "Multiplying all components by the same positive scalar scales the vector uniformly: the magnitude is multiplied by 3, but the direction is preserved. Each component grows proportionally, so the arrow points in exactly the same direction — just three times longer. This is what scalar multiplication means geometrically. (A negative scalar would flip the direction; zero would collapse the vector to the origin.)",
       "linkedObjective": "wv-obj-1"
     },
     {
@@ -42,6 +42,20 @@
       "correct": 1,
       "explanation": "Magnitude = √(3² + 4²) = √(9 + 16) = √25 = 5. This is a classic 3-4-5 Pythagorean triple. The components form the legs of a right triangle; the magnitude is the hypotenuse. Many students instinctively add components (3 + 4 = 7) rather than taking the Euclidean norm — option A is the most common wrong answer.",
       "linkedObjective": "wv-obj-2"
+    },
+    {
+      "id": "wv-q4",
+      "type": "multiple-choice",
+      "question": "A language model stores the word \"cat\" as a vector of 768 numbers. What does this vector represent?",
+      "options": [
+        "The letters in the word, encoded as ASCII values",
+        "A position in a 768-dimensional space where similar words are nearby",
+        "The frequency of the word in the training data",
+        "A list of 768 possible translations of the word"
+      ],
+      "correct": 1,
+      "explanation": "Word embeddings place semantically similar words close together in a high-dimensional vector space. The individual numbers in the vector are learned weights — they have no direct linguistic meaning. Words like \"cat\" and \"kitten\" end up with similar vectors (small angle between them) because they appear in similar contexts during training. ASCII encoding, frequency counts, and translation lists are unrelated to how embeddings work.",
+      "linkedObjective": "wv-obj-3"
     }
   ]
 }

@@ -25,6 +25,4 @@ subtracts η times the gradient from every weight simultaneously. If ∂L/∂w�
 
 Reaching ‖∇L(w)‖ ≈ 0 confirms that no single-step gradient adjustment reduces the loss further from this point — but it does not confirm that the point is the global minimum. Loss surfaces for deep networks contain many saddle points where the gradient is zero but the loss could still decrease by moving in a different direction. Modern optimisers use momentum and adaptive step sizes to navigate past these flat regions, but the core operation remains: follow the negative gradient.
 
-<Callout type="insight">
-The gradient is a first-order object — it carries information about the local linear shape of the loss surface but nothing about its curvature. Second-order methods (Newton's method, natural gradient descent) use the Hessian (the matrix of second partial derivatives) to account for curvature, enabling larger and more accurate steps. They are rarely used for large neural networks because the Hessian has n² entries for n weights — intractable when n is in the billions.
-</Callout>
+The gradient is a first-order tool — it tells you the slope of the loss surface but nothing about its curvature. More advanced optimisation methods account for curvature, enabling larger and more accurate steps, but they require substantially more computation and are rarely used for training large neural networks. For almost all practical deep learning, the gradient is sufficient.

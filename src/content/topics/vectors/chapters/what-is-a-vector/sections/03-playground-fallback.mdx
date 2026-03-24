@@ -1,0 +1,22 @@
+---
+title: Drag the Vector — Static Description
+estimatedMinutes: 3
+---
+
+## What the playground shows
+
+The playground displays a GPS displacement map on a coordinate grid. The arrow represents a hiker's displacement from base camp: 3 km east and 2 km north, giving a straight-line distance of √(3² + 2²) = √13 ≈ 3.61 km.
+
+**Components** — toggling "Show east/north readings" draws dashed lines projecting the arrow onto the horizontal (east) and vertical (north) axes. The east reading is the x-component (3 km); the north reading is the y-component (2 km). These are independent: moving north further does not change how far east the hiker is.
+
+**Magnitude** — toggling "Show total distance" labels the arrow with its length. Length is computed via the Pythagorean theorem: √(east² + north²). If the hiker instead went 4 km east and 3 km north, the straight-line distance would be √(16 + 9) = √25 = 5 km.
+
+**Unit vector** — toggling "Show compass direction only" draws a second, shorter arrow of length exactly 1. To normalise (3, 2): divide each component by the magnitude 3.61, giving (0.832, 0.555). This unit vector points in the same direction as the original but carries no distance information — only the compass heading.
+
+**Second vector** — toggling "Show another hiker's route" adds a second displacement (2 km east, 3 km north) in amber. The angle between the two routes is displayed. The dot product of (3, 2) and (2, 3) is 3×2 + 2×3 = 12. Dividing by the product of magnitudes gives cos θ ≈ 12 / (3.61 × 3.61) ≈ 0.92, so θ ≈ 23°. The two hikers are heading in nearly the same direction.
+
+## Key observations
+
+- Changing one component changes both the direction and the magnitude of the vector — they are coupled through the Pythagorean theorem.
+- A unit vector always has magnitude 1. Normalising a vector changes its length but not its direction.
+- The angle between two vectors depends on their dot product. Small angle → similar direction → high cosine similarity. This is the same calculation ML systems use to compare word embeddings and recommendation vectors.

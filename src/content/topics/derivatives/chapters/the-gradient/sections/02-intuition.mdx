@@ -3,4 +3,6 @@ title: Think About It
 estimatedMinutes: 1
 ---
 
-Look at the contour map in the narrative above. At any point on the map, the gradient arrow points directly away from the centre — perpendicular to the nearest contour line. Now pick a point on the saddle surface f(x₁, x₂) = x₁² − x₂² and think about what the gradient would look like there. In the x₁ direction, the surface curves upward; in the x₂ direction it curves downward. Which direction would the gradient arrow point? Would a gradient descent step from that location reduce the loss in both directions simultaneously, or only in some of them?
+Imagine you are standing on a hillside shaped like a horse's saddle — the ground curves upward in front of you and behind you, but curves downward to your left and right. You want to find the lowest point. Which direction does the steepest climb point? Now imagine you are standing exactly at the centre of the saddle, where the slopes in all four directions cancel out. What happens to the steepest-ascent arrow at that exact point? Would taking a gradient descent step from there lead you to the bottom of anything?
+
+Now a different scenario: you are standing on a very steep hillside and your step size is large — large enough that one step would carry you past the valley floor and up the other side. What do you expect to happen if you keep taking steps of that size? And what would you need to change to actually reach the bottom?

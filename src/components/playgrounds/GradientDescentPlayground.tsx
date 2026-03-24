@@ -1,4 +1,4 @@
-import { useMemo, useRef, useEffect, useCallback } from 'react';
+import { useMemo, useRef, useEffect, useCallback, useState } from 'react';
 import * as d3 from 'd3';
 import { gradientDescent } from '@lib/engines/browser-math';
 import type { SurfaceType, DescentPoint } from '@lib/engines/browser-math';
@@ -36,24 +36,89 @@ export function GradientDescentPlayground({
     [config],
   );
 
-  const surfaceType = (values['surface_type'] as SurfaceType) ?? 'bowl';
-  const xPos = (values['x-position'] as number) ?? 0;
-  const yPos = (values['y-position'] as number) ?? 0;
+  const surfaceType  = (values['surface_type'] as SurfaceType) ?? 'bowl';
+  const xPos         = (values['x-position'] as number) ?? 0;
+  const yPos         = (values['y-position'] as number) ?? 0;
   const showContours = (values['show_contours'] as boolean) ?? true;
+  const showPartials = (values['show_partials'] as boolean) ?? false;
+  const autoSteps    = (values['auto_steps'] as boolean) ?? false;
 
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { width: containerWidth } = useContainerSize(containerRef);
 
-  // Stable ref so drag callbacks never close over a stale setParameter.
-  const setParameterRef = useRef(setParameter);
-  useEffect(() => {
-    setParameterRef.current = setParameter;
-  }, [setParameter]);
+  // Stable refs so callbacks never close over stale values.
+  const setParameterRef  = useRef(setParameter);
+  const learningRateRef  = useRef(learningRate);
+  const xPosRef          = useRef(xPos);
+  const yPosRef          = useRef(yPos);
+  useEffect(() => { setParameterRef.current  = setParameter;  }, [setParameter]);
+  useEffect(() => { learningRateRef.current  = learningRate;  }, [learningRate]);
+  useEffect(() => { xPosRef.current          = xPos;          }, [xPos]);
+  useEffect(() => { yPosRef.current          = yPos;          }, [yPos]);
 
   const activeSurface: SurfaceType = isGradientExplorerMode
     ? (surfaceType ?? 'bowl')
     : (lossFunction ?? 'bowl');
+
+  // ── Walk animation state ──────────────────────────────────────────────────
+  // walkPath stores each visited position as [w1, w2].
+  const [walkPath, setWalkPath] = useState<[number, number][]>([]);
+  const walkIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const walkPosRef      = useRef<[number, number]>([xPos, yPos]);
+  const walkStepRef     = useRef(0);
+
+  // Start / stop the walk when auto_steps or terrain/LR changes.
+  useEffect(() => {
+    if (!isGradientExplorerMode) return;
+
+    // Always clear any running walk first.
+    if (walkIntervalRef.current !== null) {
+      clearInterval(walkIntervalRef.current);
+      walkIntervalRef.current = null;
+    }
+    setWalkPath([]);
+
+    if (!autoSteps) return;
+
+    // Start a new walk from the current marker position (read via refs).
+    const startW1 = xPosRef.current;
+    const startW2 = yPosRef.current;
+    walkPosRef.current = [startW1, startW2];
+    walkStepRef.current = 0;
+    setWalkPath([[startW1, startW2]]);
+
+    const fn  = SURFACE_FNS[activeSurface];
+    const eps = 0.001;
+
+    walkIntervalRef.current = setInterval(() => {
+      const [w1, w2] = walkPosRef.current;
+      const gX = (fn(w1 + eps, w2) - fn(w1 - eps, w2)) / (2 * eps);
+      const gY = (fn(w1, w2 + eps) - fn(w1, w2 - eps)) / (2 * eps);
+      const gradMag = Math.sqrt(gX * gX + gY * gY);
+
+      if (gradMag < 0.01 || walkStepRef.current >= 30) {
+        if (walkIntervalRef.current !== null) {
+          clearInterval(walkIntervalRef.current);
+          walkIntervalRef.current = null;
+        }
+        return;
+      }
+
+      const nextW1 = Math.max(-2.8, Math.min(2.8, w1 - learningRateRef.current * gX));
+      const nextW2 = Math.max(-2.8, Math.min(2.8, w2 - learningRateRef.current * gY));
+      walkPosRef.current = [nextW1, nextW2];
+      walkStepRef.current += 1;
+      setWalkPath((prev) => [...prev, [nextW1, nextW2]]);
+    }, 120);
+
+    return () => {
+      if (walkIntervalRef.current !== null) {
+        clearInterval(walkIntervalRef.current);
+        walkIntervalRef.current = null;
+      }
+    };
+  }, [autoSteps, activeSurface, learningRate, isGradientExplorerMode]);
 
   const { surfacePoints, descentPath } = useMemo(() => {
     const sp = lossSurface({ type: activeSurface, resolution: RESOLUTION });
@@ -76,12 +141,12 @@ export function GradientDescentPlayground({
     const innerH = containerWidth - MARGIN.top - MARGIN.bottom; // square: height = width
 
     // Read CSS vars so colours update when theme changes.
-    const style = getComputedStyle(document.documentElement);
-    const accent = style.getPropertyValue('--color-accent').trim();
-    const domain5 = style.getPropertyValue('--color-domain-5').trim();
+    const style     = getComputedStyle(document.documentElement);
+    const accent    = style.getPropertyValue('--color-accent').trim();
+    const domain5   = style.getPropertyValue('--color-domain-5').trim();
     const textMuted = style.getPropertyValue('--color-text-muted').trim();
-    const textSubtle = style.getPropertyValue('--color-text-subtle').trim();
-    const border = style.getPropertyValue('--color-border').trim();
+    const textSubtle= style.getPropertyValue('--color-text-subtle').trim();
+    const border    = style.getPropertyValue('--color-border').trim();
     const textColor = style.getPropertyValue('--color-text').trim();
 
     const svg = d3.select(svgRef.current);
@@ -209,10 +274,10 @@ export function GradientDescentPlayground({
         .attr('font-size', 11).attr('fill', textSubtle).text(config.context?.axes?.y ?? 'x₂');
 
       // ── Gradient computation (inline central finite differences) ──────────
-      const fn = SURFACE_FNS[activeSurface];
+      const fn  = SURFACE_FNS[activeSurface];
       const eps = 0.001;
-      const gX = (fn(xPos + eps, yPos) - fn(xPos - eps, yPos)) / (2 * eps);
-      const gY = (fn(xPos, yPos + eps) - fn(xPos, yPos - eps)) / (2 * eps);
+      const gX  = (fn(xPos + eps, yPos) - fn(xPos - eps, yPos)) / (2 * eps);
+      const gY  = (fn(xPos, yPos + eps) - fn(xPos, yPos - eps)) / (2 * eps);
       const gradMag = Math.sqrt(gX * gX + gY * gY);
 
       const ptX = xScale(xPos);
@@ -222,9 +287,9 @@ export function GradientDescentPlayground({
         const nX = gX / gradMag;
         const nY = gY / gradMag;
         const arrowPx = Math.min(55, gradMag * 18);
-        const stepPx = Math.min(55, gradMag * (learningRate ?? 0.2) * 18);
+        const stepPx  = Math.min(55, gradMag * (learningRate ?? 0.2) * 18);
 
-        // Steepest ascent arrow (no label — direction is self-evident from context)
+        // Steepest ascent arrow
         g.append('line')
           .attr('x1', ptX)
           .attr('y1', ptY)
@@ -251,6 +316,105 @@ export function GradientDescentPlayground({
           .attr('font-family', 'system-ui, sans-serif')
           .attr('text-anchor', 'middle')
           .text('Downhill direction');
+
+        // ── Partial derivative component arrows ─────────────────────────────
+        if (showPartials) {
+          // Scale factor: same as the main gradient arrow's arrowPx per unit magnitude
+          const compScale = Math.min(55, gradMag * 18) / gradMag;
+          const w1Px = Math.abs(gX) * compScale;
+          const w2Px = Math.abs(gY) * compScale;
+          const w1Dir = gX >= 0 ? 1 : -1;
+          const w2Dir = gY >= 0 ? -1 : 1; // screen Y inverted
+
+          // w₁ component (horizontal)
+          if (w1Px > 2) {
+            g.append('line')
+              .attr('x1', ptX)
+              .attr('y1', ptY)
+              .attr('x2', ptX + w1Dir * w1Px)
+              .attr('y2', ptY)
+              .attr('stroke', textMuted)
+              .attr('stroke-width', 1.5)
+              .attr('stroke-dasharray', '5 3')
+              .attr('opacity', 0.9);
+            // Arrowhead
+            const ahX = ptX + w1Dir * w1Px;
+            g.append('polygon')
+              .attr('points',
+                `${ahX},${ptY} ` +
+                `${ahX - w1Dir * 7},${ptY - 4} ` +
+                `${ahX - w1Dir * 7},${ptY + 4}`)
+              .attr('fill', textMuted)
+              .attr('opacity', 0.9);
+            g.append('text')
+              .attr('x', ptX + w1Dir * (w1Px + 16))
+              .attr('y', ptY - 6)
+              .attr('font-size', 9)
+              .attr('font-family', 'system-ui, sans-serif')
+              .attr('fill', textMuted)
+              .attr('text-anchor', 'middle')
+              .text('∂L/∂w₁');
+          }
+
+          // w₂ component (vertical)
+          if (w2Px > 2) {
+            g.append('line')
+              .attr('x1', ptX)
+              .attr('y1', ptY)
+              .attr('x2', ptX)
+              .attr('y2', ptY + w2Dir * w2Px)
+              .attr('stroke', textMuted)
+              .attr('stroke-width', 1.5)
+              .attr('stroke-dasharray', '5 3')
+              .attr('opacity', 0.9);
+            const ahY = ptY + w2Dir * w2Px;
+            g.append('polygon')
+              .attr('points',
+                `${ptX},${ahY} ` +
+                `${ptX - 4},${ahY - w2Dir * 7} ` +
+                `${ptX + 4},${ahY - w2Dir * 7}`)
+              .attr('fill', textMuted)
+              .attr('opacity', 0.9);
+            g.append('text')
+              .attr('x', ptX + 16)
+              .attr('y', ptY + w2Dir * (w2Px + 12))
+              .attr('font-size', 9)
+              .attr('font-family', 'system-ui, sans-serif')
+              .attr('fill', textMuted)
+              .attr('text-anchor', 'start')
+              .text('∂L/∂w₂');
+          }
+        }
+      }
+
+      // ── Walk path ──────────────────────────────────────────────────────────
+      if (walkPath.length > 1) {
+        // Path polyline
+        const lineGen = d3.line<[number, number]>()
+          .x(([w1]) => xScale(w1))
+          .y(([, w2]) => yScale(w2));
+
+        g.append('path')
+          .datum(walkPath)
+          .attr('fill', 'none')
+          .attr('stroke', accent)
+          .attr('stroke-width', 1.5)
+          .attr('stroke-linecap', 'round')
+          .attr('stroke-linejoin', 'round')
+          .attr('opacity', 0.7)
+          .attr('d', lineGen);
+
+        // Step dots (skip first — that's the hiker marker position)
+        g.selectAll<SVGCircleElement, [number, number]>('circle.walk-step')
+          .data(walkPath.slice(1))
+          .enter()
+          .append('circle')
+          .attr('class', 'walk-step')
+          .attr('cx', ([w1]) => xScale(w1))
+          .attr('cy', ([, w2]) => yScale(w2))
+          .attr('r', 3)
+          .attr('fill', accent)
+          .attr('opacity', 0.5);
       }
 
       // ── Draggable hiker marker ─────────────────────────────────────────────
@@ -342,7 +506,7 @@ export function GradientDescentPlayground({
       .attr('opacity', (_, i) => (i === 0 ? 1 : 0.5));
 
     const first = descentPath[0];
-    const last = descentPath[descentPath.length - 1];
+    const last  = descentPath[descentPath.length - 1];
 
     if (first) {
       g.append('circle')
@@ -367,8 +531,8 @@ export function GradientDescentPlayground({
     if (showGradient && last) {
       const gradMag = Math.sqrt(last.gradX ** 2 + last.gradY ** 2);
       const arrowPx = Math.min(60, gradMag * 20);
-      const normX = gradMag > 0 ? last.gradX / gradMag : 0;
-      const normY = gradMag > 0 ? last.gradY / gradMag : 0;
+      const normX   = gradMag > 0 ? last.gradX / gradMag : 0;
+      const normY   = gradMag > 0 ? last.gradY / gradMag : 0;
 
       const ax = xScale(last.x);
       const ay = yScale(last.y);
@@ -391,10 +555,13 @@ export function GradientDescentPlayground({
     containerWidth,
     isGradientExplorerMode,
     showContours,
+    showPartials,
     xPos,
     yPos,
     learningRate,
     activeSurface,
+    walkPath,
+    config.context?.axes,
   ]);
 
   useEffect(() => {

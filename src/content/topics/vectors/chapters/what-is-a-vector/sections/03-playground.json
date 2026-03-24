@@ -66,6 +66,15 @@
       "headline": "Straight-line distance — the Pythagorean result",
       "body": "The distance label shows how far the hiker is from base camp as the crow flies — ignoring whether the route went east or north. This straight-line distance is calculated from the two coordinates using Pythagoras: √(east² + north²). It tells you how far, but not in which direction.",
       "implication": "Distance alone cannot tell you which way the hiker went. Both the distance and the direction — or equivalently, both coordinates — are needed to fully describe a displacement."
+    },
+    {
+      "id": "wv-interp-comparison",
+      "conditions": [
+        { "param": "show_comparison", "operator": "==", "value": true }
+      ],
+      "headline": "Two vectors, one angle",
+      "body": "The amber arrow is a second hiker's route: 2 km east and 3 km north. The angle between the two routes is calculated from the dot product. A small angle means the hikers are heading in roughly the same direction; 90° means they are heading at right angles; 180° means they are heading exactly away from each other.",
+      "implication": "This angle — computed via the dot product — is exactly the cosine similarity used in ML to measure how alike two vectors are. Word embeddings with a small angle between them are semantically similar."
     }
   ],
   "parameters": [
@@ -99,6 +108,18 @@
       "scenarioLabel": "Show compass direction only",
       "tooltip": "Divides the displacement by its magnitude to produce a vector of length exactly 1 — pure direction, no distance. This normalisation step appears in cosine similarity and layer normalisation in neural networks.",
       "description": "Overlay a unit vector pointing in the same direction.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "visualization",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "show_comparison",
+      "label": "Show Second Vector",
+      "scenarioLabel": "Show another hiker's route",
+      "tooltip": "Adds a second displacement vector (2 km east, 3 km north) and shows the angle between the two routes. The angle is computed from the dot product — the same calculation used for cosine similarity in ML.",
+      "description": "Overlay a second vector (2, 3) and display the angle between the two vectors.",
       "type": "toggle",
       "default": false,
       "group": "display",
@@ -170,6 +191,12 @@
       "trigger": "Turn on the unit vector and drag outward",
       "observation": "The unit vector stays the same length as you drag, even as the original vector grows.",
       "explanation": "Dividing by the magnitude strips out size information, leaving only direction. This normalisation step appears in cosine similarity, attention mechanisms, and layer normalisation."
+    },
+    {
+      "id": "wv-insight-negative",
+      "trigger": "Drag the vector into the third quadrant (negative x and y)",
+      "observation": "Both components become negative, but the vector still has a well-defined direction and a positive magnitude.",
+      "explanation": "Magnitude is always √(vₓ² + vᵧ²) — squaring removes the sign. Negative components simply mean the displacement goes west or south. The sign of a component encodes direction along that axis, not the magnitude."
     }
   ],
   "initialState": {
@@ -177,7 +204,8 @@
     "vy": 2
   },
   "resetBehavior": "full-reset",
-  "fallbackMode": "text-only",
+  "fallbackMode": "mdx",
+  "fallbackMdxPath": "topics/vectors/chapters/what-is-a-vector/sections/03-playground-fallback",
   "noscriptFallback": "This interactive playground requires JavaScript. The displacement vector (3, 2) represents 3 km east and 2 km north from base camp — a straight-line distance of √13 ≈ 3.61 km.",
-  "a11yDescription": "Interactive GPS displacement diagram. Drag the arrowhead to change the hiker's displacement from base camp. Toggle east/north component lines, total distance label, and unit vector overlay using the controls."
+  "a11yDescription": "Interactive GPS displacement diagram. Drag the arrowhead to change the hiker's displacement from base camp. Toggle east/north component lines, total distance label, unit vector overlay, and second vector comparison using the controls."
 }

@@ -1,0 +1,198 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "fe-playground",
+  "chapterId": "feature-engineering",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 7,
+  "playgroundType": "function-2d",
+  "title": "Feature Transformation Explorer",
+  "subtitle": "Apply different transformations to the raw house price data. Watch how the shape of the distribution changes — and how that affects what a model can learn.",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "The data team has collected sale prices for 500 London properties over the past two years. The raw price distribution is right-skewed — most properties sell in the £200k–£600k range, with a long tail of expensive properties reaching £2M+. A linear regression model trained on raw prices will make proportionally larger errors on expensive properties. The goal is to find a transformation that makes the distribution more symmetric so that the model's errors are consistent across the price range.",
+    "elementMeaning": "The histogram shows the distribution of transformed property sale prices. Each bar represents the count of properties in a price band. The x-axis shows the transformed price value; the y-axis shows the count. A symmetric, bell-shaped histogram means the transformation has reduced the skew.",
+    "axes": {
+      "x": "Transformed price",
+      "y": "Property count"
+    },
+    "defaultStateDescription": "Showing the raw sale price distribution. The histogram is strongly right-skewed — a tall bar at the low end and a long tail extending right to the high-price properties. Most properties cluster between £200k and £600k.",
+    "whatToNotice": "Switch between raw and log transform to see the distribution reshape. The long right tail in raw mode compresses into an approximately Gaussian bell in log mode. Watch the x-axis labels change — in raw mode they show pound values, in log mode they show log values. Try the era brackets option to see binning produce four completely discrete groups from a continuous year measurement."
+  },
+  "parameters": [
+    {
+      "id": "transformation",
+      "label": "Transformation",
+      "scenarioLabel": "Which transformation to apply to the sale price data",
+      "description": "Selects the mathematical function applied to each sale price before fitting the model.",
+      "tooltip": "No transformation shows the raw sale price in pounds — strongly right-skewed. Log transform compresses large values aggressively and is the standard fix for skewed price data. Log of 1 plus x is the same idea but safe when values might be zero. Era brackets groups the build year into four construction periods — this is binning, not a price transformation. Square amplifies differences — it makes skew worse, included for contrast.",
+      "type": "select",
+      "default": "none",
+      "options": [
+        { "value": "none", "label": "No transformation — show raw values", "description": "Original sale price in pounds — strongly right-skewed, expensive properties form a long tail" },
+        { "value": "log", "label": "Log transform — compress the long tail", "description": "Applies log base 10 — the standard fix for right-skewed price distributions" },
+        { "value": "log1p", "label": "Log of 1 plus value — safe for zero values", "description": "Applies log10(price + 1) — useful when some values might be zero" },
+        { "value": "bin_era", "label": "Era brackets — Victorian, Post-war, Modern, New build", "description": "Groups the build year into four construction eras — shows how binning converts a continuous year into four categories" },
+        { "value": "square", "label": "Square the value — amplify differences", "description": "Applies price squared — makes skew worse, included to show why amplifying transformations are the wrong direction" }
+      ],
+      "group": "transform",
+      "affects": "histogram shape, x-axis domain and labels, distribution symmetry",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "showNormalCurve",
+      "label": "Show bell curve",
+      "scenarioLabel": "Show an ideal bell curve for comparison",
+      "description": "When on, draws a Gaussian curve fitted to the current distribution for visual comparison.",
+      "tooltip": "The bell curve is fitted to the mean and standard deviation of the transformed prices. If the histogram bars match the curve closely, the transformation has produced an approximately normal distribution. Bars that overshoot the curve on the right show remaining right skew.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "visibility of the fitted bell curve overlay",
+      "pedagogicalWeight": "supporting"
+    },
+    {
+      "id": "binCount",
+      "label": "Number of bars",
+      "scenarioLabel": "Number of bars in the distribution chart",
+      "description": "Controls how many bars appear in the histogram.",
+      "tooltip": "More bars show finer detail but increase noise. Fewer bars smooth over detail. For 500 properties, 15 to 25 bars usually gives the clearest view of the shape without too much bar-by-bar noise.",
+      "type": "slider",
+      "min": 8,
+      "max": 30,
+      "step": 1,
+      "default": 18,
+      "group": "display",
+      "affects": "number of bars in the histogram and the width of each price band",
+      "pedagogicalWeight": "supporting"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "transform",
+      "label": "Transformation",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline"
+  },
+  "dataBudgetKB": 16,
+  "randomSeed": 42,
+  "interpretations": [
+    {
+      "id": "fe-interp-none",
+      "conditions": [
+        { "param": "transformation", "operator": "==", "value": "none" }
+      ],
+      "headline": "Raw prices — a right-skewed distribution",
+      "body": "Most properties cluster in the £200k–£600k range, but the x-axis must extend to £2M+ to accommodate the expensive tail. The tallest bars are at the low end; each successive bar to the right is shorter. The mean price is pulled well above the median by the expensive outliers.",
+      "implication": "A linear regression trained on raw prices will have small absolute errors on cheap properties and large absolute errors on expensive ones — not because the model is worse at expensive houses, but because a 10% proportional error is a much larger number at £1.5M than at £300k."
+    },
+    {
+      "id": "fe-interp-log",
+      "conditions": [
+        { "param": "transformation", "operator": "==", "value": "log" }
+      ],
+      "headline": "Log transform — an approximately Gaussian distribution",
+      "body": "After applying log base 10, the x-axis spans roughly 5.3 to 6.3 (corresponding to £200k to £2M). The histogram bars form an approximately symmetric, bell-shaped distribution. The long right tail has been compressed — properties that were outliers in raw price are now within a few standard deviations of the mean.",
+      "implication": "A model trained to predict log price makes proportional errors that are consistent across the price range. A prediction error of 0.05 in log space corresponds to about 12% of the true price regardless of the base price. After training, predictions must be converted back: predicted price equals 10 raised to the power of the model output."
+    },
+    {
+      "id": "fe-interp-log1p",
+      "conditions": [
+        { "param": "transformation", "operator": "==", "value": "log1p" }
+      ],
+      "headline": "Log of 1 plus price — same shape, safe for zero values",
+      "body": "Adding 1 before applying log makes the transformation defined when values equal zero. For house prices well above £100,000, log10(price + 1) is almost identical to log10(price) — the plus-one term is negligible. The distribution shape is the same approximately Gaussian bell as plain log transform.",
+      "implication": "Use log of 1 plus x when the feature might include zero values — number of previous sales, renovation count, or days on market starting from zero. For price data which is always positive, plain log transform is slightly more interpretable."
+    },
+    {
+      "id": "fe-interp-bin-era",
+      "conditions": [
+        { "param": "transformation", "operator": "==", "value": "bin_era" }
+      ],
+      "headline": "Era brackets — four discrete groups from a continuous measurement",
+      "body": "Build year (a continuous number from 1850 to 2022) has been converted into four ordered categories: pre-war, post-war, modern, and new build. The bar chart shows how many properties fall in each era. The four bars replace the continuous distribution entirely — each property now belongs to exactly one group.",
+      "implication": "Binning captures the domain knowledge that 1938 and 1941 are in genuinely different construction eras (pre-war vs post-war) regardless of being only three years apart. A linear model with a raw year feature would treat them as three units apart; a model with era category features treats them as categorically different — which is what the property market actually does."
+    },
+    {
+      "id": "fe-interp-square",
+      "conditions": [
+        { "param": "transformation", "operator": "==", "value": "square" }
+      ],
+      "headline": "Squaring — amplified right skew",
+      "body": "Squaring each price amplifies the differences between cheap and expensive properties. A £200k property becomes 0.04 (in scaled units); a £2M property becomes 4.0 — a 100-fold gap compared to the original 10-fold gap. The distribution becomes even more right-skewed than the raw prices.",
+      "implication": "Squaring is the wrong direction for right-skewed data. It makes the modelling problem harder, not easier. This option is included to demonstrate the contrast — the right transformation compresses the tail, not extends it."
+    },
+    {
+      "id": "fe-interp-bell-curve",
+      "conditions": [
+        { "param": "showNormalCurve", "operator": "==", "value": true }
+      ],
+      "headline": "Bell curve overlay — measuring how close to Gaussian",
+      "body": "The fitted bell curve shows the ideal symmetric shape for the current transformation. Where histogram bars match the curve closely, the transformation has reduced skew effectively. Where bars overshoot the curve on the right, right skew remains. The log transform produces the closest match for London property prices.",
+      "implication": "A close match between the histogram and the bell curve means linear regression's normality assumption is approximately satisfied. The closer the match, the more reliable the model's predictions across the full price range."
+    }
+  ],
+  "visualizationLayers": [
+    {
+      "id": "price-histogram",
+      "layerType": "scatter",
+      "config": { "opacity": 0.70, "transitionDuration": 350 },
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "label": "Price distribution histogram",
+      "a11yDescription": "Histogram showing the distribution of property sale prices under the selected transformation. Each bar represents the count of properties in a price band. The shape changes as the transformation is switched — right-skewed for raw prices, approximately bell-shaped for log-transformed prices, four discrete bars for era brackets."
+    },
+    {
+      "id": "normal-curve",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 2,
+      "visible": false,
+      "toggleable": true,
+      "label": "Fitted bell curve",
+      "a11yDescription": "A smooth Gaussian bell curve fitted to the mean and standard deviation of the transformed price distribution. Visible only when Show bell curve is enabled. A close match indicates the transformation has produced an approximately normal distribution."
+    }
+  ],
+  "insights": [
+    {
+      "id": "fe-insight-1",
+      "trigger": "Switch from no transformation to log transform, then enable Show bell curve",
+      "observation": "The jagged right-skewed histogram reshapes into a roughly bell-shaped distribution that closely matches the fitted Gaussian curve",
+      "explanation": "Log transform converts a multiplicative relationship into an additive one. Properties that cost double the median are not twice as different from it as median-priced properties — in log space, proportional differences become equal numerical gaps. The result is a distribution far closer to Gaussian, satisfying linear regression's assumption that errors should be similar in size across the full range."
+    },
+    {
+      "id": "fe-insight-2",
+      "trigger": "Switch to era brackets and compare the bar chart to any histogram transformation",
+      "observation": "The four era bars are completely discrete — there is no continuous distribution, only four separate counts. Switching bin count has no effect.",
+      "explanation": "Binning converts a continuous measurement into a categorical one. All the information about exact build year within each era is deliberately discarded — the model only sees 'pre-war' or 'post-war', not '1932' or '1947'. This is the right trade-off when the category membership matters more than the exact value."
+    },
+    {
+      "id": "fe-insight-3",
+      "trigger": "Switch to square the value and enable Show bell curve",
+      "observation": "The mismatch between the histogram and the bell curve is worse than in raw mode — the right tail is even more extreme",
+      "explanation": "Squaring amplifies relative differences. A property worth twice the median becomes four times as far from the median in squared space. This makes the skew worse, not better. The correct transformation for right-skewed data compresses the tail — log moves in that direction, squaring moves against it."
+    }
+  ],
+  "initialState": {
+    "playgroundMode": "histogram",
+    "transformation": "none",
+    "showNormalCurve": false,
+    "binCount": 18
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/feature-engineering/playground-01.webp",
+  "noscriptFallback": "This playground shows a histogram of London house sale prices for 500 properties. A select control switches between five transformation options applied to each price: no transformation (original pounds, strongly right-skewed), log transform (approximately bell-shaped, the standard fix for price data), log of 1 plus value (same as log but safe for zero values), era brackets (groups build year into four construction periods producing four discrete bars), and square the value (amplifies right skew, included for contrast). A toggle overlays a fitted Gaussian bell curve for comparison. A slider adjusts the number of bars from 8 to 30. In raw mode, the histogram is right-skewed with most properties in the £200k–£600k range. Switching to log transform produces a roughly symmetric bell shape. The era brackets option produces a bar chart with four bars — pre-war, post-war, modern, and new build — showing how a continuous year measurement becomes four discrete categories. Squaring produces a more extreme right skew than the raw data, demonstrating the wrong direction of transformation.",
+  "a11yDescription": "A histogram showing the distribution of property sale prices under a selected transformation. A select control switches between no transformation, log transform, log of 1 plus value, era brackets, and squaring. A toggle shows a fitted bell curve overlay. A slider controls the number of bars. The histogram shape changes from strongly right-skewed (raw) to approximately bell-shaped (log) as transformations are applied. The era brackets option shows four discrete bars instead of a continuous histogram."
+}

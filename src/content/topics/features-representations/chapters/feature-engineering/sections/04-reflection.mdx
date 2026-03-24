@@ -1,0 +1,22 @@
+---
+id: fe-reflection
+chapterId: feature-engineering
+type: reflection
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "Log transformation compresses right-skewed distributions into approximately symmetric ones — a £500k house and a £250k house are not twice as far apart in log space as a £1M house and a £500k house, because proportional differences become additive differences after log."
+  - "Binning converts a continuous feature into ordered categories, encoding domain knowledge about genuine structural discontinuities — pre-war construction is categorically different from post-war regardless of the exact year."
+  - "Interaction terms capture the joint effect of two features that modify each other — the bathroom-to-bedroom ratio encodes market segment information that neither feature carries independently."
+  - "Feature engineering does not require more data. It requires understanding the structural mismatch between what raw features express and what the algorithm assumes, then reshaping the features to close that gap."
+---
+
+Feature engineering is not about adding complexity — it is about removing the mismatch between raw measurements and model assumptions.
+
+A linear regression model makes two assumptions about the target variable: that prediction errors are roughly the same size across the full range, and that the relationship between each feature and the target is linear. Raw house prices violate the first assumption: a 10% prediction error at £1.5M is six times larger in absolute terms than the same proportional error at £250k. Log transformation converts proportional differences into additive ones, so a 10% price gap becomes the same numerical gap in log space regardless of the base price. The residuals become comparable in size across the full range.
+
+Binning is the recognition that some continuous features have a step-function relationship with the target. Build year 1938 and 1941 straddle a genuine discontinuity in construction era, regulation, and market segment. A linear coefficient on raw year would treat the 1938-to-1941 change as three times less significant than the 1910-to-1919 change — which is backwards. Categorical era features, chosen by domain knowledge, capture the discontinuities directly.
+
+Interaction terms are the recognition that some features do not have independent effects. The number of bedrooms does not have a fixed contribution to price — it has a contribution that depends on how many bathrooms are in the same property. A ratio captures this dependency as a single feature. The model no longer needs to discover the interaction from data; it is encoded directly in the feature set.
+
+The common thread is that each transformation makes implicit structure explicit. Log price makes proportional relationships explicit. Era categories make construction-era discontinuities explicit. Bathroom-to-bedroom ratio makes the market-segment signal explicit. An algorithm that receives these engineered features starts with a structural advantage over one that must infer the same structure from raw inputs.

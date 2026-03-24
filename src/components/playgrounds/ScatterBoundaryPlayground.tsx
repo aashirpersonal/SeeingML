@@ -5,8 +5,8 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import * as d3 from 'd3';
 import { randomClassificationDataset } from '@lib/generators/randomClassificationDataset';
 import type { ClassificationPoint } from '@lib/generators/randomClassificationDataset';
-import { generatePatientDataset } from '@lib/generators/patientDataset';
-import type { PatientPoint } from '@lib/generators/patientDataset';
+import { generatePatientDataset, generateFeatureSelectionDataset } from '@lib/generators/patientDataset';
+import type { PatientPoint, FeatureSelectionPoint } from '@lib/generators/patientDataset';
 import { useContainerSize } from '@lib/hooks/useContainerSize';
 import type { PlaygroundContent } from '@lib/types';
 import { generateMusicFeatureDataset } from '@lib/generators/musicFeatureDataset';
@@ -145,6 +145,7 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
   const isDistanceMode = 'distanceMetric' in values;
   const isMusicMode = 'xFeature' in values && !isCatMode && !isScalingMode;
   const isPatientMode = 'outlierCount' in values;
+  const isFeatureSelectionMode = 'featureX' in values && 'scoringMethod' in values;
 
   // ── Classification mode parameters ──────────────────────────────────────────
   const pointsPerClass = (values['pointsPerClass'] as number) ?? 60;
@@ -176,6 +177,12 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
   const scXFeature = (values['xFeature'] as string) ?? 'tempo';
   const scYFeature = (values['yFeature'] as string) ?? 'energy';
   const scShowDistanceLine = (values['showDistanceLine'] as boolean) ?? false;
+
+  // ── Feature selection mode parameters ────────────────────────────────────
+  const fsFeatureX = (values['featureX'] as string) ?? 'prior_admissions';
+  const fsFeatureY = (values['featureY'] as string) ?? 'length_of_stay';
+  const fsScoringMethod = (values['scoringMethod'] as string) ?? 'pearson';
+  const fsFsBoundary = (values['showBoundary'] as boolean) ?? true;
 
   // ── Distance metric mode parameters ──────────────────────────────────────
   const dmMetric = (values['distanceMetric'] as string) ?? 'euclidean';
@@ -217,6 +224,12 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
 
   // ── Music data (static — seed fixed at 42, no parameters affect generation) ─
   const musicData = useMemo(() => generateMusicFeatureDataset(42), []);
+
+  // ── Feature selection data (static — deterministic, seed=42, n=200) ─────────
+  const fsData = useMemo<FeatureSelectionPoint[]>(
+    () => isFeatureSelectionMode ? generateFeatureSelectionDataset(42, 200) : [],
+    [isFeatureSelectionMode],
+  );
 
   const draw = useCallback(() => {
     if (!svgRef.current || cw === 0) return;
@@ -1175,6 +1188,322 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
     }
 
     // ══════════════════════════════════════════════════════════════════════════
+    // FEATURE SELECTION MODE
+    // ══════════════════════════════════════════════════════════════════════════
+    if (isFeatureSelectionMode) {
+      type FSKey = keyof Omit<FeatureSelectionPoint, 'readmitted'>;
+      const getFSVal = (p: FeatureSelectionPoint, feat: string) =>
+        (p as unknown as Record<string, number>)[feat] ?? 0;
+
+      const FS_FEATURES: FSKey[] = [
+        'prior_admissions', 'length_of_stay', 'medications',
+        'age', 'distance_km', 'id_digit_sum',
+      ];
+      const FS_LABELS: Record<string, string> = {
+        prior_admissions: 'Prior Admissions',
+        length_of_stay: 'Length of Stay',
+        medications: 'Medications',
+        age: 'Age',
+        distance_km: 'Distance',
+        id_digit_sum: 'ID Digit Sum',
+      };
+
+      // ── Layout ─────────────────────────────────────────────────────────────
+      const scatterW = Math.floor(iW * 0.58);
+      const barPanelX = Math.floor(iW * 0.63);
+      const barW = iW - barPanelX;
+
+      // ── Scales ─────────────────────────────────────────────────────────────
+      const xScale = d3.scaleLinear([0, 1], [0, scatterW]);
+      const yScale = d3.scaleLinear([0, 1], [iH, 0]);
+
+      // ── Score helpers ───────────────────────────────────────────────────────
+      const tgt = fsData.map((p) => p.readmitted);
+
+      function pearsonAbs(vals: number[]): number {
+        const n = vals.length;
+        if (n === 0) return 0;
+        const mx = vals.reduce((s, v) => s + v, 0) / n;
+        const my = tgt.reduce((s, v) => s + v, 0) / n;
+        const num = vals.reduce((s, v, i) => s + (v - mx) * ((tgt[i] ?? 0) - my), 0);
+        const denX = Math.sqrt(vals.reduce((s, v) => s + (v - mx) ** 2, 0));
+        const denY = Math.sqrt(tgt.reduce((s, v) => s + (v - my) ** 2, 0));
+        return denX === 0 || denY === 0 ? 0 : Math.abs(num / (denX * denY));
+      }
+
+      function mutualInfo(vals: number[]): number {
+        const n = vals.length;
+        if (n === 0) return 0;
+        const BINS = 5;
+        const binned = vals.map((v) => Math.min(BINS - 1, Math.floor(v * BINS)));
+        const joint: [number, number][] = Array.from({ length: BINS }, () => [0, 0]);
+        const margX = Array(BINS).fill(0) as number[];
+        const margY = [0, 0] as [number, number];
+        for (let i = 0; i < n; i++) {
+          const b = binned[i]!;
+          const t = tgt[i]!;
+          joint[b]![t] += 1;
+          margX[b] += 1;
+          margY[t] += 1;
+        }
+        let mi = 0;
+        for (let b = 0; b < BINS; b++) {
+          for (let t = 0; t < 2; t++) {
+            const pxy = joint[b]![t]! / n;
+            const px = margX[b]! / n;
+            const py = margY[t]! / n;
+            if (pxy > 0 && px > 0 && py > 0) {
+              mi += pxy * Math.log2(pxy / (px * py));
+            }
+          }
+        }
+        return Math.max(0, mi);
+      }
+
+      function varianceSc(vals: number[]): number {
+        const n = vals.length;
+        if (n === 0) return 0;
+        const mean = vals.reduce((s, v) => s + v, 0) / n;
+        return vals.reduce((s, v) => s + (v - mean) ** 2, 0) / n;
+      }
+
+      function computeScore(feat: string): number {
+        const vals = fsData.map((p) => getFSVal(p, feat));
+        if (fsScoringMethod === 'pearson') return pearsonAbs(vals);
+        if (fsScoringMethod === 'mutual_info') return mutualInfo(vals);
+        return varianceSc(vals);
+      }
+
+      interface BarDatum { feature: string; label: string; score: number; selected: boolean; rank: number }
+      const scored = FS_FEATURES
+        .map((feat) => ({ feature: feat, label: FS_LABELS[feat] ?? feat, score: computeScore(feat) }))
+        .sort((a, b) => b.score - a.score);
+      const barData: BarDatum[] = scored.map((s, rank) => ({
+        ...s,
+        selected: s.feature === fsFeatureX || s.feature === fsFeatureY,
+        rank,
+      }));
+      const maxScore = barData[0]?.score ?? 0.001;
+
+      // ── Grid ───────────────────────────────────────────────────────────────
+      let fsGridG = g.select<SVGGElement>('g.sbc-fsgrid');
+      if (fsGridG.empty()) {
+        fsGridG = g.insert('g', 'g.sbc-fsboundary').attr('class', 'sbc-fsgrid').attr('clip-path', 'url(#sbc-clip)');
+      }
+      const fsTicks = [0, 0.25, 0.5, 0.75, 1.0];
+      fsGridG.selectAll<SVGLineElement, number>('line.fsgx')
+        .data(fsTicks).join('line').attr('class', 'fsgx')
+        .attr('x1', (d) => xScale(d)).attr('x2', (d) => xScale(d))
+        .attr('y1', 0).attr('y2', iH)
+        .attr('stroke', borderSubtle).attr('stroke-width', 0.5);
+      fsGridG.selectAll<SVGLineElement, number>('line.fsgy')
+        .data(fsTicks).join('line').attr('class', 'fsgy')
+        .attr('x1', 0).attr('x2', scatterW)
+        .attr('y1', (d) => yScale(d)).attr('y2', (d) => yScale(d))
+        .attr('stroke', borderSubtle).attr('stroke-width', 0.5);
+
+      // ── Axis labels ────────────────────────────────────────────────────────
+      axG.selectAll<SVGTextElement, string>('text.axlx')
+        .data([FS_LABELS[fsFeatureX] ?? fsFeatureX]).join('text').attr('class', 'axlx')
+        .attr('x', scatterW / 2).attr('y', iH + 34)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted)
+        .text((d) => d);
+      axG.selectAll<SVGTextElement, string>('text.axly')
+        .data([FS_LABELS[fsFeatureY] ?? fsFeatureY]).join('text').attr('class', 'axly')
+        .attr('transform', 'rotate(-90)').attr('x', -iH / 2).attr('y', -34)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted)
+        .text((d) => d);
+
+      // ── Tick labels ────────────────────────────────────────────────────────
+      let fsTickG = g.select<SVGGElement>('g.sbc-fsticks');
+      if (fsTickG.empty()) fsTickG = g.append('g').attr('class', 'sbc-fsticks');
+      fsTickG.selectAll<SVGTextElement, number>('text.fstx')
+        .data([0, 0.5, 1.0]).join('text').attr('class', 'fstx')
+        .attr('x', (d) => xScale(d)).attr('y', iH + 14)
+        .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', textSubtle)
+        .text((d) => d.toFixed(1));
+      fsTickG.selectAll<SVGTextElement, number>('text.fsty')
+        .data([0, 0.5, 1.0]).join('text').attr('class', 'fsty')
+        .attr('x', -8).attr('y', (d) => yScale(d) + 3.5)
+        .attr('text-anchor', 'end').attr('font-size', 10).attr('fill', textSubtle)
+        .text((d) => d.toFixed(1));
+
+      // ── Decision boundary ─────────────────────────────────────────────────
+      let fsBoundG = g.select<SVGGElement>('g.sbc-fsboundary');
+      if (fsBoundG.empty()) {
+        fsBoundG = g.insert('g', 'g.sbc-fspoints').attr('class', 'sbc-fsboundary').attr('clip-path', 'url(#sbc-clip)');
+      }
+      if (fsFsBoundary && fsData.length > 0) {
+        const c0pts = fsData.filter((p) => p.readmitted === 0);
+        const c1pts = fsData.filter((p) => p.readmitted === 1);
+        const c0x = c0pts.reduce((s, p) => s + getFSVal(p, fsFeatureX), 0) / (c0pts.length || 1);
+        const c0y = c0pts.reduce((s, p) => s + getFSVal(p, fsFeatureY), 0) / (c0pts.length || 1);
+        const c1x = c1pts.reduce((s, p) => s + getFSVal(p, fsFeatureX), 0) / (c1pts.length || 1);
+        const c1y = c1pts.reduce((s, p) => s + getFSVal(p, fsFeatureY), 0) / (c1pts.length || 1);
+        const mx = (c0x + c1x) / 2;
+        const my = (c0y + c1y) / 2;
+        const dx = c1x - c0x;
+        const dy = c1y - c0y;
+        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+        const T = 2.0;
+        const px = (-dy / len) * T;
+        const py = (dx / len) * T;
+        fsBoundG.selectAll<SVGLineElement, number>('line.fsbl')
+          .data([1]).join('line').attr('class', 'fsbl')
+          .attr('x1', xScale(mx + px)).attr('y1', yScale(my + py))
+          .attr('x2', xScale(mx - px)).attr('y2', yScale(my - py))
+          .attr('stroke', textMuted).attr('stroke-width', 1.5)
+          .attr('stroke-dasharray', '6 3').attr('opacity', 0.7);
+      } else {
+        fsBoundG.selectAll('line.fsbl').remove();
+      }
+
+      // ── Scatter points ─────────────────────────────────────────────────────
+      const class0Color = style.getPropertyValue('--color-domain-5').trim() || '#f5a623';
+      const class1Color = style.getPropertyValue('--color-domain-3').trim() || '#4a9eff';
+
+      let fsPointsG = g.select<SVGGElement>('g.sbc-fspoints');
+      if (fsPointsG.empty()) {
+        fsPointsG = g.append('g').attr('class', 'sbc-fspoints').attr('clip-path', 'url(#sbc-clip)');
+      }
+
+      type IndexedFS = FeatureSelectionPoint & { _idx: number };
+      const indexedFS: IndexedFS[] = fsData.map((p, i) => ({ ...p, _idx: i }));
+
+      const fsPts = fsPointsG
+        .selectAll<SVGCircleElement, IndexedFS>('circle.sp')
+        .data(indexedFS, (d) => String(d._idx));
+      fsPts.exit().remove();
+      const fsEntered = fsPts.enter()
+        .append('circle').attr('class', 'sp')
+        .attr('r', 0)
+        .attr('cx', (d) => xScale(getFSVal(d, fsFeatureX)))
+        .attr('cy', (d) => yScale(getFSVal(d, fsFeatureY)))
+        .attr('cursor', 'pointer');
+      const fsAll = fsEntered.merge(fsPts);
+
+      fsAll
+        .on('mouseover', function (event, d) {
+          d3.select(this).raise().attr('r', 8).attr('fill-opacity', 0.9);
+          const [px2, py2] = d3.pointer(event, svgRef.current!);
+          const xVal = getFSVal(d, fsFeatureX).toFixed(2);
+          const yVal = getFSVal(d, fsFeatureY).toFixed(2);
+          const outcome = d.readmitted === 1 ? 'Readmitted' : 'Not Readmitted';
+          setTooltip({ label: `${outcome}  |  ${FS_LABELS[fsFeatureX] ?? fsFeatureX}: ${xVal}  ${FS_LABELS[fsFeatureY] ?? fsFeatureY}: ${yVal}`, px: px2, py: py2 });
+        })
+        .on('mouseout', function () {
+          d3.select(this).attr('r', 5).attr('fill-opacity', 0.72);
+          setTooltip(null);
+        });
+
+      fsAll.transition().duration(300)
+        .attr('cx', (d) => xScale(getFSVal(d, fsFeatureX)))
+        .attr('cy', (d) => yScale(getFSVal(d, fsFeatureY)))
+        .attr('r', 5)
+        .attr('fill', (d) => d.readmitted === 1 ? class1Color : class0Color)
+        .attr('fill-opacity', 0.72)
+        .attr('stroke', (d) => d.readmitted === 1 ? class1Color : class0Color)
+        .attr('stroke-width', 1.0);
+
+      // ── Importance bar chart ───────────────────────────────────────────────
+      const BAR_H = 22;
+      const BAR_GAP = 10;
+      const BAR_LABEL_W = 84;
+      const BAR_VALUE_W = 40;
+      const BAR_AREA_W = Math.max(20, barW - BAR_LABEL_W - BAR_VALUE_W - 6);
+      const totalBarH = barData.length * (BAR_H + BAR_GAP) - BAR_GAP;
+      const barOffsetY = Math.max(24, (iH - totalBarH) / 2);
+      const barScale = d3.scaleLinear([0, maxScore], [0, BAR_AREA_W]);
+
+      let fsPanelG = g.select<SVGGElement>('g.sbc-fspanel');
+      if (fsPanelG.empty()) fsPanelG = g.append('g').attr('class', 'sbc-fspanel');
+
+      fsPanelG.selectAll<SVGTextElement, string>('text.fstitle')
+        .data(['Feature Importance']).join('text').attr('class', 'fstitle')
+        .attr('x', barPanelX + barW / 2).attr('y', barOffsetY - 18)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted)
+        .text((d) => d);
+
+      const methodLabel = fsScoringMethod === 'pearson' ? 'Pearson |r|'
+        : fsScoringMethod === 'mutual_info' ? 'Mutual Info' : 'Variance';
+      fsPanelG.selectAll<SVGTextElement, string>('text.fsmethod')
+        .data([methodLabel]).join('text').attr('class', 'fsmethod')
+        .attr('x', barPanelX + barW / 2).attr('y', barOffsetY - 5)
+        .attr('text-anchor', 'middle').attr('font-size', 9).attr('fill', textSubtle)
+        .attr('font-family', 'var(--font-mono, monospace)')
+        .text((d) => d);
+
+      const barsG = fsPanelG.selectAll<SVGGElement, BarDatum>('g.fsbar')
+        .data(barData, (d) => d.feature)
+        .join(
+          (enter) => enter.append('g').attr('class', 'fsbar')
+            .attr('transform', (d) => `translate(${barPanelX},${barOffsetY + d.rank * (BAR_H + BAR_GAP)})`),
+          (update) => update,
+          (exit) => exit.remove(),
+        );
+
+      barsG.transition().duration(300)
+        .attr('transform', (d) => `translate(${barPanelX},${barOffsetY + d.rank * (BAR_H + BAR_GAP)})`);
+
+      barsG.selectAll<SVGTextElement, BarDatum>('text.fslabel')
+        .data((d) => [d]).join('text').attr('class', 'fslabel')
+        .attr('x', BAR_LABEL_W - 4).attr('y', BAR_H / 2)
+        .attr('text-anchor', 'end').attr('dominant-baseline', 'middle')
+        .attr('font-size', 10)
+        .attr('fill', (d) => d.selected ? accent : textMuted)
+        .attr('font-weight', (d) => d.selected ? '600' : '400')
+        .text((d) => d.label.length > 12 ? d.label.slice(0, 11) + '…' : d.label);
+
+      barsG.selectAll<SVGRectElement, BarDatum>('rect.fsbg')
+        .data((d) => [d]).join('rect').attr('class', 'fsbg')
+        .attr('x', BAR_LABEL_W).attr('y', (BAR_H - 14) / 2)
+        .attr('width', BAR_AREA_W).attr('height', 14)
+        .attr('rx', 2).attr('fill', bgElevated);
+
+      barsG.selectAll<SVGRectElement, BarDatum>('rect.fsfill')
+        .data((d) => [d]).join('rect').attr('class', 'fsfill')
+        .attr('x', BAR_LABEL_W).attr('y', (BAR_H - 14) / 2)
+        .attr('height', 14).attr('rx', 2)
+        .attr('fill', accent)
+        .attr('fill-opacity', (d) => d.selected ? 0.9 : 0.28)
+        .transition().duration(300)
+        .attr('width', (d) => barScale(d.score));
+
+      const dps = fsScoringMethod === 'variance' ? 3 : 2;
+      barsG.selectAll<SVGTextElement, BarDatum>('text.fsscore')
+        .data((d) => [d]).join('text').attr('class', 'fsscore')
+        .attr('x', BAR_LABEL_W + BAR_AREA_W + 4).attr('y', BAR_H / 2)
+        .attr('dominant-baseline', 'middle').attr('font-size', 9)
+        .attr('fill', (d) => d.selected ? accent : textSubtle)
+        .attr('font-family', 'var(--font-mono, monospace)')
+        .text((d) => d.score.toFixed(dps));
+
+      // ── Legend ─────────────────────────────────────────────────────────────
+      let fsLegG = g.select<SVGGElement>('g.sbc-fsleg');
+      if (fsLegG.empty()) fsLegG = g.append('g').attr('class', 'sbc-fsleg');
+      const legY = iH + 22;
+      type LegItem = { label: string; color: string; ox: number };
+      const legItems: LegItem[] = [
+        { label: 'Not Readmitted', color: class0Color, ox: 0 },
+        { label: 'Readmitted', color: class1Color, ox: 130 },
+      ];
+      const legGroups = fsLegG.selectAll<SVGGElement, LegItem>('g.fslg')
+        .data(legItems).join('g').attr('class', 'fslg')
+        .attr('transform', (d) => `translate(${d.ox},0)`);
+      legGroups.selectAll<SVGCircleElement, LegItem>('circle').data((d) => [d]).join('circle')
+        .attr('cx', 6).attr('cy', legY).attr('r', 4)
+        .attr('fill', (d) => d.color).attr('fill-opacity', 0.8);
+      legGroups.selectAll<SVGTextElement, LegItem>('text').data((d) => [d]).join('text')
+        .attr('x', 14).attr('y', legY + 1).attr('dominant-baseline', 'middle')
+        .attr('font-size', 10).attr('fill', textMuted).text((d) => d.label);
+
+      // Clear artefacts from other modes
+      g.select<SVGGElement>('g.sbc-boundary').selectAll('line.bl').remove();
+
+      return;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
     // CLASSIFICATION MODE (original code path)
     // ══════════════════════════════════════════════════════════════════════════
 
@@ -1298,7 +1627,7 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
       .attr('r', 6)
       .attr('fill', (d) => classColors[d.classLabel] ?? classColors[0]!)
       .attr('stroke', (d) => classColors[d.classLabel] ?? classColors[0]!);
-  }, [config, classData, patientData, musicData, isPatientMode, isMusicMode, isCatMode, isScalingMode, isDistanceMode, mXFeature, mYFeature, mShowGenreLabels, mHighlightSong, catEncoding, catXFeature, catShowDistances, catReferenceGenre, scScalingMethod, scXFeature, scYFeature, scShowDistanceLine, dmMetric, dmNumNeighbours, dmReferenceGenre, dmShowAllDistances, showBoundary, ptShowOutlierFlags, cw, numClasses]);
+  }, [config, classData, patientData, musicData, fsData, isPatientMode, isMusicMode, isCatMode, isScalingMode, isDistanceMode, isFeatureSelectionMode, mXFeature, mYFeature, mShowGenreLabels, mHighlightSong, catEncoding, catXFeature, catShowDistances, catReferenceGenre, scScalingMethod, scXFeature, scYFeature, scShowDistanceLine, dmMetric, dmNumNeighbours, dmReferenceGenre, dmShowAllDistances, showBoundary, ptShowOutlierFlags, fsFeatureX, fsFeatureY, fsScoringMethod, fsFsBoundary, cw, numClasses]);
 
   useEffect(() => {
     draw();

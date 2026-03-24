@@ -10,6 +10,8 @@ mathIntensity: "medium"
 hasCode: false
 ---
 
+import FigureCanvas from '@components/figures/FigureCanvas';
+
 A <KeyTerm id="matrix">**matrix**</KeyTerm> is not a spreadsheet of values. It is a <KeyTerm id="linear-transformation">**linear transformation**</KeyTerm> — a function that takes a vector as input and produces a new vector as output. The numbers inside the matrix are the parameters of that transformation. Everything a matrix does geometrically — rotating, stretching, shearing, reflecting — is encoded in those four numbers.
 
 ## Matrix-vector multiplication
@@ -20,6 +22,19 @@ A 2×2 matrix M multiplied by a 2D vector **v** gives a new 2D vector. The rule 
   label="Matrix-vector multiplication"
   latex="M\mathbf{v} = \begin{pmatrix} a & b \\ c & d \end{pmatrix} \begin{pmatrix} v_x \\ v_y \end{pmatrix} = \begin{pmatrix} av_x + bv_y \\ cv_x + dv_y \end{pmatrix}"
 />
+
+<MathBlock latex="\begin{pmatrix}2 & 1\\0 & 3\end{pmatrix}\begin{pmatrix}1\\2\end{pmatrix} = \begin{pmatrix}2\cdot1 + 1\cdot2\\0\cdot1 + 3\cdot2\end{pmatrix} = \begin{pmatrix}4\\6\end{pmatrix}" />
+
+The input vector (1, 2) has been transformed into the output vector (4, 6). Both input components contributed to both output components — the output is a genuine mixture of the inputs, not a simple component-by-component scaling.
+
+<FigureCanvas
+  client:load
+  figureId="matrix-vector-multiply"
+  caption="Applying [[2,1],[0,3]] to the input vector (1,2). Each output component is computed by dotting one row of the matrix with the full input vector. Row 1 produces 4; row 2 produces 6. The input arrow becomes the output arrow — the vector has been transformed."
+  alt="Animated walkthrough of matrix-vector multiplication. The input vector (1,2) is drawn as an arrow. Row 1 of the matrix highlights, and the dot product 2·1+1·2=4 computes with numbers appearing sequentially. Row 2 highlights and computes 0·1+3·2=6. The output arrow (4,6) draws alongside the input."
+/>
+
+This is exactly what happens inside a neural network's linear layer. Each output neuron computes one row-dot-vector product: it combines all input values using learned weights. A layer with 3072 output neurons computes 3072 such dot products — one per row of the weight matrix — producing a 3072-dimensional output from a 768-dimensional input in a single matrix multiplication.
 
 Every output component is a weighted sum of _all_ the input components. The first output mixes v_x and v_y according to weights a and b. The second mixes them according to c and d. This is why the transformation is called _linear_ — it scales and adds, never multiplies inputs together or applies any other nonlinear operation.
 
@@ -38,6 +53,15 @@ The output is a linear combination of the two columns of M. The first column —
   To understand what a matrix does, read its columns. The first column tells you where the x-axis goes. The second column tells you where the y-axis goes. Knowing these two destinations completely determines the transformation — any other vector's destination follows by linear combination.
 </Callout>
 
+In a neural network, reading the columns of a weight matrix tells you what each input dimension contributes to the output space. Each column is a direction in the output space that one input feature gets mapped to. Training adjusts these columns — and therefore these directions — until the mapping routes information in whatever way minimises the loss.
+
+<FigureCanvas
+  client:load
+  figureId="column-interpretation-transform"
+  caption="The unit square transforms according to where the basis vectors go. Column 1 of the matrix is exactly where e₁ = (1,0) lands. Column 2 is exactly where e₂ = (0,1) lands. The unit square deforms into the parallelogram whose sides are the two column vectors."
+  alt="Animated transformation. The standard basis vectors e₁ and e₂ and the unit square are shown. e₁ smoothly moves to the first column position; e₂ smoothly moves to the second column position. The unit square deforms into a parallelogram. Column labels appear at each arrow tip."
+/>
+
 ## The four fundamental transformations
 
 Any 2×2 matrix performs a combination of four basic transformation types:
@@ -52,12 +76,27 @@ Any 2×2 matrix performs a combination of four basic transformation types:
   ]}
 />
 
-<Figure
-  src="/images/mathematical-foundations/matrices/unit-square-transform.svg"
-  alt="Two panels side by side. Left panel labelled 'Before': a unit square at the origin with e₁ pointing right and e₂ pointing up. Right panel labelled 'After': the same unit square transformed by a horizontal shear — the top edge has slid rightward, making a parallelogram. The col₂ arrow shows where e₂ moved."
-  caption="A horizontal shear — matrix [[1, 0.7], [0, 1]] — leaves e₁ unchanged and tilts e₂ rightward. The unit square becomes a parallelogram. The dashed ghost shows the original position."
-  width={480}
-  className="mx-auto"
+## Area and the determinant
+
+Each row of the table has a determinant value. This number — computed as ad − bc for a 2×2 matrix [[a, b], [c, d]] — measures how much the transformation scales area.
+
+<MathBlock latex="\det\begin{pmatrix}a & b\\c & d\end{pmatrix} = ad - bc" />
+
+A determinant of 1 means area is preserved — the parallelogram has the same area as the original unit square. Rotation and shear both have determinant 1: they reshape the square without changing its area. A determinant of 4 means area quadruples — a uniform 2× scale multiplies each dimension by 2, so area scales by 2² = 4. A negative determinant means the transformation flips orientation — like looking at the image in a mirror. And a determinant of zero means the transformation collapses the plane to a line: two columns became parallel, area dropped to zero, and information was permanently lost.
+
+<Callout type="insight">
+  A matrix with determinant zero is called singular. It destroys information — multiple input vectors map to the same output, and the transformation cannot be reversed. In neural networks, a collapsed weight matrix would map all inputs to a one-dimensional subspace, destroying the network's ability to distinguish between inputs.
+</Callout>
+
+The determinant will appear again in Chapter 3 of this topic — eigenvectors — where it determines whether a transformation stretches or flips space.
+
+To see the column interpretation applied to a specific transformation: the 90° rotation matrix [[0, −1], [1, 0]] has columns (0, 1) and (−1, 0). Column 1 tells you where e₁ = (1, 0) lands: at (0, 1) — the unit vector that was pointing right now points up. Column 2 tells you where e₂ = (0, 1) lands: at (−1, 0) — the unit vector that was pointing up now points left. Together, the entire plane has rotated 90° counterclockwise. The unit square stays the same size and shape — only its orientation changes, consistent with determinant = 1.
+
+<FigureCanvas
+  client:load
+  figureId="four-transforms-gallery"
+  caption="Four canonical matrix transformations. Each panel shows the unit square before (ghost outline) and after (filled parallelogram) the transformation. Column arrows show where e₁ and e₂ went — the column interpretation applied to each case."
+  alt="A 2×2 grid of panels. Top-left: 90° rotation — square stays square, rotates. Top-right: uniform scale ×2 — square grows to a 2×2 square. Bottom-left: horizontal shear — square tilts into a parallelogram. Bottom-right: reflection across x-axis — square flips. Each panel labels the matrix and shows column arrows."
 />
 
 ## In neural networks
@@ -72,6 +111,4 @@ Any 2×2 matrix performs a combination of four basic transformation types:
   Matrix multiplication is **not** element-wise. For a 2×2 matrix M and vector **v**, the first output component is a·v_x + b·v_y — mixing both input components — not simply a·v_x. Element-wise multiplication of matrices (the Hadamard product) is a separate, rarely-used operation. When you see M**v** in a neural network context, it always means the full row-column dot product defined above.
 </CommonMistake>
 
-<Callout type="tip">
-  The playground frames the matrix as an image transformation in a photo editor — every pixel's position is multiplied by the four matrix entries. Load the rotation, scale, shear, and reflection presets in turn and read the two column arrows: the first column tells you where the right edge of the image goes; the second tells you where the top edge goes. Everything the transformation does is encoded in those two destination vectors.
-</Callout>
+The same four transformations are also used in data augmentation during training. A standard image preprocessing pipeline might randomly rotate each training image by ±15°, scale by 0.9–1.1×, apply a small shear, and flip horizontally — each of these is a matrix applied to every pixel's coordinates. This teaches the model to recognise objects regardless of their geometric orientation, without collecting new training data.

@@ -10,7 +10,7 @@ mathIntensity: medium
 hasCode: true
 ---
 
-import P5Figure from '@components/mdx/P5Figure';
+import FigureCanvas from '@components/figures/FigureCanvas';
 
 Two songs are playing on a streaming platform. Song A: jazz piano, tempo 95 BPM, energy 0.31, acousticness 0.88. Song B: acoustic folk, tempo 102 BPM, energy 0.28, acousticness 0.82. Song C: electronic pop, tempo 128 BPM, energy 0.91, acousticness 0.05. Which song is most similar to Song A? Intuitively Song B — both are acoustic, low energy, unhurried. But "intuitively similar" cannot run on a server. It must be converted to a number. That number is a <KeyTerm id="distance-metric">distance metric</KeyTerm> — a function that takes two feature vectors and returns a single value representing how different they are. The choice of metric encodes an assumption about what similarity means, and different assumptions produce different answers.
 
@@ -22,9 +22,10 @@ Imagine the straight-line distance between two points on a map. <KeyTerm id="euc
 
 Square the difference in each feature, sum them, take the square root. Song A and Song B are 0.07 apart — close. Song A and Song C are 1.02 apart — far. Song B is the correct recommendation.
 
-<P5Figure
+<FigureCanvas
   client:load
-  sketchId="euclidean-distance"
+  figureId="euclidean-distance"
+  alt="Three songs plotted in a 2D feature space of energy versus acousticness. Song A (jazz) and Song B (folk) are close together in the top-left — low energy, high acousticness. Song C (pop) is far away in the bottom-right — high energy, low acousticness. A line labelled d=0.07 connects A and B. A longer line labelled d=1.02 connects A and C."
   caption="Euclidean distance is the straight-line distance between two points. Song B sits close to Song A — similar energy and acousticness. Song C is far away — high energy, low acousticness, the opposite musical character."
   aspectRatio={0.55}
 />
@@ -39,9 +40,10 @@ Imagine navigating a city grid — you can only walk along streets, never cut di
 
 Take the absolute difference in each feature and sum them all — no squaring. For Song A and Song B: |0.31 − 0.28| + |0.88 − 0.82| = 0.03 + 0.06 = 0.09.
 
-<P5Figure
+<FigureCanvas
   client:load
-  sketchId="manhattan-distance"
+  figureId="manhattan-distance"
+  alt="A zoomed view of the energy-acousticness space showing only Song A and Song B. A dashed line shows the direct Euclidean path between them. Two solid coloured segments trace the Manhattan path: one horizontal step labelled Δenergy=0.03, then one vertical step labelled Δacousticness=0.06. A right-angle marker sits at the corner where the path bends."
   caption="Manhattan distance follows the grid — horizontal then vertical. The dashed line shows the shorter Euclidean shortcut. Manhattan treats each dimension separately."
   aspectRatio={0.6}
 />
@@ -67,9 +69,10 @@ Two songs can sound identical but one was recorded quietly and one loudly. <KeyT
 
 Compute the dot product of the two feature vectors, divide by the product of their lengths. The result is between −1 and 1: songs pointing in the same direction score near 1; songs pointing in perpendicular directions score near 0.
 
-<P5Figure
+<FigureCanvas
   client:load
-  sketchId="cosine-similarity"
+  figureId="cosine-similarity"
+  alt="Two side-by-side panels. Left panel: two vectors pointing in nearly the same direction at slightly different angles, with different lengths. A label shows cosine similarity near 1.0. Right panel: two vectors pointing in clearly different directions, about 45 degrees apart. A label shows cosine similarity of 0.71."
   caption="Cosine similarity measures direction, not magnitude. Two songs pointing the same way are maximally similar by cosine even if one is louder overall."
   aspectRatio={0.5}
 />

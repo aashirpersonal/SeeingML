@@ -13,13 +13,7 @@ keyPoints:
 
 Matrix multiplication encodes the composition of two linear transformations. The product AB represents B acting first, then A — because in the expression AB**v**, the vector **v** is closest to B, so B multiplies it first, and then A multiplies the intermediate result. This is the most common source of confusion with matrix products: the left-to-right reading order is the reverse of the geometric application order.
 
-The non-commutativity of matrix multiplication has a direct geometric interpretation. Take A to be the 90° CCW rotation matrix [[0, −1], [1, 0]] and B to be the horizontal shear [[1, 1], [0, 1]]. Applying B first and then A (the product AB) shears the unit square into a parallelogram and then rotates that parallelogram. Applying A first and then B (the product BA) rotates the unit square into a rotated square and then shears that rotated shape. The resulting shapes occupy different regions of the plane — AB ≠ BA. You can verify algebraically:
-
-AB = [[0, −1], [1, 0]] · [[1, 1], [0, 1]] = [[0·1 + (−1)·0, 0·1 + (−1)·1], [1·1 + 0·0, 1·1 + 0·1]] = [[0, −1], [1, 1]]
-
-BA = [[1, 1], [0, 1]] · [[0, −1], [1, 0]] = [[1·0 + 1·1, 1·(−1) + 1·0], [0·0 + 1·1, 0·(−1) + 1·0]] = [[1, −1], [1, 0]]
-
-The two products are different matrices with different columns and different determinants.
+The non-commutativity of matrix multiplication has a direct geometric interpretation. Take A to be the 90° CCW rotation matrix [[0, −1], [1, 0]] and B to be the horizontal shear [[1, 1], [0, 1]]. Applying B first and then A (the product AB) shears the unit square into a parallelogram and then rotates that parallelogram. Applying A first and then B (the product BA) rotates the unit square into a rotated square and then shears that rotated shape. The resulting shapes occupy different regions of the plane: AB = [[0, −1], [1, 1]] and BA = [[1, −1], [1, 0]] — different matrices with different columns and different determinants.
 
 The **identity matrix** I = [[1, 0], [0, 1]] is the geometric no-op: it maps every vector to itself — I**v** = **v** for all **v**. Multiplying any matrix M by I on either side returns M unchanged: MI = IM = M. This makes I the multiplicative neutral element for matrix multiplication, analogous to the number 1 for scalar multiplication. The identity serves as the reference point for matrix inverses: a matrix M is invertible if and only if there exists M⁻¹ such that M⁻¹M = MM⁻¹ = I.
 

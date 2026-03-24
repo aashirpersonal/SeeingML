@@ -62,6 +62,24 @@
       "headline": "Horizontal shear — rectangles become parallelograms",
       "body": "Each pixel slides rightward by an amount equal to its height. The right edge stays put; the top edge slides rightward. The image tilts sideways — straight squares become slanted parallelograms.",
       "implication": "Shear preserves area but distorts shape. Shear-like transformations appear in affine augmentation during ML training."
+    },
+    {
+      "id": "wmm-interp-test-vector",
+      "conditions": [
+        { "param": "show_test_vector", "operator": "==", "value": true }
+      ],
+      "headline": "One Vector, One Transformation",
+      "body": "The blue arrow is the input vector — the pixel's original position. The orange arrow is the output — where the matrix sends that pixel. The output is computed as M × input: row 1 of the matrix dotted with the input gives the x-component of the output; row 2 dotted with the input gives the y-component. Try setting the input to (1, 0) — the output arrow should land exactly on the first column of the matrix. Try (0, 1) — the output lands on the second column.",
+      "implication": "In a neural network, each neuron applies exactly this operation: it takes a dot product of its weight row with the input vector to produce one scalar output. A layer with 512 neurons does this 512 times simultaneously — one per row."
+    },
+    {
+      "id": "wmm-interp-test-singular",
+      "conditions": [
+        { "param": "show_test_vector", "operator": "==", "value": true }
+      ],
+      "headline": "When the Determinant Is Zero",
+      "body": "If the area factor reads near zero, the matrix is approaching singular — the two columns are becoming parallel. In this state, every input vector maps toward the same line: the transformation is collapsing 2D space to 1D. Move the test vector to different starting positions and notice that all outputs land near the same line through the origin. Information is permanently lost — you cannot reconstruct the original input from the output.",
+      "implication": "A singular weight matrix in a neural network collapses the representation to a lower-dimensional subspace. All inputs become indistinguishable after that layer — the network loses expressive power."
     }
   ],
   "parameters": [
@@ -147,6 +165,54 @@
       "group": "matrix-entries",
       "affects": "y-component of the second column (where e₂ lands)",
       "pedagogicalWeight": "core"
+    },
+    {
+      "id": "show_test_vector",
+      "label": "Transform a specific vector",
+      "description": "Show a specific input vector and its output after the matrix transformation",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "input and output test vector arrows with computation label",
+      "pedagogicalWeight": "secondary",
+      "scenarioLabel": "Show what the matrix does to a specific pixel position",
+      "tooltip": "When enabled, shows an input arrow and the transformed output arrow side by side. The output is computed as M × input. Use the sliders below to choose the input vector. This connects the geometric view (how the whole square transforms) to the computational view (how one specific vector transforms)."
+    },
+    {
+      "id": "test_vx",
+      "label": "Input x",
+      "description": "x-component of the test input vector",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.25,
+      "group": "display",
+      "affects": "test vector input and output arrows",
+      "pedagogicalWeight": "secondary",
+      "showWhen": [
+        { "param": "show_test_vector", "operator": "==", "value": true }
+      ],
+      "scenarioLabel": "Pixel position — horizontal",
+      "tooltip": "The x-coordinate of the pixel position to transform. Drag to change the input vector's horizontal component and watch the output update."
+    },
+    {
+      "id": "test_vy",
+      "label": "Input y",
+      "description": "y-component of the test input vector",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.25,
+      "group": "display",
+      "affects": "test vector input and output arrows",
+      "pedagogicalWeight": "secondary",
+      "showWhen": [
+        { "param": "show_test_vector", "operator": "==", "value": true }
+      ],
+      "scenarioLabel": "Pixel position — vertical",
+      "tooltip": "The y-coordinate of the pixel position to transform. Drag to change the input vector's vertical component and watch the output update."
     }
   ],
   "parameterGroups": [
@@ -161,6 +227,12 @@
       "label": "Matrix Entries",
       "collapsible": false,
       "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": false
     }
   ],
   "dataSource": {
@@ -226,7 +298,10 @@
     "a": 1,
     "b": 0,
     "c": 0,
-    "d": 1
+    "d": 1,
+    "show_test_vector": false,
+    "test_vx": 1,
+    "test_vy": 1
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",

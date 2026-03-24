@@ -7,8 +7,10 @@ title: "Combinations, Span, and Basis"
 estimatedMinutes: 7
 glossaryTerms: ["linear-combination", "span", "linear-independence", "basis"]
 mathIntensity: "medium"
-hasCode: false
+hasCode: true
 ---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
 
 Take any two vectors. You can scale each one by a number, then add the results together. The output is a new vector. Do this for every possible pair of scaling numbers and you sweep out a set of reachable points. That set is what this chapter is about.
 
@@ -25,6 +27,36 @@ where c₁ and c₂ are scalars — any real numbers, positive, negative, or zer
 
 Every specific choice of (c₁, c₂) lands you at a specific point. Change the scalars and you land somewhere else. The question is: which points can you reach by varying the scalars freely?
 
+For example: with **v₁** = (2, 1) and **v₂** = (−1, 1), the combination 3**v₁** + 2**v₂** gives:
+
+<MathBlock
+  label="Worked example"
+  latex="3(2,1) + 2(-1,1) = (6,3) + (-2,2) = (4,5)"
+/>
+
+Choosing different scalars lands you somewhere else: 1(2, 1) + 0(−1, 1) = (2, 1), or −1(2, 1) + 1(−1, 1) = (−3, 0). Each pair (c₁, c₂) reaches a different point in the plane.
+
+<RealWorldNote>
+  In a neural network, every neuron in a fully-connected layer computes a linear combination. Its output is c₁x₁ + c₂x₂ + … + cₙxₙ — a weighted sum of its inputs. The weights are the scalars; the input activations are the vectors. Linear combinations are therefore not abstract: they are the core operation every dense layer performs on every forward pass.
+</RealWorldNote>
+
+<FigureCanvas
+  client:load
+  figureId="linear-combination-dials"
+  caption="Varying the scalars c₁ and c₂ moves the result **w** = c₁**v₁** + c₂**v₂** to different points in the plane."
+  alt="Animation cycling through four scalar pairs (c₁,c₂): (1,0), (3,2), (−1,4), (0,0). The result vector w moves to each corresponding point. Trail dots mark previously visited positions. A readout panel shows current c₁ and c₂ values."
+/>
+
+<CodeBlock language="python" caption="Linear combination in NumPy">
+{`import numpy as np
+
+v1 = np.array([2, 1])
+v2 = np.array([-1, 1])
+
+c1, c2 = 3, 2
+w = c1 * v1 + c2 * v2   # array([4, 5])`}
+</CodeBlock>
+
 ## Span: the set of all reachable points
 
 The <KeyTerm id="span">**span**</KeyTerm> of a set of vectors is exactly that: the complete collection of points reachable through all possible linear combinations.
@@ -35,17 +67,22 @@ The <KeyTerm id="span">**span**</KeyTerm> of a set of vectors is exactly that: t
 
 Whether the span fills a line, a plane, or a higher-dimensional space depends entirely on the vectors you start with. Two vectors that point in the same direction (or opposite directions) only reach points along that one direction — their span is a line. Two vectors that genuinely point in different directions reach every point in the plane — their span is the whole 2D space.
 
-<Figure
-  src="/images/mathematical-foundations/vectors/basis-vectors.svg"
-  alt="Two basis vectors e₁ and e₂ drawn as colored arrows from the origin, with a deformed parallelogram grid showing the lattice of points reachable by integer combinations"
-  caption="Two non-parallel vectors e₁ and e₂ define a grid. Every grid intersection is reachable by an integer linear combination; every point in the plane is reachable by a real-valued combination."
-  width={480}
-  className="mx-auto"
+In neural networks, the weights of a layer must span the full output space for the layer to represent any output. If the weight vectors are linearly dependent, some outputs are unreachable — the layer has less expressive power than its size suggests.
+
+<FigureCanvas
+  client:load
+  figureId="basis-grid-collapse"
+  caption="Two non-parallel vectors span the entire 2D plane. As one vector rotates toward the other, the span collapses to a single line."
+  alt="Looping animation. e₁ is fixed pointing right. e₂ rotates from 90° toward 0°. The parallelogram grid and blue span shading collapse to a line as the vectors become parallel. The state label changes from green to red at collapse, then the animation reverses."
 />
 
 ## Linear independence: each vector adds a new direction
 
 Two vectors are <KeyTerm id="linear-independence">**linearly independent**</KeyTerm> when neither can be expressed as a scalar multiple of the other — each one genuinely points in a new direction.
+
+Plain English: two vectors are independent when you cannot get from one to the other by stretching or shrinking. Each must point somewhere genuinely new.
+
+For example, (1, 2) and (2, 4) are **dependent**: (2, 4) = 2 × (1, 2). Any linear combination c₁(1, 2) + c₂(2, 4) = (c₁ + 2c₂)(1, 2) — it always collapses to a single scalar multiple of (1, 2). The span is the line through the origin in direction (1, 2), not the full plane.
 
 When independence holds, combining the two vectors can reach points in a full 2D plane. When independence fails — when one vector is just a stretched or flipped version of the other — the two vectors only span a line. There is only one direction available, no matter what the scalars are.
 
@@ -70,6 +107,17 @@ A basis is the minimal complete description of a space. Remove any vector from a
 
 The most familiar basis in 2D is the **standard basis**: **e₁** = (1, 0) and **e₂** = (0, 1). The address of any point (x, y) in the standard basis is just x units of **e₁** plus y units of **e₂** — which is why coordinates look natural. But this is not the only valid basis. Any two non-parallel vectors form a valid basis for 2D space. They give a different coordinate system to the same geometric plane.
 
+<FigureCanvas
+  client:load
+  figureId="basis-change-coordinates"
+  caption="The same point has different coordinates in different bases. Left: standard basis gives (3, 2). Right: oblique basis **e₁** = (1, 1), **e₂** = (1, −1) gives different but equally valid coordinates."
+  alt="Two side-by-side panels. Left panel: standard x–y grid with point P at (3, 2) and dashed decomposition arrows. Right panel: oblique grid with basis vectors e₁=(1,1) and e₂=(1,−1), same geometric point P, coordinates (2.5, 0.5). Panels fade in sequentially."
+/>
+
+<Callout type="insight">
+  **Coming up — Principal Component Analysis:** PCA finds a new basis for data by choosing basis vectors that align with the directions of greatest variance. The first basis vector points along the axis of maximum spread; the rest are orthogonal to it. Expressing data in this new basis — changing coordinates — is the core operation PCA performs.
+</Callout>
+
 ## Dimension and the necessity of independence
 
 The **dimension** of a vector space is the number of vectors in any basis for it. This is always well-defined: any two bases for the same space have the same number of vectors.
@@ -84,6 +132,3 @@ In 2D, every basis has exactly 2 vectors. In 3D, every basis has exactly 3. In t
   The key word is **independent**: if two of those 768 directions were parallel, one would be redundant — you would need only 767. The model's training pressure drives the representations toward using each direction for something distinct.
 </RealWorldNote>
 
-<Callout type="tip">
-  The playground represents the basis as two street directions in a city grid. Drag one street vector toward the other until they are parallel and watch the shaded reachable region collapse to a single line — the geometric proof that parallel vectors cannot form a basis. With two genuinely different directions, the shading fills the entire city plane: the basis spans the full 2D space.
-</Callout>

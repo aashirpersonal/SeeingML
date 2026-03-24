@@ -6,69 +6,103 @@ hasCode: false
 glossaryTerms: [derivative, tangent-line, critical-point]
 ---
 
-## Instantaneous rate of change
+import FigureCanvas from '@components/figures/FigureCanvas';
 
-A straight line has a single slope — rise over run — that is the same everywhere along it. A curve is different. Its steepness changes from point to point: a parabola is flat at its vertex and becomes steeper as you move away; a sine wave accelerates toward zero and flattens out at its peaks.
+## The slope of a training run
 
-The **derivative** at a point is the answer to the question: *what is the slope of this curve right here?* Not the average slope between two distant points, but the instantaneous rate of change at a single location.
+A neural network is training. At epoch 10, the loss is 2.41. At epoch 11, the loss is 2.38. At epoch 20, the loss is 1.12. At epoch 21, the loss is 1.09. The loss dropped by 0.03 in both cases — the same absolute change. But the training is behaving very differently at those two moments.
 
-<KeyTerm id="derivative">The **derivative** f′(x) of a function f at a point x is the instantaneous rate of change of f at x — the slope of the tangent line to the graph of f at that point.</KeyTerm>
+At epoch 10, the loss is still falling steeply — the curve has a sharp downward tilt. At epoch 20, the rate of improvement has slowed dramatically. The number that captures this difference is not "how much did the loss change over this interval" but "how steeply is the loss falling at this exact moment." That number is the <KeyTerm id="derivative">derivative</KeyTerm>.
 
-## The tangent line
+The concept extends to any quantity that changes. A straight line has the same slope everywhere. A curve changes its slope at every point — the slope at the vertex of a parabola is different from the slope at its edges. The derivative is the slope of a curve at a single point.
 
-The geometric interpretation of the derivative is the **tangent line**: the unique straight line that just touches the curve at a single point without crossing it, matching the curve's direction exactly at that location.
+Consider y = x². At x = 0, the curve is flat — the slope there is exactly 0. At x = 1, the curve is rising. At x = 3, it is rising steeply. The derivative tells you the slope at any particular x, precisely.
 
-<Figure
-  src="/images/mathematical-foundations/derivatives/derivative-tangent-line.svg"
-  alt="The parabola y = x² with a tangent line drawn at x₀ = 1. The tangent line has slope 2, shown by a small right triangle with labels run and rise. The slope equals rise divided by run."
-  caption="The tangent line at x₀ = 1 on y = x². The slope of this line — rise divided by run — equals f ′(x₀) = 2."
-  width={480}
-  className="mx-auto"
+<FigureCanvas
+  client:load
+  figureId="secant-to-tangent"
+  caption="A secant line connects two points on a curve. As the second point slides toward the first, the secant rotates and converges on the tangent — the line that best approximates the curve's direction at exactly that point."
+  alt="Animation showing a secant line between two points on a parabola converging to a tangent as the second point approaches the first."
 />
 
-<KeyTerm id="tangent-line">The **tangent line** at a point on a curve is the straight line that matches the curve's direction at that point. Its slope is the derivative at that point.</KeyTerm>
+## The limit definition
 
-The slope of the tangent can be computed by taking two points on the curve very close together and measuring their slope, then letting the gap shrink to zero. This limiting process is the formal definition:
+To find the slope at exactly x = 1 on y = x², measure the slope between x = 1 and a nearby second point, then make that second point closer and closer.
+
+<ComparisonTable
+  columns={["Second point x", "Slope of secant"]}
+  rows={[
+    ["2",     "(4 − 1) / (2 − 1) = 3.000"],
+    ["1.5",   "(2.25 − 1) / (1.5 − 1) = 2.500"],
+    ["1.1",   "(1.21 − 1) / (1.1 − 1) = 2.100"],
+    ["1.01",  "(1.0201 − 1) / (1.01 − 1) = 2.010"],
+    ["1.001", "(1.002001 − 1) / (1.001 − 1) = 2.001"]
+  ]}
+/>
+
+The slopes are converging to 2. The derivative of x² at x = 1 is exactly 2.
+
+In the general case, call the gap between the two points h, so the second point is x + h. The slope between x and x + h is (f(x + h) − f(x)) / h. We cannot set h = 0 — that gives 0/0 — so instead we take the limit as h approaches 0:
 
 <MathBlock latex="f'(x) = \lim_{h \to 0} \frac{f(x+h) - f(x)}{h}" />
 
-This is the formal definition — the slope of the line between two points as the gap h between them shrinks to zero.
+The secant-to-tangent animation above shows this process geometrically — the formula and the figure are describing exactly the same thing.
 
-## Common derivatives
+## Computing derivatives — the power rule and common functions
 
-Rather than computing limits every time, a set of standard rules covers the functions that appear most often in practice.
+Computing every derivative from the limit definition is possible but slow. Mathematicians derived shortcut rules by applying the limit definition to general families of functions. The most important is the **power rule**:
+
+<MathBlock latex="\frac{d}{dx} x^n = n \cdot x^{n-1}" />
+
+Applied to the example above: d/dx x² = 2x, which at x = 1 gives 2(1) = 2 — confirming the numeric result from the table.
 
 <ComparisonTable
-  columns={["f(x)", "f′(x)", "In plain English"]}
+  columns={["f(x)", "f′(x)", "In plain English", "Where this appears in ML"]}
   rows={[
-    ["xⁿ", "n xⁿ⁻¹", "Bring down the exponent, reduce it by 1"],
-    ["eˣ", "eˣ", "The exponential is its own derivative"],
-    ["ln x", "1/x", "The slope shrinks as x grows; undefined at x ≤ 0"],
-    ["constant c", "0", "A constant never changes — its derivative is zero"]
+    ["xⁿ",        "n · xⁿ⁻¹", "Bring down the exponent, reduce it by 1",          "L2 regularisation penalty: d/dw (w²) = 2w"],
+    ["eˣ",        "eˣ",        "The exponential is its own derivative",              "Softmax, exponential learning rate schedules"],
+    ["ln x",      "1/x",       "The slope shrinks as x grows; undefined at x ≤ 0",  "Cross-entropy loss: d/dw (−ln p) = −1/p · dp/dw"],
+    ["constant c","0",         "A constant never changes — its derivative is zero",  "Bias terms contribute zero to the gradient"]
   ]}
 />
+
+You will use the power rule, the exponential, and the logarithm constantly throughout this course — they appear in loss functions, activation functions, and regularisation terms.
 
 ## Where the derivative is zero — critical points
 
 The derivative is zero wherever the tangent line is horizontal. These locations — called **critical points** — are the candidates for local minima and maxima: the peaks and valleys of the function's graph.
 
-<Figure
-  src="/images/mathematical-foundations/derivatives/derivative-critical-points.svg"
-  alt="The curve y = x³ − 3x with horizontal dashed tangent lines at its local maximum at x = −1 and its local minimum at x = 1. Both are labelled f′(x) = 0."
-  caption="Critical points on y = x³ − 3x. At each marked point the tangent is horizontal — f ′(x) = 0 — but one is a maximum and the other a minimum."
-  width={480}
-  className="mx-auto"
+<FigureCanvas
+  client:load
+  figureId="critical-points-comparison"
+  caption="Both x² and x³ have a zero derivative at x = 0 — the tangent is horizontal at that point. The difference only becomes visible when you look at the neighbourhood: x² curves back up on both sides (a minimum), while x³ keeps going in the same direction (a saddle point, not a minimum)."
+  alt="Side-by-side animated comparison: x-squared with a minimum at zero, and x-cubed with a saddle point at zero. Both show a horizontal tangent at x equals zero."
 />
 
 <KeyTerm id="critical-point">A **critical point** is a location where f′(x) = 0. Critical points include local minima, local maxima, and saddle points.</KeyTerm>
 
-<Callout type="insight">
+<Callout type="warning">
 A zero derivative is necessary for a minimum or maximum, but not sufficient. The function f(x) = x³ has f′(0) = 0, yet x = 0 is neither a minimum nor a maximum — the function is still increasing on both sides. Context (the second derivative, or simply looking at nearby values) is required to distinguish minima, maxima, and saddle points.
 </Callout>
 
-## The ML connection
+## The derivative in machine learning
 
-Every neural network training loop reduces to the problem of finding where the loss function's derivative (or gradient, in the multi-dimensional case) is zero — or acceptably small. Gradient descent navigates the loss surface by following the slope downhill at each step.
+Everything so far has been a single-variable function. Neural networks have millions of variables — millions of weights. But the derivative of a single-variable function is the foundation everything else builds on.
+
+Consider L(w) — the loss of a model as a function of a single weight w, with all other weights held fixed. The derivative L′(w) is the slope of the loss at the current value of w — exactly the slope concept developed in the sections above. When L′(w) is large and negative, the loss is falling steeply as w increases, and w should increase. When L′(w) is large and positive, w should decrease. When L′(w) is approximately zero, the model has converged.
+
+<FigureCanvas
+  client:load
+  figureId="loss-curve-derivative"
+  caption="A training loss curve with the derivative annotated at three points. Early in training the slope is steep — a large negative derivative means the loss is falling quickly. As training progresses the slope flattens. Near convergence the derivative is approximately zero — the model has stopped improving."
+  alt="Training loss curve showing steep descent early, flattening over time. Three tangent lines are drawn at early, mid, and late training, showing how the slope changes from steep negative to near-zero."
+/>
+
+<Callout type="insight">
+Consider a model with a single weight w and a loss function L(w) = (w − 3)². The derivative is L′(w) = 2(w − 3). Suppose the current weight is w = 5. Then L′(5) = 2(5 − 3) = 4. The derivative is positive — the loss increases as w increases, which means w should decrease. Gradient descent takes a step in the negative direction: w_new = 5 − η · L′(5). With learning rate η = 0.1: w_new = 5 − 0.1 × 4 = 4.6. The loss at w = 5 was (5 − 3)² = 4. The loss at w = 4.6 is (4.6 − 3)² = 2.56. It decreased.
+</Callout>
+
+<MathBlock latex="w_{\text{new}} = w - \eta \cdot L'(w)" />
 
 <RealWorldNote>
 **Gradient descent** works by computing the derivative of the loss with respect to every weight, then nudging each weight in the direction that reduces the loss. Each training step moves the weights slightly in the negative gradient direction. The process continues until the gradient is near zero everywhere — a point where the loss function is locally flat, meaning no single-step adjustment can reduce the loss further.
@@ -78,6 +112,4 @@ Every neural network training loop reduces to the problem of finding where the l
 Reaching f′(x) = 0 does not guarantee you have found a minimum. Neural network loss landscapes are high-dimensional and contain saddle points — locations where the gradient is zero but the loss can still decrease by moving in a different direction. Optimisers like Adam use momentum and adaptive learning rates partly to escape these flat regions.
 </CommonMistake>
 
-<Callout type="tip">
-  The playground frames the derivative as the instantaneous speed of a car: the position curve shows where the car is over time, and the tangent line's slope is the speed at each moment. Drag the point to x = 0 on both the x² and x³ functions and compare: both have a horizontal tangent there, but only x² is at a minimum — x³ passes straight through without reversing direction.
-</Callout>
+This example has one weight. A real neural network might have hundreds of millions of weights, each contributing to the loss differently. Computing the derivative of the loss with respect to every weight simultaneously — and doing it efficiently — requires extending the derivative to multiple dimensions. That extension is the gradient, and it is the subject of the next chapter.

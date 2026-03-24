@@ -1,0 +1,129 @@
+{
+  "id": "feature-selection",
+  "topicId": "features-representations",
+  "domainId": "data-features",
+  "slug": "feature-selection",
+  "title": "Feature Selection",
+  "shortTitle": "Feature Selection",
+  "tagline": "Not every measurement earns its place.",
+  "overview": "Real datasets arrive with far more candidate features than any model needs. Most are redundant, irrelevant, or pure noise. Feature selection is the principled process of deciding which features to keep — and, crucially, why. This chapter covers the three families of selection methods, the distinction between irrelevance and redundancy, and how to match the right method to the right situation.",
+  "realWorldHook": "A hospital readmission model trained on 40 carefully selected features consistently outperformed one trained on all 200 available measurements — not because data was discarded, but because noise was removed.",
+  "order": 6,
+  "learningObjectives": [
+    {
+      "id": "fs-obj-1",
+      "bloom": "understand",
+      "text": "Explain what feature selection is and why including irrelevant or redundant features can reduce model performance."
+    },
+    {
+      "id": "fs-obj-2",
+      "bloom": "understand",
+      "text": "Distinguish between filter, wrapper, and embedded selection methods by their computational cost and relationship to the learning algorithm."
+    },
+    {
+      "id": "fs-obj-3",
+      "bloom": "apply",
+      "text": "Identify which features carry predictive signal by observing class separation on a two-dimensional scatter plot."
+    },
+    {
+      "id": "fs-obj-4",
+      "bloom": "analyse",
+      "text": "Recognise redundancy between correlated features and explain why removing one loses little information when the other is retained."
+    },
+    {
+      "id": "fs-obj-5",
+      "bloom": "evaluate",
+      "text": "Judge a feature's value using its correlation score with the target and its linear relationship with other selected features."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is feature selection in machine learning?",
+      "answer": "Feature selection is the process of choosing a subset of input variables from a larger candidate set to use when training a model. The goal is to remove features that carry no signal (irrelevant features) or that duplicate information already captured by another feature (redundant features). A smaller, cleaner feature set often produces a more accurate, faster, and more interpretable model."
+    },
+    {
+      "question": "Why does adding more features sometimes hurt a model?",
+      "answer": "Features with no relationship to the target introduce random correlations into the training data that a model may fit instead of genuine patterns — a form of overfitting. More features also expand the input space, requiring proportionally more training data to cover it reliably. This is sometimes called the curse of dimensionality, which is covered in the next topic."
+    },
+    {
+      "question": "What is the difference between feature selection and dimensionality reduction?",
+      "answer": "Feature selection keeps a subset of the original features unchanged. Dimensionality reduction techniques like PCA construct new features that are mathematical combinations of the originals. Feature selection preserves interpretability — you can still name and explain the retained features. Dimensionality reduction can compress more information into fewer dimensions but produces features that may be harder to explain."
+    },
+    {
+      "question": "What are filter methods in feature selection?",
+      "answer": "Filter methods score each feature independently of any model using a statistical measure such as Pearson correlation, mutual information, or chi-squared score. They are fast, model-agnostic, and scale well to large feature sets. Their weakness is that they cannot detect features that are individually weak but jointly informative — a limitation that wrapper and embedded methods address."
+    },
+    {
+      "question": "What is the difference between an irrelevant feature and a redundant feature?",
+      "answer": "An irrelevant feature has no statistical relationship with the target variable — it contributes only noise. A redundant feature does carry signal about the target, but that information is already captured by another feature in the dataset. Both types should typically be removed, but for different reasons: irrelevance is about the absence of signal, redundancy is about the duplication of signal."
+    },
+    {
+      "question": "What is Lasso regularisation and why does it perform feature selection?",
+      "answer": "Lasso adds an L1 penalty to the training loss proportional to the sum of the absolute values of the model weights. This penalty has a geometric property that drives some weights to exactly zero during optimisation, effectively removing those features from the model entirely. This makes Lasso an embedded selection method — feature selection and model training happen simultaneously, with the regularisation strength λ controlling how aggressively features are pruned."
+    }
+  ],
+  "sections": [
+    {
+      "id": "fs-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "What Is Feature Selection?"
+    },
+    {
+      "id": "fs-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Which features actually separate the classes?"
+    },
+    {
+      "id": "fs-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/03-playground.json",
+      "title": "Feature Selection Explorer"
+    },
+    {
+      "id": "fs-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "What Feature Selection Actually Does"
+    },
+    {
+      "id": "fs-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 21,
+  "difficulty": "intermediate",
+  "previousChapterId": "feature-engineering",
+  "nextChapterId": null,
+  "seo": {
+    "title": "Feature Selection — SeeingML",
+    "description": "Learn feature selection in machine learning: filter, wrapper, and embedded methods explained visually. Interactive playground compares predictive features against noise using a hospital readmission dataset.",
+    "keywords": ["feature selection", "filter methods", "wrapper methods", "embedded methods", "Lasso regularisation", "mutual information", "Pearson correlation", "redundant features", "irrelevant features", "machine learning"],
+    "canonicalUrl": "/topics/data-features/features-representations/feature-selection",
+    "ogTitle": "Feature Selection — SeeingML",
+    "ogDescription": "Not every measurement earns its place. Interact with a hospital readmission dataset to discover which features carry signal and which add only noise.",
+    "ogImage": "/og/feature-selection.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Feature Selection — SeeingML",
+    "twitterDescription": "Not every measurement earns its place. Interactive visual chapter on filter, wrapper, and embedded feature selection.",
+    "twitterImage": "/og/feature-selection.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-24",
+  "updatedAt": "2026-03-24"
+}

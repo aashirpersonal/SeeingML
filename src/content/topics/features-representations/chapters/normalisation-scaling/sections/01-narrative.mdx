@@ -46,11 +46,11 @@ Z-score standardisation does not bound the output — z-scores outside [−3, +3
 A tempo of 115 BPM, in a dataset where tempo ranges from 62 to 195 BPM, maps to (115 − 62) / (195 − 62) ≈ 0.40. The output is always between 0 and 1 when all values fall within the observed training range. Values outside that range produce values outside [0, 1], which can cause problems for algorithms that assume bounded inputs.
 
 <CodeBlock language="python">
-from sklearn.preprocessing import MinMaxScaler
+{`from sklearn.preprocessing import MinMaxScaler
 
 scaler = MinMaxScaler()
 X_train_scaled = scaler.fit_transform(X_train)
-X_test_scaled  = scaler.transform(X_test)
+X_test_scaled  = scaler.transform(X_test)`}
 </CodeBlock>
 
 Min-max normalisation is sensitive to outliers. A single song with an extreme tempo sets the maximum, compressing all other tempo values into a narrow range. When outliers are present, z-score standardisation or robust scaling (based on median and interquartile range) is more appropriate.

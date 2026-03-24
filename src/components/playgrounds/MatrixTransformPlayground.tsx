@@ -46,6 +46,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
   const showComponents = values['show_components'] as boolean;
   const showMagnitude = values['show_magnitude'] as boolean;
   const showUnitVector = values['show_unit_vector'] as boolean;
+  const showComparison = (values['show_comparison'] as boolean) ?? false;
 
   const initialVx = (config.initialState['vx'] as number) ?? 3;
   const initialVy = (config.initialState['vy'] as number) ?? 2;
@@ -58,6 +59,8 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
   const e2y = (values['e2_y'] as number) ?? 1;
   const showGrid = (values['show_grid'] as boolean) ?? true;
   const showSpanShading = (values['show_span_shading'] as boolean) ?? true;
+  const showTargetPoint = (values['show_target_point'] as boolean) ?? false;
+  const showIndependenceScore = (values['show_independence_score'] as boolean) ?? false;
 
   // ── Matrix-entry-mode state (read from store via values prop) ────────────────
   const a = (values['a'] as number) ?? 1;
@@ -65,6 +68,9 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
   const c = (values['c'] as number) ?? 0;
   const d = (values['d'] as number) ?? 1;
   const matPreset = (values['preset'] as string) ?? 'identity';
+  const showTestVector = (values['show_test_vector'] as boolean) ?? false;
+  const testVx = (values['test_vx'] as number) ?? 1;
+  const testVy = (values['test_vy'] as number) ?? 1;
 
   // ── Composition-mode state (read from store via values prop) ─────────────────
   const a1 = (values['a1'] as number) ?? 1;
@@ -76,6 +82,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
   const c2 = (values['c2'] as number) ?? 0;
   const d2 = (values['d2'] as number) ?? 1;
   const swapOrder = (values['swap_order'] as boolean) ?? false;
+  const showIntermediate = (values['show_intermediate'] as boolean) ?? false;
   const comboPreset = (values['combo_preset'] as string) ?? 'identity-both';
 
   // ── Eigenvector-mode state (read from store via values prop) ─────────────────
@@ -104,6 +111,14 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
   useEffect(() => { e1Ref.current = { x: e1x, y: e1y }; }, [e1x, e1y]);
   useEffect(() => { e2Ref.current = { x: e2x, y: e2y }; }, [e2x, e2y]);
   useEffect(() => { setParameterRef.current = setParameter; }, [setParameter]);
+
+  // ── Basis-mode target point state ─────────────────────────────────────────
+  const [targetPoint, setTargetPoint] = useState<{ x: number; y: number } | null>(null);
+  const targetPointRef = useRef(targetPoint);
+  const showTargetPointRef = useRef(showTargetPoint);
+  const setTargetPointRef = useRef(setTargetPoint);
+  useEffect(() => { targetPointRef.current = targetPoint; }, [targetPoint]);
+  useEffect(() => { showTargetPointRef.current = showTargetPoint; }, [showTargetPoint]);
 
   // ── Preset effect — apply canonical matrix when preset select changes ────────
   const lastPresetRef = useRef<string | null>(null);
@@ -184,6 +199,7 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
     const textMuted = style.getPropertyValue('--color-text-muted').trim();
     const textSubtle = style.getPropertyValue('--color-text-subtle').trim();
     const borderSubtle = style.getPropertyValue('--color-border-subtle').trim();
+    const bgSubtle = style.getPropertyValue('--color-bg-subtle').trim();
 
     const svg = d3.select(svgRef.current);
     svg.selectAll('*').remove();
@@ -356,6 +372,52 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
         .attr('font-size', 11).attr('fill', domain5).attr('font-weight', '600')
         .text('Street B');
 
+      // ── Independence score indicator ──────────────────────────────────────
+      if (showIndependenceScore) {
+        const absDet = Math.abs(det);
+        const scoreColor = absDet > 0.2 ? accent : absDet > 0.05 ? '#f5a623' : '#e05c5c';
+        const scoreLabel = absDet <= 0.05
+          ? `|det| = ${absDet.toFixed(2)} — near collapse`
+          : absDet <= 0.2
+          ? `|det| = ${absDet.toFixed(2)} — approaching parallel`
+          : `|det| = ${absDet.toFixed(2)} — independent`;
+        g.append('text')
+          .attr('x', size / 2).attr('y', size - 8)
+          .attr('text-anchor', 'middle').attr('font-size', 10)
+          .attr('fill', scoreColor).attr('opacity', 0.9)
+          .text(scoreLabel);
+      }
+
+      // ── Target point with Cramer's rule decomposition ─────────────────────
+      if (showTargetPoint && targetPoint) {
+        const tpx = ox + targetPoint.x * ppu;
+        const tpy = oy - targetPoint.y * ppu;
+        const absDet = Math.abs(det);
+        if (absDet < 0.05) {
+          g.append('circle').attr('cx', tpx).attr('cy', tpy).attr('r', 6)
+            .attr('fill', '#e05c5c').attr('opacity', 0.8);
+          g.append('text').attr('x', tpx + 8).attr('y', tpy - 6)
+            .attr('font-size', 10).attr('fill', '#e05c5c')
+            .text('Unreachable');
+        } else {
+          const c1coord = (targetPoint.x * e2y - targetPoint.y * e2x) / det;
+          const c2coord = (e1x * targetPoint.y - e1y * targetPoint.x) / det;
+          const midX = ox + c1coord * e1x * ppu;
+          const midY = oy - c1coord * e1y * ppu;
+          g.append('line').attr('x1', ox).attr('y1', oy).attr('x2', midX).attr('y2', midY)
+            .attr('stroke', accent).attr('stroke-width', 1.5).attr('stroke-dasharray', '5,3')
+            .attr('opacity', 0.7);
+          g.append('line').attr('x1', midX).attr('y1', midY).attr('x2', tpx).attr('y2', tpy)
+            .attr('stroke', domain5).attr('stroke-width', 1.5).attr('stroke-dasharray', '5,3')
+            .attr('opacity', 0.7);
+          g.append('circle').attr('cx', tpx).attr('cy', tpy).attr('r', 6)
+            .attr('fill', '#e05c5c').attr('opacity', 0.85);
+          g.append('text').attr('x', tpx + 8).attr('y', tpy - 4)
+            .attr('font-size', 10).attr('fill', '#e05c5c')
+            .text(`(${c1coord.toFixed(1)}, ${c2coord.toFixed(1)})`);
+        }
+      }
+
     } else if (isEigenvectorMode) {
       // ── Eigenvector mode ─────────────────────────────────────────────
       const ox = xScale(0);
@@ -482,6 +544,46 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
         }
       }
 
+      // ── Eigenvalue readout box (top-right corner) ────────────────────────
+      {
+        const EV_AMBER = '#f5a623';
+        const EV_RED   = '#e05c5c';
+        const getEvColor = (lam: number): string => {
+          const abs = Math.abs(lam);
+          if (abs < 0.1) return EV_RED;
+          if (abs < 1.0) return EV_AMBER;
+          return accent;
+        };
+
+        const bW = 140; const bH = evDsc >= 0 ? 52 : 34;
+        const bX = size - bW - 6; const bY = 6;
+
+        g.append('rect')
+          .attr('x', bX).attr('y', bY)
+          .attr('width', bW).attr('height', bH)
+          .attr('rx', 4)
+          .attr('fill', bgSubtle || '#f8f8f8').attr('opacity', 0.9)
+          .attr('stroke', borderSubtle).attr('stroke-width', 1);
+
+        if (evDsc >= 0) {
+          const sqrtDr = Math.sqrt(evDsc);
+          const lam1 = (evTr + sqrtDr) / 2;
+          const lam2 = (evTr - sqrtDr) / 2;
+          const lam1Text = Math.abs(lam1) < 0.01 ? 'λ₁ ≈ 0 (singular)' : `λ₁ = ${lam1.toFixed(2)}`;
+          const lam2Text = Math.abs(lam2) < 0.01 ? 'λ₂ ≈ 0 (singular)' : `λ₂ = ${lam2.toFixed(2)}`;
+          g.append('text').attr('x', bX + 9).attr('y', bY + 18)
+            .attr('font-size', 10).attr('fill', getEvColor(lam1))
+            .attr('font-family', 'monospace').text(lam1Text);
+          g.append('text').attr('x', bX + 9).attr('y', bY + 35)
+            .attr('font-size', 10).attr('fill', getEvColor(lam2))
+            .attr('font-family', 'monospace').text(lam2Text);
+        } else {
+          g.append('text').attr('x', bX + 9).attr('y', bY + 21)
+            .attr('font-size', 9.5).attr('fill', textMuted)
+            .attr('font-family', 'monospace').text('Complex eigenvalues');
+        }
+      }
+
     } else if (isMatrixEntryMode) {
       // ── Matrix-entry mode ─────────────────────────────────────────────
       const ox = xScale(0);
@@ -589,18 +691,113 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
           .text('Area → 0 — image flattens to a line');
       }
 
+      // ── Determinant on-canvas readout (top-right) ─────────────────────
+      const detColor = Math.abs(mDet) > 0.5 ? accent : Math.abs(mDet) > 0.05 ? '#f5a623' : '#e05c5c';
+      const detLabel = Math.abs(mDet) < 0.01 ? 'Singular' : mDet.toFixed(2);
+      const rdW = 148;
+      const rdH = Math.abs(mDet) <= 0.1 ? 38 : 24;
+      const rdX = size - rdW - 6;
+      const rdY = isCollapsed ? 26 : 6;
+      g.append('rect')
+        .attr('x', rdX).attr('y', rdY)
+        .attr('width', rdW).attr('height', rdH)
+        .attr('rx', 4)
+        .attr('fill', 'var(--color-bg-elevated)').attr('fill-opacity', 0.88)
+        .attr('stroke', detColor).attr('stroke-width', 1);
+      g.append('text')
+        .attr('x', rdX + rdW / 2).attr('y', rdY + 14)
+        .attr('text-anchor', 'middle').attr('font-size', 10)
+        .attr('fill', detColor)
+        .text(`Area factor (det): ${detLabel}`);
+      if (Math.abs(mDet) <= 0.1) {
+        g.append('text')
+          .attr('x', rdX + rdW / 2).attr('y', rdY + 28)
+          .attr('text-anchor', 'middle').attr('font-size', 9)
+          .attr('fill', textMuted)
+          .text('Collapsing — dimension lost');
+      }
+
+      // ── Test vector ────────────────────────────────────────────────────
+      if (showTestVector) {
+        const TV_BLUE = '#4a9eff';
+        const tvx = testVx;
+        const tvy = testVy;
+        const outX = a * tvx + b * tvy;
+        const outY = c * tvx + d * tvy;
+
+        const tvInX = xScale(tvx);
+        const tvInY = yScale(tvy);
+        const tvOutX = xScale(outX);
+        const tvOutY = yScale(outY);
+
+        defs.append('marker').attr('id', 'mt-tv-in')
+          .attr('viewBox', '0 -5 10 10').attr('refX', 9).attr('refY', 0)
+          .attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto')
+          .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', textMuted);
+
+        defs.append('marker').attr('id', 'mt-tv-out')
+          .attr('viewBox', '0 -5 10 10').attr('refX', 9).attr('refY', 0)
+          .attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto')
+          .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', TV_BLUE);
+
+        const inMag = Math.hypot(tvInX - ox, tvInY - oy);
+        if (inMag > 8) {
+          const shrinkIn = 12;
+          const dxIn = (tvInX - ox) / inMag;
+          const dyIn = (tvInY - oy) / inMag;
+          g.append('line')
+            .attr('x1', ox).attr('y1', oy)
+            .attr('x2', tvInX - dxIn * shrinkIn)
+            .attr('y2', tvInY - dyIn * shrinkIn)
+            .attr('stroke', textMuted).attr('stroke-width', 2.5)
+            .attr('stroke-dasharray', '5 3')
+            .attr('marker-end', 'url(#mt-tv-in)');
+          g.append('text')
+            .attr('x', tvInX + 6).attr('y', tvInY - 6)
+            .attr('font-size', 10).attr('fill', textMuted)
+            .attr('paint-order', 'stroke')
+            .attr('stroke', 'var(--color-bg)').attr('stroke-width', 3)
+            .text(`(${tvx.toFixed(1)}, ${tvy.toFixed(1)})`);
+        }
+
+        const outMagPx = Math.hypot(tvOutX - ox, tvOutY - oy);
+        if (outMagPx > 8) {
+          const shrinkOut = 12;
+          const dxOut = (tvOutX - ox) / outMagPx;
+          const dyOut = (tvOutY - oy) / outMagPx;
+          g.append('line')
+            .attr('x1', ox).attr('y1', oy)
+            .attr('x2', tvOutX - dxOut * shrinkOut)
+            .attr('y2', tvOutY - dyOut * shrinkOut)
+            .attr('stroke', TV_BLUE).attr('stroke-width', 3)
+            .attr('marker-end', 'url(#mt-tv-out)');
+          g.append('text')
+            .attr('x', tvOutX + 6).attr('y', tvOutY - 6)
+            .attr('font-size', 10).attr('fill', TV_BLUE)
+            .attr('paint-order', 'stroke')
+            .attr('stroke', 'var(--color-bg)').attr('stroke-width', 3)
+            .text(`M·v = (${outX.toFixed(2)}, ${outY.toFixed(2)})`);
+        }
+      }
+
     } else if (isCompositionMode) {
       // ── Composition mode ─────────────────────────────────────────────
       const ox = xScale(0);
       const oy = yScale(0);
 
-      // Composed matrix: !swapOrder → AB (B first, then A); swapOrder → BA (A first, then B)
-      const ca = swapOrder ? a2 * a1 + b2 * c1 : a1 * a2 + b1 * c2;
-      const cb = swapOrder ? a2 * b1 + b2 * d1 : a1 * b2 + b1 * d2;
-      const cc = swapOrder ? c2 * a1 + d2 * c1 : c1 * a2 + d1 * c2;
-      const cd = swapOrder ? c2 * b1 + d2 * d1 : c1 * b2 + d1 * d2;
-      const compDetVal = ca * cd - cb * cc;
-      const isCompCollapsed = Math.abs(compDetVal) < 0.05;
+      // AB: B first (a2,b2,c2,d2) then A (a1,b1,c1,d1)
+      const abA = a1 * a2 + b1 * c2;
+      const abB = a1 * b2 + b1 * d2;
+      const abC = c1 * a2 + d1 * c2;
+      const abD = c1 * b2 + d1 * d2;
+      // BA: A first (a1,b1,c1,d1) then B (a2,b2,c2,d2)
+      const baA = a2 * a1 + b2 * c1;
+      const baB = a2 * b1 + b2 * d1;
+      const baC = c2 * a1 + d2 * c1;
+      const baD = c2 * b1 + d2 * d1;
+
+      const isABCollapsed = Math.abs(abA * abD - abB * abC) < 0.05;
+      const isBACollapsed = Math.abs(baA * baD - baB * baC) < 0.05;
 
       // Coordinate grid
       const compGridTicks = d3.range(-DOMAIN, DOMAIN + 1);
@@ -651,18 +848,78 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
         .attr('stroke', textSubtle).attr('stroke-width', 1)
         .attr('stroke-dasharray', '3 3').attr('opacity', 0.3);
 
-      // Composed square (solid, accent fill)
-      const compCorn: [number, number][] = [
-        txBy(0, 0, ca, cb, cc, cd), txBy(1, 0, ca, cb, cc, cd),
-        txBy(1, 1, ca, cb, cc, cd), txBy(0, 1, ca, cb, cc, cd),
+      // Intermediate step (B alone) — highlighted when showIntermediate is on
+      if (showIntermediate) {
+        g.append('path')
+          .attr('d', `M${bCorn.map(([px, py]) => `${px},${py}`).join('L')}Z`)
+          .attr('fill', domain5).attr('fill-opacity', 0.14)
+          .attr('stroke', domain5).attr('stroke-width', 1.8)
+          .attr('stroke-dasharray', '5 3').attr('opacity', 0.75);
+        const bCx = (bCorn[0][0] + bCorn[1][0] + bCorn[2][0] + bCorn[3][0]) / 4;
+        const bCy = (bCorn[0][1] + bCorn[1][1] + bCorn[2][1] + bCorn[3][1]) / 4;
+        g.append('text')
+          .attr('x', bCx).attr('y', bCy)
+          .attr('text-anchor', 'middle').attr('dominant-baseline', 'middle')
+          .attr('font-size', 10).attr('fill', domain5).attr('opacity', 0.85)
+          .attr('paint-order', 'stroke').attr('stroke', 'var(--color-bg)').attr('stroke-width', 2)
+          .text('after B');
+      }
+
+      // AB result (always shown, accent color)
+      const abCorn: [number, number][] = [
+        txBy(0, 0, abA, abB, abC, abD), txBy(1, 0, abA, abB, abC, abD),
+        txBy(1, 1, abA, abB, abC, abD), txBy(0, 1, abA, abB, abC, abD),
       ];
       g.append('path')
-        .attr('d', `M${compCorn.map(([px, py]) => `${px},${py}`).join('L')}Z`)
+        .attr('d', `M${abCorn.map(([px, py]) => `${px},${py}`).join('L')}Z`)
         .attr('fill', accent).attr('fill-opacity', 0.15)
         .attr('stroke', accent).attr('stroke-width', 2);
 
-      // col₁ of composed matrix (accent arrow)
-      const [comp1px, comp1py] = txBy(1, 0, ca, cb, cc, cd);
+      // BA result — only in dual-display mode
+      if (swapOrder) {
+        const baCorn: [number, number][] = [
+          txBy(0, 0, baA, baB, baC, baD), txBy(1, 0, baA, baB, baC, baD),
+          txBy(1, 1, baA, baB, baC, baD), txBy(0, 1, baA, baB, baC, baD),
+        ];
+        g.append('path')
+          .attr('d', `M${baCorn.map(([px, py]) => `${px},${py}`).join('L')}Z`)
+          .attr('fill', domain5).attr('fill-opacity', 0.12)
+          .attr('stroke', domain5).attr('stroke-width', 2)
+          .attr('stroke-dasharray', '6 3');
+
+        // Label BA at centroid
+        const baCx = (baCorn[0][0] + baCorn[1][0] + baCorn[2][0] + baCorn[3][0]) / 4;
+        const baCy = (baCorn[0][1] + baCorn[1][1] + baCorn[2][1] + baCorn[3][1]) / 4;
+        g.append('text')
+          .attr('x', baCx).attr('y', baCy)
+          .attr('text-anchor', 'middle').attr('dominant-baseline', 'middle')
+          .attr('font-size', 11).attr('fill', domain5).attr('font-weight', '600')
+          .attr('paint-order', 'stroke').attr('stroke', 'var(--color-bg)').attr('stroke-width', 3)
+          .text('BA');
+
+        if (isBACollapsed) {
+          g.append('text')
+            .attr('x', size / 2).attr('y', 42)
+            .attr('text-anchor', 'middle')
+            .attr('font-size', 10).attr('fill', domain5).attr('opacity', 0.8)
+            .text('BA: area → 0');
+        }
+      }
+
+      // Label AB at centroid (only in dual-display so it's not redundant)
+      if (swapOrder) {
+        const abCx = (abCorn[0][0] + abCorn[1][0] + abCorn[2][0] + abCorn[3][0]) / 4;
+        const abCy = (abCorn[0][1] + abCorn[1][1] + abCorn[2][1] + abCorn[3][1]) / 4;
+        g.append('text')
+          .attr('x', abCx).attr('y', abCy)
+          .attr('text-anchor', 'middle').attr('dominant-baseline', 'middle')
+          .attr('font-size', 11).attr('fill', accent).attr('font-weight', '600')
+          .attr('paint-order', 'stroke').attr('stroke', 'var(--color-bg)').attr('stroke-width', 3)
+          .text('AB');
+      }
+
+      // col₁ of AB (accent arrow)
+      const [comp1px, comp1py] = txBy(1, 0, abA, abB, abC, abD);
       const mag1c = Math.hypot(comp1px - ox, comp1py - oy);
       if (mag1c > 10) {
         const shrink = 12;
@@ -678,10 +935,10 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', comp1px + 6).attr('y', comp1py - 4)
         .attr('font-size', 11).attr('fill', accent).attr('font-weight', '600')
-        .text('Step 1 →');
+        .text('c₁');
 
-      // col₂ of composed matrix (domain5 arrow)
-      const [comp2px, comp2py] = txBy(0, 1, ca, cb, cc, cd);
+      // col₂ of AB (domain5 arrow)
+      const [comp2px, comp2py] = txBy(0, 1, abA, abB, abC, abD);
       const mag2c = Math.hypot(comp2px - ox, comp2py - oy);
       if (mag2c > 10) {
         const shrink = 12;
@@ -697,23 +954,25 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       g.append('text')
         .attr('x', comp2px + 6).attr('y', comp2py - 4)
         .attr('font-size', 11).attr('fill', domain5).attr('font-weight', '600')
-        .text('Step 2 →');
+        .text('c₂');
 
       // Order label
-      const orderLabel = swapOrder ? 'Orient → Shape (A first, then B)' : 'Shape → Orient (B first, then A)';
+      const orderLabel = swapOrder
+        ? 'Showing AB (solid) and BA (dashed) — compare both orders'
+        : 'AB: B acts first, then A';
       g.append('text')
         .attr('x', size / 2).attr('y', 14)
         .attr('text-anchor', 'middle')
         .attr('font-size', 10).attr('fill', textMuted).attr('opacity', 0.8)
         .text(orderLabel);
 
-      // Collapse warning
-      if (isCompCollapsed) {
+      // Collapse warning (AB)
+      if (isABCollapsed) {
         g.append('text')
           .attr('x', size / 2).attr('y', 28)
           .attr('text-anchor', 'middle')
           .attr('font-size', 10).attr('fill', accent).attr('opacity', 0.85)
-          .text('Area → 0 — combined transformation flattens to a line');
+          .text('AB: area → 0 — combined transformation flattens to a line');
       }
 
     } else {
@@ -960,6 +1219,74 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
           .text(distText);
       }
 
+      // ── Second vector comparison (showComparison) ─────────────────────
+      const AMBER = '#f5a623';
+      const V2X = 2;
+      const V2Y = 3;
+      if (showComparison) {
+        const t2x = xScale(V2X);
+        const t2y = yScale(V2Y);
+        const v2Mag = Math.hypot(t2x - ox, t2y - oy);
+
+        // Second vector arrow marker
+        defs.append('marker').attr('id', 'mt-v2-arrow')
+          .attr('viewBox', '0 -5 10 10').attr('refX', 10).attr('refY', 0)
+          .attr('markerWidth', 8).attr('markerHeight', 6).attr('orient', 'auto')
+          .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', AMBER);
+
+        if (v2Mag > 8) {
+          g.append('line')
+            .attr('x1', ox).attr('y1', oy)
+            .attr('x2', t2x).attr('y2', t2y)
+            .attr('stroke', AMBER).attr('stroke-width', 3)
+            .attr('stroke-linecap', 'round')
+            .attr('marker-end', 'url(#mt-v2-arrow)');
+        }
+
+        // Second vector label
+        g.append('text')
+          .attr('x', t2x + 10).attr('y', t2y - 6)
+          .attr('text-anchor', 'start').attr('font-size', 11)
+          .attr('fill', AMBER).attr('font-weight', '600')
+          .text(`v₂ = (${V2X}, ${V2Y})`);
+
+        // Angle between v1 and v2
+        const v1Mag = Math.sqrt(vx * vx + vy * vy);
+        const v2MathMag = Math.sqrt(V2X * V2X + V2Y * V2Y);
+        if (v1Mag > 0.01 && v2MathMag > 0.01) {
+          const dot = vx * V2X + vy * V2Y;
+          const cosTheta = Math.max(-1, Math.min(1, dot / (v1Mag * v2MathMag)));
+          const angleDeg = Math.round(Math.acos(cosTheta) * 180 / Math.PI);
+
+          // Angle arc near origin (radius = 24px)
+          const arcR = 24;
+          const angle1 = Math.atan2(-(vy), vx);
+          const angle2 = Math.atan2(-(V2Y), V2X);
+          const sweepFlag = angle1 < angle2 ? 1 : 0;
+          const arcX1 = ox + arcR * Math.cos(angle1);
+          const arcY1 = oy + arcR * Math.sin(angle1);
+          const arcX2 = ox + arcR * Math.cos(angle2);
+          const arcY2 = oy + arcR * Math.sin(angle2);
+
+          g.append('path')
+            .attr('d', `M ${arcX1} ${arcY1} A ${arcR} ${arcR} 0 0 ${sweepFlag} ${arcX2} ${arcY2}`)
+            .attr('fill', 'none')
+            .attr('stroke', MAP_TEXT_COLOR)
+            .attr('stroke-width', 1.5)
+            .attr('opacity', 0.7);
+
+          // Angle label midpoint
+          const midAngle = (angle1 + angle2) / 2;
+          const lblR = arcR + 14;
+          g.append('text')
+            .attr('x', ox + lblR * Math.cos(midAngle))
+            .attr('y', oy + lblR * Math.sin(midAngle))
+            .attr('text-anchor', 'middle').attr('font-size', 10)
+            .attr('fill', MAP_TEXT_COLOR)
+            .text(`${angleDeg}°`);
+        }
+      }
+
       // ── Destination pin ────────────────────────────────────────────────
       const pinG = g.append('g').attr('transform', `translate(${tx}, ${ty})`);
       pinG.append('path')
@@ -980,9 +1307,10 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
         .attr('cursor', 'grab');
     }
   }, [containerWidth, isBasisMode, isMatrixEntryMode, isCompositionMode, isEigenvectorMode,
-      vec, showComponents, showMagnitude, showUnitVector,
-      e1x, e1y, e2x, e2y, showGrid, showSpanShading, a, b, c, d,
-      a1, b1, c1, d1, a2, b2, c2, d2, swapOrder,
+      vec, showComponents, showMagnitude, showUnitVector, showComparison,
+      e1x, e1y, e2x, e2y, showGrid, showSpanShading, showTargetPoint, showIndependenceScore, targetPoint,
+      a, b, c, d, showTestVector, testVx, testVy,
+      a1, b1, c1, d1, a2, b2, c2, d2, swapOrder, showIntermediate,
       showVectorField, showEigenvectors]);
 
   useEffect(() => { draw(); }, [draw]);
@@ -1085,15 +1413,35 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
       }
     }
 
+    function onClick(e: MouseEvent) {
+      if (!isBasisMode || !showTargetPointRef.current) return;
+      if (basisDragTarget.current !== null) return;
+      const cw = containerWidthRef.current;
+      if (cw === 0) return;
+      const sz = cw - MARGIN.left - MARGIN.right;
+      const xScaleC = d3.scaleLinear([-DOMAIN, DOMAIN], [0, sz]);
+      const yScaleC = d3.scaleLinear([-DOMAIN, DOMAIN], [sz, 0]);
+      const pt = getSVGPoint(svgEl!, e as unknown as PointerEvent);
+      const rawX = xScaleC.invert(pt.x - MARGIN.left);
+      const rawY = yScaleC.invert(pt.y - MARGIN.top);
+      if (rawX < -DOMAIN || rawX > DOMAIN || rawY < -DOMAIN || rawY > DOMAIN) return;
+      setTargetPointRef.current({
+        x: Math.round(rawX * 10) / 10,
+        y: Math.round(rawY * 10) / 10,
+      });
+    }
+
     svgEl.addEventListener('pointerdown', onPointerDown);
     svgEl.addEventListener('pointermove', onPointerMove);
     svgEl.addEventListener('pointerup', onPointerUp);
     svgEl.addEventListener('pointercancel', onPointerUp);
+    svgEl.addEventListener('click', onClick);
     return () => {
       svgEl.removeEventListener('pointerdown', onPointerDown);
       svgEl.removeEventListener('pointermove', onPointerMove);
       svgEl.removeEventListener('pointerup', onPointerUp);
       svgEl.removeEventListener('pointercancel', onPointerUp);
+      svgEl.removeEventListener('click', onClick);
     };
   }, []); // registered once — reads state via refs
 
@@ -1105,10 +1453,11 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
   const evDisc = evTrace * evTrace - 4 * evDetVal;
   const evLambda1 = evDisc >= 0 ? (evTrace + Math.sqrt(evDisc)) / 2 : null;
   const evLambda2 = evDisc >= 0 ? (evTrace - Math.sqrt(evDisc)) / 2 : null;
-  const compA = swapOrder ? a2 * a1 + b2 * c1 : a1 * a2 + b1 * c2;
-  const compB = swapOrder ? a2 * b1 + b2 * d1 : a1 * b2 + b1 * d2;
-  const compC = swapOrder ? c2 * a1 + d2 * c1 : c1 * a2 + d1 * c2;
-  const compD = swapOrder ? c2 * b1 + d2 * d1 : c1 * b2 + d1 * d2;
+  // Always show AB in readout panel (dual-display mode shows BA on canvas separately)
+  const compA = a1 * a2 + b1 * c2;
+  const compB = a1 * b2 + b1 * d2;
+  const compC = c1 * a2 + d1 * c2;
+  const compD = c1 * b2 + d1 * d2;
   const composedDet = compA * compD - compB * compC;
 
   return (
@@ -1185,7 +1534,11 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
                 {' = '}[[{a2.toFixed(1)}, {b2.toFixed(1)}], [{c2.toFixed(1)}, {d2.toFixed(1)}]]
               </span>
               <span>
-                <span className="text-[var(--color-text-muted)]">det</span>
+                <span className="text-[var(--color-text-muted)]">AB</span>
+                {' = '}[[{compA.toFixed(2)}, {compB.toFixed(2)}], [{compC.toFixed(2)}, {compD.toFixed(2)}]]
+              </span>
+              <span>
+                <span className="text-[var(--color-text-muted)]">det(AB)</span>
                 {' = '}
                 {composedDet.toFixed(2)}
               </span>

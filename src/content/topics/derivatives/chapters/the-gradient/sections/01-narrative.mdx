@@ -5,55 +5,68 @@ mathIntensity: medium
 hasCode: false
 glossaryTerms: [partial-derivative, gradient, loss-surface]
 ---
+import FigureCanvas from '@components/figures/FigureCanvas';
 
 ## One variable → many variables
 
-A function of one variable — f(x) = x² — has a single derivative at each point: one number measuring how steeply the output changes as the input increases. A function of two variables — f(x₁, x₂) = x₁² + x₂² — has no single "slope" because there are infinitely many directions you could move from any point.
+A function of one variable — f(x) = x² — has a single derivative at each point: one number measuring how steeply the output changes as the input increases. A function of two variables — L(w₁, w₂) = w₁² + w₂² — has no single "slope" because there are infinitely many directions you could move from any point.
 
 To handle multiple variables, calculus fixes all but one variable at a time and asks: how does the output change as just this one input changes? The answer is a **partial derivative**.
 
 ## Partial derivatives: the slope in one direction
 
-<KeyTerm id="partial-derivative">The **partial derivative** ∂f/∂xᵢ measures the rate of change of f when xᵢ changes and all other variables are held fixed — the slope of the function in the xᵢ direction at a given point.</KeyTerm>
+Here L(w₁, w₂) = w₁² + w₂² is a toy loss function that depends on two weights. The partial derivative ∂L/∂w₁ answers: if you nudge weight w₁ alone while leaving w₂ unchanged, how much does the loss change?
 
-For f(x₁, x₂) = x₁² + x₂², the two partial derivatives are:
+<KeyTerm id="partial-derivative">The **partial derivative** ∂L/∂wᵢ measures the rate of change of L when wᵢ changes and all other variables are held fixed — the slope of the function in the wᵢ direction at a given point.</KeyTerm>
 
-<MathBlock latex="\frac{\partial f}{\partial x_1} = 2x_1 \qquad \frac{\partial f}{\partial x_2} = 2x_2" />
+At the point w = (1, 2), nudging w₁ changes the loss at rate 2 and nudging w₂ changes the loss at rate 4 — the loss is more sensitive to w₂ at this location.
 
-The ∂ notation (a rounded d) signals that other variables are frozen. Computing ∂f/∂x₁ means treating x₂ as a constant and differentiating with respect to x₁ exactly as you would for a one-variable function.
+<FigureCanvas
+  client:load
+  figureId="partial-derivative-slice"
+  caption="Two slice planes cut through the loss surface — one holding w₂ fixed, one holding w₁ fixed. Each slice reveals a parabolic curve. The slope of the tangent on each curve is the partial derivative in that direction."
+  alt="Animated side-by-side panels. Left panel: curve of L vs w₁ with w₂ fixed at 2, tangent at w₁=1 labelled ∂L/∂w₁ = 2. Right panel: curve of L vs w₂ with w₁ fixed at 1, tangent at w₂=2 labelled ∂L/∂w₂ = 4."
+/>
 
-<Callout type="insight">
-Partial derivatives are evaluated at a specific point, not over a range. At the point (1, 2), for example, ∂f/∂x₁ = 2·1 = 2 and ∂f/∂x₂ = 2·2 = 4. The slope in the x₁ direction is 2; the slope in the x₂ direction is 4 — steeper.
-</Callout>
+For L(w₁, w₂) = w₁² + w₂², the two partial derivatives are:
+
+<MathBlock latex="\frac{\partial L}{\partial w_1} = 2w_1 \qquad \frac{\partial L}{\partial w_2} = 2w_2" />
+
+The ∂ notation (a rounded d) signals that other variables are frozen. Computing ∂L/∂w₁ means treating w₂ as a constant and differentiating with respect to w₁ exactly as you would for a one-variable function.
 
 ## The gradient: assembling all the partial derivatives
 
 The **gradient** collects every partial derivative into a single vector.
 
-<KeyTerm id="gradient">The **gradient** of a scalar function f at a point x is the vector of all partial derivatives: ∇f(x) = (∂f/∂x₁, ∂f/∂x₂, …, ∂f/∂xₙ). It lives in the same space as x — one component per input dimension.</KeyTerm>
+<KeyTerm id="gradient">The **gradient** of a scalar function L at a point w is the vector of all partial derivatives: ∇L(w) = (∂L/∂w₁, ∂L/∂w₂, …, ∂L/∂wₙ). It lives in the same space as w — one component per input dimension.</KeyTerm>
 
-<MathBlock latex="\nabla f(\mathbf{x}) = \begin{pmatrix} \partial f / \partial x_1 \\ \partial f / \partial x_2 \\ \vdots \\ \partial f / \partial x_n \end{pmatrix}" />
+For a function of n variables — n weights — the gradient has n components, one partial derivative per weight. For our two-weight example:
 
-For f(x₁, x₂) = x₁² + x₂² at the point (1, 2), the gradient is (2, 4). At the point (−1, 0), it is (−2, 0).
+<MathBlock latex="\nabla L(w_1, w_2) = \left(\frac{\partial L}{\partial w_1},\; \frac{\partial L}{\partial w_2}\right) = (2w_1,\; 2w_2)" />
+
+At w = (1, 2), the gradient is (2, 4). This is the vector that points in the direction of steepest ascent on the loss surface from that position — the direction in which a small step increases the loss most rapidly.
 
 ## What the gradient points at
 
 The gradient has two geometric properties that make it useful:
 
-1. **Direction**: the gradient points in the direction of steepest ascent of f at that point.
-2. **Magnitude**: ‖∇f(x)‖ equals the steepness of that ascent — the rate at which f increases per unit step in the gradient direction.
+1. **Direction**: the gradient points in the direction of steepest ascent of L at that point.
 
-<Figure
-  src="/images/mathematical-foundations/derivatives/gradient-contour-map.svg"
-  alt="A contour map of the bowl function f(x₁, x₂) = x₁² + x₂², showing concentric circular contours and gradient arrows at five points. Each arrow points radially outward from the minimum — perpendicular to the nearest contour and in the direction of steepest ascent."
-  caption="Contour map of f(x₁, x₂) = x₁² + x₂². The gradient at each point (purple arrow) is perpendicular to the contour through that point and points directly away from the minimum — the direction that increases f most steeply."
-  width={480}
-  className="mx-auto"
+Of all the directions you could step from your current position — adjusting w₁ alone, adjusting w₂ alone, or adjusting both at once in any combination — one direction increases the loss more steeply than any other. The gradient is that direction. Its length tells you how steep the steepest climb is: a large gradient magnitude means a steep surface; a gradient near zero means the surface is nearly flat. To descend — to reduce the loss — you step in the opposite direction.
+
+2. **Magnitude**: ‖∇L(w)‖ equals the steepness of that ascent — the rate at which L increases per unit step in the gradient direction.
+
+<FigureCanvas
+  client:load
+  figureId="gradient-contour-map"
+  aspectRatio={0.85}
+  caption="Gradient arrows on a contour map of w₁² + w₂². Each arrow points radially outward — the direction of steepest ascent from that point. The arrows are perpendicular to the contour lines and longest where the surface is steepest."
+  alt="2D contour map of a bowl-shaped loss surface. Gradient arrows at multiple points point radially away from the centre, perpendicular to the concentric contour ellipses. Arrows are longer farther from the centre."
 />
 
 Two consequences follow from this:
 
-- The gradient is **always perpendicular to the contour lines** of f. Moving along a contour keeps the loss constant; moving in the gradient direction increases it as fast as possible.
+- The gradient is **always perpendicular to the contour lines** of L. Contour lines are paths of constant loss — moving along a contour produces no change in L. Since the gradient is the direction of maximum change, it must be perpendicular to the directions of zero change.
 - The gradient at the minimum is **zero in every direction** — the loss surface is flat there. This is why gradient descent converges when ‖∇L‖ ≈ 0.
 
 ## The gradient descent update
@@ -68,12 +81,18 @@ The gradient descent update at step t is:
 
 where η (eta) is the **learning rate** — a small positive scalar controlling the step size. Each step moves every weight slightly in the direction that reduces the loss.
 
-<Figure
-  src="/images/mathematical-foundations/derivatives/gradient-descent-step.svg"
-  alt="A parabola representing the loss as a function of a single weight w. At the current position wₜ, a purple arrow pointing uphill labels the gradient ∇L, and an amber dashed arrow pointing downhill to the new position wₜ₊₁ labels the step −η∇L."
-  caption="One gradient descent step. The gradient ∇L (purple) points uphill; the update −η∇L (amber) moves the weight to a lower point on the loss surface."
-  width={480}
-  className="mx-auto"
+**A concrete step:** Suppose the current weights are w = (3, −1), the gradient is ∇L = (4, −2), and the learning rate is η = 0.1.
+
+<MathBlock latex="w_{\text{new}} = \begin{pmatrix}3 \\ -1\end{pmatrix} - 0.1 \cdot \begin{pmatrix}4 \\ -2\end{pmatrix} = \begin{pmatrix}2.6 \\ -0.8\end{pmatrix}" />
+
+Weight w₁ decreased from 3 to 2.6 — the gradient was positive there, meaning the loss was rising in that direction, so gradient descent pushed back. Weight w₂ increased from −1 to −0.8 — the gradient was negative there, meaning the loss was falling in that direction, so gradient descent followed it. The loss at the new point is lower than at the old point.
+
+<FigureCanvas
+  client:load
+  figureId="gradient-descent-step-2d"
+  aspectRatio={0.85}
+  caption="One gradient descent step on a 2D contour map. The gradient arrow (purple) points uphill — the direction of steepest ascent. The update step (amber) points in the opposite direction, moving the current position toward the minimum."
+  alt="2D contour map with a marked position. A purple arrow points away from the minimum along the gradient direction. An amber arrow of proportional length points toward the minimum along the negative gradient direction."
 />
 
 ## Why the learning rate matters
@@ -84,26 +103,16 @@ The learning rate controls how much to trust the gradient at any given point:
 - **Too large**: the step overshoots the minimum. The loss may increase on the next step, causing oscillation or divergence.
 - **Adaptive**: optimisers like Adam automatically scale η per parameter, making the effective step size smaller for parameters with large, consistent gradients and larger for parameters with small or noisy ones.
 
+For concreteness: if η = 0.01 and ‖∇L‖ = 4, the step magnitude is 0.04 — a careful nudge. If η = 1.0 and ‖∇L‖ = 4, the step magnitude is 4.0 — which could move the weights across the entire loss landscape in a single step, almost certainly overshooting any minimum.
+
 <CommonMistake>
 A learning rate that is too large does not just slow down training — it can cause the loss to increase. If the step size is larger than the region where the local gradient is a good linear approximation of the loss, the update lands somewhere worse than where it started. This is why learning rate warmup (starting small and increasing gradually) is standard in large-scale training.
 </CommonMistake>
 
 ## Why this scales to millions of dimensions
 
-In a neural network, the gradient ∇L has one component per weight — potentially hundreds of millions. Backpropagation computes all of those components in a single backward pass through the network using the chain rule. The update then subtracts η∇L from every weight simultaneously.
-
-<RealWorldNote>
-GPT-4 was trained with roughly 1.8 trillion parameters. Each training step computed the gradient of the language modelling loss with respect to all 1.8 trillion weights and subtracted η∇L in one vectorised operation. The mathematics is identical to the two-dimensional case on the contour map above — just in 1.8 trillion dimensions instead of two.
-</RealWorldNote>
+A large language model may have hundreds of millions to hundreds of billions of weights. Each training step computes the gradient of the loss with respect to every one of those weights — one partial derivative per weight — and applies the update w ← w − η∇L in a single vectorised operation. The mathematics is identical to the two-weight example above; only the dimension changes.
 
 <Callout type="history">
 Gradient descent was first formalised by Augustin-Louis Cauchy in 1847, who used it to solve systems of equations numerically. The method sat largely dormant for over a century before Frank Rosenblatt applied a version of it to train the Perceptron in 1958. It became central to machine learning only when backpropagation made computing gradients through multi-layer networks practical — a development formalised by Rumelhart, Hinton, and Williams in 1986.
-</Callout>
-
-<RealWorldNote>
-  The canvas in the playground shows a topographic mountain map. The colours tell you the elevation: dark green for deep valleys, earthy browns for slopes, pale tan for peaks — exactly like a hiking map. A marker labelled "You are here" represents your position on the terrain. Drag it anywhere to move. When gradient arrows are enabled, an amber arrow labelled "Downhill direction" appears from your marker. It points in the direction that descends most steeply from where you stand. This is the gradient — translated from calculus into terrain.
-</RealWorldNote>
-
-<Callout type="tip">
-  Try the bowl, saddle, ravine, and multimodal terrains in turn. On the saddle terrain, drag the marker toward the centre of the map and notice the downhill arrow shrinks toward zero — yet this is not a valley. This is what makes saddle points dangerous: the slope appears to vanish, so the algorithm stalls, even though a genuine downward route exists just off the crossing point.
 </Callout>

@@ -42,6 +42,20 @@
       "correct": 0,
       "explanation": "Each of the 768 dimensions corresponds to an independent direction the model found useful during training — aspects like formality, tense, topic, syntactic role. To distinguish thousands of tokens with overlapping but distinct meanings, you need enough independent axes of variation. With only 3 dimensions you have only 3 independent directions, which cannot encode the fine-grained distinctions between \"king\", \"queen\", \"monarch\", \"emperor\", and thousands of similar concepts. If any two of the 768 dimensions were parallel (linearly dependent), one would be redundant — the model would effectively have only 767 independent directions. Training pressure drives the representations toward using each direction for something distinct.",
       "linkedObjective": "vsb-obj-4"
+    },
+    {
+      "id": "vsb-q4",
+      "type": "multiple-choice",
+      "question": "Given v₁ = (2, 1) and v₂ = (−1, 1), which of the following is a linear combination of v₁ and v₂ that equals (3, −2)?",
+      "options": [
+        "c₁ = 1, c₂ = −1, giving 1(2,1) + (−1)(−1,1) = (3, 0) — not quite",
+        "c₁ = 1, c₂ = −1, giving 1(2,1) + (−1)(−1,1) = (3, 0) — close but wrong component",
+        "c₁ = 2, c₂ = −1, giving 2(2,1) + (−1)(−1,1) = (5, 1) — wrong",
+        "c₁ = 1, c₂ = −1 does not work; in fact no real c₁, c₂ satisfies c₁(2,1) + c₂(−1,1) = (3,−2) exactly"
+      ],
+      "correct": 3,
+      "explanation": "Solving c₁(2,1) + c₂(−1,1) = (3,−2) gives the system: 2c₁ − c₂ = 3 and c₁ + c₂ = −2. Adding the equations: 3c₁ = 1, so c₁ = 1/3. Then c₂ = −2 − 1/3 = −7/3. So the answer is c₁ = 1/3 and c₂ = −7/3 — real numbers do exist, meaning (3,−2) is a linear combination of v₁ and v₂ (since v₁ and v₂ are independent, they span all of 2D). The point of the question is to practise setting up and solving the linear system to find the coefficients, which is exactly what a linear combination computes.",
+      "linkedObjective": "vsb-obj-1"
     }
   ]
 }

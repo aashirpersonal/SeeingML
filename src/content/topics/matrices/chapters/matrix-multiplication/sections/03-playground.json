@@ -46,6 +46,15 @@
       "implication": "The result is generally different — orienting before shaping produces a different outcome than shaping before orienting. The order of manufacturing operations always matters."
     },
     {
+      "id": "mm-interp-both-orders",
+      "conditions": [
+        { "param": "swap_order", "operator": "==", "value": true }
+      ],
+      "headline": "AB and BA displayed simultaneously",
+      "body": "Both composed results are shown at once: the AB transformation (B acts first, then A) and the BA transformation (A acts first, then B). Because matrix multiplication is not commutative, these two results are generally different shapes in different positions.",
+      "implication": "Seeing both results at the same time makes non-commutativity tangible — there is no ambiguity about which one is 'right'. In a neural network pipeline, the order of matrix operations is always fixed; swapping two layers produces a different function."
+    },
+    {
       "id": "mm-interp-rotation-then-shear",
       "conditions": [
         { "param": "combo_preset", "operator": "==", "value": "rotation-then-shear" }
@@ -85,15 +94,27 @@
     },
     {
       "id": "swap_order",
-      "label": "Swap order (show BA instead of AB)",
-      "scenarioLabel": "Swap operation order",
-      "tooltip": "When off, the robot applies B first then A (standard AB order). When on, the robot applies A first then B (BA order). Toggle to see how the order of operations changes the final part position.",
-      "description": "Toggle between AB and BA multiplication order.",
+      "label": "Show both orders (AB and BA)",
+      "scenarioLabel": "Compare AB vs BA",
+      "tooltip": "When off, only the standard AB result is shown (B acts first, then A). When on, both AB and BA are displayed simultaneously so you can compare how the order of operations changes the composed transformation.",
+      "description": "Toggle dual-display mode to show AB and BA side by side.",
       "type": "toggle",
       "default": false,
       "group": "presets",
       "affects": "composed transformation displayed",
       "pedagogicalWeight": "core"
+    },
+    {
+      "id": "show_intermediate",
+      "label": "Show intermediate step",
+      "scenarioLabel": "Show B-only result",
+      "tooltip": "When on, an additional outline shows the result of applying Matrix B alone — the intermediate state before Matrix A is applied. Useful for seeing the two-step composition in action.",
+      "description": "Toggle visibility of the intermediate transformation (B alone).",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "intermediate ghost overlay",
+      "pedagogicalWeight": "secondary"
     },
     {
       "id": "a1",
@@ -232,16 +253,22 @@
       "defaultExpanded": true
     },
     {
+      "id": "display",
+      "label": "Display Options",
+      "collapsible": true,
+      "defaultExpanded": true
+    },
+    {
       "id": "matrix-a",
       "label": "Matrix A (Orientation Step)",
       "collapsible": true,
-      "defaultExpanded": true
+      "defaultExpanded": false
     },
     {
       "id": "matrix-b",
       "label": "Matrix B (Shaping Step)",
       "collapsible": true,
-      "defaultExpanded": true
+      "defaultExpanded": false
     }
   ],
   "dataSource": {

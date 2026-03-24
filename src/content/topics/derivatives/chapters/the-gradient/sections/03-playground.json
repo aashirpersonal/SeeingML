@@ -66,6 +66,48 @@
       "body": "This terrain has multiple hills and valleys scattered across the map. At any location, the downhill arrow points toward the nearest valley — but not necessarily the deepest one. A hiker starting near one valley will descend into it, never seeing the deeper valley on the other side of a ridge. The slope is steep on the hillsides, gentle near the peaks, and zero at every valley floor.",
       "implication": "A hiker can only see the local slope — the downhill direction from where they stand. They cannot see distant valleys. Starting position strongly influences which valley is found, and there is no guarantee it is the deepest one on the map.",
       "leadsTo": "Neural network loss surfaces are similarly irregular, with many local valleys. In practice, the local valleys found by gradient descent are often good enough — their depth is close to the global minimum. Adding randomness to the step direction, known as stochastic gradient descent, can help a hiker escape shallow valleys and explore more of the terrain before settling."
+    },
+    {
+      "id": "grad-interp-walk-bowl",
+      "conditions": [
+        { "param": "auto_steps", "operator": "==", "value": true },
+        { "param": "surface_type", "operator": "==", "value": "bowl" }
+      ],
+      "headline": "Smooth Convergence to the Minimum",
+      "body": "The path spirals smoothly into the valley floor. Each step is shorter than the last because the gradient magnitude decreases as the surface flattens near the minimum. This is gradient descent working as intended on a well-behaved convex loss surface — every step reduces the loss and the path terminates near the global minimum.",
+      "implication": "Most loss functions in practice are not perfectly bowl-shaped, but well-initialised networks on smooth objectives often show this convergent behaviour in the early stages of training.",
+      "leadsTo": "The ravine terrain shows what happens when the loss surface is not uniformly smooth — when curvature differs dramatically in different directions."
+    },
+    {
+      "id": "grad-interp-walk-ravine",
+      "conditions": [
+        { "param": "auto_steps", "operator": "==", "value": true },
+        { "param": "surface_type", "operator": "==", "value": "ravine" }
+      ],
+      "headline": "Zigzag Oscillation Across the Valley",
+      "body": "The path zigzags back and forth across the narrow valley walls rather than running along the valley floor toward the minimum. The gradient across the valley is steep but the gradient along it is shallow — each step mainly corrects the cross-valley position, overshoots, then must correct again. Increasing the learning rate makes the zigzag wider; decreasing it makes the path slower but more direct.",
+      "implication": "This is why momentum and adaptive learning rate methods like Adam were developed — vanilla gradient descent is inefficient on ill-conditioned surfaces where curvature differs by orders of magnitude between directions.",
+      "leadsTo": "Preconditioning and adaptive methods adjust the step size per-parameter to take larger steps along shallow directions and smaller steps along steep ones."
+    },
+    {
+      "id": "grad-interp-walk-saddle",
+      "conditions": [
+        { "param": "auto_steps", "operator": "==", "value": true },
+        { "param": "surface_type", "operator": "==", "value": "saddle" }
+      ],
+      "headline": "Stalling at the Saddle Point",
+      "body": "The path drifts toward the saddle centre and then stalls — the gradient is near zero there, so steps become tiny. The hiker is not at a minimum but gradient descent has effectively stopped. This is a saddle point: the loss is at a local minimum in one direction but a local maximum in another. The gradient cannot distinguish this from a true minimum.",
+      "implication": "Deep neural networks have loss surfaces with vast numbers of saddle points. Noise in stochastic gradient descent and momentum both help escape saddle points by preventing the gradient from settling to near-zero — a pure gradient signal would stall indefinitely.",
+      "leadsTo": "Practical training uses stochastic gradient descent on mini-batches, which introduces noise that naturally perturbs the path away from saddle points."
+    },
+    {
+      "id": "grad-interp-partials",
+      "conditions": [
+        { "param": "show_partials", "operator": "==", "value": true }
+      ],
+      "headline": "Two Partial Derivatives, One Gradient",
+      "body": "The two component arrows show the slope in each compass direction independently. The east–west arrow is ∂L/∂w₁: how steeply the loss rises if only the first weight changes. The north–south arrow is ∂L/∂w₂: how steeply it rises if only the second weight changes. The combined gradient arrow is their vector sum — the single direction that captures both slopes simultaneously and points as steeply uphill as any direction can.",
+      "implication": "In a network with millions of weights, each weight contributes one component to the gradient vector. Backpropagation computes all of these components in a single backward pass — one partial derivative per weight."
     }
   ],
   "parameters": [
@@ -155,6 +197,30 @@
       "group": "grad-explorer-group",
       "affects": "point position and gradient computation",
       "pedagogicalWeight": "core"
+    },
+    {
+      "id": "show_partials",
+      "label": "Show partial derivative components",
+      "description": "Decompose the gradient arrow into its w₁ and w₂ component partial derivatives",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "component arrow overlay on gradient visualization",
+      "pedagogicalWeight": "secondary",
+      "scenarioLabel": "Show slope in each compass direction separately",
+      "tooltip": "When enabled, draws two orthogonal arrows at your position alongside the combined gradient arrow — one pointing east/west showing ∂L/∂w₁ and one pointing north/south showing ∂L/∂w₂. The combined gradient arrow is their vector sum. This shows how the gradient assembles individual directional slopes into one steepest-ascent direction."
+    },
+    {
+      "id": "auto_steps",
+      "label": "Walk downhill",
+      "description": "Animate the hiker taking gradient descent steps from the current position",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "multi-step gradient descent path animation",
+      "pedagogicalWeight": "core",
+      "scenarioLabel": "Walk — take 30 gradient descent steps from here",
+      "tooltip": "Animates the hiker taking 30 gradient descent steps at the current learning rate, tracing the full path on the map. On the bowl terrain this traces a smooth spiral into the valley. On the ravine with a large learning rate it zigzags back and forth. On the saddle it stalls near the centre. On the multimodal terrain it converges to whichever basin is nearest."
     }
   ],
   "parameterGroups": [
@@ -163,6 +229,12 @@
       "label": "Gradient Explorer",
       "collapsible": false,
       "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": false
     }
   ],
   "dataSource": {
@@ -226,7 +298,9 @@
     "show_gradient": true,
     "show_contours": true,
     "x-position": 1.5,
-    "y-position": 1.5
+    "y-position": 1.5,
+    "show_partials": false,
+    "auto_steps": false
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",

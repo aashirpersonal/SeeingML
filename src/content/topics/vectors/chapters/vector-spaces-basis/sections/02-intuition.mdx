@@ -7,4 +7,8 @@ estimatedMinutes: 1
 highlightTarget: "basis-grid"
 ---
 
-The playground below shows two basis vectors **e₁** and **e₂** as coloured arrows, along with the grid of points their combinations can reach. Drag one basis vector slowly toward the other until they point in the same direction. What do you expect to happen to the grid — and to the set of reachable points?
+Imagine two streets in a city. Street A runs east. Street B runs north. Any address can be reached by walking some number of blocks along Street A and some number along Street B. The two street directions are your basis — your coordinate system for the city.
+
+Now imagine rotating Street B slowly toward Street A until both streets run east. What happens to the set of addresses you can reach? You can still move east as far as you like — but you cannot reach any address that is north of your starting point. Whole neighbourhoods become unreachable. The two streets together only let you travel in one direction.
+
+That collapse — from a full city plane to a single line — is what happens to a vector space when its basis vectors become linearly dependent. Two independent directions span a full 2D space. One direction, no matter how many vectors you add pointing the same way, spans only a line.

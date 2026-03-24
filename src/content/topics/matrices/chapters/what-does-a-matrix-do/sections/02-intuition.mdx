@@ -7,4 +7,8 @@ estimatedMinutes: 1
 highlightTarget: "transformed-square"
 ---
 
-The playground below shows a unit square and how a 2×2 matrix transforms it. The entries a, b, c, d are the controls. Before interacting, consider: if you change only the entry b (top-right of the matrix), what do you expect to happen to the transformed square — and why does the column interpretation predict exactly that outcome?
+A 2×2 matrix [[a, b], [c, d]] starts as the identity: a=1, b=0, c=0, d=1. This is the transformation that changes nothing — every vector stays where it is.
+
+Now imagine slowly increasing b from 0 to 1 while keeping a, c, and d fixed. Entry b is the x-component of the second column — it controls where the basis vector e₂ = (0, 1) lands horizontally. At b=0, e₂ points straight up. At b=1, e₂ tilts to the right.
+
+Before interacting, predict: as b increases from 0 to 1, what happens to the unit square? Does it rotate? Does it stretch? Does one edge move while another stays fixed? Which edge moves and which stays put?

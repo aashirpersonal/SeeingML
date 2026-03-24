@@ -1,6 +1,7 @@
 # SeeingML — Content & Data Model Specification
-**Version 3.2 | FINAL**
-*This is the locked schema. No more structural changes without a clear breaking reason.*
+**Version 3.3 | CURRENT**
+*Schema additions require a clear pedagogical reason and must be
+documented in the What Changed table.*
 
 ---
 
@@ -14,18 +15,28 @@ Reference: **Seeing Theory** (seeing-theory.brown.edu).
 
 ---
 
-## What Changed from v3.1
+## What Changed
 
-| Added | Why |
-|---|---|
-| `fallbackAssetPath` / `fallbackMdxPath` on PlaygroundContent | `fallbackMode` was declared but pointed nowhere — useless without an actual asset |
-| `divisibleBy` on ParameterCondition | ML constraints like `hiddenDim % numHeads === 0` can't be expressed with comparison operators alone |
-| `expectedShape` on DataSource | Prevents silent wrong-intuition bugs when embedding dims or coordinate ranges drift |
-| `noscriptFallback` (required) on PlaygroundContent | Canvas is invisible to crawlers — this is the guaranteed indexed content |
-| `faq` on Chapter | Generates FAQPage JSON-LD — the format AI-driven search engines favour |
-| `dendrogram-explorer` playground type | Hierarchical clustering genuinely can't fit `algorithm-stepper` |
-| `residual-network-flow` playground type | Skip connections break `network-forward`'s linear layer assumption |
-| Reflection authoring rule | Reflection sections must be self-contained — no "as you saw above" |
+| Version | Added | Why |
+|---|---|---|
+| v3.2 | `fallbackAssetPath` / `fallbackMdxPath` on PlaygroundContent | `fallbackMode` was declared but pointed nowhere |
+| v3.2 | `divisibleBy` on ParameterCondition | ML constraints like `hiddenDim % numHeads === 0` can't be expressed with comparison operators alone |
+| v3.2 | `expectedShape` on DataSource | Prevents silent wrong-intuition bugs when embedding dims drift |
+| v3.2 | `noscriptFallback` (required) on PlaygroundContent | Canvas is invisible to crawlers |
+| v3.2 | `faq` on Chapter | Generates FAQPage JSON-LD |
+| v3.2 | `dendrogram-explorer` playground type | Hierarchical clustering can't fit `algorithm-stepper` |
+| v3.2 | `residual-network-flow` playground type | Skip connections break `network-forward`'s linear layer assumption |
+| v3.2 | Reflection authoring rule | Reflection sections must be self-contained |
+| v3.3 | `context` (required) on PlaygroundContent | Grounds the learner in the real-world scenario before any interaction |
+| v3.3 | `interpretations` (required, min 3) on PlaygroundContent | Always-visible reactive panel explaining current parameter state in plain English |
+| v3.3 | `revealSequence` (optional) on PlaygroundContent | Staged revelation for concepts requiring sequential unfolding |
+| v3.3 | `comparisonMode` (optional) on PlaygroundContent | Side-by-side before/after for normalisation, regularisation, skip connections |
+| v3.3 | `glossaryBridge` (optional) on PlaygroundContent | Surfaces glossary terms introduced by playground interaction |
+| v3.3 | `showWhen` on Parameter | Conditional visibility — controls hide until relevant |
+| v3.3 | `scenarioLabel` (required) on Parameter | Human-readable label in the chapter's real-world scenario |
+| v3.3 | `tooltip` (required) on Parameter | 2–3 sentences rendered on ⓘ hover — what it is, what increasing/decreasing does |
+| v3.3 | `unit` (optional) on Parameter | Display unit shown after value |
+| v3.3 | Figure system replaced | React SVG + D3 + Zustand replaces static SVGs and p5.js. FigureCanvas + registry pattern. |
 
 ---
 
@@ -225,7 +236,7 @@ hasCode: false
 | `<InlineMath>` | KaTeX inline equation |
 | `<Callout type="...">` | `insight` / `warning` / `tip` / `history` |
 | `<Figure>` | Static diagram — legacy only, do not use for new chapters |
-| `<P5Figure sketchId="key" caption="...">` | Animated p5.js figure. All new chapters use this. Register sketch in `src/components/mdx/sketches/registry.ts`. Always add `client:load`. Never import sketch files in MDX — use the string key only. No static SVGs for new content. |
+| `<FigureCanvas figureId="key" caption="..." alt="...">` | Animated React SVG figure. All new chapters use this. Register component in `src/components/figures/registry.ts`. Always add `client:load`. Never import figure files in MDX — use the string key only. No static SVGs for new content. |
 | `<CodeBlock>` | Syntax-highlighted code |
 | `<ComparisonTable>` | Side-by-side comparison |
 | `<RealWorldNote>` | Concrete application |
@@ -233,13 +244,13 @@ hasCode: false
 | `<CommonMistake>` | Frequently misunderstood point |
 | `<QuickRecap>` | Bullet summary at end of long sections |
 
-**Figure authoring rule:** All figures in new chapters use `<P5Figure client:load sketchId="registry-key" caption="...">`. To add a sketch: (1) create file in `src/components/mdx/sketches/`, (2) add key to `src/components/mdx/sketches/registry.ts`, (3) use `sketchId="your-key"` in MDX. Never import sketch files in MDX — functions cannot cross the Astro island serialization boundary. Every sketch must follow `SKETCH_RULES.md`. Zero hardcoded hex values. All colours from `getColors()` called inside `draw()`. Text minimum 12px clearance from all other elements. All positions as fractions of `p.width`/`p.height` — never hardcoded pixel values.
+**Figure authoring rule:** All figures in new chapters use `<FigureCanvas client:load figureId="registry-key" alt="..." caption="...">`. To add a figure: (1) create `src/components/figures/MyFigure.tsx` with props `{ width, height, colors, animate }`, (2) add key to `src/components/figures/registry.ts`, (3) use `figureId="your-key"` in MDX. Never import figure files in MDX — functions cannot cross the Astro island serialization boundary. Rules: zero hardcoded hex (all colours from `colors` prop), all positions as fractions of `width`/`height` — never hardcoded pixel values, text overlap prevented by `HaloText` (paintOrder="stroke") — never use background rects for text. Each figure creates its own Zustand store via `createFigureStore()` at module level. D3 used for scales only — never touches the DOM.
 
 **Authoring Quality Gate — check all 6 before declaring a narrative done:**
 
 1. Every concept section leads with plain-English intuition before any formula or equation
 2. Every SVG uses only CSS vars for structural/neutral colors (`var(--color-bg)`, `var(--color-bg-elevated)`, `var(--color-border)`, `var(--color-text)`, etc.) — no hardcoded hex for UI colors
-3. Every SVG text label has a `<rect fill="var(--color-bg-elevated)">` background so it remains legible in both themes
+3. Every SVG text label near a line or shape uses `<HaloText>` (paintOrder="stroke") — never a `<rect>` background behind text
 4. Every `<CodeBlock>` that contains `import x` statements wraps its children in a JSX template literal: `<CodeBlock language="python">{\`import numpy as np\n...\`}</CodeBlock>` — this prevents MDX's acorn parser from treating the import as an ESM statement and failing the build
 5. The reflection body (`04-reflection.mdx`) contains no references to "the playground", "the slider", or "above" — it must be self-contained prose
 6. `keyPoints` entries are complete sentences a reader can understand without having read the chapter — no bullet fragments, no undefined jargon
@@ -311,6 +322,93 @@ interface PlaygroundContent {
 
   // Screen reader description
   a11yDescription: string
+
+  // NEW v3.3 — Required. Grounds the learner before any interaction.
+  context: PlaygroundContext
+
+  // NEW v3.3 — Required. Minimum 3 interpretations.
+  // One must have empty conditions array (the default/fallback).
+  interpretations: Interpretation[]
+
+  // NEW v3.3 — Optional. For concepts requiring staged revelation.
+  revealSequence?: RevealStep[]
+
+  // NEW v3.3 — Optional. Side-by-side before/after comparison.
+  comparisonMode?: ComparisonMode
+
+  // NEW v3.3 — Optional. Glossary terms introduced by playground interaction.
+  glossaryBridge?: string[]
+}
+```
+
+---
+
+## 7a. v3.3 Interfaces
+
+```typescript
+// NEW v3.3
+interface PlaygroundContext {
+  scenario: string
+  // Real-world story. "120 loan applicants from a bank's records."
+
+  elementMeaning: string
+  // What each visual element IS. "Each dot is one applicant."
+
+  axes?: {
+    x: string    // "Annual income (normalised 0–1)"
+    y?: string   // "Years of credit history (normalised 0–1)"
+    z?: string   // For 3D playgrounds
+  }
+
+  defaultStateDescription: string
+  // What the default configuration represents before any interaction.
+
+  whatToNotice: string
+  // One priming observation before touching anything.
+}
+
+// NEW v3.3
+interface Interpretation {
+  id: string
+  conditions: InterpretationCondition[]
+  // Empty array = default interpretation shown on load.
+  // Every playground must have one default interpretation.
+
+  headline: string
+  // Short state label. "Clean Separation", "Heavy Overlap"
+
+  body: string
+  // 2–4 sentences. Plain English. Scenario language throughout.
+  // Never says "you can see" or "notice how".
+  // Never uses jargon without plain-English definition.
+
+  implication?: string
+  // What this state means for any algorithm learning from this data.
+
+  leadsTo?: string
+  // Forward thread to a later concept.
+}
+
+interface InterpretationCondition {
+  param: string
+  operator: '>' | '<' | '>=' | '<=' | '==' | '!='
+  value: number | string | boolean
+}
+
+// NEW v3.3
+interface RevealStep {
+  id: string
+  order: number
+  label: string
+  narration: string
+  visibleLayers: string[]
+}
+
+// NEW v3.3
+interface ComparisonMode {
+  leftLabel: string
+  rightLabel: string
+  syncParameters: boolean
 }
 ```
 
@@ -383,6 +481,27 @@ interface Parameter {
   pedagogicalWeight: 'core' | 'secondary'
 
   validWhen?: ParameterCondition[]
+
+  // NEW v3.3 — Conditional visibility.
+  // Control hidden until conditions are met.
+  // Uses same ParameterCondition structure as validWhen.
+  // showWhen controls render; validWhen controls validity.
+  showWhen?: ParameterCondition[]
+
+  // NEW v3.3 — Required.
+  // Human-readable label in the chapter's real-world scenario.
+  // This is the primary visible label on the control — not the technical name.
+  // Bad:  "Noise σ"    Good: "Measurement error in each applicant's record"
+  scenarioLabel: string
+
+  // NEW v3.3 — Required.
+  // Shown in ⓘ tooltip popover next to the control.
+  // 2–3 sentences: what it is, what increasing does, what decreasing does.
+  // Self-contained. No jargon without definition.
+  tooltip: string
+
+  // NEW v3.3 — Optional. Display unit after the value.
+  unit?: string
 }
 
 type ParameterType =
@@ -451,6 +570,8 @@ type GeneratorKey =
   | 'embeddingCluster'
   | 'hierarchicalClusterData'
   | 'residualNetworkWeights'
+  | 'musicFeatureDataset'    // NEW — 120 songs across 4 genres with audio features
+  | 'patientDataset'         // NEW — 200 patients with age/BP, noise/outlier injection
 ```
 
 ---
@@ -690,6 +811,7 @@ type ComputationEngine =
       playground-01.webp
 
 /lib
+  figureStore.ts     ← createFigureStore() factory, rAF animation, Zustand state
   /generators
     registry.ts           ← GeneratorKey enum → function. TS-enforced.
     lossSurface.ts
@@ -726,6 +848,17 @@ type ComputationEngine =
     PlaygroundSection.tsx
     ReflectionSection.tsx
     CheckpointSection.tsx
+  /figures
+    FigureCanvas.tsx     ← universal wrapper (figureId string → registry)
+    registry.ts          ← figureId string → React component mapping
+    types.ts             ← FigureColors, FigureComponentProps
+    figureUtils.tsx      ← HaloText, RoundedRect, ease, localProgress
+    EuclideanDistanceFigure.tsx
+    ManhattanDistanceFigure.tsx
+    CosineSimilarityFigure.tsx
+    LogTransformFigure.tsx
+    PropertyEraBinningFigure.tsx
+    InteractionTermFigure.tsx
   /mdx
     KeyTerm.tsx
     MathBlock.tsx
@@ -765,20 +898,26 @@ type ComputationEngine =
 
 ---
 
-## 20. What Comes Next
+## 20. Current Status and What Comes Next
 
-Schema is locked. The next phase is the **Astro spike**.
+The platform is live at seeingml.com. Domain 1 is complete.
+Domain 2 is in progress.
 
-**Spike goal:** Prove that the full content pipeline works end-to-end with one real chapter before writing any more content or building any more infrastructure.
+**Immediate next:** Domain 2, Topic 2, Chapter 6 — Feature Selection.
+Then Topic 3 (Dimensionality) and Topic 4 (Data Splits & Evaluation).
 
-**Spike validates:**
-1. Astro Content Collections with the exact MDX frontmatter schema above
-2. A React Three Fiber island rendering a real playground component
-3. A JSON playground config being imported, typed, and rendered
-4. The universal `<ParameterPanel />` updating playground state via Zustand
-5. Build output is static HTML + isolated JS islands — no full-page hydration
+**Figure system:** React SVG + D3 + Zustand via FigureCanvas.
+p5.js has been fully removed. All new figures use FigureCanvas.
 
-If all five work: Astro is the framework. Start building.
-If a hard blocker appears on any of the five: document it and evaluate Next.js for that specific issue.
+**Playground standard:** All playgrounds must include v3.3 fields —
+context, interpretations, scenarioLabel/tooltip on every parameter.
+Domain 1 playgrounds do not have these fields and are legacy.
+All Domain 2 onwards must be fully v3.3 compliant.
 
-**After the spike:** Write one complete chapter end-to-end. Not the most interesting chapter — the simplest one. Prove the content pipeline before the visualisation pipeline.
+**Documentation rule (added March 2026):**
+Every prompt that adds content, builds components, or changes
+platform behaviour must end with updates to:
+- PROJECT_STATUS.md (content status, known issues, routes)
+- SeeingML-Content-Data-Model-v3_2.md (schema changes, new interfaces)
+- /src/pages/changelog.astro (user-facing changelog entry)
+Never commit without updating all three.

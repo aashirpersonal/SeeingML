@@ -19,15 +19,15 @@
       ],
       "correct": 1,
       "explanation": "By the chain rule: dy/dx = f'(g(x)) · g'(x). Here g(2) = 4, f'(u) = eᵘ so f'(g(2)) = e⁴, and g'(x) = 2x so g'(2) = 4. Product: 4e⁴.",
-      "linkedObjective": "cr-obj-1"
+      "linkedObjective": "chain-obj-1"
     },
     {
       "id": "cr-q2",
       "type": "true-or-false",
       "statement": "Backpropagation computes gradients by applying the chain rule in the same forward order as the network's forward pass.",
       "correct": false,
-      "explanation": "Backpropagation applies the chain rule in reverse — starting from the loss and working backward through each layer toward the input. This is why it is called backpropagation: the gradient signal propagates backwards.",
-      "linkedObjective": "cr-obj-2"
+      "explanation": "Backpropagation applies the chain rule in reverse — starting from the loss and working backward through each layer toward the input. This is why it is called backpropagation: the gradient signal propagates backwards. Each layer's gradient computation requires the gradient from the layer above it as input — ∂L/∂h requires ∂L/∂ŷ, which must be computed first. This dependency forces the backward pass to start at the loss and work toward the input, visiting the last layer first and the first layer last.",
+      "linkedObjective": "chain-obj-2"
     },
     {
       "id": "cr-q3",
@@ -41,7 +41,21 @@
       ],
       "correct": 2,
       "explanation": "The chain rule multiplies derivatives across layers: 0.1¹⁰ = 10⁻¹⁰ = 0.0000000001. This exponentially small gradient means the first layer receives almost no learning signal — the vanishing gradient problem.",
-      "linkedObjective": "cr-obj-3"
+      "linkedObjective": "chain-obj-3"
+    },
+    {
+      "id": "chain-q4",
+      "type": "ordering",
+      "question": "Arrange these steps in the correct order for computing the gradient ∂L/∂W₁ via backpropagation through a two-layer network.",
+      "items": [
+        "Compute ∂L/∂ŷ — the derivative of the loss with respect to the network output",
+        "Run the forward pass and store the intermediate value h at the hidden layer",
+        "Multiply by ∂h/∂(W₁x) — the local derivative at the first layer",
+        "Multiply by ∂ŷ/∂h — the local derivative at the second layer"
+      ],
+      "correctOrder": [1, 0, 3, 2],
+      "explanation": "The forward pass must run first — the backward pass needs the intermediate values (like h) that the forward pass computes and stores. Then the backward pass starts at the loss: ∂L/∂ŷ is computed first. Then it works backward: the gradient at the second layer (∂ŷ/∂h) is multiplied in next, giving the gradient at h. Finally the gradient at the first layer (∂h/∂(W₁x)) is multiplied in, giving ∂L/∂W₁. The order is strictly output-to-input because each step requires the accumulated gradient from the step above.",
+      "linkedObjective": "chain-obj-2"
     }
   ]
 }

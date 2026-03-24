@@ -5,7 +5,7 @@
   "order": 5,
   "estimatedMinutes": 2,
   "title": "Check Your Understanding",
-  "instructions": "Three questions on vector operations. Select an answer, then reveal to see the explanation.",
+  "instructions": "Four questions on vector operations. Select an answer, then reveal to see the explanation.",
   "questions": [
     {
       "id": "vo-q1",
@@ -39,7 +39,21 @@
         "Compute |a| = √(3² + 4²) and |b| = √(1² + 2²)"
       ],
       "correctOrder": [1, 2, 0],
-      "explanation": "First compute the dot product: (3)(1) + (4)(2) = 3 + 8 = 11. Then compute the magnitudes: |a| = √(9 + 16) = 5 and |b| = √(1 + 4) = √5 ≈ 2.24. Finally divide: 11 / (5 × √5) = 11 / 11.18 ≈ 0.984 — the two vectors point in nearly the same direction.",
+      "explanation": "First compute the dot product: (3)(1) + (4)(2) = 3 + 8 = 11. Then compute the magnitudes: |a| = √(9 + 16) = 5 and |b| = √(1 + 4) = √5 ≈ 2.24. Finally divide: 11 / (5 × √5) = 11 / 11.18 ≈ 0.984 — the two vectors point in nearly the same direction. This value is very close to 1.0, meaning the two vectors are strongly aligned. A cosine similarity of 1.0 would mean identical directions; 0.0 would mean perpendicular; −1.0 would mean opposite.",
+      "linkedObjective": "vo-obj-2"
+    },
+    {
+      "id": "vo-q4",
+      "type": "multiple-choice",
+      "question": "What is the result of the vector addition (2, 3) + (−1, 4)?",
+      "options": [
+        "(1, 7)",
+        "(3, 7)",
+        "(−2, 12)",
+        "(1, −1)"
+      ],
+      "correct": 0,
+      "explanation": "Vector addition is component-wise: add the x-components and add the y-components separately. x: 2 + (−1) = 1. y: 3 + 4 = 7. Result: (1, 7). Option B adds absolute values (2 + 1 = 3) rather than signed values. Option C multiplies components instead of adding. Option D subtracts the y-components instead of adding them.",
       "linkedObjective": "vo-obj-2"
     }
   ]

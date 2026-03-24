@@ -36,11 +36,11 @@
       "options": [
         "The derivative of the loss with respect to each weight tells the optimiser which direction to adjust that weight to reduce the loss",
         "Derivatives are used to normalise the weights so they stay within a bounded range",
-        "The derivative determines the learning rate — a larger derivative means a larger step size",
+        "Derivatives are computed to measure the curvature of the loss surface, which determines how many layers the network needs.",
         "Derivatives are computed to verify that the network's predictions are differentiable"
       ],
       "correct": 0,
-      "explanation": "Gradient descent adjusts every weight in the network by a small step in the direction that reduces the loss. The derivative of the loss with respect to a weight tells you exactly that direction: if the derivative is positive, the loss increases when you increase the weight, so you should decrease it; if it is negative, you should increase it. The gradient — the vector of all these partial derivatives — points in the direction of steepest ascent, so the negative gradient points downhill. Backpropagation is the efficient algorithm for computing these derivatives through every layer of a deep network.",
+      "explanation": "The derivative of the loss with respect to each weight tells gradient descent which direction to move that weight and by how much — the step size η·|L′(w)| scales with the derivative magnitude. If the derivative is positive, the loss increases when the weight increases, so gradient descent decreases it; if it is negative, gradient descent increases it. Without derivatives, there is no principled direction to step. The gradient — the vector of all these partial derivatives — points in the direction of steepest ascent, so the negative gradient points downhill. Backpropagation is the efficient algorithm for computing these derivatives through every layer of a deep network.",
       "linkedObjective": "deriv-obj-3"
     }
   ]

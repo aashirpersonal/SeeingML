@@ -128,3 +128,78 @@ export function generatePatientDataset(options: PatientDatasetOptions): PatientP
 
   return [...base, ...errors];
 }
+
+// ─── Feature Selection Dataset ────────────────────────────────────────────────
+// Used by ScatterBoundaryPlayground in feature selection mode.
+// Generates n patients with 6 features (all normalised to [0,1]) and a binary
+// readmitted target. Correlations with target are structured so that prior
+// admissions and length of stay are strong, medications is moderate (and
+// correlated with prior admissions), age is moderate non-linear, distance is
+// weak, and id_digit_sum is pure noise.
+
+export interface FeatureSelectionPoint {
+  prior_admissions: number;
+  length_of_stay: number;
+  age: number;
+  medications: number;
+  distance_km: number;
+  id_digit_sum: number;
+  readmitted: number;
+}
+
+export function generateFeatureSelectionDataset(seed: number = 42, n: number = 200): FeatureSelectionPoint[] {
+  const rand = mulberry32(seed);
+  const pts: FeatureSelectionPoint[] = [];
+
+  for (let i = 0; i < n; i++) {
+    // Latent health severity drives correlated clinical features.
+    const s = rand() * 0.6 + 0.2; // [0.2, 0.8]
+
+    // prior_admissions: strong positive signal, 0–7 raw, normalised /7
+    const priorRaw = Math.min(7, Math.floor(s * 5 + rand() * 1.5));
+    const prior_admissions = priorRaw / 7;
+
+    // length_of_stay: strong positive signal, partially independent, 0–16 raw, normalised /16
+    const stayRaw = Math.min(16, Math.floor(s * 12 + rand() * 4));
+    const length_of_stay = stayRaw / 16;
+
+    // medications: moderate signal, correlated with prior_admissions, 0–8 raw, normalised /8
+    const medsRaw = Math.min(8, Math.floor(prior_admissions * 0.7 * 7 + rand() * 3));
+    const medications = medsRaw / 8;
+
+    // age: moderate non-linear signal (elevated risk >65), 18–89 raw, normalised to [0,1]
+    const rawAge = 18 + Math.floor(rand() * 72);
+    const age = (rawAge - 18) / 72;
+    const ageSignal = rawAge > 65 ? 0.3 : 0.0;
+
+    // distance_km: weak signal, 0–50 raw, normalised /50
+    const distRaw = rand() * 50;
+    const distance_km = distRaw / 50;
+    const distSignal = distRaw < 5 ? 0.05 : 0.0;
+
+    // id_digit_sum: pure noise, 0–44 raw, normalised /44
+    const id_digit_sum = Math.floor(rand() * 45) / 44;
+
+    // Readmission probability from clinical features only (noise feature excluded)
+    const p = Math.min(1, Math.max(0,
+      0.10
+      + 0.35 * prior_admissions
+      + 0.25 * length_of_stay
+      + 0.15 * medications
+      + ageSignal
+      + distSignal
+    ));
+
+    pts.push({
+      prior_admissions,
+      length_of_stay,
+      age,
+      medications,
+      distance_km,
+      id_digit_sum,
+      readmitted: rand() < p ? 1 : 0,
+    });
+  }
+
+  return pts;
+}

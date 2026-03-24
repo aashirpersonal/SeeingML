@@ -72,12 +72,28 @@ Never ask the user to paste it — read it directly from disk.
 - src/components/playgrounds/GradientDescentPlayground.tsx — D3 contour + animated path
 - src/content/topics/gradient-descent/ — full chapter: topic.json, chapter.json, 5 section files
 
+## FigureCanvas Rule — Non-Negotiable
+
+Every `<FigureCanvas>` call in MDX MUST have `client:load` on its own line:
+
+```mdx
+<FigureCanvas
+  client:load
+  figureId="your-key"
+  caption="Caption text."
+/>
+```
+
+Without `client:load`, Astro renders static HTML — React hooks never fire, `dimensions.width` stays 0, and the figure is blank with no error. This failure mode passes `validate:figures`, `tsc`, and `build` — it is invisible to static tools. The only guard is `validate:client-load`.
+
+**Single-line self-closing (`<FigureCanvas figureId="..." />`) is always wrong.**
+
 ## Before Every Task
 1. Read the relevant section of /docs/SeeingML-Content-Data-Model-v3.2.md
 2. Check src/lib/types/index.ts — type probably already exists
 3. Check if a similar component already exists before creating new
 4. Implement one thing at a time — no scope creep
-5. Run npx tsc --noEmit after every task
+5. Run `npm run validate:all && npx tsc --noEmit` after every task
 
 ## When Uncertain
 Ask one clarifying question. Do not guess and implement.

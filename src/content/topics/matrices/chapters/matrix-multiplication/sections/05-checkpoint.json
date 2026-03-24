@@ -5,7 +5,7 @@
   "order": 5,
   "estimatedMinutes": 2,
   "title": "Check Your Understanding",
-  "instructions": "Three questions on matrix multiplication and composition. Select an answer, then reveal to see the explanation.",
+  "instructions": "Four questions on matrix multiplication and composition. Select an answer, then reveal to see the explanation.",
   "questions": [
     {
       "id": "mm-q1",
@@ -36,12 +36,26 @@
       "options": [
         "The composition W₂(W₁x) = (W₂W₁)x, where W₂W₁ is a single matrix — any two linear transformations composed are still linear",
         "The two matrices cancel each other out, leaving only the identity",
-        "The gradient signal cannot flow backwards through two linear layers",
+        "Two linear layers have twice as many parameters as one, giving strictly more representational power even without activations",
         "Adding more linear layers increases the rank of the weight matrix, which limits expressiveness"
       ],
       "correct": 0,
-      "explanation": "The key property is that the composition of any two linear transformations is itself linear. W₂(W₁x) = (W₂W₁)x by associativity of matrix multiplication, and W₂W₁ is just another matrix M. The two-layer network y = W₂W₁x is equivalent to the single-layer network y = Mx for M = W₂W₁. This extends to any number of stacked linear layers: the entire stack collapses to one matrix. Nonlinear activations (ReLU, GELU, etc.) are the only way to break this collapse and give depth genuine representational benefit.",
+      "explanation": "The key property is that the composition of any two linear transformations is itself linear. W₂(W₁x) = (W₂W₁)x by associativity of matrix multiplication, and W₂W₁ is just another matrix M. The two-layer network y = W₂W₁x is equivalent to the single-layer network y = Mx for M = W₂W₁. More parameters do not help here — the network is still computing a linear function, and a linear function on n-dimensional input is fully determined by n² parameters regardless of how the weight matrices are factored. Nonlinear activations (ReLU, GELU, etc.) are the only way to break this collapse and give depth genuine representational benefit.",
       "linkedObjective": "mm-obj-3"
+    },
+    {
+      "id": "mm-q4",
+      "type": "multiple-choice",
+      "question": "Let A = [[2, 0], [1, 3]] and B = [[1, 4], [2, 1]]. What is the entry in row 2, column 1 of the product AB?",
+      "options": [
+        "7",
+        "5",
+        "2",
+        "3"
+      ],
+      "correct": 0,
+      "explanation": "To compute the (2,1) entry of AB, take the dot product of row 2 of A with column 1 of B. Row 2 of A is [1, 3] and column 1 of B is [1, 2]. The dot product is 1·1 + 3·2 = 1 + 6 = 7. The row-by-column rule: entry (i,j) of AB is the dot product of row i of A with column j of B.",
+      "linkedObjective": "mm-obj-1"
     }
   ]
 }

@@ -66,6 +66,26 @@
       "headline": "Both stages quadratic — total rate from multiplying two rates",
       "body": "The inner stage rate and the outer stage rate are each quadratic, and the total rate is their product. At x = 1 both are moderate; at x = 2 both are large and their product is larger still. The two stages contribute symmetrically — neither dominates.",
       "implication": "Composing stages of similar sensitivity gives a total rate that grows as the product. This symmetry breaks down when stages have very different sensitivity ranges — one will dominate the total rate."
+    },
+    {
+      "id": "chain-interp-deep-vanishing",
+      "conditions": [
+        { "param": "composition_depth", "operator": ">=", "value": 5 }
+      ],
+      "headline": "Gradient Vanishing Through Depth",
+      "body": "At this depth, the total derivative is the product of the same local derivative multiplied by itself many times. If the inner function has a local derivative less than 1 — as sigmoid does almost everywhere — the product shrinks exponentially. A local derivative of 0.5 at depth 10 produces a total derivative of 0.5¹⁰ ≈ 0.001. This is the vanishing gradient problem: early stages in a deep pipeline receive an almost-zero training signal.",
+      "implication": "In a real neural network, this means the first few layers of the network barely update their weights during training. The network acts as if it has fewer effective layers than specified.",
+      "leadsTo": "ReLU activations and residual connections were developed specifically to break this exponential decay — both ensure that the local derivative at each stage is exactly 1 on the gradient's primary path."
+    },
+    {
+      "id": "chain-interp-deep-stable",
+      "conditions": [
+        { "param": "composition_depth", "operator": ">=", "value": 5 },
+        { "param": "inner-function", "operator": "==", "value": "linear" }
+      ],
+      "headline": "Stable Gradient Through Linear Depth",
+      "body": "With a linear inner function (derivative = 1), composing it with itself any number of times leaves the total derivative unchanged at the outer function's derivative. This is what ReLU approximates for positive inputs — a derivative of exactly 1 through however many layers, so the gradient signal arrives at the first layer at full strength regardless of network depth.",
+      "implication": "The choice of activation function is not cosmetic — it directly determines whether gradient signals can propagate through a deep network during training."
     }
   ],
   "parameters": [
@@ -131,6 +151,28 @@
       "group": "chain-rule-group",
       "affects": "annotation panel breakdown",
       "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "composition_depth",
+      "label": "Composition depth",
+      "description": "How many times to compose the inner function with itself",
+      "type": "slider",
+      "default": 1,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "group": "depth",
+      "affects": "total derivative magnitude and component derivative display",
+      "pedagogicalWeight": "secondary",
+      "showWhen": [
+        {
+          "param": "show-components",
+          "operator": "==",
+          "value": true
+        }
+      ],
+      "scenarioLabel": "Number of processing stages in the pipeline",
+      "tooltip": "Composes the inner function with itself this many times before applying the outer function. At depth 1 this is the standard two-function case. At depth 10 with a sigmoid-like inner function, the total derivative becomes extremely small — this is the vanishing gradient problem made interactive. Try depth 10 with the identity inner function (g(x) = x) to confirm the gradient stays at 1.0 regardless of depth."
     }
   ],
   "parameterGroups": [
@@ -139,6 +181,12 @@
       "label": "Chain Rule Explorer",
       "collapsible": false,
       "defaultExpanded": true
+    },
+    {
+      "id": "depth",
+      "label": "Depth",
+      "collapsible": true,
+      "defaultExpanded": false
     }
   ],
   "dataSource": {
@@ -203,7 +251,8 @@
     "outer-function": "sin",
     "inner-function": "square",
     "x-position": 1,
-    "show-components": true
+    "show-components": true,
+    "composition_depth": 1
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",

@@ -1,0 +1,140 @@
+---
+id: "fs-narrative"
+chapterId: "feature-selection"
+type: "narrative"
+order: 1
+title: "What Is Feature Selection?"
+estimatedMinutes: 6
+glossaryTerms:
+  - "feature-selection"
+  - "filter-method"
+  - "wrapper-method"
+  - "embedded-method"
+  - "mutual-information"
+  - "pearson-correlation"
+  - "lasso"
+  - "redundant-feature"
+mathIntensity: "medium"
+hasCode: true
+---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
+import { KeyTerm } from '@components/mdx/KeyTerm';
+import { MathBlock } from '@components/mdx/MathBlock';
+import { InlineMath } from '@components/mdx/InlineMath';
+import { Callout } from '@components/mdx/Callout';
+import { CodeBlock } from '@components/mdx/CodeBlock';
+import { CommonMistake } from '@components/mdx/CommonMistake';
+import { QuickRecap } from '@components/mdx/QuickRecap';
+
+## The Problem with More Features
+
+A hospital informatics team spent months building a readmission prediction model. They had access to 200 fields per patient: lab values, diagnostic codes, vital sign histories, medication records, scheduling metadata. They fed all 200 into a gradient-boosted classifier and achieved reasonable training accuracy. Then they tried a second version, trained on just 40 features selected by a domain expert. The 40-feature model was more accurate on held-out patients, faster to run, and far easier for clinical staff to audit.
+
+The result confused the team at first. More data is almost always better — that much is well established. But more *features* is not the same thing as more data. The number of patients was the same in both experiments. What changed was the dimensionality of the input space.
+
+Irrelevant features introduce noise. A feature with no statistical relationship to readmission risk does not contribute zero to the model — it contributes random patterns. On any finite training set, an irrelevant feature will appear to correlate with the outcome by chance in some minor way. The model fits that spurious correlation. When the model encounters new patients, the spurious pattern vanishes and accuracy drops. This is one pathway to overfitting that does not require high model complexity: it only requires noisy inputs.
+
+Redundant features create a different problem. Two features that track the same underlying variable both appear informative when scored individually. But once the model has learned from one, the other adds relatively little new signal. Including it anyway bloats the model, destabilises coefficient estimates, and can cause the learning algorithm to split its attention between two descriptions of the same phenomenon.
+
+<Callout type="tip">
+**Feature selection vs. dimensionality reduction.** Feature selection keeps a subset of the original features unchanged — the retained features are still the original measurements and can be named, explained, and audited. Dimensionality reduction techniques like Principal Component Analysis construct new features by combining the originals; the new features compress more information but may no longer correspond to any single interpretable measurement. This topic covers feature selection. Topic 3 covers dimensionality reduction.
+</Callout>
+
+## Irrelevance and Redundancy — Two Distinct Problems
+
+The distinction between irrelevance and redundancy matters because the solutions differ. Irrelevance is about the *absence* of signal. Redundancy is about the *duplication* of signal that already exists elsewhere in the feature set.
+
+**Irrelevant features** have no statistical relationship to the target. In the hospital dataset, the sum of the digits in a patient's administrative ID number is an example: it derives from an arbitrary numbering system with no connection to clinical outcomes. Any pattern a model discovers involving this feature in the training data is an artefact of the specific ID assignments in that dataset. Those patterns will not generalise to patients registered in a different year or transferred from another hospital system.
+
+**Redundant features** do carry genuine signal. In the hospital dataset, the number of prior admissions and the number of medications on the discharge prescription both predict readmission — patients with complex chronic diseases accumulate both prior episodes and extensive medication regimens. Both features earn high correlation scores with the outcome. But they also correlate strongly with each other. Once a model has learned the pattern from prior admissions, medications adds less new information than its individual score suggests. In a linear model trained on both, the coefficient estimates can become unstable: small changes in the training sample shift credit back and forth between the two correlated predictors, even though the model's overall prediction does not change much. The practical effect is an unreliable model that is hard to audit.
+
+<FigureCanvas
+  client:load
+  figureId="feature-redundancy-scatter"
+  caption="Left: two features that point in genuinely different directions — each adds independent separation between classes. Right: two features that point in roughly the same direction — the second adds little beyond what the first already captures."
+  alt="Two side-by-side scatter plots. Left shows two clusters clearly separated along both axes. Right shows the same clusters with most separation along one diagonal, not two independent axes."
+/>
+
+## Filter Methods — Score First, Model Later
+
+Filter methods rank features by their statistical relationship to the target. No model is trained. The scores are computed directly from the data, then features below a threshold are removed before any learning begins.
+
+**Pearson correlation** measures the linear relationship between a continuous feature and the target. For a feature <InlineMath latex="X" /> and target <InlineMath latex="Y" /> across <InlineMath latex="n" /> samples:
+
+<MathBlock latex="r = \frac{\sum_{i=1}^{n}(x_i - \bar{x})(y_i - \bar{y})}{n \cdot \sigma_X \cdot \sigma_Y}" />
+
+The result lies in <InlineMath latex="[-1, 1]" />. For feature selection, the absolute value is used: features are ranked by <InlineMath latex="|r|" />. A score near 1 means the feature moves in lockstep with the target. A score near 0 means they are linearly unrelated.
+
+<KeyTerm id="pearson-correlation">Pearson correlation</KeyTerm> is fast and easy to interpret, but it only detects linear relationships. A feature with a strong U-shaped relationship to the outcome will receive a low Pearson score and risk being discarded.
+
+**Mutual information** removes the linearity constraint. It measures any statistical dependency between the feature and the target, regardless of its shape.
+
+<MathBlock latex="I(X;\, Y) = \sum_{x,\, y} p(x, y) \cdot \log \frac{p(x, y)}{p(x)\, p(y)}" />
+
+The intuition: if knowing <InlineMath latex="X" /> tells you nothing about <InlineMath latex="Y" />, the joint probability <InlineMath latex="p(x, y)" /> equals the product of the marginals <InlineMath latex="p(x) \cdot p(y)" /> everywhere, making every log term zero. Any statistical dependency — linear or not — produces a positive score. <KeyTerm id="mutual-information">Mutual information</KeyTerm> can detect non-linear patterns that Pearson misses, but estimating the joint distribution requires more data and is noisier on small samples.
+
+<CodeBlock language="python">{`import numpy as np
+from sklearn.feature_selection import mutual_info_classif
+
+scores = mutual_info_classif(X, y, random_state=42)
+ranked_features = np.argsort(scores)[::-1]
+`}</CodeBlock>
+
+<Callout type="warning">
+**The interaction blind spot.** Filter methods evaluate each feature in isolation. Two features can each have near-zero correlation with the target individually while perfectly predicting it together. The classic case is XOR: knowing feature A or feature B alone gives no information, but knowing both reveals the class exactly. A filter method would discard both features before any model ever sees them. Wrapper and embedded methods evaluate features in the context of what else is present — they can detect these interactions.
+</Callout>
+
+## Wrapper Methods — Let the Model Decide
+
+Wrapper methods use a model's validation performance as the selection criterion. Rather than scoring features statistically, they ask: does adding this feature to the current selected set improve the model on held-out data?
+
+**Forward selection** starts with an empty set and adds features greedily. At each step, every remaining candidate is tested by training the model with the current selected set plus that one feature. The candidate that produces the best validation score is added permanently. The process continues until adding any remaining feature fails to improve performance.
+
+**Backward elimination** reverses the process: start with the full feature set and remove the feature whose loss causes the smallest drop in performance, repeating until further removal hurts.
+
+Both approaches require roughly <InlineMath latex="O(p^2)" /> model training runs for <InlineMath latex="p" /> features — expensive for large feature sets, but powerful because the model itself evaluates whether each feature adds genuine signal given what is already included. The results are also model-specific: switching from logistic regression to a random forest may produce an entirely different selected set, because the two models extract different structure from the same features.
+
+## Embedded Methods — Selection During Training
+
+Embedded methods weave feature selection into the training process itself. The model learns which features are useful and which are not simultaneously with learning the prediction task.
+
+**Lasso regularisation** adds an L1 penalty to the training loss:
+
+<MathBlock latex="\min_{\mathbf{w}} \;\|\mathbf{y} - \mathbf{X}\mathbf{w}\|^2 + \lambda \|\mathbf{w}\|_1" />
+
+The term <InlineMath latex="\lambda \|\mathbf{w}\|_1" /> is proportional to the sum of the absolute values of the weights. The key property of the L1 norm is geometric: its feasible region (the set of weight vectors the penalty allows) has corners on the coordinate axes. When gradient descent minimises the sum of the prediction loss and this penalty, the solution tends to land on a corner — meaning some weights are driven to *exactly* zero, not merely small. Features with zeroed weights are eliminated entirely. Increasing <InlineMath latex="\lambda" /> tightens the penalty, zeroing out more weights and producing a sparser model. <KeyTerm id="lasso">Lasso</KeyTerm> is computationally efficient: one training run selects features and fits the model simultaneously.
+
+**Decision tree feature importance** takes a different approach. Trees split on whichever feature reduces impurity (Gini or entropy) most at each node. After training, each feature's importance is the total weighted reduction in impurity it contributes across all its splits in all trees. Features that drive large, clean splits early in many trees score highest. Features that are never selected, or that only appear in noisy shallow splits on small data subsets, score near zero. Ensemble methods like random forests and gradient boosting expose this score directly.
+
+<FigureCanvas
+  client:load
+  figureId="feature-selection-taxonomy"
+  caption="The three families of feature selection methods. Filter methods score features independently using statistics — fast but interaction-blind. Wrapper methods train the model on candidate subsets — slow but interaction-aware. Embedded methods perform selection during training — efficient and model-integrated."
+  alt="Three vertical flow diagrams, one per method family: filter (score, rank, threshold), wrapper (pick subset, train, measure, repeat, best subset), and embedded (train with penalty, zero-weight features removed, selected features)."
+/>
+
+## Choosing a Method
+
+No single method is always best. The practical choice depends on the number of features, the available compute, and how much model-specific guidance is needed.
+
+When a dataset has more than 100 candidate features and the relationship between features and target is unknown, filter methods are the right starting point: they are cheap, model-agnostic, and eliminate the most obviously uninformative features quickly. This cuts the search space before any expensive model training begins.
+
+When the feature count is manageable (roughly 10–50) and the model type is already decided, embedded methods like Lasso or tree importance give a principled answer in a single training run. They account for some redundancy: Lasso penalises having two highly correlated features with non-zero weights; tree importance assigns low scores to features made redundant by another that splits earlier.
+
+Wrapper methods are reserved for smaller, performance-critical problems where the cost of many training runs is acceptable and detecting feature interactions is important.
+
+In production, the most common pattern chains the approaches: a filter pass removes obviously irrelevant features, then an embedded or wrapper method handles redundancy among the survivors.
+
+<CommonMistake>
+A high individual filter score does not guarantee that two features are non-redundant with each other. If two features both receive a Pearson correlation of 0.70 with the target but also correlate at 0.90 with each other, they are largely capturing the same signal. Together they contribute much less than 2 × 0.70 worth of independent information. Always check inter-feature correlation after filter scoring — a feature that scores well but closely tracks an already-selected feature should be treated as a redundancy candidate.
+</CommonMistake>
+
+<QuickRecap points={[
+  "Feature selection removes irrelevant features (no signal) and redundant features (duplicated signal) before or during model training.",
+  "Filter methods score each feature independently using statistics like Pearson correlation or mutual information — fast, model-agnostic, and blind to feature interactions.",
+  "Wrapper methods evaluate candidate subsets using model validation performance — interaction-aware but computationally expensive at O(p²) training runs.",
+  "Lasso drives feature weights to exactly zero through the geometric property of the L1 penalty — selection and training happen in a single pass.",
+  "Decision tree importance scores features by their weighted impurity reduction across all splits — embedded in ensemble training with no extra cost.",
+  "In practice, filter and embedded methods are often chained: filter first to cut the search space cheaply, then embedded or wrapper to handle redundancy among survivors."
+]} />

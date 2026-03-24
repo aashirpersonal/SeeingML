@@ -16,8 +16,8 @@
   "learningObjectives": [
     {
       "id": "vsb-obj-1",
-      "bloom": "remember",
-      "text": "Recognise a linear combination as a sum of vectors each scaled by a scalar coefficient."
+      "bloom": "understand",
+      "text": "Recognise a linear combination as a sum of vectors each scaled by a scalar coefficient, and compute one given specific vectors and scalars."
     },
     {
       "id": "vsb-obj-2",

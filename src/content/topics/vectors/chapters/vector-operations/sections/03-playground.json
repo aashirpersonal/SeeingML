@@ -7,7 +7,7 @@
   "estimatedMinutes": 5,
   "playgroundType": "function-2d",
   "title": "Vector Operations",
-  "subtitle": "Drag the arrowheads or use the sliders to explore addition, dot product, and cosine similarity.",
+  "subtitle": "Drag the arrowheads or use the sliders to explore addition, scalar multiplication, dot product, and cosine similarity.",
   "computationEngine": "browser-math",
   "context": {
     "scenario": "A sailing boat experiences two forces simultaneously: the force from its sails and the force from the ocean current. Each force is a vector — direction and magnitude. The net effect determines the boat's actual motion.",
@@ -17,7 +17,7 @@
       "y": "north (kn)"
     },
     "defaultStateDescription": "Sail force (A) pointing mostly east and slightly north; ocean current (B) pointing mostly north and slightly east",
-    "whatToNotice": "In Addition mode, the combined force can point in a different direction from either individual force. In Dot Product mode, notice when the value reaches zero — that is when the two forces are perpendicular and neither pushes in the other's direction."
+    "whatToNotice": "In Addition mode, the combined force can point in a different direction from either individual force. In Dot Product mode, notice when the value reaches zero — that is when the two forces are perpendicular and neither pushes in the other's direction. In scalar multiplication mode, try dragging the multiplier slider past zero — watch the direction flip at exactly 0. In any mode, the dual readout in the top-right shows the dot product and cosine similarity simultaneously — watch what happens to each when you scale a vector."
   },
   "interpretations": [
     {
@@ -65,6 +65,27 @@
       "headline": "Opposing forces — the current fights the sails",
       "body": "When the sail force pushes east and the current pushes west, the alignment score is a large negative number. The forces are working against each other. A boat sailing into a strong headcurrent makes less net progress than either force alone would suggest.",
       "implication": "Forces pointing in opposite directions have a negative alignment score. The sign reliably indicates whether two forces cooperate (positive) or oppose (negative)."
+    },
+    {
+      "id": "vo-interp-scalar-positive",
+      "conditions": [
+        { "param": "display_mode", "operator": "==", "value": "scalar-multiplication" },
+        { "param": "scalar_value", "operator": ">", "value": 0 }
+      ],
+      "headline": "Scaling Stretches or Shrinks — Direction Preserved",
+      "body": "Multiplying by a positive number changes the force's strength without changing its direction. A multiplier of 2 doubles the speed the sail can push the boat; a multiplier of 0.5 halves it. The direction of travel — the compass heading — stays exactly the same. In gradient descent, this is what the learning rate does to the gradient vector: scales its magnitude while preserving the direction of steepest descent.",
+      "implication": "Direction encodes where to go; magnitude encodes how strongly. Scalar multiplication lets you adjust strength independently of direction.",
+      "leadsTo": "Vector spaces and basis (Chapter 3) explores what it means to move through a space by combining scaled vectors."
+    },
+    {
+      "id": "vo-interp-scalar-negative",
+      "conditions": [
+        { "param": "display_mode", "operator": "==", "value": "scalar-multiplication" },
+        { "param": "scalar_value", "operator": "<", "value": 0 }
+      ],
+      "headline": "Negative Scalar — Direction Reverses",
+      "body": "A negative multiplier flips the force to point in the opposite direction. The sail now pushes the boat backward relative to its original heading. The magnitude scales by the absolute value of the multiplier — a multiplier of −2 produces a force twice as strong, pointing the opposite way. In ML, this matters when gradients are negated to convert 'ascent' to 'descent': multiplying the gradient by −η reverses it so the model steps downhill.",
+      "implication": "The gradient descent update w ← w − η∇L is scalar multiplication by −η applied to the gradient vector, combined with vector addition to the current weight."
     }
   ],
   "parameters": [
@@ -140,7 +161,7 @@
       "id": "display_mode",
       "label": "Display mode",
       "scenarioLabel": "What to measure",
-      "tooltip": "Addition: shows the combined force on the boat as a single resultant arrow. Dot product: shows how aligned the two forces are — zero when perpendicular, positive when cooperative, negative when opposing. Cosine similarity: shows directional agreement independent of force strength.",
+      "tooltip": "Addition: shows the combined force on the boat as a single resultant arrow. Scalar: scales the sail force by a multiplier. Dot product: shows how aligned the two forces are. Cosine similarity: shows cos(θ) = (a·b)/(|a||b|), ranging from −1 to +1, independent of force magnitude.",
       "description": "Choose what the canvas visualises",
       "type": "select",
       "default": "addition",
@@ -149,6 +170,11 @@
           "value": "addition",
           "label": "Vector Addition",
           "description": "Shows the resultant A+B using the tip-to-tail rule"
+        },
+        {
+          "value": "scalar-multiplication",
+          "label": "Scalar Multiplication",
+          "description": "Scale the sail force by a multiplier and see the effect on direction and magnitude"
         },
         {
           "value": "dot-product",
@@ -164,6 +190,29 @@
       "group": "display",
       "affects": "canvas visualisation mode",
       "pedagogicalWeight": "core"
+    },
+    {
+      "id": "scalar_value",
+      "label": "Force multiplier",
+      "description": "The scalar to multiply the first vector by",
+      "type": "slider",
+      "default": 2,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "group": "scalar",
+      "affects": "scaled vector display in scalar multiplication mode",
+      "pedagogicalWeight": "core",
+      "showWhen": [
+        {
+          "param": "display_mode",
+          "operator": "==",
+          "value": "scalar-multiplication"
+        }
+      ],
+      "scenarioLabel": "How much to scale the sail force",
+      "tooltip": "Multiplies the sail force vector by this number. Positive values scale the force up or down while keeping direction. Negative values reverse the direction of the force — as if the sail were pushing the other way.",
+      "unit": "×"
     }
   ],
   "parameterGroups": [
@@ -177,6 +226,12 @@
       "id": "vector-b",
       "label": "Ocean Current (B)",
       "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "scalar",
+      "label": "Scalar",
+      "collapsible": true,
       "defaultExpanded": true
     },
     {
@@ -238,11 +293,12 @@
     "vec_a_y": 1,
     "vec_b_x": 1,
     "vec_b_y": 3,
-    "display_mode": "addition"
+    "display_mode": "addition",
+    "scalar_value": 2
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",
   "fallbackAssetPath": "/fallbacks/vector-operations/playground-01.webp",
   "noscriptFallback": "This playground shows two 2D force vectors on a coordinate grid. Vector A is the sail force; Vector B is the ocean current. In Addition mode, it draws the resultant A+B — the combined force — using the tip-to-tail construction. In Dot Product mode, it computes a·b and shows the angle between the forces. In Cosine Similarity mode, it shows cos(θ) = (a·b)/(|a||b|), ranging from −1 (opposing forces) to +1 (same direction), independent of force magnitude.",
-  "a11yDescription": "Interactive sailing force playground. Two arrows, A (sail force) and B (ocean current), originate from the centre of a coordinate grid. Drag either arrowhead to change the force direction and magnitude. The Display mode selector switches between vector addition, dot product, and cosine similarity views."
+  "a11yDescription": "Interactive sailing force playground. Two arrows, A (sail force) and B (ocean current), originate from the centre of a coordinate grid. Drag either arrowhead to change the force direction and magnitude. The Display mode selector switches between vector addition, scalar multiplication, dot product, and cosine similarity views."
 }

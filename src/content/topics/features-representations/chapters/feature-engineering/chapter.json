@@ -1,0 +1,120 @@
+{
+  "id": "feature-engineering",
+  "topicId": "features-representations",
+  "domainId": "data-features",
+  "slug": "feature-engineering",
+  "order": 5,
+  "title": "Feature Engineering",
+  "shortTitle": "Engineering Features",
+  "tagline": "Raw inputs rarely arrive in the form a model needs. Feature engineering is the craft of reshaping data so that its structure becomes legible to algorithms.",
+  "overview": "Feature engineering transforms raw measurements into representations that models can learn from more effectively. Log transformation compresses right-skewed distributions — turning a house price axis spanning hundreds of thousands of pounds into a roughly Gaussian one — so that outliers stop dominating every distance and regression coefficient. Binning converts continuous values into ordered categories, capturing domain knowledge that a neural network would take thousands of examples to learn: a 1920s pre-war flat behaves differently on the market from a 1990s modern conversion, regardless of where exactly in those windows it was built. Interaction terms combine two features into a single composite that captures their joint effect: a five-bedroom house with one bathroom is a different product from a five-bedroom house with three bathrooms, and that ratio predicts price far better than bedrooms or bathrooms alone.",
+  "realWorldHook": "Zillow's Zestimate and Rightmove's automated valuations do not use raw square footage, raw year built, and raw bedroom count as independent inputs. They use log-transformed prices as the target variable, era-coded build periods as categorical features, and computed ratios like price-per-bedroom and bathroom-to-bedroom ratio as engineered inputs — because raw features structurally mismatch what regression and gradient boosting trees need.",
+  "learningObjectives": [
+    {
+      "id": "fe-obj-1",
+      "bloom": "remember",
+      "text": "State what log transformation, binning, and interaction terms each do to a feature."
+    },
+    {
+      "id": "fe-obj-2",
+      "bloom": "understand",
+      "text": "Explain why right-skewed distributions benefit from log transformation before linear regression."
+    },
+    {
+      "id": "fe-obj-3",
+      "bloom": "apply",
+      "text": "Given a set of raw property features, identify which transformation is most appropriate for each and justify the choice."
+    },
+    {
+      "id": "fe-obj-4",
+      "bloom": "analyse",
+      "text": "Given two feature sets — raw and engineered — explain which would produce better model performance and why."
+    }
+  ],
+  "faq": [
+    {
+      "question": "When should I apply log transformation versus square-root transformation?",
+      "answer": "Log transformation is appropriate when values span several orders of magnitude and the distribution has a long right tail — house prices, income, population counts. The log compresses large values aggressively and is the natural transformation when percentage differences are more meaningful than absolute ones. Square-root transformation is gentler — useful when the distribution is moderately skewed but not extreme, or when zero values must be preserved (log is undefined at zero, but √0 = 0). A rough guide: if the ratio of maximum to minimum is more than 100:1, use log. If it's less than 10:1, square root may suffice."
+    },
+    {
+      "question": "Does feature engineering introduce data leakage?",
+      "answer": "It can, if done incorrectly. Log transformation on a feature computed from input values only is safe. But some transformations require statistics computed from the dataset — binning thresholds derived from quantiles, scaling parameters, interaction terms that include the target variable. If those statistics are computed on the full dataset (including the test set) before splitting, information from the test set leaks into training. The correct approach is to compute all transformation parameters on the training set only, then apply those same parameters to transform the test set."
+    },
+    {
+      "question": "How do I choose which interaction terms to create?",
+      "answer": "Domain knowledge is the most reliable guide. In property pricing, the bedroom-to-bathroom ratio is a known market signal — estate agents use it explicitly. In e-commerce, the product of session duration and pages viewed captures engagement better than either alone. Without domain knowledge, tree-based models (gradient boosting, random forests) discover interactions automatically — you can inspect feature importances and split patterns to identify which pairs interact strongly, then engineer those explicitly if using a linear model."
+    },
+    {
+      "question": "Can deep learning models learn these transformations automatically?",
+      "answer": "Partially. Neural networks can approximate log transformation if given enough data — the weights learn to compress large inputs. But they cannot always discover the right binning thresholds without explicit guidance, and interaction terms require the network to learn cross-feature products, which requires more layers or explicit product units. Feature engineering is less critical for large neural networks with abundant data, but it remains valuable for smaller datasets, linear models, and gradient boosting, which cannot learn arbitrary transformations."
+    },
+    {
+      "question": "Should the target variable (house price) also be log-transformed?",
+      "answer": "Yes, for linear regression. If the target variable is right-skewed, the residuals from linear regression will be skewed and heteroscedastic — larger houses will have larger prediction errors in absolute terms. Log-transforming the target converts the model from predicting absolute price to predicting log price, which means errors are proportional. A model that predicts log(price) ± 0.1 is predicting price within ±10% of the true value, which is the natural way estate agents and buyers think. Remember to exponentiate predictions to return to the original scale."
+    }
+  ],
+  "sections": [
+    {
+      "id": "fe-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Reshaping Raw Data"
+    },
+    {
+      "id": "fe-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "fe-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/03-playground.json",
+      "title": "Feature Transformation Explorer"
+    },
+    {
+      "id": "fe-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "fe-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 21,
+  "difficulty": "intermediate",
+  "previousChapterId": "similarity-distance",
+  "nextChapterId": "feature-selection",
+  "seo": {
+    "title": "Feature Engineering — SeeingML",
+    "description": "Learn how log transformation, binning, and interaction terms reshape raw property data into features a model can learn from — with animated visualisations of each transformation.",
+    "keywords": ["feature engineering", "log transformation", "binning", "interaction terms", "machine learning", "data preprocessing", "house price prediction"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/features-representations/feature-engineering",
+    "ogTitle": "Feature Engineering — SeeingML",
+    "ogDescription": "Raw inputs rarely arrive in the form a model needs. Feature engineering is the craft of reshaping data so its structure becomes legible to algorithms.",
+    "ogImage": "https://seeingml.com/og/feature-engineering.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Feature Engineering — SeeingML",
+    "twitterDescription": "Raw inputs rarely arrive in the form a model needs. Feature engineering is the craft of reshaping data so its structure becomes legible to algorithms.",
+    "twitterImage": "https://seeingml.com/og/feature-engineering.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-24T00:00:00Z",
+  "updatedAt": "2026-03-24T00:00:00Z"
+}

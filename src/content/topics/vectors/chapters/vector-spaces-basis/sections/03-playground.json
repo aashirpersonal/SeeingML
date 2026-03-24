@@ -66,6 +66,33 @@
       "headline": "Basis arrows without the street grid",
       "body": "Without the grid overlay, the focus shifts to the two basis arrows themselves. Their directions determine the entire coordinate system. The shading (if visible) shows the full span — all points reachable by combining the two street directions with any real-valued scalars.",
       "implication": "The basis vectors are all you need to specify a coordinate system. The grid is a visualisation aid, not a fundamental part of the basis."
+    },
+    {
+      "id": "vsb-interp-target-coords",
+      "conditions": [
+        { "param": "show_target_point", "operator": "==", "value": true }
+      ],
+      "headline": "Every point has a unique address in a valid basis",
+      "body": "The dashed arrows show how the target point decomposes into c₁ steps along Street 1 and c₂ steps along Street 2. Cramer's rule computes the unique pair (c₁, c₂) such that c₁e₁ + c₂e₂ equals the target. Drag the basis vectors or move the target to see the coordinates update.",
+      "implication": "This is what a basis is for: every point has exactly one address. The coordinates are the scalars in the linear combination that reaches that point."
+    },
+    {
+      "id": "vsb-interp-target-diverge",
+      "conditions": [
+        { "param": "show_target_point", "operator": "==", "value": true }
+      ],
+      "headline": "When the basis collapses, addresses diverge or vanish",
+      "body": "As the two streets become nearly parallel, the coordinates needed to reach an off-line target grow without bound — and at exact parallelism, off-line points become unreachable entirely. The decomposition arrows stretch to infinity as the determinant approaches zero.",
+      "implication": "A degenerate basis cannot give unique coordinates. This is why linear independence is required: without it, the coordinate system breaks down."
+    },
+    {
+      "id": "vsb-interp-score-collapse",
+      "conditions": [
+        { "param": "show_independence_score", "operator": "==", "value": true }
+      ],
+      "headline": "Independence score tracks how close the basis is to collapse",
+      "body": "The independence score is the absolute value of the determinant |e₁ₓe₂ᵧ − e₁ᵧe₂ₓ|. When the streets are perpendicular and both have length 1, the score is 1. As they become parallel, the score falls toward 0. The colour shifts from green (independent) to amber (approaching degenerate) to red (near-collapse).",
+      "implication": "The determinant measures the area of the parallelogram spanned by the basis vectors. Zero area means zero span — the collapse is complete."
     }
   ],
   "parameters": [
@@ -156,6 +183,30 @@
       "group": "display",
       "affects": "span shading visibility",
       "pedagogicalWeight": "supporting"
+    },
+    {
+      "id": "show_target_point",
+      "label": "Show target point",
+      "scenarioLabel": "Drop a destination",
+      "tooltip": "Click anywhere on the canvas to place a destination. The playground decomposes the destination into basis-vector coordinates using Cramer's rule and draws the decomposition arrows. If the basis is degenerate, the destination is marked unreachable.",
+      "description": "Enable click-to-place target point with coordinate decomposition",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "target point visibility and coordinate readout",
+      "pedagogicalWeight": "supporting"
+    },
+    {
+      "id": "show_independence_score",
+      "label": "Show independence score",
+      "scenarioLabel": "Show independence indicator",
+      "tooltip": "Displays a colour-coded independence score derived from the absolute determinant of the basis matrix. Green = independent; amber = approaching parallel; red = near-collapse.",
+      "description": "Show on-canvas determinant-based independence indicator",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "independence score annotation visibility",
+      "pedagogicalWeight": "supporting"
     }
   ],
   "parameterGroups": [
@@ -242,7 +293,9 @@
     "e2_x": 0,
     "e2_y": 1,
     "show_grid": true,
-    "show_span_shading": true
+    "show_span_shading": true,
+    "show_target_point": false,
+    "show_independence_score": false
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",

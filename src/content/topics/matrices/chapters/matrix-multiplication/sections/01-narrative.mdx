@@ -10,17 +10,26 @@ mathIntensity: "medium"
 hasCode: false
 ---
 
+import FigureCanvas from '@components/figures/FigureCanvas';
+
 A single matrix transforms space once. Two matrices in sequence transform it twice. The question is how to combine the two operations into one — and the answer is **matrix multiplication**.
 
 If B maps vectors to intermediate positions and A then maps those intermediate positions to final positions, the combined effect is written **AB**. Applied to a vector **v**, the expression AB**v** means B acts first: compute B**v**, then apply A to the result. The product AB is a single matrix that does both operations in sequence without storing the intermediate result.
 
 ## The row-by-column rule
 
-To compute AB, each entry of the result is the dot product of a row of A with a column of B. For 2×2 matrices:
+Computing AB amounts to asking: what does A do to each intermediate vector that B can produce? The formula answers this question one entry at a time, using the dot product of each row of A with each column of B.
 
 <MathBlock
   label="Matrix product (2×2)"
   latex="AB = \begin{pmatrix} a_1 & b_1 \\ c_1 & d_1 \end{pmatrix}\begin{pmatrix} a_2 & b_2 \\ c_2 & d_2 \end{pmatrix} = \begin{pmatrix} a_1 a_2 + b_1 c_2 & a_1 b_2 + b_1 d_2 \\ c_1 a_2 + d_1 c_2 & c_1 b_2 + d_1 d_2 \end{pmatrix}"
+/>
+
+<FigureCanvas
+  client:load
+  figureId="composition-steps"
+  caption="Matrix multiplication as sequential transformation. The unit square is first sheared by B, producing an intermediate parallelogram. Then A scales the result vertically. The final shape is identical to applying AB directly — no intermediate storage required."
+  alt="Three-panel animation showing the unit square transforming in two steps. First B (horizontal shear) deforms the square into a parallelogram. Then A (vertical scale) stretches the parallelogram. The third panel shows the composed result AB, which matches what a single combined transformation would produce."
 />
 
 As a concrete example, let A be a 2× vertical scale and B be a horizontal shear:
@@ -42,11 +51,24 @@ As a concrete example, let A be a 2× vertical scale and B be a horizontal shear
 
 AB ≠ BA. Shearing first and then scaling produces a different transformation than scaling first and then shearing.
 
+<RealWorldNote>
+Transformer attention weights each value vector by a learned function of query–key similarity: **y** = softmax(QK**ᵀ**/√d)**V**. The matrix products QK**ᵀ** and the outer product with **V** are chained in a fixed order — swapping them would produce an entirely different computation. Every multi-step neural network operation is sensitive to the order of its matrix products.
+</RealWorldNote>
+
 <CommonMistake>
 **AB means B is applied first.** Reading left to right, A appears before B — but B acts on the input first. The convention comes from matrix-vector notation: AB**v** = A(B**v**). B is closest to the vector, so it acts first. When you say "apply A after B," you write AB.
 </CommonMistake>
 
 ## Order matters geometrically
+
+The difference between AB and BA is not just algebraic — it is geometric. When you apply B first, A acts on an already-transformed shape. When you apply A first, B acts on a differently-transformed shape. The two paths through transformation space lead to different destinations, as the figure below shows directly.
+
+<FigureCanvas
+  client:load
+  figureId="composition-order-matters"
+  caption="AB vs BA using A = 90° rotation and B = horizontal shear. The left panel shows the unit square sheared then rotated (AB); the right shows it rotated then sheared (BA). The two results land in different regions of the plane — AB ≠ BA is geometric, not just algebraic."
+  alt="Two side-by-side coordinate planes. The left panel shows the unit square transformed by AB: shear first creates a parallelogram, then rotation moves it to the upper-left. The right panel shows BA: rotation first creates a rotated square, then shear produces a different slanted shape in the right region. The two results are clearly different."
+/>
 
 <ComparisonTable
   columns={["", "AB", "BA"]}
@@ -70,10 +92,15 @@ One matrix leaves everything unchanged: the **identity matrix** I, which has 1s 
 
 The identity matrix is the starting point for understanding matrix inverses: if M⁻¹ exists, then M⁻¹M = MM⁻¹ = I. Geometrically, I is the transformation that does nothing — every vector maps to itself.
 
+The identity plays a structural role in deep learning beyond its algebraic definition. Residual networks (ResNets) and transformer blocks compute **h** = f(**x**) + **x** — the added skip connection is the identity applied to the input. Even when the learned function f collapses or saturates, the identity path preserves the gradient signal and the original representation. Batch normalisation initialises its learnable scale γ to 1 and shift β to 0, making the initial transform a near-identity — training then departs from that neutral starting point rather than from an arbitrary initialisation.
+
 <RealWorldNote>
 A transformer's feed-forward block applies two linear layers with a nonlinear activation in between: **y** = W₂σ(W₁**x**). If σ were the identity function, then W₂(W₁**x**) = (W₂W₁)**x** — the two layers collapse into one matrix W₂W₁. The network would have the same expressive power as a single linear layer regardless of how wide W₁ and W₂ are. The activation σ (ReLU, GELU, etc.) is the only reason depth adds capacity.
 </RealWorldNote>
 
-<Callout type="tip">
-  The playground frames matrix multiplication as two sequential operations on a manufacturing robot assembly line — a shaping step (Matrix B) followed by an orientation step (Matrix A). Toggle the swap button to reverse the order and see directly that AB ≠ BA: shaping then orienting leaves the part in a different position from orienting then shaping.
-</Callout>
+<FigureCanvas
+  client:load
+  figureId="linear-collapse"
+  caption="Without a nonlinearity, two linear layers are equivalent to one. The two-layer network x → W₁ → h → W₂ → y computes exactly the same function as the single-layer network x → W₂W₁ → y. Depth without nonlinearity adds no representational power."
+  alt="Network diagram showing two-layer linear network on top: x connected to h by arrow labelled W₁, and h connected to y by arrow labelled W₂. An equivalence symbol divides the diagram. Below, a single-layer network: x connected directly to y by an arrow labelled W₂W₁. The bottom arrow is highlighted in blue to emphasise it is one matrix."
+/>

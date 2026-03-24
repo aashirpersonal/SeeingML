@@ -1,0 +1,89 @@
+{
+  "id": "fs-checkpoint",
+  "chapterId": "feature-selection",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 4,
+  "title": "Check Your Understanding",
+  "instructions": "These questions test the concepts covered in the chapter. Select an answer, then reveal the explanation.",
+  "questions": [
+    {
+      "id": "fs-q1",
+      "type": "multiple-choice",
+      "question": "A dataset includes both 'number of prior hospital admissions' and 'number of chronic conditions on record'. Both correlate with the readmission outcome. The two features also correlate strongly with each other. What type of feature problem does this represent?",
+      "options": [
+        "Irrelevance — neither feature has a meaningful relationship to readmission",
+        "Redundancy — both features carry signal about the target, but they largely duplicate each other's information",
+        "Overfitting — including correlated features always causes a model to overfit",
+        "Multimodality — the features have different distributions and should be separated"
+      ],
+      "correct": 1,
+      "explanation": "Redundancy occurs when two or more features carry signal about the target but track the same underlying variable. Prior admissions and chronic condition count both predict readmission, but through overlapping paths — sicker patients tend to have both. Once the model has learned the pattern from one, the other provides relatively little new information. This is distinct from irrelevance, where a feature has no statistical relationship to the outcome at all.",
+      "linkedObjective": "fs-obj-1"
+    },
+    {
+      "id": "fs-q2",
+      "type": "multiple-choice",
+      "question": "A team runs Pearson correlation between each of 500 candidate features and a binary classification target, discards the bottom 400, and trains a model on the top 100. Which statement accurately describes a limitation of this approach?",
+      "options": [
+        "Pearson correlation cannot handle binary targets — a chi-squared test must be used instead",
+        "The approach cannot detect features that are individually weakly correlated with the target but strongly informative when combined",
+        "Filter methods require the training data to be normally distributed before scores can be computed",
+        "Discarding 400 features will always reduce model accuracy regardless of their correlation scores"
+      ],
+      "correct": 1,
+      "explanation": "Filter methods score each feature independently. Two features that individually show near-zero correlation with the target can together perfectly predict it — the XOR relationship is the canonical example. By scoring and discarding in isolation, filter methods cannot detect these interaction effects. Wrapper and embedded methods evaluate features in the context of what other features are present, catching patterns that filter methods miss.",
+      "linkedObjective": "fs-obj-2"
+    },
+    {
+      "id": "fs-q3",
+      "type": "true-or-false",
+      "statement": "Wrapper methods are computationally faster than filter methods because they only need to train the model once on the full feature set.",
+      "correct": false,
+      "explanation": "Wrapper methods are substantially slower than filter methods. Filter methods compute a statistic directly from the data without training any model at all. Wrapper methods train a model once per candidate subset evaluated — forward selection alone requires approximately p(p+1)/2 model training runs for p features. This is why wrapper methods are typically reserved for smaller feature sets where the computational cost is manageable.",
+      "linkedObjective": "fs-obj-2"
+    },
+    {
+      "id": "fs-q4",
+      "type": "multiple-choice",
+      "question": "A Lasso regression is trained on a dataset with 20 features. The regularisation parameter $\\lambda$ is increased from 0.01 to 0.5. What is the most likely effect on the trained model?",
+      "options": [
+        "More feature weights are driven to exactly zero, producing a sparser model that uses fewer features",
+        "All feature weights increase proportionally as the penalty absorbs some of the training loss",
+        "The model becomes more non-linear, fitting curved decision boundaries",
+        "Feature weights approach but never reach zero — L1 regularisation can only shrink weights, not zero them"
+      ],
+      "correct": 0,
+      "explanation": "The L1 penalty drives weights to exactly zero — not merely close to zero — through the geometric property of the L1 norm. At higher λ, the penalty is stronger and more weights are zeroed out, leaving only features whose predictive contribution outweighs the regularisation cost. Option 3 is incorrect: Lasso applies to linear models and does not introduce non-linearity. Option 4 is incorrect: the corner geometry of the L1 norm is precisely what causes exact zeros, unlike the L2 norm used in ridge regression.",
+      "linkedObjective": "fs-obj-2"
+    },
+    {
+      "id": "fs-q5",
+      "type": "ordering",
+      "question": "Arrange the steps of forward selection in the correct order from first to last.",
+      "items": [
+        "Evaluate each remaining feature by training a model with the current selected set plus that one feature",
+        "Add the feature that produced the best validation performance to the selected set",
+        "Begin with an empty selected feature set",
+        "Stop when no remaining feature improves validation performance above the threshold"
+      ],
+      "correctOrder": [2, 0, 1, 3],
+      "explanation": "Forward selection is a greedy sequential search. It starts with nothing selected, then at each step trains the model once per remaining candidate (adding each to the current set temporarily), adds the best-performing candidate permanently, and repeats. The process terminates when no remaining feature improves performance — either because all useful features have been found or because the remaining features hurt due to noise or redundancy.",
+      "linkedObjective": "fs-obj-2"
+    },
+    {
+      "id": "fs-q6",
+      "type": "multiple-choice",
+      "question": "Two features both receive a Pearson correlation score of 0.71 against the target. After selecting one of them, why might adding the second provide only marginal improvement?",
+      "options": [
+        "Because a Pearson score of 0.71 is below the threshold where a feature is considered informative",
+        "Because the two features may be highly correlated with each other, so the second carries mostly information the model has already learned from the first",
+        "Because filter methods round scores to two decimal places, making any distinction between similarly-scored features unreliable",
+        "Because Pearson correlation scores above 0.5 indicate the feature is already captured in the model's bias term"
+      ],
+      "correct": 1,
+      "explanation": "A high correlation score with the target does not imply that two such features are independent of each other. If two features are also strongly correlated with one another, they largely track the same underlying variable. Once the model has learned the pattern from the first feature, the second provides primarily redundant information — the predictive value it adds over the first is much smaller than its individual score suggests. This is why checking inter-feature correlation is an important second step after filter scoring.",
+      "linkedObjective": "fs-obj-4"
+    }
+  ]
+}

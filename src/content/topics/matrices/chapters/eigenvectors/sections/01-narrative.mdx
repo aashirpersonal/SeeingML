@@ -7,8 +7,10 @@ estimatedMinutes: 5
 title: "Directions That Don't Rotate"
 glossaryTerms: ["eigenvector", "eigenvalue", "pca"]
 mathIntensity: "medium"
-hasCode: false
+hasCode: true
 ---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
 
 Apply a matrix to most vectors and something changes: the vector rotates to a new direction, not just a new length. But a few special directions survive the transformation with their direction intact — they only stretch or shrink, never rotating. These are **eigenvectors**.
 
@@ -25,10 +27,25 @@ If **v** is an eigenvector of matrix A with eigenvalue λ, then:
 
 Reading this left to right: multiply the matrix A by the vector **v**, and you get back the exact same vector **v**, scaled by the scalar λ. The direction of **v** is unchanged. Its length is multiplied by |λ|.
 
-Each symbol's role:
-- **A** — the matrix (the transformation)
-- **v** — the eigenvector (a direction the transformation acts along)
-- **λ** — the eigenvalue (the stretch factor — how much **v** scales)
+A is the matrix, **v** is the eigenvector (a direction preserved by the transformation), and λ is the eigenvalue (the scalar stretch factor). To see this concretely, take A = [[2, 1], [1, 2]] and test three directions. Applying A to (1, 1):
+
+<MathBlock
+  label="Worked example: eigenvector check"
+  latex="A\begin{pmatrix}1\\1\end{pmatrix} = \begin{pmatrix}2\cdot1+1\cdot1\\1\cdot1+2\cdot1\end{pmatrix} = \begin{pmatrix}3\\3\end{pmatrix} = 3\begin{pmatrix}1\\1\end{pmatrix}"
+/>
+
+The output (3, 3) is exactly 3 times the input (1, 1) — same direction, three times longer. So (1, 1) is an eigenvector with λ = 3. Testing (1, 0): the output is (2, 1), which points in a different direction — not an eigenvector. Testing (1, −1): A(1, −1) = (1, −1), so λ = 1 and the vector is completely unchanged.
+
+<MathBlock
+  label="Second eigenvector"
+  latex="A\begin{pmatrix}1\\-1\end{pmatrix} = \begin{pmatrix}2\cdot1+1\cdot(-1)\\1\cdot1+2\cdot(-1)\end{pmatrix} = \begin{pmatrix}1\\-1\end{pmatrix} = 1\cdot\begin{pmatrix}1\\-1\end{pmatrix}"
+/>
+
+<FigureCanvas
+  client:load
+  figureId="eigenvector-vs-non-eigenvector"
+  caption="A = [[2, 1], [1, 2]] applied to three test directions. (1, 0) changes direction — not an eigenvector. (1, 1) stretches by λ = 3. (1, −1) is unchanged at λ = 1."
+/>
 
 ## What eigenvalues mean
 
@@ -45,13 +62,21 @@ The eigenvalue λ determines the effect on the eigenvector's length and directio
   ]}
 />
 
+The sign and magnitude of the eigenvalue have a direct interpretation in machine learning. The Hessian matrix of a loss function — the matrix of second partial derivatives — has eigenvalues that control how steeply the loss curves in each direction. A large eigenvalue means the loss is highly curved along that eigenvector, requiring a small learning rate in that direction. A negative eigenvalue reveals a saddle point. Understanding eigenvalues turns gradient descent from a black box into a geometric tool.
+
+<FigureCanvas
+  client:load
+  figureId="eigenvalue-effects"
+  caption="The same eigenvector (0.6, 0.8) under five eigenvalues: stretched, compressed, unchanged, flipped, and collapsed."
+/>
+
 <Callout type="insight">
 A diagonal matrix's eigenvectors are exactly the standard basis vectors. For A = [[3, 0], [0, 1]], multiplying A by (1, 0) gives (3, 0) — same direction, scaled by 3. Multiplying A by (0, 1) gives (0, 1) — unchanged. The diagonal entries 3 and 1 are the eigenvalues. Reading eigenvectors off a diagonal matrix requires no computation at all.
 </Callout>
 
 ## Not every matrix has real eigenvectors
 
-A pure rotation matrix — one that turns every vector by the same angle θ (with θ ≠ 0° and θ ≠ 180°) — has no real eigenvectors. Every real vector changes direction under such a rotation; there is no stable direction in the plane. The eigenvalues of a rotation matrix are complex numbers e^(iθ) and e^(−iθ), which have no real-valued eigenvectors.
+A pure rotation matrix — one that turns every vector by the same angle θ (with θ ≠ 0° and θ ≠ 180°) — has no real eigenvectors. Every real vector changes direction under such a rotation; there is no stable direction in the plane. The eigenvalues of a rotation matrix are complex numbers that encode the rotation angle — they correspond to circular motion in the complex plane, not to any real direction in 2D space.
 
 Symmetric matrices (where the entry at row i, column j equals the entry at row j, column i) are special: they always have real eigenvalues and their eigenvectors are always perpendicular to each other. The covariance matrices used in PCA are symmetric by construction — this is why PCA always yields real, perpendicular principal components.
 
@@ -67,14 +92,28 @@ Karl Pearson introduced principal component analysis in 1901 as a method for fit
 Compressing a 1000-feature dataset to 10 dimensions via PCA retains the 10 eigenvectors with the largest eigenvalues and discards the rest. This is the best 10-dimensional approximation of the data in the least-squares sense. In practice, PCA is computed via singular value decomposition of the data matrix rather than explicitly forming the covariance matrix, which avoids numerical issues with large feature counts.
 </RealWorldNote>
 
+<FigureCanvas
+  client:load
+  figureId="pca-data-cloud"
+  caption="80 data points drawn from a two-feature distribution with covariance [[4, 2], [2, 2]]. PC1 captures most variance; PC2 is perpendicular and captures the remainder."
+/>
+
+<CodeBlock language="python" filename="eigenvectors.py">
+{`import numpy as np
+
+A = np.array([[2, 1], [1, 2]])
+eigenvalues, eigenvectors = np.linalg.eig(A)
+print(eigenvalues)    # [3. 1.]
+print(eigenvectors)   # columns are eigenvectors: (1/√2)[1, 1] and (1/√2)[1, −1]
+
+# PCA via NumPy: eigenvectors of the covariance matrix
+data = np.random.randn(100, 2) @ np.linalg.cholesky([[4, 2], [2, 2]]).T
+cov = np.cov(data.T)
+eigenvalues_pca, principal_components = np.linalg.eigh(cov)
+# eigh is for symmetric matrices — always returns real eigenvalues`}
+</CodeBlock>
+
 <CommonMistake>
 Eigenvectors are not always the x and y axes. This is only true for diagonal matrices. For a symmetric matrix like [[2, 1], [1, 2]], the eigenvectors point along the diagonal directions (1, 1) and (1, −1), normalised — not along the coordinate axes. The eigenvectors depend entirely on the specific entries of the matrix.
 </CommonMistake>
 
-<Callout type="tip">
-  The playground frames the matrix as a stress tensor acting on a structural material. Most directions both stretch and rotate under the stress — but the eigenvector directions only stretch. Load the four presets in turn: symmetric stress gives two perpendicular eigenvectors, diagonal stress gives eigenvectors on the coordinate axes, pure rotation gives no real eigenvectors at all, and shear stress gives a single repeated direction.
-</Callout>
-
-<KeyTerm id="eigenvector" />
-<KeyTerm id="eigenvalue" />
-<KeyTerm id="pca" />

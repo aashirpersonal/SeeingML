@@ -1,0 +1,270 @@
+{
+  "playgroundSchemaVersion": 1,
+  "id": "fs-playground-selection-explorer",
+  "chapterId": "feature-selection",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 8,
+  "playgroundType": "scatter-boundary",
+  "title": "Feature Selection Explorer",
+  "subtitle": "Compare six candidate features for predicting hospital readmission. The scatter shows class separation for any two features you choose. The bar chart ranks all six by their statistical relationship to the outcome.",
+  "computationEngine": "browser-math",
+  "parameters": [
+    {
+      "id": "featureX",
+      "label": "X-axis feature",
+      "description": "Which patient measurement to plot on the horizontal axis",
+      "type": "select",
+      "default": "prior_admissions",
+      "group": "axes",
+      "options": [
+        { "value": "prior_admissions", "label": "Prior Admissions", "description": "Number of times this patient was previously admitted in the last 2 years" },
+        { "value": "length_of_stay", "label": "Length of Stay (days)", "description": "Number of days in hospital during the current admission" },
+        { "value": "age", "label": "Age (years)", "description": "Patient age at time of admission" },
+        { "value": "medications", "label": "Medications Prescribed", "description": "Number of distinct medications on the discharge prescription" },
+        { "value": "distance_km", "label": "Distance to Hospital (km)", "description": "Distance from patient's registered address to the hospital" },
+        { "value": "id_digit_sum", "label": "Patient ID Digit Sum", "description": "Sum of digits in the patient's administrative ID number" }
+      ],
+      "affects": "scatter x-axis and importance bar highlighting",
+      "pedagogicalWeight": "core",
+      "scenarioLabel": "Horizontal axis — which patient measurement to compare",
+      "tooltip": "Swapping this feature changes what the horizontal spread of dots represents. Try features from the top and bottom of the importance bar chart to see how directly a feature's score translates to visible class separation in the scatter."
+    },
+    {
+      "id": "featureY",
+      "label": "Y-axis feature",
+      "description": "Which patient measurement to plot on the vertical axis",
+      "type": "select",
+      "default": "length_of_stay",
+      "group": "axes",
+      "options": [
+        { "value": "prior_admissions", "label": "Prior Admissions" },
+        { "value": "length_of_stay", "label": "Length of Stay (days)" },
+        { "value": "age", "label": "Age (years)" },
+        { "value": "medications", "label": "Medications Prescribed" },
+        { "value": "distance_km", "label": "Distance to Hospital (km)" },
+        { "value": "id_digit_sum", "label": "Patient ID Digit Sum" }
+      ],
+      "affects": "scatter y-axis and importance bar highlighting",
+      "pedagogicalWeight": "core",
+      "scenarioLabel": "Vertical axis — a second patient measurement to pair with",
+      "tooltip": "Try pairing a strong predictor with a weaker one to see how much the weak feature adds beyond what the strong one already captures. When two features are correlated with each other, the second adds less separation than its individual importance score would suggest."
+    },
+    {
+      "id": "scoringMethod",
+      "label": "Scoring method",
+      "description": "Statistical measure used to rank all six features",
+      "type": "select",
+      "default": "pearson",
+      "group": "method",
+      "options": [
+        { "value": "pearson", "label": "Pearson Correlation", "description": "Linear relationship between feature and binary outcome." },
+        { "value": "mutual_info", "label": "Mutual Information", "description": "Any statistical dependency, including non-linear." },
+        { "value": "variance", "label": "Variance Threshold", "description": "Feature spread only — ignores the target." }
+      ],
+      "affects": "importance bar chart scores and ranking",
+      "pedagogicalWeight": "secondary",
+      "scenarioLabel": "How to score each measurement's predictive usefulness",
+      "tooltip": "Changes the statistic used to rank all six features in the bar chart. Pearson scores linear alignment with readmission outcome. Mutual information scores any statistical dependency. Variance threshold ignores the outcome entirely — it only checks whether a feature varies enough to be worth including."
+    },
+    {
+      "id": "showBoundary",
+      "label": "Show decision boundary",
+      "description": "Overlay the nearest-centroid decision boundary on the scatter plot",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "boundary overlay visibility",
+      "pedagogicalWeight": "secondary",
+      "scenarioLabel": "Show where a simple model would draw the line",
+      "tooltip": "Toggles the nearest-centroid decision boundary. The boundary shows where a model using only these two features would separate likely-readmitted from likely-not-readmitted patients. A boundary cutting through dense mixed regions means the two features leave much of the decision unresolved."
+    }
+  ],
+  "parameterGroups": [
+    { "id": "axes", "label": "Feature Axes", "collapsible": false, "defaultExpanded": true },
+    { "id": "method", "label": "Scoring Method", "collapsible": true, "defaultExpanded": true },
+    { "id": "display", "label": "Display Options", "collapsible": true, "defaultExpanded": false }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "patientDataset",
+    "inlineData": {
+      "n": 200,
+      "seed": 42,
+      "features": ["prior_admissions", "length_of_stay", "age", "medications", "distance_km", "id_digit_sum"],
+      "featureLabels": {
+        "prior_admissions": "Prior Admissions",
+        "length_of_stay": "Length of Stay",
+        "age": "Age",
+        "medications": "Medications",
+        "distance_km": "Distance to Hospital",
+        "id_digit_sum": "Patient ID Digit Sum"
+      },
+      "targetColumn": "readmitted",
+      "targetLabels": { "0": "Not Readmitted", "1": "Readmitted" },
+      "correlationsWithTarget": {
+        "prior_admissions": 0.65,
+        "length_of_stay": 0.58,
+        "medications": 0.45,
+        "age": 0.35,
+        "distance_km": 0.10,
+        "id_digit_sum": 0.00
+      },
+      "interFeatureCorrelation": {
+        "prior_admissions_medications": 0.62
+      },
+      "noiseFeature": "id_digit_sum"
+    },
+    "expectedShape": {
+      "pointCount": 200,
+      "coordinateRange": [0, 1]
+    }
+  },
+  "visualizationLayers": [
+    {
+      "id": "scatter-points",
+      "layerType": "scatter",
+      "config": {
+        "xParam": "featureX",
+        "yParam": "featureY",
+        "colorByTarget": true,
+        "class0Color": "#f5a623",
+        "class1Color": "#4a9eff",
+        "pointRadius": 4,
+        "pointOpacity": 0.75
+      },
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "a11yDescription": "Scatter plot of 200 patients coloured by readmission outcome. Orange: not readmitted. Blue: readmitted."
+    },
+    {
+      "id": "decision-boundary",
+      "layerType": "contour",
+      "config": {
+        "boundaryType": "nearest-centroid",
+        "visibleWhenParam": "showBoundary",
+        "strokeColor": "var(--color-text-subtle)",
+        "fillAlpha": 0.08
+      },
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": true,
+      "label": "Decision boundary",
+      "a11yDescription": "Nearest-centroid decision boundary separating predicted readmitted and not-readmitted regions."
+    }
+  ],
+  "insights": [
+    {
+      "id": "fs-insight-noise",
+      "trigger": "Set either axis to Patient ID Digit Sum",
+      "observation": "Blue and orange dots become completely interleaved — no separation is visible along that axis",
+      "explanation": "The ID digit sum has zero mathematical relationship to readmission risk. Any pattern the model finds on this feature in training data is coincidental and dataset-specific."
+    },
+    {
+      "id": "fs-insight-strong-pair",
+      "trigger": "Set X to Prior Admissions and Y to Length of Stay",
+      "observation": "Blue dots concentrate in the upper-right; orange dots cluster lower-left",
+      "explanation": "Both features carry strong, largely independent signal. Prior admissions reflects historical disease complexity; length of stay reflects severity of the current episode."
+    },
+    {
+      "id": "fs-insight-redundancy",
+      "trigger": "Set X to Prior Admissions and Y to Medications Prescribed",
+      "observation": "Separation is visible, but barely better than prior admissions alone would produce",
+      "explanation": "Both features correlate with readmission and with each other. Once the model learns from prior admissions, medications adds relatively little new signal. This is redundancy."
+    },
+    {
+      "id": "fs-insight-scoring-methods",
+      "trigger": "Switch Scoring Method between Pearson and Mutual Information",
+      "observation": "Rankings stay mostly consistent but relative scores shift, especially for age",
+      "explanation": "Age has a non-linear relationship with readmission risk. Pearson underestimates it; mutual information scores it higher because it captures non-linear dependency."
+    }
+  ],
+  "initialState": {
+    "featureX": "prior_admissions",
+    "featureY": "length_of_stay",
+    "scoringMethod": "pearson",
+    "showBoundary": true
+  },
+  "resetBehavior": "keep-parameters",
+  "fallbackMode": "text-only",
+  "fallbackMdxPath": "topics/features-representations/chapters/feature-selection/sections/fallback-playground.mdx",
+  "noscriptFallback": "This interactive playground displays 200 simulated hospital patients as a scatter plot coloured by readmission outcome (blue: readmitted within 30 days, orange: not readmitted). Any two of six patient measurements — prior admissions, length of stay, age, medications prescribed, distance to hospital, and patient ID digit sum — can be selected as axes. A bar chart alongside the scatter ranks all six features by Pearson correlation, mutual information, or variance threshold. Strong features produce visible class separation; the ID digit sum produces completely interleaved dots. A nearest-centroid decision boundary can be toggled on and off.",
+  "a11yDescription": "A scatter plot of 200 patients with two selectable feature axes and a bar chart ranking all six candidate features by their relationship to the readmission outcome.",
+  "context": {
+    "scenario": "200 patients discharged from a regional hospital. Each was either readmitted within 30 days of discharge or not. The hospital wants to build a readmission prediction model but has 6 candidate measurements and needs to decide which are worth including.",
+    "elementMeaning": "Each dot is one patient. Blue dots were readmitted within 30 days. Orange dots were not. The dot's position is determined entirely by the two measurements selected on the axes.",
+    "axes": {
+      "x": "The patient measurement selected for the horizontal axis (defaults to Prior Admissions)",
+      "y": "The patient measurement selected for the vertical axis (defaults to Length of Stay)"
+    },
+    "defaultStateDescription": "The default view shows Prior Admissions on horizontal and Length of Stay on vertical — the two strongest predictors. Blue dots concentrate in the upper-right; orange dots cluster toward the lower-left. The bar chart ranks all six features by Pearson correlation with the readmission outcome.",
+    "whatToNotice": "Before changing anything: look at where the blue and orange dots sit relative to each axis independently. Which axis does more work separating the two groups? Now imagine replacing one axis with the Patient ID Digit Sum — where do you predict the dots would land?"
+  },
+  "interpretations": [
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Exploring Feature Signal",
+      "body": "Each dot is a patient. Blue dots were readmitted within 30 days; orange were not. The bar chart ranks all six candidate features by how strongly each correlates with the readmission outcome under the selected scoring method. Features near the top tend to produce visible class separation in the scatter; features near the bottom tend to produce interleaved, indistinguishable clouds.",
+      "implication": "A model trained on features from the top of the ranking will have more signal to learn from than one trained on features from the bottom.",
+      "leadsTo": "Topic 3 explores what happens to feature spaces as the number of retained features grows — the curse of dimensionality."
+    },
+    {
+      "id": "interp-strong-pair",
+      "conditions": [
+        { "param": "featureX", "operator": "==", "value": "prior_admissions" },
+        { "param": "featureY", "operator": "==", "value": "length_of_stay" }
+      ],
+      "headline": "Two Strong Predictors — Clear Separation",
+      "body": "Prior admissions and length of stay are the strongest predictors in this dataset. Patients with multiple prior admissions and long current stays cluster in the upper-right, overwhelmingly readmitted. The two features carry largely independent signal — prior admissions reflects historical disease complexity; length of stay reflects severity of the current episode.",
+      "implication": "A model trained on just these two features would capture most of the available predictive signal. Adding weaker or noisy features introduces dimensions the model must learn to discount.",
+      "leadsTo": "Embedded methods like Lasso would retain both features at moderate regularisation strength and zero out distance and ID digit sum first."
+    },
+    {
+      "id": "interp-noise-x",
+      "conditions": [
+        { "param": "featureX", "operator": "==", "value": "id_digit_sum" }
+      ],
+      "headline": "Pure Noise on the Horizontal Axis",
+      "body": "The patient ID digit sum is a constructed irrelevant feature derived from an administrative identifier with no clinical meaning. Blue and orange dots are completely interleaved along this axis. The decision boundary is arbitrary — any split threshold has no relationship to actual readmission risk. Any pattern in the training data is coincidental.",
+      "implication": "A model that includes this feature will fit patterns specific to this dataset's ID assignments. Those patterns will not appear in new patients from a different time period or registration batch."
+    },
+    {
+      "id": "interp-noise-y",
+      "conditions": [
+        { "param": "featureY", "operator": "==", "value": "id_digit_sum" }
+      ],
+      "headline": "Pure Noise on the Vertical Axis",
+      "body": "The patient ID digit sum on the vertical axis produces the same result as on the horizontal: blue and orange dots are completely interleaved. No value on this axis corresponds to higher or lower readmission risk. The boundary the model draws through this dimension is meaningless for new patients.",
+      "implication": "Including this feature does not just fail to help — it actively misleads the model by providing a dimension of variation to fit that has no connection to the outcome."
+    },
+    {
+      "id": "interp-correlated-pair",
+      "conditions": [
+        { "param": "featureX", "operator": "==", "value": "prior_admissions" },
+        { "param": "featureY", "operator": "==", "value": "medications" }
+      ],
+      "headline": "Correlated Features — Redundant Signal",
+      "body": "Prior admissions and medications prescribed are both correlated with readmission risk — and with each other. Patients with complex chronic conditions tend to have both many admissions and many medications. Both features earn high scores individually, but together they capture less than twice the signal their scores suggest.",
+      "implication": "In a linear model trained on both, the coefficients may become unstable — a small change in the dataset shifts credit between the two correlated predictors. Removing medications once prior admissions is included usually improves stability without meaningfully reducing accuracy."
+    },
+    {
+      "id": "interp-weak-pair",
+      "conditions": [
+        { "param": "featureX", "operator": "==", "value": "distance_km" },
+        { "param": "featureY", "operator": "==", "value": "id_digit_sum" }
+      ],
+      "headline": "No Usable Signal",
+      "body": "Distance to hospital shows only weak, inconsistent correlation with readmission — the relationship changes direction across patient subgroups. Paired with the ID digit sum, which has zero signal, neither axis provides meaningful separation. Both rank near the bottom under every scoring method.",
+      "implication": "A filter method with any reasonable threshold would discard both features before model training."
+    }
+  ],
+  "glossaryBridge": [
+    "feature-selection",
+    "filter-method",
+    "mutual-information",
+    "pearson-correlation",
+    "redundant-feature"
+  ]
+}

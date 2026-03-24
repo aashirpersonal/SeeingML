@@ -5,7 +5,7 @@
   "order": 5,
   "estimatedMinutes": 2,
   "title": "Check Your Understanding",
-  "instructions": "Three questions on eigenvectors, eigenvalues, and PCA. Select an answer, then reveal to see the explanation.",
+  "instructions": "Four questions on eigenvectors, eigenvalues, and PCA. Select an answer, then reveal to see the explanation.",
   "questions": [
     {
       "id": "ev-q1",
@@ -26,7 +26,7 @@
       "type": "true-or-false",
       "statement": "A pure 2D rotation matrix (rotating by 45°) has two real eigenvectors.",
       "correct": false,
-      "explanation": "False. A rotation by 45° — or any angle other than 0° or 180° — has no real eigenvectors. Every real vector in the 2D plane changes direction under such a rotation; there is no real direction that stays on its own line. The eigenvalues are the complex numbers e^(iπ/4) and e^(−iπ/4), which encode the rotation angle. Real eigenvectors only exist for rotations by 0° (identity, every vector is an eigenvector with λ = 1) and 180° (negation, every vector is an eigenvector with λ = −1).",
+      "explanation": "False. A rotation by 45° — or any angle other than 0° or 180° — has no real eigenvectors. Every real vector in the 2D plane changes direction under such a rotation; there is no real direction that stays on its own line. The eigenvalues are complex numbers that encode the rotation angle — they correspond to circular motion in the complex plane, not to any real 2D direction. Real eigenvectors only exist for rotations by 0° (identity, every vector is an eigenvector with λ = 1) and 180° (negation, every vector is an eigenvector with λ = −1).",
       "linkedObjective": "ev-obj-2"
     },
     {
@@ -40,8 +40,22 @@
         "The eigenvectors of the data matrix itself, not the covariance matrix"
       ],
       "correct": 0,
-      "explanation": "PCA computes the covariance matrix Σ of the centred data — a symmetric matrix whose (i, j) entry measures how much feature i and feature j vary together. The eigenvectors of Σ are the principal components: directions in feature space. Each eigenvalue measures the variance of the data projected onto its eigenvector. Sorting by eigenvalue from largest to smallest puts the most informative direction first. Keeping only the top k eigenvectors gives the best k-dimensional compression of the data.",
+      "explanation": "PCA computes the covariance matrix of the centred data — a symmetric matrix whose (i, j) entry measures how much feature i and feature j vary together. The eigenvectors of this covariance matrix are the principal components: directions in feature space. Each eigenvalue measures the variance of the data projected onto its eigenvector. Sorting by eigenvalue from largest to smallest puts the most informative direction first. Keeping only the top k eigenvectors gives the best k-dimensional compression of the data.",
       "linkedObjective": "ev-obj-4"
+    },
+    {
+      "id": "ev-q4",
+      "type": "multiple-choice",
+      "question": "In the eigenvector equation Av = λv, what does the eigenvalue λ represent?",
+      "options": [
+        "The scalar factor by which the eigenvector v is stretched or compressed — |λ| gives the new length relative to the original",
+        "The angle by which the eigenvector rotates under the transformation",
+        "The determinant of the matrix A",
+        "The number of independent eigenvectors that A has"
+      ],
+      "correct": 0,
+      "explanation": "In Av = λv, A is the matrix, v is the eigenvector, and λ is the eigenvalue — the scalar that satisfies the equation. Multiplying A by v gives back exactly λv: the same direction as v, scaled by λ. The magnitude |λ| is the stretch factor (how much the length changes), and the sign of λ tells you whether the direction is preserved (λ > 0) or flipped (λ < 0). Crucially, the eigenvector does not rotate at all — only its length changes. This is what makes eigenvectors the natural axes of a linear transformation.",
+      "linkedObjective": "ev-obj-1"
     }
   ]
 }

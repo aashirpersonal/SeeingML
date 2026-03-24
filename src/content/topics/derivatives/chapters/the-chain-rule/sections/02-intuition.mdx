@@ -2,4 +2,6 @@
 title: Think About It
 ---
 
+Before the deep-network case: consider a simpler scenario. One function doubles its input — a nudge of size 1 becomes a nudge of size 2. A second function triples its input. If you compose them — run the input through both — how much does the output change for a nudge of size 1 at the input? Write down your answer before continuing.
+
 Suppose every layer in a ten-layer network has a local derivative of exactly 0.5 at the current point. The gradient that reaches the first layer is the product of ten factors of 0.5: approximately 0.001. Now suppose the local derivatives were 2 instead of 0.5. What happens to the gradient at the first layer? What does that imply for training — and what new problem might it create?

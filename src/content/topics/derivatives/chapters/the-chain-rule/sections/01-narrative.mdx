@@ -8,9 +8,20 @@ keyTerms:
   - composition
 ---
 
+import FigureCanvas from '@components/figures/FigureCanvas';
+
 ## Functions inside functions
 
 Most functions in machine learning are compositions. A sigmoid activation takes a linear transformation as its input. A loss function takes a network output as its input. A network output is itself the result of ten or twenty composed transformations. To train any of these systems, you need to differentiate through the composition — that is exactly what the chain rule does.
+
+Think of it this way: if a tiny nudge Δx at the input gets scaled by a factor of 3 through the inner function, and then that intermediate result gets scaled by a factor of 2 through the outer function, the total effect on the output is 3 × 2 = 6 times the original nudge. The chain rule formalises this: the total sensitivity of the output to the input is the product of the sensitivities at each stage. Compose two functions, multiply their individual derivatives.
+
+<FigureCanvas
+  client:load
+  figureId="chain-rule-nudge"
+  caption="A nudge entering the composition gets scaled by the inner stage's derivative, then scaled again by the outer stage's derivative. The total scaling is their product — that is the chain rule, made visible."
+  alt="Animated diagram showing a nudge arrow entering two sequential boxes. Each box scales the arrow by its local derivative. The output arrow width equals the product of the two scalings."
+/>
 
 The chain rule states: if <InlineMath latex="y = f(g(x))" />, then
 
@@ -18,29 +29,24 @@ The chain rule states: if <InlineMath latex="y = f(g(x))" />, then
 
 The outer derivative <InlineMath latex="dy/du" /> is evaluated at <InlineMath latex="u = g(x)" />, not at <InlineMath latex="x" />. The inner derivative <InlineMath latex="du/dx" /> is evaluated at <InlineMath latex="x" />. Their product gives the total rate of change of <InlineMath latex="y" /> with respect to <InlineMath latex="x" />.
 
-<Figure
-  src="/images/mathematical-foundations/derivatives/chain-rule-composition.svg"
-  alt="Two boxes labelled g and f in sequence. x enters g to produce u; u enters f to produce y. The annotation du/dx appears above g and dy/du above f. Below: dy/dx = dy/du · du/dx."
-  caption="A two-stage composition. The chain rule says the total derivative is the product of the local derivatives at each stage."
-  width={480}
-  height={160}
-/>
-
 ## A worked example
 
-Let <InlineMath latex="g(x) = x^2" /> and <InlineMath latex="f(u) = \sin(u)" />, so <InlineMath latex="y = \sin(x^2)" />.
+Consider a single neuron: the input x is multiplied by weight w, then passed through the sigmoid activation. The output is y = σ(wx).
 
-- Inner derivative: <InlineMath latex="du/dx = 2x" />
-- Outer derivative: <InlineMath latex="dy/du = \cos(u) = \cos(x^2)" />
-- Chain rule result: <InlineMath latex="dy/dx = \cos(x^2) \cdot 2x" />
+This is a composition. The inner function is g(x) = wx. The outer function is f(u) = σ(u). Applying the chain rule:
 
-You can verify this makes sense at <InlineMath latex="x = 0" />: <InlineMath latex="dy/dx = \cos(0) \cdot 0 = 0" />. The function <InlineMath latex="\sin(x^2)" /> is flat at the origin, which is geometrically correct.
+<MathBlock latex="\frac{dy}{dx} = \underbrace{\sigma(wx)(1 - \sigma(wx))}_{\text{outer: } f'(g(x))} \cdot \underbrace{w}_{\text{inner: } g'(x)}" />
 
-The rule extends to any number of composed functions. For <InlineMath latex="y = f(g(h(x)))" />:
+The inner derivative g′(x) = w — the weight itself. The outer derivative f′(u) = σ(u)(1 − σ(u)) — the sigmoid's own derivative, evaluated at the inner function's output.
 
-<MathBlock latex="\frac{dy}{dx} = \frac{dy}{dv} \cdot \frac{dv}{du} \cdot \frac{du}{dx}" />
+With specific numbers: let w = 2, x = 1. Then wx = 2, σ(2) ≈ 0.880, and σ(2)(1 − 0.880) ≈ 0.105.
+The chain rule gives dy/dx = 0.105 × 2 = 0.210.
 
-where <InlineMath latex="u = h(x)" /> and <InlineMath latex="v = g(u)" />. Each arrow in the chain contributes one multiplicative factor.
+<Callout type="insight">
+Notice that the sigmoid derivative σ(u)(1 − σ(u)) is at most 0.25 — it is maximised at u = 0 and shrinks toward zero for large |u|. This means every neuron using sigmoid activation contributes at most a factor of 0.25 to the chain rule product. In a deep network with ten sigmoid layers, the gradient at the first layer is multiplied by at most 0.25¹⁰ ≈ 10⁻⁶. This is the vanishing gradient problem — encountered in full in the next section.
+</Callout>
+
+For completeness: you can verify the chain rule on pure-math functions the same way. For y = sin(x²), the inner derivative is 2x and the outer derivative is cos(x²), giving dy/dx = cos(x²) · 2x. The mechanics are identical — only the functions differ.
 
 ## Neural networks are long compositions
 
@@ -54,12 +60,11 @@ This is <InlineMath latex="f_2 \circ \text{linear}_2 \circ f_1 \circ \text{linea
 
 where <InlineMath latex="h = f_1(W_1 x)" /> is the hidden layer output. Each factor is the local derivative at one stage of the forward computation.
 
-<Figure
-  src="/images/mathematical-foundations/derivatives/backprop-chain.svg"
-  alt="Three nodes labelled x, h, ŷ and a loss box L connected by forward arrows (grey) and backward arrows (purple) labelled ∂L/∂ŷ, ∂L/∂h, ∂L/∂w₁."
-  caption="Backpropagation runs the chain rule in reverse. Each backward arrow carries the gradient accumulated so far; each node multiplies it by the local derivative before passing it further left."
-  width={520}
-  height={200}
+<FigureCanvas
+  client:load
+  figureId="backprop-flow"
+  caption="Forward pass: values flow left to right through the network, computing each intermediate result. Backward pass: gradients flow right to left, each multiplied by the local derivative at that stage. The gradient at W₁ is the product of all local derivatives along the backward path."
+  alt="Animated two-layer network showing forward pass values computing left to right, then backward pass gradients multiplying right to left with concrete numbers at each stage."
 />
 
 ## Backpropagation in plain English
@@ -73,6 +78,28 @@ Backpropagation is the chain rule applied systematically:
 
 The backward pass visits layers in the reverse order of the forward pass — last layer first, first layer last — because the chain rule requires outer derivatives before inner ones.
 
+## A concrete backward pass
+
+Let x = 2, W₁ = 0.5, W₂ = 1.2, and the target output 1.0.
+
+**Forward pass:**
+- Inner activation input: W₁ · x = 0.5 × 2 = 1.0
+- Hidden unit: h = σ(1.0) ≈ 0.731
+- Network output: ŷ = W₂ · h = 1.2 × 0.731 = 0.877
+- Loss: L = (ŷ − 1)² = (−0.123)² ≈ 0.015
+
+**Backward pass:**
+- ∂L/∂ŷ = 2(ŷ − 1) = 2(−0.123) = −0.246
+- ∂ŷ/∂h = W₂ = 1.2
+- ∂h/∂(W₁x) = σ(1)(1 − σ(1)) ≈ 0.731 × 0.269 ≈ 0.197
+- ∂(W₁x)/∂W₁ = x = 2
+
+Chaining: ∂L/∂W₁ = (−0.246)(1.2)(0.197)(2) ≈ −0.116
+
+<MathBlock latex="\frac{\partial L}{\partial W_1} = \frac{\partial L}{\partial \hat{y}} \cdot \frac{\partial \hat{y}}{\partial h} \cdot \frac{\partial h}{\partial (W_1 x)} \cdot \frac{\partial (W_1 x)}{\partial W_1} = (-0.246)(1.2)(0.197)(2) \approx -0.116" />
+
+The gradient −0.116 tells gradient descent to increase W₁ slightly (step in the negative gradient direction). Every weight in every layer receives an update computed by exactly this chain of multiplications — the chain rule applied from output to input.
+
 <CommonMistake title="Backpropagation is not magic">
 Backpropagation is sometimes presented as a clever trick discovered by researchers. It is not. It is the direct application of the chain rule to a computation graph. Any software library that can represent a neural network as a graph of differentiable operations can implement backpropagation automatically — this is what PyTorch's autograd and TensorFlow's gradient tape do.
 </CommonMistake>
@@ -85,6 +112,15 @@ The chain rule multiplies derivatives together. If each local derivative has mag
 The sigmoid function's derivative peaks at 0.25. In a ten-layer network, the gradient passing through ten sigmoid layers is multiplied by up to ten factors of 0.25, giving at most <InlineMath latex="0.25^{10} \approx 10^{-6}" />. In practice the values are often smaller. Early layers in deep sigmoid networks train extraordinarily slowly or not at all. This was the central obstacle in deep learning until ReLU activations, residual connections, and careful initialisation schemes became standard.
 </Callout>
 
+ReLU's derivative is exactly 1 for positive inputs and 0 for negative — never a fraction, so the multiplicative shrinkage that compounds through sigmoid layers does not occur. Residual connections add a skip path that carries the gradient directly from later layers to earlier ones, bypassing the multiplication chain entirely: even if the intermediate layers have small local derivatives, the skip path delivers the gradient undiminished.
+
+<FigureCanvas
+  client:load
+  figureId="vanishing-gradient-depth"
+  caption="A gradient entering from the right is multiplied by the local derivative at each layer. With sigmoid activations (local derivative ≤ 0.25), the gradient reaches the first layer as a sliver. With ReLU activations (local derivative = 1), it passes through unchanged."
+  alt="Two horizontal chains of ten boxes each. Top chain shows gradient bar shrinking at each sigmoid layer, nearly vanishing by layer 1. Bottom chain shows gradient bar unchanged through ten ReLU layers."
+/>
+
 <Callout type="history">
 The chain rule as a rule of calculus is due to Leibniz (1676). Its application to training neural networks was formalised by Rumelhart, Hinton, and Williams in their 1986 paper "Learning representations by back-propagating errors" in Nature. They did not invent backpropagation — Werbos had described the idea in his 1974 PhD thesis — but the 1986 paper brought it to widespread attention and established the vocabulary still in use today.
 </Callout>
@@ -93,6 +129,3 @@ The chain rule as a rule of calculus is due to Leibniz (1676). Its application t
 Modern deep learning frameworks (PyTorch, JAX, TensorFlow) implement backpropagation via automatic differentiation. You define a computation graph by writing forward-pass code; the framework records each operation and its local derivative. Calling `.backward()` or `grad()` traverses the graph in reverse, applying the chain rule at each node. You never write a backward pass by hand.
 </RealWorldNote>
 
-<Callout type="tip">
-  The playground frames composition as a two-stage signal processing pipeline. Select sin(u) as the outer function and x² as the inner function, then drag to x = 0: the composed derivative vanishes even though neither function is flat there — the inner stage's zero derivative (2x = 0 at x = 0) blocks the entire gradient. Then try exp(u) with x³ and drag to x = 2.5: watch the composed derivative explode as both stages amplify simultaneously.
-</Callout>

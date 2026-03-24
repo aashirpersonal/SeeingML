@@ -1,0 +1,61 @@
+{
+  "id": "fe-checkpoint",
+  "chapterId": "feature-engineering",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Four questions on log transformation, binning, and interaction terms. Click a question to reveal the answer — there is no score.",
+  "questions": [
+    {
+      "id": "fe-q1",
+      "type": "multiple-choice",
+      "question": "A linear regression model is trained to predict log₁₀(house price). On the test set, a property with a true price of £500,000 gets a predicted log₁₀ value of 5.65. What is the model's actual price prediction in pounds?",
+      "options": [
+        "£565,000 — multiply the log value by £100,000 to get back to pounds",
+        "Approximately £446,000 — because 10^5.65 ≈ 446,000",
+        "Approximately £565,000 — because log₁₀(565,000) ≈ 5.75, so 5.65 must correspond to about £565,000",
+        "Approximately £5,650 — because the log₁₀ scale compresses the values by a factor of 100"
+      ],
+      "correct": 1,
+      "explanation": "To convert from log₁₀ space back to the original price scale, raise 10 to the power of the prediction: 10^5.65 ≈ 446,684 ≈ £447,000. The true price is £500,000 (log₁₀(500,000) ≈ 5.699), so the prediction error in log space is 5.699 − 5.65 = 0.049, which corresponds to a multiplicative factor of 10^0.049 ≈ 1.12 — about 12% underestimate. This is a much more natural error measure for property prices than a raw absolute error.",
+      "linkedObjective": "fe-obj-2"
+    },
+    {
+      "id": "fe-q2",
+      "type": "true-or-false",
+      "statement": "Binning a continuous feature always reduces model performance because it discards information by replacing exact values with group labels.",
+      "correct": false,
+      "explanation": "False. Binning reduces model performance only if the relationship between the feature and the target is truly linear and monotonic within each bin — in which case the exact value carries information that the bin label discards. But if the true relationship is a step function (as with property era and price), a categorical bin captures the genuine structure better than a linear coefficient on the raw continuous value. A model with a raw year feature must discover that 1938 and 1941 produce different price expectations from data alone; a model with an era feature already knows this. Binning guided by domain knowledge almost always improves performance when genuine structural discontinuities exist.",
+      "linkedObjective": "fe-obj-3"
+    },
+    {
+      "id": "fe-q3",
+      "type": "multiple-choice",
+      "question": "A dataset has two features: income (£20k–£200k) and loan amount requested (£10k–£50k). A logistic regression model predicts whether a loan will be approved. Which engineered feature is most likely to improve predictive performance?",
+      "options": [
+        "log(income) — because income is right-skewed and log transformation improves it",
+        "loan_amount × income — a product interaction term capturing the joint effect",
+        "loan_to_income_ratio = loan_amount ÷ income — capturing affordability, the genuine signal a lender uses",
+        "income − loan_amount — the difference captures how much surplus income a borrower has"
+      ],
+      "correct": 2,
+      "explanation": "Loan-to-income ratio is the engineered feature that captures the genuine signal: can this person afford to repay the loan? A £40k loan to someone earning £200k is very different from a £40k loan to someone earning £25k. Neither income nor loan amount alone captures this — their interaction, expressed as a ratio, does. Banks and credit scoring agencies use debt-to-income ratio explicitly. The product (loan × income) grows with both and is hard to interpret. The difference (income − loan) is income-scale-dependent and does not normalise for loan size. Log(income) addresses skew but does not capture the affordability relationship with the loan amount.",
+      "linkedObjective": "fe-obj-3"
+    },
+    {
+      "id": "fe-q4",
+      "type": "multiple-choice",
+      "question": "The chapter describes three structural mismatches between raw data and model assumptions, each addressed by a different transformation. Which pairing is correct?",
+      "options": [
+        "Log transformation addresses the relationship mismatch — the step-function relationship between build year and price",
+        "Binning addresses the feature-independence mismatch — bedroom count and bathroom count jointly determine a market segment",
+        "Interaction terms address the distributional mismatch — the right-skewed target variable violates the normality assumption",
+        "Log transformation addresses the distributional mismatch — the right-skewed target variable violates the normality assumption"
+      ],
+      "correct": 3,
+      "explanation": "The chapter's 'Putting it together' section states the three pairings explicitly: log transformation fixes a distributional mismatch (right-skewed prices violate the normality assumption for residuals); binning fixes a relationship mismatch (build year has a step-function relationship with price, not a smooth linear one); interaction terms fix a feature-independence mismatch (bedrooms and bathrooms jointly determine market segment — neither determines it alone). The other options swap the transformation-to-mismatch pairings.",
+      "linkedObjective": "fe-obj-2"
+    }
+  ]
+}

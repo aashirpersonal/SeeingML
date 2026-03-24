@@ -9,11 +9,7 @@ keyPoints:
 
 ## The chain rule
 
-For a composition <InlineMath latex="y = f(g(x))" />, the chain rule gives:
-
-<MathBlock latex="\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx}, \quad u = g(x)" />
-
-The outer derivative is evaluated at <InlineMath latex="u" />, not at <InlineMath latex="x" />. For more layers, multiply one local derivative per stage.
+The chain rule's multiplicative structure means the total derivative of a composition is only as strong as its weakest link. If any one stage has a near-zero local derivative, the entire product collapses — regardless of what the other stages contribute. This is not a curiosity; it is the central constraint that determined which activation functions became standard in deep learning and which were abandoned.
 
 ## Backpropagation
 

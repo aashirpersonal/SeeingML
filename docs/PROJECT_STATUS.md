@@ -51,7 +51,9 @@ Hosting:       Static, CDN, zero backend
 
 **Sticky sidebar:** `NarrativeSection.tsx` right column is sticky. The outer right column div must NOT have `lg:self-start` — it must stretch to full height. The inner sticky div has `lg:sticky lg:top-24 lg:self-start`. Any `overflow: hidden` on ancestor elements breaks sticky — use `overflow: clip` instead if needed.
 
-**Minimum 2 SVGs per chapter.** Every chapter narrative must have at least two `<Figure>` components using inlined SVGs.
+**Figure rule:** Every chapter narrative must have at least 2 figures.
+All new figures use FigureCanvas (React SVG + D3 + Zustand system).
+Static SVG via `<Figure>` is legacy only — do not add new static SVGs.
 
 **No placeholders anywhere.** Every insight trigger/observation/explanation, every FAQ answer, every checkpoint explanation, every keyPoints entry must be real content. No "manual", "TODO", or empty strings.
 
@@ -105,6 +107,19 @@ Hosting:       Static, CDN, zero backend
 /topics/mathematical-foundations/derivatives/the-derivative
 /topics/mathematical-foundations/derivatives/the-gradient
 /topics/mathematical-foundations/derivatives/the-chain-rule
+/domains/data-features
+/topics/data-features/understanding-data
+/topics/data-features/understanding-data/what-is-a-dataset
+/topics/data-features/understanding-data/types-of-data
+/topics/data-features/understanding-data/probability-distributions
+/topics/data-features/understanding-data/descriptive-statistics
+/topics/data-features/understanding-data/data-quality-outliers
+/topics/data-features/features-representations
+/topics/data-features/features-representations/feature-vectors
+/topics/data-features/features-representations/categorical-encoding
+/topics/data-features/features-representations/normalisation-scaling
+/topics/data-features/features-representations/similarity-distance
+/topics/data-features/features-representations/feature-engineering
 ```
 
 ---
@@ -124,11 +139,21 @@ Hosting:       Static, CDN, zero backend
 - **Dynamic topic stats:** Total minutes, chapter count, playground count computed at build time from chapter collections.
 - **Prerequisites rendering:** Fixed — renders as proper list with topic title resolved from collection, not [object Object].
 - **Accessibility fixes:** All slider/select/input controls have associated `<label>` elements. Breadcrumb contrast upgraded to `--color-text-muted`.
-- **P5Figure component (v4.2 — registry pattern):** Universal p5.js wrapper for all narrative figures. Instance mode only — never global mode. All colours via `getColors()` reading CSS vars at draw time. `IntersectionObserver`: sketches pause when scrolled out of view. `MutationObserver`: redraws on theme change. Lazy-loads p5 via dynamic import — no page-load cost. Located: `src/components/mdx/P5Figure.tsx`. Sketch files: `src/components/mdx/sketches/`. Rules: `src/components/mdx/sketches/SKETCH_RULES.md`.
-  - **Sketch registry pattern:** `sketchId` string prop (serializable) looks up the sketch function in `registry.ts` on the client — functions never cross the Astro island serialization boundary. Astro cannot serialize functions as props; strings are safe.
-  - **Adding new sketches:** create file in `sketches/` → add key to `registry.ts` → use `sketchId="your-key"` in MDX. Never import sketch files in MDX.
+- **Figure system (React SVG + D3 + Zustand):**
+  - `FigureCanvas.tsx`: universal wrapper, `figureId` string registry pattern (Astro-safe — no function serialization)
+  - `figureStore.ts`: `createFigureStore()` factory — rAF animation, ease-out cubic, Zustand state. One store per figure component module.
+  - `figureUtils.tsx`: `HaloText` (paintOrder stroke — zero background rects needed), `RoundedRect`, `ease` functions, `localProgress()` for sequencing animation phases
+  - `registry.ts`: `figureId` string → React component mapping
+  - D3 used for scales and math only — never touches the DOM
+  - React renders all SVG elements declaratively
+  - All colours via `FigureColors` props — zero hardcoded hex
+  - Text overlap solved by `paintOrder="stroke"` halo — no background rects for text
+  - IntersectionObserver triggers animation once on scroll-in; MutationObserver redraws on theme change; ResizeObserver reflows on container resize
+  - Located: `src/components/figures/`
+  - **Adding a new figure:** create `MyFigure.tsx` → add key to `registry.ts` → use `figureId="my-key"` in MDX
+  - p5.js fully removed — packages uninstalled, all sketches deleted
 
-**FORWARD RULE:** All new chapter figures use `<P5Figure client:load sketchId="your-key" />`. No new static SVG figures. Existing SVGs are left as-is.
+**FORWARD RULE:** All new chapter figures use `<FigureCanvas client:load figureId="your-key" />`. No static SVG figures.
 
 ---
 
@@ -174,7 +199,7 @@ Four collections:
 | Type                    | Component                     | Status                                                                                    |
 | ----------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
 | `function-2d`           | FunctionPlayground            | ✅ Built (vector ops mode, derivative mode, chain rule mode)                              |
-| `scatter-boundary`      | ScatterBoundaryPlayground     | ✅ Built (randomClassificationDataset generator, D3 scatter, nearest-centroid boundary)  |
+| `scatter-boundary`      | ScatterBoundaryPlayground     | ✅ Built (randomClassificationDataset generator, D3 scatter, nearest-centroid boundary, feature selection mode with importance bar chart panel)  |
 | `gradient-descent`      | GradientDescentPlayground     | ✅ Built (loss surface + gradient mode)                                                   |
 | `network-forward`       | NetworkForwardPlayground      | Not built                                                                                 |
 | `backpropagation`       | BackpropPlayground            | Not built                                                                                 |
@@ -182,7 +207,7 @@ Four collections:
 | `vector-space-3d`       | VectorSpace3DPlayground       | Not built                                                                                 |
 | `conv-filter`           | ConvFilterPlayground          | Not built                                                                                 |
 | `algorithm-stepper`     | AlgorithmStepperPlayground    | Not built                                                                                 |
-| `probability-sampler`   | ProbabilitySamplerPlayground  | Not built                                                                                 |
+| `probability-sampler`   | ProbabilitySamplerPlayground  | ✅ Built (8 distributions: Normal, Uniform, Exponential, Bimodal, Binomial, Poisson, Categorical Uniform, Categorical Weighted — animated falling dots, live histogram, PDF/PMF overlay, play/pause, statistics overlay with mean/median lines and SD shading) |
 | `rl-environment`        | RLEnvironmentPlayground       | Not built                                                                                 |
 | `matrix-transform`      | MatrixTransformPlayground     | ✅ Built (vector mode, basis mode, matrix-entry mode, composition mode, eigenvector mode) |
 | `sequence-generator`    | SequenceGeneratorPlayground   | Not built                                                                                 |
@@ -192,69 +217,66 @@ Four collections:
 
 ---
 
-## Content Written: Mathematical Foundations (COMPLETE)
+## Content Written
 
-### Vectors (3/3 chapters)
+### Domain 1 — Mathematical Foundations (COMPLETE)
 
-1. "What Is a Vector?" ✅
-2. "Vector Operations" ✅
-3. "Vector Spaces and Basis" ✅
+#### Vectors (3/3 chapters)
+1. What Is a Vector? ✅ (revised March 2026: ML-grounding sentence, 4 new animated figures, show_comparison playground feature, intuition rewrite to questions-only, fallback MDX, checkpoint Q4 added)
+2. Vector Operations ✅ (revised March 2026: 4 new animated figures, scalar multiplication playground mode, dual readout panel in ocean chart, reflection rewritten as prose, checkpoint Q4 added + Q3 fix)
+3. Vector Spaces and Basis ✅ (revised March 2026: worked numeric example + ML hook + CodeBlock in narrative, 3 new animated figures, BasisGridCollapseFigure/LinearCombinationDialsFigure/BasisChangeCoordinatesFigure, intuition rewritten as standalone city-streets thought experiment, 2 new playground parameters + 4 interpretations, reflection trimmed + self-contained, checkpoint Q4 added, vsb-obj-1 bloom updated to understand, MatrixTransformPlayground target point + independence score features)
 
-### Matrices and Transformations (3/3 chapters)
+#### Matrices and Transformations (3/3 chapters)
+1. What Does a Matrix Do? ✅ (revised March 2026: numeric multiplication example + ML hook, 3 new animated figures, determinant section taught in narrative, four-transforms developed with intuition, test-vector playground feature, determinant on-canvas readout, intuition rewritten to prediction questions, checkpoint Q3 scrambled + Q4 added)
+2. Matrix Multiplication as Composition ✅ (revised March 2026: framing sentence + transformer/ResNet/batch-norm ML hooks, 3 new animated figures — CompositionStepsFigure/CompositionOrderFigure/LinearCollapseFigure — show_intermediate playground toggle + dual AB/BA display mode, matrix groups collapsed by default, Q3 distractor C replaced, Q4 computation question added, reflection arithmetic trimmed)
+3. Eigenvectors — Directions That Don't Rotate ✅ (revised March 2026: numeric Av=λv worked example with two MathBlocks, 3 new animated figures — EigenvectorComparisonFigure/PCADataCloudFigure/EigenvalueEffectsFigure, e^(iθ) notation replaced with plain English throughout, "spectral theorem" → "fundamental property of symmetric matrices", stress-tensor playground vocabulary rewritten to data/covariance vocabulary, eigenvalue readout box added to canvas, intuition eigenvalue primer paragraph added, Q2 complex notation fixed, Q3 Σ formula removed from explanation, Q4 testing ev-obj-1 added, tip callout removed, trailing KeyTerm tags removed, Python code snippet added, fenced markdown code block converted to CodeBlock component with JSX template literal)
 
-1. "What Does a Matrix Do?" ✅
-2. "Matrix Multiplication as Composition" ✅
-3. "Eigenvectors — Directions That Don't Rotate" ✅
-
-### Derivatives and Gradients (3/3 chapters)
-
-1. "The Derivative — Rate of Change" ✅
-2. "The Gradient — Derivative in Multiple Dimensions" ✅
-3. "The Chain Rule — How Backpropagation Works" ✅
-
----
-
-## Content Written: Data & Features (Domain 2, In Progress)
-
-### Understanding Data (1/5 chapters)
-
-1. "What Is a Dataset?" ✅ (v3.3 — context, interpretations, scenarioLabel, tooltip on all params)
+#### Derivatives and Gradients (3/3 chapters)
+1. The Derivative — Rate of Change ✅ (revised March 2026: ML-first narrative, 3 new animated figures, GD step overlay)
+2. The Gradient — Derivative in Multiple Dimensions ✅ (revised March 2026: ML variable names throughout, concrete gradient step, 3 new animated figures, walk animation + partial arrows in playground, Hessian callout removed)
+3. The Chain Rule — How Backpropagation Works ✅ (revised March 2026: ML-first σ(wx) worked example, 3 new animated figures, composition depth playground, broken linkedObjective IDs fixed)
 
 ---
 
-## Content To Write (Remaining)
+### Domain 2 — Data & Features (IN PROGRESS)
 
-### Data & Features (chapters 2–5 per topic)
+#### Topic 1 — Understanding Data (5/5 chapters COMPLETE)
+1. What Is a Dataset? ✅
+2. Types of Data ✅
+3. Probability Distributions ✅
+4. Descriptive Statistics ✅
+5. Data Quality & Outliers ✅
 
-- Features & Representations, Dimensionality, Data Splits & Evaluation
+#### Topic 2 — Features & Representations (6/6 chapters COMPLETE)
+1. Feature Vectors ✅
+2. Categorical Encoding ✅
+3. Normalisation & Scaling ✅
+4. Similarity & Distance ✅
+5. Feature Engineering ✅
+6. Feature Selection ✅
 
-### Classical ML
+#### Topic 3 — Dimensionality (0/4 chapters)
+1. The Curse of Dimensionality ⬜
+2. Correlation & Redundancy ⬜
+3. Principal Component Analysis ⬜
+4. Other Reduction Techniques ⬜
 
-- Linear Regression, Logistic Regression, Decision Trees, SVMs, KNN
+#### Topic 4 — Data Splits & Evaluation Foundations (0/4 chapters)
+1. Train / Validation / Test Splits ⬜
+2. Cross-Validation ⬜
+3. Overfitting & Underfitting ⬜
+4. Imbalanced Data ⬜
 
-### Unsupervised Learning
+---
 
-- K-Means, Hierarchical Clustering, PCA (deep dive), Autoencoders
-
-### Neural Networks
-
-- Perceptron, Activation Functions, Gradient Descent (deep dive), Backpropagation
-
-### Deep Learning
-
-- CNNs, RNNs, Attention, Transformers
-
-### Modern AI
-
-- Large Language Models, Embeddings, Vector Search, RAG
-
-### Applied Systems
-
-- ML Pipelines, Evaluation, Deployment
-
-### Reinforcement Learning
-
-- MDPs, Q-Learning, Policy Gradients
+### Domains 3–9 — Not started
+- Classical ML
+- Unsupervised Learning
+- Neural Networks
+- Deep Learning
+- Modern AI
+- Applied Systems
+- Reinforcement Learning
 
 ---
 
@@ -288,11 +310,52 @@ These rules apply to every chapter section before it can be declared done. Self-
 
 ---
 
+## Figure System Quality Gate
+
+**Root cause (March 2026):** Figures rendered as empty containers on multiple chapters because `<FigureCanvas>` calls in MDX were missing the `client:load` Astro directive. Without it, Astro renders FigureCanvas as static HTML — React hooks (`useState`, `useEffect`) never execute in the browser. `dimensions.width` stays `0`, `colors` stays `null`, and the guard `{dimensions.width > 0 && colors && (...)}` never passes. The figure area is blank with no visible error. The only signal was a `console.error` in the browser console.
+
+**Affected chapters found:** vector-spaces-basis (3 figures), eigenvectors (3 figures), potentially others when figures are added.
+
+**Root pattern:** This failure recurs every time new `<FigureCanvas>` calls are written. `validate:figures`, `tsc`, and `build` all pass because the registry entry exists and the component TypeScript is valid — the only failure is a missing Astro hydration directive that no static tool can detect. The fix is always the same: add `client:load`.
+
+**Mandatory checklist before declaring any figure work done:**
+
+1. Every `<FigureCanvas>` call in MDX must have `client:load` on its own line — never single-line self-closing:
+   ```mdx
+   <FigureCanvas
+     client:load
+     figureId="your-key"
+     caption="Caption text"
+   />
+   ```
+2. Run `npm run validate:all` — runs both `validate:figures` (registry entries) and `validate:client-load` (hydration directives). Both must exit 0.
+3. **After creating each new figure file, open `/figure-test` in the dev server immediately to confirm the figure renders before integrating it into the chapter page.** Do not wait until all figures are complete — test each one as it is written.
+4. Run `npx tsc --noEmit` — zero errors.
+5. Run `npm run build` — zero errors. Open the chapter page in the built output and visually confirm all figures appear.
+
+**Shortcut:** `npm run validate:all && npx tsc --noEmit && npm run build`
+
+**Validation scripts:**
+
+`src/scripts/validate-figures.ts`
+- Walks all `.mdx` files under `src/content/`
+- Extracts every `figureId="..."` value
+- Checks each against `src/components/figures/registry.ts`
+- Exits 1 with a report of missing entries; exits 0 if all pass
+
+`src/scripts/validate-client-load.ts`
+- Walks all `.mdx` files under `src/content/`
+- Finds every `<FigureCanvas>` opening tag that contains a `figureId` but is missing `client:load`
+- Exits 1 with a per-file violation report; exits 0 if all pass
+- This catches the blank-figure failure mode that passes `tsc` and `build`
+
+**Run:** `npm run validate:all`
+
+---
+
 ## Known Issues / Todos
 
 - MatrixTransformPlayground: `marker` IDs (`arr`, `fwd`, `bwd`) are not namespaced — if two SVGs with the same marker IDs appear on the same page they will conflict. Namespace them per-instance.
-- No mobile navigation (hamburger stub exists in Header, no functionality)
-- `/about` page not built (404)
 - `playground-test.astro` test page still exists — can be deleted
 - No OG image generation for social cards
 - GlossaryPopover opens on click but has no keyboard trigger (Tab + Enter) — accessibility gap
@@ -303,24 +366,30 @@ These rules apply to every chapter section before it can be declared done. Self-
 
 ## What To Do Next
 
-**Continue Domain 2: Data & Features — Topic 1, Chapter 2.**
+**Current task:** Domain 2, Topic 3 — Dimensionality (4 chapters).
 
-v3.3 platform upgrade is complete. All new chapters must include v3.3 fields:
+After Dimensionality: Topic 4 (Data Splits & Evaluation Foundations).
+That completes Domain 2.
 
-- `context` object with real-world scenario, elementMeaning, axes, defaultStateDescription, whatToNotice
-- `interpretations` array: minimum 3, one with empty conditions (the default), others with specific conditions
-- `scenarioLabel`, `tooltip` on every parameter
-- `unit` on numeric parameters where applicable
-
-Follow these rules on every new chapter:
-
+**Rules on every new chapter — non-negotiable:**
 1. Read both docs files at start of every session
-2. Minimum 2 inlined SVGs per chapter narrative
-3. No placeholder text anywhere — all insights, FAQs, checkpoints, keyPoints must be real
-4. `PlaygroundSection.tsx` owns layout — playground components render canvas only
-5. Reflection body must be self-contained — no references to the playground or its controls
-6. Narrative must have at least one `<Callout>` and a sentence bridging to the playground scenario
-7. `npx tsc --noEmit` then `npm run build` before declaring done
+2. Every chapter must have minimum 2 figures using FigureCanvas
+   — no new static SVGs
+3. Every playground JSON must include full v3.3 fields: context,
+   interpretations, scenarioLabel/tooltip on every parameter
+4. No placeholder text anywhere — all FAQs, insights, checkpoints,
+   keyPoints must be real authored content
+5. Reflection must be fully self-contained — no references to
+   "the playground", "the slider", or "above"
+6. Run content quality gate before declaring any section done
+7. Run npx tsc --noEmit then npm run build before declaring chapter done
+8. Update BOTH doc files and the frontend changelog at end of every
+   session before committing — this is non-negotiable
+
+**Rule added March 2026:** Every prompt that adds content, builds
+components, or changes platform behaviour must end with updates to
+PROJECT_STATUS.md, SeeingML-Content-Data-Model-v3_2.md, and
+/src/pages/changelog.astro. Never commit without updating all three.
 
 ---
 

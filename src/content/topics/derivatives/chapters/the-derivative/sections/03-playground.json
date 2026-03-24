@@ -62,6 +62,16 @@
       "headline": "Exponential road — speed equals current position",
       "body": "The exponential curve has a remarkable property: the car's speed at any moment equals its current position. The further the car has already travelled, the faster it accelerates. Drag the point rightward and watch the tangent steepen in exact proportion to the curve's height at that point.",
       "implication": "This self-similarity — speed proportional to position — is the defining property of exponential growth. It explains why compound interest, population growth, and viral spread all follow the same curve shape."
+    },
+    {
+      "id": "deriv-interp-gd-positive",
+      "conditions": [
+        { "param": "show_gd_step", "operator": "==", "value": true }
+      ],
+      "headline": "Gradient Descent in Action",
+      "body": "The arrow shows where the model would move this weight after one training step. When the slope is positive, the loss increases as the parameter increases — so gradient descent moves left (decreases the parameter). When the slope is negative, the loss decreases as the parameter increases — so gradient descent moves right. At the minimum, the slope is zero and the arrow vanishes: training has converged.",
+      "implication": "Every training step in a neural network is this operation applied simultaneously to millions of weights — compute the derivative of the loss with respect to each weight, then step in the negative direction.",
+      "leadsTo": "The next chapter extends this to loss functions that depend on millions of weights simultaneously — the gradient is the vector of all partial derivatives."
     }
   ],
   "parameters": [
@@ -95,6 +105,7 @@
       "max": 3,
       "step": 0.01,
       "default": 1,
+      "unit": "s",
       "group": "function-explorer-group",
       "affects": "point position and derivative readout",
       "pedagogicalWeight": "core"
@@ -122,6 +133,18 @@
       "group": "function-explorer-group",
       "affects": "derivative annotation visibility",
       "pedagogicalWeight": "supporting"
+    },
+    {
+      "id": "show_gd_step",
+      "label": "Show gradient descent step",
+      "description": "Draw an arrow from the current point showing where one gradient descent step would move it",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "gradient descent step arrow overlay",
+      "pedagogicalWeight": "secondary",
+      "scenarioLabel": "Show the next gradient descent step",
+      "tooltip": "When enabled, draws an arrow from the current point to x − 0.1·f′(x) — where gradient descent would move after one step with learning rate 0.1. When the arrow points left, the slope is positive and gradient descent decreases x. When it points right, the slope is negative and gradient descent increases x. At a minimum, the arrow has length zero."
     }
   ],
   "parameterGroups": [
@@ -130,6 +153,12 @@
       "label": "Function Explorer",
       "collapsible": false,
       "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": false
     }
   ],
   "dataSource": {
@@ -168,6 +197,25 @@
       "label": "Current position",
       "coordinateSpace": { "xMin": -3, "xMax": 3, "yMin": -4, "yMax": 4 },
       "a11yDescription": "Draggable point on the curve marking the current time and position"
+    },
+    {
+      "id": "gd-step-arrow",
+      "layerType": "vector-arrows",
+      "config": {
+        "visibleWhenParam": "show_gd_step",
+        "fromX": "x_position",
+        "fromY": "f(x_position)",
+        "toX": "x_position - 0.1 * f_prime(x_position)",
+        "toY": "f(x_position - 0.1 * f_prime(x_position))",
+        "arrowColor": "var(--color-accent)",
+        "arrowWidth": 2,
+        "label": "η·f′(x) step"
+      },
+      "zIndex": 3,
+      "visible": false,
+      "toggleable": true,
+      "label": "Gradient descent step",
+      "a11yDescription": "Arrow showing where one gradient descent step with learning rate 0.1 would move the current point. Arrow points downhill along the curve."
     }
   ],
   "insights": [
@@ -194,7 +242,8 @@
     "function": "x2",
     "x-position": 1,
     "show_tangent": true,
-    "show_derivative_value": true
+    "show_derivative_value": true,
+    "show_gd_step": false
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "static-image",

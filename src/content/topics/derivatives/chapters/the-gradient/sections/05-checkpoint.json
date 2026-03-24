@@ -40,7 +40,21 @@
         "The gradient is scaled to unit length before the update, making η irrelevant"
       ],
       "correct": 0,
-      "explanation": "The gradient is only a reliable direction indicator over a small neighbourhood of the current point — the region where the linear approximation of the loss is accurate. When η is large, the step ηˑ∇L can carry the weights far outside this neighbourhood, landing where the actual loss is higher than where you started. This causes the loss to increase, and subsequent steps may continue oscillating or diverging. Choosing η too small is safe but slow; choosing it too large risks instability. Adaptive optimisers like Adam mitigate this by scaling the step size differently for each parameter.",
+      "explanation": "The gradient is only a reliable direction indicator over a small neighbourhood of the current point — the region where the linear approximation of the loss is accurate. When η is large, the step ηˑ∇L can carry the weights far outside this neighbourhood, landing where the actual loss is higher than where you started. This causes the loss to increase, and subsequent steps may continue oscillating or diverging. Choosing η too small is safe but slow; choosing it too large risks instability. Adaptive optimisers like Adam mitigate this by scaling the step size differently for each parameter. Some optimisers do normalize the gradient before applying the update — this is a real technique used in certain contexts — but it is not the default behaviour of gradient descent or Adam, and normalizing the gradient direction does not make the learning rate irrelevant: the step size η still determines how far the update moves.",
+      "linkedObjective": "grad-obj-3"
+    },
+    {
+      "id": "grad-q4",
+      "type": "multiple-choice",
+      "question": "The current weights are $w = (2, -3)$, the gradient is $\\nabla L = (6, -4)$, and the learning rate is $\\eta = 0.05$. What are the updated weights after one gradient descent step?",
+      "options": [
+        "$(1.7, -2.8)$",
+        "$(2.3, -3.2)$",
+        "$(2.6, -4.0)$",
+        "$(1.4, -2.6)$"
+      ],
+      "correct": 0,
+      "explanation": "Apply the update rule w_{t+1} = w_t − η∇L component by component. For w₁: 2 − 0.05 × 6 = 2 − 0.3 = 1.7. For w₂: −3 − 0.05 × (−4) = −3 + 0.2 = −2.8. The updated weights are (1.7, −2.8). Notice that w₁ decreased (the gradient was positive there, meaning the loss was rising, so descent moved backward) and w₂ increased (the gradient was negative there, meaning the loss was falling, so descent continued in that direction). Option B applies the update in the wrong direction. Option C applies only the w₁ update. Option D uses η = 0.1 instead of 0.05.",
       "linkedObjective": "grad-obj-3"
     }
   ]
