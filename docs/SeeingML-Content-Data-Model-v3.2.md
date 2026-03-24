@@ -224,13 +224,25 @@ hasCode: false
 | `<MathBlock>` | KaTeX block equation |
 | `<InlineMath>` | KaTeX inline equation |
 | `<Callout type="...">` | `insight` / `warning` / `tip` / `history` |
-| `<Figure>` | Static diagram with alt text and caption |
+| `<Figure>` | Static diagram — legacy only, do not use for new chapters |
+| `<P5Figure sketchId="key" caption="...">` | Animated p5.js figure. All new chapters use this. Register sketch in `src/components/mdx/sketches/registry.ts`. Always add `client:load`. Never import sketch files in MDX — use the string key only. No static SVGs for new content. |
 | `<CodeBlock>` | Syntax-highlighted code |
 | `<ComparisonTable>` | Side-by-side comparison |
 | `<RealWorldNote>` | Concrete application |
 | `<HistoricalNote>` | When/why this concept was developed |
 | `<CommonMistake>` | Frequently misunderstood point |
 | `<QuickRecap>` | Bullet summary at end of long sections |
+
+**Figure authoring rule:** All figures in new chapters use `<P5Figure client:load sketchId="registry-key" caption="...">`. To add a sketch: (1) create file in `src/components/mdx/sketches/`, (2) add key to `src/components/mdx/sketches/registry.ts`, (3) use `sketchId="your-key"` in MDX. Never import sketch files in MDX — functions cannot cross the Astro island serialization boundary. Every sketch must follow `SKETCH_RULES.md`. Zero hardcoded hex values. All colours from `getColors()` called inside `draw()`. Text minimum 12px clearance from all other elements. All positions as fractions of `p.width`/`p.height` — never hardcoded pixel values.
+
+**Authoring Quality Gate — check all 6 before declaring a narrative done:**
+
+1. Every concept section leads with plain-English intuition before any formula or equation
+2. Every SVG uses only CSS vars for structural/neutral colors (`var(--color-bg)`, `var(--color-bg-elevated)`, `var(--color-border)`, `var(--color-text)`, etc.) — no hardcoded hex for UI colors
+3. Every SVG text label has a `<rect fill="var(--color-bg-elevated)">` background so it remains legible in both themes
+4. Every `<CodeBlock>` that contains `import x` statements wraps its children in a JSX template literal: `<CodeBlock language="python">{\`import numpy as np\n...\`}</CodeBlock>` — this prevents MDX's acorn parser from treating the import as an ESM statement and failing the build
+5. The reflection body (`04-reflection.mdx`) contains no references to "the playground", "the slider", or "above" — it must be self-contained prose
+6. `keyPoints` entries are complete sentences a reader can understand without having read the chapter — no bullet fragments, no undefined jargon
 
 ---
 

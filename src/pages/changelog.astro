@@ -3,6 +3,23 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 
 const entries = [
   {
+    version: 'v0.5.0',
+    date: 'March 2026',
+    type: 'Content + Platform' as const,
+    changes: [
+      'Domain 2 Topic 2: Features & Representations — Chapters 1–4 complete',
+      'Chapter 1: Feature Vectors — music catalogue scenario, 120 songs in feature space, genre clustering, nearest-neighbour highlighting',
+      'Chapter 2: Categorical Encoding — integer vs one-hot encoding comparison, false distance visualisation, genre encoding explorer',
+      'Chapter 3: Normalisation & Scaling — feature scaling explorer, z-score vs min-max, distance distortion demonstration, Python code snippets',
+      'Chapter 4: Similarity & Distance — Euclidean, Manhattan, cosine distance explorer, metric comparison, animated p5.js figures',
+      'p5.js figure system — animated narrative figures replacing static SVGs for all new content',
+      'Registry pattern: sketchId string prop resolves functions client-side, bypassing Astro serialization constraint',
+      'Three animated sketches: EuclideanDistance, ManhattanDistance, CosineSimilarity — all theme-responsive via CSS vars',
+      'Code snippet copy button fixed — vanilla JS clipboard API, no React hydration dependency',
+      'Content quality gate added to authoring rules — technical level, intuition-first, scenario grounding, SVG compliance',
+    ],
+  },
+  {
     version: 'v0.4.0',
     date: 'March 2026',
     type: 'Content' as const,
@@ -58,9 +75,10 @@ const entries = [
 ];
 
 const TYPE_STYLES: Record<string, string> = {
-  Content:  'bg-[var(--color-domain-4)] text-white',
-  Design:   'bg-[var(--color-accent)] text-white',
-  Platform: 'bg-[var(--color-domain-5)] text-white',
+  Content:              'bg-[var(--color-domain-4)] text-white',
+  Design:               'bg-[var(--color-accent)] text-white',
+  Platform:             'bg-[var(--color-domain-5)] text-white',
+  'Content + Platform': 'bg-[var(--color-domain-3)] text-white',
 };
 ---
 

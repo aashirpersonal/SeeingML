@@ -1,0 +1,230 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "sd-playground",
+  "chapterId": "similarity-distance",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 8,
+  "playgroundType": "scatter-boundary",
+  "title": "Distance Metric Explorer",
+  "subtitle": "The same reference song — three different definitions of similar",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "The recommendation engine must define 'similar'. Given a reference song, it searches the catalogue for the most similar songs. The definition of similar — the distance metric — determines which songs it finds. Euclidean measures straight-line distance in all 5 feature dimensions simultaneously. Manhattan measures the sum of absolute feature differences. Cosine measures directional alignment regardless of overall magnitude.",
+    "elementMeaning": "Each dot is one song, coloured by genre. The larger highlighted dot is the reference song. The dots with accent rings are its nearest neighbours under the current metric. The 2D view shows energy vs acousticness — distances are computed across all 5 features simultaneously. Neighbours that appear close in this 2D view may not be the actual nearest neighbours in the full 5D space.",
+    "axes": {
+      "x": "Energy (z-score)",
+      "y": "Acousticness (z-score)"
+    },
+    "defaultStateDescription": "Euclidean metric selected, jazz reference, 5 nearest neighbours. The reference jazz song's five nearest neighbours are the songs closest to it in straight-line distance across all five features (energy, acousticness, tempo, danceability, loudness) simultaneously. Most neighbours are jazz or classical — acoustic, low-energy songs.",
+    "whatToNotice": "The highlighted ring songs are the nearest neighbours in full 5D feature space. Switch the metric and watch whether the same songs remain highlighted. Some will stay — they are genuinely similar under any definition. Others will swap out — they were only close under the previous metric's specific definition of distance."
+  },
+  "parameters": [
+    {
+      "id": "distanceMetric",
+      "label": "Distance metric",
+      "scenarioLabel": "How similarity is measured between songs",
+      "description": "Controls which mathematical definition of 'similar' the algorithm uses to find nearest neighbours.",
+      "tooltip": "Euclidean: straight-line distance — sensitive to large differences in any single feature. Manhattan: sum of absolute differences — more robust to one very different feature. Cosine: angle between vectors — ignores overall magnitude, finds songs with similar feature ratios regardless of absolute values.",
+      "type": "select",
+      "default": "euclidean",
+      "options": [
+        { "value": "euclidean", "label": "Euclidean distance", "description": "Straight-line distance across all features — the standard default metric" },
+        { "value": "manhattan", "label": "Manhattan distance", "description": "Sum of absolute feature differences — more robust to one extreme feature" },
+        { "value": "cosine", "label": "Cosine similarity", "description": "Angle between feature vectors — direction matters, magnitude does not" }
+      ],
+      "group": "metric",
+      "affects": "which songs are highlighted as nearest neighbours",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "numNeighbours",
+      "label": "Nearest neighbours",
+      "scenarioLabel": "Number of similar songs to highlight",
+      "description": "How many nearest neighbours to show connected to the reference song.",
+      "tooltip": "Fewer neighbours shows only the most similar songs. More neighbours shows a wider circle of similarity and begins to include borderline cases.",
+      "type": "slider",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "unit": "songs",
+      "group": "metric",
+      "affects": "number of highlighted nearest-neighbour rings and connecting lines",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "referenceGenre",
+      "label": "Reference genre",
+      "scenarioLabel": "Genre of the reference song",
+      "description": "Changes which song is used as the reference point for nearest-neighbour search.",
+      "tooltip": "Jazz and classical reference songs sit in the high-acousticness, low-energy region. Pop and rock reference songs sit in the low-acousticness, high-energy region. The neighbourhood structure changes completely — rock's nearest neighbours are mostly rock and pop, jazz's neighbours are jazz and classical.",
+      "type": "select",
+      "default": "jazz",
+      "options": [
+        { "value": "jazz", "label": "Jazz", "description": "Acoustic, moderate tempo, low to medium energy" },
+        { "value": "pop", "label": "Pop", "description": "Amplified, upbeat, high energy and danceability" },
+        { "value": "classical", "label": "Classical", "description": "Very acoustic, slower tempo, low danceability" },
+        { "value": "rock", "label": "Rock", "description": "Very high energy, amplified, moderate to fast tempo" }
+      ],
+      "group": "metric",
+      "affects": "which song is the reference and which songs are its nearest neighbours",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "showAllDistances",
+      "label": "Show distance landscape",
+      "scenarioLabel": "Show distance from reference to every song",
+      "description": "When on, draws faint lines from the reference song to all other songs. Line opacity is inversely proportional to distance — closer songs have more visible lines.",
+      "tooltip": "The gradient of line opacity shows the full distance landscape around the reference point. Dense bright lines near the reference fade to dim lines far away. The shape of this landscape changes between metrics — different songs get brighter or dimmer as you switch metrics.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "visibility of faint distance lines to all songs, with opacity proportional to similarity",
+      "pedagogicalWeight": "secondary"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "metric",
+      "label": "Metric",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "musicFeatureDataset",
+    "expectedShape": {
+      "pointCount": 120
+    }
+  },
+  "dataBudgetKB": 32,
+  "randomSeed": 42,
+  "interpretations": [
+    {
+      "id": "interp-euclidean-default",
+      "conditions": [
+        { "param": "distanceMetric", "operator": "==", "value": "euclidean" }
+      ],
+      "headline": "Euclidean — nearest songs in straight-line feature space",
+      "body": "The highlighted nearest neighbours are those closest in straight-line distance across all five features simultaneously. A large difference in any single feature — energy, tempo, acousticness — increases the distance significantly. The nearest neighbours tend to match the reference song across all measured dimensions. Jazz and classical cluster together because both are acoustic and low-energy.",
+      "implication": "Euclidean distance is the most common default metric. It works well when all features are on comparable scales (after normalisation) and when similarity should require closeness across all dimensions simultaneously. One very different feature can pull a song far from the reference even if all other features match."
+    },
+    {
+      "id": "interp-manhattan",
+      "conditions": [
+        { "param": "distanceMetric", "operator": "==", "value": "manhattan" }
+      ],
+      "headline": "Manhattan — grid distance, more forgiving of one different feature",
+      "body": "Manhattan distance sums absolute differences without squaring. A song that is very different in one feature but similar in all other four is penalised less than under Euclidean. The nearest-neighbour set may shift slightly from the Euclidean neighbours — songs with one divergent feature can remain in the top-k under Manhattan when they would have been pushed out by Euclidean's squaring.",
+      "implication": "Manhattan distance is more robust to outlier features. In high-dimensional spaces it often outperforms Euclidean because it does not amplify large differences through squaring. It is commonly preferred for sparse high-dimensional data where most features are zero and a small number of non-zero features determine the distance."
+    },
+    {
+      "id": "interp-cosine",
+      "conditions": [
+        { "param": "distanceMetric", "operator": "==", "value": "cosine" }
+      ],
+      "headline": "Cosine — direction matters, overall magnitude does not",
+      "body": "Cosine similarity finds songs that point in the same direction in feature space — songs with similar ratios of energy to acousticness to tempo, regardless of absolute values. A quiet jazz song and a louder jazz song may be ranked as very similar by cosine even if their Euclidean distance is moderate. The nearest neighbours under cosine may include songs from different genres if they happen to have similar feature ratios.",
+      "implication": "Cosine similarity is the standard metric for embedding spaces and text. When magnitude is an artifact — recording volume, document length — rather than meaningful content, cosine captures the true similarity that other metrics miss. Modern recommendation systems use learned embeddings with cosine similarity to find similar items at scale.",
+      "leadsTo": "The next chapter (Feature Engineering) covers how raw measurements can be transformed to create more informative features — changing the geometry of feature space itself, not just the ruler used to measure distances within it."
+    },
+    {
+      "id": "interp-pop-reference",
+      "conditions": [
+        { "param": "referenceGenre", "operator": "==", "value": "pop" }
+      ],
+      "headline": "Pop reference — high-energy, amplified neighbourhood",
+      "body": "The reference pop song sits in the high-energy, low-acousticness region of feature space. Its nearest neighbours are predominantly other pop and rock songs — they share the high-energy, amplified production character. Acoustic jazz and classical songs are far away under all three metrics because they sit in the opposite corner of the feature space.",
+      "implication": "The neighbourhood structure in feature space reflects genuine musical similarity. Pop and rock cluster together because they share high energy and low acousticness. Genre boundaries emerge from the measurements, not from the genre labels — the algorithm has no knowledge of genre, only of the five numerical features."
+    },
+    {
+      "id": "interp-wide-neighbourhood",
+      "conditions": [
+        { "param": "numNeighbours", "operator": ">", "value": 7 }
+      ],
+      "headline": "Wide neighbourhood — the boundary of similarity",
+      "body": "With many nearest neighbours, the selection expands outward from the reference. The innermost neighbours are the most similar songs. The outermost are the edge of what the algorithm considers 'similar' — songs that share some but not all characteristics with the reference. At k = 10, songs from adjacent genres begin to appear.",
+      "implication": "The choice of k in KNN is a choice about how broadly to define similarity. Small k means only the most similar songs are used. Large k means a wider, more diverse set contributes to the recommendation. This tradeoff between precision and recall is fundamental to recommendation system design."
+    },
+    {
+      "id": "interp-all-distances",
+      "conditions": [
+        { "param": "showAllDistances", "operator": "==", "value": true }
+      ],
+      "headline": "Distance landscape — the full topology of similarity",
+      "body": "Every song is connected to the reference with a faint line — brighter lines for closer songs, dimmer for farther ones. The gradient shows the complete distance landscape: a dense bright cluster of close songs fading to dim distant ones. The shape of this landscape changes with the metric — different songs get brighter or dimmer as you switch between Euclidean, Manhattan, and cosine.",
+      "implication": "Distance metrics create a topology — a complete notion of nearness and farness across the entire feature space. Different metrics create different topologies from the same data. The nearest-neighbour search that powers recommendation is a search across this topology: finding the bright spots in the distance landscape."
+    }
+  ],
+  "visualizationLayers": [
+    {
+      "id": "all-distance-lines",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 1,
+      "visible": true,
+      "toggleable": false,
+      "label": "Distance landscape lines",
+      "a11yDescription": "Faint lines connecting the reference song to all other songs. Line opacity is inversely proportional to distance — closer songs have more visible lines. Only shown when Show distance landscape is enabled."
+    },
+    {
+      "id": "neighbour-lines",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Nearest-neighbour lines",
+      "a11yDescription": "Lines connecting the reference song to its k nearest neighbours in 5D feature space. Song positions in the 2D view reflect energy and acousticness only."
+    },
+    {
+      "id": "distance-scatter",
+      "layerType": "scatter",
+      "config": { "radius": 5.5, "opacity": 0.65, "transitionDuration": 400 },
+      "zIndex": 3,
+      "visible": true,
+      "toggleable": false,
+      "label": "Song dots",
+      "a11yDescription": "Scatter plot of 120 songs coloured by genre. The reference song has a larger dot. Nearest neighbours have accent-coloured rings. The horizontal axis shows energy z-score; the vertical axis shows acousticness z-score."
+    }
+  ],
+  "insights": [
+    {
+      "id": "sd-insight-1",
+      "trigger": "Switch between Euclidean and cosine with jazz reference selected",
+      "observation": "Some nearest-neighbour rings stay on the same songs, others move to different songs",
+      "explanation": "Euclidean and cosine measure genuinely different properties. Songs that are close in straight-line distance may not be close in directional alignment — and vice versa. A song with slightly different overall energy level but the same acoustic character as the reference will rank higher under cosine than Euclidean. The metric encodes an assumption about which aspect of similarity matters most."
+    },
+    {
+      "id": "sd-insight-2",
+      "trigger": "Change referenceGenre from jazz to rock then back to jazz",
+      "observation": "The neighbourhood structure changes completely — rock's neighbours are mostly pop and rock, jazz's neighbours are jazz and classical",
+      "explanation": "Similarity is symmetric — if A is close to B, then B is close to A. But different regions of feature space have different neighbourhood structures. The rock region sits in the high-energy, low-acousticness corner; the jazz region sits in the opposite corner. Different reference points reveal different parts of the feature-space topology."
+    },
+    {
+      "id": "sd-insight-3",
+      "trigger": "Enable Show distance landscape and then switch between Euclidean and cosine",
+      "observation": "The brightness pattern of lines changes — different songs get brighter or dimmer when switching metrics",
+      "explanation": "Each metric defines a different landscape of nearness across the same set of songs. The songs have not moved — only the ruler measuring distance has changed. Choosing a metric is choosing a ruler, and different rulers make different songs appear close or distant from the reference point."
+    }
+  ],
+  "initialState": {
+    "distanceMetric": "euclidean",
+    "numNeighbours": 5,
+    "referenceGenre": "jazz",
+    "showAllDistances": false
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/similarity-distance/playground-01.webp",
+  "noscriptFallback": "This playground shows 120 songs from a music catalogue in a 2D projection (energy z-score on the horizontal axis, acousticness z-score on the vertical axis). Songs are coloured by genre: teal for jazz, orange for pop, purple for classical, red for rock. A select control switches the distance metric between Euclidean distance (straight-line), Manhattan distance (sum of absolute differences), and cosine similarity (angle between vectors). Distances are computed across all five features simultaneously (energy, acousticness, tempo, danceability, loudness) using z-score standardised values. The reference song is shown as a larger dot; its k nearest neighbours (default 5, adjustable from 1 to 10) are highlighted with accent rings and connected to the reference with lines. The reference genre can be changed between jazz, pop, classical, and rock. Under the initial Euclidean metric with a jazz reference, the nearest neighbours are predominantly jazz and classical songs in the high-acousticness, low-energy region. Switching to cosine similarity changes some neighbours because cosine ignores magnitude and captures only directional alignment — a loud acoustic song and a quiet acoustic song can be near-identical by cosine but moderately distant by Euclidean. An optional display toggle shows faint lines from the reference to every song, with opacity inversely proportional to distance, showing the full distance landscape around the reference point.",
+  "a11yDescription": "A scatter plot of 120 songs in 2D feature space (energy z-score on x, acousticness z-score on y). Songs are coloured by genre. A select control switches the distance metric. The reference song is the large highlighted dot; its nearest neighbours have accent rings and connecting lines. Controls adjust the number of neighbours (1–10) and the reference genre."
+}

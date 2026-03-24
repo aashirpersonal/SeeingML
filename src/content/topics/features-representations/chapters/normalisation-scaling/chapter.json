@@ -1,0 +1,120 @@
+{
+  "id": "normalisation-scaling",
+  "topicId": "features-representations",
+  "domainId": "data-features",
+  "slug": "normalisation-scaling",
+  "order": 3,
+  "title": "Normalisation and Scaling",
+  "shortTitle": "Normalisation",
+  "tagline": "When the units of measurement silently corrupt your distance calculations",
+  "overview": "Feature vectors combine measurements from entirely different scales: tempo in beats per minute, energy as a fraction, duration in seconds. When a KNN or SVM computes distances between feature vectors, the raw numerical magnitudes determine how much each feature contributes. A feature with a range of 500 units contributes thousands of times more than a feature with a range of 1 unit — regardless of how informative each feature actually is. Scaling resolves this by transforming all features to a common numerical range before any distance is computed.",
+  "realWorldHook": "A Kaggle-winning fraud detection model initially ranked transaction amount (0–50,000 dollars) as the most important feature — until the team scaled their features and discovered that transaction hour (0–23) was equally predictive once the scale imbalance was removed.",
+  "learningObjectives": [
+    {
+      "id": "ns-obj-1",
+      "bloom": "remember",
+      "text": "Name two scaling methods (z-score standardisation and min-max normalisation) and describe their output ranges."
+    },
+    {
+      "id": "ns-obj-2",
+      "bloom": "understand",
+      "text": "Explain why features with large raw ranges dominate Euclidean distance calculations in unscaled feature vectors."
+    },
+    {
+      "id": "ns-obj-3",
+      "bloom": "apply",
+      "text": "Identify which features in a described dataset require scaling and apply the correct method for the algorithm and data distribution."
+    },
+    {
+      "id": "ns-obj-4",
+      "bloom": "analyse",
+      "text": "Diagnose data leakage in a described preprocessing pipeline where a scaler is fitted on the full dataset before train-test splitting."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between normalisation and standardisation?",
+      "answer": "Normalisation (min-max scaling) maps feature values to a fixed range, typically [0, 1], using the observed minimum and maximum. Standardisation (z-score) subtracts the mean and divides by the standard deviation, producing values with approximately zero mean and unit variance. Normalisation is bounded; standardisation is not. Both are forms of feature scaling and the terms are often used loosely and interchangeably."
+    },
+    {
+      "question": "Does scaling change the information in the data?",
+      "answer": "No. Scaling is a monotonic linear transformation — it shifts and stretches values but preserves all ordering and relative distances within each feature. A song with higher tempo than another before scaling has higher tempo after scaling. No information is created or destroyed. Only the numerical magnitudes change."
+    },
+    {
+      "question": "Do tree-based algorithms need feature scaling?",
+      "answer": "No. Decision trees, random forests, and gradient boosted trees split on one feature at a time using threshold comparisons — they never compute distances between feature vectors. The relative ordering of values within a feature is all that matters for splits, and scaling preserves ordering. Tree-based algorithms are completely insensitive to feature scaling."
+    },
+    {
+      "question": "Why must the scaler be fitted on the training set only?",
+      "answer": "Fitting a scaler on the full dataset before splitting uses information from the test set to compute scaling parameters (mean, standard deviation, min, max). When those parameters are then used to transform the training data, the model has indirectly seen test-set statistics during training — a form of data leakage. The correct procedure is to fit the scaler on the training set only, then use those same parameters to transform both the training and test sets."
+    },
+    {
+      "question": "Which scaling method handles outliers better?",
+      "answer": "Z-score standardisation is more robust to outliers than min-max normalisation. With min-max, a single extreme value sets the minimum or maximum, compressing all other values into a tiny range. With z-score, outliers shift the mean and inflate the standard deviation slightly but do not compress the majority of values. For heavily skewed data, robust scaling (using median and interquartile range instead of mean and standard deviation) is even more resistant to outliers."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ns-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "The Scale Problem"
+    },
+    {
+      "id": "ns-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "ns-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/03-playground.json",
+      "title": "Feature Scaling Comparison"
+    },
+    {
+      "id": "ns-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "ns-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 20,
+  "difficulty": "foundational",
+  "previousChapterId": "categorical-encoding",
+  "nextChapterId": "similarity-distance",
+  "seo": {
+    "title": "Normalisation and Scaling — SeeingML",
+    "description": "Learn why unscaled features corrupt KNN distance calculations, how z-score standardisation and min-max normalisation work, and why fitting a scaler on the full dataset before train-test split is data leakage.",
+    "keywords": ["feature scaling", "normalisation", "standardisation", "z-score", "min-max scaling", "data preprocessing", "machine learning", "KNN", "feature engineering", "scikit-learn StandardScaler"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/features-representations/normalisation-scaling",
+    "ogTitle": "Normalisation and Scaling — SeeingML",
+    "ogDescription": "When the units of measurement silently corrupt your distance calculations.",
+    "ogImage": "https://seeingml.com/og/normalisation-scaling.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Normalisation and Scaling — SeeingML",
+    "twitterDescription": "When the units of measurement silently corrupt your distance calculations.",
+    "twitterImage": "https://seeingml.com/og/normalisation-scaling.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

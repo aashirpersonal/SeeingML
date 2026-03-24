@@ -1,0 +1,210 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "fv-playground",
+  "chapterId": "feature-vectors",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 7,
+  "playgroundType": "scatter-boundary",
+  "title": "Music Feature Space",
+  "subtitle": "120 songs from the platform's catalogue — each dot is one song, each axis is one audio feature",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A music streaming platform has described 120 songs using audio measurements. Each song has been measured for tempo, energy, danceability, acousticness, and loudness. The platform needs to find similar songs quickly — which means understanding how these measurements cluster in feature space. Switching the axis features repositions all 120 dots, showing directly which measurements separate genres and which do not.",
+    "elementMeaning": "Each dot is one song. The colour shows its genre: teal for jazz, orange for pop, purple for classical, red for rock. The position of the dot is determined entirely by the two features currently shown on the axes — no other information is used to place it.",
+    "axes": {
+      "x": "Energy (0–1)",
+      "y": "Acousticness (0–1)"
+    },
+    "defaultStateDescription": "Showing energy vs acousticness. Jazz (teal) and classical (purple) cluster toward high acousticness and low energy — they use acoustic instruments. Pop (orange) and rock (red) cluster toward high energy and low acousticness — they use amplified production. The two halves of the chart correspond to acoustic vs amplified music.",
+    "whatToNotice": "Look at how the four genre colours separate across the chart. The left side is acoustic; the right side is amplified. This separation exists because energy and acousticness genuinely differ between these genres — both features carry real information about musical character."
+  },
+  "parameters": [
+    {
+      "id": "xFeature",
+      "label": "X axis feature",
+      "scenarioLabel": "Feature shown on horizontal axis",
+      "description": "Controls which audio measurement forms the horizontal axis.",
+      "tooltip": "Switching this repositions all 120 songs horizontally. Features that separate genres horizontally will produce clear left-right colour separation. Try each feature and notice which ones create distinct genre bands.",
+      "type": "select",
+      "default": "energy",
+      "options": [
+        { "value": "energy", "label": "Energy (0–1)", "description": "How intense and active a song sounds" },
+        { "value": "acousticness", "label": "Acousticness (0–1)", "description": "Likelihood the track uses acoustic instruments" },
+        { "value": "tempo", "label": "Tempo (BPM)", "description": "Estimated beats per minute" },
+        { "value": "danceability", "label": "Danceability (0–1)", "description": "How suitable the track is for dancing" },
+        { "value": "loudness", "label": "Loudness (dB)", "description": "Overall loudness in decibels, typically −30 to 0" }
+      ],
+      "group": "axes",
+      "affects": "horizontal position of all 120 song dots",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "yFeature",
+      "label": "Y axis feature",
+      "scenarioLabel": "Feature shown on vertical axis",
+      "description": "Controls which audio measurement forms the vertical axis.",
+      "tooltip": "Switching this repositions all 120 songs vertically. Try combining different x and y features to find which pairs create the clearest genre separation — those are the most informative feature combinations for this dataset.",
+      "type": "select",
+      "default": "acousticness",
+      "options": [
+        { "value": "energy", "label": "Energy (0–1)", "description": "How intense and active a song sounds" },
+        { "value": "acousticness", "label": "Acousticness (0–1)", "description": "Likelihood the track uses acoustic instruments" },
+        { "value": "tempo", "label": "Tempo (BPM)", "description": "Estimated beats per minute" },
+        { "value": "danceability", "label": "Danceability (0–1)", "description": "How suitable the track is for dancing" },
+        { "value": "loudness", "label": "Loudness (dB)", "description": "Overall loudness in decibels, typically −30 to 0" }
+      ],
+      "group": "axes",
+      "affects": "vertical position of all 120 song dots",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "showGenreLabels",
+      "label": "Show genre colours",
+      "scenarioLabel": "Show genre colours",
+      "description": "When on, each dot is coloured by genre. When off, all dots are the same colour.",
+      "tooltip": "Turning off genre colours simulates what an unsupervised algorithm sees before any labels are provided. The clustering structure is still visible even without colours — the algorithm can find groups from position alone.",
+      "type": "toggle",
+      "default": true,
+      "group": "display",
+      "affects": "whether dots are coloured by genre or shown in uniform colour",
+      "pedagogicalWeight": "secondary"
+    },
+    {
+      "id": "highlightSong",
+      "label": "Highlight reference song",
+      "scenarioLabel": "Highlight a reference song",
+      "description": "Highlights one reference jazz song and draws lines to its three nearest neighbours in the current feature space.",
+      "tooltip": "Shows how the recommendation engine would find similar songs — it finds the dots closest to the reference point. Switching feature axes changes which songs are nearest, demonstrating how feature choice directly determines recommendation results.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "whether a reference song is highlighted with nearest-neighbour lines",
+      "pedagogicalWeight": "core"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "axes",
+      "label": "Axis Features",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "musicFeatureDataset",
+    "expectedShape": {
+      "pointCount": 120
+    }
+  },
+  "dataBudgetKB": 32,
+  "randomSeed": 42,
+  "interpretations": [
+    {
+      "id": "interp-tempo-dance",
+      "conditions": [
+        { "param": "xFeature", "operator": "==", "value": "tempo" },
+        { "param": "yFeature", "operator": "==", "value": "danceability" }
+      ],
+      "headline": "Tempo vs danceability — partial separation",
+      "body": "Jazz and classical begin to separate from pop and rock, but the clusters overlap more than with energy and acousticness. Rock and pop are harder to distinguish from each other — both have high tempo and moderate-to-high danceability. The feature pair carries less genre information than energy and acousticness.",
+      "implication": "Not all feature pairs are equally informative. An algorithm given only tempo and danceability would make more genre classification errors than one given energy and acousticness. Feature selection — choosing the most informative features — directly determines how well an algorithm can separate classes."
+    },
+    {
+      "id": "interp-loudness-tempo",
+      "conditions": [
+        { "param": "xFeature", "operator": "==", "value": "loudness" },
+        { "param": "yFeature", "operator": "==", "value": "tempo" }
+      ],
+      "headline": "Loudness vs tempo — genres mix heavily",
+      "body": "Jazz, pop, rock, and classical overlap substantially in loudness-tempo space. Rock and pop are both loud and fast. Classical and jazz have overlapping tempo ranges despite sounding very different. These two features carry almost no discriminative information about genre for this catalogue.",
+      "implication": "Choosing uninformative features is worse than having fewer features — it actively misleads the algorithm. A recommendation engine built on loudness and tempo alone would suggest rock songs to classical listeners and jazz to pop fans. Measuring the wrong things produces confidently wrong recommendations."
+    },
+    {
+      "id": "interp-highlight",
+      "conditions": [
+        { "param": "highlightSong", "operator": "==", "value": true }
+      ],
+      "headline": "Nearest neighbours — how recommendation works",
+      "body": "The highlighted jazz song's three nearest neighbours in the current feature space are connected by lines. These are the songs whose feature vectors are closest to the reference song's vector in the two-feature space being displayed. These are the songs the recommendation engine would suggest next.",
+      "implication": "Recommendation is a nearest-neighbour search in feature space. The quality of recommendations depends entirely on whether the feature space captures what listeners actually care about. If an important musical quality is absent from the features, songs that sound similar may sit far apart — and the nearest neighbours will not be the right ones."
+    },
+    {
+      "id": "interp-no-labels",
+      "conditions": [
+        { "param": "showGenreLabels", "operator": "==", "value": false }
+      ],
+      "headline": "No labels — the structure is still there",
+      "body": "The genre colours are hidden, but the clustering structure is still visible — dots form distinct groups in the feature space. An unsupervised algorithm like K-means could find these clusters without ever being told the genre labels, working purely from the positions of the dots.",
+      "implication": "Feature space structure exists independently of labels. Unsupervised learning exploits this — it finds clusters and patterns using only the feature vectors, without any labelled examples. The geometry of the data is real; labels are optional metadata that help interpret it.",
+      "leadsTo": "K-means clustering and other unsupervised methods — covered in Domain 4: Unsupervised Learning — operate entirely in feature space without labels. The clusters they find are exactly what you can see here."
+    },
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Energy vs acousticness — genres split cleanly",
+      "body": "These two features separate the four genres into two natural groups. Jazz and classical (acoustic instruments, lower energy) cluster in the upper-left. Pop and rock (amplified production, high energy) cluster in the lower-right. A recommendation engine using these two features can reliably distinguish acoustic from amplified music.",
+      "implication": "When features separate classes cleanly in feature space, even simple algorithms can learn the boundary accurately. The quality of the feature representation determines the ceiling of what any algorithm can achieve — better features outweigh better algorithms."
+    }
+  ],
+  "visualizationLayers": [
+    {
+      "id": "song-scatter",
+      "layerType": "scatter",
+      "config": { "radius": 5.5, "opacity": 0.65, "transitionDuration": 400 },
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Song dots",
+      "a11yDescription": "Scatter plot of 120 song dots positioned by the selected audio features. Each dot is one song. When genre colours are on: teal dots are jazz, orange dots are pop, purple dots are classical, red dots are rock. When genre colours are off, all dots appear in the same neutral colour."
+    },
+    {
+      "id": "nearest-neighbor-lines",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 3,
+      "visible": true,
+      "toggleable": false,
+      "label": "Nearest-neighbour lines",
+      "a11yDescription": "Lines connecting the highlighted reference jazz song (shown as a larger accented dot) to its three nearest neighbours in the current feature space. Only visible when Highlight a reference song is enabled."
+    }
+  ],
+  "insights": [
+    {
+      "id": "fv-insight-1",
+      "trigger": "Switch the x axis to energy and y axis to acousticness, then switch to loudness on x and tempo on y",
+      "observation": "Genres that were cleanly separated now overlap completely — the four colour clusters that were distinct are now mixed together across the chart",
+      "explanation": "Feature choice determines what relationships exist in feature space. The songs have not changed — only which of their properties are being used to position them. This is the central lesson: the feature representation determines everything the algorithm can learn. A recommendation engine built on the second feature pair would produce worse recommendations than one built on the first, for the same 120 songs."
+    },
+    {
+      "id": "fv-insight-2",
+      "trigger": "Turn off genre labels with energy and acousticness selected, then look at the cluster positions",
+      "observation": "The four groups are still visually distinct even without the colour coding — the spatial structure remains",
+      "explanation": "The clusters exist in the data regardless of labels. Unsupervised algorithms find structure like this without any labelled examples — they work purely from the geometry of feature space. Labels identify what the clusters mean; they do not create the clusters."
+    },
+    {
+      "id": "fv-insight-3",
+      "trigger": "Enable the reference song highlight, then switch between energy/acousticness and loudness/tempo",
+      "observation": "The three nearest-neighbour lines connect to completely different songs depending on which feature pair is shown",
+      "explanation": "Nearest neighbours are defined by distance in feature space — and distance depends on which features are included. The same song has different nearest neighbours in different feature representations. This is why feature engineering is often more impactful than algorithm choice: switching features changes every single recommendation the engine makes."
+    }
+  ],
+  "initialState": {
+    "xFeature": "energy",
+    "yFeature": "acousticness",
+    "showGenreLabels": true,
+    "highlightSong": false
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/feature-vectors/playground-01.webp",
+  "noscriptFallback": "This playground shows 120 simulated songs from a music streaming catalogue, plotted as dots in 2D feature space. Each dot is one song. Two select menus control which audio features appear on the horizontal and vertical axes: energy (0 to 1, measuring intensity), acousticness (0 to 1, measuring use of acoustic instruments), tempo (60 to 180 BPM), danceability (0 to 1), and loudness (approximately −28 to 0 dB). When genre colours are on, jazz songs appear as teal dots, pop as orange, classical as purple, and rock as red. In the default state with energy on the x-axis and acousticness on the y-axis, jazz and classical cluster in the upper-left (low energy, high acousticness) while pop and rock cluster in the lower-right (high energy, low acousticness). Switching to loudness and tempo scrambles the clusters — the four genres overlap heavily because loudness and tempo carry little discriminative information about genre. A toggle removes genre colours entirely, revealing the clustering structure that exists independently of labels. A second toggle highlights one reference jazz song and draws lines to its three nearest neighbours in the current feature space — the neighbours change completely when the axis features are switched, demonstrating that nearest neighbours are a property of the feature representation, not of the songs themselves.",
+  "a11yDescription": "A scatter plot showing 120 songs from a music catalogue positioned in 2D feature space. Each dot is one song coloured by genre: teal for jazz, orange for pop, purple for classical, red for rock. Two select controls change which audio features appear on the horizontal and vertical axes, repositioning all dots and showing how different feature pairs separate or mix the four genre groups."
+}

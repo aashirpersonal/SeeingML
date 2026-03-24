@@ -1,0 +1,234 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "ce-playground",
+  "chapterId": "categorical-encoding",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 7,
+  "playgroundType": "scatter-boundary",
+  "title": "Genre Encoding Comparison",
+  "subtitle": "The same 120 songs, two encoding methods — watch how encoding choice changes what the algorithm sees",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "The streaming platform is adding genre to its feature vectors. Genre is categorical — jazz, pop, classical, rock. Two encoding approaches are available: integer encoding (jazz=1, pop=2, classical=3, rock=4) and one-hot encoding (four binary columns). The playground shows how each approach positions songs in feature space alongside an audio feature on the horizontal axis.",
+    "elementMeaning": "Each dot is one song, coloured by its true genre. The vertical axis shows the encoded genre value — an integer 1 to 4 under integer encoding, or an audio feature that reveals how songs cluster when genre encoding does not impose an artificial ordering. The horizontal axis shows the selected audio feature.",
+    "axes": {
+      "x": "Energy (0–1)",
+      "y": "Encoded genre value"
+    },
+    "defaultStateDescription": "Showing integer encoding with energy on the x-axis and encoded genre on the y-axis. Jazz songs sit at y=1, pop at y=2, classical at y=3, rock at y=4. The vertical gaps between genre bands are equal — implying equal distances between all adjacent genres, a mathematical claim the algorithm treats as real.",
+    "whatToNotice": "The four genre bands are equally spaced vertically. Jazz (y=1) is three units below rock (y=4). Pop (y=2) is equidistant between jazz and classical. These are the distances the algorithm will use to compute similarity — but do they reflect any real musical relationship between these genres?"
+  },
+  "parameters": [
+    {
+      "id": "encodingMethod",
+      "label": "Encoding method",
+      "scenarioLabel": "How genre is encoded in the feature vector",
+      "description": "Controls how genre is represented as numbers on the vertical axis.",
+      "tooltip": "Integer encoding assigns a number to each genre (jazz=1, pop=2, classical=3, rock=4). One-hot with energy replaces the arbitrary integer with the song's actual energy value — showing how genre clusters by audio character rather than by assignment. One-hot with acousticness does the same using acousticness as the proxy.",
+      "type": "select",
+      "default": "integer",
+      "options": [
+        { "value": "integer", "label": "Integer (jazz=1, pop=2, classical=3, rock=4)", "description": "Assigns each genre a sequential integer — implies false ordering and magnitude" },
+        { "value": "one_hot_energy", "label": "One-hot (energy as y-axis proxy)", "description": "Replaces genre integer with the song's energy value — shows genre clusters by audio character" },
+        { "value": "one_hot_acousticness", "label": "One-hot (acousticness as y-axis proxy)", "description": "Replaces genre integer with the song's acousticness value — acoustic vs amplified separation" }
+      ],
+      "group": "encoding",
+      "affects": "vertical position of all 120 song dots and the implied distances between genre clusters",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "xFeature",
+      "label": "X axis feature",
+      "scenarioLabel": "Audio feature shown on horizontal axis",
+      "description": "Controls which audio measurement forms the horizontal axis alongside the encoded genre.",
+      "tooltip": "Changing this repositions songs horizontally. Try energy or acousticness — these two features cleanly separate acoustic from amplified music, and their combination with the encoding method reveals whether genre bands overlap or separate.",
+      "type": "select",
+      "default": "energy",
+      "options": [
+        { "value": "energy", "label": "Energy (0–1)", "description": "How intense and active a song sounds" },
+        { "value": "acousticness", "label": "Acousticness (0–1)", "description": "Likelihood the track uses acoustic instruments" },
+        { "value": "tempo", "label": "Tempo (BPM)", "description": "Estimated beats per minute" },
+        { "value": "danceability", "label": "Danceability (0–1)", "description": "How suitable the track is for dancing" }
+      ],
+      "group": "encoding",
+      "affects": "horizontal position of all 120 song dots",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "showDistances",
+      "label": "Show distances between genre centroids",
+      "scenarioLabel": "Show distances between genre centroids",
+      "description": "When on, draws lines between the centre of each genre cluster and labels the distance.",
+      "tooltip": "Integer encoding makes all adjacent genres equidistant (jazz–pop = 1, pop–classical = 1, classical–rock = 1) but jazz and rock are distance 3. One-hot proxy views show that genre distances are approximately equal when audio features determine y-position. The lines make the encoding's mathematical claims visible.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "visibility of centroid-to-centroid distance lines labelled with Euclidean distance",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "referenceGenre",
+      "label": "Reference genre",
+      "scenarioLabel": "Reference genre for nearest-neighbour demonstration",
+      "description": "Highlights one song from the selected genre and shows its three nearest neighbours under the current encoding.",
+      "tooltip": "The three nearest neighbours change depending on encoding method — under integer encoding, neighbours are dominated by genres with adjacent integer values. Under one-hot proxy views, neighbours are determined by audio feature proximity. This shows how encoding choice directly changes every recommendation the engine makes.",
+      "type": "select",
+      "default": "none",
+      "options": [
+        { "value": "none", "label": "None", "description": "No reference song highlighted" },
+        { "value": "jazz", "label": "Jazz", "description": "Highlight a reference jazz song and its nearest neighbours" },
+        { "value": "pop", "label": "Pop", "description": "Highlight a reference pop song and its nearest neighbours" },
+        { "value": "classical", "label": "Classical", "description": "Highlight a reference classical song and its nearest neighbours" },
+        { "value": "rock", "label": "Rock", "description": "Highlight a reference rock song and its nearest neighbours" }
+      ],
+      "group": "display",
+      "affects": "which song is highlighted and which three songs are shown as nearest neighbours",
+      "pedagogicalWeight": "core"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "encoding",
+      "label": "Encoding",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "musicFeatureDataset",
+    "expectedShape": {
+      "pointCount": 120
+    }
+  },
+  "dataBudgetKB": 32,
+  "randomSeed": 42,
+  "interpretations": [
+    {
+      "id": "interp-distances-integer",
+      "conditions": [
+        { "param": "showDistances", "operator": "==", "value": true },
+        { "param": "encodingMethod", "operator": "==", "value": "integer" }
+      ],
+      "headline": "Unequal implied distances — the encoding's lie",
+      "body": "The distance lines show what the algorithm believes: jazz→pop = 1 unit, jazz→classical = 2 units, jazz→rock = 3 units. Classical sits exactly between pop and rock. These distances are pure artifacts of the integer assignment. If jazz had been assigned 4 instead of 1, every distance relationship would reverse.",
+      "implication": "The arbitrariness of the assignment reveals the problem. There is no principled reason jazz=1 rather than jazz=4. Any assignment produces different false distances. The encoding is generating information from nothing — and the algorithm will use that information as if it were real."
+    },
+    {
+      "id": "interp-distances-onehot",
+      "conditions": [
+        { "param": "showDistances", "operator": "==", "value": true },
+        { "param": "encodingMethod", "operator": "!=", "value": "integer" }
+      ],
+      "headline": "Equal distances — the encoding's honest claim",
+      "body": "Every genre centroid is approximately the same distance from every other. Jazz is as far from pop as it is from rock or classical. This is the correct representation for unordered categories — no pair is privileged with false proximity. The audio feature on the horizontal axis is what separates genres, not an arbitrary vertical assignment.",
+      "implication": "Equal distances between all categories mean the encoding adds no spurious signal about genre relationships. The algorithm must learn genre-based patterns from the actual audio features — not from arbitrary integer assignments. This is exactly what one-hot encoding is designed to achieve."
+    },
+    {
+      "id": "interp-nn-integer",
+      "conditions": [
+        { "param": "referenceGenre", "operator": "!=", "value": "none" },
+        { "param": "encodingMethod", "operator": "==", "value": "integer" }
+      ],
+      "headline": "Nearest neighbours under integer encoding — genre number bias",
+      "body": "Under integer encoding, the reference song's nearest neighbours are heavily weighted toward genres with adjacent integer values. The vertical genre dimension pulls neighbours toward numerically close genres regardless of their actual audio similarity. The encoding is creating genre affinity from arithmetic, not from music.",
+      "implication": "This is how encoding bugs appear in production: the recommendation engine has a bias it cannot explain. It systematically suggests certain genres together. The bug is not in the recommendation algorithm — it is in the feature representation the algorithm was given.",
+      "leadsTo": "Normalisation and scaling — the next chapter — is the second most common source of this kind of false-distance distortion. Unscaled features create the same problem: arbitrary numerical magnitudes dominate the distance calculation."
+    },
+    {
+      "id": "interp-onehot-energy",
+      "conditions": [
+        { "param": "encodingMethod", "operator": "==", "value": "one_hot_energy" }
+      ],
+      "headline": "One-hot (energy proxy) — every genre is equally different",
+      "body": "The vertical axis now shows energy rather than an arbitrary genre integer. Genre clusters are positioned by their actual audio character — acoustic genres (jazz, classical) sit lower on the energy scale, amplified genres (pop, rock) sit higher. No genre is numerically adjacent to another by assignment alone.",
+      "implication": "One-hot encoding is the honest encoding for unordered categories. It tells the algorithm only what is true: these genres are different from each other, and no pair is more different than any other pair. The separation visible here comes from real audio differences, not from the numbering scheme."
+    },
+    {
+      "id": "interp-onehot-acousticness",
+      "conditions": [
+        { "param": "encodingMethod", "operator": "==", "value": "one_hot_acousticness" }
+      ],
+      "headline": "One-hot (acousticness proxy) — acoustic vs amplified separation",
+      "body": "The vertical axis shows acousticness. Classical and jazz sit high (acoustic instruments, high acousticness). Pop and rock sit low (amplified production, low acousticness). This separation is real — it reflects actual musical properties, not an arbitrary numbering choice.",
+      "implication": "When the y-axis reflects a real audio feature rather than an arbitrary integer, genre bands separate in ways that correspond to genuine musical similarity. This is the encoding's promise: represent what is real, not what is convenient."
+    },
+    {
+      "id": "interp-default",
+      "conditions": [],
+      "headline": "Integer encoding — genres on a number line",
+      "body": "Genre has been assigned integers: jazz=1, pop=2, classical=3, rock=4. The four genre bands sit at equal vertical intervals. The algorithm treats jazz and rock as being three times farther apart than jazz and pop — a mathematical claim that has nothing to do with how these genres actually sound.",
+      "implication": "Any distance-based algorithm given this encoding will find spurious patterns. A KNN recommendation engine will suggest pop songs to jazz listeners more than rock songs — not because pop is more similar to jazz musically, but because 2 is closer to 1 than 4 is. The algorithm is following the numbers it was given."
+    }
+  ],
+  "visualizationLayers": [
+    {
+      "id": "centroid-lines",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Centroid distance lines",
+      "a11yDescription": "Lines connecting the centre point of each genre cluster to every other genre cluster, labelled with the Euclidean distance between them. Only visible when Show distances between genre centroids is enabled."
+    },
+    {
+      "id": "nn-lines",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 3,
+      "visible": true,
+      "toggleable": false,
+      "label": "Nearest-neighbour lines",
+      "a11yDescription": "Lines connecting the highlighted reference song to its three nearest neighbours in the current 2D encoding space. Only visible when a reference genre is selected."
+    },
+    {
+      "id": "encoding-scatter",
+      "layerType": "scatter",
+      "config": { "radius": 5.5, "opacity": 0.65, "transitionDuration": 400 },
+      "zIndex": 4,
+      "visible": true,
+      "toggleable": false,
+      "label": "Song dots",
+      "a11yDescription": "Scatter plot of 120 song dots. Each dot is coloured by genre: teal for jazz, orange for pop, purple for classical, red for rock. The horizontal position shows the selected audio feature. The vertical position shows the encoded genre value — an integer 1 to 4 under integer encoding, or an audio feature value under the one-hot proxy views."
+    }
+  ],
+  "insights": [
+    {
+      "id": "ce-insight-1",
+      "trigger": "Switch between integer encoding and one-hot (energy proxy)",
+      "observation": "Songs completely reposition in the vertical dimension — genre bands collapse from equally-spaced integers to clusters determined by actual energy values",
+      "explanation": "The songs have not changed. Their audio features have not changed. Only the representation of genre changed. Genre bands that sat at y=1, 2, 3, 4 by arbitrary assignment now sit where their energy values place them. The feature space geometry is entirely a product of encoding choices, not inherent properties of the music."
+    },
+    {
+      "id": "ce-insight-2",
+      "trigger": "Enable Show distances under integer encoding, then switch to a one-hot proxy",
+      "observation": "Unequal genre distances (1, 2, 3) become approximately equal",
+      "explanation": "Integer encoding invents a distance hierarchy. One-hot encoding (represented here through an audio feature proxy) respects the actual relationship: all genres are different from each other, and no pair is more different than any other pair. The encoding choice is a statement about what you believe is true about the categories."
+    },
+    {
+      "id": "ce-insight-3",
+      "trigger": "Select jazz as reference genre under integer encoding, then switch to one-hot (energy proxy)",
+      "observation": "Under integer encoding, nearest-neighbour lines connect to pop songs more than rock songs. Under the one-hot proxy, neighbours are determined by audio features instead.",
+      "explanation": "When the genre encoding dominates the distance calculation, audio similarity becomes secondary. The algorithm recommends by genre number, not by sound. This is why feature representation — including encoding choice — is often more impactful than algorithm selection: the representation determines what information the algorithm can access."
+    }
+  ],
+  "initialState": {
+    "encodingMethod": "integer",
+    "xFeature": "energy",
+    "showDistances": false,
+    "referenceGenre": "none"
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/categorical-encoding/playground-01.webp",
+  "noscriptFallback": "This playground shows 120 songs from a music catalogue plotted in 2D feature space, demonstrating how genre encoding choice changes what the algorithm sees. A select control switches between integer encoding (jazz=1, pop=2, classical=3, rock=4) and two one-hot proxy views. Under integer encoding, the four genres form four horizontal bands at y=1, 2, 3, and 4 — equally spaced, implying equal distance between all adjacent genres. Jazz (y=1) is three units below rock (y=4), a mathematical claim the algorithm treats as real musical proximity. Under the one-hot energy proxy, the vertical axis shows each song's actual energy value instead of an arbitrary genre integer. Jazz and classical (acoustic instruments, low energy) cluster at the bottom; pop and rock (amplified production, high energy) cluster at the top. The separation comes from real audio properties, not from the numbering scheme. A second select control changes the horizontal axis feature (energy, acousticness, tempo, or danceability). A toggle enables centroid distance lines that label the Euclidean distance between each pair of genre clusters — showing that integer encoding creates unequal distances (jazz–pop=1, jazz–rock=3) while the one-hot proxy produces approximately equal distances. A reference genre selector highlights one song and draws lines to its three nearest neighbours in the current encoding space, demonstrating that nearest neighbours are determined by encoding choice as much as by audio similarity.",
+  "a11yDescription": "A scatter plot showing 120 songs in 2D feature space. The horizontal axis shows a selectable audio feature (energy, acousticness, tempo, or danceability). The vertical axis shows the encoded genre value — a genre integer 1 to 4 under integer encoding, or an audio feature proxy under one-hot encoding. Songs are coloured by genre: teal for jazz, orange for pop, purple for classical, red for rock. Controls switch the encoding method, show centroid distance lines, and highlight nearest neighbours for a selected reference genre."
+}

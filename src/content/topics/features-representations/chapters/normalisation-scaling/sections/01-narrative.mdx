@@ -1,0 +1,78 @@
+---
+id: ns-narrative
+chapterId: normalisation-scaling
+type: narrative
+order: 1
+title: The Scale Problem
+estimatedMinutes: 6
+glossaryTerms: ["feature-scaling", "z-score", "normalisation"]
+mathIntensity: light
+hasCode: true
+---
+
+The music recommendation engine's feature vector combines six measurements: tempo in beats per minute (60–180), energy as a fraction (0–1), danceability as a fraction (0–1), acousticness as a fraction (0–1), loudness in decibels (−40 to 0), and duration in seconds (90–600). Feeding these six numbers into KNN seems straightforward. But KNN computes the Euclidean distance between feature vectors to decide which songs are similar — and the raw numerical magnitudes determine exactly how much each feature contributes to that distance.
+
+<Figure
+  src="/images/data-features/features-representations/feature-scale-mismatch.svg"
+  alt="Bar chart comparing raw value ranges: duration spans 510 seconds, tempo spans 120 BPM, while energy, acousticness, and danceability all span only 1 unit. Loudness spans 40 dB."
+  caption="Raw feature ranges in the music dataset. Duration (510 s range) and tempo (120 BPM range) dwarf the unit-scale features. Before scaling, a song's duration dominates every KNN distance calculation — not because duration is more informative, but because its numbers are larger."
+/>
+
+A jazz song with tempo 115 BPM and energy 0.32 compared to a pop song with tempo 118 BPM and energy 0.78: the tempo difference is 3, the energy difference is 0.46. The Euclidean distance is √(3² + 0.46²) ≈ 3.04. Tempo contributes 3 units; energy contributes 0.46 units. Tempo dominates by a factor of 6.5 — not because tempo is more musically relevant than energy, but because beats per minute are larger numbers than fractions. Add duration to the vector and the problem is far worse: a 30-second duration difference contributes 30 units while a full swing in energy contributes only 1 unit.
+
+## Z-score standardisation
+
+<KeyTerm id="z-score">Z-score standardisation</KeyTerm> transforms each feature by subtracting its mean and dividing by its standard deviation:
+
+<MathBlock latex="z = \frac{x - \mu}{\sigma}" />
+
+The result has mean 0 and standard deviation 1. A song with tempo 115 BPM, in a dataset where tempo averages 117 BPM with standard deviation 15, receives a tempo z-score of (115 − 117) / 15 ≈ −0.13. A song with energy 0.32, where energy averages 0.55 with standard deviation 0.23, receives an energy z-score of (0.32 − 0.55) / 0.23 ≈ −1.0. Now both features are on the same scale — expressed in standard deviations from their mean.
+
+<CodeBlock language="python">{`from sklearn.preprocessing import StandardScaler
+
+# Fit on training data only — never on the full dataset
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)  # transform only, never fit_transform`}</CodeBlock>
+
+Z-score standardisation does not bound the output — z-scores outside [−3, +3] are possible for outliers. It also assumes the feature has a roughly bell-shaped distribution. For skewed features with extreme outliers, a single outlier inflates the standard deviation and compresses all other values.
+
+## Min-max normalisation
+
+<KeyTerm id="normalisation">Min-max normalisation</KeyTerm> maps each feature to a fixed range, typically [0, 1]:
+
+<MathBlock latex="x' = \frac{x - x_{\min}}{x_{\max} - x_{\min}}" />
+
+A tempo of 115 BPM, in a dataset where tempo ranges from 62 to 195 BPM, maps to (115 − 62) / (195 − 62) ≈ 0.40. The output is always between 0 and 1 when all values fall within the observed training range. Values outside that range produce values outside [0, 1], which can cause problems for algorithms that assume bounded inputs.
+
+<CodeBlock language="python">
+from sklearn.preprocessing import MinMaxScaler
+
+scaler = MinMaxScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled  = scaler.transform(X_test)
+</CodeBlock>
+
+Min-max normalisation is sensitive to outliers. A single song with an extreme tempo sets the maximum, compressing all other tempo values into a narrow range. When outliers are present, z-score standardisation or robust scaling (based on median and interquartile range) is more appropriate.
+
+## Comparing the methods
+
+<ComparisonTable
+  columns={["Method", "Output range", "Bounded output", "Outlier sensitivity", "Typical use"]}
+  rows={[
+    ["No scaling (raw)", "Original units", "No", "N/A", "Tree-based algorithms only"],
+    ["Z-score (StandardScaler)", "≈ −3 to +3", "No", "Moderate", "Default for most distance-based algorithms"],
+    ["Min-max (MinMaxScaler)", "[0, 1]", "Yes", "High", "When bounded range is required (e.g. neural network inputs)"],
+    ["Robust (RobustScaler)", "Centred on median", "No", "Low", "Datasets with significant outliers"]
+  ]}
+/>
+
+<CommonMistake>
+Fitting the scaler on the full dataset before splitting into training and test sets is a common and consequential mistake. The scaler computes statistics (mean, standard deviation, minimum, maximum) from whichever data it sees. If it sees the full dataset — including the test set — those statistics encode information about the test data. When the model is then trained on the scaled training data, it has indirectly used test-set information during training. This is data leakage. The model's performance on the test set will look better than it actually is, and the model will underperform in production. Always split first. Then fit the scaler on the training set only. Apply the same fitted scaler (with training-set statistics) to transform both sets.
+</CommonMistake>
+
+<RealWorldNote>
+The standard pattern in winning Kaggle competition notebooks is: split → fit scaler on train → transform train and test separately. Teams that instead apply `scaler.fit_transform(X)` on the full dataset before splitting and then wonder why their cross-validation score is optimistic are experiencing exactly this leakage. Scikit-learn's `Pipeline` class enforces the correct order automatically: inside a pipeline, the scaler is fitted only on the training fold of each cross-validation split, never on the validation fold.
+</RealWorldNote>
+
+The scale problem has the same structure as the encoding problem in the previous chapter. Integer encoding of unordered categories introduced false ordering — numbers that implied relationships that did not exist in reality. Unscaled features introduce false magnitude — numbers that dominate distance calculations for reasons unrelated to the feature's actual information content. Both errors corrupt the geometry of feature space. Both are silent: the model trains without complaint and achieves reasonable accuracy, making the bug invisible until the representation is examined directly.

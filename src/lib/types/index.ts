@@ -45,7 +45,9 @@ export type GeneratorKey =
   | 'tokenSequence'
   | 'embeddingCluster'
   | 'hierarchicalClusterData'
-  | 'residualNetworkWeights';
+  | 'residualNetworkWeights'
+  | 'musicFeatureDataset'
+  | 'patientDataset';
 
 // Section 11 — layer types
 export type LayerType =

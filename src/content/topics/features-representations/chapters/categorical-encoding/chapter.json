@@ -1,0 +1,120 @@
+{
+  "id": "categorical-encoding",
+  "topicId": "features-representations",
+  "domainId": "data-features",
+  "slug": "categorical-encoding",
+  "order": 2,
+  "title": "Categorical Encoding",
+  "shortTitle": "Categorical Encoding",
+  "tagline": "Turning labels into numbers — without lying to your algorithm",
+  "overview": "Categorical features — genre, country, blood type, device type — cannot enter a feature vector as text. They must be encoded as numbers. But the encoding choice matters enormously: integer encoding implies ordering and magnitude that do not exist. One-hot encoding avoids this by creating a binary column per category. Target encoding and embeddings offer more sophisticated approaches for high-cardinality features. The wrong encoding produces models that find patterns that do not exist — and miss patterns that do.",
+  "realWorldHook": "When Netflix encodes film genre as Action=1, Comedy=2, Drama=3, Romance=4, it is telling its recommendation algorithm that Romance is four times Action and that Comedy is exactly between Action and Drama — relationships that mean nothing about what films people actually enjoy.",
+  "learningObjectives": [
+    {
+      "id": "ce-obj-1",
+      "bloom": "remember",
+      "text": "Name three categorical encoding methods and describe when each is appropriate."
+    },
+    {
+      "id": "ce-obj-2",
+      "bloom": "understand",
+      "text": "Explain why integer encoding of unordered categories creates false mathematical relationships."
+    },
+    {
+      "id": "ce-obj-3",
+      "bloom": "apply",
+      "text": "Choose the appropriate encoding method for a described categorical feature and implement it."
+    },
+    {
+      "id": "ce-obj-4",
+      "bloom": "analyse",
+      "text": "Given an encoding choice in a described ML pipeline, identify what false relationships it introduces and which algorithm types are most affected."
+    }
+  ],
+  "faq": [
+    {
+      "question": "When is integer (ordinal) encoding appropriate?",
+      "answer": "Integer encoding is only appropriate when the categories have a genuine natural order with meaningful gaps — satisfaction ratings (poor=1, fair=2, good=3, excellent=4), education level, or pain scales. For unordered categories like genre, country, or blood type, integer encoding is always wrong because it implies ordering that does not exist."
+    },
+    {
+      "question": "What is the curse of one-hot encoding?",
+      "answer": "One-hot encoding creates one binary column per category. A feature with 1,000 unique values becomes 1,000 columns — almost all zeros. This high-dimensional sparse representation is computationally expensive and causes distance measures to behave poorly. For high-cardinality features, target encoding or embeddings are more appropriate."
+    },
+    {
+      "question": "What is target encoding?",
+      "answer": "Target encoding replaces each category with the mean value of the target variable for that category. Genre encoded by average user rating: jazz → 4.1, pop → 3.8, classical → 4.3, rock → 3.6. This captures a real relationship between category and target, but leaks target information into features, which can cause overfitting if not done carefully with cross-validation."
+    },
+    {
+      "question": "What is an embedding?",
+      "answer": "An embedding is a learned dense numerical representation of a category — typically a vector of 8 to 300 numbers. Unlike one-hot encoding (sparse, fixed) or integer encoding (arbitrary), embeddings are trained alongside the model and capture semantic relationships. Similar categories end up with similar embeddings. Used extensively for words, users, and items in large-scale recommendation systems."
+    },
+    {
+      "question": "Does encoding choice matter for all algorithms?",
+      "answer": "No. Tree-based algorithms (decision trees, random forests, gradient boosting) handle categorical features natively and are less sensitive to encoding choice. Distance-based algorithms (KNN, SVM, neural networks) are heavily affected — they compute distances between feature vectors, so false distances from wrong encoding directly corrupt their predictions."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ce-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "From Labels to Numbers"
+    },
+    {
+      "id": "ce-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "ce-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/03-playground.json",
+      "title": "Genre Encoding Comparison"
+    },
+    {
+      "id": "ce-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "ce-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 20,
+  "difficulty": "foundational",
+  "previousChapterId": "feature-vectors",
+  "nextChapterId": "normalisation-scaling",
+  "seo": {
+    "title": "Categorical Encoding — SeeingML",
+    "description": "Learn why integer encoding of unordered categories creates false mathematical relationships, and how one-hot encoding, target encoding, and embeddings fix this. Includes an interactive genre encoding comparison.",
+    "keywords": ["categorical encoding", "one-hot encoding", "integer encoding", "label encoding", "ordinal encoding", "target encoding", "embeddings", "machine learning preprocessing", "feature engineering"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/features-representations/categorical-encoding",
+    "ogTitle": "Categorical Encoding — SeeingML",
+    "ogDescription": "Turning labels into numbers — without lying to your algorithm.",
+    "ogImage": "https://seeingml.com/og/categorical-encoding.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Categorical Encoding — SeeingML",
+    "twitterDescription": "Turning labels into numbers — without lying to your algorithm.",
+    "twitterImage": "https://seeingml.com/og/categorical-encoding.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

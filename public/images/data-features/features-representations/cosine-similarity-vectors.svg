@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 290" role="img" aria-label="Two pairs of vectors from the origin illustrating cosine similarity. Left pair: a long vector and a short vector pointing in the same direction — cosine similarity is 1.0 even though Euclidean distance between their tips is large. Right pair: two vectors of the same length pointing in different directions — cosine similarity is low because the angle between them is large.">
+  <rect width="500" height="290" fill="var(--color-bg)" rx="6"/>
+
+  <!-- Title -->
+  <text x="250" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--color-text)" font-family="system-ui,sans-serif">Cosine similarity measures direction, not magnitude</text>
+
+  <!-- ── Left panel: same direction, different lengths ── -->
+  <text x="125" y="43" text-anchor="middle" font-size="11" fill="var(--color-text)" font-family="system-ui,sans-serif">Same direction</text>
+  <text x="125" y="57" text-anchor="middle" font-size="10" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">cos(θ) = 1.0</text>
+
+  <!-- Origin left -->
+  <circle cx="90" cy="210" r="4" fill="var(--color-text)"/>
+  <text x="84" y="224" font-size="9" fill="var(--color-text)" font-family="system-ui,sans-serif">origin</text>
+
+  <!-- Long vector (quiet jazz) — endpoint at (198, 105) -->
+  <line x1="90" y1="210" x2="198" y2="105" stroke="#2dd4bf" stroke-width="2.5"/>
+  <polygon points="198,105 186,113 193,123" fill="#2dd4bf"/>
+  <!-- Long vector label — 15px right of arrowhead -->
+  <rect x="211" y="97" width="54" height="25" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.92"/>
+  <text x="213" y="108" text-anchor="start" font-size="10" fill="#0f766e" font-family="system-ui,sans-serif">quiet jazz</text>
+  <text x="213" y="120" text-anchor="start" font-size="9" fill="var(--color-text-subtle)" font-family="system-ui,sans-serif">(long vector)</text>
+
+  <!-- Short vector (soft jazz) — endpoint at (144, 158), same direction, half length -->
+  <line x1="90" y1="210" x2="142" y2="158" stroke="#2dd4bf" stroke-width="2.5" stroke-dasharray="5 3" opacity="0.7"/>
+  <circle cx="142" cy="158" r="4" fill="#2dd4bf" opacity="0.7"/>
+  <!-- Short vector label — 15px below the arrowhead endpoint -->
+  <rect x="118" y="172" width="52" height="25" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.92"/>
+  <text x="144" y="183" text-anchor="middle" font-size="10" fill="#0f766e" font-family="system-ui,sans-serif">soft jazz</text>
+  <text x="144" y="195" text-anchor="middle" font-size="9" fill="var(--color-text-subtle)" font-family="system-ui,sans-serif">(short)</text>
+
+  <!-- Euclidean gap between tips -->
+  <line x1="198" y1="105" x2="142" y2="158" stroke="#ef4444" stroke-width="1" stroke-dasharray="3 2"/>
+  <!-- Euclidean label — midpoint of gap line, offset left -->
+  <rect x="148" y="123" width="52" height="26" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.92"/>
+  <text x="174" y="134" text-anchor="middle" font-size="9" fill="#ef4444" font-family="system-ui,sans-serif">Euclidean</text>
+  <text x="174" y="146" text-anchor="middle" font-size="9" fill="#ef4444" font-family="system-ui,sans-serif">≠ 0</text>
+
+  <!-- Angle arc θ ≈ 0° -->
+  <path d="M 110 210 A 20 20 0 0 0 104 190" stroke="var(--color-text)" stroke-width="1" fill="none"/>
+  <!-- θ label at arc midpoint with clearance -->
+  <rect x="111" y="188" width="28" height="13" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.92"/>
+  <text x="125" y="198" text-anchor="middle" font-size="9" fill="var(--color-text)" font-family="system-ui,sans-serif">θ≈0°</text>
+
+  <!-- ── Divider — solid line ── -->
+  <line x1="250" y1="35" x2="250" y2="260" stroke="var(--color-border)" stroke-width="1.5"/>
+
+  <!-- ── Right panel: different directions ── -->
+  <text x="375" y="43" text-anchor="middle" font-size="11" fill="var(--color-text)" font-family="system-ui,sans-serif">Different directions</text>
+  <text x="375" y="57" text-anchor="middle" font-size="10" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">cos(θ) &lt; 1.0</text>
+
+  <!-- Origin right -->
+  <circle cx="340" cy="210" r="4" fill="var(--color-text)"/>
+  <text x="334" y="224" font-size="9" fill="var(--color-text)" font-family="system-ui,sans-serif">origin</text>
+
+  <!-- Classical vector — endpoint at (425, 112) -->
+  <line x1="340" y1="210" x2="425" y2="112" stroke="#a78bfa" stroke-width="2.5"/>
+  <polygon points="425,112 413,124 419,132" fill="#a78bfa"/>
+  <rect x="429" y="104" width="52" height="13" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.9"/>
+  <text x="431" y="115" text-anchor="start" font-size="10" fill="#6d28d9" font-family="system-ui,sans-serif">classical</text>
+
+  <!-- Rock vector — endpoint at (455, 177) -->
+  <line x1="340" y1="210" x2="450" y2="177" stroke="#f97316" stroke-width="2.5"/>
+  <polygon points="450,177 433,176 437,188" fill="#f97316"/>
+  <rect x="453" y="168" width="34" height="13" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.9"/>
+  <text x="455" y="179" text-anchor="start" font-size="10" fill="#c2410c" font-family="system-ui,sans-serif">rock</text>
+
+  <!-- Angle arc showing large θ -->
+  <path d="M 380 210 A 40 40 0 0 0 365 177" stroke="var(--color-text)" stroke-width="1" fill="none"/>
+  <rect x="380" y="178" width="40" height="13" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.92"/>
+  <text x="400" y="188" text-anchor="middle" font-size="9" fill="var(--color-text)" font-family="system-ui,sans-serif">θ large</text>
+
+  <!-- Euclidean distance between tips -->
+  <line x1="425" y1="112" x2="450" y2="177" stroke="var(--color-text-subtle)" stroke-width="1" stroke-dasharray="3 2"/>
+  <rect x="440" y="131" width="50" height="26" rx="2" fill="var(--color-bg-elevated)" fill-opacity="0.92"/>
+  <text x="465" y="142" text-anchor="middle" font-size="9" fill="var(--color-text-subtle)" font-family="system-ui,sans-serif">Euclidean</text>
+  <text x="465" y="154" text-anchor="middle" font-size="9" fill="var(--color-text-subtle)" font-family="system-ui,sans-serif">moderate</text>
+
+  <!-- Bottom captions -->
+  <text x="125" y="275" text-anchor="middle" font-size="9" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">Cosine = 1.0 despite large Euclidean gap</text>
+  <text x="375" y="275" text-anchor="middle" font-size="9" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">Cosine &lt; 1 — vectors point different ways</text>
+</svg>

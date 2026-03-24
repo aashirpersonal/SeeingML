@@ -1,0 +1,22 @@
+---
+id: ns-reflection
+chapterId: normalisation-scaling
+type: reflection
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "Euclidean distance is sensitive to numerical magnitude: a feature with range 500 contributes 500× more than a feature with range 1, regardless of how informative either feature actually is."
+  - "Z-score standardisation (subtract mean, divide by standard deviation) produces approximately zero mean and unit variance. Min-max normalisation maps to [0, 1] using observed minimum and maximum. Both eliminate false magnitude from distance calculations."
+  - "The scaler must be fitted on the training set only. Fitting on the full dataset before splitting leaks test-set statistics into the training process — a form of data leakage that inflates apparent model performance."
+  - "Tree-based algorithms are completely insensitive to feature scaling. Distance-based algorithms (KNN, SVM, neural networks, linear regression with regularisation) require it."
+---
+
+Feature vectors combine measurements from different physical quantities: tempo in beats per minute, energy as a dimensionless fraction, duration in seconds. When KNN computes Euclidean distance between two feature vectors, the distance is the square root of the sum of squared differences across every feature. A feature with a raw range of 120 BPM contributes up to 120 units to the squared sum; a feature with a range of 1 unit contributes at most 1. The algorithm treats the larger-range feature as 14,400 times more important in squared distance — not because it contains more information, but because its units produce larger numbers. This is the false-magnitude problem.
+
+Z-score standardisation resolves false magnitude by expressing every feature in standard deviations from its mean. After transformation, a feature's contribution to Euclidean distance reflects how unusual a song's value is relative to the typical spread of that feature in the training data. A tempo two standard deviations above average contributes as much as an energy level two standard deviations above average — even though the raw numbers were 140 BPM versus 0.96 respectively. No physical unit is privileged over any other.
+
+Min-max normalisation resolves the same problem differently: by mapping the observed minimum and maximum of each feature to 0 and 1, all features share the same [0, 1] range. The advantage over z-score is a bounded, interpretable output. The disadvantage is sensitivity to outliers: a single song with an unusually high tempo sets the maximum and compresses all other songs' tempo values toward zero. In a dataset with meaningful outliers, this compression can hurt more than the original scale imbalance.
+
+The training-set-only rule for scaler fitting is not a technicality — it is the same data leakage principle that governs every step of the ML pipeline. The test set simulates data the model has never seen. If the scaler uses test-set statistics (mean, standard deviation, minimum, maximum) to transform the training data, the model has indirectly observed the test set during training. Its performance estimate on the test set will be optimistic. The correct procedure: split the data, fit the scaler on the training fold only, apply the same scaler parameters to both training and test folds. Scikit-learn's `Pipeline` class enforces this automatically within cross-validation loops.
+
+Scaling is essential for distance-based algorithms: KNN, SVM with RBF kernel, PCA, neural networks, and linear models with L2 regularisation all compute something proportional to Euclidean distance or rely on feature magnitudes being comparable. Decision trees, random forests, and gradient boosted trees are completely unaffected by scaling — they split on threshold comparisons within a single feature and never compute inter-feature distances. This insensitivity is part of why tree-based methods dominate tabular benchmarks: they are robust to both encoding errors and scale errors that corrupt distance-based methods. The next chapter examines a third class of representation decision: how to measure similarity between items in a feature space, and why the choice of distance metric matters as much as the choice of features.

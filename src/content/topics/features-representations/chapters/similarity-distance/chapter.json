@@ -1,0 +1,120 @@
+{
+  "id": "similarity-distance",
+  "topicId": "features-representations",
+  "domainId": "data-features",
+  "slug": "similarity-distance",
+  "order": 4,
+  "title": "Similarity & Distance",
+  "shortTitle": "Distance Metrics",
+  "tagline": "Every recommendation, every classifier, every clustering algorithm has an implicit answer to: what does 'similar' mean?",
+  "overview": "Distance metrics are the mathematical definition of similarity. Euclidean distance measures straight-line distance between feature vectors — sensitive to magnitude differences across all dimensions. Manhattan distance sums absolute differences — more robust to outliers, interpretable as city-block distance. Cosine similarity measures the angle between vectors — insensitive to magnitude, capturing directional similarity. Each metric embeds a different assumption about what similarity means. The choice determines which songs are recommended, which points are clustered together, and which examples are used as nearest neighbours.",
+  "realWorldHook": "Spotify's recommendation system uses cosine similarity in its embedding space — two songs are similar if their feature vectors point in the same direction, regardless of whether one has uniformly higher values than the other. A quiet acoustic song and a loud acoustic song can be very similar by cosine, very different by Euclidean.",
+  "learningObjectives": [
+    {
+      "id": "sd-obj-1",
+      "bloom": "remember",
+      "text": "State the formula for Euclidean distance, Manhattan distance, and cosine similarity."
+    },
+    {
+      "id": "sd-obj-2",
+      "bloom": "understand",
+      "text": "Explain what geometric property each metric measures and when each is appropriate."
+    },
+    {
+      "id": "sd-obj-3",
+      "bloom": "apply",
+      "text": "Given two feature vectors, identify which metric would rate them as most similar and justify why."
+    },
+    {
+      "id": "sd-obj-4",
+      "bloom": "analyse",
+      "text": "Given a described recommendation or classification system, identify which distance metric is most appropriate and explain what the alternatives would get wrong."
+    }
+  ],
+  "faq": [
+    {
+      "question": "When should I use cosine similarity instead of Euclidean distance?",
+      "answer": "Use cosine similarity when magnitude differences are not meaningful and directional similarity is what matters. In text analysis, a short document and a long document on the same topic should be considered similar — Euclidean distance would rate them as different because the long document has higher word counts across all dimensions. Cosine similarity captures their shared direction. In music, a quiet acoustic song and a loud acoustic song share the same musical character — cosine captures this, Euclidean penalises the loudness difference."
+    },
+    {
+      "question": "Does normalisation affect which metric to use?",
+      "answer": "Yes, significantly. After z-score normalisation, Euclidean and Manhattan distances become much more comparable because all features contribute on a similar scale. Cosine similarity is largely unaffected by normalisation because it already ignores magnitude. If you have normalised features and are choosing between Euclidean and Manhattan, Euclidean penalises large differences more because it squares them, while Manhattan treats all differences linearly."
+    },
+    {
+      "question": "What is the curse of dimensionality and how does it affect distance metrics?",
+      "answer": "In high dimensions, all points become approximately equidistant from each other. The ratio of maximum to minimum pairwise distance approaches 1 as dimensions increase. This makes distance-based algorithms unreliable in very high dimensions — nearest neighbours become meaningless when everything is equally far. Dimensionality reduction techniques address this by projecting data into a lower-dimensional space where distances are more meaningful."
+    },
+    {
+      "question": "Is cosine similarity a distance metric?",
+      "answer": "Technically no — a proper distance metric must satisfy the triangle inequality and return 0 for identical points. Cosine similarity returns 1 for identical direction, 0 for perpendicular, and -1 for opposite directions. It can be converted to cosine distance (1 minus cosine similarity), which is a proper distance measure. In practice, the distinction rarely matters — cosine similarity is used directly for ranking nearest neighbours."
+    },
+    {
+      "question": "What is the dot product's relationship to cosine similarity?",
+      "answer": "Cosine similarity is the dot product of two vectors divided by the product of their magnitudes. When vectors are normalised to unit length, cosine similarity equals the dot product directly. This is why normalised embeddings in neural networks can use fast dot product computation as a proxy for cosine similarity — the magnitudes are all 1, so the dot product and cosine similarity are identical."
+    }
+  ],
+  "sections": [
+    {
+      "id": "sd-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Defining Similar"
+    },
+    {
+      "id": "sd-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "sd-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/03-playground.json",
+      "title": "Distance Metric Explorer"
+    },
+    {
+      "id": "sd-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "sd-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 22,
+  "difficulty": "intermediate",
+  "previousChapterId": "normalisation-scaling",
+  "nextChapterId": "feature-engineering",
+  "seo": {
+    "title": "Similarity & Distance Metrics — SeeingML",
+    "description": "Learn how Euclidean distance, Manhattan distance, and cosine similarity define 'similar' differently — and how metric choice changes which songs are recommended, which points cluster together, and which examples are nearest neighbours.",
+    "keywords": ["distance metrics", "Euclidean distance", "Manhattan distance", "cosine similarity", "KNN", "recommendation systems", "machine learning", "feature space", "nearest neighbours"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/features-representations/similarity-distance",
+    "ogTitle": "Similarity & Distance Metrics — SeeingML",
+    "ogDescription": "Every recommendation algorithm has an implicit answer to: what does 'similar' mean?",
+    "ogImage": "https://seeingml.com/og/similarity-distance.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Similarity & Distance Metrics — SeeingML",
+    "twitterDescription": "Every recommendation algorithm has an implicit answer to: what does 'similar' mean?",
+    "twitterImage": "https://seeingml.com/og/similarity-distance.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

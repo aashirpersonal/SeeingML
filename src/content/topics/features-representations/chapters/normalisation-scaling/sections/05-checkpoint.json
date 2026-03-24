@@ -1,0 +1,61 @@
+{
+  "id": "ns-checkpoint",
+  "chapterId": "normalisation-scaling",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Four questions on feature scaling, data leakage, and algorithm sensitivity. Click a question to reveal the answer — there is no score.",
+  "questions": [
+    {
+      "id": "ns-q1",
+      "type": "multiple-choice",
+      "question": "A KNN model predicts loan default using two features: annual income (range $20,000–$200,000) and credit score (range 300–850). The income feature has a range roughly 330× wider than credit score. What is the most likely consequence of using raw unscaled features?",
+      "options": [
+        "The model will refuse to train because the scales are incompatible",
+        "Income will dominate every KNN distance calculation, making credit score nearly irrelevant to neighbour selection — regardless of how predictive credit score actually is",
+        "KNN will automatically normalise the features internally before computing distances",
+        "The wider-range feature will be treated as less important by KNN because it contributes more noise"
+      ],
+      "correct": 1,
+      "explanation": "KNN computes Euclidean distance directly from raw feature values. Income differences of $10,000 contribute 10,000 units to the squared distance. Credit score differences of 100 points contribute 100 units. Income is 100× more influential in squared distance terms, making neighbour selection almost entirely determined by income proximity. Credit score, which may be the stronger predictor of default, is drowned out. KNN has no internal normalisation — it uses whatever numbers it receives. Scaling both features to a common range restores equal influence. The model trains without error either way, making this a silent correctness problem.",
+      "linkedObjective": "ns-obj-2"
+    },
+    {
+      "id": "ns-q2",
+      "type": "true-or-false",
+      "statement": "It is acceptable to fit a StandardScaler on the full dataset (training + test combined) before splitting into training and test sets, as long as no target labels are used during scaling.",
+      "correct": false,
+      "explanation": "False. This is data leakage. The scaler computes mean and standard deviation from whichever data it sees. If it sees the test set, the resulting mean and std encode information about the test data — including its distribution, range, and any outliers. When the training data is then scaled using these statistics and the model is trained on it, the model has indirectly observed the test set during training. The test set no longer represents genuinely unseen data. The correct procedure is to split first, then fit the scaler on the training set only, and apply those same training-set parameters (mean, std) when transforming the test set. The fact that y (labels) are not used does not prevent leakage when X (features) carry test-set information.",
+      "linkedObjective": "ns-obj-4"
+    },
+    {
+      "id": "ns-q3",
+      "type": "multiple-choice",
+      "question": "A dataset contains transaction amounts ranging from $1 to $850,000, with most transactions under $5,000 but a small number of very large legitimate transactions. Which scaling method is most appropriate?",
+      "options": [
+        "Min-max normalisation, because it maps all values to [0, 1]",
+        "Z-score standardisation, because the outliers inflate the standard deviation only moderately and all values are preserved",
+        "Robust scaling (median and IQR), because the extreme transaction amounts set an extreme maximum that would compress all typical transactions toward zero under min-max",
+        "No scaling, because the extreme values carry important information about large transactions"
+      ],
+      "correct": 2,
+      "explanation": "Min-max normalisation sets the maximum at $850,000. The vast majority of transactions, which fall below $5,000, map to values below 0.006 — all compressed into the first 0.6% of the [0, 1] range. The few large transactions dominate the scale. Z-score is better than min-max (outliers inflate standard deviation but do not compress the bulk of data as severely), but robust scaling is most appropriate here: it uses the median (not mean) as the centre and the interquartile range (not std or min/max) as the scale. The large transactions affect the IQR much less than they affect the max or standard deviation, so typical transactions retain meaningful spread after transformation.",
+      "linkedObjective": "ns-obj-3"
+    },
+    {
+      "id": "ns-q4",
+      "type": "ordering",
+      "question": "Order these preprocessing steps from first to last for a supervised learning pipeline that uses KNN with cross-validation:",
+      "items": [
+        "Split data into training and test sets",
+        "Fit StandardScaler on the training set",
+        "Transform training set with fitted scaler",
+        "Transform test set with the same fitted scaler (do not refit)"
+      ],
+      "correctOrder": [0, 1, 2, 3],
+      "explanation": "The split must happen first. Only after the split is the training set defined — and the scaler must be fitted exclusively on the training set. Fitting the scaler before the split (on the combined data) would leak test-set distribution information into the training pipeline. After fitting, the scaler parameters (mean, std) are fixed. The training set is transformed using those parameters. The test set is transformed using exactly the same parameters — the scaler is not refitted on the test set. This order ensures that at no point does test-set information influence what the model learns. For cross-validation, this entire sequence repeats per fold, with the scaler fitted fresh on each training fold.",
+      "linkedObjective": "ns-obj-4"
+    }
+  ]
+}

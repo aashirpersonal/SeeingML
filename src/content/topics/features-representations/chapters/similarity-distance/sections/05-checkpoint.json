@@ -1,0 +1,61 @@
+{
+  "id": "sd-checkpoint",
+  "chapterId": "similarity-distance",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Four questions on Euclidean, Manhattan, and cosine distance, plus metric selection. Click a question to reveal the answer — there is no score.",
+  "questions": [
+    {
+      "id": "sd-q1",
+      "type": "multiple-choice",
+      "question": "A document similarity system compares news articles. Article A is 500 words about climate change. Article B is 5,000 words about climate change. Article C is 500 words about football. Which metric best captures that A and B are about the same topic?",
+      "options": [
+        "Euclidean distance — it measures the total numerical difference between the articles' word-count vectors",
+        "Cosine similarity — it measures directional alignment in word-count feature space, ignoring the fact that B has 10× more words than A. Articles on the same topic have similar word-count ratios and thus high cosine similarity.",
+        "Manhattan distance — it sums absolute word-count differences, which will be small between A and B",
+        "All three metrics will correctly identify A and B as more similar to each other than to C"
+      ],
+      "correct": 1,
+      "explanation": "Article B has roughly 10× more words than A in every dimension. Euclidean and Manhattan distances will be large because the absolute differences in word counts are large. Cosine similarity normalises by magnitude — it compares the direction (the ratio of word counts across topics) rather than the absolute values. If A and B discuss climate change in similar proportions, their cosine similarity will be high regardless of article length. Article C discusses football: even though it is the same length as A, its word-count vector points in a different direction, so cosine similarity with A will be low. This is precisely why cosine similarity is the standard metric in NLP.",
+      "linkedObjective": "sd-obj-4"
+    },
+    {
+      "id": "sd-q2",
+      "type": "true-or-false",
+      "statement": "After z-score normalisation, Euclidean distance and cosine similarity will always produce the same ranking of nearest neighbours.",
+      "correct": false,
+      "explanation": "False. Z-score normalisation rescales features to comparable scales but does not make Euclidean and cosine equivalent. Euclidean measures straight-line distance — after normalisation, a song that differs by 2 standard deviations in one feature and 0 in all others has Euclidean distance 2 from the reference. Cosine measures the angle between vectors — two songs can be close in angle (high cosine similarity) while having different distances from the origin (different Euclidean distances between their tips). A loud version of a jazz song and a quiet version point in approximately the same direction (high cosine) but are separated in Euclidean space. The two metrics capture genuinely different geometric properties.",
+      "linkedObjective": "sd-obj-2"
+    },
+    {
+      "id": "sd-q3",
+      "type": "multiple-choice",
+      "question": "A fraud detection system uses 200 binary features — each transaction either has (1) or does not have (0) each of 200 transaction characteristics. Which distance metric is most natural and interpretable for this data?",
+      "options": [
+        "Euclidean distance — it is always the most accurate metric regardless of data type",
+        "Manhattan distance — with binary features, Manhattan distance counts the number of features that differ between two transactions. This is called Hamming distance and is the natural metric for binary data.",
+        "Cosine similarity — it always handles high dimensions best",
+        "No distance metric works for binary feature vectors"
+      ],
+      "correct": 1,
+      "explanation": "For binary features (each either 0 or 1), Manhattan distance sums |a_i − b_i| across all features. Since all differences are either 0 (features match) or 1 (features differ), Manhattan distance counts how many features differ between two transactions — this is called Hamming distance. Euclidean distance on binary features squares the differences, which are all 0 or 1, so it equals the square root of the Hamming distance — functionally equivalent but less directly interpretable. Cosine similarity is also valid for binary feature vectors (it measures the proportion of shared positive features, similar to Jaccard similarity). Manhattan/Hamming is the most natural choice because 'these two transactions differ in 15 out of 200 characteristics' is a directly interpretable statement.",
+      "linkedObjective": "sd-obj-3"
+    },
+    {
+      "id": "sd-q4",
+      "type": "ordering",
+      "question": "Order these recommendation scenarios from most to least appropriate use case for cosine similarity (most appropriate first):",
+      "items": [
+        "Finding similar news articles — where article length varies widely but topic matters",
+        "Finding similar houses — where square footage, bedrooms, and price all have meaningful magnitudes",
+        "Finding similar songs in a catalogue — where recording volume varies but musical character matters",
+        "Finding similar patients — where age, blood pressure, and test results are all meaningful absolute values"
+      ],
+      "correctOrder": [0, 2, 1, 3],
+      "explanation": "Cosine similarity is most appropriate when magnitude is an artifact rather than meaningful content. News articles of different lengths on the same topic should be similar — length is an artifact of writing style, not topic. Songs recorded at different volumes with the same musical character should be similar — recording volume is an artifact. House prices and square footage are meaningful absolute values — a larger house is genuinely different from a smaller one, so Euclidean or Manhattan distance on scaled features is more appropriate. Patient measurements are meaningful magnitudes — a patient with blood pressure 160 is genuinely different from one with 120. Cosine similarity would incorrectly treat a patient with all readings at double the reference as maximally similar.",
+      "linkedObjective": "sd-obj-4"
+    }
+  ]
+}

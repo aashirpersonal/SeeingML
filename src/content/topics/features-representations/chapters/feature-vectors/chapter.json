@@ -1,0 +1,120 @@
+{
+  "id": "feature-vectors",
+  "topicId": "features-representations",
+  "domainId": "data-features",
+  "slug": "feature-vectors",
+  "order": 1,
+  "title": "Feature Vectors",
+  "shortTitle": "Feature Vectors",
+  "tagline": "Every data point is a vector — and the choice of features determines what the algorithm can see",
+  "overview": "A feature vector is a list of numbers that describes one entity — one song, one patient, one email, one house. Each number is one measurable property: tempo, age, word count, square footage. Together they locate that entity as a point in feature space, where similar entities sit close together and different entities sit far apart. The choice of which features to include determines everything an algorithm can learn — features it cannot see are patterns it cannot find.",
+  "realWorldHook": "Spotify's recommendation engine does not listen to music — it computes distances between feature vectors. When it recommends a song, it is finding the nearest neighbours to your listening history in a space defined by tempo, energy, danceability, and dozens of other measurements.",
+  "learningObjectives": [
+    {
+      "id": "fv-obj-1",
+      "bloom": "remember",
+      "text": "Define a feature vector and identify its components in a described dataset."
+    },
+    {
+      "id": "fv-obj-2",
+      "bloom": "understand",
+      "text": "Explain how feature choice determines what relationships an algorithm can and cannot detect."
+    },
+    {
+      "id": "fv-obj-3",
+      "bloom": "apply",
+      "text": "Construct a feature vector for a described entity, choosing appropriate features and justifying each inclusion."
+    },
+    {
+      "id": "fv-obj-4",
+      "bloom": "analyse",
+      "text": "Given two feature vectors, explain what their similarity or difference means in the context of the real-world scenario."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between a feature and a label?",
+      "answer": "A feature is a measurement used as input to an algorithm — tempo, energy, danceability. A label is what the algorithm is trying to predict or find — genre, whether a user will like the song, whether a transaction is fraudulent. Features are the inputs. Labels are the outputs. In unsupervised learning there are no labels — only features."
+    },
+    {
+      "question": "How many features should a feature vector have?",
+      "answer": "As many as genuinely help the algorithm find the pattern, and no more. More features are not always better. Irrelevant features add noise. Redundant features waste computation. The curse of dimensionality means that as feature count grows, data becomes increasingly sparse and distance measures become unreliable. Feature selection is the practice of finding the right subset."
+    },
+    {
+      "question": "Does the order of features in a vector matter?",
+      "answer": "Yes, technically — feature 3 must always be the same measurement across all vectors in the dataset. But the order itself is arbitrary as long as it is consistent. A song described as [tempo, energy, danceability] and another described as [energy, tempo, danceability] are not comparable unless they use the same order."
+    },
+    {
+      "question": "Can a feature vector contain non-numeric data?",
+      "answer": "Not directly. Algorithms require numbers. Categorical features like genre (rock/jazz/classical) must be encoded as numbers before being placed in a feature vector. Text, images, and audio must be transformed into numerical representations. The next chapter covers categorical encoding specifically."
+    },
+    {
+      "question": "What is feature space?",
+      "answer": "The mathematical space defined by all possible feature vectors. If a song has three features, its feature space is 3-dimensional — every song is a point in a 3D space. With 50 features, feature space is 50-dimensional. Human intuition breaks down past three dimensions, but the mathematics works the same way."
+    }
+  ],
+  "sections": [
+    {
+      "id": "fv-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 6,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "From Songs to Vectors"
+    },
+    {
+      "id": "fv-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "fv-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/03-playground.json",
+      "title": "Music Feature Space"
+    },
+    {
+      "id": "fv-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Key Ideas"
+    },
+    {
+      "id": "fv-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 20,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "categorical-encoding",
+  "seo": {
+    "title": "Feature Vectors — SeeingML",
+    "description": "Learn what a feature vector is and how feature choice determines what relationships an algorithm can detect. Includes an interactive music feature space explorer.",
+    "keywords": ["feature vector", "feature space", "machine learning features", "music recommendation", "nearest neighbours", "feature selection", "data representation"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/features-representations/feature-vectors",
+    "ogTitle": "Feature Vectors — SeeingML",
+    "ogDescription": "Every data point is a vector — and the choice of features determines what the algorithm can see.",
+    "ogImage": "https://seeingml.com/og/feature-vectors.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Feature Vectors — SeeingML",
+    "twitterDescription": "Every data point is a vector — and the choice of features determines what the algorithm can see.",
+    "twitterImage": "https://seeingml.com/og/feature-vectors.png",
+    "jsonLdTypes": ["Course", "LearningResource", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-03-23T00:00:00Z"
+}

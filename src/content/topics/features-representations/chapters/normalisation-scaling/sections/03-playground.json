@@ -1,0 +1,218 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "ns-playground",
+  "chapterId": "normalisation-scaling",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 7,
+  "playgroundType": "scatter-boundary",
+  "title": "Feature Scaling Comparison",
+  "subtitle": "120 songs, three scaling methods — watch how scaling reshapes what the algorithm sees",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "The recommendation engine is adding tempo and energy to the same feature vector. Tempo is measured in BPM (60–180) and energy is measured as a fraction (0–1). Under raw values, tempo's larger numerical range dominates every distance calculation. Switching to z-score or min-max scaling puts both features on comparable scales.",
+    "elementMeaning": "Each dot is one song, coloured by genre. The horizontal axis shows the selected x feature; the vertical axis shows the selected y feature. Both axes reflect the currently active scaling method — raw units, z-score, or min-max.",
+    "axes": {
+      "x": "Tempo (BPM)",
+      "y": "Energy (0–1)"
+    },
+    "defaultStateDescription": "Showing raw (unscaled) tempo on the x-axis and energy on the y-axis. Tempo spans roughly 60–180 BPM; energy spans 0–1. The horizontal spread is much wider than the vertical spread in absolute terms, meaning tempo dominates every KNN distance calculation.",
+    "whatToNotice": "The horizontal axis (tempo) spans a far wider range in absolute units than the vertical axis (energy). A song 20 BPM from the reference contributes 20 units to the distance; a song 0.5 energy units away contributes only 0.5. Try switching to z-score and notice how both axes collapse to comparable spreads."
+  },
+  "parameters": [
+    {
+      "id": "scalingMethod",
+      "label": "Scaling method",
+      "scenarioLabel": "How features are scaled before distance calculations",
+      "description": "Controls whether and how feature values are transformed before plotting.",
+      "tooltip": "Raw uses original units — tempo in BPM, energy as a fraction. Z-score subtracts each feature's mean and divides by its standard deviation, giving ≈ −3 to +3. Min-max maps each feature to [0, 1] using the observed minimum and maximum.",
+      "type": "select",
+      "default": "raw",
+      "options": [
+        { "value": "raw", "label": "Raw (no scaling)", "description": "Original feature units — large ranges dominate distance calculations" },
+        { "value": "z_score", "label": "Z-score standardisation", "description": "Mean 0, standard deviation 1 — each feature contributes equally on average" },
+        { "value": "min_max", "label": "Min-max normalisation", "description": "Maps each feature to [0, 1] — bounded, sensitive to outliers" }
+      ],
+      "group": "scaling",
+      "affects": "positions of all 120 song dots and axis domains",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "xFeature",
+      "label": "X axis feature",
+      "scenarioLabel": "Audio feature on horizontal axis",
+      "description": "Controls which audio measurement forms the horizontal axis.",
+      "tooltip": "Try tempo or duration on the x-axis — these have the largest raw ranges and produce the most dramatic scale mismatch against unit-scale features like energy or acousticness.",
+      "type": "select",
+      "default": "tempo",
+      "options": [
+        { "value": "tempo", "label": "Tempo (BPM)", "description": "Beats per minute — range 60–180, the widest BPM range in the dataset" },
+        { "value": "duration", "label": "Duration (sec)", "description": "Track length in seconds — range 90–600, the widest absolute range" },
+        { "value": "energy", "label": "Energy (0–1)", "description": "How intense and active a song sounds" },
+        { "value": "acousticness", "label": "Acousticness (0–1)", "description": "Likelihood the track uses acoustic instruments" },
+        { "value": "loudness", "label": "Loudness (dB)", "description": "Perceived loudness — range −40 to 0 dB" },
+        { "value": "danceability", "label": "Danceability (0–1)", "description": "How suitable the track is for dancing" }
+      ],
+      "group": "scaling",
+      "affects": "horizontal position of all 120 song dots and x-axis domain",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "yFeature",
+      "label": "Y axis feature",
+      "scenarioLabel": "Audio feature on vertical axis",
+      "description": "Controls which audio measurement forms the vertical axis.",
+      "tooltip": "Pair a large-range feature (tempo, duration) on one axis with a unit-scale feature (energy, acousticness) on the other to see the scale mismatch most clearly in raw mode.",
+      "type": "select",
+      "default": "energy",
+      "options": [
+        { "value": "energy", "label": "Energy (0–1)", "description": "How intense and active a song sounds" },
+        { "value": "acousticness", "label": "Acousticness (0–1)", "description": "Likelihood the track uses acoustic instruments" },
+        { "value": "danceability", "label": "Danceability (0–1)", "description": "How suitable the track is for dancing" },
+        { "value": "tempo", "label": "Tempo (BPM)", "description": "Beats per minute — range 60–180" },
+        { "value": "duration", "label": "Duration (sec)", "description": "Track length in seconds — range 90–600" },
+        { "value": "loudness", "label": "Loudness (dB)", "description": "Perceived loudness — range −40 to 0 dB" }
+      ],
+      "group": "scaling",
+      "affects": "vertical position of all 120 song dots and y-axis domain",
+      "pedagogicalWeight": "core"
+    },
+    {
+      "id": "showDistanceLine",
+      "label": "Show reference distance",
+      "scenarioLabel": "Show distance between a jazz and pop reference song",
+      "description": "When on, draws a line between a reference jazz song and a reference pop song and labels the Euclidean distance in the current scaled space.",
+      "tooltip": "In raw mode with tempo vs energy, the distance is dominated by the tempo component — a large tempo gap dwarfs any energy difference. After scaling, both components contribute equally. The label shows how the same pair of songs moves closer or further apart purely due to the scaling transformation.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "visibility of the jazz-to-pop distance line and its distance label",
+      "pedagogicalWeight": "core"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "scaling",
+      "label": "Scaling",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "musicFeatureDataset",
+    "expectedShape": {
+      "pointCount": 120
+    }
+  },
+  "dataBudgetKB": 32,
+  "randomSeed": 42,
+  "interpretations": [
+    {
+      "id": "interp-raw-skew",
+      "conditions": [
+        { "param": "scalingMethod", "operator": "==", "value": "raw" },
+        { "param": "xFeature", "operator": "==", "value": "tempo" }
+      ],
+      "headline": "Raw tempo vs energy — a 120:1 scale imbalance",
+      "body": "Tempo spans 60–180 BPM on the horizontal axis. Energy spans 0–1 on the vertical axis. The horizontal spread is approximately 120× wider than the vertical spread in absolute units. KNN computes Euclidean distance in this space: a 10 BPM tempo difference contributes 10 units; a 0.5 energy difference contributes 0.5 units. Tempo dominates by a factor of 20 for that comparison.",
+      "implication": "Songs with similar energy but different tempos look far apart. Songs with very different energy but similar tempos look close. The algorithm is ranking similarity almost entirely by tempo — not because tempo is more informative, but because its units are larger."
+    },
+    {
+      "id": "interp-raw-duration",
+      "conditions": [
+        { "param": "scalingMethod", "operator": "==", "value": "raw" },
+        { "param": "xFeature", "operator": "==", "value": "duration" }
+      ],
+      "headline": "Raw duration — the most extreme scale mismatch",
+      "body": "Duration spans 90–600 seconds on the horizontal axis. Any unit-scale feature on the vertical axis spans only 0–1. The horizontal spread is 510× wider than the vertical spread. In this raw feature space, two songs that are 60 seconds apart in duration appear far apart regardless of any other audio similarity.",
+      "implication": "Duration is a legitimate audio feature — long classical pieces differ meaningfully from short pop tracks. But its raw numerical range is so much larger than other features that it would dominate every distance computation. Scaling resolves this without discarding the feature."
+    },
+    {
+      "id": "interp-zscore",
+      "conditions": [
+        { "param": "scalingMethod", "operator": "==", "value": "z_score" }
+      ],
+      "headline": "Z-score — both axes on the same standard deviation scale",
+      "body": "Both features have been transformed to have mean 0 and standard deviation 1. The spread of songs along the x-axis and y-axis is now comparable — both axes show roughly −3 to +3 standard deviations. Tempo is no longer 120× wider than energy in absolute terms. Each feature contributes equally to distance on average.",
+      "implication": "Z-score standardisation does not change which songs are jazz, pop, classical, or rock. It changes what those labels look like in feature space geometry. The same underlying audio measurements now produce Euclidean distances that reflect all features proportionally."
+    },
+    {
+      "id": "interp-minmax",
+      "conditions": [
+        { "param": "scalingMethod", "operator": "==", "value": "min_max" }
+      ],
+      "headline": "Min-max — both axes bounded to [0, 1]",
+      "body": "Both features are mapped to [0, 1] using their observed minimum and maximum. The song with the highest tempo value is at x = 1; the lowest is at x = 0. The same holds vertically. Both axes now span the same range, so no feature dominates by virtue of larger units.",
+      "implication": "Min-max is appropriate when the algorithm needs bounded inputs (neural networks often expect [0, 1] or [−1, 1]) or when the natural bounds of the feature are meaningful. Its weakness is sensitivity to outliers: one song with an extreme tempo value sets the maximum and compresses all other tempo values toward the lower end."
+    },
+    {
+      "id": "interp-distanceline",
+      "conditions": [
+        { "param": "showDistanceLine", "operator": "==", "value": true }
+      ],
+      "headline": "Reference distance — watch how it changes with scaling",
+      "body": "The line connects a reference jazz song to a reference pop song. The label shows their Euclidean distance in the current feature space. In raw mode with tempo on one axis, the distance is dominated by the tempo component. Switch to z-score or min-max and the distance changes — not because the songs are different, but because the feature space geometry has changed.",
+      "implication": "The same two songs are genuinely different in audio character. Scaling does not change that. What changes is how the distance calculation weighs the tempo difference against the energy difference. After scaling, a large tempo gap and a large energy gap contribute equally to the distance."
+    }
+  ],
+  "visualizationLayers": [
+    {
+      "id": "distance-line",
+      "layerType": "line",
+      "config": {},
+      "zIndex": 2,
+      "visible": true,
+      "toggleable": false,
+      "label": "Reference distance line",
+      "a11yDescription": "A dashed line connecting a reference jazz song to a reference pop song, labelled with the Euclidean distance between them in the current scaled feature space. Only visible when Show reference distance is enabled."
+    },
+    {
+      "id": "scaling-scatter",
+      "layerType": "scatter",
+      "config": { "radius": 5.5, "opacity": 0.65, "transitionDuration": 400 },
+      "zIndex": 3,
+      "visible": true,
+      "toggleable": false,
+      "label": "Song dots",
+      "a11yDescription": "Scatter plot of 120 song dots coloured by genre: teal for jazz, orange for pop, purple for classical, red for rock. Horizontal and vertical positions reflect the selected features under the active scaling method."
+    }
+  ],
+  "insights": [
+    {
+      "id": "ns-insight-1",
+      "trigger": "With tempo on x and energy on y, switch from raw to z-score",
+      "observation": "Songs reposition significantly on the x-axis — the horizontal spread compresses and the vertical spread expands to match it",
+      "explanation": "In raw mode, tempo's larger range makes the horizontal spread much wider than the vertical spread. Z-score collapses both axes to standard deviation units, making the spreads comparable. The songs have not changed — only the coordinate system in which distances are computed."
+    },
+    {
+      "id": "ns-insight-2",
+      "trigger": "Enable Show reference distance, then switch between raw and z-score",
+      "observation": "The labelled Euclidean distance between the jazz and pop reference songs changes as you switch scaling methods",
+      "explanation": "The distance changes because the feature space geometry changes. In raw mode, a tempo difference of 20 BPM contributes 20 units to the distance. In z-score mode, the same difference contributes a fraction of a standard deviation. The songs are equally different in reality — the distance calculation just weighs the features differently."
+    },
+    {
+      "id": "ns-insight-3",
+      "trigger": "Switch the x-axis to duration and keep scaling as raw",
+      "observation": "Duration (range 510 seconds) produces an even wider horizontal spread than tempo, and unit-scale features on the y-axis become nearly invisible in comparison",
+      "explanation": "Duration is the most extreme scale mismatch in this dataset. In raw KNN distance space, a 60-second duration difference (common between short pop songs and long classical pieces) contributes 60 units to the distance — 60× more than the maximum possible energy difference of 1 unit. Duration would almost completely determine KNN neighbours in a raw feature vector."
+    }
+  ],
+  "initialState": {
+    "scalingMethod": "raw",
+    "xFeature": "tempo",
+    "yFeature": "energy",
+    "showDistanceLine": false
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "static-image",
+  "fallbackAssetPath": "/fallbacks/normalisation-scaling/playground-01.webp",
+  "noscriptFallback": "This playground shows 120 songs from a music catalogue plotted in 2D feature space under three scaling conditions. A select control switches between raw values, z-score standardisation, and min-max normalisation. Two additional selects choose which audio features appear on the horizontal and vertical axes — options include tempo (BPM), duration (seconds), energy, acousticness, danceability, and loudness. In raw mode with tempo on the x-axis and energy on the y-axis, the horizontal spread is approximately 120 units wide while the vertical spread is only 1 unit wide, because tempo is measured in BPM and energy is a fraction. This scale imbalance means KNN treats tempo differences as much more significant than energy differences — not because tempo is more informative, but because its numbers are larger. Switching to z-score standardisation subtracts each feature's mean and divides by its standard deviation, transforming both axes to a comparable standard-deviation scale of roughly −3 to +3. The horizontal and vertical spreads become similar, and each feature contributes proportionally to distance calculations. Switching to min-max normalisation maps both features to [0, 1] using their observed minimum and maximum values. A toggle enables a dashed line between a reference jazz song and a reference pop song, labelled with the Euclidean distance in the current scaled space. The distance label changes as you switch scaling methods — showing that the same pair of songs can be 'far apart' or 'close together' purely as a function of how their features were scaled.",
+  "a11yDescription": "A scatter plot of 120 songs in 2D feature space. Songs are coloured by genre: teal for jazz, orange for pop, purple for classical, red for rock. A select control switches the scaling method between raw values, z-score standardisation, and min-max normalisation. Two additional selects choose the features on the horizontal and vertical axes. An optional dashed line shows the Euclidean distance between a reference jazz song and a reference pop song in the current feature space."
+}

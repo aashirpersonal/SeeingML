@@ -1,0 +1,84 @@
+---
+id: ce-narrative
+chapterId: categorical-encoding
+type: narrative
+order: 1
+title: "From Labels to Numbers"
+estimatedMinutes: 6
+glossaryTerms: ["one-hot-encoding", "integer-encoding", "target-encoding", "cardinality", "embedding"]
+mathIntensity: "light"
+hasCode: false
+---
+
+The music streaming platform's feature vector currently has five numerical measurements per song: tempo, energy, danceability, acousticness, loudness. The recommendation engine uses these five numbers to compute distances in feature space and return the nearest songs. The engineering team wants to improve results by adding genre. A song is jazz, pop, classical, or rock — but these are text labels. They have no natural numerical representation. Before genre can enter the feature vector, it must be converted to numbers. The way that conversion is done determines whether the algorithm learns something real about musical relationships or something invented.
+
+## Integer Encoding — and Why It Fails
+
+The simplest approach is to assign each genre a number. Jazz gets 1, pop gets 2, classical gets 3, rock gets 4. This is <KeyTerm id="integer-encoding">integer encoding</KeyTerm> — also called label encoding when the categories are unordered, or ordinal encoding when they have a genuine order.
+
+For unordered categories, integer encoding is always wrong. The reason is mathematical: assigning jazz=1 and rock=4 tells every distance-based algorithm that rock is three times as far from jazz as pop is. That classical (3) is equidistant between pop (2) and rock (4). That jazz and pop are exactly as close as pop and classical, and classical and rock. None of these relationships exist in musical reality. They are artifacts of the numbering.
+
+A KNN recommendation engine given this encoding will compute that a jazz song (genre=1) is far from a rock song (genre=4) and close to a pop song (genre=2) — not because pop sounds more like jazz than rock does, but because 2 is closer to 1 than 4 is on the number line. The algorithm is following false information the encoding invented.
+
+<Figure
+  src="/images/data-features/features-representations/integer-encoding-number-line.svg"
+  alt="A number line showing Jazz at position 1, Pop at 2, Classical at 3, and Rock at 4. Brackets above show equal spacing of 1 unit between adjacent genres. A dashed arrow spans from Jazz to Rock showing distance 3, with the note 'rock is 3× farther from jazz than pop is'. Below, three alternative assignments (A, B, C) show the same four genres placed at different positions on three small number lines, demonstrating that any permutation is equally arbitrary."
+  caption="Integer encoding places genres on a number line. The gaps between positions are equal — implying equal musical distance between adjacent genres. The assignment is completely arbitrary: any permutation produces a different set of false distances. The algorithm cannot know the assignment is meaningless."
+/>
+
+<CommonMistake>
+Using integer encoding for unordered categorical features is the most common categorical encoding mistake. It is invisible at training time — the code runs, the model trains, and accuracy metrics look reasonable. The bug lives in what the model learned: fake musical relationships that happen to partially correlate with real ones (jazz and classical do both tend toward acoustic instruments, so the encoding accidentally preserves some signal). The partial correlation makes the bug hard to detect — the model is not obviously wrong, just subtly corrupted.
+</CommonMistake>
+
+<KeyTerm id="integer-encoding" />
+
+## One-Hot Encoding
+
+The correct approach for unordered categories is to create one binary column per category. A song is either jazz or not jazz — a clean binary question with a 0 or 1 answer. Repeat the question for every genre. Four genres produce four binary columns.
+
+<Figure
+  src="/images/data-features/features-representations/one-hot-encoding-table.svg"
+  alt="A table with four rows (Jazz Piano, Upbeat Pop, Classical Sonata, Rock Anthem) and four binary columns (is_jazz, is_pop, is_classical, is_rock). Jazz Piano has is_jazz=1 and all other columns 0. Upbeat Pop has is_pop=1 and all other columns 0. Classical Sonata has is_classical=1. Rock Anthem has is_rock=1. Every row has exactly one 1 and three 0s."
+  caption="One-hot encoding. Every genre gets its own column. Every song gets exactly one 1, in the column for its genre, and 0 everywhere else. No genre is numerically closer to or farther from any other — jazz and rock are as different from each other as jazz and pop."
+/>
+
+This encoding makes no mathematical claim about relationships between genres. In feature space, every genre is exactly distance √2 from every other genre — they are equal and orthogonal. No genre is numerically adjacent to any other. No false proximity, no false ordering. The encoding is honest about what it knows: these categories are different from each other, and there is no principled reason to treat any pair as closer than any other.
+
+<KeyTerm id="one-hot-encoding" />
+
+<Callout type="insight">
+One-hot encoding is not just a technical choice — it is a statement about what you believe is true. By using it, you are telling the algorithm: these categories have no inherent ordering or proximity. The algorithm should not infer any mathematical relationship between them beyond same or different. Integer encoding makes the opposite claim: that the categories lie on a line with meaningful distances. If that claim is false, the algorithm will learn the false distances as if they were real.
+</Callout>
+
+## The Cardinality Problem
+
+One-hot encoding works well for low-<KeyTerm id="cardinality">cardinality</KeyTerm> features — those with a small number of distinct values, typically 2 to 20. For high-cardinality features, it creates a different problem. Country of origin has 195 possible values: 195 binary columns, almost all zero for any given song. User ID for a streaming platform has millions of values. Product SKU in an e-commerce catalogue has hundreds of thousands. One-hot encoding these features produces feature matrices that are enormous, mostly zero, and computationally expensive to process.
+
+High-dimensional sparse representations also cause distance measures to behave poorly. When most features are zero for all points, distances become dominated by the few non-zero entries — a different form of the same false-distance problem.
+
+For high-cardinality features, two alternatives are more appropriate: <KeyTerm id="target-encoding">target encoding</KeyTerm> and <KeyTerm id="embedding">embeddings</KeyTerm>.
+
+<ComparisonTable
+  columns={["Method", "Preserves order", "Handles high cardinality", "Risk", "Best for"]}
+  rows={[
+    ["Integer encoding", "Yes", "Yes", "Implies false ordering for unordered categories", "Ordinal features only"],
+    ["One-hot encoding", "No", "No — sparse at high cardinality", "Feature explosion for many categories", "Low-cardinality unordered categories"],
+    ["Target encoding", "No", "Yes", "Target leakage if not cross-validated carefully", "High-cardinality with strong target relationship"],
+    ["Embeddings", "No — learned", "Yes", "Requires sufficient training data", "Very high cardinality: words, users, items"]
+  ]}
+/>
+
+## Which Algorithms Care Most
+
+The impact of encoding choice is not uniform across algorithm types. Tree-based algorithms — decision trees, random forests, gradient boosted trees — split on one feature at a time. They can ask "is genre == jazz?" as a binary split without needing to assign a number to jazz at all. These algorithms are largely insensitive to categorical encoding choice.
+
+Distance-based algorithms compute distances between full feature vectors. KNN, support vector machines, and neural networks all depend on distances being meaningful. If genre is encoded as an integer and the genre dimension contributes distance 3 between jazz and rock songs, that contribution flows directly into every similarity calculation the algorithm makes. Wrong encoding corrupts every distance calculation, and therefore every prediction.
+
+<RealWorldNote>
+Gradient boosted tree libraries — XGBoost, LightGBM, CatBoost — now support native categorical features, handling encoding internally. CatBoost in particular was designed specifically to handle high-cardinality categorical variables correctly using ordered target encoding. This is part of why these libraries dominate Kaggle competitions involving tabular data: the algorithm handles categorical variables correctly without manual encoding decisions from the practitioner.
+</RealWorldNote>
+
+## Bridge to the Playground
+
+The playground shows the same 120 songs from Chapter 1, but now adds genre as an encoded feature on the vertical axis. A select control switches between integer encoding (jazz=1, pop=2, classical=3, rock=4) and two one-hot proxy views (using energy or acousticness as the y-axis to show genre-based clustering without the artificial integer ladder). Switching between them shows directly what integer encoding tells the algorithm — four genre bands at equal vertical intervals, implying equal distance — compared to what one-hot encoding represents. A toggle shows centroid distance lines labelled with their lengths. A reference genre control highlights one song and draws nearest-neighbour lines to its three closest songs under the current encoding.
+

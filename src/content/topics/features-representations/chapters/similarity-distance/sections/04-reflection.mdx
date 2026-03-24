@@ -1,0 +1,20 @@
+---
+id: sd-reflection
+chapterId: similarity-distance
+type: reflection
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "Euclidean distance is sensitive to large differences in any single feature — squaring amplifies any one large gap and can push songs far apart even when most features match."
+  - "Manhattan distance treats all differences proportionally — a song that is very different in one feature but similar in four others stays closer under Manhattan than under Euclidean."
+  - "Cosine similarity ignores overall magnitude — two songs with the same musical character recorded at different volumes have cosine similarity 1.0, because magnitude is an artifact here, not meaningful content."
+  - "Metric choice is a design decision about what similarity means for the specific problem. The same data, three different metrics, three partially different lists of nearest neighbours — all correct, each answering a different question."
+---
+
+Every algorithm that asks "which songs are most similar?" needs a definition of similar. That definition is the distance metric. It is not a neutral mathematical tool — it is a decision about what properties of a song matter for similarity. The metric you choose changes which songs get recommended.
+
+Euclidean distance is sensitive to large differences in any single feature. A song that differs from the reference by a lot in just tempo will be pushed far away — even if energy, acousticness, danceability, and loudness all match closely. Squaring the differences amplifies any single large gap. Use Euclidean when you want songs that are close across every measured feature simultaneously.
+
+Manhattan distance treats all differences proportionally — no squaring, no amplification. A song that is very different in one feature but nearly identical in four others stays closer under Manhattan than Euclidean. Cosine similarity ignores overall loudness and volume entirely — it only asks whether two songs have the same ratios of energy to acousticness to tempo. A quiet jazz song and a loud jazz song are maximally similar by cosine. They may be far apart by Euclidean. When magnitude is an artifact — recording volume, document length — cosine is the honest metric.
+
+The same reference jazz song, the same 120-song catalogue, three metrics: they produce partially overlapping but distinct lists of nearest neighbours. Songs that are genuinely acoustically similar appear in all three lists. Songs that are similar in character but differ in loudness appear only in the cosine list. Neither list is wrong — they answer different questions. The engineering decision is which question your system should be answering.

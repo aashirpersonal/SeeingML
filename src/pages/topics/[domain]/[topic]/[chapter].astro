@@ -17,6 +17,7 @@ import {
   KeyTerm, MathBlock, InlineMath, Callout,
   Figure, CodeBlock, ComparisonTable,
   RealWorldNote, CommonMistake, QuickRecap,
+  P5Figure,
 } from '@components/mdx';
 
 export async function getStaticPaths() {
@@ -182,6 +183,7 @@ const mdxComponents = {
   KeyTerm, MathBlock, InlineMath, Callout,
   Figure, CodeBlock, ComparisonTable,
   RealWorldNote, CommonMistake, QuickRecap,
+  P5Figure,
 };
 
 // Narrative — fetch entry and render
@@ -724,4 +726,19 @@ const pageJsonLd = chapterJsonLd(chapter, pageUrl);
     const nearBottom = window.scrollY + window.innerHeight >= document.body.scrollHeight - 100;
     if (nearBottom) updateProgress(totalSections);
   }, { passive: true });
+</script>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.code-block-copy-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const wrapper = btn.closest('.code-block-wrapper');
+      const code = wrapper?.querySelector('code')?.textContent ?? '';
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(code).then(() => {
+        const original = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = original; }, 1500);
+      });
+    });
+  });
 </script>

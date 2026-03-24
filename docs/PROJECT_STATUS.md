@@ -124,6 +124,11 @@ Hosting:       Static, CDN, zero backend
 - **Dynamic topic stats:** Total minutes, chapter count, playground count computed at build time from chapter collections.
 - **Prerequisites rendering:** Fixed — renders as proper list with topic title resolved from collection, not [object Object].
 - **Accessibility fixes:** All slider/select/input controls have associated `<label>` elements. Breadcrumb contrast upgraded to `--color-text-muted`.
+- **P5Figure component (v4.2 — registry pattern):** Universal p5.js wrapper for all narrative figures. Instance mode only — never global mode. All colours via `getColors()` reading CSS vars at draw time. `IntersectionObserver`: sketches pause when scrolled out of view. `MutationObserver`: redraws on theme change. Lazy-loads p5 via dynamic import — no page-load cost. Located: `src/components/mdx/P5Figure.tsx`. Sketch files: `src/components/mdx/sketches/`. Rules: `src/components/mdx/sketches/SKETCH_RULES.md`.
+  - **Sketch registry pattern:** `sketchId` string prop (serializable) looks up the sketch function in `registry.ts` on the client — functions never cross the Astro island serialization boundary. Astro cannot serialize functions as props; strings are safe.
+  - **Adding new sketches:** create file in `sketches/` → add key to `registry.ts` → use `sketchId="your-key"` in MDX. Never import sketch files in MDX.
+
+**FORWARD RULE:** All new chapter figures use `<P5Figure client:load sketchId="your-key" />`. No new static SVG figures. Existing SVGs are left as-is.
 
 ---
 
@@ -145,6 +150,16 @@ Four collections:
 - `CONTROL_MAP` in `parameter-controls/index.ts`
 - All controls have associated `<label>` elements (accessibility fix applied)
 - Validation via `validateParameter()`, debounce via `useDebounce`
+- `scenarioLabel` overrides `label` when present (v3.3+): resolved in ParameterPanel/ParameterGroup before passing to controls
+- `showWhen` conditions filter controls via `evaluateConditions()` (v3.3+)
+- `tooltip` renders `<ParameterTooltip>` ⓘ button inline with each control label (v3.3+)
+- `unit` displayed after value in SliderControl; in label in NumberInputControl (v3.3+)
+
+**v3.3 Scenario & Interpretation system:**
+
+- `ContextPanel.tsx` — renders `context.scenario`, `defaultStateDescription`, and `whatToNotice` above controls. Only rendered when `config.context` is present.
+- `InterpretationPanel.tsx` — reactive panel that matches the current parameter state against `config.interpretations` (AND-logic, priority order). Falls back to the default interpretation (empty conditions array). Only rendered when `config.interpretations` is present.
+- `evaluateConditions.ts` in `src/lib/utils/` — shared utility for both `showWhen` and `interpretations` condition matching.
 
 **Playground state:** `createPlaygroundStore(config)` factory, one Zustand store per instance.
 
@@ -159,7 +174,7 @@ Four collections:
 | Type                    | Component                     | Status                                                                                    |
 | ----------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
 | `function-2d`           | FunctionPlayground            | ✅ Built (vector ops mode, derivative mode, chain rule mode)                              |
-| `scatter-boundary`      | ScatterBoundaryPlayground     | Not built                                                                                 |
+| `scatter-boundary`      | ScatterBoundaryPlayground     | ✅ Built (randomClassificationDataset generator, D3 scatter, nearest-centroid boundary)  |
 | `gradient-descent`      | GradientDescentPlayground     | ✅ Built (loss surface + gradient mode)                                                   |
 | `network-forward`       | NetworkForwardPlayground      | Not built                                                                                 |
 | `backpropagation`       | BackpropPlayground            | Not built                                                                                 |
@@ -199,11 +214,19 @@ Four collections:
 
 ---
 
-## Content To Write (Remaining 8 Domains)
+## Content Written: Data & Features (Domain 2, In Progress)
 
-### Data & Features
+### Understanding Data (1/5 chapters)
 
-- Feature Vectors, Normalisation, Dimensionality Reduction
+1. "What Is a Dataset?" ✅ (v3.3 — context, interpretations, scenarioLabel, tooltip on all params)
+
+---
+
+## Content To Write (Remaining)
+
+### Data & Features (chapters 2–5 per topic)
+
+- Features & Representations, Dimensionality, Data Splits & Evaluation
 
 ### Classical ML
 
@@ -235,6 +258,36 @@ Four collections:
 
 ---
 
+## Content Quality Rules (Non-Negotiable)
+
+These rules apply to every chapter section before it can be declared done. Self-review against this list before running tsc + build.
+
+**SVG rules:**
+- All SVGs must use CSS vars (`var(--color-bg)`, `var(--color-bg-elevated)`, `var(--color-bg-subtle)`, `var(--color-border)`, `var(--color-text)`, `var(--color-text-muted)`, `var(--color-text-subtle)`) for all structural/neutral colors — never hardcoded hex
+- Data visualization colors (chart series, specific genres, named categories) may stay as hardcoded hex since no CSS vars exist for them
+- Every text label in an SVG must have a `<rect>` background behind it using `fill="var(--color-bg-elevated)"` so it remains legible in both themes
+- SVGs must be inlined into the DOM (via `<Figure>` component), never referenced via `<img src>` — CSS vars only resolve when the SVG is part of the document tree
+
+**Code snippet rules:**
+- `import numpy as np` style is the correct idiomatic Python — always use it
+- To prevent MDX's acorn parser from treating `import x` as an ESM statement, wrap `<CodeBlock>` children in a JSX template literal: `<CodeBlock language="python">{\`...\`}</CodeBlock>`
+- Lines starting with `import` inside CodeBlock children will fail the build if not wrapped in a template literal
+- Never use `from numpy import sqrt, array` as a workaround — use the template literal instead
+
+**Checkpoint rules:**
+- Only test concepts that are explicitly taught in the chapter — never include a metric, technique, or term that does not appear in the narrative
+- Ordering questions must have a `correctOrder` array matching the `items` array index positions
+- Every question must have a `linkedObjective` matching a real objective id in `chapter.json`
+- Every option in ordering/multi-choice questions must have a real `explanation` (no placeholder text)
+
+**Narrative rules:**
+- Lead each concept with plain-English intuition before any formula
+- The reflection section (`04-reflection.mdx`) must be self-contained — no references to "the playground above" or "adjust the slider"
+- `keyPoints` entries must be complete sentences that a reader could understand without having read the chapter
+- No jargon that hasn't been defined in the chapter: never use "dimensionality concentration", "manifold hypothesis", or similar without defining them first
+
+---
+
 ## Known Issues / Todos
 
 - MatrixTransformPlayground: `marker` IDs (`arr`, `fwd`, `bwd`) are not namespaced — if two SVGs with the same marker IDs appear on the same page they will conflict. Namespace them per-instance.
@@ -243,13 +296,21 @@ Four collections:
 - `playground-test.astro` test page still exists — can be deleted
 - No OG image generation for social cards
 - GlossaryPopover opens on click but has no keyboard trigger (Tab + Enter) — accessibility gap
+- ParameterTooltip opens on click; no Escape key dismiss or focus-trap — accessibility gap
 - `didYouKnow` schema field deferred — revisit after more domains are written
 
 ---
 
 ## What To Do Next
 
-**Start Domain 2: Data & Features.**
+**Continue Domain 2: Data & Features — Topic 1, Chapter 2.**
+
+v3.3 platform upgrade is complete. All new chapters must include v3.3 fields:
+
+- `context` object with real-world scenario, elementMeaning, axes, defaultStateDescription, whatToNotice
+- `interpretations` array: minimum 3, one with empty conditions (the default), others with specific conditions
+- `scenarioLabel`, `tooltip` on every parameter
+- `unit` on numeric parameters where applicable
 
 Follow these rules on every new chapter:
 
@@ -257,7 +318,9 @@ Follow these rules on every new chapter:
 2. Minimum 2 inlined SVGs per chapter narrative
 3. No placeholder text anywhere — all insights, FAQs, checkpoints, keyPoints must be real
 4. `PlaygroundSection.tsx` owns layout — playground components render canvas only
-5. `npx tsc --noEmit` then `npm run build` before declaring done
+5. Reflection body must be self-contained — no references to the playground or its controls
+6. Narrative must have at least one `<Callout>` and a sentence bridging to the playground scenario
+7. `npx tsc --noEmit` then `npm run build` before declaring done
 
 ---
 

@@ -1,0 +1,70 @@
+---
+id: fv-narrative
+chapterId: feature-vectors
+type: narrative
+order: 1
+title: "From Songs to Vectors"
+estimatedMinutes: 6
+glossaryTerms: ["feature-vector", "feature-space", "feature", "dimensionality"]
+mathIntensity: "light"
+hasCode: false
+---
+
+A music streaming platform has 50,000 songs in its library. A user finishes listening to a jazz piano piece — calm, acoustic, slow tempo, low energy. The platform needs to find similar songs in the next 200 milliseconds. It cannot listen to all 50,000 songs. It cannot read their lyrics or understand their cultural context. It needs a way to describe each song as a compact mathematical object that captures its character — something that can be compared instantly. That object is a <KeyTerm id="feature-vector">feature vector</KeyTerm>.
+
+## What a Feature Vector Is
+
+A <KeyTerm id="feature-vector">feature vector</KeyTerm> is an ordered list of numbers describing one entity. For a song in the streaming platform's catalogue, the feature vector might record tempo, energy level, danceability, acousticness, and loudness:
+
+<MathBlock latex="\vec{s} = [\,\text{tempo},\; \text{energy},\; \text{danceability},\; \text{acousticness},\; \text{loudness}\,]" />
+
+Each number is one component — one measurable property of the song. A slow acoustic jazz piece might be represented as [72, 0.21, 0.34, 0.89, −18.4]. An upbeat pop track might be [128, 0.88, 0.91, 0.05, −4.2]. These two vectors are very different — and that difference is exactly what the recommendation engine measures. Songs with similar vectors are close together in mathematical space. Songs with different vectors sit far apart.
+
+<Figure
+  src="/images/data-features/features-representations/feature-vector-song-table.svg"
+  alt="A table showing three songs — Jazz Piano, Upbeat Pop, and Classical Violin — as rows with four feature columns: Tempo (BPM), Energy, Danceability, and Acousticness. Jazz Piano values are 72, 0.21, 0.34, 0.89. Upbeat Pop values are 128, 0.88, 0.91, 0.05. Classical Violin values are 88, 0.18, 0.22, 0.92."
+  caption="Three songs as feature vectors. Each row is one vector — an ordered list of numerical measurements. Each column is one component. Two songs with similar rows have similar musical character; Jazz Piano and Classical Violin are much closer to each other than either is to Upbeat Pop."
+/>
+
+Every entity in the dataset must be described by the same set of features in the same order. A song cannot swap its energy and danceability columns relative to other songs — the vector position must mean the same thing across the entire dataset. Position 3 is always danceability. Position 4 is always acousticness. This consistency is what makes comparison possible.
+
+## Feature Space
+
+When every song is a vector, the entire catalogue becomes a collection of points in a mathematical space. Two features define a 2D space. Three features define a 3D space. Fifty features define a 50D space. In this space, songs that sound similar cluster together. Songs that sound different sit far apart. The recommendation engine's job is to find the nearest neighbours to the song you just played — the points sitting closest to your current position in <KeyTerm id="feature-space">feature space</KeyTerm>.
+
+<Figure
+  src="/images/data-features/features-representations/feature-space-2d-scatter.svg"
+  alt="A scatter plot with Energy on the horizontal axis (0 to 1) and Acousticness on the vertical axis (0 to 1). Jazz dots cluster in the top-left at low energy and high acousticness. Classical dots cluster slightly further top-left. Pop and rock dots cluster in the bottom-right at high energy and low acousticness."
+  caption="Songs plotted in 2D feature space using energy and acousticness. Similar-sounding genres cluster together — acoustic instruments congregate top-left, amplified high-energy music sits bottom-right. The recommendation engine finds the nearest dots to your current song."
+/>
+
+The geometry of feature space directly encodes musical similarity when the features are well chosen. A jazz piece at [0.32, 0.80] in energy-acousticness space sits close to other jazz pieces at [0.28, 0.85] and [0.38, 0.74]. It sits far from the pop cluster at [0.82, 0.08]. Distance in feature space is the recommendation engine's definition of musical similarity — nothing more.
+
+## Why Feature Choice Matters
+
+The features you include determine what relationships the algorithm can see. Include acousticness and the algorithm can distinguish acoustic from electronic music. Exclude it and that distinction is invisible — acoustic jazz and acoustic classical become indistinguishable from electronic jazz and electronic classical on every dimension the algorithm has access to.
+
+This is not a minor implementation detail. It is the most important design decision in an ML system. An algorithm cannot learn a pattern from data that does not capture that pattern. A fraud detection system that does not include transaction timing cannot learn that fraud is more common at 3 a.m. A hiring system that excludes salary history cannot correct for historical pay gaps. A medical diagnosis model that omits patient age cannot account for age-related risk factors.
+
+<RealWorldNote>
+Spotify's audio features API exposes 13 measurements per track: acousticness, danceability, energy, instrumentalness, liveness, loudness, speechiness, tempo, valence, time signature, key, mode, and duration. Each one was chosen because it carries information about musical similarity that listeners respond to. Features that did not improve recommendation quality were dropped. The 13 retained features represent years of engineering work to find measurements that correlate with how humans perceive musical similarity.
+</RealWorldNote>
+
+<CommonMistake>
+Including every available feature on the assumption that more information is always better. A feature that varies randomly with no relationship to the pattern of interest adds noise without adding signal. In high-dimensional feature spaces, noise features dilute the contribution of informative ones — distance calculations are pulled toward random variation instead of meaningful differences. Feature selection is the practice of choosing carefully rather than exhaustively. The right set of features is usually much smaller than the available set.
+</CommonMistake>
+
+## Feature Vectors Connect to Mathematical Vectors
+
+Every song's feature vector is exactly the kind of vector covered in Domain 1: Mathematical Foundations. The same operations apply. The Euclidean distance between two feature vectors measures how different two songs are. The dot product measures alignment along specific dimensions. The vector operations are identical — only the context has changed from abstract coordinates to musical measurements.
+
+<Callout type="insight">
+The entire mathematical machinery of vectors — magnitude, direction, distance, dot product — applies directly to feature vectors. A music recommendation system is, at its core, a nearest-neighbour search in a vector space. This is why mathematical foundations came first: the algebra of vectors in two or three dimensions generalises directly to the 50-dimensional feature spaces that power real recommendation engines.
+</Callout>
+
+## Bridge to the Playground
+
+The playground shows 120 songs from the platform's catalogue plotted as points in 2D feature space. Each dot is one song, coloured by genre — jazz, pop, classical, rock. Four select controls let you choose which two features form the horizontal and vertical axes: energy, acousticness, tempo, danceability, or loudness. Switching the axes repositions all 120 dots — some feature pairs cleanly separate genres into distinct clusters, while others mix them completely. A toggle removes genre colours entirely, revealing the clustering structure that exists independently of labels. A second toggle highlights one reference jazz song and draws lines to its three nearest neighbours in the current feature space, changing completely as you switch feature pairs.
+
+Every repositioning answers the same question: does this pair of features carry enough information about musical similarity to be useful to a recommendation engine?
+
