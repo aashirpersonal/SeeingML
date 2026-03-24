@@ -242,7 +242,7 @@ Four collections:
 
 #### Topic 1 — Understanding Data (5/5 chapters COMPLETE)
 1. What Is a Dataset? ✅ *(revised v0.16.3 — animated figures, high-dim bridge, checkpoint Q4, show_table toggle)*
-2. Types of Data ✅
+2. Types of Data ✅ *(revised v0.16.4 — 3 animated figures, dtype CodeBlock, count heading, embeddings thread, fixed leadsTo, Q4 simplified)*
 3. Probability Distributions ✅
 4. Descriptive Statistics ✅
 5. Data Quality & Outliers ✅

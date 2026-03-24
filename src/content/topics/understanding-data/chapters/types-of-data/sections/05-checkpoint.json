@@ -48,13 +48,12 @@
       "type": "ordering",
       "question": "Order these data types from most to least restrictive in terms of what mathematical operations are valid on them (most restrictive first):",
       "items": [
-        "Continuous",
-        "Ordinal",
-        "Categorical",
-        "Binary"
+        "Continuous — any real value is valid; arithmetic operations are meaningful",
+        "Ordinal — only ordering comparisons are valid; gaps between ranks are not meaningful",
+        "Categorical — only equality comparisons are valid; no ordering exists"
       ],
-      "correctOrder": [2, 3, 1, 0],
-      "explanation": "Categorical data is the most restrictive — only equality and inequality are valid. You can ask 'is this the same category?' but not 'is this greater than?' or 'what is the average?'. Binary data is similarly restricted but gains the convenience of 0/1 encoding without false ordering. Ordinal data adds ordering (greater-than and less-than comparisons are valid) but arithmetic remains questionable because gaps are unequal. Continuous data is the least restrictive — all operations including addition, subtraction, averaging, and distance calculation are fully valid and meaningful.",
+      "correctOrder": [2, 1, 0],
+      "explanation": "Categorical data supports only equality comparisons — you can check if two values are the same or different, but you cannot order them or measure the gap between them. Ordinal data adds ordering — you know 7/10 pain is worse than 3/10 — but the gaps are not reliably equal. Continuous data is the least restrictive — all arithmetic operations are meaningful because the gaps between values are equal and consistent. Binary data is a special case of categorical with only two values; it shares the same restrictions as categorical but gains the practical convenience of 0/1 encoding.",
       "linkedObjective": "tod-obj-2"
     }
   ]

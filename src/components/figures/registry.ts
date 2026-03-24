@@ -2,6 +2,9 @@ import type { ComponentType } from 'react';
 import type { FigureComponentProps } from './types';
 import DatasetTableWalkthroughFigure from './DatasetTableWalkthroughFigure';
 import TableToScatterFigure from './TableToScatterFigure';
+import ContinuousNumberLineFigure from './ContinuousNumberLineFigure';
+import CategoricalVsContinuousFigure from './CategoricalVsContinuousFigure';
+import EncodingBugVisualFigure from './EncodingBugVisualFigure';
 import LogTransformFigure from './LogTransformFigure';
 import PropertyEraBinningFigure from './PropertyEraBinningFigure';
 import InteractionTermFigure from './InteractionTermFigure';
@@ -43,6 +46,9 @@ import EigenvalueEffectsFigure from './EigenvalueEffectsFigure';
 export const figureRegistry: Record<string, ComponentType<FigureComponentProps>> = {
   'dataset-table-walkthrough':      DatasetTableWalkthroughFigure,
   'table-to-scatter':               TableToScatterFigure,
+  'continuous-number-line':         ContinuousNumberLineFigure,
+  'categorical-vs-continuous':      CategoricalVsContinuousFigure,
+  'encoding-bug-visual':            EncodingBugVisualFigure,
   'log-transform':                  LogTransformFigure,
   'property-era-binning':           PropertyEraBinningFigure,
   'interaction-term':               InteractionTermFigure,

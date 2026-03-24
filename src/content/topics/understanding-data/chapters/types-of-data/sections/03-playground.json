@@ -105,7 +105,7 @@
       "headline": "Categorical data — four isolated bars",
       "body": "Blood types form four separate, roughly equal bars with empty space between them. There is no hill, no smooth curve, no meaningful ordering. The bars are discrete islands — O is not between AB and A, and A is not half of B. The space between bars is not a gap in the data; it represents values that do not exist.",
       "implication": "An algorithm given raw numbers (A=1, B=2, AB=3, O=4) would calculate that the average blood type is 2.5 — which corresponds to nothing real. Categorical data must be one-hot encoded before distance-based algorithms can use it correctly.",
-      "leadsTo": "The next chapter in Features and Representations covers categorical encoding — exactly how to convert these labels into numbers that do not mislead your algorithm."
+      "leadsTo": "Categorical encoding — the strategy for converting category labels into numbers without false ordering — is covered in the Features & Representations topic (Chapter 2: Categorical Encoding), reached after completing this Understanding Data topic."
     },
     {
       "id": "interp-pain-level",
@@ -129,7 +129,7 @@
       "headline": "Count data — whole numbers with a right tail",
       "body": "Number of previous admissions produces a distribution that starts high at zero and decays to the right. Most patients have never been admitted before. A small number have been admitted many times. Count data is always a whole number and always non-negative.",
       "implication": "Count data looks superficially like continuous data but has important constraints — no negative values, no decimals, and a distribution that is often heavily skewed. Poisson regression is designed specifically for this structure.",
-      "leadsTo": "You will encounter count data and Poisson processes in the Probability and Statistics topic."
+      "leadsTo": "Count data and Poisson distributions are covered in the next chapter: Probability Distributions (Chapter 3 of this topic)."
     },
     {
       "id": "interp-small-sample",
@@ -137,7 +137,7 @@
       "headline": "Too few patients — the shape is misleading",
       "body": "With fewer than 100 patients, the histogram looks jagged and irregular. The gaps and spikes are accidents of small sample size, not real features of the data. The theoretical curve shows what the true shape should look like as more data is collected.",
       "implication": "Small samples are one of the most common sources of wrong conclusions in data analysis. A pattern visible in 50 patients may completely disappear in 500. Sample size is never just a technical detail.",
-      "leadsTo": "Sample size, statistical power, and the law of large numbers are covered in detail in the Probability and Statistics topic."
+      "leadsTo": "The relationship between sample size and distribution reliability is developed in the next two chapters: Probability Distributions and Descriptive Statistics."
     }
   ],
   "dataBudgetKB": 32,

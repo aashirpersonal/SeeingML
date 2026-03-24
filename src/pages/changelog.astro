@@ -3,6 +3,23 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 
 const entries = [
   {
+    version: 'v0.16.4',
+    date: 'March 2026',
+    type: 'Content' as const,
+    changes: [
+      'Types of Data chapter: replaced both legacy static figures with two new animated figures — a continuous number line with falling dots and a traced KDE curve, and a two-panel categorical-vs-continuous comparison showing a bell curve against four isolated bars.',
+      'Added a third animated figure showing integer encoding creating false distances versus correct one-hot encoding, placed in the "Why this matters for ML" section.',
+      'Added a Python dtype CodeBlock after the hospital intake thesis sentence, with a note clarifying that storage type and statistical type are different concepts.',
+      'Added "## Count data" heading to give count variables their own section, consistent with the other data types.',
+      'Added an embeddings forward-thread after the one-hot CommonMistake, pointing readers toward compact dense embeddings for high-cardinality categorical features.',
+      'Removed playground-priming sentence from the final narrative section.',
+      'Rewrote the intuition section as a standalone thought experiment that no longer references the playground.',
+      'Fixed four broken forward links in playground interpretations: blood-type, admissions, and small-sample all now point to correct chapters in the actual syllabus.',
+      'Fixed reflection forward link: "Features and Representations domain" corrected to "Features & Representations topic".',
+      'Simplified checkpoint Q4 from four items to three (removing Binary), resolving an ordering ambiguity; updated correctOrder and explanation.',
+    ],
+  },
+  {
     version: 'v0.16.3',
     date: 'March 2026',
     type: 'Content' as const,

@@ -7,8 +7,10 @@ title: Types of Data
 estimatedMinutes: 6
 glossaryTerms: ["continuous-data", "categorical-data", "ordinal-data", "binary-data", "feature-encoding"]
 mathIntensity: none
-hasCode: false
+hasCode: true
 ---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
 
 ## The hospital intake form
 
@@ -18,16 +20,29 @@ The form collects: **age** (47 years), **body temperature** (37.8°C), **blood t
 
 An ML system that treats these seven fields identically will make serious errors. The algorithm does not know that 7 on a pain scale is not seven times worse than 1, or that blood type AB is not numerically between A and O. It only sees the numbers it is given — and if those numbers carry false implications, the algorithm will act on them.
 
+<CodeBlock language="python">{`import pandas as pd
+
+df = pd.read_csv('hospital_intake.csv')
+print(df.dtypes)
+# age              float64    ← continuous
+# temperature      float64    ← continuous
+# blood_type       object     ← categorical (stored as text)
+# pain_level       int64      ← ordinal (looks like integer!)
+# smoker           bool       ← binary
+# prior_admissions int64      ← count
+`}</CodeBlock>
+
+Python's dtype reports how data is stored, not what kind of data it is statistically. A pain score stored as `int64` is not truly continuous just because Python treats it as a number — and treating it as one leads to the encoding bugs covered at the end of this chapter.
+
 ## Continuous data
 
 Age and temperature are **continuous** measurements. A continuous variable can take any value within a range, including all the decimal fractions in between. A patient can be 47.3 years old. A temperature can be 37.83°C. The number line for these measurements is smooth and unbroken — there are no gaps between valid values.
 
-<Figure
-  src="/images/data-features/understanding-data/types-of-data-number-line.svg"
-  alt="A horizontal number line from 0 to 100 representing patient ages in years. Twenty-eight dots are scattered above the line, dense between ages 30 and 70 and sparse toward the extremes. The line is smooth and unbroken, indicating that every point on it is a valid age value."
-  caption="Patient ages distributed on a continuous number line. Any point between 0 and 100 is a valid age — the line has no gaps. Dots cluster between 30 and 70 because most hospital patients fall in that range, but the measurement itself is not restricted to those values."
-  width={520}
-  className="mx-auto"
+<FigureCanvas
+  client:load
+  figureId="continuous-number-line"
+  caption="Patient ages plotted on a number line. Any value is valid — 47.3 years is just as real as 47 or 48. The distribution is smooth and continuous: no gaps, no isolated groups, just a density that rises and falls."
+  alt="Animated number line from 0 to 100. Dots fall from above and accumulate on the line, building up a smooth bell-shaped density with the highest concentration around age 50–65."
 />
 
 <KeyTerm id="continuous-data">**Continuous data** is a quantitative measurement that can take any value within a range, including all fractional values. The gaps between any two values are equal and meaningful: the difference between 37.0°C and 38.0°C is the same as the difference between 38.0°C and 39.0°C. Age, weight, temperature, income, and distance are all continuous.</KeyTerm>
@@ -38,12 +53,11 @@ Because the gaps are equal and meaningful, continuous data supports all arithmet
 
 Blood type and ward assignment are **categorical** measurements. A patient's blood type is one of four labels: A, B, AB, or O. These labels have no natural order. O is not "more" than A. AB is not between A and O. Neurology is not halfway between cardiology and oncology. The only relationship between categories is same versus different.
 
-<Figure
-  src="/images/data-features/understanding-data/types-of-data-blood-types.svg"
-  alt="Four equally-sized tiles arranged in a two-by-two grid, each containing a blood type label: A, B, AB, O. The tiles are identical in size and appearance with no arrows or ordering indicators between them."
-  caption="Blood types have no natural order — they are simply different. No tile is larger, more important, or positioned 'between' two others. The 2×2 layout is arbitrary; rearranging the tiles would not change any meaningful relationship between the values."
-  width={480}
-  className="mx-auto"
+<FigureCanvas
+  client:load
+  figureId="categorical-vs-continuous"
+  caption="Continuous and categorical data have visually distinct signatures. Age produces a smooth curve — any value between 0 and 120 is valid, and nearby values are genuinely similar. Blood type produces four isolated bars — there is no value between A and B, and no ordering."
+  alt="Two-panel figure. Top panel shows a smooth bell curve labelled Continuous: Age. Bottom panel shows four separate equal-height bars labelled A, B, AB, O with no connecting line between them, labelled Categorical: Blood Type."
 />
 
 <KeyTerm id="categorical-data">**Categorical data** (also called nominal data) consists of labels that fall into distinct, unordered groups. The only valid relationship between categories is equality: two values either belong to the same category or they do not. No arithmetic is defined on categorical values — you cannot average blood types or subtract one ward from another.</KeyTerm>
@@ -51,6 +65,8 @@ Blood type and ward assignment are **categorical** measurements. A patient's blo
 <CommonMistake>
 Encoding blood type as A=1, B=2, AB=3, O=4 and feeding those integers directly into a distance-based algorithm implies that O is four times A, that the distance between A and B equals the distance between B and AB, and that O is further from A than B is. None of those relationships exist in blood type biology — they are invented by the encoding. One-hot encoding (a separate binary column for each category) avoids this entirely.
 </CommonMistake>
+
+For categorical features with hundreds or thousands of unique values — zip codes, product IDs, user accounts — one-hot encoding creates extremely wide, sparse vectors. Modern ML systems often learn compact dense embeddings instead, training a short vector for each category value alongside the main model. This approach is covered in the Categorical Encoding chapter of the Features & Representations topic.
 
 ## Ordinal data
 
@@ -85,6 +101,8 @@ Smoker status is **binary**: yes or no, with no other options. Binary data is a 
 Fraud detection datasets are dominated by binary labels: each transaction is either fraudulent or legitimate. The entire problem is predicting one binary value (0/1) from thousands of other measurements. This framing — binary outcome, many input features — is one of the most common structures in commercial ML applications, from credit card fraud to spam filtering to medical diagnosis.
 </RealWorldNote>
 
+## Count data
+
 The number of previous admissions is a **count** variable: a non-negative integer (0, 1, 2, 3...). Count data resembles continuous data but has important constraints — it cannot be negative, it has no decimal values, and its distribution is often skewed right. Poisson regression and related methods treat count data as its own type.
 
 ## Why this matters for ML
@@ -92,6 +110,13 @@ The number of previous admissions is a **count** variable: a non-negative intege
 Every algorithm that uses distance — KNN, SVMs, neural networks, k-means clustering — assumes that numbers close together mean similar things. If you encode blood type as O=4 and AB=3, the algorithm will treat those two types as more similar to each other than A=1 and O=4, because |3−4|=1 while |1−4|=3. This relationship is not biological reality — it is an artefact of the encoding choice.
 
 <KeyTerm id="feature-encoding">**Feature encoding** is the process of converting raw feature values into numerical representations that carry the correct mathematical properties for the learning algorithm. The encoding must preserve the actual relationships in the data and avoid creating false ones.</KeyTerm>
+
+<FigureCanvas
+  client:load
+  figureId="encoding-bug-visual"
+  caption="Integer encoding assigns false distances. Encoding blood types as A=1, B=2, AB=3, O=4 tells the algorithm that O is three times further from A than B is — a relationship that does not exist in reality. One-hot encoding avoids this by treating each category as an independent binary column with no numerical relationship between them."
+  alt="Split-panel diagram. Left panel shows blood types on a number line with A=1, B=2, AB=3, O=4 and distance arrows showing |A−O|=3 versus |A−B|=1, labelled Wrong: false distances. Right panel shows a one-hot table with four binary columns, labelled Correct: no false ordering."
+/>
 
 <Callout type="insight">
 The most dangerous ML bugs are the ones that do not crash your code. A wrongly encoded categorical variable will train without errors, produce numerical predictions, and report a training loss that decreases — all while finding patterns that do not exist. The model learns the structure of the encoding, not the structure of the data.
@@ -102,5 +127,3 @@ The data type determines the encoding. The encoding determines what the algorith
 ## The shape of data types
 
 Each data type has a visual signature when sampled at scale. Continuous measurements form smooth, bell-shaped or skewed curves — age clusters between 30 and 70, temperature hovers near 37°C, with no empty gaps in the distribution. Categorical fields form discrete, isolated bars — four bars for blood type with no values in between. Binary fields produce exactly two bars. Ordinal fields look like discrete bars with a meaningful left-to-right ordering.
-
-In the playground that follows, a hospital dataset shows six different patient measurements one at a time. Switching between measurements — from age to blood type to pain level to smoker status — changes the distribution shape completely. That shape change is not cosmetic: it is the visual signature of the underlying data type, and it reflects directly which mathematical operations are valid on that field.
