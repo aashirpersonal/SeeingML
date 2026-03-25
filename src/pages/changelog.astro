@@ -3,6 +3,14 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 
 const entries = [
   {
+    version: 'v0.16.5',
+    date: 'March 2026',
+    type: 'Platform' as const,
+    changes: [
+      'Fixed the Show Data Table toggle in the Feature Space Explorer playground — toggling it on now reveals a side-by-side data table showing the first ten rows of the generated dataset, with bidirectional hover: mousing over a table row highlights the corresponding scatter point, and mousing over a scatter point highlights the corresponding row.',
+    ],
+  },
+  {
     version: 'v0.16.4',
     date: 'March 2026',
     type: 'Content' as const,

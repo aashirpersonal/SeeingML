@@ -152,6 +152,7 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
   const noiseLevel = (values['noiseLevel'] as number) ?? 0.1;
   const numClasses = Number((values['numClasses'] as string | number) ?? 2);
   const showBoundary = (values['showBoundary'] as boolean) ?? false;
+  const showTable = (values['showTable'] as boolean) ?? false;
 
   // ── Patient mode parameters ──────────────────────────────────────────────────
   const ptNoiseLevel = (values['noiseLevel'] as number) ?? 0;
@@ -195,6 +196,8 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
   const { width: cw } = useContainerSize(containerRef);
 
   const [tooltip, setTooltip] = useState<{ label: string; px: number; py: number } | null>(null);
+  const [hoveredRow, setHoveredRow] = useState<number | null>(null);
+  const [resolvedClassColors, setResolvedClassColors] = useState<string[]>([]);
 
   // ── Classification data ──────────────────────────────────────────────────────
   const classData = useMemo(
@@ -206,6 +209,20 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
       }),
     [numClasses, pointsPerClass, noiseLevel],
   );
+
+  // ── Resolve CSS-var class colours for the table panel ───────────────────────
+  useEffect(() => {
+    const resolve = () => {
+      const style = getComputedStyle(document.documentElement);
+      setResolvedClassColors(
+        CLASS_COLOR_VARS.map((v) => style.getPropertyValue(v).trim()),
+      );
+    };
+    resolve();
+    const observer = new MutationObserver(resolve);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
 
   // ── Patient data ─────────────────────────────────────────────────────────────
   const patientData = useMemo(
@@ -1604,6 +1621,8 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
 
     const all = entered.merge(pts);
 
+    all.attr('data-idx', (_d, i) => i);
+
     all
       .on('mouseover', function (event, d) {
         d3.select(this).raise().attr('r', 8).attr('fill-opacity', 0.9);
@@ -1613,10 +1632,13 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
           px,
           py,
         });
+        const idx = Number(d3.select(this).attr('data-idx'));
+        setHoveredRow(idx < 10 ? idx : null);
       })
       .on('mouseout', function () {
         d3.select(this).attr('r', 6).attr('fill-opacity', 0.5);
         setTooltip(null);
+        setHoveredRow(null);
       });
 
     all
@@ -1639,30 +1661,90 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
     return () => observer.disconnect();
   }, [draw]);
 
+  // ── Sync table-row hover → SVG circle highlight ──────────────────────────────
+  useEffect(() => {
+    if (!svgRef.current) return;
+    d3.select(svgRef.current)
+      .selectAll<SVGCircleElement, ClassificationPoint>('circle.sp')
+      .attr('r', function () {
+        const idx = Number(d3.select(this).attr('data-idx'));
+        return hoveredRow !== null && idx === hoveredRow ? 8 : 6;
+      })
+      .attr('fill-opacity', function () {
+        const idx = Number(d3.select(this).attr('data-idx'));
+        return hoveredRow !== null && idx === hoveredRow ? 0.9 : 0.5;
+      });
+  }, [hoveredRow]);
+
   return (
-    <div ref={containerRef} className="relative w-full">
-      <div style={{ position: 'relative', paddingBottom: `${ASPECT * 100}%` }}>
-        <svg
-          ref={svgRef}
-          style={{ position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%' }}
-          role="img"
-          aria-label={config.a11yDescription}
-        >
-          <noscript>
-            <foreignObject width="100%" height="100%">
-              <p className="p-4 text-sm text-[var(--color-text-muted)]">{config.noscriptFallback}</p>
-            </foreignObject>
-          </noscript>
-        </svg>
+    <div className={showTable ? 'flex items-start gap-4 w-full' : undefined}>
+      <div
+        ref={containerRef}
+        className="relative w-full"
+        style={showTable ? { flex: '0 0 60%', minWidth: 0 } : undefined}
+      >
+        <div style={{ position: 'relative', paddingBottom: `${ASPECT * 100}%` }}>
+          <svg
+            ref={svgRef}
+            style={{ position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%' }}
+            role="img"
+            aria-label={config.a11yDescription}
+          >
+            <noscript>
+              <foreignObject width="100%" height="100%">
+                <p className="p-4 text-sm text-[var(--color-text-muted)]">{config.noscriptFallback}</p>
+              </foreignObject>
+            </noscript>
+          </svg>
+        </div>
+
+        {tooltip && (
+          <div
+            className="pointer-events-none absolute rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-overlay)] px-2.5 py-1.5 font-mono text-xs text-[var(--color-text-muted)]"
+            style={{ left: tooltip.px + 14, top: tooltip.py - 32 }}
+            aria-hidden="true"
+          >
+            {tooltip.label}
+          </div>
+        )}
       </div>
 
-      {tooltip && (
+      {showTable && (
         <div
-          className="pointer-events-none absolute rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-overlay)] px-2.5 py-1.5 font-mono text-xs text-[var(--color-text-muted)]"
-          style={{ left: tooltip.px + 14, top: tooltip.py - 32 }}
-          aria-hidden="true"
+          className="flex-1 overflow-auto rounded-[var(--radius-sm)] border border-[var(--color-border)]"
+          style={{ minWidth: 0 }}
         >
-          {tooltip.label}
+          <table className="w-full font-mono text-xs">
+            <thead>
+              <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
+                <th className="px-3 py-2 text-left font-semibold text-[var(--color-text-subtle)]">#</th>
+                <th className="px-3 py-2 text-right font-semibold text-[var(--color-text-subtle)]">Meas. A</th>
+                <th className="px-3 py-2 text-right font-semibold text-[var(--color-text-subtle)]">Meas. B</th>
+                <th className="px-3 py-2 text-left font-semibold text-[var(--color-text-subtle)]">Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              {classData.slice(0, 10).map((pt, i) => {
+                const color = resolvedClassColors[pt.classLabel] ?? '';
+                const label = pt.classLabel === 0 ? 'Rejected' : 'Approved';
+                const isHovered = hoveredRow === i;
+                return (
+                  <tr
+                    key={i}
+                    className="border-b border-[var(--color-border)] transition-colors"
+                    style={{ background: isHovered ? 'var(--color-bg-elevated)' : undefined }}
+                    onMouseEnter={() => setHoveredRow(i)}
+                    onMouseLeave={() => setHoveredRow(null)}
+                  >
+                    <td className="px-3 py-1.5 text-[var(--color-text-subtle)]">{i + 1}</td>
+                    <td className="px-3 py-1.5 text-right text-[var(--color-text-muted)]">{pt.x.toFixed(2)}</td>
+                    <td className="px-3 py-1.5 text-right text-[var(--color-text-muted)]">{pt.y.toFixed(2)}</td>
+                    <td className="px-3 py-1.5" style={{ color }}>{label}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
