@@ -42,6 +42,9 @@ import LinearCollapseFigure from './LinearCollapseFigure';
 import EigenvectorComparisonFigure from './EigenvectorComparisonFigure';
 import PCADataCloudFigure from './PCADataCloudFigure';
 import EigenvalueEffectsFigure from './EigenvalueEffectsFigure';
+import NormalSigmaComparisonFigure from './NormalSigmaComparisonFigure';
+import ExponentialRainfallFigure from './ExponentialRainfallFigure';
+import NormalVsExponentialFigure from './NormalVsExponentialFigure';
 
 export const figureRegistry: Record<string, ComponentType<FigureComponentProps>> = {
   'dataset-table-walkthrough':      DatasetTableWalkthroughFigure,
@@ -86,4 +89,7 @@ export const figureRegistry: Record<string, ComponentType<FigureComponentProps>>
   'eigenvector-vs-non-eigenvector':  EigenvectorComparisonFigure,
   'pca-data-cloud':                  PCADataCloudFigure,
   'eigenvalue-effects':              EigenvalueEffectsFigure,
+  'normal-sigma-comparison':         NormalSigmaComparisonFigure,
+  'exponential-rainfall':            ExponentialRainfallFigure,
+  'normal-vs-exponential':           NormalVsExponentialFigure,
 };

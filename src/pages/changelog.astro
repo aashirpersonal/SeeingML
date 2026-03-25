@@ -3,6 +3,26 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 
 const entries = [
   {
+    version: 'v0.16.6',
+    date: 'March 2026',
+    type: 'Content' as const,
+    changes: [
+      'Probability Distributions chapter: replaced both legacy static figures with two new animated figures — falling dots building an exponential histogram with dashed PDF overlay, and an animated bell curve that morphs through σ = 2, 5, and 9 showing area conservation.',
+      'Added a third animated figure contrasting temperature (symmetric bell) and rainfall (exponential decay) side by side, with a red-highlighted region marking where a normal model applied to rainfall would assign probability to impossible negative values.',
+      'Removed the normal distribution PDF formula; replaced with a plain-English explanation of how σ controls bell shape and why area always equals 1.',
+      'Added ML hook to the normal distribution section: residuals, calibrated confidence intervals, and why regression analysts check residual shape against the normal reference.',
+      'Added ML hook to the exponential section: survival analysis, time-to-event modelling, and the exponential family as the foundation for churn, failure, and fraud-timing models.',
+      'Fixed two broken forward links in playground interpretations: sunshine hours now correctly describes uninformative priors; small-sample now points to Descriptive Statistics and Data Quality chapters.',
+      'Corrected bimodal parameters in the ComparisonTable from μ₁, μ₂, σ to μ₁, σ₁, μ₂, σ₂, w with a clarifying note about mixture components.',
+      'Added a Python code example showing what goes wrong when a normal distribution is fitted to exponential data — probability of negative rainfall under the fitted model.',
+      'Added "Show mismatched model" toggle to the playground: overlays a normal curve regardless of fit, illustrating why distribution selection matters.',
+      'Removed playground-priming sentence from the narrative; closing thought experiment now stands on its own.',
+      'Intuition section fully rewritten as a standalone thought experiment about rainfall vs temperature shape — no playground description.',
+      'Q3 checkpoint explanation softened: "roughly a quarter" replaces the specific 23% figure.',
+      'Q4 checkpoint explanation extended: clarifies why Uniform ranks above Normal despite both being perfectly symmetric.',
+    ],
+  },
+  {
     version: 'v0.16.5',
     date: 'March 2026',
     type: 'Platform' as const,

@@ -96,6 +96,18 @@
       "pedagogicalWeight": "core"
     },
     {
+      "id": "show_wrong_fit",
+      "label": "Show mismatched model",
+      "description": "Overlay a normal distribution on the current data regardless of whether it fits",
+      "tooltip": "Fits a normal distribution to the current data and draws it alongside the correct theoretical curve. For rainfall, the normal curve extends below zero — assigning probability to impossible values. For temperature, the normal and correct curves nearly overlap. This illustrates why distribution selection matters: the wrong model makes wrong predictions.",
+      "type": "toggle",
+      "default": false,
+      "group": "display",
+      "affects": "second distribution curve overlay",
+      "pedagogicalWeight": "secondary",
+      "scenarioLabel": "Overlay a normal curve on this data"
+    },
+    {
       "id": "animation_speed",
       "label": "Speed",
       "scenarioLabel": "How fast days are recorded",
@@ -145,6 +157,12 @@
       "label": "Animation",
       "collapsible": true,
       "defaultExpanded": false
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": false
     }
   ],
   "dataSource": {
@@ -191,7 +209,18 @@
       "headline": "Uniform distribution — no preferred value",
       "body": "Daily sunshine hours distribute approximately uniformly between zero (completely overcast) and the seasonal maximum (around 16 hours at midsummer). Every amount of sunshine is roughly equally likely — there is no central peak, no preferred value, no clustering. The histogram is flat rather than peaked.",
       "implication": "The uniform distribution appears when there is no physical mechanism preferring one value over another within a bounded range. In ML, uniform distributions are used as uninformative priors, for random initialisation, and for generating random samples from a range. The flat shape means no value in the range provides more information than any other.",
-      "leadsTo": "Bayesian inference uses the uniform distribution as a prior when no prior knowledge is available. This is covered in the Probability and Statistics topic."
+      "leadsTo": "Bayesian inference and prior distributions are covered in later domains. The uniform distribution serves as an uninformative prior — a starting assumption when you want the data alone to determine the outcome, with no pre-existing bias toward any value."
+    },
+    {
+      "id": "interp-wrong-fit",
+      "conditions": [
+        { "param": "show_wrong_fit", "operator": "==", "value": true },
+        { "param": "measurementType", "operator": "==", "value": "rainfall" }
+      ],
+      "headline": "The Wrong Model — Impossible Predictions",
+      "body": "The normal curve fitted to rainfall data extends into negative values. According to this model, there is roughly a 20% chance that any given day will have negative rainfall — a physical impossibility. The histogram has no bars below zero, but the normal distribution assigns real probability mass there. This is not a small error: every prediction the model makes about rainfall risk will be systematically wrong in the tails.",
+      "implication": "Fitting a symmetric model to right-skewed data systematically underestimates the probability of large events and misallocates probability mass to impossible values. In credit risk, this means underestimating the chance of extreme defaults. In weather forecasting, it means underestimating flood risk.",
+      "leadsTo": "Descriptive Statistics (the next chapter) covers how the mean and standard deviation behave differently for symmetric and skewed distributions — and why the mean alone is insufficient for skewed data."
     },
     {
       "id": "interp-small-sample",
@@ -199,7 +228,7 @@
       "headline": "Too few days — the shape is unreliable",
       "body": "With fewer than 100 days of data, the histogram is jagged and irregular. Gaps and spikes are artefacts of small sample size, not real features of the distribution. The dashed theoretical curve shows the true shape you would see with hundreds of days of data. At 50 days, distinguishing an exponential from a normal distribution is difficult — both look like noisy, irregular bars.",
       "implication": "Sample size directly affects how reliably you can identify a distribution's shape. Rushing to fit a model before the distribution shape is clear leads to wrong model choice. The law of large numbers — which guarantees convergence of the empirical distribution to the theoretical one — requires enough samples to kick in.",
-      "leadsTo": "Sample size, statistical power, and convergence rates are covered in the Probability and Statistics topic."
+      "leadsTo": "The next chapter, Descriptive Statistics, develops the relationship between sample size and the reliability of summary statistics. Data Quality & Outliers (two chapters ahead) covers how small samples interact with outlier detection and data cleaning decisions."
     }
   ],
   "dataBudgetKB": 32,
@@ -251,7 +280,8 @@
     "mean": 14,
     "standardDeviation": 4,
     "animation_speed": 5,
-    "sample_size": 300
+    "sample_size": 300,
+    "show_wrong_fit": false
   },
   "resetBehavior": "full-reset",
   "fallbackMode": "text-only",
