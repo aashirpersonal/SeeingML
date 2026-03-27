@@ -1,0 +1,120 @@
+{
+  "id": "cross-validation",
+  "topicId": "data-splits-evaluation",
+  "domainId": "data-features",
+  "slug": "cross-validation",
+  "title": "Cross-Validation",
+  "shortTitle": "Cross-Validation",
+  "tagline": "Every example is used for validation exactly once",
+  "overview": "When a dataset is small, a single validation split produces performance estimates with high variance — the measured accuracy depends heavily on which examples happened to land in which set. Cross-validation solves this by repeating the split k times, using a different held-out fold each time, and averaging the k accuracy scores. This chapter explains how k-fold works, how to choose k, what stratification does for imbalanced data, and when leave-one-out cross-validation is appropriate.",
+  "realWorldHook": "A regional bank branch has 800 labelled loan applications. A single 70/15/15 split gives 91% accuracy. A different random seed gives 86%. Same model. Same data. Which number goes to the credit risk committee?",
+  "order": 2,
+  "learningObjectives": [
+    {
+      "id": "cv-obj-1",
+      "bloom": "understand",
+      "text": "Explain how k-fold cross-validation works and why it produces more reliable estimates than a single validation split"
+    },
+    {
+      "id": "cv-obj-2",
+      "bloom": "apply",
+      "text": "Choose an appropriate k for a given dataset size and explain the bias-variance trade-off in that choice"
+    },
+    {
+      "id": "cv-obj-3",
+      "bloom": "understand",
+      "text": "Explain what stratified k-fold does and when it is necessary"
+    },
+    {
+      "id": "cv-obj-4",
+      "bloom": "understand",
+      "text": "State when to use leave-one-out CV and what its computational cost is relative to k-fold"
+    }
+  ],
+  "faq": [
+    {
+      "question": "Does cross-validation replace the test set?",
+      "answer": "No. Cross-validation replaces the validation split — not the test split. The test set must still exist, still be held out from the entire CV process, and still be used only once at the very end. CV tells you how well the model performs given the current training data and hyperparameters. The test set gives the honest out-of-sample estimate after all decisions are final."
+    },
+    {
+      "question": "Why does k=5 or k=10 get recommended so often?",
+      "answer": "Empirically, 5-fold and 10-fold CV produce estimates close to the true out-of-sample error across a wide range of model types and dataset sizes. Going higher than k=10 gives diminishing returns in estimate quality while training cost grows linearly. Going below k=5 introduces substantial variance in the estimate. The sweet spot is k=5 for datasets under 5,000 examples and k=10 for larger."
+    },
+    {
+      "question": "When should I use stratified k-fold instead of regular k-fold?",
+      "answer": "Any time your target variable is imbalanced — meaning the minority class makes up significantly less than 50% of the data — use stratified k-fold. Without stratification, some folds might contain very few minority class examples by chance, making the performance estimate on those folds unreliable. At an 8% default rate, an unstratified 5-fold split might put only 6 defaulters in one fold and 16 in another. Stratified k-fold guarantees the same 8% ratio in every fold."
+    },
+    {
+      "question": "Can I use CV to compare two models and pick the better one?",
+      "answer": "Yes — comparing CV scores across models is the correct way to select a model when you do not have a separate validation set. Each model's CV score estimates its out-of-sample performance without touching the test set. Once you have selected the best model using CV, retrain it on all non-test data and evaluate it once on the test set. Do not go back and try more models after seeing the test score."
+    },
+    {
+      "question": "What is the difference between CV score and test accuracy?",
+      "answer": "The CV score estimates performance during model selection — it guides decisions about hyperparameters and feature choices. The test accuracy is the final honest measurement after all decisions are made. They are often close but not identical: CV is computed on the training portion of the data (multiple folds), while the test set is an independent held-out set. If the test accuracy is substantially lower than the CV score, there may be overfitting to the CV process itself — for example, from tuning too many hyperparameters using CV scores as the feedback signal."
+    }
+  ],
+  "sections": [
+    {
+      "id": "cv-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 10,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Repeating the Split"
+    },
+    {
+      "id": "cv-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "cv-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/03-playground.json",
+      "title": "CV Error vs Number of Folds"
+    },
+    {
+      "id": "cv-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "The Reliable Estimate"
+    },
+    {
+      "id": "cv-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 16,
+  "difficulty": "intermediate",
+  "previousChapterId": "train-validation-test-splits",
+  "nextChapterId": "overfitting-underfitting",
+  "seo": {
+    "title": "Cross-Validation — SeeingML",
+    "description": "Understand how k-fold cross-validation works, how to choose k, when to use stratified k-fold, and when leave-one-out CV is appropriate. Interactive loan default scenario.",
+    "keywords": ["cross-validation", "k-fold", "stratified k-fold", "leave-one-out", "machine learning evaluation", "model selection", "CV score"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/data-splits-evaluation/cross-validation",
+    "ogTitle": "Cross-Validation",
+    "ogDescription": "How repeating the split k times gives a more reliable performance estimate than any single validation split.",
+    "ogImage": "https://seeingml.com/og/cross-validation.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Cross-Validation",
+    "twitterDescription": "Every example used for validation exactly once — and why that makes the estimate more reliable.",
+    "twitterImage": "https://seeingml.com/og/cross-validation.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "draft",
+  "publishedAt": "",
+  "updatedAt": "2026-03-27"
+}

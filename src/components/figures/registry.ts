@@ -45,6 +45,37 @@ import EigenvalueEffectsFigure from './EigenvalueEffectsFigure';
 import NormalSigmaComparisonFigure from './NormalSigmaComparisonFigure';
 import ExponentialRainfallFigure from './ExponentialRainfallFigure';
 import NormalVsExponentialFigure from './NormalVsExponentialFigure';
+import MeanMedianDivergenceFigure from './MeanMedianDivergenceFigure';
+import BoxPlotConstructionFigure from './BoxPlotConstructionFigure';
+import DataQualityTypesFigure from './DataQualityTypesFigure';
+import RegressionOutlierCorruptionFigure from './RegressionOutlierCorruptionFigure';
+import FeatureVectorTableFigure from './FeatureVectorTableFigure';
+import FeatureSpaceGenreClustersFigure from './FeatureSpaceGenreClustersFigure';
+import FeatureChoiceContrastFigure from './FeatureChoiceContrastFigure';
+import IntegerEncodingNumberLineFigure from './IntegerEncodingNumberLineFigure';
+import OneHotEncodingTableFigure from './OneHotEncodingTableFigure';
+import FeatureRangeComparisonFigure from './FeatureRangeComparisonFigure';
+import RawVsScaledScatterFigure from './RawVsScaledScatterFigure';
+import ScalerLeakagePipelineFigure from './ScalerLeakagePipelineFigure';
+import CurseVolumeCollapseFigure from './CurseVolumeCollapseFigure';
+import CurseShellFractionFigure from './CurseShellFractionFigure';
+import CurseDistanceRatioFigure from './CurseDistanceRatioFigure';
+import CurseSparsityGridFigure from './CurseSparsityGridFigure';
+import CorrelationEllipseFigure from './CorrelationEllipseFigure';
+import CorrelationMatrixFigure from './CorrelationMatrixFigure';
+import RedundancyDiagramFigure from './RedundancyDiagramFigure';
+import PCAVarianceDirectionFigure from './PCAVarianceDirectionFigure';
+import PCAScreePlotFigure from './PCAScreePlotFigure';
+import PCAProjectionFigure from './PCAProjectionFigure';
+import PCAvsMethodsFigure from './PCAvsMethodsFigure';
+import TSNEPerplexityFigure from './TSNEPerplexityFigure';
+import LDAvsUMAPFigure from './LDAvsUMAPFigure';
+import SplitPipelineFigure from './SplitPipelineFigure';
+import LeakageDiagramFigure from './LeakageDiagramFigure';
+import LearningCurveFigure from './LearningCurveFigure';
+import KFoldDiagramFigure from './KFoldDiagramFigure';
+import StratifiedFoldFigure from './StratifiedFoldFigure';
+import CVComparisonFigure from './CVComparisonFigure';
 
 export const figureRegistry: Record<string, ComponentType<FigureComponentProps>> = {
   'dataset-table-walkthrough':      DatasetTableWalkthroughFigure,
@@ -92,4 +123,35 @@ export const figureRegistry: Record<string, ComponentType<FigureComponentProps>>
   'normal-sigma-comparison':         NormalSigmaComparisonFigure,
   'exponential-rainfall':            ExponentialRainfallFigure,
   'normal-vs-exponential':           NormalVsExponentialFigure,
+  'mean-median-divergence':          MeanMedianDivergenceFigure,
+  'box-plot-construction':           BoxPlotConstructionFigure,
+  'data-quality-types':              DataQualityTypesFigure,
+  'regression-outlier-corruption':   RegressionOutlierCorruptionFigure,
+  'feature-vector-table':            FeatureVectorTableFigure,
+  'feature-space-genre-clusters':    FeatureSpaceGenreClustersFigure,
+  'feature-choice-contrast':         FeatureChoiceContrastFigure,
+  'integer-encoding-number-line':    IntegerEncodingNumberLineFigure,
+  'one-hot-encoding-table':          OneHotEncodingTableFigure,
+  'feature-range-comparison':        FeatureRangeComparisonFigure,
+  'raw-vs-scaled-scatter':           RawVsScaledScatterFigure,
+  'scaler-leakage-pipeline':         ScalerLeakagePipelineFigure,
+  'curse-volume-collapse':           CurseVolumeCollapseFigure,
+  'curse-shell-fraction':            CurseShellFractionFigure,
+  'curse-distance-ratio':            CurseDistanceRatioFigure,
+  'curse-sparsity-grid':             CurseSparsityGridFigure,
+  'correlation-ellipse':             CorrelationEllipseFigure,
+  'correlation-matrix':              CorrelationMatrixFigure,
+  'redundancy-diagram':              RedundancyDiagramFigure,
+  'pca-variance-direction':          PCAVarianceDirectionFigure,
+  'pca-scree-plot':                  PCAScreePlotFigure,
+  'pca-projection':                  PCAProjectionFigure,
+  'pca-vs-methods':                  PCAvsMethodsFigure,
+  'tsne-perplexity':                 TSNEPerplexityFigure,
+  'lda-vs-umap':                     LDAvsUMAPFigure,
+  'split-pipeline':                  SplitPipelineFigure,
+  'leakage-diagram':                 LeakageDiagramFigure,
+  'learning-curve':                  LearningCurveFigure,
+  'kfold-diagram':                   KFoldDiagramFigure,
+  'stratified-fold':                 StratifiedFoldFigure,
+  'cv-comparison':                   CVComparisonFigure,
 };

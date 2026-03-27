@@ -1,0 +1,16 @@
+---
+id: "cv-intuition"
+chapterId: "cross-validation"
+type: "intuition"
+order: 2
+estimatedMinutes: 1
+highlightTarget: "kfold-diagram"
+---
+
+The bank's regional branch has 800 labelled loan applications. The analyst tries a 70/15/15 split and gets 91% accuracy. A colleague runs the same split with a different random seed and gets 86%. The analyst is about to apply 5-fold cross-validation to the 680 non-test applications.
+
+Before seeing the results:
+
+- With 5-fold CV, each fold holds out 160 of the 680 applications for validation. At an 8% default rate, roughly how many defaulters appear in each validation fold — and is that more or less reliable than the 10 defaulters in the original 120-applicant validation set?
+- As k increases from 5 to 10, each training set grows larger but more models need to be trained. Do you expect the CV error estimate to become more reliable, less reliable, or stay roughly the same?
+- The decision tree model shows much higher CV error at k=2 than at k=10. What might explain why smaller training sets hurt a decision tree more than a logistic regression?

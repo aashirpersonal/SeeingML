@@ -1,0 +1,21 @@
+---
+id: "cv-reflection"
+chapterId: "cross-validation"
+type: "reflection"
+order: 4
+estimatedMinutes: 2
+keyPoints:
+  - "k-fold cross-validation divides data into k folds, trains on k-1 and validates on 1 repeatedly, ensuring every example is used for validation exactly once and averaging k performance estimates for a more reliable result."
+  - "The choice of k controls a bias-variance trade-off in the performance estimate itself: low k produces high-variance estimates; high k produces low-variance estimates at greater computational cost; k=5 or k=10 is the standard choice."
+  - "Stratified k-fold preserves the class ratio in every fold and should be the default for any imbalanced classification problem — with 8% defaulters, an unstratified split can produce folds with as few as 4 defaulters, making per-fold estimates meaningless."
+  - "Cross-validation replaces the validation split in the modelling pipeline but does not replace the test split — the test set must remain held out from the entire CV process and used only once at the end."
+  - "Leave-one-out CV minimises estimate bias but requires training n separate models, making it impractical for datasets larger than a few hundred examples with non-trivial models."
+---
+
+The reason cross-validation exists is that with 800 examples and a 15% validation fraction, the performance estimate depends on which 120 applicants happened to land in the held-out set. Two different random seeds give 91% and 86% on the same model. That 5-point swing is not information about the model — it is noise about the split. Cross-validation eliminates this noise by repeating the split k times and averaging the results, giving each of the 800 applicants exactly one turn as a validation example. The mean of five fold scores is more stable than any single fold score because averaging reduces the influence of any one group of applicants on the final estimate.
+
+The k choice does not control how good the model is — it controls how trustworthy the estimate of model quality is. This distinction matters. Low k means a small number of large folds: the validation sets are large, but only a few estimates are averaged. High k means a large number of small folds: each fold's validation set is small, but many estimates are averaged. The variance in the estimate falls as k increases — not because the model improves, but because more repeated sampling of the same dataset smooths out the sampling noise. k=5 or k=10 occupies the practical sweet spot: variance is low enough for reliable model comparisons, and compute cost remains linear in the number of training examples rather than in n times the number of examples.
+
+Stratification is a default habit, not an edge-case technique. At 8% defaulters, a regular 5-fold split might assign only 8 defaulters to one fold and 18 to another. A fold with 8 defaulters cannot reliably estimate the false-negative rate the bank cares about. Stratified k-fold guarantees the same 8% ratio in every fold regardless of random seed, making each fold's estimate based on the same minority-class representation. The scikit-learn parameter is one word: `stratify=y` in `StratifiedKFold`. The cost of not using it is fold-to-fold variance in minority class composition that looks like model variance — a tuning signal built on noise.
+
+Cross-validation gives a reliable estimate of how well the current model and hyperparameter choices perform. It does not tell you whether the model could be better. A CV error that stays near 13% regardless of how k changes or which feature subset is used is a signal that the model may be too simple to capture all the predictable structure in the data — or it may have captured everything the features encode. Distinguishing those two situations requires examining how error changes as the model complexity increases, which is the question the next chapter addresses through the lens of overfitting and underfitting.

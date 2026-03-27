@@ -120,6 +120,15 @@ Static SVG via `<Figure>` is legacy only — do not add new static SVGs.
 /topics/data-features/features-representations/normalisation-scaling
 /topics/data-features/features-representations/similarity-distance
 /topics/data-features/features-representations/feature-engineering
+/topics/data-features/features-representations/feature-selection
+/topics/data-features/dimensionality
+/topics/data-features/dimensionality/curse-of-dimensionality
+/topics/data-features/dimensionality/correlation-redundancy
+/topics/data-features/dimensionality/principal-component-analysis
+/topics/data-features/dimensionality/other-reduction-techniques
+/topics/data-features/data-splits-evaluation
+/topics/data-features/data-splits-evaluation/train-validation-test-splits
+/topics/data-features/data-splits-evaluation/cross-validation
 ```
 
 ---
@@ -198,7 +207,7 @@ Four collections:
 
 | Type                    | Component                     | Status                                                                                    |
 | ----------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
-| `function-2d`           | FunctionPlayground            | ✅ Built (vector ops mode, derivative mode, chain rule mode)                              |
+| `function-2d`           | FunctionPlayground            | ✅ Built (vector ops mode, derivative mode, chain rule mode, distance-concentration mode) |
 | `scatter-boundary`      | ScatterBoundaryPlayground     | ✅ Built (randomClassificationDataset generator, D3 scatter, nearest-centroid boundary, feature selection mode with importance bar chart panel)  |
 | `gradient-descent`      | GradientDescentPlayground     | ✅ Built (loss surface + gradient mode)                                                   |
 | `network-forward`       | NetworkForwardPlayground      | Not built                                                                                 |
@@ -255,15 +264,15 @@ Four collections:
 5. Feature Engineering ✅
 6. Feature Selection ✅
 
-#### Topic 3 — Dimensionality (0/4 chapters)
-1. The Curse of Dimensionality ⬜
-2. Correlation & Redundancy ⬜
-3. Principal Component Analysis ⬜
-4. Other Reduction Techniques ⬜
+#### Topic 3 — Dimensionality (4/4 chapters COMPLETE)
+1. The Curse of Dimensionality ✅ *(March 2026 — 4 animated figures, distance-concentration FunctionPlayground mode, full v3.3 playground fields)*
+2. Correlation & Redundancy ✅ *(March 2026 — 3 animated figures, correlation mode in ScatterBoundaryPlayground, housingDataset.ts generator, full v3.3 playground fields)*
+3. Principal Component Analysis ✅ *(March 2026 — 3 animated figures, scatter-boundary PCA mode in ScatterBoundaryPlayground, full v3.3 fields)*
+4. Other Reduction Techniques ✅ *(March 2026 — 3 animated figures, ORT mode in ScatterBoundaryPlayground, reductionMethodsDataset.ts generator, full v3.3 fields)*
 
-#### Topic 4 — Data Splits & Evaluation Foundations (0/4 chapters)
-1. Train / Validation / Test Splits ⬜
-2. Cross-Validation ⬜
+#### Topic 4 — Data Splits & Evaluation Foundations (2/4 chapters)
+1. Train / Validation / Test Splits ✅ *(March 2026 — 3 animated figures, scatter-boundary playground with split modes, full v3.3 fields)*
+2. Cross-Validation ✅ *(March 2026 — 3 animated figures, cv-error mode in FunctionPlayground, full v3.3 fields)*
 3. Overfitting & Underfitting ⬜
 4. Imbalanced Data ⬜
 
@@ -366,10 +375,11 @@ These rules apply to every chapter section before it can be declared done. Self-
 
 ## What To Do Next
 
-**Current task:** Domain 2, Topic 3 — Dimensionality (4 chapters).
+**Current task:** Domain 2, Topic 4 — Data Splits & Evaluation Foundations, Chapter 3 — Overfitting & Underfitting.
 
-After Dimensionality: Topic 4 (Data Splits & Evaluation Foundations).
-That completes Domain 2.
+Topic 3 (Dimensionality) is now complete (4/4 chapters).
+Topic 4, Chapter 2 (Cross-Validation) is now complete.
+Next: Topic 4, Chapter 3 (Overfitting & Underfitting). Builds on CV by teaching how to diagnose whether a model's CV error is limited by complexity (overfitting) or simplicity (underfitting).
 
 **Rules on every new chapter — non-negotiable:**
 1. Read both docs files at start of every session

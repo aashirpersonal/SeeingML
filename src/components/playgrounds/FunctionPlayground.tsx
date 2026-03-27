@@ -79,6 +79,15 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
   const displayMode  = values['display_mode'] as string;
   const scalarValue  = (values['scalar_value'] as number) ?? 2;
 
+  // Distance-concentration mode — detected via playgroundMode field in initialState.
+  const isDistanceConcentrationMode = useMemo(
+    () => (values['playgroundMode'] as string) === 'distance-concentration',
+    [values],
+  );
+  const dcNumSongs     = (values['numSongs']      as number)  ?? 120;
+  const dcMetric       = (values['metric']        as string)  ?? 'euclidean';
+  const dcShowContrast = (values['showContrast']  as boolean) ?? false;
+
   // Histogram mode — detected first via explicit playgroundMode field in initialState.
   // This prevents feature-engineering playgrounds falling through to ocean/boat rendering.
   const isHistogramMode = useMemo(
@@ -88,6 +97,15 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
   const histTransformation = (values['transformation'] as string) ?? 'none';
   const histShowCurve      = (values['showNormalCurve'] as boolean) ?? false;
   const histBinCount       = Math.max(8, Math.min(30, (values['binCount'] as number) ?? 18));
+
+  // CV error mode — detected via playgroundMode field in initialState.
+  const isCVErrorMode = useMemo(
+    () => (values['playgroundMode'] as string) === 'cv-error',
+    [values],
+  );
+  const cvKFolds     = Math.max(2, Math.min(20, (values['kFolds']      as number)  ?? 5));
+  const cvModelType  = (values['modelType']   as string)  ?? 'logistic';
+  const cvShowStdBand = (values['showStdBand'] as boolean) ?? true;
 
   // Chain rule mode is detected first — it also has an x-position param.
   const isChainRuleMode = useMemo(
@@ -518,6 +536,145 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       return; // skip vector-ops rendering
     }
 
+    // ── Distance concentration mode ───────────────────────────────────────────
+    if (isDistanceConcentrationMode) {
+      type DCDataSet = { nearestMean: number[]; farthestMean: number[]; contrast: number[] };
+      type DCInlineData = {
+        dimensions: number[];
+        euclidean: { n50: DCDataSet; n120: DCDataSet; n300: DCDataSet };
+        manhattan: { n120: DCDataSet };
+      };
+
+      const inlineData = config.dataSource.inlineData as DCInlineData;
+      const dims = inlineData.dimensions;
+
+      let dataset: DCDataSet;
+      if (dcMetric === 'manhattan') {
+        dataset = inlineData.manhattan.n120;
+      } else if (dcNumSongs <= 75) {
+        dataset = inlineData.euclidean.n50;
+      } else if (dcNumSongs >= 200) {
+        dataset = inlineData.euclidean.n300;
+      } else {
+        dataset = inlineData.euclidean.n120;
+      }
+
+      const xMargin = { left: 52, right: 28, top: 28, bottom: 48 };
+      const plotW = innerW - xMargin.left - xMargin.right;
+      const plotH = innerH - xMargin.top - xMargin.bottom;
+
+      const xScaleDC = d3.scaleLinear([2, 50], [0, plotW]);
+      const yData = dcShowContrast ? dataset.contrast : dataset.farthestMean;
+      const yMax = Math.max(...yData) * 1.12;
+      const yScaleDC = d3.scaleLinear([0, yMax], [plotH, 0]);
+
+      const g2 = g.append('g').attr('transform', `translate(${xMargin.left},${xMargin.top})`);
+
+      const bgElevated = style.getPropertyValue('--color-bg-elevated').trim() || '#2a2420';
+      g2.append('rect').attr('width', plotW).attr('height', plotH)
+        .attr('fill', bgElevated).attr('rx', 3);
+
+      // Grid lines
+      yScaleDC.ticks(5).forEach((t) => {
+        g2.append('line')
+          .attr('x1', 0).attr('y1', yScaleDC(t))
+          .attr('x2', plotW).attr('y2', yScaleDC(t))
+          .attr('stroke', border).attr('stroke-width', 0.5).attr('opacity', 0.4);
+      });
+
+      // Axes
+      g2.append('line').attr('x1', 0).attr('y1', 0).attr('x2', 0).attr('y2', plotH)
+        .attr('stroke', border).attr('stroke-width', 1.5);
+      g2.append('line').attr('x1', 0).attr('y1', plotH).attr('x2', plotW).attr('y2', plotH)
+        .attr('stroke', border).attr('stroke-width', 1.5);
+
+      // X-axis ticks
+      [2, 5, 10, 20, 30, 50].forEach((t) => {
+        const px = xScaleDC(t);
+        g2.append('line').attr('x1', px).attr('y1', plotH).attr('x2', px).attr('y2', plotH + 4)
+          .attr('stroke', border).attr('stroke-width', 1);
+        g2.append('text').attr('x', px).attr('y', plotH + 16).attr('text-anchor', 'middle')
+          .attr('font-size', 10).attr('fill', textSubtle).text(t);
+      });
+
+      // Y-axis ticks
+      yScaleDC.ticks(5).forEach((t) => {
+        g2.append('line').attr('x1', -3).attr('y1', yScaleDC(t)).attr('x2', 0).attr('y2', yScaleDC(t))
+          .attr('stroke', border).attr('stroke-width', 1);
+        g2.append('text').attr('x', -8).attr('y', yScaleDC(t)).attr('text-anchor', 'end')
+          .attr('dominant-baseline', 'middle').attr('font-size', 10).attr('fill', textSubtle)
+          .text(t.toFixed(1));
+      });
+
+      // Axis labels
+      const xAxisLabel = config.context?.axes?.x ?? 'Audio features (dimensions)';
+      const yAxisLabel = config.context?.axes?.y ?? 'Average neighbour distance';
+      g2.append('text').attr('x', plotW / 2).attr('y', plotH + 38)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted)
+        .text(xAxisLabel);
+      g2.append('text')
+        .attr('transform', `translate(-40,${plotH / 2}) rotate(-90)`)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted)
+        .text(yAxisLabel);
+
+      const lineGenDC = d3.line<[number, number]>()
+        .x((d) => d[0]).y((d) => d[1])
+        .defined((d) => isFinite(d[1]))
+        .curve(d3.curveCatmullRom);
+
+      if (!dcShowContrast) {
+        // Two curves: nearest and farthest
+        const nearPts: [number, number][] = dims.map((d, i) => [xScaleDC(d), yScaleDC(dataset.nearestMean[i])]);
+        const farPts: [number, number][]  = dims.map((d, i) => [xScaleDC(d), yScaleDC(dataset.farthestMean[i])]);
+
+        // Shaded band between curves
+        const bandD = [
+          ...dims.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xScaleDC(d)} ${yScaleDC(dataset.nearestMean[i])}`),
+          ...[...dims].reverse().map((d, ri) => `L ${xScaleDC(d)} ${yScaleDC(dataset.farthestMean[dims.length - 1 - ri])}`),
+          'Z',
+        ].join(' ');
+        g2.append('path').attr('d', bandD).attr('fill', colorA).attr('opacity', 0.07);
+
+        g2.append('path').datum(nearPts).attr('d', lineGenDC)
+          .attr('stroke', colorA).attr('stroke-width', 2.5)
+          .attr('fill', 'none').attr('stroke-linecap', 'round');
+        g2.append('path').datum(farPts).attr('d', lineGenDC)
+          .attr('stroke', '#e07b54').attr('stroke-width', 2.5)
+          .attr('fill', 'none').attr('stroke-linecap', 'round');
+
+        // Legend
+        g2.append('circle').attr('cx', 8).attr('cy', 10).attr('r', 5).attr('fill', colorA);
+        g2.append('text').attr('x', 18).attr('y', 10).attr('dominant-baseline', 'middle')
+          .attr('font-size', 10).attr('fill', textMuted).text('Nearest neighbour');
+        g2.append('circle').attr('cx', 8).attr('cy', 26).attr('r', 5).attr('fill', '#e07b54');
+        g2.append('text').attr('x', 18).attr('y', 26).attr('dominant-baseline', 'middle')
+          .attr('font-size', 10).attr('fill', textMuted).text('Farthest neighbour');
+      } else {
+        // Single contrast ratio curve
+        const contrastPts: [number, number][] = dims.map((d, i) => [xScaleDC(d), yScaleDC(dataset.contrast[i])]);
+        g2.append('path').datum(contrastPts).attr('d', lineGenDC)
+          .attr('stroke', '#7cc47c').attr('stroke-width', 2.5)
+          .attr('fill', 'none').attr('stroke-linecap', 'round');
+
+        // Reference threshold at y=0.5
+        const refY = yScaleDC(0.5);
+        if (refY >= 0 && refY <= plotH) {
+          g2.append('line')
+            .attr('x1', 0).attr('y1', refY).attr('x2', plotW).attr('y2', refY)
+            .attr('stroke', border).attr('stroke-width', 1.5).attr('stroke-dasharray', '5,4');
+          g2.append('text').attr('x', 6).attr('y', refY - 5)
+            .attr('font-size', 9).attr('fill', textSubtle).text('Practical reliability threshold');
+        }
+
+        // Legend
+        g2.append('circle').attr('cx', 8).attr('cy', 10).attr('r', 5).attr('fill', '#7cc47c');
+        g2.append('text').attr('x', 18).attr('y', 10).attr('dominant-baseline', 'middle')
+          .attr('font-size', 10).attr('fill', textMuted).text('Relative contrast ratio');
+      }
+
+      return;
+    }
+
     // ── Histogram mode (feature-engineering playground) ──────────────────────
     if (isHistogramMode) {
       if (histTransformation === 'bin_era') {
@@ -645,6 +802,153 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       g.append('text').attr('x', innerW / 2).attr('y', -8)
         .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textSubtle)
         .text(titles[histTransformation] ?? 'Distribution');
+
+      return;
+    }
+
+    // ── CV error mode ─────────────────────────────────────────────────────────
+    if (isCVErrorMode) {
+      type CVModelData = { mean: number[]; std: number[] };
+      type CVInlineData = {
+        kValues: number[];
+        logistic: CVModelData;
+        tree: CVModelData;
+        knn: CVModelData;
+      };
+
+      const inlineData = config.dataSource.inlineData as CVInlineData;
+      const kValues = inlineData.kValues;
+      const modelKey = cvModelType as keyof CVInlineData;
+      const modelData: CVModelData =
+        (typeof inlineData[modelKey] === 'object' && inlineData[modelKey] !== null && 'mean' in (inlineData[modelKey] as object))
+          ? (inlineData[modelKey] as CVModelData)
+          : inlineData.logistic;
+
+      const allMean = modelData.mean;
+      const allStd  = modelData.std;
+
+      const xMargin = { left: 56, right: 28, top: 28, bottom: 56 };
+      const plotW = innerW - xMargin.left - xMargin.right;
+      const plotH = innerH - xMargin.top - xMargin.bottom;
+
+      const xScaleCV = d3.scaleLinear([2, 20], [0, plotW]);
+
+      const yMax = Math.max(...allMean.map((m, i) => m + allStd[i])) * 1.15;
+      const yMin = Math.max(0, Math.min(...allMean.map((m, i) => m - allStd[i])) * 0.88);
+      const yScaleCV = d3.scaleLinear([yMin, yMax], [plotH, 0]);
+
+      const g2 = g.append('g').attr('transform', `translate(${xMargin.left},${xMargin.top})`);
+
+      const bgElevated = style.getPropertyValue('--color-bg-elevated').trim() || '#2a2420';
+      g2.append('rect').attr('width', plotW).attr('height', plotH)
+        .attr('fill', bgElevated).attr('rx', 3);
+
+      yScaleCV.ticks(5).forEach((t) => {
+        g2.append('line')
+          .attr('x1', 0).attr('y1', yScaleCV(t))
+          .attr('x2', plotW).attr('y2', yScaleCV(t))
+          .attr('stroke', border).attr('stroke-width', 0.5).attr('opacity', 0.4);
+      });
+
+      g2.append('line').attr('x1', 0).attr('y1', 0).attr('x2', 0).attr('y2', plotH)
+        .attr('stroke', border).attr('stroke-width', 1.5);
+      g2.append('line').attr('x1', 0).attr('y1', plotH).attr('x2', plotW).attr('y2', plotH)
+        .attr('stroke', border).attr('stroke-width', 1.5);
+
+      // X-axis ticks at specific k values
+      [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20].forEach((k) => {
+        const px = xScaleCV(k);
+        g2.append('line').attr('x1', px).attr('y1', plotH).attr('x2', px).attr('y2', plotH + 4)
+          .attr('stroke', border).attr('stroke-width', 0.8);
+        if ([2, 5, 10, 15, 20].includes(k)) {
+          g2.append('text').attr('x', px).attr('y', plotH + 16).attr('text-anchor', 'middle')
+            .attr('font-size', 10).attr('fill', textSubtle).text(String(k));
+        }
+      });
+
+      yScaleCV.ticks(5).forEach((t) => {
+        g2.append('line').attr('x1', -3).attr('y1', yScaleCV(t)).attr('x2', 0).attr('y2', yScaleCV(t))
+          .attr('stroke', border).attr('stroke-width', 1);
+        g2.append('text').attr('x', -8).attr('y', yScaleCV(t)).attr('text-anchor', 'end')
+          .attr('dominant-baseline', 'middle').attr('font-size', 10).attr('fill', textSubtle)
+          .text(`${(t * 100).toFixed(0)}%`);
+      });
+
+      g2.append('text').attr('x', plotW / 2).attr('y', plotH + 42)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted)
+        .text('Number of folds (k)');
+      g2.append('text')
+        .attr('transform', `translate(-44,${plotH / 2}) rotate(-90)`)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted)
+        .text('CV error (1 − accuracy)');
+
+      const lineGenCV = d3.line<[number, number]>()
+        .x((d) => d[0]).y((d) => d[1])
+        .curve(d3.curveCatmullRom);
+
+      const meanPts:  [number, number][] = kValues.map((k, i) => [xScaleCV(k), yScaleCV(allMean[i])]);
+      const upperPts: [number, number][] = kValues.map((k, i) => [xScaleCV(k), yScaleCV(allMean[i] + allStd[i])]);
+      const lowerPts: [number, number][] = kValues.map((k, i) => [xScaleCV(k), yScaleCV(allMean[i] - allStd[i])]);
+
+      if (cvShowStdBand) {
+        const bandD = [
+          ...kValues.map((k, i) => `${i === 0 ? 'M' : 'L'} ${xScaleCV(k).toFixed(1)} ${yScaleCV(allMean[i] + allStd[i]).toFixed(1)}`),
+          ...[...kValues].reverse().map((k, ri) => {
+            const origIdx = kValues.length - 1 - ri;
+            return `L ${xScaleCV(k).toFixed(1)} ${yScaleCV(allMean[origIdx] - allStd[origIdx]).toFixed(1)}`;
+          }),
+          'Z',
+        ].join(' ');
+        g2.append('path').attr('d', bandD).attr('fill', colorA).attr('opacity', 0.13);
+
+        g2.append('path').datum(upperPts).attr('d', lineGenCV)
+          .attr('stroke', colorA).attr('stroke-width', 1.2)
+          .attr('fill', 'none').attr('stroke-dasharray', '3,3').attr('opacity', 0.55);
+        g2.append('path').datum(lowerPts).attr('d', lineGenCV)
+          .attr('stroke', colorA).attr('stroke-width', 1.2)
+          .attr('fill', 'none').attr('stroke-dasharray', '3,3').attr('opacity', 0.55);
+      }
+
+      g2.append('path').datum(meanPts).attr('d', lineGenCV)
+        .attr('stroke', colorA).attr('stroke-width', 2.5)
+        .attr('fill', 'none').attr('stroke-linecap', 'round');
+
+      // Vertical hairline at current kFolds — find nearest data point
+      const nearestIdx = kValues.reduce((closest, k, i) =>
+        Math.abs(k - cvKFolds) < Math.abs(kValues[closest] - cvKFolds) ? i : closest, 0);
+      const hairlineX = xScaleCV(cvKFolds);
+
+      g2.append('line')
+        .attr('x1', hairlineX).attr('y1', 0)
+        .attr('x2', hairlineX).attr('y2', plotH)
+        .attr('stroke', colorB).attr('stroke-width', 1.5)
+        .attr('stroke-dasharray', '4,3');
+
+      const meanAtK = allMean[nearestIdx];
+      const stdAtK  = allStd[nearestIdx];
+      const labelX  = hairlineX < plotW * 0.62 ? hairlineX + 8 : hairlineX - 8;
+      const labelAnchor = hairlineX < plotW * 0.62 ? 'start' : 'end';
+
+      g2.append('text').attr('x', labelX).attr('y', yScaleCV(meanAtK) - 12)
+        .attr('fill', colorB).attr('font-size', 10).attr('text-anchor', labelAnchor)
+        .attr('font-family', 'var(--font-mono, monospace)')
+        .text(`k=${cvKFolds}: ${(meanAtK * 100).toFixed(1)}% ± ${(stdAtK * 100).toFixed(1)}%`);
+
+      // Legend
+      g2.append('circle').attr('cx', 8).attr('cy', 10).attr('r', 5).attr('fill', colorA);
+      g2.append('text').attr('x', 18).attr('y', 10).attr('dominant-baseline', 'middle')
+        .attr('font-size', 10).attr('fill', textMuted).text('Mean CV error');
+      if (cvShowStdBand) {
+        g2.append('rect').attr('x', 3).attr('y', 22).attr('width', 10).attr('height', 8)
+          .attr('fill', colorA).attr('opacity', 0.25);
+        g2.append('text').attr('x', 18).attr('y', 26).attr('dominant-baseline', 'middle')
+          .attr('font-size', 10).attr('fill', textMuted).text('\u00b11 std band');
+      }
+
+      const modelLabels: Record<string, string> = { logistic: 'Logistic regression', tree: 'Decision tree', knn: 'k-NN' };
+      g2.append('text').attr('x', plotW - 4).attr('y', 12)
+        .attr('text-anchor', 'end').attr('font-size', 10).attr('fill', textSubtle)
+        .text(modelLabels[cvModelType] ?? cvModelType);
 
       return;
     }
@@ -969,7 +1273,9 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
   }, [vecAx, vecAy, vecBx, vecBy, displayMode, scalarValue, containerWidth,
       isDerivativeMode, fnId, xPosition, showTangent, showDerivValue, showGdStep,
       isChainRuleMode, outerFnId, innerFnId, showComponents, compositionDepth,
-      isHistogramMode, histTransformation, histShowCurve, histBinCount]);
+      isHistogramMode, histTransformation, histShowCurve, histBinCount,
+      isDistanceConcentrationMode, dcNumSongs, dcMetric, dcShowContrast,
+      isCVErrorMode, cvKFolds, cvModelType, cvShowStdBand]);
 
   useEffect(() => {
     draw();

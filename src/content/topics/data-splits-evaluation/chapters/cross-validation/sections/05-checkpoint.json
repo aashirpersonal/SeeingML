@@ -1,0 +1,61 @@
+{
+  "id": "cv-checkpoint",
+  "chapterId": "cross-validation",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Answer these questions about the bank loan cross-validation scenario covered in this chapter. Each question tests a different learning objective.",
+  "questions": [
+    {
+      "id": "cv-q1",
+      "type": "multiple-choice",
+      "question": "An analyst runs the same logistic regression on 800 loan applications with two different random seeds for a 70/15/15 split. Seed 42 gives 91% validation accuracy; seed 137 gives 86%. What is the most accurate description of this 5-point difference?",
+      "options": [
+        "The model is unstable and needs more regularisation",
+        "The 15% validation set is too small to give a reliable estimate, so the result depends on which applicants happened to land in the validation set",
+        "One of the random seeds produced a corrupted split and should be discarded",
+        "Validation accuracy always varies by 5 percentage points when the default rate is 8%"
+      ],
+      "correct": 1,
+      "explanation": "With only 120 applicants in the validation set at an 8% default rate, roughly 10 defaulters are present. A single misclassification shifts the false-negative rate by 10 percentage points. The 5-point accuracy swing reflects which applicants happened to land in which set — sampling noise from a small validation set — not an unstable model or a corrupted split. Option A (regularisation) would address variance in the model's predictions, not variance in which examples are evaluated. Option C is incorrect — different random seeds produce different but equally valid splits. Option D is a made-up claim.",
+      "linkedObjective": "cv-obj-1"
+    },
+    {
+      "id": "cv-q2",
+      "type": "multiple-choice",
+      "question": "For the 800-application bank dataset with an 8% default rate, which combination of cross-validation settings is most appropriate?",
+      "options": [
+        "k=2, regular k-fold, applied to all 800 applications",
+        "k=5 or k=10, stratified k-fold, applied to the 680 non-test applications",
+        "k=800 (leave-one-out), stratified k-fold, applied to all 800 applications",
+        "k=5, regular k-fold, applied to all 800 applications including the test set"
+      ],
+      "correct": 1,
+      "explanation": "k=5 or k=10 is the practical standard for a dataset of this size — the estimate variance is manageable and compute cost is reasonable. Stratified k-fold preserves the 8% default rate in every fold, ensuring each fold's estimate is based on consistent minority class representation. CV must be applied only to the non-test portion (680 applications) — the test set must remain held out throughout. Option A (k=2) gives only two estimates to average, producing high estimate variance. Option C (LOO) requires 800 training runs with no meaningful improvement in estimate quality over k=10 for a dataset of this size. Option D includes the test set in CV, which contaminates the honest final evaluation.",
+      "linkedObjective": "cv-obj-2"
+    },
+    {
+      "id": "cv-q3",
+      "type": "ordering",
+      "question": "Put the following steps in the correct order for a cross-validation pipeline that maintains an honest test evaluation.",
+      "items": [
+        "Run stratified 5-fold CV on the non-test data to estimate model performance",
+        "Separate the test set (held out throughout)",
+        "Retrain the final model on all non-test data and evaluate once on the test set",
+        "Use CV scores to select the best hyperparameters"
+      ],
+      "correctOrder": [1, 0, 3, 2],
+      "explanation": "Separating the test set must happen first (item index 1 in the list above) so it is never incorporated into any CV fold. CV then runs on the remaining data (index 0) to estimate error across multiple folds. CV scores guide hyperparameter selection (index 3) — this is the whole point of CV-based evaluation. Finally, the best model is retrained on all non-test data and evaluated once on the test set (index 2). Running CV before separating the test set (wrong order) risks contaminating the test evaluation. Evaluating on the test set before selecting hyperparameters defeats the purpose of the honest held-out evaluation.",
+      "linkedObjective": "cv-obj-3"
+    },
+    {
+      "id": "cv-q4",
+      "type": "true-or-false",
+      "statement": "An analyst with 60 labelled medical records and a logistic regression model should prefer leave-one-out CV over 5-fold CV because the dataset is very small and LOO minimises the amount of training data excluded per fold.",
+      "correct": true,
+      "explanation": "True. With only 60 records, 5-fold CV holds out 12 records per fold for validation and trains on 48. With LOO, the model trains on 59 records in each of 60 runs — nearly all available data every time. For such a small dataset, this matters: training on 59 versus 48 records can meaningfully affect model quality. LOO also produces 60 estimates to average rather than 5, giving lower estimate variance. The computational cost of training 60 logistic regression models is trivial. LOO is appropriate precisely in this scenario: very small dataset, fast model, medical context requiring maximum accuracy in the performance estimate.",
+      "linkedObjective": "cv-obj-4"
+    }
+  ]
+}

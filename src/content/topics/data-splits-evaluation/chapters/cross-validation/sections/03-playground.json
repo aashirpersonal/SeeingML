@@ -1,0 +1,169 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "cv-playground",
+  "chapterId": "cross-validation",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 4,
+  "playgroundType": "function-2d",
+  "title": "CV Error vs Number of Folds",
+  "subtitle": "See how k affects estimate reliability and what changes across model types",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "The 800-application bank loan dataset is being evaluated with k-fold cross-validation. The x-axis shows k — the number of folds. The y-axis shows the CV error (1 − accuracy). The solid curve is the mean CV error across folds. The shaded band is ±1 standard deviation across the k fold scores, showing how much the individual fold results vary.",
+    "elementMeaning": "Each point on the mean curve is the average error across k held-out folds. The shaded band represents how much a single fold's result would differ from the average — a wide band means a single fold's accuracy is unreliable as a standalone estimate. The vertical dashed line marks the currently selected k.",
+    "axes": {
+      "x": "Number of folds (k)",
+      "y": "Cross-validation error (1 − accuracy)"
+    },
+    "defaultStateDescription": "Logistic regression at k=5. Mean CV error is 13.4% with a standard deviation of 1.8 percentage points across the five folds. This means individual fold scores ranged roughly from 11.6% to 15.2%. The std band is shown.",
+    "whatToNotice": "Watch how the std band narrows as k increases — more folds means more estimates to average, making the mean more stable. Notice how steeply the decision tree's error falls from k=2 to k=10 compared to logistic regression."
+  },
+  "parameters": [
+    {
+      "id": "kFolds",
+      "label": "Number of folds (k)",
+      "scenarioLabel": "Number of folds (k)",
+      "description": "The number of equal portions the 680 non-test applications are divided into.",
+      "tooltip": "The number of equal portions the 680 non-test applications are divided into. At k=2 each fold has 340 examples; at k=20 each fold has 34. Higher k gives lower variance in the error estimate because more independent estimates are averaged — but requires training more models.",
+      "type": "slider",
+      "default": 5,
+      "min": 2,
+      "max": 20,
+      "step": 1,
+      "affects": "cv-hairline",
+      "pedagogicalWeight": "core",
+      "group": "cv-settings"
+    },
+    {
+      "id": "modelType",
+      "label": "Model being evaluated",
+      "scenarioLabel": "Model being evaluated",
+      "description": "The type of model whose cross-validation error is displayed.",
+      "tooltip": "Different models respond differently to training set size. A decision tree tends to overfit on small training sets, so its CV error at low k (small training set per fold) is much higher than at high k. Logistic regression is more stable across k values. k-NN falls between the two.",
+      "type": "select",
+      "default": "logistic",
+      "options": [
+        { "value": "logistic", "label": "Logistic regression", "description": "Stable linear classifier — modest sensitivity to training set size" },
+        { "value": "tree", "label": "Decision tree", "description": "High variance — error falls steeply as k increases and training sets grow" },
+        { "value": "knn", "label": "k-NN", "description": "Distance-based classifier — moderate sensitivity to training set size" }
+      ],
+      "affects": "cv-model-curves",
+      "pedagogicalWeight": "core",
+      "group": "cv-settings"
+    },
+    {
+      "id": "showStdBand",
+      "label": "Show uncertainty band",
+      "scenarioLabel": "Show uncertainty band",
+      "description": "Displays the ±1 standard deviation band around the mean CV error.",
+      "tooltip": "Displays the ±1 standard deviation band around the mean CV error. A wide band at low k shows that a single fold's result would be unreliable — the estimate depends heavily on which applications are in the validation fold. As k increases the band narrows, reflecting more stable estimates.",
+      "type": "toggle",
+      "default": true,
+      "affects": "cv-std-band",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "cv-settings",
+      "label": "CV settings",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline",
+    "inlineData": {
+      "kValues": [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20],
+      "logistic": {
+        "mean": [0.148, 0.141, 0.137, 0.134, 0.132, 0.131, 0.130, 0.129, 0.129, 0.128, 0.127, 0.127],
+        "std":  [0.041, 0.028, 0.022, 0.018, 0.015, 0.013, 0.011, 0.010, 0.009, 0.008, 0.007, 0.006]
+      },
+      "tree": {
+        "mean": [0.195, 0.183, 0.175, 0.169, 0.165, 0.162, 0.160, 0.158, 0.157, 0.155, 0.153, 0.151],
+        "std":  [0.058, 0.041, 0.033, 0.026, 0.022, 0.019, 0.017, 0.015, 0.014, 0.012, 0.010, 0.009]
+      },
+      "knn": {
+        "mean": [0.172, 0.163, 0.157, 0.153, 0.151, 0.149, 0.148, 0.147, 0.146, 0.145, 0.144, 0.143],
+        "std":  [0.049, 0.034, 0.027, 0.022, 0.019, 0.016, 0.014, 0.013, 0.012, 0.010, 0.009, 0.008]
+      }
+    }
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "cv-insight-1",
+      "trigger": "Set k to 2 and observe the width of the std band",
+      "observation": "At k=2, the logistic regression std band spans 4.1 percentage points above and below the mean. The two fold scores could differ by more than 8 percentage points.",
+      "explanation": "With only two folds, only two estimates are averaged. Each fold's validation set contains 340 applications — a decent size — but the estimate mean is based on just two numbers. Two numbers have high variance regardless of fold size. The band width reflects this: a single fold's result could land almost anywhere within the shaded region."
+    },
+    {
+      "id": "cv-insight-2",
+      "trigger": "Switch modelType to tree and compare the curve at k=2 versus k=10",
+      "observation": "The decision tree's mean CV error falls from 19.5% at k=2 to 15.7% at k=10 — a drop of 3.8 percentage points. Logistic regression falls only 1.9 points over the same range.",
+      "explanation": "A decision tree overfits to whatever training examples it sees. At k=2, each training fold has only 340 of 680 applications — the tree memorises those 340 and fails to generalise. At k=10, training folds have 612 applications each — the tree sees more variety and builds a more general boundary. Logistic regression, being a simpler model, is less sensitive to how many training examples it sees."
+    },
+    {
+      "id": "cv-insight-3",
+      "trigger": "Set k to 15 or 20 and compare the improvement from k=10",
+      "observation": "Moving from k=10 to k=20, the logistic regression mean error falls by only 0.2 percentage points while the std narrows from 0.9 to 0.6 percentage points. The gain is small.",
+      "explanation": "Past k=10, the estimate is already quite stable. Each additional fold adds one more measurement to the average, reducing variance by a diminishing amount. The compute cost, however, grows linearly with k — going from 10 to 20 folds doubles training time. The marginal improvement in estimate quality rarely justifies doubling the computational investment."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "cv-interp-default",
+      "conditions": [],
+      "headline": "k=5 — the standard starting point",
+      "body": "At k=5, the 680 non-test applications are divided into 5 folds of 136. Logistic regression's mean CV error is 13.4% with a standard deviation of 1.8 percentage points. This means the five individual fold errors ranged roughly from 11.6% to 15.2% — a spread that reflects genuine sampling variation in 136-application validation folds.",
+      "implication": "For most applied ML on datasets of this size, k=5 provides a good balance of reliability and compute cost. The std band tells you how much to trust the mean — a narrow band means the mean is stable; a wide band means you should try more folds.",
+      "leadsTo": "Overfitting & Underfitting (Data Splits & Evaluation Foundations topic, Chapter 3)"
+    },
+    {
+      "id": "cv-interp-low-k",
+      "conditions": [
+        { "param": "kFolds", "operator": "<=", "value": 3 }
+      ],
+      "headline": "k=2 or 3 — wide uncertainty",
+      "body": "At k=2, only two estimates are averaged. The logistic regression std of 4.1 percentage points means the two fold scores could differ by more than 8 points. You cannot reliably compare two models when the noise in the estimate is larger than the likely difference between the models.",
+      "implication": "k=2 and k=3 are almost never used in practice. Use k=5 as a minimum for any dataset where training a model takes more than a few seconds."
+    },
+    {
+      "id": "cv-interp-high-k",
+      "conditions": [
+        { "param": "kFolds", "operator": ">=", "value": 15 }
+      ],
+      "headline": "k=15 or 20 — diminishing returns",
+      "body": "At k=15, logistic regression's std has fallen to 0.7 percentage points — reliably stable. But training 15 models costs roughly 3× as much as k=5, and the estimate improvement from k=10 to k=15 is only 0.2 percentage points. The curve has flattened.",
+      "implication": "k=10 is a common stopping point. Beyond it, reliability improves slowly while compute cost grows linearly with k."
+    },
+    {
+      "id": "cv-interp-tree",
+      "conditions": [
+        { "param": "modelType", "operator": "==", "value": "tree" }
+      ],
+      "headline": "Decision tree — sensitive to training set size",
+      "body": "The decision tree's mean error at k=2 is 19.5% versus 15.7% at k=10 — a drop of 3.8 percentage points as training sets grow. Small training sets hurt decision trees because trees can memorise whatever examples they see. As k increases and each training set grows larger, the tree encounters more variety and builds a better boundary.",
+      "implication": "This steep sensitivity to training set size is an early signal of overfitting. When a model's CV error falls sharply as k increases, it is learning from training data quantity rather than pattern generality — a theme developed in the next chapter.",
+      "leadsTo": "Overfitting & Underfitting (Data Splits & Evaluation Foundations topic, Chapter 3)"
+    }
+  ],
+  "initialState": {
+    "kFolds": 5,
+    "modelType": "logistic",
+    "showStdBand": true,
+    "playgroundMode": "cv-error"
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground shows how the mean cross-validation error and its standard deviation change as the number of folds k increases from 2 to 20 on the 800-application bank loan dataset. For logistic regression: at k=2 the mean error is 14.8% with a std of 4.1 percentage points; at k=5 the mean is 13.4% with std 1.8%; at k=10 the mean is 12.9% with std 0.9%. For a decision tree, the mean error at k=2 is 19.5% versus 15.7% at k=10, showing much greater sensitivity to training set size. The standard deviation falls as k increases because more independent fold estimates are averaged, giving a more stable mean.",
+  "a11yDescription": "Line chart showing cross-validation error on the y-axis and number of folds k on the x-axis, ranging from 2 to 20. A solid curve shows the mean CV error, which falls as k increases. A shaded band shows plus or minus one standard deviation across fold scores, which narrows as k increases. A vertical dashed line marks the currently selected k value. Controls allow selecting the number of folds, the model type, and whether the uncertainty band is shown."
+}
