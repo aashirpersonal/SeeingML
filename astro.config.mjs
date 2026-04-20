@@ -4,9 +4,12 @@ import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
+import cloudflare from "@astrojs/cloudflare";
+
 export default defineConfig({
   site: 'https://seeingml.com',
   output: 'static',
+
   integrations: [
     react(),
     mdx(),
@@ -16,7 +19,10 @@ export default defineConfig({
       filter: (page) => !page.includes('/playground-test'),
     }),
   ],
+
   vite: {
     plugins: [tailwindcss()],
   },
+
+  adapter: cloudflare()
 });
