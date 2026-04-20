@@ -1,0 +1,198 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "cod-playground",
+  "chapterId": "curse-of-dimensionality",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 4,
+  "playgroundType": "function-2d",
+  "title": "Distance Concentration as Dimension Grows",
+  "subtitle": "See the nearest and farthest neighbour distances converge as dimension rises",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A music catalogue is represented by d audio features, where d ranges from 2 to 50. For each dimension, the chart shows the average nearest-neighbour and farthest-neighbour Euclidean distance across all songs in the catalogue — or their ratio, the relative contrast, as a single line. Controls vary the catalogue size and the distance metric to show which configurations make the curse worse.",
+    "elementMeaning": "Two-curve view: the accent curve is the mean distance to the nearest neighbour, the warm-coloured curve is the mean distance to the farthest neighbour. The shaded region between them is the contrast — what a nearest-neighbour classifier has to work with. Contrast view: a single green curve for the relative contrast ratio (farthest − nearest) / nearest; a horizontal dashed line marks the practical reliability threshold below which nearest-neighbour queries become unreliable.",
+    "axes": {
+      "x": "Audio features (dimensions)",
+      "y": "Mean neighbour distance"
+    },
+    "defaultStateDescription": "Catalogue of 120 songs, Euclidean distance, two-curve view. At d=2 the nearest is 0.14 and the farthest is 1.00 — a factor of 7. By d=50 they have converged to 1.80 and 3.35 — a factor of less than 2. The shaded region narrows sharply over the range.",
+    "whatToNotice": "As dimension grows the two curves approach each other — that is the curse becoming visible. Switch to contrast view to see the convergence as a single falling line. Try different catalogue sizes: smaller catalogues delay the concentration modestly, larger ones accelerate it. Switch to Manhattan distance to see a slightly less severe version of the same collapse."
+  },
+  "parameters": [
+    {
+      "id": "numSongs",
+      "label": "Catalogue size",
+      "scenarioLabel": "Catalogue size",
+      "description": "Number of songs whose pairwise distances are averaged.",
+      "tooltip": "Number of songs in the catalogue. With 50 songs there is room for a song to have a genuinely closer neighbour than its farthest one. With 300 songs the space fills up: every song has many almost-equidistant neighbours, so the distance concentration is more severe at the same dimension.",
+      "type": "slider",
+      "default": 120,
+      "min": 50,
+      "max": 300,
+      "step": 10,
+      "affects": "cod-curve",
+      "pedagogicalWeight": "core",
+      "group": "catalogue"
+    },
+    {
+      "id": "metric",
+      "label": "Distance metric",
+      "scenarioLabel": "Distance metric",
+      "description": "The distance function used to measure between songs.",
+      "tooltip": "Euclidean (L2) is the straight-line distance you know from geometry. Manhattan (L1) is the sum of absolute coordinate differences — what a taxi travels on a city grid. L1 is less affected by the curse: its contrast ratio falls more slowly with dimension, which is why some high-dimensional nearest-neighbour systems use Manhattan rather than Euclidean.",
+      "type": "select",
+      "default": "euclidean",
+      "options": [
+        { "value": "euclidean", "label": "Euclidean (L2)", "description": "Straight-line distance — standard for most ML systems" },
+        { "value": "manhattan", "label": "Manhattan (L1)", "description": "Taxi-cab distance — more robust in high dimensions" }
+      ],
+      "affects": "cod-curve",
+      "pedagogicalWeight": "core",
+      "group": "catalogue"
+    },
+    {
+      "id": "showContrast",
+      "label": "Show contrast ratio",
+      "scenarioLabel": "Show contrast ratio",
+      "description": "Display a single curve for (farthest − nearest) / nearest instead of both distances.",
+      "tooltip": "When on, the chart shows only the relative contrast ratio — a single number per dimension summarising how much 'room' a nearest-neighbour classifier has. Below the dashed reference line at 0.5, contrast is so compressed that the nearest neighbour is statistically indistinguishable from many other near-equidistant points.",
+      "type": "toggle",
+      "default": false,
+      "affects": "cod-curve",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "catalogue",
+      "label": "Catalogue",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "inline",
+    "inlineData": {
+      "dimensions": [2, 5, 10, 15, 20, 30, 40, 50],
+      "euclidean": {
+        "n50": {
+          "nearestMean":  [0.20, 0.45, 0.75, 1.00, 1.22, 1.55, 1.78, 2.02],
+          "farthestMean": [1.02, 1.58, 2.00, 2.30, 2.52, 2.88, 3.08, 3.22],
+          "contrast":     [4.10, 2.51, 1.67, 1.30, 1.07, 0.86, 0.73, 0.59]
+        },
+        "n120": {
+          "nearestMean":  [0.14, 0.33, 0.62, 0.85, 1.05, 1.38, 1.62, 1.80],
+          "farthestMean": [1.00, 1.60, 2.05, 2.35, 2.58, 2.95, 3.18, 3.35],
+          "contrast":     [6.14, 3.85, 2.31, 1.76, 1.46, 1.14, 0.96, 0.86]
+        },
+        "n300": {
+          "nearestMean":  [0.09, 0.24, 0.48, 0.68, 0.88, 1.20, 1.45, 1.68],
+          "farthestMean": [1.05, 1.65, 2.08, 2.40, 2.65, 3.05, 3.28, 3.42],
+          "contrast":     [10.67, 5.88, 3.33, 2.53, 2.01, 1.54, 1.26, 1.04]
+        }
+      },
+      "manhattan": {
+        "n50": {
+          "nearestMean":  [0.28, 0.90, 2.00, 2.85, 3.75, 5.55, 7.25, 9.10],
+          "farthestMean": [1.55, 3.25, 5.30, 7.00, 8.60, 11.40, 13.60, 15.30],
+          "contrast":     [4.54, 2.61, 1.65, 1.46, 1.29, 1.05, 0.88, 0.68]
+        },
+        "n120": {
+          "nearestMean":  [0.22, 0.70, 1.55, 2.20, 2.90, 4.30, 5.60, 7.00],
+          "farthestMean": [1.50, 3.15, 5.10, 6.80, 8.40, 11.10, 13.30, 15.00],
+          "contrast":     [5.82, 3.50, 2.29, 2.09, 1.90, 1.58, 1.38, 1.14]
+        },
+        "n300": {
+          "nearestMean":  [0.15, 0.49, 1.08, 1.54, 2.03, 3.00, 3.92, 4.90],
+          "farthestMean": [1.48, 3.10, 5.05, 6.75, 8.35, 11.05, 13.25, 14.95],
+          "contrast":     [8.87, 5.33, 3.68, 3.38, 3.11, 2.68, 2.38, 2.05]
+        }
+      }
+    }
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "cod-insight-1",
+      "trigger": "Switch to the contrast view at the default settings",
+      "observation": "The relative contrast falls from about 6 at d=2 to 0.86 at d=50 — a 7× reduction. Past d ≈ 30 the line sits below the 'practical reliability' threshold.",
+      "explanation": "When the ratio (farthest − nearest) / nearest is smaller than about 0.5, nearest-neighbour algorithms cannot reliably distinguish genuine matches from noise. The line crossing the threshold is a visual mark of where raw Euclidean distance stops carrying useful information for this sort of query."
+    },
+    {
+      "id": "cod-insight-2",
+      "trigger": "Slide the catalogue size from 50 up to 300 and watch the nearest curve",
+      "observation": "Larger catalogues push the nearest-neighbour distance downward at every dimension. At d=10, a 50-song catalogue has mean nearest 0.75; at 300 songs it is 0.48.",
+      "explanation": "More points in a fixed-volume space means each point is closer to its nearest neighbour. In low dimensions this is genuinely useful — more data, more signal. But the farthest-neighbour distance stays roughly constant (it is bounded by the diameter of the space), so the gap between nearest and farthest shrinks faster when the catalogue is large. Scaling up the catalogue helps at low d and hurts at high d."
+    },
+    {
+      "id": "cod-insight-3",
+      "trigger": "Switch from Euclidean to Manhattan at high dimension",
+      "observation": "At d=50, Manhattan's relative contrast is 1.14 compared with Euclidean's 0.86 — a 33% improvement.",
+      "explanation": "Manhattan distance sums absolute coordinate differences rather than squared ones. Summing absolutes has a less concentrated distribution than summing squares, so the contrast between nearest and farthest collapses more slowly. This is why production vector databases often expose L1 as an option even when the semantic 'meaning' is similar. The effect is modest, not magical — the curse still applies, just less severely."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "cod-interp-default",
+      "conditions": [],
+      "headline": "Euclidean, 120-song catalogue — the default view",
+      "body": "At the starting dimensions (d ≤ 10) the shaded band between nearest and farthest distances is wide — nearest-neighbour queries still have discriminative power. By d ≈ 20 the band visibly narrows. By d = 50 the nearest neighbour is only about 1.9× closer than the farthest, and the band has collapsed into a thin strip.",
+      "implication": "This is the most common practical regime: a modestly sized dataset of continuous features. The message of the chart is that distance-based methods have a natural ceiling on the number of features they can usefully consume."
+    },
+    {
+      "id": "cod-interp-contrast",
+      "conditions": [
+        { "param": "showContrast", "operator": "==", "value": true }
+      ],
+      "headline": "Contrast view — reliability threshold",
+      "body": "The single-curve view abstracts the two-distance story into one ratio. The dashed horizontal reference at 0.5 is a conservative threshold for nearest-neighbour reliability: above it, the nearest is clearly distinguishable from a generic neighbour; below it, the distinction is comparable to the noise in the measurements.",
+      "implication": "Use this view to read off the dimension at which your chosen metric and dataset size crosses below reliability. Below that crossing, you need either dimensionality reduction or an architectural change (learned embeddings) to keep nearest-neighbour reasoning meaningful."
+    },
+    {
+      "id": "cod-interp-small-catalog",
+      "conditions": [
+        { "param": "numSongs", "operator": "<=", "value": 75 }
+      ],
+      "headline": "Small catalogue — modest reprieve",
+      "body": "With 50 songs and Euclidean distance at d=50, the contrast is 0.59 — worse than the 120-song default. A smaller catalogue does not rescue you from the curse; it just changes which side of the trade-off stings more.",
+      "implication": "Dataset size alone is not a dimensionality-reduction technique. Shrinking the catalogue lets each remaining song occupy more space, but the space itself is still high-dimensional and still hostile to distance-based reasoning."
+    },
+    {
+      "id": "cod-interp-large-catalog",
+      "conditions": [
+        { "param": "numSongs", "operator": ">=", "value": 250 }
+      ],
+      "headline": "Large catalogue — the curse is worse",
+      "body": "At 300 songs and Euclidean at d=50, the contrast ratio is 1.04 — only marginally better than 120 songs. More strikingly, at d=30 the 300-song contrast is 1.54 versus 1.14 for 120 songs. Yes, nearest-neighbour distances are smaller with more data, but the farthest-neighbour distances are approximately the same, so the relative contrast shrinks.",
+      "implication": "Production systems often behave worse on their full catalogue than on a sampled subset because of this effect. Scaling up without reducing dimension amplifies the curse — more data, less contrast."
+    },
+    {
+      "id": "cod-interp-manhattan",
+      "conditions": [
+        { "param": "metric", "operator": "==", "value": "manhattan" }
+      ],
+      "headline": "Manhattan distance — slightly more robust",
+      "body": "Switching to Manhattan at d=50 gives a contrast of 1.14 versus Euclidean's 0.86. Across every dimension, Manhattan's curves run higher and converge more slowly — the fundamental shape is the same but the decay is gentler.",
+      "implication": "Manhattan is a drop-in replacement that buys you a few extra effective dimensions before nearest-neighbour queries collapse. Use it in production vector stores at moderate-to-high dimension. Do not expect it to rescue truly high-dimensional (d > 200) settings — at that scale, dimensionality reduction is the only real fix.",
+      "leadsTo": "Correlation & Redundancy (Dimensionality topic, Chapter 2)"
+    }
+  ],
+  "initialState": {
+    "numSongs": 120,
+    "metric": "euclidean",
+    "showContrast": false,
+    "playgroundMode": "distance-concentration"
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground plots nearest-neighbour and farthest-neighbour mean distances for a simulated music catalogue as dimension varies from 2 to 50. At the default settings (120 songs, Euclidean distance) the nearest-neighbour distance grows from 0.14 at d=2 to 1.80 at d=50, while the farthest-neighbour grows from 1.00 to 3.35. Their ratio — the relative contrast — falls from 6.1 to 0.86, meaning high-dimensional nearest-neighbour queries become nearly as far from the query as the farthest song in the catalogue. A contrast-ratio view shows a single line falling below the 'practical reliability' threshold around d ≈ 30 for Euclidean and d ≈ 45 for Manhattan. Controls vary the catalogue size (50, 120, or 300 songs) and the distance metric (Euclidean or Manhattan).",
+  "a11yDescription": "Line chart showing nearest-neighbour and farthest-neighbour mean distance as a function of dimension d, from 2 to 50. The two curves converge as d grows — this is distance concentration, the central symptom of the curse of dimensionality. Controls allow adjusting the catalogue size, the distance metric between Euclidean and Manhattan, and whether to show a single contrast-ratio curve instead of the two-distance view."
+}

@@ -1,0 +1,151 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "id-playground",
+  "chapterId": "imbalanced-data",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "function-2d",
+  "title": "Drag the Threshold — Watch Precision and Recall Trade",
+  "subtitle": "200 loan applicants, 8% default rate — move the decision threshold and see every metric update in real time",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A trained classifier has scored 200 loan applicants; each score is the model's estimated probability of default. The positive class (defaulters) is 8% of the data — 16 out of 200. You choose a probability threshold; applicants scoring at or above the threshold are flagged as default-risk. The playground recomputes the confusion matrix live as you drag the slider, and the precision-recall curve on the right marks your current operating point with a dot.",
+    "elementMeaning": "The left block is the confusion matrix: four cells showing TP, FN, FP, TN counts at the current threshold, colour-coded to match the chapter's interactive matrix figure. The right block is the precision-recall curve — each point corresponds to a different threshold value. The dot on the curve is your current threshold's operating point. As you drag the threshold slider up, the dot slides down-and-right along the curve (more precision, less recall).",
+    "axes": {
+      "x": "Recall",
+      "y": "Precision"
+    },
+    "defaultStateDescription": "Threshold 0.50, false-negative cost weight 5. Confusion matrix: 11 TP, 5 FN, 20 FP, 164 TN. Precision 0.35, Recall 0.69, F1 0.46. This is the same operating point shown in the chapter's confusion-matrix figure.",
+    "whatToNotice": "Drag the threshold slider all the way to 0.10. The confusion matrix recomputes: the model flags almost everyone as default-risk, so TP and FP both shoot up. Recall approaches 1.00 (caught everyone) but precision drops near 0.08 (the base rate). Drag to 0.90 and the opposite happens: the model flags almost nobody, TP shrinks, recall collapses, but precision is high because the few flags are high-confidence. The sweet spot depends on your cost ratio — try 5:1 (missing a default is 5× more expensive than a false alarm) vs 1:1 and watch the cost readout shift the 'best threshold' recommendation."
+  },
+  "parameters": [
+    {
+      "id": "threshold",
+      "label": "Decision threshold (probability cutoff)",
+      "scenarioLabel": "Decision threshold",
+      "description": "Applicants with model score ≥ threshold are predicted to default.",
+      "tooltip": "The probability value above which the model predicts 'default'. A low threshold (0.2) means almost everyone gets flagged — high recall, lots of false alarms. A high threshold (0.8) means only the most confident predictions get flagged — high precision, many missed defaulters. The confusion matrix and PR-curve dot update in real time as you drag.",
+      "type": "slider",
+      "default": 0.5,
+      "min": 0.05,
+      "max": 0.95,
+      "step": 0.01,
+      "affects": "id-confusion",
+      "pedagogicalWeight": "core",
+      "group": "decision"
+    },
+    {
+      "id": "costRatio",
+      "label": "Cost of a missed default vs a false alarm (ratio)",
+      "scenarioLabel": "Cost ratio (FN : FP)",
+      "description": "How much more expensive is missing a defaulter than rejecting a safe applicant?",
+      "tooltip": "For the loan domain, a missed default loses the bank the unrecovered principal (£10k–£20k). A false alarm only loses the forgone interest revenue (£200–£500). So the cost ratio is typically 10:1 to 50:1. The playground treats a false alarm as costing 1 unit and a missed default as costing costRatio units. The cost readout under the matrix shows the total loss at the current threshold in those units.",
+      "type": "slider",
+      "default": 5,
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "affects": "id-cost",
+      "pedagogicalWeight": "core",
+      "group": "decision"
+    },
+    {
+      "id": "showPRCurve",
+      "label": "Show precision-recall curve",
+      "scenarioLabel": "Show precision-recall curve",
+      "description": "Display the PR curve with a dot marking the current threshold's operating point.",
+      "tooltip": "The precision-recall curve maps every threshold value to its (recall, precision) pair. The accent-coloured dot shows where your current threshold sits. As you drag the threshold, the dot slides along the curve. Turning this off enlarges the confusion matrix for closer reading.",
+      "type": "toggle",
+      "default": true,
+      "affects": "id-pr-curve",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "decision",
+      "label": "Decision knobs",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "lossSurface"
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "id-insight-1",
+      "trigger": "Drag the threshold from 0.50 down to 0.15",
+      "observation": "At 0.50: 11 TP, 5 FN, 20 FP, 164 TN. At 0.15: roughly 16 TP, 0 FN, 90 FP, 94 TN. Recall climbs to 1.00; precision drops to 0.15.",
+      "explanation": "Lowering the threshold is equivalent to flagging more applicants as risky. You catch every defaulter (recall = 1) but you also flag many safe applicants (lots of FP). In the loan domain this would mean rejecting applications from many people who would have repaid — lost business. In a cancer-screening domain, that same FP rate might be acceptable if the follow-up test is cheap, because missing zero real cancers is worth tolerating false alarms."
+    },
+    {
+      "id": "id-insight-2",
+      "trigger": "Drag the threshold up to 0.85",
+      "observation": "At 0.85: roughly 5 TP, 11 FN, 1 FP, 183 TN. Recall collapses to 0.31 but precision rises to 0.83.",
+      "explanation": "High thresholds only flag the model's most confident predictions. Every flag is almost certainly a true defaulter (high precision) but most real defaulters go unflagged because their scores were moderate (low recall). This is the operating point for a spam filter or content moderation system — never flag something unless you're very sure, because false positives are socially costly."
+    },
+    {
+      "id": "id-insight-3",
+      "trigger": "Change the cost ratio from 1 to 25 and observe the total cost figure",
+      "observation": "At cost ratio 1 (FN and FP equally expensive), the cost is small across a wide threshold range. At ratio 25 (defaulters cost 25× more than false alarms), the cost explodes at high thresholds because each missed default costs heavily.",
+      "explanation": "This is how business context determines the 'right' threshold. In domains where missing positives is cheap (for example marketing where a false negative just means you didn't contact someone), you can afford high thresholds. In domains where missing positives is catastrophic (fraud, cancer, safety alerts), you lower the threshold until the cost-minimising operating point is reached. The F1 score weights precision and recall equally — a cost-weighted objective like F_β or expected cost is often more defensible for real decisions."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "id-interp-default",
+      "conditions": [],
+      "headline": "Threshold 0.50 — the default that is rarely optimal",
+      "body": "Most classifiers default to a 0.50 decision threshold. At that threshold on this dataset, you catch 11 of 16 defaulters (recall 0.69) but raise 20 false alarms (precision 0.35). F1 is 0.46 — a mediocre single-number summary that hides the fact that the model is not dominated by either type of error.",
+      "implication": "The 0.50 threshold is arbitrary and rarely the cost-optimal choice for imbalanced problems. Drag the slider and watch how precision and recall trade — then pick the threshold that minimises your actual business cost, which typically weighs FN more heavily than FP."
+    },
+    {
+      "id": "id-interp-low-threshold",
+      "conditions": [
+        { "param": "threshold", "operator": "<=", "value": 0.25 }
+      ],
+      "headline": "Low threshold — recall wins, precision suffers",
+      "body": "At threshold 0.25 or lower the model is aggressive: almost every applicant with any suspicion gets flagged. Recall is near 1 (you catch everyone) but precision is poor (most flags are false alarms).",
+      "implication": "Use a low threshold when missing a positive is very costly and false alarms are cheap — cancer screening, fraud detection at a small bank where each missed fraud hurts a lot, safety-critical alerts. Pair with a cheap follow-up check: after the alert fires, a secondary (perhaps manual) process confirms before any expensive action is taken."
+    },
+    {
+      "id": "id-interp-high-threshold",
+      "conditions": [
+        { "param": "threshold", "operator": ">=", "value": 0.75 }
+      ],
+      "headline": "High threshold — precision wins, recall suffers",
+      "body": "At threshold 0.75 or higher the model only flags the very most confident predictions. Precision is high because every flag is almost certainly a real positive, but recall is low because most real positives go unflagged.",
+      "implication": "Use a high threshold when false alarms are costly and missing positives is recoverable — spam filtering (user frustration matters more than missing a few spam emails), content moderation (don't silence legitimate users), automated credit decisions with human review backup."
+    },
+    {
+      "id": "id-interp-high-cost",
+      "conditions": [
+        { "param": "costRatio", "operator": ">=", "value": 15 }
+      ],
+      "headline": "High cost ratio — missing positives dominates",
+      "body": "At cost ratio 15× or higher, the expense of missing a defaulter is far greater than the expense of a false alarm. The cost-optimal threshold is low — you want to catch everything, and false alarms are a tolerable tax.",
+      "implication": "This matches the reality of most rare-event detection problems: fraud, cancer, catastrophic failure prediction. The canonical approach is low threshold + class-weighted training + a human-in-the-loop review step after the alert to filter false alarms before committing to action."
+    }
+  ],
+  "initialState": {
+    "threshold": 0.5,
+    "costRatio": 5,
+    "showPRCurve": true,
+    "playgroundMode": "confusion-threshold"
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground displays a 2×2 confusion matrix for 200 loan applicants (8% default rate) at an adjustable probability threshold, plus a precision-recall curve marking the current operating point. At the default threshold 0.50: 11 true positives, 5 false negatives, 20 false positives, 164 true negatives — precision 0.35, recall 0.69, F1 0.46. Moving the threshold slider to 0.20 shifts to roughly 15 TP, 1 FN, 80 FP, 104 TN — recall near 1 but precision drops to 0.16. Moving to 0.80: roughly 5 TP, 11 FN, 2 FP, 182 TN — precision 0.71 but recall only 0.31. A cost slider weights false negatives against false positives; the total cost readout updates with the weighted error sum, which typically minimises at a low threshold when the cost ratio is high.",
+  "a11yDescription": "An interactive confusion-matrix + precision-recall playground. The left half shows a 2 by 2 confusion matrix with counts for true positives, false negatives, false positives, and true negatives at the current threshold, with colour-coded cells and short quadrant labels. The right half shows a precision-recall curve with a marked dot at the current operating point. Sliders control the decision threshold (0.05 to 0.95) and the cost ratio between missed defaults and false alarms (1 to 30). A toggle hides the precision-recall curve to enlarge the confusion matrix. All metrics (precision, recall, F1, accuracy, total cost) recompute live as controls move."
+}

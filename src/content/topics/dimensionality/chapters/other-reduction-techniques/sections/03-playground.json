@@ -1,0 +1,151 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "ort-playground",
+  "chapterId": "other-reduction-techniques",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 4,
+  "playgroundType": "scatter-boundary",
+  "title": "Linear vs Non-Linear Separation",
+  "subtitle": "See how noise and overlap affect what a linear reducer like PCA could recover",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "Two classes of points in a 2D feature space. The clusters represent what a 2D PCA projection might look like after dimensionality reduction from a higher-dimensional dataset. Use the noise slider to simulate different degrees of inter-class mixing — at low noise PCA would find clean clusters, at high noise PCA cannot separate the classes regardless of how many components you keep. This is the regime where t-SNE, UMAP, and LDA offer alternatives.",
+    "elementMeaning": "Each point represents a single data instance (a song, a cell, a customer — the story depends on your domain). The two colours are the two classes. The dashed line is the best linear decision boundary — what PCA's top component followed by a linear classifier would recover. When classes overlap heavily, the boundary is arbitrary; that is where a non-linear reducer like UMAP or a supervised reducer like LDA might help.",
+    "axes": {
+      "x": "Reduced axis 1",
+      "y": "Reduced axis 2"
+    },
+    "defaultStateDescription": "200 points per class, noise level 0.35 — moderate separation. The classes are visually distinct with partial overlap, roughly matching what a well-tuned PCA would produce on genuinely linearly-separable data.",
+    "whatToNotice": "Slide the noise up and the classes merge — this is what happens when PCA is applied to data whose class separation lives along a curved manifold. Reading 'could a linear reducer still capture the class structure here?' from the plot is the judgement this chapter develops. When PCA's best attempt is still a heavy mix, switching to UMAP or LDA is the next step."
+  },
+  "parameters": [
+    {
+      "id": "pointsPerClass",
+      "label": "Points per class",
+      "scenarioLabel": "Points per class",
+      "description": "Number of points per class in the simulated 2D reduction.",
+      "tooltip": "Controls the sample size in each class. More points makes the class structure clearer visually at any noise level. Smaller samples produce more jagged class boundaries — a real dataset with small per-class counts makes any reduction (PCA or non-linear) noisier.",
+      "type": "slider",
+      "default": 200,
+      "min": 50,
+      "max": 400,
+      "step": 10,
+      "affects": "ort-scatter",
+      "pedagogicalWeight": "core",
+      "group": "dataset"
+    },
+    {
+      "id": "noiseLevel",
+      "label": "Class overlap (noise)",
+      "scenarioLabel": "Class overlap (noise)",
+      "description": "How much the two classes overlap after reduction.",
+      "tooltip": "Controls the separability of the two classes. Low overlap is the analogue of a successful PCA projection — the classes sit in distinct regions of the reduced space. High overlap is the analogue of a failed linear projection — classes mix regardless of how many PCs you keep. High overlap is the regime where you reach for UMAP (if looking for clusters) or LDA (if you have labels and want separation).",
+      "type": "slider",
+      "default": 0.35,
+      "min": 0.05,
+      "max": 0.9,
+      "step": 0.05,
+      "affects": "ort-scatter",
+      "pedagogicalWeight": "core",
+      "group": "dataset"
+    },
+    {
+      "id": "showBoundary",
+      "label": "Show linear boundary",
+      "scenarioLabel": "Show linear boundary",
+      "description": "Overlay the nearest-centroid boundary — the best linear classifier on the current scatter.",
+      "tooltip": "Shows the perpendicular bisector between class centroids. This approximates what a PCA + linear classifier pipeline would produce. A clear stable boundary indicates classes are well-separated in the reduced space; an arbitrary-looking boundary indicates PCA has not separated them and you should consider a non-linear method.",
+      "type": "toggle",
+      "default": true,
+      "affects": "ort-scatter",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "dataset",
+      "label": "Dataset",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "randomClassificationDataset"
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "ort-insight-1",
+      "trigger": "Set noise to 0.1 and observe the boundary",
+      "observation": "At low noise the two classes separate cleanly and the boundary sits confidently between them. A PCA + linear classifier would handle this perfectly.",
+      "explanation": "This is the happy case: the class structure in the original high-dimensional space is approximately linear and PCA has captured it in the top two components. Non-linear methods (t-SNE, UMAP) would give a similar picture but are not necessary — PCA is faster, deterministic, and produces interpretable loadings. Use PCA when it works; escalate only when it fails."
+    },
+    {
+      "id": "ort-insight-2",
+      "trigger": "Slide noise to 0.8 and check the boundary",
+      "observation": "At high overlap the two classes are essentially indistinguishable and the boundary's position is dictated more by noise than by any real class difference.",
+      "explanation": "This is the regime where PCA fails as a preprocessing step. The top principal components are not aligned with class separation — they are aligned with whatever direction has the most variance, which in this case is within-class spread. Alternatives: (1) LDA if you have labels, which explicitly maximises between-class variance relative to within-class variance; (2) UMAP if the true class structure is non-linear and local-neighbourhood preservation would expose it; (3) more features or a different model if the reduced space simply does not carry class signal."
+    },
+    {
+      "id": "ort-insight-3",
+      "trigger": "Toggle the boundary off at moderate noise and study the raw scatter",
+      "observation": "Without the boundary, you can read off the cluster shapes directly. If the two clusters look elongated along the same direction (both stretched along a diagonal), PCA's top component is capturing within-cluster variance rather than between-cluster variance.",
+      "explanation": "This is exactly the scenario where LDA outperforms PCA. LDA explicitly seeks the direction along which class means are most separated relative to the within-class spread, rather than the direction of maximum total variance. For the scenario visualised here — two elongated clusters overlapping along their long axes — LDA would find a direction roughly perpendicular to the long axis and separate the classes cleanly. PCA would find the long axis itself and miss the separation."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "ort-interp-default",
+      "conditions": [],
+      "headline": "Moderate overlap — PCA is adequate but marginal",
+      "body": "At the default settings the two classes are visibly distinct with some overlap. A PCA projection of analogous high-dimensional data could produce this. A linear classifier on the projection would work reasonably well but leave a few percent error from the overlap region.",
+      "implication": "If you can live with the overlap, PCA + linear classifier is the fastest and most reproducible pipeline. If you need better separation, consider LDA (if labels available) or check whether a non-linear method (UMAP with a downstream non-linear classifier) recovers a cleaner structure."
+    },
+    {
+      "id": "ort-interp-low-noise",
+      "conditions": [
+        { "param": "noiseLevel", "operator": "<=", "value": 0.15 }
+      ],
+      "headline": "Classes cleanly separated — PCA wins",
+      "body": "The two classes are strongly separated in the reduced space. A linear classifier on this scatter would be near-perfect, and adding non-linear complexity would not help.",
+      "implication": "This is the regime where PCA is the right answer. It is fast, deterministic, interpretable, and the reduction carries the class signal. Use t-SNE or UMAP only if you need a pretty visualisation for presentation — their non-linear complexity is not buying you anything for this data."
+    },
+    {
+      "id": "ort-interp-heavy-overlap",
+      "conditions": [
+        { "param": "noiseLevel", "operator": ">=", "value": 0.65 }
+      ],
+      "headline": "Heavy overlap — PCA is failing",
+      "body": "The two classes are indistinguishable in the reduced space. The linear boundary is essentially guessing. This is the regime where the chapter's alternatives matter.",
+      "implication": "If you have labels, switch to LDA — it will find the direction of maximum class separation rather than maximum variance, and might recover clean separation that PCA missed. If you do not have labels but the structure is non-linear, UMAP may reveal clusters PCA cannot see. If the class signal just is not present in the features, no reduction will help — collect better features or use a model that works on the raw space."
+    },
+    {
+      "id": "ort-interp-small-dataset",
+      "conditions": [
+        { "param": "pointsPerClass", "operator": "<=", "value": 75 }
+      ],
+      "headline": "Small dataset — all methods are noisy",
+      "body": "With 150 or fewer total points, both PCA and the non-linear methods will produce projections that are sensitive to the specific training points. The boundary visibly shifts under resampling.",
+      "implication": "At this scale, the choice between PCA, t-SNE, UMAP, and LDA matters less than the fact that you do not have enough data to train any of them reliably. Cross-validation (earlier chapters) becomes essential; running the reduction in each CV fold and averaging the downstream results is the defensible approach."
+    }
+  ],
+  "initialState": {
+    "pointsPerClass": 200,
+    "noiseLevel": 0.35,
+    "showBoundary": true,
+    "numClasses": 2
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground renders a two-class 2D scatter with a linear decision boundary as a visual analogue of what PCA followed by a linear classifier would produce on higher-dimensional data. Controls vary the number of points per class (50 to 400) and the class overlap (0.05 to 0.9). Low overlap represents successful linear reduction where PCA is adequate. High overlap represents failed linear reduction — the regime where non-linear methods (t-SNE, UMAP) or supervised methods (LDA) are the next step. Interpretations below the controls translate the visible cluster separation into a recommendation about which method to try.",
+  "a11yDescription": "Scatter plot showing two classes of points in a 2D space with a dashed linear decision boundary between them. Controls allow adjusting the number of points per class, the class overlap, and whether the boundary is shown. Interpretations below connect the visible separability to the choice between PCA, LDA, UMAP, and t-SNE: low overlap favours fast linear PCA, high overlap favours supervised LDA or non-linear UMAP."
+}

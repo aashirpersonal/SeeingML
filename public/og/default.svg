@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <!-- Background: warm dark, matching the site's default theme -->
+  <rect width="1200" height="630" fill="#1a1614"/>
+
+  <!-- Radial vignette: draws the eye to the text -->
+  <defs>
+    <radialGradient id="vignette" cx="30%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#2a2420" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#1a1614" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7c6fcd"/>
+      <stop offset="100%" stop-color="#a99ff0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#vignette)"/>
+
+  <!-- Left accent band (the spine of the design) -->
+  <rect x="0" y="0" width="12" height="630" fill="url(#accent)"/>
+
+  <!-- Subtle decorative field of small circles on right, evoking particles -->
+  <g fill="#7c6fcd" opacity="0.18">
+    <circle cx="880" cy="120"  r="3"/>
+    <circle cx="950" cy="180"  r="2"/>
+    <circle cx="1020" cy="90"  r="2.5"/>
+    <circle cx="900" cy="260"  r="2"/>
+    <circle cx="1080" cy="220" r="3"/>
+    <circle cx="980" cy="340"  r="2"/>
+    <circle cx="850" cy="420"  r="2.5"/>
+    <circle cx="1060" cy="480" r="3"/>
+    <circle cx="940" cy="520"  r="2"/>
+    <circle cx="870" cy="560"  r="2.5"/>
+    <circle cx="1100" cy="370" r="2"/>
+    <circle cx="820" cy="310"  r="2"/>
+  </g>
+
+  <!-- Wordmark: See ML -->
+  <text x="80" y="270"
+        font-family="Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif"
+        font-size="112" font-weight="300" fill="#f5f0e8" letter-spacing="-3">See Machine</text>
+  <text x="80" y="390"
+        font-family="Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif"
+        font-size="112" font-weight="900" fill="#a99ff0" letter-spacing="-3">Learning.</text>
+
+  <!-- Tagline -->
+  <text x="80" y="450"
+        font-family="Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif"
+        font-size="24" font-weight="400" fill="#c4b8aa">Interactive visual explanations of every major concept in ML.</text>
+
+  <!-- Bottom brand line -->
+  <text x="80" y="555"
+        font-family="Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif"
+        font-size="14" font-weight="600" fill="#8a7d72" letter-spacing="3">SEEINGML.COM</text>
+
+  <!-- Accent decorative line -->
+  <line x1="80" y1="480" x2="280" y2="480" stroke="#7c6fcd" stroke-width="2" opacity="0.5"/>
+</svg>

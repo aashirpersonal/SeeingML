@@ -1,0 +1,16 @@
+---
+id: "tvt-intuition"
+chapterId: "train-validation-test-splits"
+type: "intuition"
+order: 2
+estimatedMinutes: 1
+highlightTarget: "split-pipeline"
+---
+
+The bank's analyst has 10,000 labelled loan applications and is about to train a decision tree. An 8% default rate means 800 of those applicants defaulted, 9,200 repaid. The analyst is choosing between a 90/5/5 split, a 70/15/15 split, and a 50/25/25 split.
+
+Before making the split:
+
+- With a 70/15/15 split, how many of the 800 defaulters end up in the test set on average — and is that a large enough sample to measure a false-negative rate to within a couple of percentage points?
+- If a careless engineer fits a `StandardScaler` on the full 10,000 rows and then splits the data, is the test-set accuracy measured afterward likely to be higher or lower than the accuracy the model would actually achieve on next month's applicants? Explain in one sentence why.
+- If the dataset were 200 applicants instead of 10,000, what specifically would go wrong with a 70/15/15 split — and is there anything you could do that still gives an honest evaluation without a dedicated held-out set?

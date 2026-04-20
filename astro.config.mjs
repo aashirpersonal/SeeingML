@@ -7,7 +7,15 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   site: 'https://seeingml.com',
   output: 'static',
-  integrations: [react(), mdx(), sitemap()],
+  integrations: [
+    react(),
+    mdx(),
+    sitemap({
+      // Exclude the dev-only playground test page from the sitemap.
+      // It carries noIndex, but @astrojs/sitemap does not respect that automatically.
+      filter: (page) => !page.includes('/playground-test'),
+    }),
+  ],
   vite: {
     plugins: [tailwindcss()],
   },

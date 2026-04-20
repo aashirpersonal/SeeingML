@@ -23,11 +23,7 @@ Think of it this way: if a tiny nudge Δx at the input gets scaled by a factor o
   alt="Animated diagram showing a nudge arrow entering two sequential boxes. Each box scales the arrow by its local derivative. The output arrow width equals the product of the two scalings."
 />
 
-The chain rule states: if <InlineMath latex="y = f(g(x))" />, then
-
-<MathBlock latex="\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx}, \quad \text{where } u = g(x)" />
-
-The outer derivative <InlineMath latex="dy/du" /> is evaluated at <InlineMath latex="u = g(x)" />, not at <InlineMath latex="x" />. The inner derivative <InlineMath latex="du/dx" /> is evaluated at <InlineMath latex="x" />. Their product gives the total rate of change of <InlineMath latex="y" /> with respect to <InlineMath latex="x" />.
+Before writing the general rule symbolically, let us see the same pattern with concrete numbers — the formula will then just summarise what we already observed.
 
 ## A worked example
 
@@ -45,6 +41,14 @@ The chain rule gives dy/dx = 0.105 × 2 = 0.210.
 <Callout type="insight">
 Notice that the sigmoid derivative σ(u)(1 − σ(u)) is at most 0.25 — it is maximised at u = 0 and shrinks toward zero for large |u|. This means every neuron using sigmoid activation contributes at most a factor of 0.25 to the chain rule product. In a deep network with ten sigmoid layers, the gradient at the first layer is multiplied by at most 0.25¹⁰ ≈ 10⁻⁶. This is the vanishing gradient problem — encountered in full in the next section.
 </Callout>
+
+## The chain rule, stated formally
+
+With the worked neuron in hand, the general rule is a tidy summary. If <InlineMath latex="y = f(g(x))" />, then
+
+<MathBlock latex="\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx}, \quad \text{where } u = g(x)" />
+
+The outer derivative <InlineMath latex="dy/du" /> is evaluated at <InlineMath latex="u = g(x)" />, not at <InlineMath latex="x" />. The inner derivative <InlineMath latex="du/dx" /> is evaluated at <InlineMath latex="x" />. Their product gives the total rate of change of <InlineMath latex="y" /> with respect to <InlineMath latex="x" /> — exactly what the sigmoid-neuron calculation just produced (outer × inner = 0.105 × 2 = 0.210).
 
 For completeness: you can verify the chain rule on pure-math functions the same way. For y = sin(x²), the inner derivative is 2x and the outer derivative is cos(x²), giving dy/dx = cos(x²) · 2x. The mechanics are identical — only the functions differ.
 

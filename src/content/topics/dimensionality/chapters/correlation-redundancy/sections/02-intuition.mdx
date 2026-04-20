@@ -1,0 +1,16 @@
+---
+id: "cr-intuition"
+chapterId: "correlation-redundancy"
+type: "intuition"
+order: 2
+estimatedMinutes: 1
+highlightTarget: "correlation-matrix"
+---
+
+A colleague hands you a banking dataset with 40 features. The features include `account_balance_usd`, `account_balance_eur` (at the same reporting date, at a fixed exchange rate), `account_balance_log`, `income_percentile`, `income_raw`, `age_in_years`, and `age_in_months`.
+
+Before touching the model:
+
+- Of those seven features, how many genuinely independent pieces of information do you expect? What simple operation reveals the near-copies?
+- If you kept all seven and fitted a linear regression predicting default, would the coefficients on `account_balance_usd` and `account_balance_eur` be (roughly) equal in magnitude, opposite in sign but similar magnitude, or unstable and hard to interpret? Explain your reasoning in one sentence.
+- `income_percentile` and `income_raw` carry related but not identical information. Would you expect their correlation to be closer to 0.5, 0.8, or 0.99 — and what would that correlation depend on?

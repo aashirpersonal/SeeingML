@@ -1,0 +1,120 @@
+{
+  "id": "imbalanced-data",
+  "topicId": "data-splits-evaluation",
+  "domainId": "data-features",
+  "slug": "imbalanced-data",
+  "title": "Imbalanced Data",
+  "shortTitle": "Imbalanced Data",
+  "tagline": "When 99% accuracy is meaningless — and what to measure instead",
+  "overview": "In imbalanced classification problems — loan defaults at 8%, disease screening at 2%, fraud detection below 0.1% — headline accuracy is a misleading default. A trivial classifier that always predicts the majority class already achieves 92%/98%/99.9% accuracy while catching zero minority cases. This chapter develops the right metrics for the imbalanced regime: the confusion matrix as the primary diagnostic, precision and recall as the two lenses on positive-class performance, the F1 score and cost-weighted alternatives, and the precision-recall and ROC curves. It then covers the three operational techniques for rebalancing: threshold adjustment, class weighting in the loss, and resampling (oversampling / SMOTE / undersampling).",
+  "realWorldHook": "A fraud team trains a random forest on 100,000 transactions. Training accuracy: 99.8%. Validation accuracy: 99.7%. Delighted, they deploy. Three weeks later they discover the model has flagged zero fraudulent transactions in production — exactly as it did in training. The model was correct 99.7% of the time by predicting 'not fraud' for every single transaction, because 99.7% of the transactions really were not fraud. The 0.3% of genuine fraud cost the business £2.3M. Every mechanism in this chapter exists to catch this failure before the model ships.",
+  "order": 4,
+  "learningObjectives": [
+    {
+      "id": "id-obj-1",
+      "bloom": "understand",
+      "text": "Explain why accuracy is a misleading metric for imbalanced classification: a trivial classifier predicting the majority class achieves accuracy equal to the majority's proportion, regardless of model quality."
+    },
+    {
+      "id": "id-obj-2",
+      "bloom": "apply",
+      "text": "Read a confusion matrix and compute precision (TP / (TP + FP)), recall (TP / (TP + FN)), and F1 (harmonic mean), and explain what each measures about a classifier's performance on the positive class."
+    },
+    {
+      "id": "id-obj-3",
+      "bloom": "analyse",
+      "text": "Compare precision-recall curves against ROC curves for imbalanced data, explain why PR curves are more honest at extreme imbalance (ROC is inflated by the large negative class), and identify which curve's AUC to optimise for a given problem."
+    },
+    {
+      "id": "id-obj-4",
+      "bloom": "apply",
+      "text": "Select an imbalance remedy — threshold adjustment, class weighting, oversampling / SMOTE, undersampling — based on the cost structure of false positives versus false negatives and the training-compute budget available."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why is accuracy misleading when my classes are imbalanced?",
+      "answer": "Accuracy weights every example equally. If 99% of examples are class 0 and 1% are class 1, a classifier that predicts 'class 0' for everything hits 99% accuracy while catching zero class-1 examples. That 99% looks impressive but carries no information about the model's ability to identify the minority class — which is usually the class you actually care about (fraud, disease, default). The rule: if class imbalance exceeds roughly 80/20, accuracy is no longer a reliable metric on its own."
+    },
+    {
+      "question": "What is the difference between precision and recall?",
+      "answer": "Precision answers 'of the examples I predicted as positive, what fraction actually are?' — TP / (TP + FP). It penalises false alarms. Recall answers 'of the examples that are actually positive, what fraction did I catch?' — TP / (TP + FN). It penalises missed positives. They often trade off: a classifier that flags more examples as positive will catch more real positives (higher recall) but include more false alarms (lower precision). The right balance depends on the relative cost of each error type."
+    },
+    {
+      "question": "When do I prefer precision and when do I prefer recall?",
+      "answer": "Prefer recall when missing a positive example is expensive — disease screening (never miss a cancer), fraud detection (every missed fraud costs real money), safety-critical alerts. Prefer precision when false alarms are expensive — spam filtering (avoid flagging legitimate email), automated content moderation (do not silence real users), medical diagnosis that triggers invasive procedures. F1 is a reasonable default when neither cost clearly dominates, but it hides the trade-off — always look at precision and recall separately before reporting a single number."
+    },
+    {
+      "question": "Why is PR better than ROC for imbalanced data?",
+      "answer": "ROC plots true positive rate against false positive rate. In heavily imbalanced data the negative class is huge, so the FPR denominator (TN + FP) is large and even many false positives barely move the FPR. This inflates ROC-AUC: a classifier can look nearly perfect on ROC while having catastrophically low precision. PR curves plot precision against recall, which both depend directly on TP, FP, FN — the quantities that actually matter for rare-positive prediction. On a 99% imbalance problem, ROC-AUC of 0.95 is routine for a trivial classifier; PR-AUC of 0.5 is a real achievement."
+    },
+    {
+      "question": "What does SMOTE actually do, and when should I use it?",
+      "answer": "SMOTE (Synthetic Minority Over-sampling TEchnique) generates new minority-class examples by interpolating between real minority examples and their k-nearest neighbours within the minority class. It inflates the minority class to match the majority class size, training the model on a balanced-looking dataset. Use it when the minority class is small enough that the classifier is ignoring it but the cost of collecting more real data is high. Alternatives — class weighting, threshold adjustment — do not generate fake data and are often as effective. SMOTE's risk is that interpolated points may not resemble real minority-class examples, so the model learns artefacts. Always evaluate on real data, never on SMOTE-augmented data."
+    }
+  ],
+  "sections": [
+    {
+      "id": "id-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 10,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "The Metric That Lies"
+    },
+    {
+      "id": "id-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "id-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Drag the Threshold — Watch Precision and Recall Trade"
+    },
+    {
+      "id": "id-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Pick the Right Lens, Then the Right Fix"
+    },
+    {
+      "id": "id-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 21,
+  "difficulty": "intermediate",
+  "previousChapterId": "overfitting-underfitting",
+  "nextChapterId": null,
+  "seo": {
+    "title": "Imbalanced Data — SeeingML",
+    "description": "Why 99% accuracy is meaningless on imbalanced classification, and what to measure instead. Confusion matrix, precision, recall, F1, PR vs ROC curves, and the three operational remedies (threshold adjustment, class weighting, resampling / SMOTE).",
+    "keywords": ["imbalanced data", "class imbalance", "precision recall", "F1 score", "confusion matrix", "PR curve", "ROC curve", "SMOTE", "class weighting", "machine learning"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/data-splits-evaluation/imbalanced-data",
+    "ogTitle": "Imbalanced Data — SeeingML",
+    "ogDescription": "When 99% accuracy is meaningless. The right metrics and remedies for heavy class imbalance, with an interactive confusion matrix and a drag-the-threshold playground.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Imbalanced Data — SeeingML",
+    "twitterDescription": "When 99% accuracy is meaningless. The right metrics and remedies for heavy class imbalance, with an interactive confusion matrix and a drag-the-threshold playground.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-04-20T00:00:00Z"
+}

@@ -12,8 +12,19 @@
   "chapters": ["learning-rate"],
   "estimatedMinutes": 45,
   "difficulty": "foundational",
-  "prerequisites": [],
-  "relatedTopics": [],
+  "prerequisites": [
+    {
+      "topicId": "derivatives",
+      "reason": "Gradient descent is applied calculus. The descent direction is the negative gradient, and the chain rule is what makes multi-layer training possible — both are developed in the Derivatives topic.",
+      "essential": true
+    },
+    {
+      "topicId": "vectors",
+      "reason": "The gradient is itself a vector in weight space; each update subtracts a scaled vector from the current weights. Vector operations (addition, scalar multiplication, magnitude) underpin every step.",
+      "essential": true
+    }
+  ],
+  "relatedTopics": ["derivatives"],
   "furtherReading": [
     {
       "title": "An Overview of Gradient Descent Optimisation Algorithms",

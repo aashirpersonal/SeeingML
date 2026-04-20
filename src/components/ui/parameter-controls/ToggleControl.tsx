@@ -16,7 +16,7 @@ export function ToggleControl({ param, value, onChange }: ControlProps) {
         aria-checked={boolValue}
         aria-label={param.label}
         onClick={() => onChange(!boolValue)}
-        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 ${
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
           boolValue
             ? 'border-[var(--color-accent)] bg-[var(--color-accent)]'
             : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)]'

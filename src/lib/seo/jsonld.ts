@@ -1,5 +1,41 @@
 import type { Chapter, Topic, Domain } from '../types';
 
+// ── Shared author/publisher schemas — used across all pages for E-E-A-T signals.
+// `#author` and `#publisher` ids let other schemas reference a single source of truth
+// without duplicating fields, and help Google link pages to a unified author profile.
+
+const AUTHOR_SCHEMA = {
+  '@type': 'Person',
+  '@id': 'https://seeingml.com/about#author',
+  name: 'Muhammad Aashir Irshad',
+  givenName: 'Aashir',
+  url: 'https://seeingml.com/about',
+  jobTitle: 'ML Researcher & Educator',
+  description:
+    "Master's in AI, London-based researcher and developer. Builds SeeingML — interactive visual explanations of machine learning.",
+  sameAs: ['https://github.com/aashirpersonal'],
+  knowsAbout: [
+    'Machine Learning',
+    'Deep Learning',
+    'Linear Algebra',
+    'Probability and Statistics',
+    'Interactive Education',
+  ],
+};
+
+const PUBLISHER_SCHEMA = {
+  '@type': 'Organization',
+  '@id': 'https://seeingml.com/#publisher',
+  name: 'SeeingML',
+  url: 'https://seeingml.com',
+  logo: {
+    '@type': 'ImageObject',
+    url: 'https://seeingml.com/favicon.svg',
+  },
+  founder: { '@id': 'https://seeingml.com/about#author' },
+  sameAs: ['https://github.com/aashirpersonal'],
+};
+
 export function chapterJsonLd(chapter: Chapter, url: string) {
   const jsonLd: Record<string, unknown>[] = [];
 
@@ -15,14 +51,14 @@ export function chapterJsonLd(chapter: Chapter, url: string) {
     timeRequired: `PT${chapter.estimatedMinutes}M`,
     teaches: chapter.learningObjectives.map((o) => o.text),
     inLanguage: 'en',
+    datePublished: chapter.publishedAt,
+    dateModified: chapter.updatedAt,
+    author: { '@id': 'https://seeingml.com/about#author' },
+    publisher: { '@id': 'https://seeingml.com/#publisher' },
     isPartOf: {
       '@type': 'Course',
       name: chapter.topicId,
-      provider: {
-        '@type': 'Organization',
-        name: 'SeeingML',
-        url: 'https://seeingml.com',
-      },
+      provider: { '@id': 'https://seeingml.com/#publisher' },
     },
   });
 
@@ -67,11 +103,8 @@ export function topicJsonLd(topic: Topic, domainId: string, url: string) {
       name: topic.title,
       description: topic.description,
       url,
-      provider: {
-        '@type': 'Organization',
-        name: 'SeeingML',
-        url: 'https://seeingml.com',
-      },
+      provider: { '@id': 'https://seeingml.com/#publisher' },
+      author: { '@id': 'https://seeingml.com/about#author' },
       educationalLevel: topic.difficulty,
       timeRequired: `PT${topic.estimatedMinutes}M`,
       inLanguage: 'en',
@@ -93,11 +126,8 @@ export function domainJsonLd(domain: Domain, url: string) {
       name: domain.title,
       description: domain.description,
       url,
-      provider: {
-        '@type': 'Organization',
-        name: 'SeeingML',
-        url: 'https://seeingml.com',
-      },
+      provider: { '@id': 'https://seeingml.com/#publisher' },
+      author: { '@id': 'https://seeingml.com/about#author' },
       inLanguage: 'en',
     },
     breadcrumbJsonLd([
@@ -108,19 +138,29 @@ export function domainJsonLd(domain: Domain, url: string) {
   ];
 }
 
+// Emitted on every page via BaseLayout's homepage/about inclusions so the @id
+// references above always resolve to a full definition somewhere in the graph.
+export function authorJsonLd() {
+  return { '@context': 'https://schema.org', ...AUTHOR_SCHEMA };
+}
+
+export function publisherJsonLd() {
+  return { '@context': 'https://schema.org', ...PUBLISHER_SCHEMA };
+}
+
 export function siteJsonLd() {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': 'https://seeingml.com/#website',
     name: 'SeeingML',
+    alternateName: 'See Machine Learning',
     url: 'https://seeingml.com',
     description:
       'Interactive visual learning platform for machine learning. Every concept taught through real-world scenarios and interactive playgrounds.',
-    publisher: {
-      '@type': 'Organization',
-      name: 'SeeingML',
-      url: 'https://seeingml.com',
-    },
+    inLanguage: 'en',
+    publisher: { '@id': 'https://seeingml.com/#publisher' },
+    author: { '@id': 'https://seeingml.com/about#author' },
   };
 }
 

@@ -1,0 +1,146 @@
+---
+id: "ort-narrative"
+chapterId: "other-reduction-techniques"
+type: "narrative"
+order: 1
+title: "When Linear Is Not Enough"
+estimatedMinutes: 10
+glossaryTerms: ["t-sne", "umap", "lda", "manifold-learning"]
+mathIntensity: "medium"
+hasCode: true
+---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
+
+A music platform has a catalogue of 10,000 songs, each described by 128 audio features produced by a neural network. They want a 2D visualisation to check whether the features naturally separate songs by genre. The first attempt uses PCA: the top two principal components are plotted as x and y axes, songs coloured by genre. The result is disappointing — a single elongated cloud with all four genres overlapping. It looks like the features are not good enough.
+
+They switch to UMAP with default parameters. Same songs, same features. Four clearly separated clusters, one per genre, with jazz and classical adjacent and pop and rock adjacent. The features were fine all along. PCA's linear assumption was the problem: the genre separation lives along a curved manifold in the 128-dimensional space, and no straight line through the origin captures it. UMAP's non-linear method finds it easily.
+
+This chapter is about when PCA is not enough and what to use instead.
+
+---
+
+## Why PCA can miss structure
+
+PCA is fundamentally a rotation. It finds the best linear subspace of the feature space — the k-dimensional plane that captures the most variance. If the interesting structure in the data is also linear, PCA is essentially optimal. If it is curved, PCA's projection will average over the curvature and the top components may not reveal it.
+
+A classic failure is the Swiss roll: 3D points arranged on a curled-up 2D sheet. The intrinsic structure is 2D (the uncurled sheet), but the sheet curves through 3D space. PCA on the Swiss roll produces a top-2D projection that flattens the curl by collapsing the two ends of the sheet on top of each other — the unrolled structure is destroyed. A non-linear manifold-learning method can recover the sheet.
+
+Audio features, image embeddings, and word embeddings from neural networks tend to have curved structure for the same reason: the features encode similarity via learned nonlinear transformations. Linear projection often does not respect those similarities.
+
+<FigureCanvas
+  client:load
+  figureId="methods-comparison"
+  caption="The same 120-song catalogue visualised by three methods. PCA (left) captures maximum variance but the genre clusters overlap — the variance is driven by within-genre spread rather than between-genre separation. t-SNE (middle) preserves local neighbourhoods, producing four tight clusters with minimal inter-cluster structure. UMAP (right) preserves local neighbourhoods AND some global structure — clusters appear at positions that reflect their audio-feature similarity: jazz and classical near, pop and rock near."
+  alt="Three side-by-side scatter panels each containing 120 points coloured by genre (blue jazz, amber pop, purple classical, red rock). The left panel labelled PCA shows an elongated diagonal cloud with the four genres visibly mixed and overlapping. The middle panel labelled t-SNE shows four tight separated clusters at the corners of the panel. The right panel labelled UMAP shows four clusters arranged in a rough circular pattern with jazz adjacent to classical and pop adjacent to rock."
+/>
+
+---
+
+## t-SNE: preserving local neighbourhoods
+
+t-SNE (t-distributed Stochastic Neighbour Embedding) is specifically designed for visualisation. Its optimisation objective: find a 2D layout in which every point's probability distribution over its nearest neighbours matches the corresponding distribution in the original high-dimensional space. It is explicitly preserving local structure — who is near whom — and not trying to preserve global distances.
+
+The core parameter is **perplexity**: how many neighbours each point attempts to preserve. It acts like a smoothed version of k in k-nearest-neighbours. At perplexity 5, each point considers about 5 neighbours, which produces tight small clusters. At perplexity 80, each point considers many neighbours, which produces larger merged regions. The practical range is 5 to 50, with a default of 30.
+
+<FigureCanvas
+  client:load
+  figureId="tsne-perplexity"
+  caption="t-SNE on the same 120-song dataset at three perplexity values. At perplexity = 5 each genre fragments into sub-clusters because the algorithm is only preserving the 5 nearest neighbours — it sees within-genre variation as meaningful structure. At perplexity = 30 (the default, highlighted) the four genre clusters appear cleanly. At perplexity = 80 the layout over-smooths — classes start to merge into a single blob."
+  alt="Three side-by-side scatter panels showing the same 120 songs rendered by t-SNE at three perplexity values. The left panel labelled perplexity equals 5 shows each genre fragmented into 3 sub-clusters resulting in about 12 small tight clusters. The middle panel labelled perplexity equals 30 with accent highlighting shows four clean well-separated genre clusters. The right panel labelled perplexity equals 80 shows the points collapsed into a central blob with genre colours mixed."
+/>
+
+Three properties of t-SNE that you need to know:
+
+- **Distances between clusters are not meaningful.** t-SNE's loss does not preserve inter-cluster distances, only local neighbourhoods. Two clusters that are far apart in the original high-dimensional space might end up close in the t-SNE layout, or vice versa. Use t-SNE to answer 'are there clusters?', not 'how are the clusters arranged relative to each other?'
+- **Results depend on random initialisation.** Different random seeds produce different layouts that all have similar clusters but different orientations. Do not build anything downstream that depends on the specific coordinate values.
+- **t-SNE is slow.** On datasets above 10,000 points the runtime becomes inconvenient (tens of minutes to hours). UMAP is usually faster and gives comparable or better visualisations.
+
+---
+
+## UMAP: faster and more global
+
+UMAP (Uniform Manifold Approximation and Projection) was introduced as a near-drop-in replacement for t-SNE that addresses several of its limitations. It is based on a topological theory (simplicial complexes on a fuzzy graph — the mathematical detail is not required to use it) but the practical upshot is:
+
+- **Faster.** Runtime is roughly O(n log n) instead of O(n²). On 100,000 points, UMAP takes minutes; t-SNE takes hours.
+- **Preserves more global structure.** Inter-cluster distances in a UMAP plot are more trustworthy than in t-SNE — clusters that are genuinely close in the original space tend to be close in the UMAP layout.
+- **Principled defaults.** The main parameters are `n_neighbors` (the local neighbourhood size, roughly equivalent to perplexity — default 15) and `min_dist` (how tightly points within a cluster pack together — default 0.1). The defaults work well for a wide range of datasets with minimal tuning.
+
+For most current applications where you would have used t-SNE a few years ago, UMAP is now the default choice. The practical workflow is: try UMAP with default parameters. If the visualisation is not informative, increase `n_neighbors` to 30 or 50 to emphasise global structure, or decrease it to 5 to see more local detail.
+
+<Callout type="insight">
+t-SNE and UMAP are visualisation tools, not feature-engineering tools. The 2D projection they produce is only meant to be read by eye. Using t-SNE or UMAP output as input features for a downstream classifier is not a standard approach because (1) the transformation is non-invertible and not applicable to new points without retraining, and (2) the optimisation targets visualisation, not downstream task performance. For feature engineering, PCA and variational autoencoders are the appropriate linear and non-linear reductions respectively.
+</Callout>
+
+---
+
+## LDA: supervised class separation
+
+All three methods above (PCA, t-SNE, UMAP) are **unsupervised** — they ignore any labels the data might have. **Linear Discriminant Analysis** (LDA) does the opposite: it uses labels explicitly to find the directions that best separate classes.
+
+LDA finds directions that maximise the ratio of between-class variance to within-class variance. Along these directions, the class means are as far apart as possible while the within-class spread is as small as possible — exactly what a downstream linear classifier wants. For a C-class problem, LDA produces at most C − 1 components (for 3 classes, at most 2 LDA axes).
+
+<FigureCanvas
+  client:load
+  figureId="lda-supervised"
+  caption="Three classes projected by PCA (left, unsupervised) vs LDA (right, supervised). PCA selects the direction of maximum variance, which in this dataset is dominated by within-class spread — the three classes overlap heavily after projection. LDA selects the direction that maximises between-class separation — the three classes form clean distinct bands. When labels are available and class separation is the downstream task, LDA typically outperforms PCA as a preprocessing step."
+  alt="Two side-by-side scatter panels showing the same three-class dataset projected differently. The left panel labelled PCA shows three overlapping clouds of dots coloured blue, amber, and red, with the classes horizontally stretched and heavily mixed. The right panel labelled LDA shows the same three classes as three vertically stacked bands with almost no overlap between classes — blue on the left, amber in the middle, red on the right, each a tight horizontal cluster."
+/>
+
+LDA's constraints are:
+
+- **Requires labels.** Unlike PCA, you cannot apply it without a target variable.
+- **Linear.** It is a linear method and will fail on non-linearly separable data just like PCA.
+- **Gaussian class assumption.** LDA assumes each class has a Gaussian distribution with the same covariance. Violations (skewed classes, very different within-class variances) degrade performance, though often gracefully.
+- **At most C − 1 components.** For binary classification, LDA produces only 1 component. For 10 classes, at most 9. If you need more reduced dimensions than C − 1, use PCA or a non-linear method.
+
+---
+
+## Choosing between methods
+
+<ComparisonTable
+  columns={["Method", "Linearity", "Labels", "Speed (10k points)", "Best for"]}
+  rows={[
+    ["PCA",  "Linear",     "Unsupervised", "< 1s",     "Feature engineering, interpretability, downstream ML pipelines"],
+    ["t-SNE", "Non-linear", "Unsupervised", "~1 min",   "Exploratory visualisation of small-to-medium datasets"],
+    ["UMAP", "Non-linear", "Unsupervised", "< 10s",    "Visualisation, clustering preparation, large datasets"],
+    ["LDA",  "Linear",     "Supervised",   "< 1s",     "Preprocessing for linear classifiers, especially multiclass"]
+  ]}
+/>
+
+A practical decision tree:
+
+1. **Do you have labels and need class separation?** Use LDA (or try PCA if LDA's C − 1 component limit is too restrictive).
+2. **Is this for downstream ML (not just visualisation)?** Use PCA. It is deterministic, reproducible, invertible, and applies to new data points directly.
+3. **Is this for visualisation of structure in unlabelled data?** Use UMAP (default) or t-SNE (older alternative, less preferred for large datasets).
+4. **Is your data large (100k+ rows)?** UMAP is essentially the only practical non-linear choice; t-SNE becomes prohibitively slow.
+
+<CodeBlock language="python">{`import numpy as np
+from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
+import umap  # pip install umap-learn
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+
+# X: 10,000 × 128 audio feature matrix (already standardised)
+# y: 10,000 genre labels (0=jazz, 1=pop, 2=classical, 3=rock)
+
+# PCA — fast, linear, unsupervised
+pca_2d = PCA(n_components=2).fit_transform(X)
+
+# t-SNE — slow, non-linear, unsupervised, preserves local neighbourhoods
+tsne_2d = TSNE(n_components=2, perplexity=30, random_state=42).fit_transform(X)
+
+# UMAP — fast, non-linear, unsupervised, preserves local + more global structure
+umap_2d = umap.UMAP(n_components=2, n_neighbors=15,
+                     min_dist=0.1, random_state=42).fit_transform(X)
+
+# LDA — fast, linear, SUPERVISED, at most C-1 = 3 components for 4 classes
+lda_3d = LinearDiscriminantAnalysis(n_components=3).fit_transform(X, y)`}</CodeBlock>
+
+---
+
+## Where dimensionality reduction fits overall
+
+After four chapters, the topic's arc is complete: the curse of dimensionality explained why high-dimensional features are costly, the correlation chapter showed how to identify redundancy, PCA provided the primary tool for replacing correlated features with uncorrelated principal components, and this chapter extended the toolkit for cases where PCA's linear assumption is too restrictive. In practice, most real dimensionality-reduction work uses PCA (for feature engineering) and UMAP (for visualisation), with LDA for supervised multiclass problems and t-SNE as a legacy tool mostly replaced by UMAP.
+
+The next topic — Data Splits and Evaluation — applies a different discipline to the same concern: instead of reducing features, you measure more honestly. Both are parts of the same underlying goal: build models that generalise, by either simplifying the input space or rigorously testing the output.

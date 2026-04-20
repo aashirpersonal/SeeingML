@@ -1,0 +1,120 @@
+{
+  "id": "train-validation-test-splits",
+  "topicId": "data-splits-evaluation",
+  "domainId": "data-features",
+  "slug": "train-validation-test-splits",
+  "title": "Train, Validation, and Test Splits",
+  "shortTitle": "Train / Val / Test",
+  "tagline": "Three splits, three purposes — and one honest number at the end",
+  "overview": "A model's accuracy on the data it learned from is a meaningless number — the model has already seen those examples and can memorise them. To measure whether a model has learned anything generalisable, the data must be split before training: a training set to fit the model, a validation set to compare hyperparameters without touching the test set, and a test set evaluated exactly once at the very end. This chapter explains the three splits, what makes data leakage between them so dangerous, and how to choose split ratios when your dataset is 10,000 rows versus 100.",
+  "realWorldHook": "A bank's risk team has 10,000 labelled loan applications and is choosing between logistic regression, a decision tree, and a gradient-boosted model. Each model reports 95%+ accuracy on the training data. Which model actually generalises to next month's applicants — and how would you measure that without the luxury of waiting a month?",
+  "order": 1,
+  "learningObjectives": [
+    {
+      "id": "tvt-obj-1",
+      "bloom": "understand",
+      "text": "Explain why accuracy on the training set is not a meaningful measurement of a model's ability to generalise, and why a held-out test set is required to make that measurement honestly."
+    },
+    {
+      "id": "tvt-obj-2",
+      "bloom": "apply",
+      "text": "Describe the distinct roles of the training set, validation set, and test set — fitting the model, tuning hyperparameters, and measuring final out-of-sample performance — and explain why each role must happen on a separate subset of the data."
+    },
+    {
+      "id": "tvt-obj-3",
+      "bloom": "analyse",
+      "text": "Identify common data-leakage patterns — scaling before splitting, feature engineering informed by the full dataset, temporal leakage across time-ordered data — and explain why each one contaminates the test-set estimate of performance."
+    },
+    {
+      "id": "tvt-obj-4",
+      "bloom": "apply",
+      "text": "Choose an appropriate split ratio given dataset size and class imbalance, explaining the trade-off between keeping enough data for reliable training and keeping enough for a reliable held-out evaluation."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why can't I just evaluate my model on the training data?",
+      "answer": "A model trained on a dataset has already adjusted its parameters specifically to minimise error on those examples. Reporting its accuracy on the same data measures how well it memorised them, not how well it will perform on applicants it has never seen. A decision tree deep enough can reach 100% training accuracy on any dataset by simply storing every example's label — but that does not mean it generalises. The held-out test set gives the only honest answer to the question a stakeholder actually asks: how well will this model work when it goes live?"
+    },
+    {
+      "question": "Why do I need a validation set if I already have a test set?",
+      "answer": "The validation set is where you compare models, tune hyperparameters, and make design decisions. Every time you look at the test set and then change something, the test set becomes a little less independent — you have now optimised toward it, even indirectly. The validation set lets you iterate freely without contaminating the test measurement. When you are finally happy with your choices, you evaluate once on the test set and report that number. No further iteration after the test score is seen."
+    },
+    {
+      "question": "What is data leakage and why is it so serious?",
+      "answer": "Data leakage is when information from the validation or test set sneaks into the training process. The classic case: fitting a StandardScaler on the full dataset before splitting, so the scaler's mean and standard deviation were computed partly from test examples. The model then trains on features that have been standardised using statistics the test set helped determine — the test score is inflated and no longer reflects real-world performance. Leakage is serious because it produces an overly optimistic result that stakeholders trust, and the model then underperforms in production where no leakage exists."
+    },
+    {
+      "question": "What split ratio should I use?",
+      "answer": "For datasets of a few thousand to a few tens of thousands of rows, 70/15/15 or 80/10/10 are standard. Below a few thousand rows, consider using cross-validation instead of a single validation split — each held-out set is simply too small to give reliable estimates. Above a million rows, even 99/0.5/0.5 leaves tens of thousands of examples in each split, which is plenty. The rule is not the ratio but the absolute size: every split must contain enough examples, especially of any rare class, for the measurement from that split to mean something."
+    },
+    {
+      "question": "Should my split be random, or should I preserve some structure?",
+      "answer": "For ordinary tabular classification with independent rows, a random split works. Preserve the class ratio by using stratified sampling — this is non-negotiable when any class makes up less than about 20% of the data. For time-ordered data (sales by day, sensor readings, user activity), never split randomly — use a temporal split where the training set comes before the validation set comes before the test set, matching how the model will be used in production. For grouped data (multiple records per patient, multiple frames per video), split by group so no single entity appears in more than one split."
+    }
+  ],
+  "sections": [
+    {
+      "id": "tvt-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 10,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Three Splits, Three Jobs"
+    },
+    {
+      "id": "tvt-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "tvt-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/03-playground.json",
+      "title": "How the Split Shapes the Boundary"
+    },
+    {
+      "id": "tvt-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "One Honest Evaluation"
+    },
+    {
+      "id": "tvt-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 18,
+  "difficulty": "intermediate",
+  "previousChapterId": null,
+  "nextChapterId": "cross-validation",
+  "seo": {
+    "title": "Train, Validation & Test Splits — SeeingML",
+    "description": "Learn why the data must be split before training, what each of the three splits is for, how data leakage contaminates performance estimates, and how to choose split ratios for a given dataset size.",
+    "keywords": ["train test split", "validation set", "data leakage", "train validation test", "holdout set", "machine learning evaluation", "overfitting", "generalisation"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/data-splits-evaluation/train-validation-test-splits",
+    "ogTitle": "Train, Validation & Test Splits — SeeingML",
+    "ogDescription": "Three splits, three purposes — and why a model's accuracy on the data it learned from is a meaningless number until it meets examples it has never seen.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Train, Validation & Test Splits — SeeingML",
+    "twitterDescription": "Three splits, three purposes — and why a model's accuracy on the data it learned from is a meaningless number until it meets examples it has never seen.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-04-20T00:00:00Z"
+}

@@ -101,11 +101,11 @@
     "keywords": ["eigenvector", "eigenvalue", "PCA", "principal component analysis", "covariance matrix", "linear algebra", "machine learning", "data science"],
     "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/matrices/eigenvectors",
     "ogTitle": "Eigenvectors — Directions That Don't Rotate — SeeingML",
-    "ogDescription": "Some vectors only stretch — never rotate. These eigenvectors encode the geometry of every matrix.",
+    "ogDescription": "Some vectors only stretch — never rotate. These eigenvectors encode the geometry of every matrix and power PCA, the workhorse of dimensionality reduction.",
     "ogImage": "https://seeingml.com/og/default.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Eigenvectors — Directions That Don't Rotate — SeeingML",
-    "twitterDescription": "Some vectors only stretch — never rotate. These eigenvectors encode the geometry of every matrix.",
+    "twitterDescription": "Some vectors only stretch — never rotate. These eigenvectors encode the geometry of every matrix and power PCA, the workhorse of dimensionality reduction.",
     "twitterImage": "https://seeingml.com/og/default.png",
     "jsonLdTypes": ["LearningResource", "FAQPage"],
     "noIndex": false

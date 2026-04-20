@@ -435,11 +435,16 @@ export function GradientDescentPlayground({
         .attr('cursor', 'grab')
         .call(dragBehaviour);
 
+      // Hiker marker — uses theme CSS vars (already read above) so both themes render.
+      const hikerStroke = style.getPropertyValue('--color-bg').trim() || '#1a1614';
+      const hikerFill   = domain5  || '#d4904a';
+      const hikerInner  = textColor || '#f5f0e8';
+
       // Base disc
       hikerGroup.append('circle')
         .attr('r', 13)
-        .attr('fill', '#e07b39')
-        .attr('stroke', '#ffffff')
+        .attr('fill', hikerFill)
+        .attr('stroke', hikerStroke)
         .attr('stroke-width', 2.5)
         .attr('opacity', 0.95);
 
@@ -447,11 +452,11 @@ export function GradientDescentPlayground({
       hikerGroup.append('circle')
         .attr('cy', -4.5)
         .attr('r', 3)
-        .attr('fill', '#ffffff')
+        .attr('fill', hikerInner)
         .attr('pointer-events', 'none');
       hikerGroup.append('path')
         .attr('d', 'M0,-1.5 L-3.5,5 L3.5,5 Z')
-        .attr('fill', '#ffffff')
+        .attr('fill', hikerInner)
         .attr('pointer-events', 'none');
 
       // "You are here" label
@@ -460,7 +465,7 @@ export function GradientDescentPlayground({
         .attr('text-anchor', 'middle')
         .attr('font-size', 10)
         .attr('font-family', 'system-ui, sans-serif')
-        .attr('fill', textColor || '#f5f0e8')
+        .attr('fill', hikerInner)
         .attr('pointer-events', 'none')
         .text('You are here');
 

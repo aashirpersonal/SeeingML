@@ -14,7 +14,7 @@ export function SelectControl({ param, value, onChange }: ControlProps) {
         id={`select-${param.id}`}
         value={strValue}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+        className="w-full cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
       >
         {(param.options ?? []).map((opt) => (
           <option key={opt.value} value={opt.value} title={opt.description}>

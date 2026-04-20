@@ -48,6 +48,27 @@ import NormalVsExponentialFigure from './NormalVsExponentialFigure';
 import KFoldDiagramFigure from './KFoldDiagramFigure';
 import StratifiedFoldFigure from './StratifiedFoldFigure';
 import CVComparisonFigure from './CVComparisonFigure';
+import SplitPipelineFigure from './SplitPipelineFigure';
+import LeakageDiagramFigure from './LeakageDiagramFigure';
+import LearningCurveFigure from './LearningCurveFigure';
+import DimVolumeCollapseFigure from './DimVolumeCollapseFigure';
+import DimShellConcentrationFigure from './DimShellConcentrationFigure';
+import DimSparsityGridFigure from './DimSparsityGridFigure';
+import CorrelationEllipseFigure from './CorrelationEllipseFigure';
+import CorrelationMatrixFigure from './CorrelationMatrixFigure';
+import RedundancyTwinFigure from './RedundancyTwinFigure';
+import PCAVarianceDirectionFigure from './PCAVarianceDirectionFigure';
+import PCAScreePlotFigure from './PCAScreePlotFigure';
+import PCAHousesFigure from './PCAHousesFigure';
+import MethodsComparisonFigure from './MethodsComparisonFigure';
+import TSNEPerplexityFigure from './TSNEPerplexityFigure';
+import LDASupervisedFigure from './LDASupervisedFigure';
+import PolyFitGalleryFigure from './PolyFitGalleryFigure';
+import TrainValErrorCurveFigure from './TrainValErrorCurveFigure';
+import RegularizationEffectFigure from './RegularizationEffectFigure';
+import AccuracyParadoxFigure from './AccuracyParadoxFigure';
+import ConfusionMatrixInteractiveFigure from './ConfusionMatrixInteractiveFigure';
+import PRROCCurveFigure from './PRROCCurveFigure';
 
 export const figureRegistry: Record<string, ComponentType<FigureComponentProps>> = {
   'dataset-table-walkthrough': DatasetTableWalkthroughFigure,
@@ -98,4 +119,25 @@ export const figureRegistry: Record<string, ComponentType<FigureComponentProps>>
   'kfold-diagram': KFoldDiagramFigure,
   'stratified-fold': StratifiedFoldFigure,
   'cv-comparison': CVComparisonFigure,
+  'split-pipeline': SplitPipelineFigure,
+  'leakage-diagram': LeakageDiagramFigure,
+  'learning-curve': LearningCurveFigure,
+  'dim-volume-collapse': DimVolumeCollapseFigure,
+  'dim-shell-concentration': DimShellConcentrationFigure,
+  'dim-sparsity-grid': DimSparsityGridFigure,
+  'correlation-ellipse': CorrelationEllipseFigure,
+  'correlation-matrix': CorrelationMatrixFigure,
+  'redundancy-twin': RedundancyTwinFigure,
+  'pca-variance-direction': PCAVarianceDirectionFigure,
+  'pca-scree-plot': PCAScreePlotFigure,
+  'pca-houses': PCAHousesFigure,
+  'methods-comparison': MethodsComparisonFigure,
+  'tsne-perplexity': TSNEPerplexityFigure,
+  'lda-supervised': LDASupervisedFigure,
+  'poly-fit-gallery': PolyFitGalleryFigure,
+  'train-val-error-curve': TrainValErrorCurveFigure,
+  'regularization-effect': RegularizationEffectFigure,
+  'accuracy-paradox': AccuracyParadoxFigure,
+  'confusion-matrix-interactive': ConfusionMatrixInteractiveFigure,
+  'pr-roc-curve': PRROCCurveFigure,
 };

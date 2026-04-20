@@ -265,23 +265,33 @@ Four collections:
 6. Feature Selection ✅
 
 #### Topic 3 — Dimensionality (4/4 chapters COMPLETE)
-1. The Curse of Dimensionality ✅ *(March 2026 — 4 animated figures, distance-concentration FunctionPlayground mode, full v3.3 playground fields)*
-2. Correlation & Redundancy ✅ *(March 2026 — 3 animated figures, correlation mode in ScatterBoundaryPlayground, housingDataset.ts generator, full v3.3 playground fields)*
-3. Principal Component Analysis ✅ *(March 2026 — 3 animated figures, scatter-boundary PCA mode in ScatterBoundaryPlayground, full v3.3 fields)*
-4. Other Reduction Techniques ✅ *(March 2026 — 3 animated figures, ORT mode in ScatterBoundaryPlayground, reductionMethodsDataset.ts generator, full v3.3 fields)*
+1. The Curse of Dimensionality ✅ *(April 2026, Week 5 rebuild — 3 new animated figures dim-volume-collapse, dim-shell-concentration, dim-sparsity-grid; playground uses existing FunctionPlayground distance-concentration mode with hand-tuned inline data across Euclidean/Manhattan metrics and catalogue sizes; full v3.3 fields)*
+2. Correlation & Redundancy ✅ *(April 2026, Week 5 rebuild — 3 new animated figures correlation-ellipse (4-panel r = 0/0.5/0.85/0.99 with covariance ellipses), correlation-matrix (10×10 housing heatmap with strong-cell highlight), redundancy-twin (side-by-side r=0.91 vs r=0.08 with shared/unique variance bars); playground uses ScatterBoundaryPlayground classification mode with interpretations mapping cluster geometry to coefficient-stability behaviour)*
+3. Principal Component Analysis ✅ *(April 2026, Week 5 rebuild — 3 new animated figures pca-variance-direction (original vs rotated with PC1/PC2 arrows and demo-point projection), pca-scree-plot (bars + cumulative curve with k=3 elbow), pca-houses (5-house before/after projection with price-class colouring); playground uses existing MatrixTransformPlayground eigenvector mode with symmetric/rotation/reflection/shear presets)*
+4. Other Reduction Techniques ✅ *(April 2026, Week 5 rebuild — 3 new animated figures methods-comparison (PCA vs t-SNE vs UMAP on same genre data), tsne-perplexity (p=5/30/80 with recommended-default highlight), lda-supervised (unsupervised vs supervised three-class projection); playground uses ScatterBoundaryPlayground classification mode with interpretations covering the PCA-vs-LDA-vs-UMAP decision)*
 
-#### Topic 4 — Data Splits & Evaluation Foundations (2/4 chapters)
-1. Train / Validation / Test Splits ✅ *(March 2026 — 3 animated figures, scatter-boundary playground with split modes, full v3.3 fields)*
-2. Cross-Validation ✅ *(March 2026 — 3 animated figures, cv-error mode in FunctionPlayground, full v3.3 fields)*
-3. Overfitting & Underfitting ⬜
-4. Imbalanced Data ⬜
+#### Topic 4 — Data Splits & Evaluation Foundations (4/4 chapters COMPLETE)
+1. Train / Validation / Test Splits ✅ *(Week 4 — 3 figures split-pipeline/leakage-diagram/learning-curve, scatter-boundary splits mode with per-point colouring and train-only boundary, full v3.3 fields)*
+2. Cross-Validation ✅ *(March 2026 — 3 figures kfold-diagram/stratified-fold/cv-comparison, cv-error mode in FunctionPlayground, full v3.3 fields)*
+3. Overfitting & Underfitting ✅ *(Week 6 — 3 figures poly-fit-gallery/train-val-error-curve/regularization-effect, new polynomial-fit mode in FunctionPlayground backed by polyfit() in browser-math.ts, live refit as user drags degree/noise/λ sliders, full v3.3 fields)*
+4. Imbalanced Data ✅ *(Week 6 — 3 figures accuracy-paradox/confusion-matrix-interactive/pr-roc-curve, first hover-driven INTERACTIVE figure in the codebase (confusion-matrix cells respond to mouse/touch and reveal per-quadrant tooltips), new confusion-threshold mode in FunctionPlayground that rebuilds confusion matrix + PR curve + F1 + cost on 200 pre-predicted loan applicants, full v3.3 fields)*
+
+> **Historical note (April 2026):** The Dimensionality topic was originally authored in v0.16.14–0.16.17 but fully reverted when figure assets were lost. All four chapters have now been rebuilt from scratch (v0.21.0, Week 5) with new figures, new playgrounds, and refreshed narratives. The Train/Validation/Test Splits chapter was rebuilt in v0.20.0 (Week 4). Both rollback gaps are now closed.
 
 ---
 
-### Domains 3–9 — Not started
+### Domain 5 — Neural Networks (scaffold only)
+
+#### Topic — Gradient Descent (1 chapter, scaffold from launch)
+1. Learning Rate ✅ *(original scaffold chapter — still present at `/topics/neural-networks/gradient-descent/learning-rate`)*
+
+Prerequisites now explicit: derivatives + vectors (added in Week 3 content pass).
+
+---
+
+### Domains 3–9 (other than the scaffolds above) — Not started
 - Classical ML
 - Unsupervised Learning
-- Neural Networks
 - Deep Learning
 - Modern AI
 - Applied Systems
@@ -298,6 +308,19 @@ These rules apply to every chapter section before it can be declared done. Self-
 - Data visualization colors (chart series, specific genres, named categories) may stay as hardcoded hex since no CSS vars exist for them
 - Every text label in an SVG must have a `<rect>` background behind it using `fill="var(--color-bg-elevated)"` so it remains legible in both themes
 - SVGs must be inlined into the DOM (via `<Figure>` component), never referenced via `<img src>` — CSS vars only resolve when the SVG is part of the document tree
+
+**Figure boundary rule (non-negotiable, added Week 6 after multiple overflow bugs):**
+- **Every drawn element must stay inside the figure's viewBox — no geometry, text, or dot may be cut off at the edges.** Cutoffs passed validators and tsc silently; the only way to catch them is by looking at the rendered figure.
+- For projections (oblique 3D, rotations, scale transforms), compute the projected range explicitly and normalise to the drawing area rather than assuming input domain = output domain.
+- For rotated text labels (column headers rotated at -45° in heatmaps), reserve enough top margin so the bounding box of the rotated text sits inside the viewBox. Rule of thumb: allocate `textLengthPx * sin(angle)` of extra margin in the direction the rotation sends the text.
+- For Gaussian-generated scatter points, either clamp rendered coordinates to the data window or pick cluster centres and standard deviations so 3σ tails stay inside the window. Clamping at render-time is the safest default.
+- **Before declaring a figure done, open the chapter page (or `/figure-test`) in dev and visually verify no element crosses the figure's outer border — at minimum at default viewport widths.**
+
+**Playground control rules (non-negotiable, added Week 6 after unused-control bugs):**
+- **Every parameter, preset option, and toggle must have a verified visible effect.** Drag every slider end-to-end, click every select option, toggle every boolean — confirm the canvas changes for each. If a control only changes the interpretation text, that counts, but note it explicitly in the tooltip.
+- **Controls must be labelled in domain-friendly language.** A new learner should understand what a slider does from its `label` and `scenarioLabel` alone. Math symbols (a, b, x, y) are only acceptable when the math IS the subject of the chapter, and even then the `scenarioLabel` should carry a real-world name (e.g. "a — Feature 1 variance" not just "a"). The `tooltip` carries the domain-grounded explanation.
+- Playground `ev_preset`, `preset`, `combo_preset` and similar select parameters must match a key in the playground component's preset map. Mismatched keys silently produce no effect. Check `src/components/playgrounds/<Component>.tsx` for the canonical list of keys before picking your JSON option values.
+- When the playground reads an inline-data `dataSource`, the data structure must provide a variant for every combination of user-selectable parameters that the playground code branches on. A `numSongs` slider with only one size of data behind it is a dead slider.
 
 **Code snippet rules:**
 - `import numpy as np` style is the correct idiomatic Python — always use it
@@ -316,6 +339,25 @@ These rules apply to every chapter section before it can be declared done. Self-
 - The reflection section (`04-reflection.mdx`) must be self-contained — no references to "the playground above" or "adjust the slider"
 - `keyPoints` entries must be complete sentences that a reader could understand without having read the chapter
 - No jargon that hasn't been defined in the chapter: never use "dimensionality concentration", "manifold hypothesis", or similar without defining them first
+
+**Time-aggregation rule (non-negotiable, added Week 6):**
+- Topic time displayed on the domain page is **computed dynamically** from `sum(chapter.estimatedMinutes)` across a topic's chapters, never read from `topic.json`'s `estimatedMinutes` field.
+- The `topic.json` `estimatedMinutes` is a fallback for topics without any published chapters yet.
+- Three pages aggregate time — keep them consistent:
+  - `/domains` (index) — dynamic from chapters ✅
+  - `/domains/[domain]` — dynamic from chapters (fixed Week 6) ✅
+  - `/topics/[domain]/[topic]` — dynamic from chapters ✅
+- If you add a new page that shows topic time, compute it from the `chapters` collection rather than reading `topic.estimatedMinutes`.
+
+**Pre-release manual test checklist (run before declaring any chapter done):**
+1. Open the chapter page in `npm run dev` at desktop viewport width.
+2. Scroll past each figure once, then again after animation completes — confirm no blanking, no element cut off at the figure border.
+3. Open the playground and drag **every** slider end-to-end. Confirm a visual change on the canvas for each (interpretation-text-only changes must be stated in the tooltip).
+4. Click **every** option in every select dropdown. Confirm a visual change for each. Select values must match the component's preset map keys.
+5. Toggle **every** boolean control. Confirm a visual change for each.
+6. If the chapter uses an inline `dataSource`, cover every (parameter × value) combination the playground branches on — missing variants silently kill sliders.
+7. Switch the theme (dark ↔ light) and re-skim the chapter — confirm no hardcoded hex hex escapes theme changes.
+8. Resize the browser to mobile width and confirm figures still render without overflow.
 
 ---
 
@@ -365,21 +407,37 @@ These rules apply to every chapter section before it can be declared done. Self-
 ## Known Issues / Todos
 
 - MatrixTransformPlayground: `marker` IDs (`arr`, `fwd`, `bwd`) are not namespaced — if two SVGs with the same marker IDs appear on the same page they will conflict. Namespace them per-instance.
-- `playground-test.astro` test page still exists — can be deleted (noindex added so not indexed)
-- No OG image generation for social cards
-- GlossaryPopover opens on click but has no keyboard trigger (Tab + Enter) — accessibility gap
-- ParameterTooltip opens on click; no Escape key dismiss or focus-trap — accessibility gap
+- `playground-test.astro` test page still exists — excluded from sitemap (Week 1) but remains in the source tree; delete if not needed for dev
+- ~~No OG image generation for social cards~~ — **Fixed (Week 1)**: `/public/og/default.png` (1200×630) now exists. Per-chapter branded OG images still a future enhancement. Generator at `scripts/generate-og-png.mjs`.
+- ~~GlossaryPopover opens on click but has no keyboard trigger~~ — **Fixed (Week 1)**: KeyTerm and glossary pills now focusable via `tabindex="0"`, open popover via CSS `group-focus-within`, fully keyboard-accessible.
+- ~~ParameterTooltip opens on click; no Escape key dismiss~~ — **Fixed (Week 1)**: Escape now closes and returns focus to the trigger button; focus-visible outline added.
 - `didYouKnow` schema field deferred — revisit after more domains are written
+- **ScatterBoundaryPlayground still has 6 modes in one 1660-line file.** Week 2 partial refactor extracted pure helpers + constants to `src/lib/utils/scatterBoundary.ts`. The full per-mode sub-component split is still pending — not urgent, but needed before Classical ML chapters try to reuse the classification mode.
 
 ---
 
 ## What To Do Next
 
-**Current task:** Domain 2, Topic 4 — Data Splits & Evaluation Foundations, Chapter 3 — Overfitting & Underfitting.
+**Current task:** DOMAIN 2 COMPLETE (19/19 chapters). Next up is **Domain 3 — Classical ML**, the first domain where learners meet actual algorithms.
 
-Topic 3 (Dimensionality) is now complete (4/4 chapters).
-Topic 4, Chapter 2 (Cross-Validation) is now complete.
-Next: Topic 4, Chapter 3 (Overfitting & Underfitting). Builds on CV by teaching how to diagnose whether a model's CV error is limited by complexity (overfitting) or simplicity (underfitting).
+**State of Domain 2 as of Week 6 (April 2026) — 19 of 19 chapters complete:**
+- Topic 1 (Understanding Data): 5/5 ✅
+- Topic 2 (Features & Representations): 6/6 ✅
+- Topic 3 (Dimensionality): 4/4 ✅
+- Topic 4 (Data Splits & Evaluation): 4/4 ✅
+
+**Recommended Week 7 launch:** Domain 3, Classical ML — the biggest remaining syllabus gap per the original audit. Proposed first topic (Regression, 5 chapters): Linear Regression → Cost Functions (MSE / MAE / Huber) → Gradient Descent for Regression → Regularised Regression (Ridge + Lasso) → Polynomial Features & Feature Expansion. Second topic (Classification, 5 chapters): Logistic Regression → Decision Trees → k-NN → Random Forests → Gradient Boosting.
+
+Domain 3 builds directly on Domains 1 and 2: Linear Regression uses vectors + derivatives + gradient descent (Domain 1) plus feature scaling, train/val/test splits, and bias-variance diagnosis (Domain 2). Each algorithm chapter can reuse an existing playground mode (ScatterBoundaryPlayground classification, FunctionPlayground polynomial-fit or derivative, MatrixTransformPlayground eigenvector) rather than introducing new playground types — the Week-6 pattern of adding a new FunctionPlayground mode for fresh algorithms is also available if needed.
+
+**Non-content improvements completed in Weeks 1–6 (do not redo):**
+- Week 1 SEO + accessibility: OG image, focus-visible, keyboard glossary, text-subtle contrast bump, hiker CSS vars, sitemap filter, Person/Organization JSON-LD, 3 short meta descriptions, mobile chapter nav.
+- Week 2 architecture: `drawArrow` in figureUtils, `src/lib/utils/distributions.ts` (ProbabilitySampler helpers), `src/lib/utils/scatterBoundary.ts` (helpers + constants).
+- Week 3 content: Chain Rule reorder (intuition-before-notation), σ/λ primers in Probability Distributions, Gradient Descent prerequisites added, Eigenvectors targeted clarifications.
+- Week 4 content: Train / Validation / Test Splits rebuilt from scratch — 3 new figures, full chapter, ScatterBoundaryPlayground splits-aware rendering. Registry grew to 51 figureIds.
+- Week 5 content: Topic 3 Dimensionality rebuilt (4 chapters). 12 new figures, 3 reused playground modes — no new playground code. Registry grew to 63 figureIds.
+- Week 5 fix pass: figure boundary overflows fixed (3D cube, heatmap labels, LDA points), Curse playground Manhattan variants wired, PCA labels made domain-friendly, MatrixTransformPlayground EV_PRESETS extended with rotation/reflection, domain-page topic time computed dynamically from chapters. Added 4 new rule blocks + pre-release test checklist to this doc.
+- Week 6 content: Topic 4 completed (Overfitting + Imbalanced). Two new FunctionPlayground modes (`polynomial-fit` with live polyfit, `confusion-threshold` with live confusion-matrix recompute). New browser-math helpers: polyfit/polyval/mse. 6 new figures including the first hover-driven INTERACTIVE figure (`ConfusionMatrixInteractiveFigure`). Registry at 69 figureIds, build at 52 pages. Domain 2 closed.
 
 **Rules on every new chapter — non-negotiable:**
 1. Read both docs files at start of every session

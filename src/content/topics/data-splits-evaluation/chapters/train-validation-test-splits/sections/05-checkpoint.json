@@ -1,0 +1,61 @@
+{
+  "id": "tvt-checkpoint",
+  "chapterId": "train-validation-test-splits",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Answer these questions about the bank loan split scenario covered in this chapter. Each question tests a different learning objective.",
+  "questions": [
+    {
+      "id": "tvt-q1",
+      "type": "multiple-choice",
+      "question": "An engineer trains a decision tree on all 10,000 bank loan applications and reports 100% training accuracy. Which statement best describes what that 100% tells you about the model's ability to predict defaults on next month's applicants?",
+      "options": [
+        "The model has learned the default-prediction pattern perfectly and will predict new applicants with near-100% accuracy.",
+        "The 100% number reflects the tree memorising the training labels and carries no information about how the model will perform on applicants it has never seen.",
+        "The 100% is valid evidence of quality because the model trained on a large and representative dataset.",
+        "The tree must be using all the available features effectively; otherwise the training accuracy would be lower."
+      ],
+      "correct": 1,
+      "explanation": "A decision tree deep enough can drive training accuracy to exactly 100% on any dataset by splitting until each leaf contains a single row and storing its label. This does not measure generalisation — it measures memorisation. Only accuracy on data the model has not seen during training (a validation or test set) is evidence of how the model will behave on future applicants. Option A assumes training accuracy predicts test accuracy, which is exactly the mistake the held-out test set exists to prevent. Option C confuses dataset size with honest evaluation; a large training set still gives you no honest measurement if it is also the evaluation set. Option D is unrelated — training accuracy can reach 100% from pure memorisation without any of the features being informative about new data.",
+      "linkedObjective": "tvt-obj-1"
+    },
+    {
+      "id": "tvt-q2",
+      "type": "multiple-choice",
+      "question": "A data scientist evaluates fifteen different hyperparameter combinations on the test set, keeping track of which one scored highest, and reports that top test score as the model's performance. What is the primary problem with this workflow?",
+      "options": [
+        "Fifteen combinations is not enough — you need at least fifty to be confident in the result.",
+        "The reported test score is optimistically biased because the test set was used to select which model to report, effectively turning it into a validation set that the reported number no longer measures honestly.",
+        "Hyperparameter search requires a dedicated Bayesian optimisation library; manual grid search is not rigorous enough.",
+        "The test set should be evaluated after every single hyperparameter combination to get a statistical distribution of scores."
+      ],
+      "correct": 1,
+      "explanation": "The test set exists to provide one honest measurement after every design decision is final. Using it to choose which hyperparameter setting to report makes the test set part of the selection process — the reported score is now the maximum of fifteen measurements on the same set, which is systematically higher than the true expected performance. The correct workflow uses the validation set for hyperparameter comparison, picks the best configuration there, retrains on train + validation, and evaluates once on the test set. Option A is unrelated to the core problem; it persists regardless of the number of candidates. Option C is advice about how to explore the hyperparameter space, not about the evaluation protocol. Option D makes the problem worse — more test-set evaluations compound the bias.",
+      "linkedObjective": "tvt-obj-2"
+    },
+    {
+      "id": "tvt-q3",
+      "type": "ordering",
+      "question": "Put the following steps in the correct order for a leakage-free workflow that fits a StandardScaler and a LogisticRegression on the bank loan dataset.",
+      "items": [
+        "Fit a StandardScaler on the training features and transform training, validation, and test features using the fitted scaler.",
+        "Split the 10,000 applications into training, validation, and test sets.",
+        "Evaluate the final model once on the test set.",
+        "Fit the LogisticRegression on the scaled training features and tune hyperparameters using validation performance."
+      ],
+      "correctOrder": [1, 0, 3, 2],
+      "explanation": "The correct order is: split first (item index 1), then fit the scaler on training only (index 0), then fit the model and tune on validation (index 3), then evaluate once on the test set (index 2). Splitting first guarantees the scaler's mean and standard deviation come from training data alone — validation and test rows are scaled using those learned statistics but never contribute to them. Fitting the scaler before the split (a common mistake) would let test rows shift the scaler's parameters, so the training features are scaled using statistics partly derived from the test set; the resulting test accuracy is biased upward. Evaluating on the test set before the model is finalised turns the test set into a selection signal, destroying its role as an honest final measurement.",
+      "linkedObjective": "tvt-obj-3"
+    },
+    {
+      "id": "tvt-q4",
+      "type": "true-or-false",
+      "statement": "An analyst with 180 labelled medical records is planning to use a 70/15/15 split, giving 126 training records, 27 validation records, and 27 test records. They conclude this is an acceptable setup because 70/15/15 is the standard default.",
+      "correct": false,
+      "explanation": "False. The 70/15/15 ratio is appropriate when the absolute counts in each split are large enough for reliable measurement — typically several hundred held-out rows at minimum. With 27 validation and 27 test records, the measurement noise is comparable to the differences between models the analyst is likely trying to distinguish: a 2-point accuracy swing between two candidate models could easily be explained by which handful of records happened to land in each split. For a dataset this small, the correct response is to use cross-validation on a non-test portion of the data — getting multiple performance estimates from the same sample — rather than committing to a single split. The three-split rule still applies in spirit (a final test set remains held out from the CV process), but the validation split is replaced with something that works at small n. Cross-validation is the subject of the next chapter.",
+      "linkedObjective": "tvt-obj-4"
+    }
+  ]
+}

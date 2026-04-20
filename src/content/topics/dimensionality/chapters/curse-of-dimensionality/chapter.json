@@ -1,0 +1,120 @@
+{
+  "id": "curse-of-dimensionality",
+  "topicId": "dimensionality",
+  "domainId": "data-features",
+  "slug": "curse-of-dimensionality",
+  "title": "The Curse of Dimensionality",
+  "shortTitle": "Curse of Dimensionality",
+  "tagline": "What happens to data, distance, and intuition when features multiply",
+  "overview": "Adding more features feels like adding information. In high dimensions it is the opposite: volume rushes to the corners, data becomes so sparse that nearly all points look equidistant, and nearest-neighbour queries stop being meaningful. This chapter develops geometric intuition for four mechanisms of the curse — volume collapse, shell concentration, distance concentration, and exponential sparsity — and explains which algorithms break first.",
+  "realWorldHook": "A recommendation engineer adds a hundred new audio features to their k-NN system hoping to refine 'similar songs' queries. Accuracy stays flat, inference slows by 30×, and the nearest 10 songs to almost any query begin to look suspiciously identical across queries. The curse of dimensionality is not a theoretical nuisance — it is the reason that system quietly stopped working.",
+  "order": 1,
+  "learningObjectives": [
+    {
+      "id": "cod-obj-1",
+      "bloom": "understand",
+      "text": "Explain why the volume of a d-dimensional unit ball collapses to zero relative to the unit cube as d grows, and what this implies for the distribution of points sampled uniformly in a high-dimensional space."
+    },
+    {
+      "id": "cod-obj-2",
+      "bloom": "understand",
+      "text": "Describe the shell-concentration phenomenon: in high dimensions, nearly all of a hypersphere's volume lies close to its surface, so random samples are rarely found near the centre."
+    },
+    {
+      "id": "cod-obj-3",
+      "bloom": "analyse",
+      "text": "Predict how the ratio of nearest-to-farthest neighbour distances changes with dimension and dataset size, and identify when distance-based algorithms (k-NN, k-means, clustering) become unreliable."
+    },
+    {
+      "id": "cod-obj-4",
+      "bloom": "apply",
+      "text": "Recognise exponential sparsity: the number of samples required to maintain density scales as n^d, so a dataset that is 'enough' at d=2 is catastrophically thin at d=10 or d=100."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why does adding features often hurt instead of help?",
+      "answer": "Every additional feature stretches the space a point can live in. With n training examples fixed, each new dimension cuts local density by roughly a constant factor. The model's neighbours, centroids, and local statistics are all computed on increasingly sparse data. At some point the 'information' a new feature adds is less than the sparsity it costs, and performance degrades. The classic diagnostic: hold out a validation set, plot accuracy as features are added one at a time, and watch for the inflection where the curve turns downward."
+    },
+    {
+      "question": "Does this only affect distance-based methods?",
+      "answer": "Distance-based methods (k-NN, k-means, kernel SVM, DBSCAN) feel the curse most directly because their mechanism is: find nearby points. When 'nearby' loses meaning — because all points are roughly equidistant — these algorithms effectively randomise. Tree-based models (random forests, gradient boosting) are more robust because they only compare along one feature at a time at each split. Linear models are in between: they do not compute distances, but they can still overfit with more features than examples."
+    },
+    {
+      "question": "Is there a specific dimension where things break?",
+      "answer": "There is no single threshold, but some rough reference points help. Below d ≈ 10, distance-based methods usually work. Between 10 and 50, performance becomes highly dataset-dependent: if your data lies on a low-dimensional manifold embedded in high ambient dimension, distances may still carry signal. Above d ≈ 100, raw Euclidean distance between most point pairs is essentially indistinguishable and distance-based reasoning fails without heavy preprocessing."
+    },
+    {
+      "question": "If high dimensions are so bad, why do neural networks work?",
+      "answer": "Because neural networks do not compute nearest neighbours in the raw feature space. They learn a mapping from the high-dimensional input to a lower-dimensional representation where the things that matter (the classes, the clusters, the generative structure) are well separated. The 'effective dimensionality' of the learned representation is usually much smaller than the input. The curse is about raw data geometry; deep models work by escaping it through learned feature transformations."
+    },
+    {
+      "question": "Does choosing a different distance metric help?",
+      "answer": "Partially. Manhattan (L1) distance is slightly less affected by the curse than Euclidean (L2) because summing absolute differences concentrates less than summing squared ones. Fractional Lp distances (e.g. L0.5) can preserve discriminability further. But no metric escapes the fundamental geometry: in truly high dimensions, every reasonable metric has the same eventual problem. The real fix is to reduce dimension, not to pick a different distance."
+    }
+  ],
+  "sections": [
+    {
+      "id": "cod-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 10,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Four Ways Geometry Betrays Intuition"
+    },
+    {
+      "id": "cod-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "cod-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/03-playground.json",
+      "title": "Distance Concentration as Dimension Grows"
+    },
+    {
+      "id": "cod-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "What to Keep From This Chapter"
+    },
+    {
+      "id": "cod-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 20,
+  "difficulty": "intermediate",
+  "previousChapterId": null,
+  "nextChapterId": "correlation-redundancy",
+  "seo": {
+    "title": "The Curse of Dimensionality — SeeingML",
+    "description": "Understand why high-dimensional spaces behave strangely: volume collapses to the corners, data gets exponentially sparse, and nearest-neighbour queries stop being meaningful. The four geometric failures that break k-NN, k-means, and naive feature-stacking.",
+    "keywords": ["curse of dimensionality", "high dimensional data", "distance concentration", "nearest neighbour", "sparsity", "volume collapse", "KNN failure", "machine learning"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/dimensionality/curse-of-dimensionality",
+    "ogTitle": "The Curse of Dimensionality — SeeingML",
+    "ogDescription": "Volume rushes to corners, points spread exponentially thin, and every neighbour looks equally close. The four geometric failures that break distance-based ML in high dimensions.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "The Curse of Dimensionality — SeeingML",
+    "twitterDescription": "Volume rushes to corners, points spread exponentially thin, and every neighbour looks equally close. The four geometric failures that break distance-based ML in high dimensions.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-04-20T00:00:00Z"
+}

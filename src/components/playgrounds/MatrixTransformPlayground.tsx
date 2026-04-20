@@ -174,10 +174,20 @@ export function MatrixTransformPlayground({ config, values, setParameter }: Matr
     if (evPreset === lastEigenPresetRef.current) return;
     lastEigenPresetRef.current = evPreset;
     const EV_PRESETS: Record<string, [number, number, number, number]> = {
-      'symmetric':   [ 2,  1, 1,  2],
-      'diagonal':    [ 3,  0, 0,  1],
-      'rotation-90': [ 0, -1, 1,  0],
-      'shear':       [ 1,  1, 0,  1],
+      // Symmetric matrices are the PCA / covariance case — real, perpendicular
+      // eigenvectors, positive eigenvalues.
+      'symmetric':     [ 2,  1, 1,  2],
+      // Diagonal matrices already have their eigenvectors along the axes.
+      'diagonal':      [ 3,  0, 0,  1],
+      // Rotation matrix — 90° rotation has complex eigenvalues, so no real
+      // eigenvectors survive (every direction moves). Both aliases work.
+      'rotation':      [ 0, -1, 1,  0],
+      'rotation-90':   [ 0, -1, 1,  0],
+      // Reflection across the x-axis — one eigenvalue +1 (fixed axis), one -1
+      // (flipped axis). Demonstrates negative eigenvalues.
+      'reflection':    [ 1,  0, 0, -1],
+      // Shear matrix — one eigenvector repeated (degenerate eigenstructure).
+      'shear':         [ 1,  1, 0,  1],
     };
     const vals = EV_PRESETS[evPreset];
     if (!vals) return;

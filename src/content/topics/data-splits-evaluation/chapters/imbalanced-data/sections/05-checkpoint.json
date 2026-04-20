@@ -1,0 +1,61 @@
+{
+  "id": "id-checkpoint",
+  "chapterId": "imbalanced-data",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Answer these questions about imbalanced classification scenarios covered in this chapter.",
+  "questions": [
+    {
+      "id": "id-q1",
+      "type": "multiple-choice",
+      "question": "A fraud detection model reports 99.5% accuracy on a dataset where 0.3% of transactions are fraudulent. Which statement is most defensible?",
+      "options": [
+        "The model is excellent — 99.5% accuracy is a state-of-the-art result.",
+        "The model has likely learned to predict 'not fraud' for everything — 99.7% is the accuracy of that trivial classifier, and 99.5% is plausibly close to it. You need to see precision and recall before concluding anything.",
+        "The accuracy is too low — a 99.7% trivial baseline means the model is underperforming and should be discarded.",
+        "Accuracy is always unreliable; no classification model should ever report accuracy."
+      ],
+      "correct": 1,
+      "explanation": "Option B correctly identifies the accuracy paradox: predicting 'not fraud' for every transaction would score 99.7% on this data, so a reported 99.5% tells you almost nothing about whether the model is actually catching fraud. The correct next step is to inspect precision and recall to see whether the model is finding any positives at all. Option A mistakes high accuracy for quality on imbalanced data. Option C reads 99.5% as underperformance — possible but cannot be concluded without the precision/recall split. Option D overgeneralises: accuracy is useful on balanced data; it is misleading only when one class dominates.",
+      "linkedObjective": "id-obj-1"
+    },
+    {
+      "id": "id-q2",
+      "type": "multiple-choice",
+      "question": "A classifier's confusion matrix is: TP = 40, FP = 60, FN = 10, TN = 890. What are the precision, recall, and F1 scores?",
+      "options": [
+        "Precision 0.80, Recall 0.40, F1 0.53",
+        "Precision 0.40, Recall 0.80, F1 0.53",
+        "Precision 0.50, Recall 0.50, F1 0.50",
+        "Precision 0.93, Recall 0.93, F1 0.93"
+      ],
+      "correct": 1,
+      "explanation": "Precision = TP / (TP + FP) = 40 / (40 + 60) = 0.40. Recall = TP / (TP + FN) = 40 / (40 + 10) = 0.80. F1 = 2 · precision · recall / (precision + recall) = 2 · 0.40 · 0.80 / (0.40 + 0.80) = 0.64 / 1.20 = 0.533. Option A swaps precision and recall (easy mistake — the formulas look symmetric at first glance). Option C is a made-up middle-ground answer. Option D is the overall accuracy ((40 + 890) / 1000 = 0.93) reported three times — a common trap when the question asks for the imbalanced-data metrics specifically.",
+      "linkedObjective": "id-obj-2"
+    },
+    {
+      "id": "id-q3",
+      "type": "ordering",
+      "question": "A classifier's true positive rate is 0.9 and false positive rate is 0.05. The positive class is 0.5% of the dataset (5,000 positives out of 1,000,000 examples). Put these four metrics in order from the most optimistic (highest) to the most honest (most reflective of actual performance).",
+      "items": [
+        "Precision = TP / (TP + FP) = 4,500 / (4,500 + 49,750) ≈ 0.08",
+        "Accuracy = (TP + TN) / total ≈ 94.5%",
+        "Recall (= TPR) = 0.9",
+        "ROC-AUC, bounded above by and near 1 since TPR is high and FPR is low"
+      ],
+      "correctOrder": [1, 3, 2, 0],
+      "explanation": "The ordering from most optimistic to most honest is: accuracy (index 1 — 94.5%, dominated by the huge TN count), ROC-AUC (index 3 — bounded near 1 because FPR is small relative to TPR, but FPR's denominator is dominated by easy negatives), recall (index 2 — a genuine 0.9 measurement of how many positives were caught), precision (index 0 — a brutally honest 0.08 reflecting that only 8% of flagged examples were actually positive, which is what operators actually experience). Precision is the most informative metric here because it answers 'when this model flags something, should I believe it?' — the answer is 'almost never' at 0.08 despite the other three metrics looking reasonable. The correct order as indices is [1, 3, 2, 0].",
+      "linkedObjective": "id-obj-3"
+    },
+    {
+      "id": "id-q4",
+      "type": "true-or-false",
+      "statement": "A medical imaging team has a cancer-screening model with precision 0.4 and recall 0.85 at threshold 0.5. They believe missing a cancer is roughly 30× more costly than a false positive (unnecessary biopsy). Lowering the threshold to 0.3 — even though it will reduce precision further and inflate false positives — is a defensible choice because the cost asymmetry prioritises catching every real positive.",
+      "correct": true,
+      "explanation": "True. When the cost of false negatives dramatically exceeds the cost of false positives (here 30:1), the cost-optimal operating point is almost always a low threshold: catch as many real positives as possible, even at the cost of many false alarms. Each missed cancer is 30× more expensive than an unnecessary biopsy, so as long as the reduction in false negatives outweighs the increase in false positives by more than a factor of 30, lowering the threshold is net beneficial. The standard rigorous approach: enumerate the threshold vs total weighted cost trade-off across the PR curve and pick the threshold minimising weighted cost on the validation set, then verify on the test set. A 30:1 ratio typically pushes the cost-optimal threshold into the 0.2–0.3 range for most realistic screening datasets. The medical field has long-established workflows built around this exact principle: high-recall screening followed by lower-recall, higher-precision confirmation (biopsy or second-opinion imaging) — the whole pipeline is engineered to exploit the cost asymmetry without requiring any single model to be high-precision.",
+      "linkedObjective": "id-obj-4"
+    }
+  ]
+}

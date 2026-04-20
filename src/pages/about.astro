@@ -1,5 +1,19 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
+import { authorJsonLd, publisherJsonLd } from '@lib/seo/jsonld';
+
+// /about is the canonical URL behind the Person @id — emit the full Person
+// schema here so search engines bind the author profile to this page.
+const aboutJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'AboutPage',
+    url: 'https://seeingml.com/about',
+    mainEntity: { '@id': 'https://seeingml.com/about#author' },
+  },
+  authorJsonLd(),
+  publisherJsonLd(),
+];
 ---
 
 <BaseLayout
@@ -7,6 +21,7 @@ import BaseLayout from '@layouts/BaseLayout.astro';
   description="SeeingML is a solo project built by Muhammad Aashir Irshad — interactive visual learning for machine learning."
   canonicalUrl="https://seeingml.com/about"
   keywords={['about', 'SeeingML', 'machine learning', 'interactive learning']}
+  jsonLd={aboutJsonLd}
 >
   <div class="mx-auto max-w-[var(--max-w-prose)] px-6 pb-24 pt-16 lg:px-8">
 

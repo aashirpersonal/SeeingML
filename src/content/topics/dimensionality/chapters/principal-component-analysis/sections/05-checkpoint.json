@@ -1,0 +1,61 @@
+{
+  "id": "pca-checkpoint",
+  "chapterId": "principal-component-analysis",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Answer these questions about PCA scenarios covered in this chapter.",
+  "questions": [
+    {
+      "id": "pca-q1",
+      "type": "multiple-choice",
+      "question": "Two standardised features x1 and x2 have correlation r = 0.85. Their covariance matrix is [[1, 0.85], [0.85, 1]]. What are the eigenvalues, and what fraction of total variance does PC1 capture?",
+      "options": [
+        "Eigenvalues 1 and 0.85; PC1 captures 54%.",
+        "Eigenvalues 1.85 and 0.15; PC1 captures 92.5%.",
+        "Eigenvalues 2 and 0 because the matrix is rank-deficient; PC1 captures 100%.",
+        "Eigenvalues 0.85 and 0.15; PC1 captures 85%."
+      ],
+      "correct": 1,
+      "explanation": "For any symmetric 2×2 matrix [[a, b], [b, a]] the eigenvalues are a + b and a − b, giving 1 + 0.85 = 1.85 and 1 − 0.85 = 0.15. PC1's fraction of total variance is 1.85 / (1.85 + 0.15) = 1.85 / 2.0 = 92.5%. Option A mistakes the correlation for the eigenvalue. Option C confuses the rank-deficient case (r = 1, giving eigenvalues 2 and 0) with the high-correlation case. Option D misstates both eigenvalues; the two eigenvalues must always sum to the trace of the covariance matrix, which is 2 here.",
+      "linkedObjective": "pca-obj-2"
+    },
+    {
+      "id": "pca-q2",
+      "type": "multiple-choice",
+      "question": "An analyst builds a PCA pipeline on a 10,000-row dataset with 50 features. The scree plot shows cumulative variance of 64% at k=3, 85% at k=7, and 95% at k=15. Which choice of k is most defensible for a downstream linear classifier?",
+      "options": [
+        "k=3 — it is the smallest and the curse of dimensionality is worst in higher d.",
+        "k=7 — 85% cumulative variance is near the typical elbow and is a reasonable default.",
+        "k=15 — always retain at least 95% of variance regardless of the downstream task.",
+        "k=50 — there is no reason to reduce at all; just use the full feature set."
+      ],
+      "correct": 1,
+      "explanation": "Option B is the most defensible starting point. 85% cumulative variance at k=7 means the scree has already passed its steepest region and additional components are adding small amounts. This is a common sweet spot for downstream linear classifiers where the variance below 85% tends to be noise. Option A is too aggressive — k=3 at only 64% variance may lose signal the classifier needed. Option C treats 95% as a universal rule when 85% is often better for downstream performance. Option D ignores that the original 50 features may have correlation-induced instability that PCA was supposed to fix. The correct practice is to try k=7 and validate against the downstream task, adjusting up to 15 or down to 3 if task performance suggests it.",
+      "linkedObjective": "pca-obj-3"
+    },
+    {
+      "id": "pca-q3",
+      "type": "ordering",
+      "question": "Put the following steps in the correct order for a leakage-free PCA pipeline applied to a train/test split dataset.",
+      "items": [
+        "Fit PCA on the scaled training features and transform training, validation, and test features using the fitted rotation.",
+        "Split the dataset into train, validation, and test.",
+        "Fit a StandardScaler on the training features and transform training, validation, and test features using the fitted scaler.",
+        "Fit the downstream classifier on the training PCA scores and evaluate on the test PCA scores."
+      ],
+      "correctOrder": [1, 2, 0, 3],
+      "explanation": "The correct order is: split (item index 1), scale training only (index 2), then fit PCA on training only (index 0), then fit and evaluate classifier (index 3). Splitting first ensures no test or validation information ever touches the scaler or PCA's rotation. Fitting the scaler on training only produces per-feature means and standard deviations that do not leak. Fitting PCA on the scaled training only produces a rotation informed only by training data — the same rotation is then applied to validation and test rows without refitting. Finally the classifier is fitted on training PCA scores and evaluated on test PCA scores. Fitting PCA on the full dataset before splitting would be leakage — the rotation would reflect test-row statistics, inflating the measured test accuracy. The correct order as indices is [1, 2, 0, 3].",
+      "linkedObjective": "pca-obj-4"
+    },
+    {
+      "id": "pca-q4",
+      "type": "true-or-false",
+      "statement": "A data team applies PCA to a 40-feature customer dataset where most features are 1-5 Likert scales but one feature is annual income in raw dollars (values ranging from 20,000 to 200,000). PC1's loadings are 0.99 on income and essentially zero on all other features. They conclude PC1 represents a 'wealth axis' that captures most of the meaningful variation in the dataset.",
+      "correct": false,
+      "explanation": "False. PC1 loaded almost entirely on income because income's raw variance (about 10^9) swamps every Likert feature's variance (at most a few units). This is not a discovery about the dataset's structure; it is a preprocessing mistake. Without standardisation, PCA reports the highest-variance column as PC1 by construction, no matter how informative it is relative to the others. The fix is to fit a StandardScaler before PCA — then every feature contributes variance 1 and PC1 reflects actual co-variation structure. The 'wealth axis' interpretation may end up correct after standardisation, or it may not — but with raw values it is being produced by the arithmetic of scale alone, not by any data-driven insight.",
+      "linkedObjective": "pca-obj-4"
+    }
+  ]
+}

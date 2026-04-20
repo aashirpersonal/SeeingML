@@ -1,0 +1,120 @@
+{
+  "id": "overfitting-underfitting",
+  "topicId": "data-splits-evaluation",
+  "domainId": "data-features",
+  "slug": "overfitting-underfitting",
+  "title": "Overfitting and Underfitting",
+  "shortTitle": "Overfitting & Underfitting",
+  "tagline": "When a model is too simple, too complex, or just right — and how to tell which",
+  "overview": "A model that is too simple misses the real structure in the data (underfit). A model that is too complex memorises the training set's noise (overfit). Both produce bad generalisation but in opposite ways. This chapter develops the diagnostic — the gap between training and validation error — and the three main remedies: more data, less capacity, and regularisation. It closes the loop with Cross-Validation from the previous chapter by answering 'what do I do once CV tells me my model is in the wrong regime?'",
+  "realWorldHook": "A data scientist trains a decision tree on 5,000 bank loan applications. Training accuracy: 99.8%. Validation accuracy: 71%. The model has memorised the training set — it will ship with confidence and fail the moment it meets tomorrow's applicants. A week later the same person trains a logistic regression and reports training accuracy 74% and validation accuracy 73%. The first model is overfit; the second is underfit. The 28-point train-val gap on the tree and the flat 73% of the logistic regression are two faces of the same bias–variance trade-off, and the fix for each is completely different.",
+  "order": 3,
+  "learningObjectives": [
+    {
+      "id": "ou-obj-1",
+      "bloom": "understand",
+      "text": "Define overfitting and underfitting in terms of the gap between training and validation error: overfitting shows low train error with high val error (memorisation), underfitting shows both high (too simple)."
+    },
+    {
+      "id": "ou-obj-2",
+      "bloom": "apply",
+      "text": "Read a train/validation error curve as model complexity grows and identify the 'sweet spot' — the complexity minimising validation error — as distinct from the 'best' training error, which always favours complexity."
+    },
+    {
+      "id": "ou-obj-3",
+      "bloom": "analyse",
+      "text": "Diagnose whether a given train/val gap represents overfit, underfit, or well-calibrated and choose the corresponding remedy — more data, less capacity, more regularisation — based on the specific failure mode."
+    },
+    {
+      "id": "ou-obj-4",
+      "bloom": "understand",
+      "text": "Explain how L2 (ridge) regularisation and early stopping shrink effective model capacity, and when to use them versus reducing model size directly."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Is overfitting always bad?",
+      "answer": "For any model intended to generalise to new data, yes. The mechanism is the same everywhere: the model has optimised its parameters specifically to reduce error on the training examples, so its training error is an underestimate of its true error. The larger the gap between training and validation error, the more severe the overfit. The only scenario where heavy overfitting is intentional is memorisation tasks (training set lookup, caching), which are rare in modelling contexts."
+    },
+    {
+      "question": "Why does more data help with overfitting?",
+      "answer": "An overfit model has memorised specific training examples because there were few enough of them that memorisation was cheaper than learning the real pattern. Adding more training data makes memorisation progressively harder — at some point the model must abstract to capture the pattern, because the cost of storing every example exceeds the cost of generalising. This is why sample complexity (amount of data) and effective capacity (model size + regularisation) are tightly coupled: cutting one can often substitute for increasing the other."
+    },
+    {
+      "question": "What does regularisation actually do mathematically?",
+      "answer": "L2 regularisation (ridge) adds a penalty of λ times the sum of squared coefficients to the loss function. This encourages the optimiser to pick coefficients that are small unless the data strongly demands otherwise — in practice, small coefficients produce smoother functions that are less capable of fitting noise. L1 regularisation (lasso) penalises the sum of absolute coefficients, which has the useful side effect of driving many coefficients to exactly zero — an automatic feature-selection mechanism. Both shrink effective capacity without reducing the nominal model size."
+    },
+    {
+      "question": "How is early stopping different from regularisation?",
+      "answer": "Early stopping monitors validation error during training and stops when it starts to rise, even if training error is still falling. Conceptually it limits the 'effective' number of training iterations rather than the model's parameter-space capacity, but empirically it has a very similar effect: it prevents the model from exploiting noise-level features it would discover only with more training steps. It is essentially free (just monitor val error during training), so it is a standard default in deep learning even alongside other regularisation techniques."
+    },
+    {
+      "question": "How do I tell overfitting from dataset drift?",
+      "answer": "Overfitting is diagnosed within the training/validation split you have — large train-val gap, unchanging test-set distribution. Dataset drift is diagnosed across time or populations — the training data was collected from one distribution, the deployment environment has a different one. A model can appear to generalise well on a held-out test set from the same distribution as training, then fail in production because the production distribution differs. The fix for overfitting is the techniques in this chapter; the fix for drift is monitoring and periodic retraining on fresh data, not a model change."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ou-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 10,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "The Gap Between Training and Validation"
+    },
+    {
+      "id": "ou-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "ou-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 5,
+      "contentPath": "sections/03-playground.json",
+      "title": "Fit a Polynomial — Watch Overfitting Happen"
+    },
+    {
+      "id": "ou-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Three Knobs for Model Fit"
+    },
+    {
+      "id": "ou-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 21,
+  "difficulty": "intermediate",
+  "previousChapterId": "cross-validation",
+  "nextChapterId": "imbalanced-data",
+  "seo": {
+    "title": "Overfitting and Underfitting — SeeingML",
+    "description": "Build intuition for the bias-variance trade-off by watching a polynomial fit respond to degree, noise, and L2 regularisation in real time. Learn to diagnose overfit, underfit, and the sweet spot from train/validation error curves.",
+    "keywords": ["overfitting", "underfitting", "bias-variance tradeoff", "regularisation", "ridge regression", "L2", "model complexity", "machine learning"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/data-splits-evaluation/overfitting-underfitting",
+    "ogTitle": "Overfitting and Underfitting — SeeingML",
+    "ogDescription": "When a model is too simple, too complex, or just right — the bias-variance trade-off with an interactive polynomial-fit playground.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Overfitting and Underfitting — SeeingML",
+    "twitterDescription": "When a model is too simple, too complex, or just right — the bias-variance trade-off with an interactive polynomial-fit playground.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-04-20T00:00:00Z"
+}

@@ -1,0 +1,184 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "tvt-playground",
+  "chapterId": "train-validation-test-splits",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 4,
+  "playgroundType": "scatter-boundary",
+  "title": "How the Split Shapes the Boundary",
+  "subtitle": "Vary dataset size, noise, and split ratio — watch what changes and what does not",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A simplified two-feature version of the bank loan dataset. Each point is an applicant and the two colours are the two classes (repaid versus defaulted). Every applicant is visibly assigned to one of the three splits: solid dots are the training set, faded dots are the validation set, and dashed-outlined dots are the held-out test set. The accent-coloured line is the decision boundary the model learns — and crucially, it is fitted on the training dots only, so the boundary shifts when you move the train ratio slider.",
+    "elementMeaning": "Point style encodes split assignment: solid = train (what the model sees), faded = validation (tuning workbench), dashed = test (locked envelope). The accent-coloured boundary is the nearest-centroid rule learned from training points alone — validation and test dots never contribute to its position. The legend in the top-right shows the count in each split and, in parentheses, the per-class counts (class 0 / class 1) so stratification effects are numerically visible.",
+    "axes": {
+      "x": "Feature 1 (standardised)",
+      "y": "Feature 2 (standardised)"
+    },
+    "defaultStateDescription": "200 applicants (100 per class), moderate noise, 70% training ratio, stratified split. The legend reads Train: 140 (70/70) · Validation: 30 (15/15) · Test: 30 (15/15) — stratification guarantees the same class ratio in every split. The accent-coloured boundary is fitted on the 140 training dots.",
+    "whatToNotice": "Move the train ratio slider and watch the point styles redistribute — more solid dots at 0.9, more dashed-outline dots at 0.5. The boundary shifts slightly because the training centroids are computed on a different subset. Toggle stratify off and inspect the per-class counts in the legend parentheses — without stratification, the held-out sets can drift away from the balanced 50/50 ratio purely by random chance."
+  },
+  "parameters": [
+    {
+      "id": "pointsPerClass",
+      "label": "Applicants per class",
+      "scenarioLabel": "Applicants per class",
+      "description": "The number of applicants in each of the two classes. Total dataset size is twice this number.",
+      "tooltip": "Controls the absolute size of the dataset. With 50 per class you have 100 applicants total — small enough that a single random split produces high-variance estimates. With 400 per class you have 800, large enough that a single split gives a trustworthy measurement.",
+      "type": "slider",
+      "default": 100,
+      "min": 50,
+      "max": 400,
+      "step": 10,
+      "affects": "tvt-scatter",
+      "pedagogicalWeight": "core",
+      "group": "dataset"
+    },
+    {
+      "id": "noiseLevel",
+      "label": "Noise level",
+      "scenarioLabel": "Noise level",
+      "description": "How much the two classes overlap. Low noise means clear separation; high noise means heavy overlap.",
+      "tooltip": "Controls how separable the two classes are. At low noise, the classes sit as tight clusters with a clear boundary between them — any held-out evaluation will look easy. At high noise, the classes overlap heavily and even the training-set accuracy is far from perfect. Real datasets with imbalanced, noisy features usually sit somewhere in the middle of this slider.",
+      "type": "slider",
+      "default": 0.35,
+      "min": 0.05,
+      "max": 0.9,
+      "step": 0.05,
+      "affects": "tvt-scatter",
+      "pedagogicalWeight": "core",
+      "group": "dataset"
+    },
+    {
+      "id": "trainRatio",
+      "label": "Training fraction",
+      "scenarioLabel": "Training fraction",
+      "description": "Fraction of the dataset allocated to training; the remainder is split evenly between validation and test.",
+      "tooltip": "Controls what fraction of the dataset trains the model. At 0.70, the remaining 30% splits into 15% validation and 15% test — the standard 70/15/15. At 0.90, validation and test each get 5%, which starves them of examples. At 0.50, the model trains on half the data — enough for many classifiers, but waste if the held-out sets are already large enough.",
+      "type": "slider",
+      "default": 0.70,
+      "min": 0.5,
+      "max": 0.9,
+      "step": 0.05,
+      "affects": "tvt-interpretation",
+      "pedagogicalWeight": "core",
+      "group": "split"
+    },
+    {
+      "id": "stratify",
+      "label": "Stratified split",
+      "scenarioLabel": "Stratified split",
+      "description": "Preserve the class ratio in every split. Turn off to see what a purely random split risks.",
+      "tooltip": "Stratified sampling enforces the same class ratio in every split. For this balanced two-class scenario the effect is mild; for an 8% default rate on the bank's real dataset, turning stratification off can put 60% more defaulters in one fold than another purely by chance. The general rule: stratify whenever the target variable is imbalanced.",
+      "type": "toggle",
+      "default": true,
+      "affects": "tvt-interpretation",
+      "pedagogicalWeight": "secondary",
+      "group": "split"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "dataset",
+      "label": "Dataset",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "split",
+      "label": "Split settings",
+      "collapsible": false,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "randomClassificationDataset"
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "tvt-insight-1",
+      "trigger": "Slide train ratio from 0.9 back down to 0.5 and watch the legend counts",
+      "observation": "At 0.9, the legend reads Train: 180 · Validation: 10 · Test: 10. At 0.5, it becomes Train: 100 · Validation: 50 · Test: 50. The solid-dot population in the scatter grows and shrinks in lockstep.",
+      "explanation": "The slider is not cosmetic — it physically reassigns each applicant to a split. With only 10 validation applicants you cannot reliably measure any metric to within more than several percentage points. With 50 each, the held-out estimates are stable but the model has lost 40% of the data it could have learned from. The visible dot counts make the trade-off tangible."
+    },
+    {
+      "id": "tvt-insight-2",
+      "trigger": "Toggle stratify off and check the per-class counts in the legend",
+      "observation": "With stratify on, every split's parentheses show balanced class counts like (15 / 15). Toggle stratify off at an extreme train ratio (say 0.9) and the held-out splits can drift — one fold might carry (7 / 3) while another carries (4 / 6).",
+      "explanation": "Stratification is a guarantee about class ratios across splits. For the balanced synthetic data here, the drift without stratification is modest because each class has equal prior. For the bank's real 8% default rate, the same mechanism can produce held-out folds with 4 or 14 defaulters purely by chance — enough to swing any rare-class metric by several percentage points. Turn stratify on whenever the target variable is imbalanced."
+    },
+    {
+      "id": "tvt-insight-3",
+      "trigger": "Move the train ratio and watch the accent-coloured boundary shift",
+      "observation": "The boundary line wobbles subtly as the train ratio changes. It is computed from training-set centroids only, so when different applicants are in the training set the centroids move slightly and the boundary with them.",
+      "explanation": "This is the entire reason evaluation has to happen on held-out data. The model's internal parameters — here, the two class centroids — depend on which applicants it saw during training. Validation and test applicants have never influenced those parameters. If you evaluated the model on its training set you would be measuring how well it memorised those specific centroids. The boundary's visible dependence on train composition is a preview of the same phenomenon in every real classifier."
+    },
+    {
+      "id": "tvt-insight-4",
+      "trigger": "Set noise to 0.8 and observe how the boundary copes",
+      "observation": "At high noise, the two classes overlap heavily. The nearest-centroid boundary still falls roughly between the class means, but many training applicants of each class are on the wrong side of the line.",
+      "explanation": "The boundary is optimised only over the training subset, and even within training it cannot separate the inseparable. A held-out test set would measure a similar error rate — which is the correct behaviour: honest evaluation reflects the true difficulty of the problem, not an overfit memory of the training specifics."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "tvt-interp-default",
+      "conditions": [],
+      "headline": "The 70/15/15 default",
+      "body": "The training ratio is 0.70: 70% of applicants fit the model, 15% form a validation set for comparing configurations, 15% are held out for the final test. Stratification is on, so every split carries the same class proportions as the full dataset. With 100 applicants per class the validation and test sets each have 30 applicants — adequate for a simple two-class problem, but borderline for any metric focused on a rare class.",
+      "implication": "70/15/15 is the starting point for datasets in the low thousands. Above 100,000 rows you can shrink validation and test; below 1,000 rows you will likely move to cross-validation, covered in the next chapter.",
+      "leadsTo": "Cross-Validation (Data Splits & Evaluation Foundations topic, Chapter 2)"
+    },
+    {
+      "id": "tvt-interp-small-train",
+      "conditions": [
+        { "param": "trainRatio", "operator": "<=", "value": 0.55 }
+      ],
+      "headline": "Small training set",
+      "body": "At a 50/25/25 or 55/22.5/22.5 split, the model gets barely more than half the data. For the current dataset size, the held-out sets are comfortable — 25% of the total gives plenty of examples to evaluate on — but the model has lost a meaningful fraction of the patterns it could have learned from.",
+      "implication": "Giving up more than a quarter of the data to held-out sets rarely pays off. The marginal improvement in estimate reliability from 15% to 25% test set is small once the test set is already a few hundred rows. The marginal loss in model quality from shrinking training data by the same amount can be substantial."
+    },
+    {
+      "id": "tvt-interp-large-train",
+      "conditions": [
+        { "param": "trainRatio", "operator": ">=", "value": 0.85 }
+      ],
+      "headline": "Large training, tiny held-out",
+      "body": "At a 90/5/5 split, the validation and test sets each have only 5% of the data. With 200 applicants total that is 10 applicants per held-out set — too few for any metric to be stable. With 800 applicants total (400 per class), 5% is 40 rows per held-out set, which is adequate but still borderline for measuring rare-class performance.",
+      "implication": "Large training ratios make sense when the absolute count in each held-out split is already comfortable — typically datasets with hundreds of thousands of rows or more. At small and medium sizes, keeping val and test at 10–20% each is more prudent."
+    },
+    {
+      "id": "tvt-interp-no-stratify",
+      "conditions": [
+        { "param": "stratify", "operator": "==", "value": false }
+      ],
+      "headline": "Random, unstratified split",
+      "body": "With stratification off, the split is a deterministic pseudo-random shuffle followed by a position-based slice — class labels play no role in who lands where. Read the parentheses in the legend to see the effect: the per-class counts can drift away from the balanced 50/50 split, especially at extreme train ratios where the held-out subsets are small enough for random sampling variance to matter.",
+      "implication": "Turning stratification off is only safe when the target variable is already well-balanced and the splits are large. The bank's real 8% default rate makes stratification essential; a single unstratified fold at that imbalance can land with 4% or 14% defaulters, and the false-negative rate — the metric the credit risk committee cares about — then swings several percentage points from split noise alone. Default to stratify=true for every classification problem unless you have measured otherwise."
+    },
+    {
+      "id": "tvt-interp-tiny-dataset",
+      "conditions": [
+        { "param": "pointsPerClass", "operator": "<=", "value": 75 }
+      ],
+      "headline": "Tiny dataset — consider cross-validation",
+      "body": "With 150 or fewer total applicants, any single 70/15/15 split leaves a validation set of ~22 rows and a test set of ~22 rows. Running the model through several random seeds would produce different validation accuracies purely from which 22 applicants landed in each split — the estimate variance is comparable to the differences you might care about.",
+      "implication": "At this scale, a single split is the wrong tool. Cross-validation (next chapter) gets a more reliable estimate by repeating the split many times and averaging. You still need a test set — held out from the CV process — for the final honest measurement.",
+      "leadsTo": "Cross-Validation (Data Splits & Evaluation Foundations topic, Chapter 2)"
+    }
+  ],
+  "initialState": {
+    "pointsPerClass": 100,
+    "noiseLevel": 0.35,
+    "trainRatio": 0.70,
+    "stratify": true,
+    "numClasses": 2
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground shows a two-feature synthetic classification dataset with adjustable size, noise, training ratio, and stratification. Every applicant is visibly assigned to train, validation, or test: solid-fill dots are training, faded dots are validation, and dashed-outline dots are held-out test. A legend in the top-right corner shows the count in each split with per-class counts in parentheses, so stratification effects are numerically visible. The accent-coloured decision boundary is fitted on training points only and shifts subtly as the train ratio changes. At the default 200-applicant dataset with a 70% training ratio and stratified split, the legend reads Train: 140 (70/70), Validation: 30 (15/15), Test: 30 (15/15).",
+  "a11yDescription": "Scatter plot showing a two-class classification dataset split into training, validation, and test sets. Training applicants are shown as solid filled dots, validation applicants as faded dots, and test applicants as dashed-outline dots. The accent-coloured line is the decision boundary, fitted from the training applicants only. A legend in the top-right corner lists the count in each split with per-class counts in parentheses. Controls allow adjusting the number of applicants per class, the noise level, the training fraction, and whether the split is stratified. The interpretation panel below updates to explain the consequences of the current settings."
+}

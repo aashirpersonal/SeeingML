@@ -25,7 +25,9 @@ Temperature in London varies around a long-run average. Most days are near the m
 This pattern — symmetric, bell-shaped concentration around a central value — is the <KeyTerm id="normal-distribution">normal distribution</KeyTerm>. It is characterised by two parameters:
 
 - **μ (mean):** the centre of the bell, where the distribution peaks
-- **σ (standard deviation):** the width of the bell — how spread out values are around the mean
+- **σ (standard deviation):** the width of the bell — the typical distance from the mean
+
+A concrete way to read σ: about 68% of values fall within μ ± σ, and about 95% fall within μ ± 2σ. If a city's daily high temperature averages μ = 15°C with σ = 4°C, most days (roughly two-thirds of the year) land between 11°C and 19°C, and nearly all days sit between 7°C and 23°C. Swap σ for a larger value and the same "most days" range widens in lockstep. Swap it for a smaller one and the days cluster tightly around the average.
 
 The bell curve is fully determined by μ and σ — no other information is needed. A smaller σ produces a taller, narrower bell. A larger σ produces a wider, flatter bell. The total area under the curve always equals 1, regardless of the shape.
 
@@ -51,6 +53,8 @@ Daily rainfall behaves differently. Most days in London produce a few millimetre
 This pattern — highest probability near zero, decaying continuously toward higher values — is the <KeyTerm id="exponential-distribution">exponential distribution</KeyTerm>. It is characterised by a single parameter:
 
 - **λ (rate):** how steeply the distribution decays. High λ means heavy concentration near zero — most events are small. Low λ means a slower decay — larger values occur with more relative frequency.
+
+A concrete way to read λ: the average value equals 1/λ. If daily rainfall follows an exponential with λ = 0.5 (per millimetre), the mean rainfall is 1/0.5 = 2 mm per day — most days dry or near-dry, with the occasional heavier shower pulling the average up. Double λ and the mean halves: rainfall becomes even more concentrated near zero. Halve λ and the mean doubles: larger amounts become correspondingly more common. Unlike the normal distribution's two knobs, the exponential has only one — λ alone controls both the shape and the average.
 
 <FigureCanvas
   client:load

@@ -24,7 +24,7 @@ export function SliderControl({ param, value, onChange }: ControlProps) {
         step={param.step ?? 0.01}
         value={numValue}
         onChange={(e) => onChange(e.target.valueAsNumber)}
-        className="w-full cursor-pointer accent-[var(--color-accent)]"
+        className="w-full cursor-pointer accent-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
       />
       {param.affects && (
         <p className="mt-0.5 text-xs text-[var(--color-text-subtle)]">Affects: {param.affects}</p>

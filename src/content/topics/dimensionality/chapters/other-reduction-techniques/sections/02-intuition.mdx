@@ -1,0 +1,16 @@
+---
+id: "ort-intuition"
+chapterId: "other-reduction-techniques"
+type: "intuition"
+order: 2
+estimatedMinutes: 1
+highlightTarget: "methods-comparison"
+---
+
+A research team has a dataset of 50,000 cell images described by 512-dimensional features produced by a vision neural network. They want to visualise whether cells of different types naturally cluster in the feature space. They are choosing between PCA, t-SNE, UMAP, and LDA.
+
+Before picking a method:
+
+- If the team does NOT have cell-type labels, which of the four methods are not viable and why? Of the remaining methods, which would give the most informative visualisation and which would run the fastest on 50,000 points?
+- The cells cluster in the feature space but the boundaries between clusters are non-linear (clusters curve around each other). Which method would best preserve this structure — and why would PCA struggle even if the team had plenty of compute?
+- If the team DOES have cell-type labels for a subset of the data and their actual downstream goal is classification (not just visualisation), what is the most defensible method choice, and how does the number of cell types affect that choice?

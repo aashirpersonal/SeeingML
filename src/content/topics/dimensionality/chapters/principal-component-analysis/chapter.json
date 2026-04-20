@@ -1,0 +1,120 @@
+{
+  "id": "principal-component-analysis",
+  "topicId": "dimensionality",
+  "domainId": "data-features",
+  "slug": "principal-component-analysis",
+  "title": "Principal Component Analysis",
+  "shortTitle": "PCA",
+  "tagline": "Replace many correlated features with a few directions of maximum variance",
+  "overview": "PCA takes a dataset of potentially correlated features and rotates the coordinate system so that the new axes — the principal components — point along the directions of greatest variance. Each principal component is an eigenvector of the data's covariance matrix, its eigenvalue measuring how much of the variance lies along that direction. This chapter develops PCA geometrically (the rotation view), algebraically (the covariance eigendecomposition), and operationally (scree plots, variance-retention thresholds, fit-on-train-only discipline).",
+  "realWorldHook": "A data scientist's 10-feature housing dataset has a top-left correlation cluster of sqft/rooms/bedrooms/baths at r > 0.7. Running PCA produces one principal component — PC1 — that captures 57% of the dataset's total variance all by itself, and the first three principal components together capture 87%. The original 10 noisy, correlated columns can be replaced by 3 clean, uncorrelated ones with almost no loss. The downstream linear regression's coefficients are stable for the first time.",
+  "order": 3,
+  "learningObjectives": [
+    {
+      "id": "pca-obj-1",
+      "bloom": "understand",
+      "text": "Explain PCA as a rotation of the feature-space axes to align with the directions of maximum data variance, so correlated features are replaced by uncorrelated linear combinations ordered by how much spread they carry."
+    },
+    {
+      "id": "pca-obj-2",
+      "bloom": "understand",
+      "text": "Describe how the principal components are the eigenvectors of the data's covariance matrix, with each eigenvalue equal to the variance of the data projected onto that eigenvector, and explain why symmetric covariance matrices guarantee real perpendicular principal components."
+    },
+    {
+      "id": "pca-obj-3",
+      "bloom": "apply",
+      "text": "Read a scree plot and cumulative-variance curve to choose the number of components k to keep, using practical retention thresholds (80%, 95%) and the elbow rule where marginal variance contribution sharply decreases."
+    },
+    {
+      "id": "pca-obj-4",
+      "bloom": "analyse",
+      "text": "Identify common PCA pitfalls — unscaled features letting high-variance columns dominate the components, fitting PCA on the full dataset before the train/test split (leakage), interpreting PC loadings as causal relationships — and explain what to do instead."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What does 'direction of maximum variance' mean concretely?",
+      "answer": "Imagine you have a cloud of points in a 2D plane where the cloud is stretched diagonally — long along one direction, thin perpendicular to it. The direction of maximum variance is the long axis: the direction along which the points are most spread out. If you projected every point onto that axis (dropped each one straight onto the line), the resulting 1D values would have the largest possible variance for any single direction. PC1 is that direction. PC2 is the direction of maximum variance among all directions perpendicular to PC1 — which in 2D just means the perpendicular direction itself."
+    },
+    {
+      "question": "Why must the features be standardised before PCA?",
+      "answer": "PCA finds directions of maximum variance in the feature space. If one feature is measured in thousands (annual income) and another in units (number of children), the income feature's variance is millions of times larger purely because of its scale, so PC1 will point almost entirely along the income axis regardless of the underlying relationships. Standardising every feature to mean 0 and variance 1 first (StandardScaler) ensures that variance measures genuine spread rather than scale mismatch. Without standardisation, PCA is often useless — the top components just recover the biggest-scale features."
+    },
+    {
+      "question": "How do I choose how many components to keep?",
+      "answer": "Three common approaches. First, a variance threshold: keep enough components to reach 80% or 95% of total variance. The 80% rule is aggressive (keeps fewer components); 95% is conservative (more). Second, the elbow rule: plot the variance explained per component and look for the point where the curve levels off — below the elbow, additional components contribute negligibly. Third, downstream task performance: try different values of k and see which gives the best validation accuracy on the model you actually care about. The variance threshold is the fastest, the elbow is usually close to optimal, and the task-specific evaluation is the most rigorous."
+    },
+    {
+      "question": "What does a principal component 'mean' in terms of the original features?",
+      "answer": "Each principal component is a specific weighted sum of the original features. The weights are called the loadings. A PC1 loading like (0.55 · sqft + 0.50 · rooms + 0.45 · bedrooms + 0.40 · baths + small terms for others) can be interpreted as a 'house size' index — a weighted summary of the correlated size-related features. Loadings are a hint at interpretability but should not be overclaimed. They reflect the geometry of the feature space, not any causal or conceptual structure. Two datasets with the same correlation structure but very different real-world meaning will produce identical PC1 loadings."
+    },
+    {
+      "question": "Is PCA a lossless transformation?",
+      "answer": "If you keep all d components (the full rotation), yes — PCA is just a change of basis and the inverse transformation recovers the original data exactly. If you keep only the top k components (the usual compression use), no — the discarded components represent variance that cannot be recovered. The reconstruction error is exactly equal to the sum of the discarded eigenvalues, so a scree plot directly quantifies how much information you lose at each choice of k."
+    }
+  ],
+  "sections": [
+    {
+      "id": "pca-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 10,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "Rotation, Projection, Compression"
+    },
+    {
+      "id": "pca-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "pca-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/03-playground.json",
+      "title": "Eigenvectors as the Axes PCA Finds"
+    },
+    {
+      "id": "pca-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "What PCA Is and What It Is Not"
+    },
+    {
+      "id": "pca-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 20,
+  "difficulty": "intermediate",
+  "previousChapterId": "correlation-redundancy",
+  "nextChapterId": "other-reduction-techniques",
+  "seo": {
+    "title": "Principal Component Analysis — SeeingML",
+    "description": "Understand PCA geometrically (rotation to axes of maximum variance), algebraically (eigenvectors of the covariance matrix), and operationally (scree plots, variance retention, preprocessing order). The core tool for replacing correlated features with a small set of uncorrelated ones.",
+    "keywords": ["principal component analysis", "PCA", "dimensionality reduction", "eigenvectors", "covariance matrix", "scree plot", "explained variance", "machine learning"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/dimensionality/principal-component-analysis",
+    "ogTitle": "Principal Component Analysis — SeeingML",
+    "ogDescription": "Replace many correlated features with a few directions of maximum variance. The geometry, algebra, and operational practice of PCA.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Principal Component Analysis — SeeingML",
+    "twitterDescription": "Replace many correlated features with a few directions of maximum variance. The geometry, algebra, and operational practice of PCA.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-04-20T00:00:00Z"
+}

@@ -1,0 +1,120 @@
+{
+  "id": "other-reduction-techniques",
+  "topicId": "dimensionality",
+  "domainId": "data-features",
+  "slug": "other-reduction-techniques",
+  "title": "Other Reduction Techniques",
+  "shortTitle": "Other Methods",
+  "tagline": "t-SNE, UMAP, LDA — when PCA is not the right tool",
+  "overview": "PCA is linear and unsupervised. When data lies on a curved manifold it cannot capture — a classic failure is a spiral dataset — or when labels are available and separation between classes matters more than capturing global variance, different tools are needed. This chapter compares t-SNE (preserves local neighbourhoods, great for visualisation), UMAP (faster, preserves more global structure than t-SNE), and LDA (uses labels to find the direction of maximum class separation). The goal is to develop judgement about when each is appropriate.",
+  "realWorldHook": "A data scientist tries PCA on a catalogue of 10,000 songs described by 128 audio features. The first two principal components show a single elongated blob — no visible genre clusters. They switch to UMAP and the same songs spread into four clearly separated groups corresponding to jazz, pop, classical, and rock. PCA was not wrong; it was finding maximum variance, and the direction of maximum variance ran orthogonal to the genre boundaries. UMAP preserves local neighbourhood structure instead — and that structure is what genre membership actually is.",
+  "order": 4,
+  "learningObjectives": [
+    {
+      "id": "ort-obj-1",
+      "bloom": "understand",
+      "text": "Explain the core difference between PCA (linear, variance-maximising, unsupervised) and non-linear manifold methods (t-SNE, UMAP), including why PCA fails on curved data and why non-linear methods can recover structure PCA misses."
+    },
+    {
+      "id": "ort-obj-2",
+      "bloom": "apply",
+      "text": "Tune the t-SNE perplexity parameter across its practical range (5 to 50), understanding that very low perplexity over-fragments clusters and very high perplexity merges them — and that inter-cluster distances in a t-SNE plot are generally not reliable regardless of tuning."
+    },
+    {
+      "id": "ort-obj-3",
+      "bloom": "analyse",
+      "text": "Compare the trade-offs among PCA, t-SNE, UMAP, and LDA — speed versus preservation, linear versus non-linear, unsupervised versus supervised — and select the appropriate method for a given downstream task."
+    },
+    {
+      "id": "ort-obj-4",
+      "bloom": "understand",
+      "text": "Describe LDA as a supervised reduction method that maximises the ratio of between-class to within-class variance, explain why it produces better class-separated projections than PCA when labels are available, and recognise its limitations (at most C-1 components for C classes, assumes Gaussian class distributions)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "When is PCA enough, and when do I need something else?",
+      "answer": "PCA is the right tool when your data's meaningful structure is linear — if the quantity you care about is approximately a linear function of the features, PCA will capture the directions where that function varies most. It is fast, deterministic, and the resulting components are interpretable as weighted sums of the original features. Switch to non-linear methods when PCA's top components visibly fail to separate the things you care about (classes, clusters), or when the data's intrinsic structure is obviously curved. The rule is: try PCA first because it is cheap and interpretable; move to t-SNE/UMAP only if PCA does not show you what you need."
+    },
+    {
+      "question": "What does t-SNE's perplexity parameter actually do?",
+      "answer": "Perplexity controls how many neighbours each point tries to preserve in the low-dimensional layout. Roughly, it is a smoothed version of 'k' in k-nearest-neighbours: the algorithm computes a per-point similarity distribution over k ≈ perplexity nearest neighbours in the original space, then positions points in 2D so that their low-dimensional similarity distributions match. Small perplexity (5-10) forces t-SNE to preserve only very local structure — clusters fragment into tight sub-clusters. Large perplexity (40+) flattens the distinction between clusters — you get one big blob. The recommended default is 30; tune between 5 and 50 and choose the value that gives the clearest visualisation of the structure you know is there."
+    },
+    {
+      "question": "Why are distances between clusters in a t-SNE plot unreliable?",
+      "answer": "t-SNE explicitly preserves local neighbourhoods but has no objective that tries to preserve global distances. Two clusters that are far apart in the high-dimensional space might end up close in a t-SNE layout, or vice versa — the algorithm is indifferent to inter-cluster distances. This is why t-SNE is best used as a visualisation tool for 'are there clusters?' rather than 'how are the clusters arranged?' UMAP, by contrast, explicitly preserves more global structure, so inter-cluster distances in a UMAP plot are more trustworthy — still not exact but usually more meaningful than t-SNE's."
+    },
+    {
+      "question": "What is LDA and when should I use it?",
+      "answer": "Linear Discriminant Analysis is a supervised reduction method. Unlike PCA, it uses the class labels: it finds the direction along which the class means are most separated relative to the within-class variance. For a C-class problem it produces at most C − 1 components (a 3-class problem produces at most 2 LDA axes), so it is not appropriate when you need more reduced dimensions than classes. Use LDA when you have labels and your goal is class separation rather than faithful representation of the data. It often outperforms PCA as a preprocessing step for linear classifiers because it is explicitly optimised for class distinction, but the assumption of Gaussian class distributions means it can fail on non-Gaussian or non-linearly separable data."
+    },
+    {
+      "question": "Why is UMAP so much faster than t-SNE on large datasets?",
+      "answer": "t-SNE's core optimisation is O(n²) in the number of points because every pair of points contributes to the loss. UMAP uses a sparse local neighbourhood graph and a more efficient optimisation, reducing the dependence on n to something closer to O(n log n). On 100,000 points t-SNE takes hours; UMAP takes minutes. UMAP also has principled defaults for almost every parameter, whereas t-SNE requires tuning perplexity for each new dataset. For most current applications UMAP has replaced t-SNE as the default non-linear visualisation method — the speed advantage is decisive and the visualisations are usually comparable or better."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ort-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 10,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "When Linear Is Not Enough"
+    },
+    {
+      "id": "ort-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "ort-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/03-playground.json",
+      "title": "Linear vs Non-Linear Separation"
+    },
+    {
+      "id": "ort-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Choosing the Right Method"
+    },
+    {
+      "id": "ort-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 20,
+  "difficulty": "intermediate",
+  "previousChapterId": "principal-component-analysis",
+  "nextChapterId": null,
+  "seo": {
+    "title": "Other Reduction Techniques (t-SNE, UMAP, LDA) — SeeingML",
+    "description": "Compare PCA against t-SNE (local-neighbourhood preservation), UMAP (faster, preserves more global structure), and LDA (supervised reduction for class separation). When PCA is not enough, which alternative to use.",
+    "keywords": ["t-SNE", "UMAP", "LDA", "linear discriminant analysis", "manifold learning", "dimensionality reduction", "non-linear reduction", "visualisation", "machine learning"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/dimensionality/other-reduction-techniques",
+    "ogTitle": "Other Reduction Techniques — SeeingML",
+    "ogDescription": "t-SNE, UMAP, and LDA — when PCA is not the right tool. The trade-offs between speed, linear vs non-linear, and supervised vs unsupervised.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Other Reduction Techniques — SeeingML",
+    "twitterDescription": "t-SNE, UMAP, and LDA — when PCA is not the right tool. The trade-offs between speed, linear vs non-linear, and supervised vs unsupervised.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-04-20T00:00:00Z"
+}
