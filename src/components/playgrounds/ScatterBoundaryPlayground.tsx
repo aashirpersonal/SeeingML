@@ -1,5 +1,9 @@
 // LAYOUT RULE: This component renders canvas only. No layout wrappers.
 // PlaygroundSection.tsx owns the 3-column layout.
+//
+// Pure helpers and mode-specific constants live in @lib/utils/scatterBoundary.
+// This file keeps the React/D3 rendering glue. Splitting per-mode sub-components
+// is the next step — intentionally deferred to keep this change safely minimal.
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import * as d3 from 'd3';
@@ -11,122 +15,26 @@ import { useContainerSize } from '@lib/hooks/useContainerSize';
 import type { PlaygroundContent } from '@lib/types';
 import { generateMusicFeatureDataset } from '@lib/generators/musicFeatureDataset';
 import type { MusicPoint } from '@lib/generators/musicFeatureDataset';
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const MARGIN = { top: 16, right: 16, bottom: 44, left: 44 };
-const ASPECT = 0.88; // rendered height = containerWidth * ASPECT
-
-// CSS custom property names for each class — never hardcoded hex.
-const CLASS_COLOR_VARS = [
-  '--color-domain-5', // Class 0 — warm amber
-  '--color-domain-3', // Class 1 — teal
-  '--color-domain-6', // Class 2 — muted red
-] as const;
-
-// Fixed axis domains for patient mode — wide enough to show impossible values at the extremes.
-const PT_X: [number, number] = [-30, 145];
-const PT_Y: [number, number] = [-10, 305];
-const PT_X_TICKS = [0, 20, 40, 60, 80, 100, 120, 140];
-const PT_Y_TICKS = [0, 50, 100, 150, 200, 250, 300];
-
-// ─── Music mode feature definitions ───────────────────────────────────────────
-
-const MUSIC_FEATURE_DOMAINS: Record<string, [number, number]> = {
-  energy: [0, 1], acousticness: [0, 1], danceability: [0, 1],
-  tempo: [60, 200], loudness: [-40, 0], duration: [90, 600],
-};
-
-const MUSIC_FEATURE_LABELS: Record<string, string> = {
-  energy: 'Energy (0–1)', acousticness: 'Acousticness (0–1)',
-  danceability: 'Danceability (0–1)', tempo: 'Tempo (BPM)', loudness: 'Loudness (dB)',
-  duration: 'Duration (sec)',
-};
-
-const MUSIC_FEATURE_TICKS: Record<string, number[]> = {
-  energy: [0, 0.25, 0.5, 0.75, 1], acousticness: [0, 0.25, 0.5, 0.75, 1],
-  danceability: [0, 0.25, 0.5, 0.75, 1], tempo: [60, 100, 140, 180],
-  loudness: [-40, -30, -20, -10, 0], duration: [90, 200, 300, 400, 500, 600],
-};
-
-// CSS variable names for each genre colour — resolved via getComputedStyle in draw().
-const MUSIC_GENRE_COLOR_VARS: Record<string, string> = {
-  jazz: '--color-domain-3', pop: '--color-domain-5',
-  classical: '--color-accent', rock: '--color-domain-6',
-};
-
-// Categorical encoding mode — genre integer assignment.
-const CAT_GENRE_INT_MAP: Record<string, number> = { jazz: 1, pop: 2, classical: 3, rock: 4 };
-// Short genre labels for y-axis ticks in integer encoding mode (left margin is 44px).
-const CAT_INT_TICK_LABELS: Record<number, string> = { 1: 'Jazz', 2: 'Pop', 3: 'Class.', 4: 'Rock' };
-// All four genres in fixed order for centroid iteration.
-const CAT_GENRES = ['jazz', 'pop', 'classical', 'rock'] as const;
-
-// ─── Boundary helpers ─────────────────────────────────────────────────────────
-
-interface BoundarySegment {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-}
-
-function computeCentroids(data: ClassificationPoint[], numClasses: number): [number, number][] {
-  return Array.from({ length: numClasses }, (_, c) => {
-    const pts = data.filter((d) => d.classLabel === c);
-    if (pts.length === 0) return [0, 0] as [number, number];
-    const mx = pts.reduce((s, d) => s + d.x, 0) / pts.length;
-    const my = pts.reduce((s, d) => s + d.y, 0) / pts.length;
-    return [mx, my] as [number, number];
-  });
-}
-
-// Perpendicular bisector between each pair of class centroids.
-function bisectorSegments(centroids: [number, number][]): BoundarySegment[] {
-  const segments: BoundarySegment[] = [];
-  const T = 10;
-  for (let i = 0; i < centroids.length; i++) {
-    for (let j = i + 1; j < centroids.length; j++) {
-      const [ax, ay] = centroids[i]!;
-      const [bx, by] = centroids[j]!;
-      const mx = (ax + bx) / 2;
-      const my = (ay + by) / 2;
-      const dx = bx - ax;
-      const dy = by - ay;
-      const len = Math.sqrt(dx * dx + dy * dy) || 1;
-      const px = (-dy / len) * T;
-      const py = (dx / len) * T;
-      segments.push({ x1: mx + px, y1: my + py, x2: mx - px, y2: my - py });
-    }
-  }
-  return segments;
-}
-
-// ─── Patient outlier detection ────────────────────────────────────────────────
-
-// Returns a Set of indices into the patientData array where the point is a statistical outlier.
-// Outlier = z-score > 2.5 on age OR bp, computed only over non-missing points.
-function computeOutlierFlags(points: PatientPoint[]): Set<number> {
-  const visible = points.filter((p) => !p.missing);
-  if (visible.length < 2) return new Set();
-
-  const ages = visible.map((p) => p.age);
-  const bps = visible.map((p) => p.bp);
-
-  const meanAge = ages.reduce((s, v) => s + v, 0) / ages.length;
-  const meanBP = bps.reduce((s, v) => s + v, 0) / bps.length;
-  const stdAge = Math.sqrt(ages.reduce((s, v) => s + (v - meanAge) ** 2, 0) / ages.length) || 1;
-  const stdBP = Math.sqrt(bps.reduce((s, v) => s + (v - meanBP) ** 2, 0) / bps.length) || 1;
-
-  const flagged = new Set<number>();
-  points.forEach((p, i) => {
-    if (p.missing) return;
-    if (Math.abs(p.age - meanAge) / stdAge > 2.5 || Math.abs(p.bp - meanBP) / stdBP > 2.5) {
-      flagged.add(i);
-    }
-  });
-  return flagged;
-}
+import {
+  MARGIN,
+  ASPECT,
+  CLASS_COLOR_VARS,
+  PT_X,
+  PT_Y,
+  PT_X_TICKS,
+  PT_Y_TICKS,
+  MUSIC_FEATURE_DOMAINS,
+  MUSIC_FEATURE_LABELS,
+  MUSIC_FEATURE_TICKS,
+  MUSIC_GENRE_COLOR_VARS,
+  CAT_GENRE_INT_MAP,
+  CAT_INT_TICK_LABELS,
+  CAT_GENRES,
+  computeCentroids,
+  bisectorSegments,
+  computeOutlierFlags,
+} from '@lib/utils/scatterBoundary';
+import type { BoundarySegment } from '@lib/utils/scatterBoundary';
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -146,6 +54,9 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
   const isMusicMode = 'xFeature' in values && !isCatMode && !isScalingMode;
   const isPatientMode = 'outlierCount' in values;
   const isFeatureSelectionMode = 'featureX' in values && 'scoringMethod' in values;
+  // Splits mode: runs alongside classification mode, styles each point by its
+  // train/val/test assignment and trains the boundary on train points only.
+  const isSplitsMode = 'trainRatio' in values;
 
   // ── Classification mode parameters ──────────────────────────────────────────
   const pointsPerClass = (values['pointsPerClass'] as number) ?? 60;
@@ -153,6 +64,10 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
   const numClasses = Number((values['numClasses'] as string | number) ?? 2);
   const showBoundary = (values['showBoundary'] as boolean) ?? false;
   const showTable = (values['showTable'] as boolean) ?? false;
+
+  // ── Splits mode parameters (only meaningful when isSplitsMode) ──────────────
+  const trainRatio = (values['trainRatio'] as number) ?? 0.7;
+  const stratify = (values['stratify'] as boolean) ?? true;
 
   // ── Patient mode parameters ──────────────────────────────────────────────────
   const ptNoiseLevel = (values['noiseLevel'] as number) ?? 0;
@@ -209,6 +124,55 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
       }),
     [numClasses, pointsPerClass, noiseLevel],
   );
+
+  // ── Splits mode: per-point train/val/test assignment ────────────────────────
+  // Stratified path splits each class independently so the class ratio is
+  // preserved in every subset. Unstratified path does a deterministic
+  // pseudo-shuffle then slices by position, which lets class proportions drift
+  // — exactly what the stratify toggle is there to demonstrate.
+  type Split = 'train' | 'val' | 'test';
+  const splitAssignments = useMemo<Split[]>(() => {
+    if (!isSplitsMode) return [];
+    const valRatio = (1 - trainRatio) / 2;
+    const N = classData.length;
+    const assignments = new Array<Split>(N);
+
+    if (stratify) {
+      const byClass = new Map<number, number[]>();
+      classData.forEach((p, i) => {
+        const bucket = byClass.get(p.classLabel) ?? [];
+        bucket.push(i);
+        byClass.set(p.classLabel, bucket);
+      });
+      byClass.forEach((indices) => {
+        const nc = indices.length;
+        const nTrain = Math.round(nc * trainRatio);
+        const nVal = Math.round(nc * valRatio);
+        indices.forEach((origIdx, j) => {
+          if (j < nTrain) assignments[origIdx] = 'train';
+          else if (j < nTrain + nVal) assignments[origIdx] = 'val';
+          else assignments[origIdx] = 'test';
+        });
+      });
+    } else {
+      const nTrain = Math.round(N * trainRatio);
+      const nVal = Math.round(N * valRatio);
+      // Deterministic pseudo-random order independent of class. Hash is seeded
+      // by index so the same ratio+stratify combination always produces the
+      // same shuffle — no flickering on re-renders.
+      const order = Array.from({ length: N }, (_v, i) => i).sort((a, b) => {
+        const ha = Math.sin(a * 12.9898 + 78.233) * 43758.5453;
+        const hb = Math.sin(b * 12.9898 + 78.233) * 43758.5453;
+        return (ha - Math.floor(ha)) - (hb - Math.floor(hb));
+      });
+      order.forEach((pointIdx, position) => {
+        if (position < nTrain) assignments[pointIdx] = 'train';
+        else if (position < nTrain + nVal) assignments[pointIdx] = 'val';
+        else assignments[pointIdx] = 'test';
+      });
+    }
+    return assignments;
+  }, [isSplitsMode, classData, trainRatio, stratify]);
 
   // ── Resolve CSS-var class colours for the table panel ───────────────────────
   useEffect(() => {
@@ -1577,8 +1541,17 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
         .attr('class', 'sbc-boundary')
         .attr('clip-path', 'url(#sbc-clip)');
     }
-    if (showBoundary) {
-      const centroids = computeCentroids(classData, numClasses);
+    const showBoundaryNow = showBoundary || isSplitsMode;
+    if (showBoundaryNow) {
+      // In splits mode the decision boundary is learned from TRAIN points only.
+      // That is the whole pedagogical point: moving the train ratio slider
+      // subtly shifts the boundary because the centroids are computed on a
+      // different subset, which is the same mechanism that makes a real model's
+      // parameters change when the training set changes.
+      const dataForBoundary = isSplitsMode
+        ? classData.filter((_p, i) => splitAssignments[i] === 'train')
+        : classData;
+      const centroids = computeCentroids(dataForBoundary, numClasses);
       const segments = bisectorSegments(centroids);
       boundaryG
         .selectAll<SVGLineElement, BoundarySegment>('line.bl')
@@ -1587,10 +1560,10 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
         .attr('class', 'bl')
         .attr('x1', (d) => xScale(d.x1)).attr('y1', (d) => yScale(d.y1))
         .attr('x2', (d) => xScale(d.x2)).attr('y2', (d) => yScale(d.y2))
-        .attr('stroke', textMuted)
-        .attr('stroke-width', 1.5)
-        .attr('stroke-dasharray', '6 3')
-        .attr('opacity', 0.7);
+        .attr('stroke', isSplitsMode ? accent : textMuted)
+        .attr('stroke-width', isSplitsMode ? 2.25 : 1.5)
+        .attr('stroke-dasharray', isSplitsMode ? null : '6 3')
+        .attr('opacity', isSplitsMode ? 0.9 : 0.7);
     } else {
       boundaryG.selectAll('line.bl').remove();
     }
@@ -1641,15 +1614,91 @@ export function ScatterBoundaryPlayground({ config, values }: ScatterBoundaryPla
         setHoveredRow(null);
       });
 
+    // Per-split visual style lookups. Same table is used for point radius,
+    // fill opacity, stroke width and stroke dash — so reading a single
+    // "style[s]" object keeps the transition calls below compact.
+    const splitStyle: Record<Split, { r: number; op: number; sw: number; dash: string | null }> = {
+      train: { r: 6.5, op: 0.65, sw: 1.8, dash: null },
+      val:   { r: 5.0, op: 0.32, sw: 1.2, dash: null },
+      test:  { r: 4.5, op: 0.10, sw: 1.2, dash: '3 2' },
+    };
+
     all
       .transition()
       .duration(300)
       .attr('cx', (d) => xScale(d.x))
       .attr('cy', (d) => yScale(d.y))
-      .attr('r', 6)
+      .attr('r', (_d, i) => (isSplitsMode ? splitStyle[splitAssignments[i]!].r : 6))
       .attr('fill', (d) => classColors[d.classLabel] ?? classColors[0]!)
-      .attr('stroke', (d) => classColors[d.classLabel] ?? classColors[0]!);
-  }, [config, classData, patientData, musicData, fsData, isPatientMode, isMusicMode, isCatMode, isScalingMode, isDistanceMode, isFeatureSelectionMode, mXFeature, mYFeature, mShowGenreLabels, mHighlightSong, catEncoding, catXFeature, catShowDistances, catReferenceGenre, scScalingMethod, scXFeature, scYFeature, scShowDistanceLine, dmMetric, dmNumNeighbours, dmReferenceGenre, dmShowAllDistances, showBoundary, ptShowOutlierFlags, fsFeatureX, fsFeatureY, fsScoringMethod, fsFsBoundary, cw, numClasses]);
+      .attr('fill-opacity', (_d, i) => (isSplitsMode ? splitStyle[splitAssignments[i]!].op : 0.5))
+      .attr('stroke', (d) => classColors[d.classLabel] ?? classColors[0]!)
+      .attr('stroke-width', (_d, i) => (isSplitsMode ? splitStyle[splitAssignments[i]!].sw : 1.5))
+      .attr('stroke-dasharray', (_d, i) => (isSplitsMode ? splitStyle[splitAssignments[i]!].dash : null));
+
+    // ── Split legend (splits mode only) ──────────────────────────────────────
+    // Three rows in the top-right corner of the plot showing split counts.
+    // Each row's swatch uses the same opacity/dash style as the points so the
+    // legend reads as "the dim/dashed dots are test applicants".
+    let legendG = g.select<SVGGElement>('g.sbc-split-legend');
+    if (isSplitsMode) {
+      if (legendG.empty()) legendG = g.append('g').attr('class', 'sbc-split-legend');
+      legendG.selectAll('*').remove();
+
+      const counts: Record<Split, number> = { train: 0, val: 0, test: 0 };
+      splitAssignments.forEach((s) => { counts[s] += 1; });
+
+      // Stratified flag — show whether each class is balanced across splits.
+      // When stratify=false and trainRatio is extreme, class counts within
+      // val/test can drift from the 50/50 underlying ratio; surfacing this
+      // makes the stratify toggle visually meaningful.
+      const perClass: Record<Split, number[]> = {
+        train: new Array(numClasses).fill(0),
+        val:   new Array(numClasses).fill(0),
+        test:  new Array(numClasses).fill(0),
+      };
+      classData.forEach((p, i) => { perClass[splitAssignments[i]!][p.classLabel] += 1; });
+
+      const LEGEND_W = 138;
+      const ROW_H = 18;
+      const rowsData: { label: string; key: Split }[] = [
+        { label: 'Train',      key: 'train' },
+        { label: 'Validation', key: 'val'   },
+        { label: 'Test',       key: 'test'  },
+      ];
+      const legendX = iW - LEGEND_W - 6;
+      const legendY = 6;
+      const legendH = rowsData.length * ROW_H + 10;
+
+      legendG.append('rect')
+        .attr('x', legendX).attr('y', legendY)
+        .attr('width', LEGEND_W).attr('height', legendH)
+        .attr('rx', 4)
+        .attr('fill', bgElevated).attr('opacity', 0.9)
+        .attr('stroke', border).attr('stroke-width', 0.75);
+
+      rowsData.forEach((row, rowIdx) => {
+        const y = legendY + 12 + rowIdx * ROW_H;
+        const style = splitStyle[row.key];
+        // Swatch — a small filled-and-stroked circle echoing the point style
+        legendG.append('circle')
+          .attr('cx', legendX + 12).attr('cy', y - 3)
+          .attr('r', 5)
+          .attr('fill', textMuted).attr('fill-opacity', Math.max(style.op, 0.25))
+          .attr('stroke', textMuted).attr('stroke-width', style.sw)
+          .attr('stroke-dasharray', style.dash);
+        // Label + count
+        const cls = perClass[row.key];
+        const cStr = numClasses === 2 ? ` (${cls[0]}/${cls[1]})` : '';
+        legendG.append('text')
+          .attr('x', legendX + 24).attr('y', y)
+          .attr('font-size', 10)
+          .attr('fill', textMuted)
+          .text(`${row.label}: ${counts[row.key]}${cStr}`);
+      });
+    } else {
+      legendG.remove();
+    }
+  }, [config, classData, patientData, musicData, fsData, splitAssignments, isPatientMode, isMusicMode, isCatMode, isScalingMode, isDistanceMode, isFeatureSelectionMode, isSplitsMode, mXFeature, mYFeature, mShowGenreLabels, mHighlightSong, catEncoding, catXFeature, catShowDistances, catReferenceGenre, scScalingMethod, scXFeature, scYFeature, scShowDistanceLine, dmMetric, dmNumNeighbours, dmReferenceGenre, dmShowAllDistances, showBoundary, ptShowOutlierFlags, fsFeatureX, fsFeatureY, fsScoringMethod, fsFsBoundary, cw, numClasses]);
 
   useEffect(() => {
     draw();

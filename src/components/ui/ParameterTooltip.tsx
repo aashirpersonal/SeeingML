@@ -42,16 +42,25 @@ export function ParameterTooltip({ tooltip }: ParameterTooltipProps) {
   }
 
   // Close on any scroll or window resize to prevent floating-detached popovers.
+  // Escape closes and returns focus to the button (keyboard a11y).
   useEffect(() => {
     if (!open) return;
     function close() {
       setOpen(false);
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    }
     window.addEventListener('scroll', close, { passive: true, capture: true });
     window.addEventListener('resize', close, { passive: true });
+    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', close, { capture: true });
       window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
@@ -84,7 +93,7 @@ export function ParameterTooltip({ tooltip }: ParameterTooltipProps) {
         aria-label="More information"
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : computeAndOpen())}
-        className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-semibold leading-none text-[var(--color-text-subtle)] ring-1 ring-[var(--color-border)] hover:text-[var(--color-text-muted)] hover:ring-[var(--color-accent)]"
+        className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-semibold leading-none text-[var(--color-text-subtle)] ring-1 ring-[var(--color-border)] hover:text-[var(--color-text-muted)] hover:ring-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
       >
         i
       </button>

@@ -96,11 +96,11 @@
     "keywords": ["gradient", "partial derivative", "gradient descent", "loss surface", "learning rate", "calculus", "machine learning", "neural network training"],
     "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/derivatives/the-gradient",
     "ogTitle": "The Gradient — SeeingML",
-    "ogDescription": "The derivative in many dimensions — and why it drives every training step.",
+    "ogDescription": "The derivative in many dimensions — a vector of partial derivatives pointing uphill on a loss surface. One subtraction, w ← w − η∇L, is every gradient descent step ever taken.",
     "ogImage": "https://seeingml.com/og/default.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "The Gradient — SeeingML",
-    "twitterDescription": "The derivative in many dimensions — and why it drives every training step.",
+    "twitterDescription": "The derivative in many dimensions — a vector of partial derivatives pointing uphill on a loss surface. One subtraction, w ← w − η∇L, is every gradient descent step ever taken.",
     "twitterImage": "https://seeingml.com/og/default.png",
     "jsonLdTypes": ["LearningResource", "FAQPage"],
     "noIndex": false

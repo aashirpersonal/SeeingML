@@ -30,19 +30,31 @@ export async function getStaticPaths() {
       .sort((a, b) => (a.data as unknown as Topic).order - (b.data as unknown as Topic).order)
       .map((t) => {
         const topic = t.data as unknown as Topic;
-        const chapterPreviews: ChapterPreview[] = allChapters
+        const topicChapters = allChapters
           .filter((c) => c.data.topicId === topic.id)
           .sort(
             (a, b) =>
               (a.data as unknown as Chapter).order -
               (b.data as unknown as Chapter).order,
-          )
-          .map((c) => ({
-            id: c.data.id,
-            shortTitle: c.data.shortTitle,
-            order: (c.data as unknown as Chapter).order,
-          }));
-        return { ...topic, chapterPreviews };
+          );
+        const chapterPreviews: ChapterPreview[] = topicChapters.map((c) => ({
+          id: c.data.id,
+          shortTitle: c.data.shortTitle,
+          order: (c.data as unknown as Chapter).order,
+        }));
+        // Compute topic time dynamically from published chapters. This keeps
+        // the domain page in sync as chapters are added — the topic.json
+        // estimatedMinutes hardcode is only a fallback for topics whose
+        // chapters have not landed yet.
+        const computedMinutes = topicChapters.reduce(
+          (sum, c) => sum + (c.data as unknown as Chapter).estimatedMinutes,
+          0,
+        );
+        return {
+          ...topic,
+          estimatedMinutes: computedMinutes > 0 ? computedMinutes : topic.estimatedMinutes,
+          chapterPreviews,
+        };
       });
 
     return {

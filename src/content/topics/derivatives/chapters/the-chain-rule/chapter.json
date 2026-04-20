@@ -96,11 +96,11 @@
     "keywords": ["chain rule", "backpropagation", "vanishing gradients", "composition", "derivative", "neural network", "calculus", "machine learning", "gradient descent"],
     "canonicalUrl": "https://seeingml.com/topics/mathematical-foundations/derivatives/the-chain-rule",
     "ogTitle": "The Chain Rule — How Backpropagation Works — SeeingML",
-    "ogDescription": "Differentiating compositions — the mechanism behind every training update in neural networks.",
+    "ogDescription": "Differentiating compositions of functions — the single mathematical fact that makes training neural networks possible, and the reason vanishing gradients stall deep models.",
     "ogImage": "https://seeingml.com/og/default.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "The Chain Rule — How Backpropagation Works — SeeingML",
-    "twitterDescription": "Differentiating compositions — the mechanism behind every training update in neural networks.",
+    "twitterDescription": "Differentiating compositions of functions — the single mathematical fact that makes training neural networks possible, and the reason vanishing gradients stall deep models.",
     "twitterImage": "https://seeingml.com/og/default.png",
     "jsonLdTypes": ["LearningResource", "FAQPage"],
     "noIndex": false

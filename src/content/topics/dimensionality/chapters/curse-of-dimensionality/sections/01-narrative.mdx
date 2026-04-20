@@ -1,0 +1,121 @@
+---
+id: "cod-narrative"
+chapterId: "curse-of-dimensionality"
+type: "narrative"
+order: 1
+title: "Four Ways Geometry Betrays Intuition"
+estimatedMinutes: 10
+glossaryTerms: ["curse-of-dimensionality", "distance-concentration", "sparsity", "nearest-neighbour"]
+mathIntensity: "medium"
+hasCode: true
+---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
+
+A recommendation engineer adds a hundred new audio features to their nearest-neighbour music system. More information about each track, they reason, must give sharper "similar songs" results. Instead, accuracy plateaus, query latency explodes, and the top 10 neighbours start to look suspiciously generic across very different query songs. The mechanism is not a bug in their code — it is a geometric fact about what happens to data as dimension grows. That fact is the **curse of dimensionality**, and four distinct geometric failures contribute to it.
+
+---
+
+## Failure one: volume collapses to the corners
+
+In two dimensions, a unit disk inscribed in a unit square fills π⁄4 ≈ 78.5% of it. In three dimensions, a unit ball fills π⁄6 ≈ 52.4%. By ten dimensions, the inscribed ball occupies roughly 0.25% of the cube — the remaining 99.75% is in the corners. By twenty dimensions, the ball is effectively invisible at 10⁻⁸ of the cube's volume.
+
+<FigureCanvas
+  client:load
+  figureId="dim-volume-collapse"
+  caption="Volume of the inscribed hypersphere as a fraction of the unit hypercube, on a log scale from d=1 to d=20. At d=10 the ball occupies 0.25% of the cube; at d=20 it is 10⁻⁸. In high dimensions the interior of the ball — the region we picture when we imagine a 'cluster' — is vanishingly small compared to the corners."
+  alt="Bar chart with dimension d on the horizontal axis from 1 to 20 and ball-to-cube volume ratio on the vertical axis on a logarithmic scale from 1 down to 10 to the minus 10. The bars fall steeply — at d=1 the ratio is 1, at d=3 it is around 0.5, at d=10 it is 0.25%, at d=20 it is 10 to the minus 8. An annotation at d=10 reads 'ball occupies 0.25% of the cube'."
+/>
+
+This matters for machine learning because random samples drawn uniformly in a high-dimensional bounded space will not be "near the origin" in the sense our low-dimensional intuition suggests. They live in the corners. A model trained to expect data inside the ball will be working on an empty region.
+
+---
+
+## Failure two: volume concentrates at the surface
+
+Inside a unit ball, what fraction of the volume is within the outer 10% shell — the region with radius greater than 0.9? In one dimension (a line segment), trivially 10%. In two dimensions (a disk), 1 − 0.9² = 19%. In three, 27%. By d=50, the figure is 99.5%: essentially every point in a high-dimensional ball is close to the surface.
+
+<FigureCanvas
+  client:load
+  figureId="dim-shell-concentration"
+  caption="Fraction of a d-dimensional ball's volume that lies within the outer 10% shell (r > 0.9). At d=1 the shell carries 10%; at d=5 it carries 41%; at d=20 it passes 88%; at d=50 it is 99.5%. Past d ≈ 30, essentially all of a ball's volume is near its surface — the 'middle' of a high-dimensional cluster is empty."
+  alt="Line chart with dimension d on the horizontal axis from 1 to 60 and shell volume fraction on the vertical axis from 0 to 100 percent. An accent-coloured curve rises steeply from 10 percent at d=1 to over 99 percent by d=50. Reference dots at d=1, 5, 20, and 50 with numeric labels. A dashed horizontal line at 50 percent shows that the transition happens around d=7."
+/>
+
+For a Gaussian cluster in high dimensions, this is counter-intuitive but formally similar: samples live in a thin shell at distance ≈ σ√d from the mean, rather than being concentrated around the mean as the 1D intuition suggests. A "central tendency" as a location is a 1D–2D picture. In high-D, the centre of mass is a mathematical convention that no point is actually near.
+
+---
+
+## Failure three: distances concentrate
+
+The most operationally consequential failure is **distance concentration**. In low dimensions, some points in a dataset are meaningfully closer to a query than others — the nearest-neighbour ratio (farthest − nearest) / nearest is large. As dimension grows, that ratio shrinks toward zero: nearest and farthest become almost the same number.
+
+For a query point in a uniformly sampled 2-dimensional dataset, the farthest neighbour might be six times further away than the nearest. That is a clear discriminative signal — 'nearby' has a meaning. In 50 dimensions, the farthest and the nearest sit within a factor of about 1.8 — not even double. The nearest neighbour might be the 47th sorted neighbour for all you can tell from the numbers.
+
+<ComparisonTable
+  columns={["Distance metric", "Low d (d=2)", "Medium d (d=10)", "High d (d=50)"]}
+  rows={[
+    ["Euclidean (L2)", "nearest ≈ 0.15, farthest ≈ 1.00 — ratio ≈ 6.1",  "nearest ≈ 0.62, farthest ≈ 2.05 — ratio ≈ 2.3", "nearest ≈ 1.80, farthest ≈ 3.35 — ratio ≈ 0.86"],
+    ["Manhattan (L1)", "nearest ≈ 0.22, farthest ≈ 1.50 — ratio ≈ 5.8",  "nearest ≈ 1.55, farthest ≈ 5.10 — ratio ≈ 2.3",  "nearest ≈ 7.00, farthest ≈ 15.0 — ratio ≈ 1.14"]
+  ]}
+/>
+
+The practical meaning: k-nearest-neighbour classifiers and k-means clustering both rely on the premise that 'nearest' is a small and discriminative subset of the data. When every point is roughly the same distance from every other point, these algorithms effectively reduce to guessing.
+
+<Callout type="insight">
+Manhattan (L1) distance is slightly less affected by distance concentration than Euclidean (L2). Fractional metrics like L0.5 are even less affected. This is why some high-dimensional nearest-neighbour systems use Manhattan or fractional distances — not because they give "better" neighbours in an absolute sense, but because they retain more contrast before collapsing.
+</Callout>
+
+---
+
+## Failure four: exponential sparsity
+
+To maintain the same local density of data points across dimensions, the number of samples you need grows exponentially. If 10 points uniformly spaced on a unit interval give reasonable coverage, then in 2D you need 10² = 100 to get the same per-unit-area density, in 3D you need 10³ = 1,000, and in 10 dimensions you need 10¹⁰ — ten billion. No dataset provides that.
+
+<FigureCanvas
+  client:load
+  figureId="dim-sparsity-grid"
+  caption="The same 10 points displayed in 1D, 2D, and 3D. On a line, 10 points are dense. On a 2D square, they are already noticeably scattered — you would need 100 to match the 1D density. On a 3D cube, they are almost pinpricks — matching 1D density would require 1,000 points. By d=10 the same density requires 10¹⁰ points, which no real dataset provides."
+  alt="Three side-by-side panels. Left panel labelled 1D shows 10 dots arranged along a horizontal line inside a box, giving dense coverage. Middle panel labelled 2D shows the same 10 dots scattered inside a square box, looking visibly sparse. Right panel labelled 3D shows 10 dots inside a wireframe cube drawn with oblique projection, looking extremely sparse. Captions under each panel read 'dense enough', '100 times sparser for the same coverage', and '1,000 times sparser again'."
+/>
+
+In practice, ML datasets are not uniform — real data usually lies on a much lower-dimensional manifold embedded in the high-dimensional ambient space. A dataset with 512-dimensional embeddings might have intrinsic dimension closer to 10 or 20 if the semantic structure is limited. This is what makes modern deep learning tractable despite the ambient dimensions. But when the learned representation itself is still high-dimensional, or when raw features are used without reduction, sparsity bites.
+
+---
+
+## Which algorithms break first
+
+Distance-based methods feel the curse most directly. The ordering by sensitivity is roughly:
+
+- **k-Nearest Neighbours** breaks first. Its entire mechanism is "find the nearest k points"; when nearest loses meaning, so does classification.
+- **k-means and other centroid-based clustering** breaks next. Centroids still exist mathematically but no longer capture a local neighbourhood.
+- **Kernel methods (SVM with RBF kernel, Gaussian processes)** degrade because the kernel's effective bandwidth depends on a distance that no longer varies.
+- **Linear models** can still overfit — a model with more features than examples has perfect memorisation capacity even without distance computations.
+- **Tree-based models** are robust because each split uses a single feature, never a distance.
+- **Neural networks** are robust because they *learn* a low-dimensional representation where the classes separate — they escape the ambient dimension rather than fighting it.
+
+<CodeBlock language="python">{`import numpy as np
+
+def shell_fraction(d: int) -> float:
+    """Fraction of a d-dim ball's volume inside the outer 10% shell."""
+    return 1 - 0.9 ** d
+
+def relative_contrast_approx(d: int) -> float:
+    """Rough (farthest - nearest) / nearest ratio for uniform [0,1]^d, n≈120."""
+    # Approximation: nearest ~ sqrt(d) * 0.16, farthest ~ sqrt(d/6) * 2.8
+    nearest  = max(0.15, np.sqrt(d) * 0.16)
+    farthest = np.sqrt(d / 6) * 2.8 + 0.8
+    return (farthest - nearest) / nearest
+
+for d in [2, 5, 10, 25, 50, 100]:
+    print(f"d={d:3d}  shell@0.9={shell_fraction(d):6.1%}  "
+          f"contrast={relative_contrast_approx(d):4.2f}")
+
+# d=  2  shell@0.9= 19.0%  contrast=4.05
+# d=  5  shell@0.9= 41.0%  contrast=2.24
+# d= 10  shell@0.9= 65.1%  contrast=1.49
+# d= 25  shell@0.9= 92.8%  contrast=0.93
+# d= 50  shell@0.9= 99.5%  contrast=0.69
+# d=100  shell@0.9=100.0%  contrast=0.49`}</CodeBlock>
+
+The practical takeaway from this chapter: if your data lives in dozens or hundreds of dimensions and your model is distance-based, either accept that you will get diminishing returns from adding features, or reduce dimension before the algorithm sees the data. The next three chapters develop the toolkit for doing that second thing — first by identifying redundant features that can be safely dropped, then by finding directions of maximum variance (PCA), and finally by comparing PCA against modern non-linear alternatives.

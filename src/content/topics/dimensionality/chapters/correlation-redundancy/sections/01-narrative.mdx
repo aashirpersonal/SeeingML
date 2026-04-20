@@ -1,0 +1,142 @@
+---
+id: "cr-narrative"
+chapterId: "correlation-redundancy"
+type: "narrative"
+order: 1
+title: "When Features Carry the Same Signal"
+estimatedMinutes: 9
+glossaryTerms: ["correlation", "redundancy", "multicollinearity", "variance-inflation-factor"]
+mathIntensity: "medium"
+hasCode: true
+---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
+
+A property analyst has a dataset of 8,000 houses with ten features per row: square footage, number of rooms, number of bedrooms, number of bathrooms, lot size, garages, floors, age, year built, and neighbourhood crime rate. They fit a linear regression to predict price. The coefficient on `rooms` comes back as **−£12,400** — each additional room *reduces* the predicted price by twelve thousand pounds. They retrain on a 90% resample of the same data and the coefficient flips to **+£18,100**. Same data, same model. The problem is not stochastic; it is structural. The dataset contains multiple features that are near-copies of each other — sqft and rooms correlate at r = 0.91, rooms and bedrooms at r = 0.89 — and the regression has no way to decide which of them the price actually depends on.
+
+This chapter is about that structural problem: how to measure shared information between features, how to read a correlation matrix to spot it, and how to act on what you find.
+
+---
+
+## Pearson correlation, one number with a lot of meaning
+
+The **Pearson correlation coefficient** r measures how linearly two features move together. It sits between −1 and +1:
+
+- r = +1: perfect positive linear relationship — when feature A goes up, feature B goes up by a proportional amount.
+- r = 0: no linear relationship. The scatter is a cloud with no diagonal tilt.
+- r = −1: perfect negative linear relationship — when A goes up, B goes down proportionally.
+
+<FigureCanvas
+  client:load
+  figureId="correlation-ellipse"
+  caption="The same 80 Gaussian samples drawn with four different correlation levels. At r = 0 the points form a round cloud — no relationship. At r = 0.5 a diagonal tilt is visible but the cloud is still wide. At r = 0.85 the cloud is a narrow tilted ellipse and predicting one feature from the other becomes reliable. At r = 0.99 the two features are near-duplicates — any prediction you can make with one, you can make with the other."
+  alt="Four side-by-side panels each containing a scatter plot with a fitted confidence ellipse. The first panel, labelled r = 0.00, shows a roughly circular cloud of 80 points. The second, r = 0.50, shows an elliptical cloud with a gentle positive slope. The third, r = 0.85, shows a narrower diagonal ellipse. The fourth, r = 0.99, shows a near-linear strip of points. Beneath each panel, r-squared values are shown as 0 percent, 25 percent, 72 percent, and 98 percent respectively."
+/>
+
+The squared correlation **r²** has a direct interpretation: it is the fraction of variance in one feature that is explained by the other. If r = 0.91 then r² = 0.83: 83% of the variation in `rooms` can be predicted from `sqft` alone. The remaining 17% is what `rooms` adds independently. For most modelling purposes, 17% is not worth the cost of carrying a second near-duplicate feature through the pipeline.
+
+A worked example. Suppose you have these five rows for sqft vs rooms (standardised to z-scores):
+
+<ComparisonTable
+  columns={["Row", "sqft (z)", "rooms (z)"]}
+  rows={[
+    ["1", "−1.20", "−1.08"],
+    ["2", "−0.60", "−0.70"],
+    ["3",  "0.00",  "0.05"],
+    ["4",  "0.80",  "0.75"],
+    ["5",  "1.00",  "0.98"]
+  ]}
+/>
+
+The Pearson formula is r = cov(x, y) / (σ_x · σ_y). For z-scored data, σ_x = σ_y = 1 (by construction), so r is just the average of x·y across rows: ((−1.20)(−1.08) + (−0.60)(−0.70) + 0 + (0.80)(0.75) + (1.00)(0.98)) / 5 = (1.296 + 0.420 + 0 + 0.600 + 0.980) / 5 = 3.296 / 5 = 0.66. In the real dataset of 8,000 houses the same calculation gives r = 0.91 because the relationship is tighter at larger sample sizes.
+
+---
+
+## The correlation matrix as a diagnostic tool
+
+A single r tells you about two features. A **correlation matrix** tells you about all pairs at once. For a dataset with ten features, the correlation matrix is a 10×10 table where cell (i, j) holds the correlation between feature i and feature j. The diagonal is always 1 (a feature with itself). The matrix is symmetric: cell (i, j) equals cell (j, i).
+
+<FigureCanvas
+  client:load
+  figureId="correlation-matrix"
+  caption="Pairwise Pearson correlations for the 10 housing features. The top-left block — sqft, rooms, bedrooms, baths — is heavily inter-correlated at r > 0.7 (cells outlined in white). These four features effectively measure the same thing: 'house size'. The age/year_built cells in the middle are near-perfectly negatively correlated by definition. Crime rate correlates weakly with everything — an independent feature carrying unique information."
+  alt="A 10 by 10 correlation matrix heatmap for ten housing features. Cells are coloured from deep red for strong negative correlations to purple for strong positive correlations. A diagonal of bright purple identity cells runs through the matrix. In the top-left corner there is a cluster of strongly positive cells outlined in white, including sqft-rooms (0.91), rooms-bedrooms (0.89), and sqft-bedrooms (0.78). Age and year_built show a dark red near minus-one correlation. Crime_rate shows weak light correlations with everything."
+/>
+
+Reading this matrix is a two-minute exercise that every data scientist does before training a linear model. The patterns to look for:
+
+1. **Cluster of highly correlated features.** sqft, rooms, bedrooms, baths all correlate at r > 0.7 with each other. They are measuring the same underlying concept — "house size" — from different angles. A linear model given all four will struggle; give it one of them, or give it a principal component that combines them.
+2. **Near-perfectly negative correlations.** age and year_built are at r ≈ −0.98 because they are literally redundant: year_built = current_year − age. Including both is equivalent to including the same feature twice.
+3. **Isolated independent features.** crime_rate has weak correlations with everything else, meaning it carries information none of the other features supply. That makes it a good candidate to keep regardless of how you reduce the size of the feature set.
+
+Cluster 1 is the subtle case. Cluster 2 (age/year_built) and the isolated feature (crime_rate) are easy. The hard judgement is at cluster 1: which of sqft, rooms, bedrooms, baths to keep? In practice, domain knowledge wins: keep `sqft` (most granular measurement), or keep `rooms` (most interpretable for stakeholders), and drop the rest — or combine all four into one principal component and use that.
+
+---
+
+## Multicollinearity and coefficient instability
+
+The reason the property analyst's `rooms` coefficient flipped between +£18,100 and −£12,400 is a phenomenon called **multicollinearity**. When a regression model has multiple features that are nearly linear combinations of each other, the optimisation has no way to uniquely attribute the predicted target to any single feature. Many coefficient combinations give the same predictions; small changes in the data pick different ones.
+
+<FigureCanvas
+  client:load
+  figureId="redundancy-twin"
+  caption="Two scatter panels contrasting a redundant and an independent feature pair. Left: sqft vs rooms at r = 0.91 — a tight diagonal cloud where 83% of each feature's variance is shared. Right: sqft vs crime_rate at r = 0.08 — a broad scatter with no linear pattern, so crime_rate contributes 99% unique information. The bars below each panel show the shared (accent) and unique (muted) share of variance in a single-feature-can-predict-the-other sense."
+  alt="Two side-by-side scatter panels. The left panel is labelled sqft vs rooms with r equals 0.91 and shows a tight diagonal cloud of 80 points sloping upward. The right panel is labelled sqft vs crime_rate with r equals 0.08 and shows a broad scattered cloud with no visible trend. Below the left panel a horizontal bar is 83% accent coloured representing shared variance and 17% muted coloured representing unique variance. Below the right panel the bar is only 1% shared and 99% unique."
+/>
+
+The formal diagnostic is the **variance inflation factor** (VIF). For a feature i, VIF_i = 1 / (1 − R²_i), where R²_i is the r² you get from regressing feature i against all the other features combined. VIF below 5 is generally fine. Between 5 and 10 is a warning. Above 10 is evidence that the feature is nearly a linear combination of the others — the coefficient on it will be very unstable.
+
+<ComparisonTable
+  columns={["r (with another feature)", "r²", "VIF", "Severity"]}
+  rows={[
+    ["0.30", "0.09", "1.10", "Negligible — no issue"],
+    ["0.70", "0.49", "1.96", "Mild — fine for most models"],
+    ["0.85", "0.72", "3.57", "Moderate — watch the coefficient"],
+    ["0.90", "0.81", "5.26", "High — drop or combine"],
+    ["0.95", "0.90", "10.00", "Severe — coefficient unusable"],
+    ["0.99", "0.98", "50.00", "Catastrophic — features are near-duplicates"]
+  ]}
+/>
+
+The reason the thresholds look steep is that VIF grows non-linearly. Going from r = 0.70 to r = 0.85 only doubles the VIF. Going from 0.90 to 0.95 doubles it again. Going from 0.95 to 0.99 multiplies it by five. Correlations above 0.9 are rare in deliberate feature engineering and common in accidental feature engineering (for example, creating both a raw income column and an income-percentile column, or both month-as-string and month-as-integer).
+
+<Callout type="insight">
+In trees and gradient-boosted models, multicollinearity causes a different symptom: **unstable feature importances** rather than unstable coefficients. If sqft and rooms correlate at 0.91, both are roughly equally good splitters, and the training process will split credit between them in ways that change under small perturbations of the data. Two models fit on resamples might report radically different "most important features". This is why post-hoc feature-importance analysis on trees should always check for correlated features before drawing conclusions.
+</Callout>
+
+---
+
+## Practical rules of thumb
+
+Not every correlation is a problem. A few operational guidelines:
+
+- **Below r = 0.7**: usually safe for any model. VIF under 2. Do not spend time removing features at this level unless you have a specific reason.
+- **r between 0.7 and 0.85**: watch linear-model coefficients. If you see large coefficient swings between resamples or very wide confidence intervals, drop one feature and see if performance holds.
+- **r above 0.85**: strong signal to act. Drop one feature, combine them into a principal component, or use a regularised model (ridge regression) that tolerates collinearity.
+- **r above 0.95**: do not include both. If domain knowledge insists both matter, there is almost certainly a derivation that combines them into one feature (ratio, difference, sum).
+
+<CodeBlock language="python">{`import numpy as np
+import pandas as pd
+
+# Build a correlation matrix for a dataset df
+# All numeric features standardised beforehand for clean r values
+correlations = df.corr()
+
+# Find all pairs with |r| > 0.85 (excluding the diagonal)
+high_corr = []
+for i, col_i in enumerate(correlations.columns):
+    for j, col_j in enumerate(correlations.columns):
+        if i < j and abs(correlations.iloc[i, j]) > 0.85:
+            high_corr.append((col_i, col_j, correlations.iloc[i, j]))
+
+for a, b, r in sorted(high_corr, key=lambda x: -abs(x[2])):
+    print(f"{a:20s} vs {b:20s}  r = {r:+.2f}  r² = {r**2:.2%}")
+
+# Output on the housing dataset:
+# sqft                 vs rooms                r = +0.91  r² = 82.8%
+# rooms                vs bedrooms             r = +0.89  r² = 79.2%
+# age                  vs year_built           r = -0.98  r² = 96.0%`}</CodeBlock>
+
+The script above is roughly twenty lines and runs in seconds on a dataset with hundreds of columns. It is the first thing to produce when you inherit a dataset whose columns you did not choose. The output tells you which features are worth keeping separately, which are near-duplicates, and — by what is *not* in the list — which features each bring something independent to the model.
+
+The next chapter develops the tool that combines correlated features systematically: principal component analysis, which finds the directions along which the data varies most and expresses the dataset as a small number of those directions rather than a large number of correlated raw features.

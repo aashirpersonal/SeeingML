@@ -1,0 +1,152 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "cr-playground",
+  "chapterId": "correlation-redundancy",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 4,
+  "playgroundType": "scatter-boundary",
+  "title": "How Correlation Shapes the Boundary",
+  "subtitle": "Vary class separation and dataset size — read the interpretation to see what the correlation signals imply for a model",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "The scatter shows two classes (approved vs rejected loan applicants) in a two-feature space. When the two features are tightly separated, a simple nearest-centroid boundary works well and coefficients on those features would be stable. When noise grows, the clusters overlap and the underlying features behave like a redundant pair: there is no unique best linear separator, and a regression coefficient on either feature alone would be unstable. Use the controls to build intuition for how cluster geometry corresponds to the correlation structure of the underlying features.",
+    "elementMeaning": "Each point is one loan applicant. The colour indicates the class (repaid or defaulted). The dashed line is the nearest-centroid decision boundary — the perpendicular bisector between the two class means. The boundary's stability under small changes in the data is the scatter-plot analogue of coefficient stability in linear regression.",
+    "axes": {
+      "x": "Feature 1 (standardised)",
+      "y": "Feature 2 (standardised)"
+    },
+    "defaultStateDescription": "200 applicants per class, noise level 0.25, boundary shown. At low noise the two classes are clearly separable and the boundary is stable; the two features contribute independent information even though each one alone may have some within-class correlation.",
+    "whatToNotice": "Turn the noise slider up and the clusters merge — the boundary stays visible but becomes increasingly arbitrary. This mirrors what happens with redundant features: a linear model still reports coefficients, but those coefficients are being fitted to a signal that barely exceeds the noise, so they swing dramatically under resampling."
+  },
+  "parameters": [
+    {
+      "id": "pointsPerClass",
+      "label": "Applicants per class",
+      "scenarioLabel": "Applicants per class",
+      "description": "Number of applicants in each of the two classes.",
+      "tooltip": "Controls the absolute dataset size. More points makes the centroid estimate and boundary more stable (the law of large numbers). Tiny datasets produce boundaries that swing dramatically under resampling — the regression analogue of coefficient instability from small samples.",
+      "type": "slider",
+      "default": 200,
+      "min": 50,
+      "max": 400,
+      "step": 10,
+      "affects": "cr-scatter",
+      "pedagogicalWeight": "core",
+      "group": "dataset"
+    },
+    {
+      "id": "noiseLevel",
+      "label": "Overlap (noise)",
+      "scenarioLabel": "Overlap (noise)",
+      "description": "How much the two classes overlap. Low overlap is the analogue of independent, informative features.",
+      "tooltip": "Controls how strongly the two features jointly separate the classes. Low overlap corresponds to features that each carry independent signal about the target. High overlap corresponds to features that are redundant relative to the class distinction — the model cannot uniquely determine which feature is doing the work, and its coefficients would be correspondingly unstable.",
+      "type": "slider",
+      "default": 0.25,
+      "min": 0.05,
+      "max": 0.9,
+      "step": 0.05,
+      "affects": "cr-scatter",
+      "pedagogicalWeight": "core",
+      "group": "dataset"
+    },
+    {
+      "id": "showBoundary",
+      "label": "Show decision boundary",
+      "scenarioLabel": "Show decision boundary",
+      "description": "Overlay the nearest-centroid boundary between the two class means.",
+      "tooltip": "Shows the perpendicular bisector between class centroids. This is the simplest linear classifier. Turn it off to focus on the raw cluster geometry. The boundary's visual stability as you change the noise slider mirrors the coefficient stability of a full linear classifier on analogous data.",
+      "type": "toggle",
+      "default": true,
+      "affects": "cr-scatter",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "dataset",
+      "label": "Dataset",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "randomClassificationDataset"
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "cr-insight-1",
+      "trigger": "Slide noise from 0.1 to 0.8 and watch the boundary",
+      "observation": "At low noise the boundary sits cleanly between the two clusters and barely moves when you adjust other controls. At high noise the two clusters heavily overlap and the boundary's orientation becomes sensitive to tiny shifts.",
+      "explanation": "This is the geometric face of coefficient instability. When features jointly separate classes clearly (low noise), any linear combination that puts the boundary in the 'right' region works — the model is constrained by the data. When the classes overlap (high noise), many boundaries are almost equally bad, so the optimiser picks arbitrarily among them. For a real linear regression on redundant features, the same thing happens with the coefficient weights."
+    },
+    {
+      "id": "cr-insight-2",
+      "trigger": "Set pointsPerClass to 50 and compare boundary placement at low vs high noise",
+      "observation": "Small datasets produce boundaries that are sensitive to individual points. At low noise the direction is still correct. At high noise, the boundary visibly wobbles — sometimes tilted one way, sometimes the other.",
+      "explanation": "A linear model is performing the same calculation on resampled data. Small sample sizes give the centroid estimator high variance, which translates directly into unstable coefficients. Combine a small sample with correlated/redundant features and the coefficient swings are enormous — exactly the property analyst's experience in the chapter opener."
+    },
+    {
+      "id": "cr-insight-3",
+      "trigger": "Toggle the boundary off and study just the cluster geometry",
+      "observation": "Without the boundary, the scatter reveals whether the two features carry distinct information about the class. Two clouds that sit along a 45° diagonal indicate one strongly correlated 'size' axis carries most of the signal.",
+      "explanation": "If you rotated the axes to align with the direction connecting the class means, you could classify using just one new feature rather than two. This is exactly what PCA does automatically, combining correlated features into a smaller number of principal directions — the subject of the next chapter."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "cr-interp-default",
+      "conditions": [],
+      "headline": "Low-noise, 400-applicant default — stable boundary",
+      "body": "At the default settings the two classes are clearly separable. The boundary sits in a region where many applicants of the wrong class would have to land for the boundary to shift — in statistical terms, this is a high-signal, low-variance estimator. Re-running on a resample would produce a very similar line.",
+      "implication": "This is the regression equivalent of features that each contribute unique signal about the target. Coefficients are stable, feature-importance scores are meaningful, and the model generalises predictably. Real datasets rarely start this cleanly — expect preprocessing, encoding, and feature selection to be most of the work to get here."
+    },
+    {
+      "id": "cr-interp-high-noise",
+      "conditions": [
+        { "param": "noiseLevel", "operator": ">=", "value": 0.6 }
+      ],
+      "headline": "High overlap — boundary is essentially arbitrary",
+      "body": "At noise ≥ 0.6 the two classes heavily overlap. The boundary still exists but is doing almost no useful work — many alternative boundaries would achieve similar training accuracy. Resampling the data would produce noticeably different boundaries.",
+      "implication": "This is the picture of a regression with redundant/correlated features in the presence of real noise. Coefficients from different runs can differ by 50% or more. The diagnosis is to look at the feature correlation matrix and decide whether to drop features, regularise, or switch to a non-linear model that tolerates correlation better (a tree-based model)."
+    },
+    {
+      "id": "cr-interp-small-dataset",
+      "conditions": [
+        { "param": "pointsPerClass", "operator": "<=", "value": 75 }
+      ],
+      "headline": "Small dataset — high boundary variance",
+      "body": "With 150 or fewer total applicants, each individual point has an outsized influence on where the boundary falls. Remove a single applicant and the boundary visibly shifts. This is not a problem with your model; it is a problem with sample size.",
+      "implication": "Tiny datasets amplify every form of instability — correlated features, noisy features, outliers, bad preprocessing. Cross-validation (already seen) is essential to get a reliable performance estimate. Regularisation (ridge, lasso) becomes essential to stabilise coefficients. And dimensionality reduction — the topic this chapter bridges into — becomes less optional and more load-bearing."
+    },
+    {
+      "id": "cr-interp-no-boundary",
+      "conditions": [
+        { "param": "showBoundary", "operator": "==", "value": false }
+      ],
+      "headline": "Raw scatter — look for the diagonal",
+      "body": "Hidden boundary, just the two classes. Look at the axis the clusters are elongated along: if both clusters stretch along the same diagonal, the two features are telling much the same story about the class distinction. A single rotated feature would give you the same classifier with half the inputs.",
+      "implication": "This is the geometric reason PCA helps: rotating the axes to align with the principal direction of the data replaces two correlated features with one strong one and one weak one. The next chapter formalises this as eigenvectors of the covariance matrix.",
+      "leadsTo": "Principal Component Analysis (Dimensionality topic, Chapter 3)"
+    }
+  ],
+  "initialState": {
+    "pointsPerClass": 200,
+    "noiseLevel": 0.25,
+    "showBoundary": true,
+    "numClasses": 2
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground renders a two-class scatter of loan applicants in a two-feature space, with a nearest-centroid decision boundary. Controls vary the number of applicants per class (50 to 400) and the overlap between classes (0.05 to 0.9). Low overlap produces a stable boundary with clear separation between classes — the geometric analogue of independent informative features in a regression. High overlap produces a fragile, easily shifted boundary — the analogue of coefficient instability in a regression with correlated/redundant features. A toggle hides the boundary to let the scatter speak for itself, showing whether the two clusters share a principal direction (suggesting redundancy).",
+  "a11yDescription": "Scatter plot showing two classes of loan applicants in a two-feature space with a dashed linear decision boundary between them. Controls allow adjusting the number of applicants per class, the overlap between classes, and whether the boundary is shown. Interpretations below connect the visible cluster geometry to the coefficient-stability behaviour of an analogous linear regression on correlated features."
+}

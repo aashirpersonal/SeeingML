@@ -1,0 +1,217 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "pca-playground",
+  "chapterId": "principal-component-analysis",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 4,
+  "playgroundType": "matrix-transform",
+  "title": "Eigenvectors as the Axes PCA Finds",
+  "subtitle": "Change the matrix entries and watch the eigenvectors reorient — the same rotation PCA runs on a covariance matrix",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A 2×2 matrix A is displayed along with a vector field showing how A transforms the plane. The two highlighted arrows are its eigenvectors — the special directions that stay on their own line when A is applied. PCA performs the same calculation but on the data's covariance matrix: the principal components are the eigenvectors of that matrix, and their eigenvalues are the variance captured in each direction.",
+    "elementMeaning": "The grid of small arrows shows the direction and magnitude of A·v for a grid of input vectors v. The two highlighted arrows are the eigenvectors of A — the directions preserved under A, scaled by the corresponding eigenvalue. Use the preset select to jump to canonical matrices (symmetric, rotation, reflection, shear); the symmetric preset matches the covariance matrix of correlated data and is the PCA case.",
+    "axes": {
+      "x": "x (feature 1)",
+      "y": "y (feature 2)"
+    },
+    "defaultStateDescription": "Symmetric matrix [[2, 1], [1, 2]]. Eigenvectors are (1, 1)/√2 with eigenvalue 3 and (1, -1)/√2 with eigenvalue 1. The (1, 1) direction is PC1 in a PCA context: the data would stretch most along it, so it captures the most variance. The (1, -1) direction is PC2.",
+    "whatToNotice": "Keep the matrix symmetric (a = d, b = c) and slide the off-diagonal value upward — the two eigenvectors stay along the ±45° diagonals, but the eigenvalues spread further apart. That widening gap is what makes PCA informative: a large top eigenvalue means most variance lives along PC1. When you break symmetry the picture changes — non-symmetric matrices can produce non-perpendicular eigenvectors, which is why PCA requires the covariance matrix (always symmetric) rather than an arbitrary transformation."
+  },
+  "parameters": [
+    {
+      "id": "a",
+      "label": "Feature 1 variance (spread of the first feature)",
+      "scenarioLabel": "Feature 1 variance",
+      "description": "How much the first feature varies across the dataset.",
+      "tooltip": "The top-left entry of the 2×2 matrix. Think of this as how much 'sqft' varies across your house dataset: large values mean houses span a wide range of sizes. After standardisation, a covariance matrix has 1 here — every feature has variance 1 by construction.",
+      "type": "slider",
+      "default": 2,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "affects": "mt-matrix",
+      "pedagogicalWeight": "core",
+      "group": "matrix-entries"
+    },
+    {
+      "id": "b",
+      "label": "Features' covariance (how they move together)",
+      "scenarioLabel": "Features' covariance",
+      "description": "How much features 1 and 2 rise and fall together.",
+      "tooltip": "The top-right entry. For two features in a dataset this is how strongly they move together: positive when they both grow in the same direction (sqft and rooms), negative when one grows as the other shrinks (age and year_built). After standardisation this equals the Pearson correlation. Keep this slider equal to the next one below to maintain symmetry — every real covariance matrix is symmetric.",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "affects": "mt-matrix",
+      "pedagogicalWeight": "core",
+      "group": "matrix-entries"
+    },
+    {
+      "id": "c",
+      "label": "Mirror covariance (should match the above)",
+      "scenarioLabel": "Mirror covariance",
+      "description": "The symmetric partner of the features' covariance entry.",
+      "tooltip": "The bottom-left entry. Because Cov(X, Y) = Cov(Y, X) always, this should equal the top-right slider for the matrix to describe any real dataset. When you break the match, the matrix is no longer a valid covariance matrix — useful for seeing what happens outside the PCA case, not useful as a real-data scenario.",
+      "type": "slider",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "affects": "mt-matrix",
+      "pedagogicalWeight": "core",
+      "group": "matrix-entries"
+    },
+    {
+      "id": "d",
+      "label": "Feature 2 variance (spread of the second feature)",
+      "scenarioLabel": "Feature 2 variance",
+      "description": "How much the second feature varies across the dataset.",
+      "tooltip": "The bottom-right entry. Think of this as how much 'rooms' varies across your house dataset. After standardisation, a covariance matrix has 1 here — every feature has variance 1 by construction.",
+      "type": "slider",
+      "default": 2,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "affects": "mt-matrix",
+      "pedagogicalWeight": "core",
+      "group": "matrix-entries"
+    },
+    {
+      "id": "ev_preset",
+      "label": "Preset scenario",
+      "scenarioLabel": "Preset scenario",
+      "description": "Canonical matrices demonstrating different eigenvector geometries.",
+      "tooltip": "Four canonical cases. Correlated features (symmetric): the PCA scenario with real perpendicular eigenvectors. Pure rotation: the matrix rotates every direction by 90°, so no real direction is preserved — PCA cannot arise from this structure. Reflection across an axis: one axis is flipped (eigenvalue −1), one axis is fixed (eigenvalue +1). Shear: one direction is fixed, the other tilts — a degenerate eigenstructure.",
+      "type": "select",
+      "default": "symmetric",
+      "options": [
+        { "value": "symmetric",   "label": "Correlated features (the PCA case)", "description": "Matrix is symmetric — the structure of every covariance matrix" },
+        { "value": "rotation",    "label": "Pure rotation (no real eigenvectors)", "description": "90° rotation — every direction moves, no fixed axis" },
+        { "value": "reflection",  "label": "Reflection across an axis",            "description": "One axis flipped (eigenvalue −1), one fixed (eigenvalue +1)" },
+        { "value": "shear",       "label": "Shear (degenerate)",                   "description": "One direction fixed, the other tilts — eigenvectors coincide" }
+      ],
+      "affects": "mt-matrix",
+      "pedagogicalWeight": "core",
+      "group": "matrix-entries"
+    },
+    {
+      "id": "show_vector_field",
+      "label": "Show vector field",
+      "scenarioLabel": "Show vector field",
+      "description": "Display small arrows across the plane showing how the matrix transforms a grid of input vectors.",
+      "tooltip": "When on, a grid of small arrows shows A·v for a set of input vectors v. The eigenvectors are the arrows whose direction matches their position vector.",
+      "type": "toggle",
+      "default": true,
+      "affects": "mt-field",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    },
+    {
+      "id": "show_eigenvectors",
+      "label": "Show eigenvectors",
+      "scenarioLabel": "Show eigenvectors",
+      "description": "Highlight the eigenvector directions of the current matrix.",
+      "tooltip": "The eigenvectors — the directions that stay on their own line when A is applied — are rendered as thick coloured arrows. In a PCA context these are the principal component directions.",
+      "type": "toggle",
+      "default": true,
+      "affects": "mt-eigen",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "matrix-entries",
+      "label": "Matrix",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "lossSurface"
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "pca-insight-1",
+      "trigger": "Stay in symmetric preset, slide b from 0 to 2",
+      "observation": "At b = 0 the two eigenvectors are the coordinate axes with eigenvalues both equal to 2. As b grows, the eigenvectors rotate to ±45° and the eigenvalues spread — one grows to 2 + b, the other shrinks to 2 − b.",
+      "explanation": "This is exactly what happens in PCA when correlation rises. Uncorrelated standardised features give a covariance matrix I, with eigenvalues 1 and 1 — no direction is preferred, no dimensionality reduction is possible. Strongly correlated features give one large eigenvalue and one small — the data stretches along a diagonal and PC1 captures most of it."
+    },
+    {
+      "id": "pca-insight-2",
+      "trigger": "Switch to the rotation preset",
+      "observation": "The vector field shows every arrow bending uniformly around the origin. There are no highlighted eigenvector arrows because no real direction survives.",
+      "explanation": "A rotation matrix has complex eigenvalues (e^iθ and e^-iθ) — there are no real eigenvectors because every real vector rotates. Covariance matrices are always symmetric, so they never have this problem — a key reason PCA is always well-defined on real data. This is the chapter's eigenvectors connection from the Matrices topic made concrete in the PCA context."
+    },
+    {
+      "id": "pca-insight-3",
+      "trigger": "Break symmetry by setting b ≠ c",
+      "observation": "The matrix is no longer symmetric. The eigenvectors may still be real but are no longer perpendicular to each other.",
+      "explanation": "Covariance matrices are always symmetric by construction — Cov(X, Y) = Cov(Y, X). A non-symmetric matrix violates this, so it could not arise as the covariance of any real dataset. This is why the symmetry constraint is not an assumption in PCA — it is a fact about how covariance matrices are built. Perpendicular principal components are a guarantee, not a wish."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "pca-interp-default",
+      "conditions": [],
+      "headline": "Symmetric matrix — the PCA case",
+      "body": "The current matrix has a = d and b = c, matching the structure of every covariance matrix of standardised features. The two eigenvectors are perpendicular — PC1 along (1, 1)/√2 with eigenvalue a + b, PC2 along (1, -1)/√2 with eigenvalue a − b. In a PCA context this corresponds to two correlated features: the first component captures the shared 'size' direction, the second captures the orthogonal residual.",
+      "implication": "Move b up and down to see how correlation strength controls the eigenvalue gap. Large b means one eigenvalue dominates — PCA will give a strong dimensionality reduction. Small b means the eigenvalues are close — PCA will not compress the data much."
+    },
+    {
+      "id": "pca-interp-non-symmetric",
+      "conditions": [
+        { "param": "b", "operator": "!=", "value": "c" }
+      ],
+      "headline": "Non-symmetric matrix — not a PCA case",
+      "body": "The matrix is no longer symmetric. This breaks the guarantee of real perpendicular eigenvectors. The directions shown are still the eigenvectors, but they are no longer orthogonal, and in some configurations they become complex (no real eigenvectors at all).",
+      "implication": "A covariance matrix is always symmetric because covariance is symmetric in its two arguments. This preset shows what would happen if you applied eigendecomposition to a non-symmetric matrix — you cannot, in general, use the result as a PCA rotation because perpendicularity is lost. The symmetry of the covariance matrix is the guarantee PCA relies on."
+    },
+    {
+      "id": "pca-interp-rotation",
+      "conditions": [
+        { "param": "ev_preset", "operator": "==", "value": "rotation" }
+      ],
+      "headline": "Pure rotation — no real eigenvectors",
+      "body": "The rotation preset has complex eigenvalues e^iθ. Every real vector is rotated by the same angle, so there is no real fixed direction.",
+      "implication": "This cannot happen to a covariance matrix. It is useful to see what 'no eigenvectors' looks like to appreciate that PCA's guarantee of finding real principal components comes from the specific structure of covariance — not from eigendecomposition in general."
+    },
+    {
+      "id": "pca-interp-identity",
+      "conditions": [
+        { "param": "a", "operator": "==", "value": 1 },
+        { "param": "b", "operator": "==", "value": 0 },
+        { "param": "c", "operator": "==", "value": 0 },
+        { "param": "d", "operator": "==", "value": 1 }
+      ],
+      "headline": "Identity — no preferred direction",
+      "body": "The identity matrix has every vector as an eigenvector with eigenvalue 1. Any perpendicular basis will do.",
+      "implication": "A covariance matrix equal to the identity means all features are uncorrelated with unit variance. PCA on this data returns an arbitrary orthogonal basis — no dimensionality reduction is possible because no direction carries more variance than any other. The presence of correlation is what gives PCA something to do."
+    }
+  ],
+  "initialState": {
+    "a": 2,
+    "b": 1,
+    "c": 1,
+    "d": 2,
+    "ev_preset": "symmetric",
+    "show_vector_field": true,
+    "show_eigenvectors": true
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground shows a 2×2 matrix with adjustable entries and displays its eigenvectors as highlighted arrows in a 2D plane. A vector field of smaller arrows shows how the matrix transforms a grid of input vectors. Preset matrices demonstrate canonical cases: symmetric (the PCA case with real perpendicular eigenvectors), rotation (complex eigenvalues, no real fixed direction), reflection, and shear. For a symmetric matrix [[2, 1], [1, 2]] — the default — the eigenvectors are (1, 1)/√2 with eigenvalue 3 and (1, -1)/√2 with eigenvalue 1. In a PCA context, the first would be principal component PC1 carrying most of the variance and the second would be PC2 carrying the rest.",
+  "a11yDescription": "A 2D plot showing a grid of small arrows representing the transformation of input vectors by a 2×2 matrix, with two highlighted arrows showing the eigenvector directions. Sliders control the four matrix entries (a, b, c, d). A preset select chooses between canonical matrices (symmetric for the PCA case, rotation, reflection, shear). Toggles show or hide the vector field and the eigenvector highlights. The interpretation panel connects the geometry to the PCA context: the symmetric preset corresponds to a covariance matrix of correlated features."
+}

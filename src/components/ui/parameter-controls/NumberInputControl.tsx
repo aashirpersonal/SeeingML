@@ -39,10 +39,10 @@ export function NumberInputControl({ param, value, onChange, allValues = {} }: C
         max={param.max}
         step={param.step}
         onChange={(e) => setLocal(e.target.valueAsNumber)}
-        className={`w-full rounded-[var(--radius-sm)] border bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text)] focus:outline-none ${
+        className={`w-full rounded-[var(--radius-sm)] border bg-[var(--color-bg-elevated)] px-3 py-1.5 text-sm text-[var(--color-text)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 ${
           error
-            ? 'border-[var(--color-domain-6)] focus:border-[var(--color-domain-6)]'
-            : 'border-[var(--color-border)] focus:border-[var(--color-accent)]'
+            ? 'border-[var(--color-domain-6)] focus:border-[var(--color-domain-6)] focus-visible:outline-[var(--color-domain-6)]'
+            : 'border-[var(--color-border)] focus:border-[var(--color-accent)] focus-visible:outline-[var(--color-accent)]'
         }`}
       />
       {error !== null && (

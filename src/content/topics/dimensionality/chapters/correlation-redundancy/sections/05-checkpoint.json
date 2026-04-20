@@ -1,0 +1,61 @@
+{
+  "id": "cr-checkpoint",
+  "chapterId": "correlation-redundancy",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Answer these questions about the housing-dataset correlation scenarios covered in this chapter.",
+  "questions": [
+    {
+      "id": "cr-q1",
+      "type": "multiple-choice",
+      "question": "Two features have Pearson correlation r = 0.85. Which single statement most accurately describes what this number means?",
+      "options": [
+        "The two features are identical — one is mathematically a copy of the other.",
+        "72% of the variance in each feature is already explained by the other; they carry 28% unique information relative to each other.",
+        "A linear model fitted on both will produce coefficients that are exactly equal in magnitude.",
+        "The features should always be combined into a single principal component before training."
+      ],
+      "correct": 1,
+      "explanation": "r = 0.85 implies r² = 0.7225, meaning about 72% of each feature's variance is linearly explained by the other and roughly 28% is independent. Option A overclaims — identical features have r = 1, not 0.85. Option C misreads multicollinearity: coefficients become unstable, not equal. Option D is too absolute; at r = 0.85 you can drop one, combine both into a principal component, or regularise, depending on the downstream model and dataset size. The chapter's practical threshold is to act at r > 0.85 but the action depends on context.",
+      "linkedObjective": "cr-obj-1"
+    },
+    {
+      "id": "cr-q2",
+      "type": "multiple-choice",
+      "question": "A data analyst examines the 10×10 housing correlation matrix and finds that `sqft`, `rooms`, `bedrooms`, and `baths` all inter-correlate at r > 0.7. They need to pick ONE course of action before training a linear regression on house price. Which is most defensible?",
+      "options": [
+        "Keep all four features — linear regression handles correlated inputs automatically.",
+        "Drop three and keep only `sqft`, because it is the most granular measurement of house size.",
+        "Drop all four and use only the other six features, since correlated clusters are always harmful.",
+        "Re-calculate the correlations using Spearman instead of Pearson before making any decision."
+      ],
+      "correct": 1,
+      "explanation": "Option B is most defensible: keep one feature from the redundant cluster based on domain relevance (sqft is the most granular measurement of 'house size' and is typically the best single predictor of price). Option A underestimates multicollinearity — linear regression does not 'handle it automatically'; it produces unstable coefficients. Option C is overkill — the cluster carries genuine signal about house size; dropping all four would throw away the most predictive feature group. Option D addresses a different concern (non-linear monotonic correlation), which is not the issue here — the sqft/rooms/bedrooms cluster is linearly correlated and switching to Spearman would not change the conclusion.",
+      "linkedObjective": "cr-obj-2"
+    },
+    {
+      "id": "cr-q3",
+      "type": "ordering",
+      "question": "Put these features in order from highest Variance Inflation Factor to lowest (most unstable coefficient to most stable), given their correlation with the rest of the features in the housing dataset.",
+      "items": [
+        "garages (r ≈ 0.42 with other features)",
+        "crime_rate (r ≈ 0.20 with other features)",
+        "year_built (r ≈ 0.98 with age)",
+        "rooms (r ≈ 0.91 with sqft)"
+      ],
+      "correctOrder": [2, 3, 0, 1],
+      "explanation": "The correct order from highest VIF to lowest matches how tightly each feature is linearly predictable from the others. year_built (item index 2) has r ≈ 0.98 with age — VIF ≈ 25, catastrophically unstable. rooms (item index 3) has r ≈ 0.91 with sqft — VIF ≈ 5.8, high and concerning. garages (item index 0) has r ≈ 0.42 average with others — VIF ≈ 1.2, barely affected. crime_rate (item index 1) has r ≈ 0.20 — VIF ≈ 1.04, essentially independent. The correct order as indices is [2, 3, 0, 1].",
+      "linkedObjective": "cr-obj-3"
+    },
+    {
+      "id": "cr-q4",
+      "type": "true-or-false",
+      "statement": "A data scientist reports that their random forest model's top three most-important features are sqft (importance 0.22), rooms (importance 0.19), and bedrooms (importance 0.15), each with confidence intervals of roughly ±0.05. Since these three features correlate at r > 0.7 with each other, the importance scores should be interpreted as precise rankings of which feature matters most for price.",
+      "correct": false,
+      "explanation": "False. When highly correlated features are included together in a random forest, their importance scores are split between them somewhat arbitrarily — the training process credits whichever one happens to be picked for a given split, and a resampled training run can redistribute the credit. Confidence intervals of ±0.05 on features with importances of 0.22, 0.19, and 0.15 overlap substantially, so the ranking is not statistically meaningful. The correct interpretation is that the cluster of size-related features collectively contributes roughly 0.56 of the model's decisions, not that any single one ranks cleanly above the others. This is why post-hoc feature importance on correlated features is dangerous — the numbers look precise but the ranking is noise. A cleaner interpretation would come from first removing redundancy (via PCA, domain knowledge, or dropping correlated features) and re-measuring importance on the reduced feature set.",
+      "linkedObjective": "cr-obj-4"
+    }
+  ]
+}

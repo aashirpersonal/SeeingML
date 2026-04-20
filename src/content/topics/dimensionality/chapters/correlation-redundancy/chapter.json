@@ -1,0 +1,120 @@
+{
+  "id": "correlation-redundancy",
+  "topicId": "dimensionality",
+  "domainId": "data-features",
+  "slug": "correlation-redundancy",
+  "title": "Correlation and Redundancy",
+  "shortTitle": "Correlation & Redundancy",
+  "tagline": "Two features that rise and fall together carry almost the same information — and almost certainly hurt your model",
+  "overview": "When two features correlate strongly, each one's variance is mostly explained by the other. A model that receives both effectively sees one feature twice — wasting model capacity, slowing training, and making linear coefficients numerically unstable. This chapter explains Pearson correlation as a measure of shared variance, introduces the correlation matrix as a diagnostic tool for spotting redundant feature clusters, and develops the multicollinearity phenomenon that causes coefficients to swing wildly when correlated features are included together.",
+  "realWorldHook": "A property analyst trains a linear regression on ten housing features and reports a coefficient of −£12,400 per room. A colleague retrains the same model on a 90% resample of the data and reports a room coefficient of +£18,100. Same data, same model, same software — but the sign has flipped. The problem is not a bug; it is multicollinearity: sqft and rooms are correlated at r = 0.91 and the model cannot tell which of them matters. The diagnosis and the fix both come from looking at the correlation matrix.",
+  "order": 2,
+  "learningObjectives": [
+    {
+      "id": "cr-obj-1",
+      "bloom": "understand",
+      "text": "Explain what the Pearson correlation coefficient r measures, how r² represents the share of one feature's variance explained by another, and how to read strong, moderate, and weak correlations off a scatter plot."
+    },
+    {
+      "id": "cr-obj-2",
+      "bloom": "apply",
+      "text": "Read a correlation matrix heatmap to identify clusters of redundant features, and choose which features to keep or drop based on correlation strength and domain relevance."
+    },
+    {
+      "id": "cr-obj-3",
+      "bloom": "analyse",
+      "text": "Explain multicollinearity as the mechanism that destabilises linear-model coefficients, and connect coefficient instability to the variance-inflation factor as a diagnostic."
+    },
+    {
+      "id": "cr-obj-4",
+      "bloom": "apply",
+      "text": "Apply practical thresholds for feature correlation — under 0.7 is usually safe, above 0.85 is a strong signal to drop or combine features — and adjust the threshold based on model type and sample size."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What exactly does a Pearson correlation of 0.85 mean?",
+      "answer": "r = 0.85 means two things simultaneously. First, the two features move together strongly in the linear sense — scatter them and you see a tight diagonal cloud. Second, r² = 0.72 means 72% of the variance in one feature is explained by the other. The remaining 28% is what the second feature would add beyond the first. For many modelling purposes this extra 28% is not worth the cost of including a second highly correlated column."
+    },
+    {
+      "question": "Why does high correlation destabilise linear regression coefficients?",
+      "answer": "When two features move almost identically, a linear model has no way to attribute credit — any combination of the two coefficients that sums to the same effect on the target is equally good. Small changes in the training data can push that sum toward one coefficient or the other. Statistically: the variance-inflation factor (VIF) for a feature is 1/(1 − r²) where r is its correlation with other features; at r = 0.9 the VIF is 5.3, at r = 0.99 it is 50. High VIF means the coefficient's standard error explodes, so the coefficient's sign and magnitude change dramatically with every resample."
+    },
+    {
+      "question": "Does correlation hurt tree-based models too?",
+      "answer": "Less than linear models. A tree splits on one feature at a time, so highly correlated features compete to be the split — whichever one produces a marginally better split wins, and the other is effectively ignored in that branch. Random forests and gradient boosting tolerate correlated features well in terms of predictive accuracy, but feature-importance scores become unreliable: the importance of two correlated features gets split between them somewhat arbitrarily. Interpreting 'which feature matters most' is harder with correlated inputs regardless of model family."
+    },
+    {
+      "question": "Should I always drop one of a correlated pair?",
+      "answer": "Usually yes for linear models, often yes for distance-based methods, usually no for trees. The cost of dropping is small (r² ≥ 0.7 means you are keeping at least 70% of the information). The cost of keeping both is predictable in linear models (unstable coefficients) and mild in trees (noisy importance scores). A safer default is: drop when r > 0.85 unless the features are domain-meaningful and you have a reason to preserve both. At r between 0.7 and 0.85, inspect the model's behaviour — coefficients, feature importances, validation score — with and without the redundant feature, and keep whichever works better."
+    },
+    {
+      "question": "What about combining two correlated features into one?",
+      "answer": "A weighted combination — the average, the first principal component, a ratio — can capture most of the shared information in a single column, avoiding the instability of keeping both. This is what PCA does formally: it finds the linear combination of correlated features that captures the most variance. For the sqft/rooms/bedrooms cluster, a single 'size' principal component captures ~85% of their combined variance and gives the downstream model one clean column instead of three redundant ones. The next chapter develops this approach in detail."
+    }
+  ],
+  "sections": [
+    {
+      "id": "cr-narrative",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 9,
+      "contentPath": "sections/01-narrative.mdx",
+      "title": "When Features Carry the Same Signal"
+    },
+    {
+      "id": "cr-intuition",
+      "type": "intuition",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-intuition.mdx",
+      "title": "Before You Interact"
+    },
+    {
+      "id": "cr-playground",
+      "type": "playground",
+      "order": 3,
+      "estimatedMinutes": 4,
+      "contentPath": "sections/03-playground.json",
+      "title": "How Correlation Shapes the Boundary"
+    },
+    {
+      "id": "cr-reflection",
+      "type": "reflection",
+      "order": 4,
+      "estimatedMinutes": 2,
+      "contentPath": "sections/04-reflection.mdx",
+      "title": "Shared Variance, Wasted Capacity"
+    },
+    {
+      "id": "cr-checkpoint",
+      "type": "checkpoint",
+      "order": 5,
+      "estimatedMinutes": 3,
+      "contentPath": "sections/05-checkpoint.json",
+      "title": "Check Your Understanding"
+    }
+  ],
+  "estimatedMinutes": 19,
+  "difficulty": "intermediate",
+  "previousChapterId": "curse-of-dimensionality",
+  "nextChapterId": "principal-component-analysis",
+  "seo": {
+    "title": "Correlation and Redundancy — SeeingML",
+    "description": "Understand what Pearson correlation measures, how to read a correlation matrix for redundant features, why multicollinearity destabilises linear regression coefficients, and the practical thresholds for dropping or combining correlated features.",
+    "keywords": ["correlation", "Pearson correlation", "correlation matrix", "multicollinearity", "variance inflation factor", "VIF", "redundant features", "feature selection", "machine learning"],
+    "canonicalUrl": "https://seeingml.com/topics/data-features/dimensionality/correlation-redundancy",
+    "ogTitle": "Correlation and Redundancy — SeeingML",
+    "ogDescription": "Two features that rise and fall together carry almost the same information — and almost certainly hurt your model. The geometry and mechanics of redundant features.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Correlation and Redundancy — SeeingML",
+    "twitterDescription": "Two features that rise and fall together carry almost the same information — and almost certainly hurt your model. The geometry and mechanics of redundant features.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["LearningResource", "BreadcrumbList", "FAQPage"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-04-20T00:00:00Z"
+}

@@ -2,6 +2,7 @@ import { useRef, useEffect, useCallback, useMemo } from 'react';
 import * as d3 from 'd3';
 import { useContainerSize } from '@lib/hooks/useContainerSize';
 import type { PlaygroundContent } from '@lib/types';
+import { polyfit, polyval, mse } from '@lib/engines/browser-math';
 
 const MARGIN = { top: 24, right: 24, bottom: 24, left: 24 };
 const AXIS_RANGE = 5;
@@ -106,6 +107,32 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
   const cvKFolds     = Math.max(2, Math.min(20, (values['kFolds']      as number)  ?? 5));
   const cvModelType  = (values['modelType']   as string)  ?? 'logistic';
   const cvShowStdBand = (values['showStdBand'] as boolean) ?? true;
+
+  // Polynomial-fit mode — detected via playgroundMode field. Drives the Overfitting
+  // & Underfitting chapter: user varies polynomial degree, noise, and ridge lambda,
+  // playground refits in-browser via polyfit() and re-renders the curve + MSE.
+  const isPolynomialFitMode = useMemo(
+    () => (values['playgroundMode'] as string) === 'polynomial-fit',
+    [values],
+  );
+  const pfDegree   = Math.max(1, Math.min(15, Math.round((values['polynomialDegree'] as number) ?? 3)));
+  const pfNoise    = Math.max(0, Math.min(0.6, (values['noiseLevel'] as number) ?? 0.15));
+  const pfLambda   = Math.max(0, Math.min(2, (values['regularization'] as number) ?? 0));
+  const pfNumTrain = Math.max(10, Math.min(80, Math.round((values['numTrainPoints'] as number) ?? 30)));
+  const pfShowVal  = (values['showValidationPoints'] as boolean) ?? false;
+  const pfShowTrue = (values['showTrueFunction'] as boolean) ?? true;
+
+  // Confusion-threshold mode — detected via playgroundMode. Drives the Imbalanced
+  // Data chapter: user drags a probability threshold across 200 pre-predicted loan
+  // applicants, playground computes TP/FP/TN/FN live and renders a confusion
+  // matrix + PR curve + F1 readout.
+  const isConfusionThresholdMode = useMemo(
+    () => (values['playgroundMode'] as string) === 'confusion-threshold',
+    [values],
+  );
+  const ctThreshold = Math.max(0, Math.min(1, (values['threshold'] as number) ?? 0.5));
+  const ctCostRatio = Math.max(1, Math.min(30, Math.round((values['costRatio'] as number) ?? 5)));
+  const ctShowPRCurve = (values['showPRCurve'] as boolean) ?? true;
 
   // Chain rule mode is detected first — it also has an x-position param.
   const isChainRuleMode = useMemo(
@@ -541,23 +568,31 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       type DCDataSet = { nearestMean: number[]; farthestMean: number[]; contrast: number[] };
       type DCInlineData = {
         dimensions: number[];
+        // Allow either of the three catalogue-size variants for each metric so
+        // the numSongs slider can meaningfully change the displayed curves for
+        // both Euclidean and Manhattan. Older configs that only ship the n120
+        // Manhattan variant still work — we fall back below.
         euclidean: { n50: DCDataSet; n120: DCDataSet; n300: DCDataSet };
-        manhattan: { n120: DCDataSet };
+        manhattan: { n50?: DCDataSet; n120: DCDataSet; n300?: DCDataSet };
       };
 
       const inlineData = config.dataSource.inlineData as DCInlineData;
       const dims = inlineData.dimensions;
 
-      let dataset: DCDataSet;
-      if (dcMetric === 'manhattan') {
-        dataset = inlineData.manhattan.n120;
-      } else if (dcNumSongs <= 75) {
-        dataset = inlineData.euclidean.n50;
-      } else if (dcNumSongs >= 200) {
-        dataset = inlineData.euclidean.n300;
-      } else {
-        dataset = inlineData.euclidean.n120;
-      }
+      // Pick the closest available variant for the current catalogue size,
+      // independent of metric. Guarantees the numSongs slider always changes
+      // something visible when a per-size dataset is provided.
+      const pickBySize = (
+        variants: { n50?: DCDataSet; n120: DCDataSet; n300?: DCDataSet },
+      ): DCDataSet => {
+        if (dcNumSongs <= 75 && variants.n50)  return variants.n50;
+        if (dcNumSongs >= 200 && variants.n300) return variants.n300;
+        return variants.n120;
+      };
+
+      const dataset = dcMetric === 'manhattan'
+        ? pickBySize(inlineData.manhattan)
+        : pickBySize(inlineData.euclidean);
 
       const xMargin = { left: 52, right: 28, top: 28, bottom: 48 };
       const plotW = innerW - xMargin.left - xMargin.right;
@@ -953,6 +988,367 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       return;
     }
 
+    // ── Polynomial-fit mode ─────────────────────────────────────────────────
+    // User varies polynomial degree, noise, and ridge λ; we refit in-browser
+    // via polyfit() and redraw the curve + training/validation MSE readouts.
+    // Training and validation points are generated deterministically from
+    // a fixed "true" function plus seeded Gaussian noise so every user sees
+    // the same scatter at each (noise, n) combination.
+    if (isPolynomialFitMode) {
+      // Local theme-var reads for this branch (not all are declared at top of draw).
+      const bgElevated = style.getPropertyValue('--color-bg-elevated').trim() || '#2a2420';
+      const bgSubtle   = style.getPropertyValue('--color-bg-subtle').trim()   || '#211d1a';
+
+      // Deterministic PRNG and Box-Muller for Gaussian noise
+      const mulberry32 = (seed: number) => {
+        let s = seed;
+        return () => {
+          s = (s + 0x6d2b79f5) | 0;
+          let z = Math.imul(s ^ (s >>> 15), s | 1);
+          z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
+      };
+      const gauss = (rand: () => number) => {
+        let u = 0, v = 0;
+        while (u === 0) u = rand();
+        while (v === 0) v = rand();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+      };
+
+      // Smooth nonlinear "true" function the fits are trying to recover.
+      // Picked so a degree-1 fit visibly underfits and a degree-15 fit visibly
+      // wiggles through noise. Domain is [-2, 2] with amplitude ≈ ±0.8.
+      const trueFn = (x: number) => 0.55 * Math.sin(1.8 * x) + 0.18 * x;
+
+      const xDomain: [number, number] = [-2.2, 2.2];
+      const yDomain: [number, number] = [-1.5, 1.5];
+
+      // Training set — seed varies with pfNumTrain so the scatter recomposes
+      // when the slider moves (more informative than a static dataset).
+      const trainRand = mulberry32(42 + pfNumTrain);
+      const trainXs: number[] = [];
+      const trainYs: number[] = [];
+      for (let i = 0; i < pfNumTrain; i++) {
+        const x = xDomain[0] + (i + 0.5) / pfNumTrain * (xDomain[1] - xDomain[0]);
+        const jitter = (trainRand() - 0.5) * (xDomain[1] - xDomain[0]) * 0.3 / pfNumTrain;
+        trainXs.push(x + jitter);
+        trainYs.push(trueFn(x + jitter) + gauss(trainRand) * pfNoise);
+      }
+
+      // Validation set — 25 fixed points, independent seed.
+      const valRand = mulberry32(7);
+      const valXs: number[] = [];
+      const valYs: number[] = [];
+      for (let i = 0; i < 25; i++) {
+        const x = xDomain[0] + (i + 0.5) / 25 * (xDomain[1] - xDomain[0]);
+        valXs.push(x);
+        valYs.push(trueFn(x) + gauss(valRand) * pfNoise);
+      }
+
+      // Fit the polynomial and evaluate on a dense grid for the curve.
+      const coefs = polyfit(trainXs, trainYs, pfDegree, pfLambda);
+      const trainPreds = trainXs.map((x) => polyval(coefs, x));
+      const valPreds = valXs.map((x) => polyval(coefs, x));
+      const trainMSE = mse(trainPreds, trainYs);
+      const valMSE = mse(valPreds, valYs);
+
+      const xMargin = { left: 50, right: 24, top: 28, bottom: 44 };
+      const plotW = innerW - xMargin.left - xMargin.right;
+      const plotH = innerH - xMargin.top - xMargin.bottom;
+      const xScalePF = d3.scaleLinear(xDomain, [0, plotW]);
+      const yScalePF = d3.scaleLinear(yDomain, [plotH, 0]);
+
+      const g2 = g.append('g').attr('transform', `translate(${xMargin.left},${xMargin.top})`);
+
+      // Plot background
+      g2.append('rect').attr('width', plotW).attr('height', plotH)
+        .attr('fill', bgElevated).attr('rx', 3);
+
+      // Grid and axes (compact)
+      [-2, -1, 0, 1, 2].forEach((t) => {
+        g2.append('line').attr('x1', xScalePF(t)).attr('x2', xScalePF(t))
+          .attr('y1', 0).attr('y2', plotH)
+          .attr('stroke', border).attr('stroke-width', 0.5).attr('opacity', 0.35);
+        g2.append('text').attr('x', xScalePF(t)).attr('y', plotH + 14)
+          .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', textSubtle).text(t);
+      });
+      [-1, 0, 1].forEach((t) => {
+        g2.append('line').attr('x1', 0).attr('x2', plotW)
+          .attr('y1', yScalePF(t)).attr('y2', yScalePF(t))
+          .attr('stroke', border).attr('stroke-width', 0.5).attr('opacity', 0.35);
+        g2.append('text').attr('x', -8).attr('y', yScalePF(t))
+          .attr('text-anchor', 'end').attr('dominant-baseline', 'middle')
+          .attr('font-size', 10).attr('fill', textSubtle).text(t);
+      });
+      // Plot border
+      g2.append('rect').attr('width', plotW).attr('height', plotH)
+        .attr('fill', 'none').attr('stroke', border).attr('stroke-width', 1);
+
+      // True function (dashed, muted)
+      if (pfShowTrue) {
+        const truePts: [number, number][] = d3.range(0, 201).map((i) => {
+          const x = xDomain[0] + (i / 200) * (xDomain[1] - xDomain[0]);
+          return [xScalePF(x), yScalePF(trueFn(x))];
+        });
+        const lineGen = d3.line<[number, number]>().x((d) => d[0]).y((d) => d[1]);
+        g2.append('path').datum(truePts).attr('d', lineGen)
+          .attr('fill', 'none').attr('stroke', textSubtle).attr('stroke-width', 1.5)
+          .attr('stroke-dasharray', '5 4').attr('opacity', 0.7);
+      }
+
+      // Fitted polynomial curve — clamp y to the display window so extreme
+      // high-degree overshoots do not escape the plot border (yet remain
+      // clearly visible as "fit blew up" via the truncation).
+      const clampY = (y: number) => Math.max(yDomain[0], Math.min(yDomain[1], y));
+      const curvePts: [number, number][] = d3.range(0, 301).map((i) => {
+        const x = xDomain[0] + (i / 300) * (xDomain[1] - xDomain[0]);
+        return [xScalePF(x), yScalePF(clampY(polyval(coefs, x)))];
+      });
+      const curveLine = d3.line<[number, number]>().x((d) => d[0]).y((d) => d[1]);
+      g2.append('path').datum(curvePts).attr('d', curveLine)
+        .attr('fill', 'none').attr('stroke', colorA).attr('stroke-width', 2.5)
+        .attr('stroke-linecap', 'round');
+
+      // Validation points (faded, drawn before training so training sits on top)
+      if (pfShowVal) {
+        valXs.forEach((x, i) => {
+          g2.append('circle')
+            .attr('cx', xScalePF(x)).attr('cy', yScalePF(valYs[i]))
+            .attr('r', 3).attr('fill', textMuted).attr('opacity', 0.55);
+        });
+      }
+
+      // Training points (accent, solid)
+      trainXs.forEach((x, i) => {
+        g2.append('circle')
+          .attr('cx', xScalePF(x)).attr('cy', yScalePF(trainYs[i]))
+          .attr('r', 3.5).attr('fill', colorA).attr('opacity', 0.8)
+          .attr('stroke', colorA).attr('stroke-width', 0.5);
+      });
+
+      // MSE readouts — top-right corner
+      const readoutX = plotW - 8;
+      const trainLabel = `Train MSE: ${trainMSE.toFixed(3)}`;
+      const valLabel = `Val MSE:   ${valMSE.toFixed(3)}`;
+      const ratio = trainMSE > 1e-6 ? valMSE / trainMSE : 0;
+      const regime = ratio > 3 ? 'overfit' : valMSE > 0.25 ? 'underfit' : 'good fit';
+      const regimeColor = regime === 'good fit' ? colorDomain4 : regime === 'overfit' ? '#e07b54' : '#d4a04a';
+
+      const readoutBg = g2.append('rect')
+        .attr('x', readoutX - 152).attr('y', 8).attr('width', 148).attr('height', 56)
+        .attr('fill', bgSubtle).attr('stroke', border).attr('stroke-width', 0.75)
+        .attr('rx', 4).attr('opacity', 0.92);
+
+      g2.append('text').attr('x', readoutX - 144).attr('y', 22)
+        .attr('font-size', 11).attr('font-family', 'var(--font-mono, monospace)').attr('fill', colorA).text(trainLabel);
+      g2.append('text').attr('x', readoutX - 144).attr('y', 38)
+        .attr('font-size', 11).attr('font-family', 'var(--font-mono, monospace)').attr('fill', textMuted).text(valLabel);
+      g2.append('text').attr('x', readoutX - 144).attr('y', 54)
+        .attr('font-size', 10).attr('font-weight', 600).attr('fill', regimeColor).text(`→ ${regime}`);
+      void readoutBg; // keep reference to satisfy lint
+
+      // Axis labels
+      g2.append('text').attr('x', plotW / 2).attr('y', plotH + 34)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted).text('feature x');
+      g2.append('text')
+        .attr('transform', `translate(-36, ${plotH / 2}) rotate(-90)`)
+        .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', textMuted).text('target y');
+
+      return;
+    }
+
+    // ── Confusion-threshold mode ────────────────────────────────────────────
+    // User drags a probability threshold; playground recomputes confusion
+    // matrix + precision/recall/F1 on 200 pre-predicted loan applicants.
+    if (isConfusionThresholdMode) {
+      // Local theme-var reads for this branch.
+      const bgElevated = style.getPropertyValue('--color-bg-elevated').trim() || '#2a2420';
+      const bgSubtle   = style.getPropertyValue('--color-bg-subtle').trim()   || '#211d1a';
+      const textColor  = style.getPropertyValue('--color-text').trim()        || '#f5f0e8';
+      void bgSubtle; // kept for future expansion
+
+      // Generate 200 loan applicants with 8% default rate. Each applicant has
+      // a true label (default = 1, repaid = 0) and a "model-predicted
+      // probability of default". Positives (defaulters) cluster around 0.55
+      // on average; negatives around 0.22 — but with heavy overlap, exactly
+      // the realistic scenario the chapter describes.
+      type Applicant = { p: number; y: number };
+      const rnd = (() => {
+        let s = 42;
+        return () => {
+          s = (s + 0x6d2b79f5) | 0;
+          let z = Math.imul(s ^ (s >>> 15), s | 1);
+          z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
+      })();
+      const gauss = () => {
+        let u = 0, v = 0;
+        while (u === 0) u = rnd();
+        while (v === 0) v = rnd();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+      };
+      const clip01 = (x: number) => Math.max(0.01, Math.min(0.99, x));
+      const applicants: Applicant[] = [];
+      for (let i = 0; i < 200; i++) {
+        const isDefault = i < 16 ? 1 : 0; // 8% default rate → 16 defaulters
+        const p = isDefault
+          ? clip01(0.55 + gauss() * 0.18)
+          : clip01(0.22 + gauss() * 0.14);
+        applicants.push({ p, y: isDefault });
+      }
+
+      // Confusion matrix counts at current threshold
+      let tp = 0, fp = 0, tn = 0, fn = 0;
+      applicants.forEach((a) => {
+        const predPositive = a.p >= ctThreshold;
+        if (predPositive && a.y === 1) tp++;
+        else if (predPositive && a.y === 0) fp++;
+        else if (!predPositive && a.y === 1) fn++;
+        else tn++;
+      });
+      const precision = tp + fp > 0 ? tp / (tp + fp) : 0;
+      const recall = tp + fn > 0 ? tp / (tp + fn) : 0;
+      const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+      const accuracy = (tp + tn) / applicants.length;
+      const cost = fn * ctCostRatio + fp * 1;
+
+      // Layout: left column = confusion matrix, right column = PR curve (if enabled)
+      const leftW = ctShowPRCurve ? innerW * 0.5 : innerW * 0.75;
+      const rightW = innerW - leftW - 16;
+      const blockY = 24;
+      const blockH = innerH - blockY - 48;
+
+      // ── LEFT: confusion matrix as a 2×2 grid ────────────────────────────
+      const cmX = 40;
+      const cmY = blockY + 10;
+      const cellW = Math.min(110, (leftW - 70) / 2);
+      const cellH = Math.min(90, (blockH - 60) / 2);
+      const cmInner = g.append('g').attr('transform', `translate(${cmX}, ${cmY})`);
+
+      // Axis labels
+      cmInner.append('text')
+        .attr('x', cellW).attr('y', -10)
+        .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', textMuted)
+        .text('Predicted');
+      cmInner.append('text').attr('x', cellW * 0.5).attr('y', 4)
+        .attr('text-anchor', 'middle').attr('font-size', 9).attr('fill', textSubtle).text('Default');
+      cmInner.append('text').attr('x', cellW * 1.5).attr('y', 4)
+        .attr('text-anchor', 'middle').attr('font-size', 9).attr('fill', textSubtle).text('Repaid');
+
+      cmInner.append('text')
+        .attr('transform', `translate(${-18}, ${cellH}) rotate(-90)`)
+        .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', textMuted)
+        .text('Actual');
+      cmInner.append('text').attr('x', -6).attr('y', cellH * 0.5 + 16)
+        .attr('text-anchor', 'end').attr('dominant-baseline', 'middle')
+        .attr('font-size', 9).attr('fill', textSubtle).text('Default');
+      cmInner.append('text').attr('x', -6).attr('y', cellH * 1.5 + 16)
+        .attr('text-anchor', 'end').attr('dominant-baseline', 'middle')
+        .attr('font-size', 9).attr('fill', textSubtle).text('Repaid');
+
+      const cells = [
+        { r: 0, c: 0, count: tp, label: 'TP', helper: 'Caught defaulters',  color: '#4aaa80' },
+        { r: 0, c: 1, count: fn, label: 'FN', helper: 'Missed defaulters',  color: '#c45c5c' },
+        { r: 1, c: 0, count: fp, label: 'FP', helper: 'False alarms',       color: '#d4904a' },
+        { r: 1, c: 1, count: tn, label: 'TN', helper: 'Correct approvals',  color: textMuted },
+      ] as const;
+
+      cells.forEach((cell) => {
+        const cx = cell.c * cellW;
+        const cy = 10 + cell.r * cellH;
+        const intensity = cell.count > 0 ? Math.min(1, cell.count / 30) : 0;
+        cmInner.append('rect')
+          .attr('x', cx).attr('y', cy)
+          .attr('width', cellW - 2).attr('height', cellH - 2)
+          .attr('rx', 3)
+          .attr('fill', cell.color).attr('opacity', 0.15 + intensity * 0.55)
+          .attr('stroke', cell.color).attr('stroke-width', 1);
+        cmInner.append('text').attr('x', cx + cellW / 2).attr('y', cy + cellH / 2 - 8)
+          .attr('text-anchor', 'middle').attr('font-size', 20).attr('font-weight', 700)
+          .attr('fill', textColor).text(String(cell.count));
+        cmInner.append('text').attr('x', cx + cellW / 2).attr('y', cy + cellH / 2 + 10)
+          .attr('text-anchor', 'middle').attr('font-size', 9).attr('fill', cell.color).attr('font-weight', 600)
+          .text(cell.label);
+        cmInner.append('text').attr('x', cx + cellW / 2).attr('y', cy + cellH / 2 + 22)
+          .attr('text-anchor', 'middle').attr('font-size', 8).attr('fill', textSubtle)
+          .text(cell.helper);
+      });
+
+      // Metric readouts below the matrix
+      const metricsY = cmY + cellH * 2 + 30;
+      g.append('text').attr('x', cmX).attr('y', metricsY)
+        .attr('font-size', 11).attr('font-family', 'var(--font-mono, monospace)').attr('fill', textMuted)
+        .text(`Precision ${precision.toFixed(2)}   Recall ${recall.toFixed(2)}   F1 ${f1.toFixed(2)}`);
+      g.append('text').attr('x', cmX).attr('y', metricsY + 16)
+        .attr('font-size', 11).attr('font-family', 'var(--font-mono, monospace)').attr('fill', textSubtle)
+        .text(`Accuracy ${(accuracy * 100).toFixed(1)}%   Cost ${cost}   @ thr ${ctThreshold.toFixed(2)}`);
+
+      // ── RIGHT: PR curve with current-threshold dot ─────────────────────
+      if (ctShowPRCurve && rightW > 100) {
+        const prX = cmX + leftW;
+        const prY = cmY;
+        const prW = rightW - 20;
+        const prH = Math.min(blockH, cellH * 2 + 30);
+        const prG = g.append('g').attr('transform', `translate(${prX}, ${prY})`);
+
+        prG.append('rect').attr('width', prW).attr('height', prH)
+          .attr('fill', bgElevated).attr('rx', 3);
+
+        // Build full PR curve by sweeping threshold
+        const thresholds = d3.range(0.02, 0.99, 0.02);
+        const curve: { t: number; p: number; r: number }[] = thresholds.map((t) => {
+          let tpX = 0, fpX = 0, fnX = 0;
+          applicants.forEach((a) => {
+            const pos = a.p >= t;
+            if (pos && a.y === 1) tpX++;
+            else if (pos && a.y === 0) fpX++;
+            else if (!pos && a.y === 1) fnX++;
+          });
+          return {
+            t,
+            p: tpX + fpX > 0 ? tpX / (tpX + fpX) : 1,
+            r: tpX + fnX > 0 ? tpX / (tpX + fnX) : 0,
+          };
+        });
+
+        const pxR = d3.scaleLinear([0, 1], [24, prW - 16]);
+        const pxP = d3.scaleLinear([0, 1], [prH - 24, 16]);
+
+        // Axes + ticks
+        prG.append('line').attr('x1', pxR(0)).attr('x2', pxR(1)).attr('y1', pxP(0)).attr('y2', pxP(0))
+          .attr('stroke', border);
+        prG.append('line').attr('x1', pxR(0)).attr('x2', pxR(0)).attr('y1', pxP(0)).attr('y2', pxP(1))
+          .attr('stroke', border);
+        [0, 0.5, 1].forEach((v) => {
+          prG.append('text').attr('x', pxR(v)).attr('y', pxP(0) + 12)
+            .attr('text-anchor', 'middle').attr('font-size', 9).attr('fill', textSubtle).text(v);
+          prG.append('text').attr('x', pxR(0) - 4).attr('y', pxP(v))
+            .attr('text-anchor', 'end').attr('dominant-baseline', 'middle')
+            .attr('font-size', 9).attr('fill', textSubtle).text(v);
+        });
+
+        // Curve
+        const lineGen = d3.line<typeof curve[number]>().x((d) => pxR(d.r)).y((d) => pxP(d.p)).curve(d3.curveMonotoneX);
+        prG.append('path').datum(curve).attr('d', lineGen)
+          .attr('fill', 'none').attr('stroke', colorA).attr('stroke-width', 2);
+
+        // Current-threshold dot
+        prG.append('circle').attr('cx', pxR(recall)).attr('cy', pxP(precision))
+          .attr('r', 6).attr('fill', colorA).attr('stroke', textColor).attr('stroke-width', 1.5);
+
+        // Axis labels
+        prG.append('text').attr('x', prW / 2).attr('y', prH - 4)
+          .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', textMuted).text('Recall');
+        prG.append('text')
+          .attr('transform', `translate(12, ${prH / 2}) rotate(-90)`)
+          .attr('text-anchor', 'middle').attr('font-size', 10).attr('fill', textMuted).text('Precision');
+      }
+
+      return;
+    }
+
     // ── OCEAN NAVIGATION CHART ───────────────────────────────────────────────
     const OCEAN_BG = '#0a2a3a';
     const COLOR_WIND      = '#5ba4cf';
@@ -1275,7 +1671,9 @@ export function FunctionPlayground({ config, values, setParameter }: FunctionPla
       isChainRuleMode, outerFnId, innerFnId, showComponents, compositionDepth,
       isHistogramMode, histTransformation, histShowCurve, histBinCount,
       isDistanceConcentrationMode, dcNumSongs, dcMetric, dcShowContrast,
-      isCVErrorMode, cvKFolds, cvModelType, cvShowStdBand]);
+      isCVErrorMode, cvKFolds, cvModelType, cvShowStdBand,
+      isPolynomialFitMode, pfDegree, pfNoise, pfLambda, pfNumTrain, pfShowVal, pfShowTrue,
+      isConfusionThresholdMode, ctThreshold, ctCostRatio, ctShowPRCurve]);
 
   useEffect(() => {
     draw();

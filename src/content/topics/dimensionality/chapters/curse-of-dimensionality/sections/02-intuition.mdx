@@ -1,0 +1,16 @@
+---
+id: "cod-intuition"
+chapterId: "curse-of-dimensionality"
+type: "intuition"
+order: 2
+estimatedMinutes: 1
+highlightTarget: "dim-volume-collapse"
+---
+
+A product team wants to add facial-feature measurements to a recommendation model — 128 features extracted from each user's photo. The current model uses 8 behavioural features and performs well.
+
+Before adding the facial features:
+
+- If the 8-feature model gives a nearest-neighbour contrast ratio of roughly 3 (farthest neighbour is three times further than the nearest), what do you estimate the 128-feature model's contrast ratio would be — and would k-NN still produce meaningful recommendations at that ratio?
+- The 8-feature model was trained on 50,000 users. To maintain the same per-dimension data density in the 128-feature space, how many users would the training set need? Is that number reasonable for any consumer product?
+- Is there anything the team could do to make the 128 facial features useful without inflating the dataset size — for example, by mapping them into a smaller learned representation before the nearest-neighbour lookup?

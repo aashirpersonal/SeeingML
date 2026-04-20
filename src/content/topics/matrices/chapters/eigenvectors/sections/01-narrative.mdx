@@ -62,7 +62,7 @@ The eigenvalue λ determines the effect on the eigenvector's length and directio
   ]}
 />
 
-The sign and magnitude of the eigenvalue have a direct interpretation in machine learning. The Hessian matrix of a loss function — the matrix of second partial derivatives — has eigenvalues that control how steeply the loss curves in each direction. A large eigenvalue means the loss is highly curved along that eigenvector, requiring a small learning rate in that direction. A negative eigenvalue reveals a saddle point. Understanding eigenvalues turns gradient descent from a black box into a geometric tool.
+Why this matters in machine learning: eigenvalues tell you which directions carry the most information and which carry the least. In Principal Component Analysis — the main application we will develop at the end of this chapter — you keep the eigenvectors with the largest eigenvalues and discard the rest, which gives you the most faithful lower-dimensional version of your data. The same logic reappears when analysing the landscape of a loss function during training: directions of large eigenvalue curve sharply (take small steps there to avoid overshooting), and directions of eigenvalue near zero are almost flat (the model can drift along them without much penalty). In both cases the eigenvalue is a measurement of how much "pull" the transformation has along a given direction.
 
 <FigureCanvas
   client:load
@@ -78,7 +78,7 @@ A diagonal matrix's eigenvectors are exactly the standard basis vectors. For A =
 
 A pure rotation matrix — one that turns every vector by the same angle θ (with θ ≠ 0° and θ ≠ 180°) — has no real eigenvectors. Every real vector changes direction under such a rotation; there is no stable direction in the plane. The eigenvalues of a rotation matrix are complex numbers that encode the rotation angle — they correspond to circular motion in the complex plane, not to any real direction in 2D space.
 
-Symmetric matrices (where the entry at row i, column j equals the entry at row j, column i) are special: they always have real eigenvalues and their eigenvectors are always perpendicular to each other. The covariance matrices used in PCA are symmetric by construction — this is why PCA always yields real, perpendicular principal components.
+Symmetric matrices (where the entry at row i, column j equals the entry at row j, column i) are special: they always have real eigenvalues and their eigenvectors are always perpendicular to each other. The covariance matrices used in PCA — tables that encode how each pair of features in a dataset varies together — are symmetric by construction, and this is exactly why PCA always yields real, perpendicular principal components.
 
 ## PCA: eigenvectors of a dataset
 

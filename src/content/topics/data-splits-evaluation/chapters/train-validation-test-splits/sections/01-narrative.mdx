@@ -1,0 +1,156 @@
+---
+id: "tvt-narrative"
+chapterId: "train-validation-test-splits"
+type: "narrative"
+order: 1
+title: "Three Splits, Three Jobs"
+estimatedMinutes: 10
+glossaryTerms: ["train-test-split", "validation-set", "data-leakage", "generalisation", "holdout-set"]
+mathIntensity: "light"
+hasCode: true
+---
+
+import FigureCanvas from '@components/figures/FigureCanvas';
+
+The risk team at a regional bank has 10,000 labelled loan applications. Each application has a few dozen features — income, employment length, debt-to-income ratio, postcode, credit history — and a binary label: did the applicant default within twelve months. The team is evaluating three models: logistic regression, a decision tree, and a gradient-boosted classifier. Every model reports accuracy above 95% on the full 10,000-row dataset. The senior analyst asks which model to deploy.
+
+The correct answer is that none of those numbers measure anything useful. The models were trained on the same data they are now being evaluated on. A decision tree deep enough can drive its training accuracy to exactly 100% on any dataset by treating the tree as a lookup table from inputs to memorised labels. That does not mean it will work on next month's applicants. It means it memorised this month's.
+
+---
+
+## Why Training Accuracy Means Nothing
+
+Training a classifier is an optimisation: the model's parameters are adjusted until the error on the training data is as low as possible. Every weight, every split threshold, every leaf value exists because it reduced the error on examples the model has now seen many times. Reporting that error as "accuracy" is circular — the model is at a minimum of its own objective on those specific rows, and that minimum depends on the data more than on the underlying pattern.
+
+This circularity is not a subtle theoretical issue. A decision tree with no depth limit on the bank's 10,000 applications can simply learn a split for every single row: a tree with 10,000 leaves, one per applicant, each labelled with that applicant's true outcome. Training accuracy: 100%. Accuracy on the next 1,000 new applicants: roughly the base rate — no better than a coin weighted by the class proportion. The tree did not learn to predict defaults. It memorised the labels.
+
+The only honest way to measure whether a model generalises is to evaluate it on data it has never seen during training. That data has to be set aside — held out — before any fitting begins. Split first, then train. Never the reverse.
+
+---
+
+## Three Splits, Three Purposes
+
+A single held-out set is enough to measure final performance, but running a real ML project involves many decisions that each need their own held-out measurement: which features to include, which model family to try, what hyperparameters to set, how much regularisation to use. If every one of those decisions is made by looking at the same held-out set, the set loses its independence — after fifty hyperparameter tweaks evaluated on the same 1,500 rows, the model has been implicitly fitted to those 1,500 rows even though it was never trained on them. The held-out score becomes optimistic.
+
+The standard solution is to split the data into three parts:
+
+- **Training set** — the data the model actually learns from. Weights get adjusted, tree splits get chosen, parameters get fitted. The larger this set, the more patterns the model can potentially capture.
+- **Validation set** — a workbench for comparing models and tuning hyperparameters. Look at it as often as you need while making decisions. Different feature sets, different learning rates, different regularisation strengths are all evaluated here.
+- **Test set** — a held-out envelope, sealed until the end. Opened exactly once, after every decision about the model is finalised. The test accuracy is the honest answer to how well the model generalises.
+
+<FigureCanvas
+  client:load
+  figureId="split-pipeline"
+  caption="The 10,000 loan applications split 70/15/15. Training uses 7,000 to fit the model, validation uses 1,500 to compare configurations, and test uses 1,500 — locked until the final evaluation. The dashed border on the test section is a reminder: opening the envelope more than once turns the test score into an optimistic fiction."
+  alt="Horizontal bar showing the 10,000-application dataset splitting into three proportional sections. A 70 percent section labelled training uses the accent colour. A 15 percent section labelled validation uses an amber colour. A 15 percent section labelled test uses a green colour with a dashed border and a small padlock icon, indicating it is held out throughout."
+/>
+
+The rule that matters most: every choice that changes the model based on a held-out measurement must happen before the test score is seen. Compare a dozen hyperparameter settings on the validation set, pick the best, retrain on training + validation, evaluate once on the test set, report that number. Going back to try something else after seeing the test score breaks the honesty of the measurement.
+
+A useful mental model: the validation set is the pencil draft, where you work out the solution. The test set is the final-exam answer sheet — visible only after you have committed to what you believe is the right answer. Peeking at the answer sheet and then changing your working is a different activity altogether.
+
+---
+
+## Data Leakage: The Silent Failure
+
+The subtlest way to break an honest evaluation is not by explicitly training on test data — most practitioners catch that — but by letting information from the test set influence the training process indirectly. This is called **data leakage**, and it turns an honest 85% test accuracy into an optimistic 92% that dissolves the moment the model sees production data.
+
+The classic case: feature scaling. A `StandardScaler` computes a mean and standard deviation and uses them to centre and normalise every row. If the scaler is fitted on the full 10,000-row dataset before splitting, those statistics were computed partly from the 1,500 rows now sitting in the test set. The model trains on features whose standardisation the test set helped determine. The test set never appears in the training loss, but its distribution has leaked in through the scaler.
+
+<FigureCanvas
+  client:load
+  figureId="leakage-diagram"
+  caption="Two pipelines for applying a scaler. Top: the scaler is fitted on the full dataset before the split, so its learned mean and standard deviation incorporate the 1,500 test applicants. The test score is inflated and no longer reflects out-of-sample performance. Bottom: the split happens first, the scaler is fitted on the training set only, then its learned statistics are applied to the validation and test sets at evaluation time. The test set never contributes to anything the model learns."
+  alt="Two horizontal pipeline rows stacked vertically. The top row is marked WRONG with a red cross badge and shows boxes in order: ten thousand applications, fit scaler on all data (highlighted red), split, train model. The bottom row is marked CORRECT with a green check badge and shows boxes in order: ten thousand applications, split, fit scaler on train only (highlighted green), train model."
+/>
+
+Scaler leakage is the most visible form, but many variants exist:
+
+- **Feature engineering using the full dataset.** Computing a feature like "customer's percentile within the dataset's income distribution" uses every applicant's income to compute the percentile — including the test applicants. The feature values for training rows now encode information about test rows.
+- **Target encoding without cross-validation.** Replacing a categorical variable with the mean target value per category computes those means from all rows, including the held-out ones. The training model gets to see an aggregate signal from test labels.
+- **Imputation using the full dataset mean.** Filling missing values with the overall dataset mean lets test-row features shift the mean, which then fills missing training-row values with a statistic that already reflects the test set.
+- **Temporal leakage.** For time-ordered data — sales by day, sensor readings, user actions — a random split mixes past and future rows. The model trains on some future rows and is then evaluated on past ones. Production-time performance, which can only use past data, will be worse than the test score suggests.
+- **Grouped data leakage.** If the dataset has multiple rows per patient or multiple frames per video, a random split can put different rows from the same patient in both training and test. The model has now "seen" that patient during training and will predict their test rows more accurately than it could a genuinely new patient.
+
+The defensive habit is to think of every preprocessing step as a model of its own. A scaler is a model: it has parameters (mean and standard deviation) that are fitted to data. An imputer is a model. A feature-encoder is a model. Every fitted-then-applied transformation must be fitted on the training set only and then applied — without refitting — to validation and test. In scikit-learn this is enforced by wrapping the scaler and the classifier together in a `Pipeline`:
+
+<CodeBlock language="python">{`import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+
+# X, y: 10,000 labelled loan applications
+# X shape (10_000, n_features), y shape (10_000,) with 0 = repaid, 1 = defaulted
+
+# Step 1: split BEFORE any preprocessing
+X_train, X_temp, y_train, y_temp = train_test_split(
+    X, y,
+    test_size=0.30,
+    random_state=42,
+    stratify=y,           # preserves the 8% default rate in both halves
+)
+X_val, X_test, y_val, y_test = train_test_split(
+    X_temp, y_temp,
+    test_size=0.50,
+    random_state=42,
+    stratify=y_temp,
+)
+
+# Step 2: bundle scaler and model so the scaler learns only from training data
+pipe = Pipeline([
+    ('scaler', StandardScaler()),
+    ('model',  LogisticRegression(C=1.0, max_iter=1000)),
+])
+
+# Step 3: fit on training only — the scaler's mean and std are training statistics
+pipe.fit(X_train, y_train)
+
+# Step 4: evaluate on validation during development
+val_acc = pipe.score(X_val, y_val)
+
+# Step 5: after every decision is final, evaluate once on test
+test_acc = pipe.score(X_test, y_test)
+print(f"Val accuracy:  {val_acc:.3f}")
+print(f"Test accuracy: {test_acc:.3f}")`}</CodeBlock>
+
+The pipeline does more than save typing. It makes leakage impossible at the scaler step: `pipe.fit(X_train, y_train)` cannot accidentally see validation or test rows, because the call was made with only `X_train`.
+
+---
+
+## Choosing Split Ratios
+
+Once the three-split principle is in place, the remaining question is how much data to put in each split. The right answer depends on the dataset's absolute size, not on a fixed percentage.
+
+<ComparisonTable
+  columns={["Dataset size", "Recommended split", "Reason"]}
+  rows={[
+    ["Millions of rows", "99.0% / 0.5% / 0.5%", "Even 0.5% leaves thousands of examples per split — plenty for reliable measurements. More training data improves the model more than more test data improves the estimate."],
+    ["Tens of thousands (like our 10,000-row bank set)", "70% / 15% / 15% or 80% / 10% / 10%", "Balances enough training data for the model with enough test data (1,000–1,500 rows) for a stable estimate even at a low base rate."],
+    ["A few thousand", "60% / 20% / 20%", "Smaller training fraction wastes capacity, but each held-out set needs to be absolutely large enough. Use cross-validation on the non-test portion if the tuning process needs more measurements."],
+    ["Under a few hundred", "Use cross-validation instead", "A single validation set of 30 or 40 examples gives an estimate whose standard error is comparable to the differences you are trying to measure between models. Cross-validation (next chapter) is the honest answer at small n."]
+  ]}
+/>
+
+A practical constraint for classification: every split must contain enough examples of the rare class for the metric to be meaningful. At an 8% default rate, a validation set of 100 rows has roughly 8 defaulters — and a single false negative shifts the false-negative rate by 12 percentage points. When the rare class is what you actually care about predicting, plan the split around that class's absolute count, not the total size.
+
+<FigureCanvas
+  client:load
+  figureId="learning-curve"
+  caption="Training error and validation error as a function of training set size. At n = 500, training error is low (the small set is easy to memorise) while validation error is high (the model has not seen enough patterns to generalise) — a wide gap indicating overfitting. As the training set grows to n ≈ 5,000, the two curves approach each other, meaning what the model learned on the training set now transfers to held-out data. The dashed vertical line marks the 5,000 applicants available for training in the bank's 70/15/15 split."
+  alt="Line chart with training set size on the horizontal axis from zero to eight thousand and error rate on the vertical axis from zero to thirty percent. A purple curve labelled training error starts near four percent and rises gently to twelve percent. An amber curve labelled validation error starts near twenty-eight percent at the small end and falls to thirteen percent at the large end. A dashed vertical line at five thousand marks the bank's training size. A bracket annotates the large gap at the small end as overfitting; a second annotation at the large end notes that the errors converge, indicating generalisation."
+/>
+
+Two observations from the learning curve tell you something useful about your project. First, if training and validation error converge at your actual dataset size — as they do here at n ≈ 5,000 — adding more data will not significantly improve the model. Effort is better spent on features or model architecture. Second, if there is still a large gap at your dataset size, more data is likely to help more than more model capacity; the model is overfitting because its training set is too small for what it needs to learn.
+
+<Callout type="insight">
+The learning curve is the single most informative chart you can produce when deciding whether to collect more data. It costs almost nothing — compute validation error at n = 100, 500, 1000, 2000, and your full training size — and it answers the question "would more data help?" with specific evidence rather than a guess. Teams that routinely produce one when starting a project spend less time debating data-collection priorities.
+</Callout>
+
+---
+
+## Why This Chapter Is the Foundation
+
+Everything in the rest of this topic rests on the three-split rule and the leakage-free pipeline. Cross-validation, covered next, is an extension of the validation split designed for smaller datasets — it repeats the split many times rather than relying on a single one. Overfitting and underfitting, the chapter after that, are defined relative to the gap between training and held-out error — the learning curve above is a first look at that gap. Class imbalance — the chapter after — starts with the problem that split ratios alone are not enough when the rare class is what you actually need to measure.
+
+If you take only one habit away: split the data first, fit every preprocessing step on the training portion only, and open the test envelope exactly once. The rest is mechanics.

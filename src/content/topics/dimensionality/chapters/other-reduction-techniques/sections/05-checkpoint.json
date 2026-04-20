@@ -1,0 +1,61 @@
+{
+  "id": "ort-checkpoint",
+  "chapterId": "other-reduction-techniques",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Answer these questions about the reduction-method scenarios covered in this chapter.",
+  "questions": [
+    {
+      "id": "ort-q1",
+      "type": "multiple-choice",
+      "question": "A research team visualises cell embeddings using PCA and sees a single elongated cloud with no visible clusters. They try t-SNE on the same embeddings and see four clean well-separated clusters. What best explains the difference?",
+      "options": [
+        "The PCA implementation has a bug; t-SNE is more accurate.",
+        "The embeddings carry structure that lies along a curved manifold; PCA's linear projection averages over the curvature while t-SNE preserves local neighbourhoods so it recovers the clusters.",
+        "t-SNE is showing noise that PCA correctly filtered out.",
+        "The embeddings need to be log-transformed before PCA for the clusters to appear."
+      ],
+      "correct": 1,
+      "explanation": "Option B is the mechanism. PCA finds the linear subspace of maximum variance; if the class structure is non-linear (points on a curved manifold), no linear projection can capture it. t-SNE's non-linear optimisation targets local-neighbourhood preservation, so curved structure that PCA averages away can be recovered. Option A misattributes the difference to an implementation issue. Option C inverts the diagnosis — t-SNE does not invent clusters; it reveals ones PCA's linearity missed. Option D is unrelated; log-transformation affects variance scaling but not linearity.",
+      "linkedObjective": "ort-obj-1"
+    },
+    {
+      "id": "ort-q2",
+      "type": "multiple-choice",
+      "question": "A data scientist runs t-SNE with perplexity=5 on a 2000-point dataset. The resulting layout shows 30+ small tight clusters where domain knowledge says there should be about 6 groups. What is the most likely issue?",
+      "options": [
+        "The dataset is too small for t-SNE — use at least 10,000 points.",
+        "Perplexity is too low — at perplexity=5 each point only considers 5 neighbours, so within-group sub-structure appears as separate clusters. Try perplexity=30.",
+        "t-SNE's clusters are always random and can never be trusted.",
+        "The data needs to be standardised before running t-SNE."
+      ],
+      "correct": 1,
+      "explanation": "Option B is the direct cause. Perplexity controls the neighbourhood size used during optimisation — at perplexity=5 the algorithm only tries to preserve the 5 nearest neighbours of each point, which exposes within-group sub-structure as separate clusters. The recommended default is 30, which would likely show the 6 domain-expected groups. Option A is too dismissive — t-SNE works on datasets of 500+ points routinely. Option C is an overstatement — t-SNE's cluster identities are usually reliable even when perplexity is poorly tuned; only the number of visible clusters is sensitive. Option D is reasonable preprocessing advice but not the specific cause of over-fragmentation at low perplexity.",
+      "linkedObjective": "ort-obj-2"
+    },
+    {
+      "id": "ort-q3",
+      "type": "ordering",
+      "question": "Match these four reduction scenarios to the most appropriate method. Put the scenarios in order from the one best served by LDA to the one best served by UMAP.",
+      "items": [
+        "Unlabelled exploration of 100,000 customer profiles for natural clustering, with a visualisation as deliverable.",
+        "Preprocessing a 20,000-row customer dataset with known churn labels for a downstream linear classifier targeting binary churn prediction.",
+        "Preprocessing a 100,000-row image dataset with a known class label across 8 classes for a linear classifier.",
+        "Interactive exploration of a 3000-point gene expression dataset without labels, looking for subtypes."
+      ],
+      "correctOrder": [1, 2, 3, 0],
+      "explanation": "The ordering from LDA-preferred to UMAP-preferred matches label availability, dataset size, and whether the downstream task is classification versus unlabelled exploration. Item 1 (binary churn classification with labels, 20k rows) is the textbook LDA case — supervised, fast, linear classifier downstream. Item 2 (8-class image classification, labels available) is also well-suited to LDA (gives up to 7 components, linear classifier friendly). Item 3 (unlabelled gene expression, 3000 points) is a natural t-SNE or UMAP target — non-linear, small enough for t-SNE to be practical, UMAP as the modern default. Item 0 (unlabelled 100k-customer visualisation) strongly favours UMAP because 100k points is too large for t-SNE. The correct order as indices is [1, 2, 3, 0].",
+      "linkedObjective": "ort-obj-3"
+    },
+    {
+      "id": "ort-q4",
+      "type": "true-or-false",
+      "statement": "A team applying LDA to a 10-class classification problem should expect LDA to reduce the data to up to 9 dimensions, regardless of how many features the original dataset has, and the reduced representation should typically work better for a downstream linear classifier than a PCA reduction to the same number of dimensions.",
+      "correct": true,
+      "explanation": "True on both counts. LDA for a C-class problem produces at most C − 1 components — with 10 classes, that is at most 9 regardless of input feature count. The reason this often outperforms PCA for linear classification: LDA's optimisation explicitly maximises between-class separation relative to within-class spread, which is precisely what a linear classifier exploits. PCA chooses directions by total variance regardless of class structure, so PCA's top components may not align with what the classifier needs. The caveats are that LDA assumes Gaussian class distributions with equal covariance (real classes deviate, but LDA is fairly robust), and that if you need more than 9 components for downstream modelling you cannot get them from LDA on a 10-class problem — use PCA or a non-linear method instead. For the standard scenario the statement describes, the claim holds.",
+      "linkedObjective": "ort-obj-4"
+    }
+  ]
+}

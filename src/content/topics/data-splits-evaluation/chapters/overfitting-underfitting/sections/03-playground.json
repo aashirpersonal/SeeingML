@@ -1,0 +1,213 @@
+{
+  "playgroundSchemaVersion": 2,
+  "id": "ou-playground",
+  "chapterId": "overfitting-underfitting",
+  "type": "playground",
+  "order": 3,
+  "estimatedMinutes": 5,
+  "playgroundType": "function-2d",
+  "title": "Fit a Polynomial — Watch Overfitting Happen",
+  "subtitle": "Drag the polynomial degree and see training MSE fall while validation MSE sweeps a U-shape",
+  "computationEngine": "browser-math",
+  "context": {
+    "scenario": "A noisy scatter of target-vs-feature points drawn from a smooth sinusoidal relationship plus Gaussian noise. The playground fits a polynomial of the chosen degree to the training points in real time — each move of the slider refits and redraws. Training and validation MSE update live in the corner readout so you can see the U-shape directly: training error falls monotonically, validation error drops then rises.",
+    "elementMeaning": "Each accent-coloured dot is a training point. The faded grey dots (when toggled on) are validation points — they inform the 'Val MSE' readout but never influence the fit. The dashed grey curve is the underlying function the data was generated from; the solid accent curve is your current polynomial fit. A label in the top-right tells you whether the current configuration is underfit, good fit, or overfit based on the train-val error ratio.",
+    "axes": {
+      "x": "feature x",
+      "y": "target y"
+    },
+    "defaultStateDescription": "30 training points, 0.15 noise, degree 3, no regularisation. The fit tracks the true function well — train MSE is around 0.04 and val MSE is close to it. This is the 'good fit' regime.",
+    "whatToNotice": "Drag the polynomial degree slider to 1 — the fit becomes a straight line that visibly misses the curvature and both MSEs rise. Drag to 15 — the fit wiggles wildly through every noise spike, train MSE drops to near zero, but val MSE explodes. Turn on validation points to see how the wiggly high-degree curve passes through training points (dark dots) while missing validation points (faded grey). Then add regularisation (ridge λ) — the wiggly fit visibly smooths out and val MSE drops."
+  },
+  "parameters": [
+    {
+      "id": "polynomialDegree",
+      "label": "Polynomial degree (model complexity)",
+      "scenarioLabel": "Polynomial degree",
+      "description": "How flexible the model is allowed to be. Degree 1 is a straight line; degree 15 can wiggle 14 times.",
+      "tooltip": "Controls the complexity of the polynomial the model is allowed to fit. Low degrees produce simple smooth curves that may underfit the data. High degrees can express arbitrary wiggles and will overfit if the data has any noise. For this dataset the 'sweet spot' that minimises validation MSE sits around degree 3 — track the corner readout as you drag to find your own.",
+      "type": "slider",
+      "default": 3,
+      "min": 1,
+      "max": 15,
+      "step": 1,
+      "affects": "ou-curve",
+      "pedagogicalWeight": "core",
+      "group": "model"
+    },
+    {
+      "id": "regularization",
+      "label": "Regularisation strength (ridge λ)",
+      "scenarioLabel": "Regularisation strength",
+      "description": "Penalty added to the sum of squared coefficients. Higher values force smoother fits.",
+      "tooltip": "Ridge regression adds λ times the sum of squared coefficients to the loss function. At λ = 0 the fit is pure least-squares — a high-degree polynomial will wiggle freely. As λ grows, large coefficients become costly and the optimiser picks smoother solutions. Try degree 12 with λ = 0 (wild wiggles) then drag λ up to 0.5 — the curve smooths dramatically without changing the nominal degree.",
+      "type": "slider",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "affects": "ou-curve",
+      "pedagogicalWeight": "core",
+      "group": "model"
+    },
+    {
+      "id": "noiseLevel",
+      "label": "Noise level in the data",
+      "scenarioLabel": "Noise level",
+      "description": "Standard deviation of the Gaussian noise added to the true function.",
+      "tooltip": "Controls how noisy the training data is. Low noise makes it easy for any reasonable model to get close to the true function. High noise widens the scatter and pushes overfitting earlier — even a degree-3 fit can start chasing noise if σ is large. Real datasets are noisier than textbook ones; try σ = 0.3 and see how the val MSE minimum shifts.",
+      "type": "slider",
+      "default": 0.15,
+      "min": 0.02,
+      "max": 0.6,
+      "step": 0.01,
+      "affects": "ou-curve",
+      "pedagogicalWeight": "core",
+      "group": "data"
+    },
+    {
+      "id": "numTrainPoints",
+      "label": "Number of training points",
+      "scenarioLabel": "Number of training points",
+      "description": "How much data the model has to learn from.",
+      "tooltip": "More training data makes overfitting harder — the model cannot memorise n=60 points as easily as n=15. Try the sequence: degree 14, small dataset (n=15), high noise (σ=0.3) — catastrophic overfit. Keep degree and noise, raise n to 60 — the same model generalises much better. Sample complexity and effective capacity are two sides of the same coin.",
+      "type": "slider",
+      "default": 30,
+      "min": 10,
+      "max": 80,
+      "step": 2,
+      "affects": "ou-scatter",
+      "pedagogicalWeight": "core",
+      "group": "data"
+    },
+    {
+      "id": "showValidationPoints",
+      "label": "Show validation points",
+      "scenarioLabel": "Show validation points",
+      "description": "Overlay the 25 held-out validation points as faded grey dots.",
+      "tooltip": "Validation points are drawn from the same underlying function + noise distribution as training, but they never influence the fit. They only enter the 'Val MSE' corner readout. Turn them on to watch a high-degree fit pass through training points (dark dots) while missing validation points (faded grey) — the visual signature of overfitting.",
+      "type": "toggle",
+      "default": false,
+      "affects": "ou-scatter",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    },
+    {
+      "id": "showTrueFunction",
+      "label": "Show true underlying function",
+      "scenarioLabel": "Show true underlying function",
+      "description": "Overlay a dashed grey curve showing the function the data was generated from.",
+      "tooltip": "The dashed grey curve is the function that produced the training data (before noise was added). At the 'sweet spot' your fit should track this closely; at extreme degrees or very high noise it will diverge.",
+      "type": "toggle",
+      "default": true,
+      "affects": "ou-curve",
+      "pedagogicalWeight": "secondary",
+      "group": "display"
+    }
+  ],
+  "parameterGroups": [
+    {
+      "id": "model",
+      "label": "Model",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "data",
+      "label": "Data",
+      "collapsible": false,
+      "defaultExpanded": true
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "collapsible": true,
+      "defaultExpanded": true
+    }
+  ],
+  "dataSource": {
+    "type": "generated",
+    "generatorKey": "lossSurface"
+  },
+  "visualizationLayers": [],
+  "insights": [
+    {
+      "id": "ou-insight-1",
+      "trigger": "Drag polynomial degree from 1 to 15 and watch the corner readout",
+      "observation": "Train MSE falls monotonically. Val MSE starts high at degree 1, drops to a minimum around degree 3, then rises steadily back toward 0.4 by degree 14.",
+      "explanation": "This is the U-shape of validation error made visible. The model needs enough capacity to capture the true curvature (hence degree 1 underfits), but too much capacity lets it memorise noise (hence degree 14 overfits). The minimum is the capacity that balances the two — the 'sweet spot' the chapter's error-curve figure labelled."
+    },
+    {
+      "id": "ou-insight-2",
+      "trigger": "Set degree to 14, set noise to 0.3, then drag regularisation from 0 to 0.5",
+      "observation": "At λ = 0 the fit wiggles wildly and val MSE is very large. As λ grows the wiggles smooth out and val MSE drops sharply — often to lower than any degree-3 fit without regularisation.",
+      "explanation": "Ridge regularisation does not change the model's nominal degree but it shrinks the coefficients, which effectively reduces the functional complexity the model can express. At the right λ, a degree-14 polynomial can behave like a degree-3 polynomial — you get the flexibility to capture real structure if present, but the regulariser prevents the model from exploiting noise."
+    },
+    {
+      "id": "ou-insight-3",
+      "trigger": "Set degree to 12, set n to 15, then drag n up to 80",
+      "observation": "At n = 15 the fit is wild and val MSE is huge. At n = 80 the same degree-12 fit is much smoother and val MSE is close to optimal.",
+      "explanation": "The model has the same nominal capacity (degree 12) in both cases, but with 80 training points, memorising every one of them is arithmetically impossible and the optimiser is forced to find the true underlying pattern. This is why 'more data' is the most effective overfitting remedy — it raises the data's demands on the model faster than model capacity can keep up."
+    }
+  ],
+  "interpretations": [
+    {
+      "id": "ou-interp-default",
+      "conditions": [],
+      "headline": "Degree 3, no regularisation — sweet spot",
+      "body": "The current configuration sits near the minimum of the validation-error curve for this dataset. Training MSE around 0.04, validation MSE close behind. The fit follows the true underlying function (dashed grey) closely without chasing individual noise points.",
+      "implication": "This is the regime you want every trained model to sit in. In practice, finding it requires sweeping the complexity knob (polynomial degree, tree depth, network width) and reading off the minimum of the CV error curve from the previous chapter."
+    },
+    {
+      "id": "ou-interp-underfit",
+      "conditions": [
+        { "param": "polynomialDegree", "operator": "<=", "value": 2 }
+      ],
+      "headline": "Underfit — model too simple",
+      "body": "A degree-1 or degree-2 polynomial cannot represent the true sinusoidal structure in this data. The fit is a straight line or gentle parabola that misses most of the curvature. Both training and validation error are high, and they are roughly equal — the small gap is not reassuring, it just means the model fails on training data as badly as on validation data.",
+      "implication": "Increase model capacity. Try degree 3 or 4 first — for this data that is the sweet spot. In real projects the analogue is: increase tree depth, add hidden layer width, include more feature interactions."
+    },
+    {
+      "id": "ou-interp-overfit",
+      "conditions": [
+        { "param": "polynomialDegree", "operator": ">=", "value": 10 },
+        { "param": "regularization", "operator": "<", "value": 0.1 }
+      ],
+      "headline": "Overfit — model too wiggly",
+      "body": "A degree-10 or higher polynomial can pass through every noise spike in the training data. Training MSE is tiny, validation MSE is big, and the gap between them is the direct signature of overfitting. Turn on validation points: the faded grey dots are conspicuously NOT on the fitted curve, while the training dots are.",
+      "implication": "Three remedies are available. Reduce degree to 3 or 4 (direct capacity reduction). Add ridge regularisation — slide λ up from 0 (shrinks coefficients). Or increase the number of training points (hardest for the model to memorise). All three converge toward the same sweet spot."
+    },
+    {
+      "id": "ou-interp-regularised",
+      "conditions": [
+        { "param": "polynomialDegree", "operator": ">=", "value": 8 },
+        { "param": "regularization", "operator": ">=", "value": 0.15 }
+      ],
+      "headline": "High degree + regularisation — rescue",
+      "body": "A high-degree polynomial paired with non-trivial ridge regularisation behaves like a smoother model. The optimiser could in principle produce wild wiggles but the λ penalty makes each coefficient expensive, so it picks small coefficients that produce smooth curves.",
+      "implication": "This is one of the most useful real-world patterns: start with a high-capacity model and let regularisation dial the effective capacity down. It is why 'default to a larger model and regularise' is common advice in deep learning. Watch the validation MSE — when it is close to or below the unregularised degree-3 fit's value, you have matched the sweet spot while keeping the flexibility to adapt if your data becomes richer."
+    },
+    {
+      "id": "ou-interp-noisy",
+      "conditions": [
+        { "param": "noiseLevel", "operator": ">=", "value": 0.4 }
+      ],
+      "headline": "Very noisy data — even degree 3 looks shaky",
+      "body": "At σ ≥ 0.4 the noise swamps the signal at low sample sizes. Even a degree-3 polynomial can start chasing noise, and validation MSE is dominated by the irreducible noise variance rather than by fit quality.",
+      "implication": "When noise is very high relative to signal, no model — regardless of capacity — can produce a low validation MSE. The fix is either cleaner data (reduce noise at source), more data (average out the noise), or accepting that some variance in the target is genuinely unpredictable."
+    }
+  ],
+  "initialState": {
+    "polynomialDegree": 3,
+    "regularization": 0,
+    "noiseLevel": 0.15,
+    "numTrainPoints": 30,
+    "showValidationPoints": false,
+    "showTrueFunction": true,
+    "playgroundMode": "polynomial-fit"
+  },
+  "resetBehavior": "full-reset",
+  "fallbackMode": "text-only",
+  "noscriptFallback": "The playground fits a polynomial to a noisy scatter of points in real time. Sliders control polynomial degree (1 to 15), ridge regularisation strength (0 to 1), noise level (0.02 to 0.6), and the number of training points (10 to 80). The fitted curve is drawn on the canvas along with the training data; a corner readout reports training MSE, validation MSE, and a regime classification (underfit / good fit / overfit). The default settings show a degree-3 fit on 30 training points with moderate noise — train MSE about 0.04, val MSE close to it, classified as good fit. Dragging degree up to 14 produces a wildly oscillating curve with tiny train MSE and large val MSE — overfit. Adding regularisation to that same high-degree fit smooths the curve dramatically and drops val MSE.",
+  "a11yDescription": "An interactive polynomial-fit playground. Scatter plot of training points with a fitted polynomial curve drawn through them and a dashed reference curve showing the true underlying function. Sliders adjust polynomial degree (1 to 15), ridge regularisation strength, noise level in the data, and number of training points. A top-right readout displays training and validation MSE and a regime classification. Toggles overlay validation points (faded grey) and the true underlying function (dashed grey)."
+}

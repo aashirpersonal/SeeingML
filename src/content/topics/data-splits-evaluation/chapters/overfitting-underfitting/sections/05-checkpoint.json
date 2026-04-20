@@ -1,0 +1,61 @@
+{
+  "id": "ou-checkpoint",
+  "chapterId": "overfitting-underfitting",
+  "type": "checkpoint",
+  "order": 5,
+  "estimatedMinutes": 3,
+  "title": "Check Your Understanding",
+  "instructions": "Answer these questions about overfitting and underfitting diagnoses covered in this chapter.",
+  "questions": [
+    {
+      "id": "ou-q1",
+      "type": "multiple-choice",
+      "question": "A model reports training MSE = 0.02 and validation MSE = 0.38. Which conclusion is most accurate?",
+      "options": [
+        "The model is underfitting — both errors are far from zero.",
+        "The model is overfitting — the large gap between training and validation error means it memorised the training set.",
+        "The model is well-calibrated — the training MSE is very low, indicating a good fit.",
+        "The validation MSE is likely a bug in the evaluation code; re-run the pipeline."
+      ],
+      "correct": 1,
+      "explanation": "The diagnostic for overfitting is exactly this pattern: low training error, much higher validation error. The model has fitted the specific training examples — including their noise — and has not learned a pattern that generalises to held-out data. Option A confuses underfitting's symptom (both errors high) with this case. Option C misreads low training error as model quality; training error is a measurement of optimisation success, not of generalisation. Option D is an excuse — the numbers are internally consistent with a textbook overfit; the fix is to reduce capacity or regularise, not to suspect the evaluation pipeline.",
+      "linkedObjective": "ou-obj-1"
+    },
+    {
+      "id": "ou-q2",
+      "type": "multiple-choice",
+      "question": "You sweep polynomial degree from 1 to 15 on a fixed training set and find: training MSE falls monotonically from 0.15 at d=1 to 0.003 at d=15; validation MSE falls from 0.15 at d=1 to 0.05 at d=3, then rises to 0.4 at d=15. What degree should you use, and why?",
+      "options": [
+        "Degree 15 — it has the lowest training error, which is the quantity we optimised.",
+        "Degree 3 — it minimises validation error, which is the honest estimate of generalisation performance.",
+        "Degree 8 — it is in the middle and therefore a safe compromise.",
+        "Degree 1 — it is the simplest and simpler models are always preferable."
+      ],
+      "correct": 1,
+      "explanation": "The sweet spot is defined as the degree minimising validation error — the honest estimate of how the model will perform on unseen data. At degree 3 that minimum is 0.05; any higher degree gives lower training error but worse validation error because the model starts fitting noise. Option A picks the wrong objective — training error is what was optimised, but it is not a measurement of generalisation. Option C uses a heuristic that has no principled basis; the curve's minimum is explicit in the data, so just read it off. Option D applies 'Occam's razor' too aggressively — a model simpler than the sweet spot sacrifices accuracy for no gain in generalisation.",
+      "linkedObjective": "ou-obj-2"
+    },
+    {
+      "id": "ou-q3",
+      "type": "ordering",
+      "question": "A team has overfitting on their current model (train acc 99%, val acc 71%). Put these remedies in order from the cheapest to try (lowest investment) to the most expensive (highest investment).",
+      "items": [
+        "Collect 10,000 more labelled training examples",
+        "Add L2 regularisation to the existing model and tune λ via cross-validation",
+        "Reduce the model's capacity (fewer tree splits, shallower network, lower polynomial degree)",
+        "Build an entirely new model family with different structural assumptions"
+      ],
+      "correctOrder": [1, 2, 3, 0],
+      "explanation": "The correct order from cheapest to most expensive is: add regularisation (index 1 — a single line of code change, tunable via the existing CV pipeline), reduce capacity (index 2 — change a hyperparameter, no new infrastructure), build a new model family (index 3 — significant engineering effort, new codebase, new tuning), collect more data (index 0 — labelling cost scales linearly with the new examples and often requires coordination with operations). In practice you would try the first two before going to the last two because they require no new data collection or development effort. The correct order as indices is [1, 2, 3, 0].",
+      "linkedObjective": "ou-obj-3"
+    },
+    {
+      "id": "ou-q4",
+      "type": "true-or-false",
+      "statement": "A team's degree-12 polynomial fit is overfitting. Applying L2 regularisation with λ = 0.5 effectively reduces the model to 'behave like' a lower-degree polynomial without changing its nominal degree, so they can keep the flexibility of degree 12 but control the wiggliness with λ.",
+      "correct": true,
+      "explanation": "True. L2 regularisation adds λ · Σcᵢ² to the loss, which penalises large coefficients. At λ = 0 the degree-12 fit can wiggle freely; at λ = 0.5 the optimiser picks coefficients that are substantially smaller, which produces a smoother curve that effectively uses only a few of the degree-12 terms. The nominal polynomial degree is unchanged but the functional complexity is reduced. This pattern — 'large model plus regularisation' — is standard practice: it lets you keep the model flexible enough to capture any structure the data demands, while the regularisation prevents it from exploiting noise. The trade-off: you now have two hyperparameters to tune (degree and λ) instead of one, and degree becomes a less-important choice than λ at moderate-to-high regularisation.",
+      "linkedObjective": "ou-obj-4"
+    }
+  ]
+}
