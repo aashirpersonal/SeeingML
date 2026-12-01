@@ -226,6 +226,9 @@ export class HnswThreeScene {
   private currentFloorLift = 0;
 
   private animFrameId = 0;
+  private resizeRafId = 0;
+  private lastWidth = 0;
+  private lastHeight = 0;
   private isVisible = true;
   private isDestroyed = false;
   private clock = new THREE.Clock();
@@ -273,8 +276,10 @@ export class HnswThreeScene {
     this.onProjectLabels = callbacks.onProjectLabels;
     this.onContextLost = callbacks.onContextLost;
 
-    const width = Math.max(300, container.clientWidth);
-    const height = Math.max(300, container.clientHeight);
+    const width = Math.max(300, Math.round(container.clientWidth));
+    const height = Math.max(300, Math.round(container.clientHeight));
+    this.lastWidth = width;
+    this.lastHeight = height;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -282,10 +287,12 @@ export class HnswThreeScene {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.position = 'absolute';
+    this.renderer.domElement.style.inset = '0';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.touchAction = 'none';
@@ -455,7 +462,13 @@ export class HnswThreeScene {
     dom.addEventListener('click', this.handleClick);
     dom.addEventListener('webglcontextlost', this.handleContextLost, false);
 
-    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.resizeRafId) cancelAnimationFrame(this.resizeRafId);
+      this.resizeRafId = requestAnimationFrame(() => {
+        this.resizeRafId = 0;
+        this.handleResize();
+      });
+    });
     this.resizeObserver.observe(container);
 
     this.intersectionObserver = new IntersectionObserver(
@@ -1363,11 +1376,14 @@ export class HnswThreeScene {
 
   public handleResize() {
     if (this.isDestroyed) return;
-    const width = Math.max(260, this.container.clientWidth);
-    const height = Math.max(260, this.container.clientHeight);
+    const width = Math.max(260, Math.round(this.container.clientWidth));
+    const height = Math.max(260, Math.round(this.container.clientHeight));
+    if (width === this.lastWidth && height === this.lastHeight) return;
+    this.lastWidth = width;
+    this.lastHeight = height;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
     this.emitProjectedLabels();
   }
 
@@ -1423,6 +1439,7 @@ export class HnswThreeScene {
   public destroy() {
     this.isDestroyed = true;
     cancelAnimationFrame(this.animFrameId);
+    if (this.resizeRafId) cancelAnimationFrame(this.resizeRafId);
     this.resizeObserver.disconnect();
     this.intersectionObserver.disconnect();
     document.removeEventListener('visibilitychange', this.handleVisibility);

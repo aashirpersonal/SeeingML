@@ -1063,7 +1063,7 @@ export function VectorDb3DExplorerLab() {
               />
             ) : (
               <>
-                <div ref={canvasHostRef} className="h-full w-full" />
+                <div ref={canvasHostRef} className="absolute inset-0" />
                 <div
                   ref={labelOverlayRef}
                   className="pointer-events-none absolute inset-0 overflow-hidden"
