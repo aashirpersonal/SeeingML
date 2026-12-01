@@ -45,7 +45,7 @@ Notice why every box stays modular: Box 2 never needs to know what activation fu
 
 ## When paths split: the Multivariable Chain Rule (& Skip Connections!)
 
-Real [Transformers](/learn/transformers) and ResNets are not single straight chains: the input `x` splits into **two parallel paths** (a deep neural block `F(x)` AND a straight skip highway `+ x`) that add back together!
+Real [Transformers](/learn/transformers/) and ResNets are not single straight chains: the input `x` splits into **two parallel paths** (a deep neural block `F(x)` AND a straight skip highway `+ x`) that add back together!
 
 The **Multivariable Chain Rule** obeys one unforgettable motto: **multiply along each path, then ADD all parallel paths together**. Toggle the Bottom Skip Branch OFF and ON below to witness how ResNets solved the vanishing gradient crisis!
 
@@ -98,4 +98,4 @@ print("Total dy/dx (0.05 + 1.00):", x.grad.item())  # 1.05`}</CodeBlock>
 
 You now hold the complete visual math foundation behind modern AI: **Vectors & Dot Products**, **Span, Basis & Rank**, **Matrices & Determinants**, **Eigenvectors & PCA**, **Derivatives & Gradients**, and **The Chain Rule**!
 
-Ready to see the Chain Rule come alive inside a multi-layer neural network? Jump directly into [Backpropagation](/learn/backpropagation), or return to the full [Curriculum Explorer](/learn) to pick any Machine Learning or LLM path!
+Ready to see the Chain Rule come alive inside a multi-layer neural network? Jump directly into [Backpropagation](/learn/backpropagation/), or return to the full [Curriculum Explorer](/learn/) to pick any Machine Learning or LLM path!

@@ -113,4 +113,4 @@ print("Raw skew:", round(stats.skew(orders), 2), "| Log skew:", round(stats.skew
 1. **Match the distribution to the story:** Continuous symmetric noise looks Normal; fixed-trial counts are Binomial; arrival counts per hour are Poisson; waiting times are Exponential.
 2. **Remember `1/√n`:** Cutting uncertainty in half requires four times as many samples.
 3. **Log-transform heavy right tails before linear or distance models:** Check `log1p` whenever a money or traffic column spans multiple orders of magnitude.
-4. **Watch for corrupted values hiding in the tails:** Next up in [Missing Data & Outliers](/learn/data-quality-outliers), we tackle blank spreadsheet cells, entry typos, and real extreme signals.
+4. **Watch for corrupted values hiding in the tails:** Next up in [Missing Data & Outliers](/learn/data-quality-outliers/), we tackle blank spreadsheet cells, entry typos, and real extreme signals.

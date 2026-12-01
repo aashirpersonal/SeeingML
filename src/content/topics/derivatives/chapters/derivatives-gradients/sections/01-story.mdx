@@ -37,7 +37,7 @@ Slide weight **`w`** across the wavy landscape below (or click all three station
 
 <ZeroSlopeMinMaxLab client:load />
 
-Notice **`w = 0.0` (the Saddle Shelf)**: the slope hits `0.00` even though a much lower valley sits right next door! In billion-parameter neural networks, saddle shelves are everywhere, which is why modern optimisers like [Adam & Momentum](/learn/gradient-descent) carry velocity right past flat shelves.
+Notice **`w = 0.0` (the Saddle Shelf)**: the slope hits `0.00` even though a much lower valley sits right next door! In billion-parameter neural networks, saddle shelves are everywhere, which is why modern optimisers like [Adam & Momentum](/learn/gradient-descent/) carry velocity right past flat shelves.
 
 ---
 
@@ -95,4 +95,4 @@ with torch.no_grad():
 
 In a simple bowl `L(w₁, w₂)`, computing derivatives by hand is easy. Yet in a 100-layer neural network, weight `w₁` sits 100 nested functions deep (`L(f₁₀₀(...f₂(f₁(w₁))))`)! How on earth does PyTorch compute `∂L/∂w₁` in milliseconds?
 
-With one simple gear-multiplication rule: **The Chain Rule**. Next up: [The Chain Rule](/learn/the-chain-rule).
+With one simple gear-multiplication rule: **The Chain Rule**. Next up: [The Chain Rule](/learn/the-chain-rule/).

@@ -2,9 +2,9 @@
   "id": "eigenvectors",
   "topicId": "matrices",
   "domainId": "math-toolkit",
-  "slug": "eigenvectors",
-  "title": "Eigenvectors & Eigenvalues",
-  "shortTitle": "Eigenvectors & Eigenvalues",
+  "slug": "eigenvalues-and-eigenvectors",
+  "title": "Eigenvalues and Eigenvectors",
+  "shortTitle": "Eigenvalues & Eigenvectors",
   "tagline": "Spin a probe arrow to catch the rare directions that refuse to tilt under a matrix warp, and see why they power PCA and PageRank.",
   "overview": "An interactive visual guide to Eigenvectors, Eigenvalues, Power Iteration, and the Spectral Theorem for Machine Learning. Spin a probe vector until A*v locks onto v, compare stretch/shrink/flip/zero eigenvalues, run Google PageRank's Power Iteration step by step, and connect symmetric covariance matrices directly to PCA.",
   "realWorldHook": "When a matrix bends all of space, almost every arrow gets knocked sideways, except a few invariant axes that only stretch or shrink, and those axes literally define PCA and Google PageRank.",
@@ -34,6 +34,14 @@
     }
   ],
   "faq": [
+    {
+      "question": "What are eigenvalues and eigenvectors in plain English?",
+      "answer": "When a matrix stretches, squishes, or shears space, almost every arrow gets knocked off its original line. An eigenvector is a special direction that stays on its exact same span line after the transformation, and its eigenvalue is simply the factor by which that arrow gets stretched, shrunk, or flipped."
+    },
+    {
+      "question": "How do you find eigenvalues and eigenvectors step by step?",
+      "answer": "For a small matrix A, solve the characteristic equation det(A - lambda*I) = 0 to find each eigenvalue lambda, then substitute each lambda back into (A - lambda*I)v = 0 to solve for the eigenvector direction v. For large real-world matrices in ML (like PageRank or PCA), computers use fast iterative methods like Power Iteration or SVD."
+    },
     {
       "question": "What are Eigenvectors and Eigenvalues in plain English?",
       "answer": "When a square matrix A warps space, most arrows change both length and direction. An Eigenvector is a special non-zero arrow whose direction stays completely unchanged (remaining on its own line), and its Eigenvalue (lambda) is simply the stretch, shrink, or flip factor along that line: A*v = lambda*v."
@@ -75,24 +83,24 @@
   "previousChapterId": "matrix-multiplication",
   "nextChapterId": "derivatives-gradients",
   "seo": {
-    "title": "Eigenvectors & Eigenvalues Visual Guide | SeeingML",
-    "description": "Learn Eigenvectors and Eigenvalues visually for ML: spin vectors until A*v aligns, compare regimes, run Power Iteration, and connect to PCA.",
+    "title": "Eigenvalues and Eigenvectors Explained Visually | SeeingML",
+    "description": "Learn eigenvalues and eigenvectors visually: spin vectors to find invariant axes, step through Power Iteration, and link covariance matrices to PCA.",
     "keywords": [
-      "eigenvectors and eigenvalues explained visually",
-      "eigenvalues machine learning PCA intuition",
-      "power iteration PageRank visual",
-      "spectral theorem symmetric covariance matrix",
-      "characteristic equation det(A - lambda I) = 0",
-      "linear algebra for data science"
+      "eigenvalues and eigenvectors",
+      "eigenvectors and eigenvalues",
+      "what are eigenvalues and eigenvectors",
+      "how to find eigenvalues and eigenvectors",
+      "power iteration",
+      "pca eigenvectors"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/eigenvectors",
-    "ogTitle": "Eigenvectors & Eigenvalues Visual Guide for ML | SeeingML",
-    "ogDescription": "Spin a probe vector until A*v locks onto its line, test stretch/shrink/flip/zero eigenvalues, run Power Iteration, and watch PCA emerge in 4 interactive labs.",
-    "ogImage": "https://seeingml.com/og/eigenvectors.png",
+    "canonicalUrl": "https://seeingml.com/learn/eigenvalues-and-eigenvectors/",
+    "ogTitle": "Eigenvalues and Eigenvectors Explained Visually | SeeingML",
+    "ogDescription": "Learn eigenvalues and eigenvectors visually: spin vectors to find invariant axes, step through Power Iteration, and link covariance matrices to PCA.",
+    "ogImage": "https://seeingml.com/og/eigenvalues-and-eigenvectors.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Eigenvectors & Eigenvalues Visual Guide for ML | SeeingML",
-    "twitterDescription": "Master Eigenvectors, Eigenvalues, Power Iteration, and Covariance PCA geometry in 8 minutes through 4 interactive labs.",
-    "twitterImage": "https://seeingml.com/og/eigenvectors.png",
+    "twitterTitle": "Eigenvalues and Eigenvectors Explained Visually | SeeingML",
+    "twitterDescription": "Learn eigenvalues and eigenvectors visually: spin vectors to find invariant axes, step through Power Iteration, and link covariance matrices to PCA.",
+    "twitterImage": "https://seeingml.com/og/eigenvalues-and-eigenvectors.png",
     "jsonLdTypes": [
       "LearningResource",
       "TechArticle",

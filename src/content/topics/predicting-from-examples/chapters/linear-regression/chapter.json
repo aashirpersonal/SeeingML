@@ -79,23 +79,24 @@
   "previousChapterId": null,
   "nextChapterId": "logistic-regression",
   "seo": {
-    "title": "Linear Regression: Interactive Visual Guide | SeeingML",
-    "description": "Learn linear regression interactively: drag prediction lines, see MSE and gradient descent live, understand R² visually, and test outliers and curves.",
+    "title": "Linear Regression Explained Visually | SeeingML",
+    "description": "Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.",
     "keywords": [
       "linear regression",
       "linear regression explained",
-      "what is linear regression",
-      "R squared explained visually",
-      "multiple linear regression",
+      "linear regression visualization",
+      "ordinary least squares",
+      "r squared",
+      "gradient descent linear regression",
       "interactive machine learning"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/linear-regression",
-    "ogTitle": "Linear Regression: Interactive Visual Guide | SeeingML",
-    "ogDescription": "Drag prediction lines, see R² and squared errors visually, and test how outliers and curves break linear regression in 5 interactive labs with zero math prerequisites.",
+    "canonicalUrl": "https://seeingml.com/learn/linear-regression/",
+    "ogTitle": "Linear Regression Explained Visually | SeeingML",
+    "ogDescription": "Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.",
     "ogImage": "https://seeingml.com/og/linear-regression.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Linear Regression: Interactive Visual Guide | SeeingML",
-    "twitterDescription": "Understand linear regression in 8 minutes through 5 direct-manipulation visual labs, with zero textbook walls.",
+    "twitterTitle": "Linear Regression Explained Visually | SeeingML",
+    "twitterDescription": "Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.",
     "twitterImage": "https://seeingml.com/og/linear-regression.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

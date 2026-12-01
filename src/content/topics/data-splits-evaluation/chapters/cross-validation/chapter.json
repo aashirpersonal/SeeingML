@@ -3,8 +3,8 @@
   "topicId": "data-splits-evaluation",
   "domainId": "how-machines-learn",
   "slug": "cross-validation",
-  "title": "Cross-Validation",
-  "shortTitle": "Cross-Validation",
+  "title": "Cross-Validation & K-Fold Cross-Validation",
+  "shortTitle": "K-Fold Cross-Validation",
   "tagline": "How rotating every slice of your dataset through the exam seat turns lucky split roulette into a trustworthy score.",
   "overview": "An interactive visual guide to k-fold cross-validation. Watch single random splits wobble on a 40-patient clinical dataset, step through 3-fold, 5-fold, and 10-fold CV live, spot group and time-series leaks, and compare K choices from 2-fold to Leave-One-Out.",
   "realWorldHook": "Would you judge a new restaurant from one lucky Tuesday dish, or taste five different evenings across the month? Small datasets have the exact same luck problem.",
@@ -79,23 +79,23 @@
   "previousChapterId": "overfitting-underfitting",
   "nextChapterId": "imbalanced-data",
   "seo": {
-    "title": "Cross-Validation: Interactive Visual Guide | SeeingML",
-    "description": "Learn k-fold cross-validation visually: see single-split roulette, step through 3, 5, and 10 folds live, prevent group and time leaks, and choose K wisely.",
+    "title": "K-Fold Cross-Validation Explained Visually | SeeingML",
+    "description": "Master K-fold cross-validation interactively: step through folds, avoid split roulette, compare GroupKFold and TimeSeriesSplit, and pick the best K.",
     "keywords": [
-      "cross validation explained",
+      "cross validation",
       "k fold cross validation",
+      "cross validation statistics",
+      "cross validation explained",
       "stratified k fold",
-      "group k fold",
-      "time series cross validation",
-      "nested cross validation"
+      "time series cross validation"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/cross-validation",
-    "ogTitle": "Cross-Validation: Interactive Visual Guide | SeeingML",
-    "ogDescription": "See why a single split plays roulette on small datasets, step through K-fold CV live, catch patient and time leaks, and compare K=2, 5, 10, and LOOCV.",
+    "canonicalUrl": "https://seeingml.com/learn/cross-validation/",
+    "ogTitle": "K-Fold Cross-Validation Explained Visually | SeeingML",
+    "ogDescription": "Master K-fold cross-validation interactively: step through folds, avoid split roulette, compare GroupKFold and TimeSeriesSplit, and pick the best K.",
     "ogImage": "https://seeingml.com/og/cross-validation.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Cross-Validation: Interactive Visual Guide | SeeingML",
-    "twitterDescription": "Understand K-fold cross-validation in 8 minutes through 4 interactive visual labs covering split roulette, fold rotation, leakage, and choosing K.",
+    "twitterTitle": "K-Fold Cross-Validation Explained Visually | SeeingML",
+    "twitterDescription": "Master K-fold cross-validation interactively: step through folds, avoid split roulette, compare GroupKFold and TimeSeriesSplit, and pick the best K.",
     "twitterImage": "https://seeingml.com/og/cross-validation.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

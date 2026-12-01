@@ -79,23 +79,24 @@
   "previousChapterId": "decision-trees",
   "nextChapterId": "gradient-boosting",
   "seo": {
-    "title": "Random Forests Explained Visually | SeeingML",
-    "description": "Learn Random Forests visually: grow 1 tree into a 100-tree forest, explore Bootstrap Bagging and OOB error, test feature subsets, and catch MDI bias.",
+    "title": "Random Forest Visualization & Interactive Guide | SeeingML",
+    "description": "See how Random Forests work visually: compare bagging, bootstrap samples, random feature subsets, out-of-bag error, and feature importance in 4 live labs.",
     "keywords": [
-      "random forest explained visually",
-      "bootstrap bagging OOB error",
-      "random forest vs bagging max_features",
-      "permutation importance vs MDI",
-      "does random forest overfit with more trees",
-      "ensemble learning machine learning"
+      "random forest",
+      "random forests",
+      "random forest visualization",
+      "visualizing random forest",
+      "random forest classifier",
+      "bagging ensemble",
+      "out of bag error"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/random-forests",
-    "ogTitle": "Random Forests Explained Visually | SeeingML",
-    "ogDescription": "Smooth 1 noisy tree into a 100-tree forest, draw bootstrap bags with ~36.8% Out-of-Bag validation, decorrelate splits with max_features, and catch MDI bias in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/random-forests/",
+    "ogTitle": "Random Forest Visualization & Interactive Guide | SeeingML",
+    "ogDescription": "See how Random Forests work visually: compare bagging, bootstrap samples, random feature subsets, out-of-bag error, and feature importance in 4 live labs.",
     "ogImage": "https://seeingml.com/og/random-forests.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Random Forests Explained Visually | SeeingML",
-    "twitterDescription": "Master Random Forests, Bootstrap Bagging, OOB error, feature subsampling, and Permutation Importance in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "Random Forest Visualization & Interactive Guide | SeeingML",
+    "twitterDescription": "See how Random Forests work visually: compare bagging, bootstrap samples, random feature subsets, out-of-bag error, and feature importance in 4 live labs.",
     "twitterImage": "https://seeingml.com/og/random-forests.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

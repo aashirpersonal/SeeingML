@@ -2,8 +2,8 @@
   "id": "normalisation-scaling",
   "topicId": "features-representations",
   "domainId": "working-with-data",
-  "slug": "normalisation-scaling",
-  "title": "Feature Scaling and Normalisation",
+  "slug": "feature-scaling-normalization",
+  "title": "Feature Scaling: Normalization vs Standardization",
   "shortTitle": "Feature Scaling",
   "tagline": "Why salary in pounds bullies age in years, how Min-Max, Standardisation, and RobustScaler compare under outliers, and which models actually care.",
   "overview": "An interactive visual guide to feature scaling, normalisation, and standardisation in machine learning. Watch unscaled features hijack nearest neighbours, test Min-Max vs. Z-Score vs. RobustScaler against a £520k CEO outlier, watch gradient descent stop zigzagging on scaled bowls, and check which algorithms require scaling.",
@@ -79,24 +79,25 @@
   "previousChapterId": "categorical-encoding",
   "nextChapterId": "similarity-distance",
   "seo": {
-    "title": "Feature Scaling & Normalisation: Visual Guide | SeeingML",
-    "description": "Learn feature scaling visually: compare Min-Max, Standard (Z-score), and RobustScaler under outliers, see gradient descent speedup, and check model rules.",
+    "title": "Feature Scaling: Normalization vs Standardization | SeeingML",
+    "description": "Compare normalization vs standardization visually: see why unscaled features break KNN and gradient descent, and test Min-Max, Z-Score, and RobustScaler.",
     "keywords": [
-      "feature scaling machine learning",
+      "feature scaling",
       "normalization vs standardization",
-      "min max scaler vs standard scaler",
-      "robust scaler outliers",
-      "gradient descent feature scaling",
-      "which models need scaling"
+      "normalization",
+      "standardization",
+      "min max scaling",
+      "robust scaler",
+      "feature scaling machine learning"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/normalisation-scaling",
-    "ogTitle": "Feature Scaling & Normalisation: Visual Guide | SeeingML",
-    "ogDescription": "Watch unscaled pounds bully years, compare Min-Max vs. Z-Score vs. RobustScaler against a £520k outlier, and see gradient descent stop zigzagging in 4 interactive labs.",
-    "ogImage": "https://seeingml.com/og/normalisation-scaling.png",
+    "canonicalUrl": "https://seeingml.com/learn/feature-scaling-normalization/",
+    "ogTitle": "Feature Scaling: Normalization vs Standardization | SeeingML",
+    "ogDescription": "Compare normalization vs standardization visually: see why unscaled features break KNN and gradient descent, and test Min-Max, Z-Score, and RobustScaler.",
+    "ogImage": "https://seeingml.com/og/feature-scaling-normalization.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Feature Scaling & Normalisation: Visual Guide | SeeingML",
-    "twitterDescription": "Master Min-Max, Standardisation, and RobustScaler in 8 minutes through 4 interactive visual labs.",
-    "twitterImage": "https://seeingml.com/og/normalisation-scaling.png",
+    "twitterTitle": "Feature Scaling: Normalization vs Standardization | SeeingML",
+    "twitterDescription": "Compare normalization vs standardization visually: see why unscaled features break KNN and gradient descent, and test Min-Max, Z-Score, and RobustScaler.",
+    "twitterImage": "https://seeingml.com/og/feature-scaling-normalization.png",
     "jsonLdTypes": [
       "LearningResource",
       "TechArticle",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

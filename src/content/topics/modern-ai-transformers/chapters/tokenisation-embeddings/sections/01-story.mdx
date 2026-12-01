@@ -31,11 +31,11 @@ Click through the 4 text samples below to inspect exactly what the model sees, i
 
 ## Turning meaningless IDs into meaning: Embeddings
 
-Wait: token ID `6891` (`" coffee"`) and token ID `6892` might be totally unrelated words! Remember the [Categorical Encoding trap](/learn/categorical-encoding)? Plain integer IDs carry zero sense of similarity.
+Wait: token ID `6891` (`" coffee"`) and token ID `6892` might be totally unrelated words! Remember the [Categorical Encoding trap](/learn/one-hot-encoding/)? Plain integer IDs carry zero sense of similarity.
 
 Step 2 therefore looks up each token ID inside a giant learned table called an **Embedding Matrix**, mapping every token to a point in a rich multi-dimensional **meaning map** (often 1,536 to 12,288 coordinates wide!). During training on trillions of words, words appearing in similar contexts naturally migrate into tight neighbourhoods.
 
-Click any word dot on the 2D semantic map below to highlight its 3 closest neighbours by [Cosine Similarity](/learn/similarity-distance)!
+Click any word dot on the 2D semantic map below to highlight its 3 closest neighbours by [Cosine Similarity](/learn/similarity-distance/)!
 
 <div id="embedding-map" class="scroll-mt-24"></div>
 
@@ -101,4 +101,4 @@ print("Embedding tensor shape:", vectors.shape)  # torch.Size([1, 6, 768])`}</Co
 
 The embedding table gave `"bank"` a neutral starting coordinate. What exact mathematical spotlight scanned the rest of the sentence, spotted `"river"` or `"cash"`, and pulled `"bank"` to the right meaning?
 
-Welcome to the single most famous mechanism in modern AI: [Self-Attention Explained](/learn/self-attention).
+Welcome to the single most famous mechanism in modern AI: [Self-Attention Explained](/learn/self-attention/).

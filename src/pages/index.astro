@@ -44,7 +44,7 @@ const curriculumPaths = DOMAINS.map((domain) => {
     chapters: domainChapters,
     labs,
     mins,
-    firstGuideHref: domain.flagshipHref ?? (domainChapters[0] ? `/learn/${domainChapters[0].slug}` : '/learn'),
+    firstGuideHref: domain.flagshipHref ?? (domainChapters[0] ? `/learn/${domainChapters[0].slug}/` : '/learn/'),
   };
 });
 
@@ -84,16 +84,18 @@ const PILLARS = [
 
 <BaseLayout
   title="SeeingML | Machine Learning Explained Visually"
-  description="Learn machine learning visually across 38 interactive guides and 154 live labs: Linear Regression, PCA, XGBoost, Neural Networks, Transformers, RAG, and Math."
+  description="Interactive visual machine learning guides and 154 live labs: Linear Regression, Decision Trees, Gradient Descent, Neural Networks, Transformers, and Math."
   canonicalUrl="https://seeingml.com/"
   ogImage="https://seeingml.com/og/default.png"
   ogImageAlt="SeeingML: Machine Learning, Explained Visually across 38 interactive guides and 154 hands-on labs"
   keywords={[
     'machine learning explained visually',
     'interactive machine learning',
-    'linear regression visual',
-    'transformers self-attention visual',
-    'deep learning interactive guides',
+    'visual machine learning',
+    'ml visualization',
+    'neural network visualization',
+    'decision tree visualization',
+    'gradient descent visualization',
     'SeeingML',
   ]}
   jsonLd={[siteJsonLd(), publisherJsonLd(), authorJsonLd()]}
@@ -112,7 +114,7 @@ const PILLARS = [
       <!-- Left: Editorial Pitch & CTAs -->
       <div class="lg:col-span-6">
         <a
-          href="/learn"
+          href="/learn/"
           class="inline-flex items-center gap-2 rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)]/70 px-3 py-1 text-[11px] font-semibold tracking-wide text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
         >
           <span aria-hidden="true">✦</span>
@@ -133,13 +135,13 @@ const PILLARS = [
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
           <a
-            href="/learn/linear-regression"
+            href="/learn/linear-regression/"
             class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
           >
             Start With Linear Regression →
           </a>
           <a
-            href="/learn"
+            href="/learn/"
             class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-6 py-3 text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
           >
             Browse All {totalGuides} Guides
@@ -194,7 +196,7 @@ const PILLARS = [
           Follow the numbered paths in order, or jump straight into any concept in one click.
         </p>
       </div>
-      <a href="/learn" class="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
+      <a href="/learn/" class="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
         Open searchable library ({totalGuides} guides) →
       </a>
     </div>
@@ -218,7 +220,7 @@ const PILLARS = [
 
             <div class="flex flex-1 flex-col p-5">
               <h3 class="text-base font-bold text-[var(--color-text)]">
-                <a href={`/learn#${domain.slug}`} class="hover:text-[var(--color-accent-text)]">
+                <a href={`/learn/#${domain.slug}`} class="hover:text-[var(--color-accent-text)]">
                   {domain.title}
                 </a>
               </h3>
@@ -230,7 +232,7 @@ const PILLARS = [
               <div class="mt-4 flex flex-wrap gap-1.5">
                 {pChapters.map((ch) => (
                   <a
-                    href={`/learn/${ch.slug}`}
+                    href={`/learn/${ch.slug}/`}
                     class="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2 py-1 text-[11px] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)]"
                   >
                     {ch.shortTitle}
@@ -265,7 +267,7 @@ const PILLARS = [
           Jump In at Your Level
         </h2>
       </div>
-      <a href="/learn" class="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
+      <a href="/learn/" class="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
         See all {totalGuides} guides →
       </a>
     </div>
@@ -275,7 +277,7 @@ const PILLARS = [
         const labs = ch.interactiveCount ?? 4;
         return (
           <a
-            href={`/learn/${ch.slug}`}
+            href={`/learn/${ch.slug}/`}
             class="group flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
           >
             <div class="relative h-40 w-full overflow-hidden border-b border-[var(--color-border-subtle)]">
@@ -346,13 +348,13 @@ const PILLARS = [
 
       <div class="flex flex-wrap items-center gap-3">
         <a
-          href="/learn/linear-regression"
+          href="/learn/linear-regression/"
           class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
         >
           Start Path 01 →
         </a>
         <a
-          href="/learn"
+          href="/learn/"
           class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
         >
           Explore Library

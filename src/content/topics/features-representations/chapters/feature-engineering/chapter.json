@@ -79,23 +79,23 @@
   "previousChapterId": "similarity-distance",
   "nextChapterId": "principal-component-analysis",
   "seo": {
-    "title": "Feature Engineering & Selection: Visual Guide | SeeingML",
-    "description": "Learn feature engineering and selection visually: encode cyclical clocks, build interactions, spot collinear twins, and prune noise with Lasso L1.",
+    "title": "Feature Engineering & Feature Selection Guide | SeeingML",
+    "description": "Master feature engineering and feature selection visually: build cyclical sin/cos time clues, spot correlation traps, remove twin columns, and test Lasso.",
     "keywords": [
-      "feature engineering machine learning",
-      "feature selection methods",
-      "cyclical feature encoding sin cos",
-      "multicollinearity VIF explained",
-      "lasso L1 feature selection",
-      "correlation vs non linear"
+      "feature engineering",
+      "feature selection",
+      "cyclical encoding",
+      "multicollinearity",
+      "lasso feature selection",
+      "correlation vs causation"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/feature-engineering",
-    "ogTitle": "Feature Engineering & Selection: Visual Guide | SeeingML",
-    "ogDescription": "Wrap 23:00 next to 01:00 on a sin/cos clock, inspect the r = 0.00 curved trap, see collinear twins scramble weights, and prune junk with Lasso in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/feature-engineering/",
+    "ogTitle": "Feature Engineering & Feature Selection Guide | SeeingML",
+    "ogDescription": "Master feature engineering and feature selection visually: build cyclical sin/cos time clues, spot correlation traps, remove twin columns, and test Lasso.",
     "ogImage": "https://seeingml.com/og/feature-engineering.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Feature Engineering & Selection: Visual Guide | SeeingML",
-    "twitterDescription": "Master feature engineering, correlation, multicollinearity, and Lasso selection in 8 minutes through 4 interactive visual labs.",
+    "twitterTitle": "Feature Engineering & Feature Selection Guide | SeeingML",
+    "twitterDescription": "Master feature engineering and feature selection visually: build cyclical sin/cos time clues, spot correlation traps, remove twin columns, and test Lasso.",
     "twitterImage": "https://seeingml.com/og/feature-engineering.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

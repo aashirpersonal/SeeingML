@@ -1,25 +1,27 @@
 import type { Chapter, Topic, Domain } from '../types';
 
-// ── Shared author/publisher schemas — used across all pages for E-E-A-T signals.
-// `#author` and `#publisher` ids let other schemas reference a single source of truth
-// without duplicating fields, and help Google link pages to a unified author profile.
+function ensureTrailingSlash(url: string): string {
+  return url.endsWith('/') ? url : `${url}/`;
+}
 
+// Shared author and publisher schemas used across all pages for E-E-A-T signals.
 const AUTHOR_SCHEMA = {
   '@type': 'Person',
-  '@id': 'https://seeingml.com/about#author',
+  '@id': 'https://seeingml.com/about/#author',
   name: 'Muhammad Aashir Irshad',
   givenName: 'Aashir',
-  url: 'https://seeingml.com/about',
+  url: 'https://seeingml.com/about/',
   jobTitle: 'ML Researcher & Educator',
   description:
-    "Master's in AI, London-based researcher and developer. Builds SeeingML, a platform of interactive visual explanations of machine learning.",
+    "Master's in AI, London-based researcher and developer. Builds SeeingML, an interactive visual learning platform for machine learning.",
   sameAs: ['https://github.com/aashirpersonal'],
   knowsAbout: [
     'Machine Learning',
     'Deep Learning',
+    'Large Language Models',
     'Linear Algebra',
     'Probability and Statistics',
-    'Interactive Education',
+    'Interactive Data Visualization',
   ],
 };
 
@@ -27,27 +29,24 @@ const PUBLISHER_SCHEMA = {
   '@type': 'Organization',
   '@id': 'https://seeingml.com/#publisher',
   name: 'SeeingML',
-  url: 'https://seeingml.com',
+  url: 'https://seeingml.com/',
   logo: {
     '@type': 'ImageObject',
     url: 'https://seeingml.com/og/default.png',
     width: 1200,
     height: 630,
   },
-  founder: { '@id': 'https://seeingml.com/about#author' },
+  founder: { '@id': 'https://seeingml.com/about/#author' },
   sameAs: ['https://github.com/aashirpersonal'],
 };
 
-export function chapterJsonLd(chapter: Chapter, url: string) {
+export function chapterJsonLd(chapter: Chapter, rawUrl: string) {
+  const url = ensureTrailingSlash(rawUrl);
   const graph: Record<string, unknown>[] = [];
 
-  // Self-contained Author + Publisher nodes inside the @graph so Google Rich Results
-  // resolves #author and #publisher directly on every guide page with zero dangling @ids.
   graph.push(AUTHOR_SCHEMA);
   graph.push(PUBLISHER_SCHEMA);
 
-  // Dual-typed LearningResource + TechArticle — maximises eligibility for Google
-  // Search rich results, AI Overviews, and academic/educational indexing.
   graph.push({
     '@type': ['LearningResource', 'TechArticle'],
     '@id': `${url}#guide`,
@@ -82,11 +81,10 @@ export function chapterJsonLd(chapter: Chapter, url: string) {
     inLanguage: 'en',
     datePublished: chapter.publishedAt,
     dateModified: chapter.updatedAt,
-    author: { '@id': 'https://seeingml.com/about#author' },
+    author: { '@id': 'https://seeingml.com/about/#author' },
     publisher: { '@id': 'https://seeingml.com/#publisher' },
   });
 
-  // FAQPage — matches the visible "Common Questions" section verbatim
   if (chapter.faq && chapter.faq.length > 0) {
     graph.push({
       '@type': 'FAQPage',
@@ -102,13 +100,12 @@ export function chapterJsonLd(chapter: Chapter, url: string) {
     });
   }
 
-  // BreadcrumbList — flat canonical /learn/<slug> hierarchy
   graph.push({
     '@type': 'BreadcrumbList',
     '@id': `${url}#breadcrumb`,
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://seeingml.com' },
-      { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://seeingml.com/learn' },
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://seeingml.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://seeingml.com/learn/' },
       { '@type': 'ListItem', position: 3, name: chapter.title, item: url },
     ],
   });
@@ -121,7 +118,54 @@ export function chapterJsonLd(chapter: Chapter, url: string) {
   ];
 }
 
-export function topicJsonLd(topic: Topic, domainId: string, url: string) {
+export function learnLibraryJsonLd(chapters: readonly Chapter[]) {
+  const url = 'https://seeingml.com/learn/';
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@graph': [
+        AUTHOR_SCHEMA,
+        PUBLISHER_SCHEMA,
+        {
+          '@type': 'CollectionPage',
+          '@id': `${url}#collection`,
+          name: 'Interactive Machine Learning Guides | SeeingML',
+          description:
+            'Browse all 38 interactive visual machine learning guides and 154 hands-on labs covering regression, trees, neural networks, Transformers, and math.',
+          url,
+          inLanguage: 'en',
+          isAccessibleForFree: true,
+          publisher: { '@id': 'https://seeingml.com/#publisher' },
+          author: { '@id': 'https://seeingml.com/about/#author' },
+          mainEntity: { '@id': `${url}#itemlist` },
+        },
+        {
+          '@type': 'ItemList',
+          '@id': `${url}#itemlist`,
+          name: 'SeeingML Interactive Visual Guides',
+          numberOfItems: chapters.length,
+          itemListElement: chapters.map((ch, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: ch.title,
+            url: `https://seeingml.com/learn/${ch.slug}/`,
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          '@id': `${url}#breadcrumb`,
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://seeingml.com/' },
+            { '@type': 'ListItem', position: 2, name: 'Guides', item: url },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+export function topicJsonLd(topic: Topic, _domainId: string, rawUrl: string) {
+  const url = ensureTrailingSlash(rawUrl);
   return [
     {
       '@context': 'https://schema.org',
@@ -130,20 +174,21 @@ export function topicJsonLd(topic: Topic, domainId: string, url: string) {
       description: topic.description,
       url,
       provider: { '@id': 'https://seeingml.com/#publisher' },
-      author: { '@id': 'https://seeingml.com/about#author' },
+      author: { '@id': 'https://seeingml.com/about/#author' },
       educationalLevel: topic.difficulty,
       timeRequired: `PT${topic.estimatedMinutes}M`,
       inLanguage: 'en',
     },
     breadcrumbJsonLd([
-      { name: 'Home', url: 'https://seeingml.com' },
-      { name: 'Guides', url: 'https://seeingml.com/learn' },
+      { name: 'Home', url: 'https://seeingml.com/' },
+      { name: 'Guides', url: 'https://seeingml.com/learn/' },
       { name: topic.title, url },
     ]),
   ];
 }
 
-export function domainJsonLd(domain: Domain, url: string) {
+export function domainJsonLd(domain: Domain, rawUrl: string) {
+  const url = ensureTrailingSlash(rawUrl);
   return [
     {
       '@context': 'https://schema.org',
@@ -152,19 +197,17 @@ export function domainJsonLd(domain: Domain, url: string) {
       description: domain.description,
       url,
       provider: { '@id': 'https://seeingml.com/#publisher' },
-      author: { '@id': 'https://seeingml.com/about#author' },
+      author: { '@id': 'https://seeingml.com/about/#author' },
       inLanguage: 'en',
     },
     breadcrumbJsonLd([
-      { name: 'Home', url: 'https://seeingml.com' },
-      { name: 'Guides', url: 'https://seeingml.com/learn' },
+      { name: 'Home', url: 'https://seeingml.com/' },
+      { name: 'Guides', url: 'https://seeingml.com/learn/' },
       { name: domain.title, url },
     ]),
   ];
 }
 
-// Emitted on every page via BaseLayout's homepage/about inclusions so the @id
-// references above always resolve to a full definition somewhere in the graph.
 export function authorJsonLd() {
   return { '@context': 'https://schema.org', ...AUTHOR_SCHEMA };
 }
@@ -179,13 +222,13 @@ export function siteJsonLd() {
     '@type': 'WebSite',
     '@id': 'https://seeingml.com/#website',
     name: 'SeeingML',
-    alternateName: 'See Machine Learning',
-    url: 'https://seeingml.com',
+    alternateName: ['See ML', 'See Machine Learning'],
+    url: 'https://seeingml.com/',
     description:
-      'Interactive visual learning platform for machine learning. Every concept taught through real-world scenarios and interactive playgrounds.',
+      'Interactive visual learning platform for machine learning across 38 flagship guides and 154 hands-on labs.',
     inLanguage: 'en',
     publisher: { '@id': 'https://seeingml.com/#publisher' },
-    author: { '@id': 'https://seeingml.com/about#author' },
+    author: { '@id': 'https://seeingml.com/about/#author' },
   };
 }
 

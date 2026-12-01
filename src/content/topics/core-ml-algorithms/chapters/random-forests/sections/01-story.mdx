@@ -19,7 +19,7 @@ import { ForestImportanceLab } from '@components/labs/random-forests/ForestImpor
 
 In 1906, statistician Francis Galton visited a country fair where 787 villagers tried to guess the weight of an ox. Almost every individual guess missed wildly, some hundreds of pounds too high, others too low. Yet when Galton averaged all 787 guesses together, the crowd landed within **one single pound** of the true weight.
 
-A **Random Forest** (Leo Breiman, 2001) puts that exact *Wisdom of the Crowd* to work on [Decision Trees](/learn/decision-trees). One deep tree is jumpy and overfits stray outliers. Grow 100 slightly different trees in parallel and let them vote: individual mistakes cancel out, and blocky rectangular boxes melt into a smooth diagonal decision surface!
+A **Random Forest** (Leo Breiman, 2001) puts that exact *Wisdom of the Crowd* to work on [Decision Trees](/learn/decision-trees/). One deep tree is jumpy and overfits stray outliers. Grow 100 slightly different trees in parallel and let them vote: individual mistakes cancel out, and blocky rectangular boxes melt into a smooth diagonal decision surface!
 
 Click from **1 Tree** up to **100 Trees** below and watch the chaotic boundaries calm down while unseen Test accuracy climbs!
 
@@ -113,4 +113,4 @@ Random Forests train hundreds of independent trees **in parallel** to crush vari
 
 What if instead we built a relay team of small trees **in sequence**, where every brand-new tree focuses obsessively on fixing the exact leftover mistakes of the team so far?
 
-That brings us to the reigning champion of tabular ML: [Gradient Boosting (XGBoost & LightGBM)](/learn/gradient-boosting).
+That brings us to the reigning champion of tabular ML: [Gradient Boosting (XGBoost & LightGBM)](/learn/gradient-boosting/).

@@ -3,8 +3,8 @@
   "topicId": "data-splits-evaluation",
   "domainId": "how-machines-learn",
   "slug": "overfitting-underfitting",
-  "title": "Overfitting and Underfitting",
-  "shortTitle": "Overfitting & Underfitting",
+  "title": "Overfitting vs Underfitting & Bias-Variance",
+  "shortTitle": "Overfitting vs Underfitting",
   "tagline": "How to tell real learning apart from blind memorisation, understand the bias-variance tradeoff, and cure overfit models.",
   "overview": "An interactive visual guide to overfitting, underfitting, and the bias-variance tradeoff. Drag polynomial curve flexibility on café iced-coffee sales, watch the U-shaped validation curve live, explore the bias-variance dartboard, cure overfitting with Ridge regularisation and more data, and diagnose learning curves.",
   "realWorldHook": "A tailor cuts a suit so tight to your exact standing posture that you cannot lift your arms. Another sells a shapeless tent. Machine learning models fall into the exact same two traps.",
@@ -79,23 +79,24 @@
   "previousChapterId": "train-validation-test-splits",
   "nextChapterId": "cross-validation",
   "seo": {
-    "title": "Overfitting & Underfitting: Visual ML Guide | SeeingML",
-    "description": "Learn overfitting, underfitting, and the bias-variance tradeoff visually: drag curve complexity, see U-shaped test error, and test Ridge regularisation.",
+    "title": "Overfitting vs Underfitting & Bias-Variance | SeeingML",
+    "description": "See overfitting vs underfitting and the bias-variance tradeoff live: bend complexity curves, test regularization cures, and read learning curves.",
     "keywords": [
+      "overfitting vs underfitting",
       "overfitting and underfitting",
-      "bias variance tradeoff explained",
-      "overfitting in machine learning",
-      "regularisation ridge lasso",
-      "learning curves machine learning",
-      "generalisation gap"
+      "bias variance tradeoff",
+      "bias and variance",
+      "overfitting visualization",
+      "regularization",
+      "learning curves"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/overfitting-underfitting",
-    "ogTitle": "Overfitting & Underfitting: Visual ML Guide | SeeingML",
-    "ogDescription": "Drag polynomial flexibility, inspect the bias-variance dartboard, cure overfitting with Ridge regularisation, and diagnose learning curves in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/overfitting-underfitting/",
+    "ogTitle": "Overfitting vs Underfitting & Bias-Variance | SeeingML",
+    "ogDescription": "See overfitting vs underfitting and the bias-variance tradeoff live: bend complexity curves, test regularization cures, and read learning curves.",
     "ogImage": "https://seeingml.com/og/overfitting-underfitting.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Overfitting & Underfitting: Visual ML Guide | SeeingML",
-    "twitterDescription": "See real learning vs memorisation in 9 minutes through 4 interactive visual labs covering complexity, bias-variance, regularisation, and learning curves.",
+    "twitterTitle": "Overfitting vs Underfitting & Bias-Variance | SeeingML",
+    "twitterDescription": "See overfitting vs underfitting and the bias-variance tradeoff live: bend complexity curves, test regularization cures, and read learning curves.",
     "twitterImage": "https://seeingml.com/og/overfitting-underfitting.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

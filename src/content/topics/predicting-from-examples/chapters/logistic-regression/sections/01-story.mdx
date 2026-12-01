@@ -139,5 +139,5 @@ Before deploying logistic regression on a real yes/no problem, run four practica
 
 1. **Can a straight boundary separate the classes?** If positive examples wrap around or sit on both sides of negative ones, either engineer a domain-smart clue (like distance from normal spend) or switch to decision trees, random forests, or neural networks.
 2. **Did you pick a real-world threshold?** Never blindly stick with 50% when false negatives and false positives carry wildly different costs.
-3. **Are the classes heavily imbalanced?** If 99% of events are Safe, plain accuracy can mislead you. Inspect Precision, Recall, and calibration curves (we explore this deeply in our [Imbalanced Data](/learn/imbalanced-data) guide).
+3. **Are the classes heavily imbalanced?** If 99% of events are Safe, plain accuracy can mislead you. Inspect Precision, Recall, and calibration curves (we explore this deeply in our [Imbalanced Data](/learn/imbalanced-data/) guide).
 4. **Is regularisation turned on?** If a clue separates your training labels too cleanly, L2 regularisation stops weights from blowing up and keeps predicted probabilities realistic on unseen data.

@@ -79,23 +79,24 @@
   "previousChapterId": "linear-regression",
   "nextChapterId": "train-validation-test-splits",
   "seo": {
-    "title": "Logistic Regression: Interactive Visual Guide | SeeingML",
-    "description": "Learn logistic regression interactively: drag the sigmoid curve and threshold, see log-loss live, map 2D decision boundaries, and test non-linear fraud.",
+    "title": "Logistic Regression Explained Visually | SeeingML",
+    "description": "Master logistic regression visually: explore the sigmoid S-curve, classification thresholds, log-loss, and 2D decision boundaries in 5 interactive labs.",
     "keywords": [
       "logistic regression",
       "logistic regression explained",
-      "sigmoid function visual",
-      "log loss binary cross entropy",
-      "decision boundary interactive",
-      "binary classification machine learning"
+      "logistic regression visualization",
+      "sigmoid function",
+      "log loss",
+      "binary classification",
+      "decision boundary"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/logistic-regression",
-    "ogTitle": "Logistic Regression: Interactive Visual Guide | SeeingML",
-    "ogDescription": "See why straight lines break on yes/no data, drag the sigmoid S-curve and alarm threshold, explore log-loss, and map 2D decision boundaries in 5 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/logistic-regression/",
+    "ogTitle": "Logistic Regression Explained Visually | SeeingML",
+    "ogDescription": "Master logistic regression visually: explore the sigmoid S-curve, classification thresholds, log-loss, and 2D decision boundaries in 5 interactive labs.",
     "ogImage": "https://seeingml.com/og/logistic-regression.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Logistic Regression: Interactive Visual Guide | SeeingML",
-    "twitterDescription": "Understand logistic regression in 9 minutes through 5 direct-manipulation labs covering sigmoid curves, thresholds, log-loss, and 2D boundaries.",
+    "twitterTitle": "Logistic Regression Explained Visually | SeeingML",
+    "twitterDescription": "Master logistic regression visually: explore the sigmoid S-curve, classification thresholds, log-loss, and 2D decision boundaries in 5 interactive labs.",
     "twitterImage": "https://seeingml.com/og/logistic-regression.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

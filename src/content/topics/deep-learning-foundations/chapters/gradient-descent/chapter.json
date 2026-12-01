@@ -3,7 +3,7 @@
   "topicId": "deep-learning-foundations",
   "domainId": "neural-networks-deep-learning",
   "slug": "gradient-descent",
-  "title": "Gradient Descent, Learning Rate & Adam",
+  "title": "Gradient Descent, Learning Rate & Adam Optimizer",
   "shortTitle": "Gradient Descent & Adam",
   "tagline": "Master the engine that trains every deep model: tune learning rates, race SGD vs. Momentum vs. Adam, pick mini-batches, and schedule cosine decay.",
   "overview": "An interactive visual guide to Gradient Descent and modern Deep Learning optimisers. Slide the learning rate dial from crawling to diverging on a loss bowl, race Vanilla SGD against Momentum and Adam down a steep narrow ravine, compare full-batch vs. mini-batch noise, and explore Warmup + Cosine Decay schedules.",
@@ -34,6 +34,18 @@
     }
   ],
   "faq": [
+    {
+      "question": "What is Stochastic Gradient Descent (SGD) vs Mini-Batch Gradient Descent?",
+      "answer": "Batch Gradient Descent averages the gradient over the entire dataset before taking one slow step. Stochastic Gradient Descent (SGD) updates weights after a single example (fast but noisy), while Mini-Batch Gradient Descent averages 32 to 256 examples per step for GPU speed plus healthy exploration noise."
+    },
+    {
+      "question": "What does the Adam optimizer do, and does it change the learning rate?",
+      "answer": "Adam combines Momentum (a smoothed velocity of past gradients) with RMSProp (dividing each weight's update by its recent squared gradient magnitude). That automatically gives every individual parameter its own adaptive effective step size, letting shallow axes speed up while steep walls stay calm."
+    },
+    {
+      "question": "Does gradient descent always find the global minimum?",
+      "answer": "Only on convex bowl-shaped losses like Linear or Logistic Regression. Deep neural networks have non-convex surfaces with many valleys and saddle points, where mini-batch noise, Momentum, and Adam help escape flat saddles and settle into broad, well-generalizing minima."
+    },
     {
       "question": "What is Gradient Descent in simple terms?",
       "answer": "Gradient Descent is an iterative algorithm that shrinks prediction error by repeatedly computing the slope (gradient) of the loss function and taking a small step in the opposite downhill direction: w_new = w_old - learning_rate * gradient."
@@ -79,23 +91,24 @@
   "previousChapterId": "backpropagation",
   "nextChapterId": "dropout-batch-normalisation",
   "seo": {
-    "title": "Gradient Descent, Learning Rate & Adam | SeeingML",
-    "description": "Learn Gradient Descent visually: test learning rates on a loss bowl, race SGD, Momentum, and Adam, explore mini-batches, and try cosine schedules.",
+    "title": "Gradient Descent Visualization & Adam Optimizer | SeeingML",
+    "description": "Visualize gradient descent and the Adam optimizer: race SGD vs Momentum vs Adam in narrow canyons, tune learning rate schedules, and test mini-batches.",
     "keywords": [
-      "gradient descent explained visually",
-      "learning rate convergence divergence",
-      "SGD vs Momentum vs Adam optimizer",
-      "mini-batch stochastic gradient descent",
-      "learning rate warmup cosine annealing",
-      "AdamW deep learning optimizer"
+      "gradient descent",
+      "gradient descent visualization",
+      "adam optimizer",
+      "learning rate",
+      "stochastic gradient descent",
+      "mini batch gradient descent",
+      "sgd vs adam"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/gradient-descent",
-    "ogTitle": "Gradient Descent, Learning Rate & Adam | SeeingML",
-    "ogDescription": "Slide the learning rate dial on a loss bowl, race SGD vs. Momentum vs. Adam down a steep ravine, compare mini-batch noise, and explore cosine warmup schedules in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/gradient-descent/",
+    "ogTitle": "Gradient Descent Visualization & Adam Optimizer | SeeingML",
+    "ogDescription": "Visualize gradient descent and the Adam optimizer: race SGD vs Momentum vs Adam in narrow canyons, tune learning rate schedules, and test mini-batches.",
     "ogImage": "https://seeingml.com/og/gradient-descent.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Gradient Descent, Learning Rate & Adam | SeeingML",
-    "twitterDescription": "Master Gradient Descent, Learning Rate, Momentum, Adam/AdamW, Mini-Batches, and Cosine Warmup in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "Gradient Descent Visualization & Adam Optimizer | SeeingML",
+    "twitterDescription": "Visualize gradient descent and the Adam optimizer: race SGD vs Momentum vs Adam in narrow canyons, tune learning rate schedules, and test mini-batches.",
     "twitterImage": "https://seeingml.com/og/gradient-descent.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +120,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

@@ -35,6 +35,14 @@
   ],
   "faq": [
     {
+      "question": "What is descriptive statistics in plain English?",
+      "answer": "Descriptive statistics summarizes and describes the key patterns inside a dataset you already collected, using measures of center (mean, median, mode), spread (standard deviation, variance, IQR), and shape (skewness, modality), without trying to generalize beyond the sample."
+    },
+    {
+      "question": "What is the difference between descriptive and inferential statistics?",
+      "answer": "Descriptive statistics describes the dataset in front of you (such as the median salary and spread across 500 employees). Inferential statistics uses a sample to make probability-backed predictions or hypothesis tests about a larger unseen population."
+    },
+    {
       "question": "When should I use Median instead of Mean?",
       "answer": "Use Median whenever your data is skewed or contains extreme outliers, such as household incomes, London rents, or website session lengths. One billionaire pulls the Mean upward for everyone, while the Median stays anchored at the true middle person."
     },
@@ -79,23 +87,24 @@
   "previousChapterId": null,
   "nextChapterId": "probability-distributions",
   "seo": {
-    "title": "Descriptive Statistics: Interactive Visual Guide | SeeingML",
-    "description": "Learn descriptive statistics visually: explore data types, drag salaries to compare mean vs median, inspect standard deviation and IQR, and spot skewness.",
+    "title": "Descriptive Statistics: Visual Interactive Guide | SeeingML",
+    "description": "Learn descriptive statistics visually: drag outliers to compare mean vs median, inspect standard deviation and IQR box plots, and spot skewed shapes.",
     "keywords": [
       "descriptive statistics",
-      "mean vs median explained",
-      "standard deviation vs IQR",
-      "types of data machine learning",
-      "skewness and box plots",
-      "summary statistics visual"
+      "what is descriptive statistics",
+      "mean vs median",
+      "interquartile range",
+      "standard deviation",
+      "box plot",
+      "skewness"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/descriptive-statistics",
-    "ogTitle": "Descriptive Statistics: Interactive Visual Guide | SeeingML",
-    "ogDescription": "Explore data types, drag extreme salaries to feel mean vs. median, compare delivery spreads with SD and box plots, and spot skewness traps in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/descriptive-statistics/",
+    "ogTitle": "Descriptive Statistics: Visual Interactive Guide | SeeingML",
+    "ogDescription": "Learn descriptive statistics visually: drag outliers to compare mean vs median, inspect standard deviation and IQR box plots, and spot skewed shapes.",
     "ogImage": "https://seeingml.com/og/descriptive-statistics.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Descriptive Statistics: Interactive Visual Guide | SeeingML",
-    "twitterDescription": "Understand descriptive statistics and data types in 8 minutes through 4 direct-manipulation visual labs.",
+    "twitterTitle": "Descriptive Statistics: Visual Interactive Guide | SeeingML",
+    "twitterDescription": "Learn descriptive statistics visually: drag outliers to compare mean vs median, inspect standard deviation and IQR box plots, and spot skewed shapes.",
     "twitterImage": "https://seeingml.com/og/descriptive-statistics.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +116,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

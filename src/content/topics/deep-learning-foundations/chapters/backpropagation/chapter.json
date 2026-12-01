@@ -79,23 +79,23 @@
   "previousChapterId": "activation-functions",
   "nextChapterId": "gradient-descent",
   "seo": {
-    "title": "Backpropagation Explained Visually | SeeingML",
-    "description": "Learn Backpropagation visually: trace forward and backward passes, step through live weight updates, fix exploding gradients, and check autograd.",
+    "title": "Backpropagation Explained Visually Step by Step | SeeingML",
+    "description": "See backpropagation in action: trace forward activations, pass gradient blame backward using the chain rule, and watch vanishing gradients in deep layers.",
     "keywords": [
-      "backpropagation explained visually",
-      "how backpropagation works step by step",
-      "chain rule neural networks",
-      "computation graph forward backward pass",
-      "exploding gradients gradient clipping",
-      "reverse mode automatic differentiation"
+      "backpropagation",
+      "backpropagation explained",
+      "backpropagation visualization",
+      "chain rule backpropagation",
+      "reverse mode autodiff",
+      "vanishing gradients"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/backpropagation",
-    "ogTitle": "Backpropagation Explained Visually | SeeingML",
-    "ogDescription": "Trace live Forward activations and Backward blame gradients across a computation graph, watch Loss drop step by step, clip exploding gradients, and sanity-check autograd in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/backpropagation/",
+    "ogTitle": "Backpropagation Explained Visually Step by Step | SeeingML",
+    "ogDescription": "See backpropagation in action: trace forward activations, pass gradient blame backward using the chain rule, and watch vanishing gradients in deep layers.",
     "ogImage": "https://seeingml.com/og/backpropagation.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Backpropagation Explained Visually | SeeingML",
-    "twitterDescription": "Master Backpropagation, the Chain Rule blame pass, vanishing/exploding gradients, and PyTorch autograd in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "Backpropagation Explained Visually Step by Step | SeeingML",
+    "twitterDescription": "See backpropagation in action: trace forward activations, pass gradient blame backward using the chain rule, and watch vanishing gradients in deep layers.",
     "twitterImage": "https://seeingml.com/og/backpropagation.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

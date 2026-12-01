@@ -19,8 +19,8 @@ const aboutJsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'AboutPage',
-    url: 'https://seeingml.com/about',
-    mainEntity: { '@id': 'https://seeingml.com/about#author' },
+    url: 'https://seeingml.com/about/',
+    mainEntity: { '@id': 'https://seeingml.com/about/#author' },
   },
   authorJsonLd(),
   publisherJsonLd(),
@@ -30,7 +30,7 @@ const aboutJsonLd = [
 <BaseLayout
   title="About SeeingML | Visual Machine Learning"
   description={`SeeingML is an independent visual learning platform built by Muhammad Aashir Irshad: ${totalGuides} interactive guides and ${totalLabs} hands-on labs.`}
-  canonicalUrl="https://seeingml.com/about"
+  canonicalUrl="https://seeingml.com/about/"
   ogImage="https://seeingml.com/og/about.png"
   ogImageAlt="About SeeingML: interactive visual machine learning built in London"
   keywords={['about SeeingML', 'SeeingML', 'interactive machine learning', 'Muhammad Aashir Irshad']}
@@ -121,7 +121,7 @@ const aboutJsonLd = [
 
       <div class="mt-6 flex flex-wrap gap-3">
         <a
-          href="/learn"
+          href="/learn/"
           class="inline-flex min-h-[40px] items-center rounded-full bg-[var(--color-accent)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]"
         >
           Browse all {totalGuides} guides

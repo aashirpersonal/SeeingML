@@ -79,23 +79,23 @@
   "previousChapterId": "neural-networks",
   "nextChapterId": "backpropagation",
   "seo": {
-    "title": "Activation Functions (ReLU, Sigmoid, GELU) | SeeingML",
-    "description": "Learn Activation Functions visually: see linear collapse, compare ReLU, Sigmoid, and GELU slopes, trace vanishing gradients, and fix Dying ReLU.",
+    "title": "ReLU & Activation Functions Explained Visually | SeeingML",
+    "description": "Compare ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU activation functions interactively: see vanishing gradients, dead neurons, and why linearity collapses.",
     "keywords": [
-      "activation functions neural networks",
-      "ReLU vs Sigmoid vs GELU",
-      "why activation functions are needed",
-      "vanishing gradient sigmoid",
-      "dying ReLU problem leaky ReLU",
-      "softmax vs sigmoid output layer"
+      "relu activation function",
+      "activation functions",
+      "sigmoid vs relu",
+      "gelu activation",
+      "vanishing gradient",
+      "dying relu"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/activation-functions",
-    "ogTitle": "Activation Functions (ReLU, Sigmoid, GELU) | SeeingML",
-    "ogDescription": "See why linear layers collapse without activation, explore ReLU/Sigmoid/Tanh/GELU curves and slopes, watch vanishing gradients across 6 layers, and fix Dying ReLU in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/activation-functions/",
+    "ogTitle": "ReLU & Activation Functions Explained Visually | SeeingML",
+    "ogDescription": "Compare ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU activation functions interactively: see vanishing gradients, dead neurons, and why linearity collapses.",
     "ogImage": "https://seeingml.com/og/activation-functions.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Activation Functions (ReLU, Sigmoid, GELU) | SeeingML",
-    "twitterDescription": "Master ReLU, Sigmoid, Tanh, Leaky ReLU, GELU, vanishing gradients, and Dying ReLU in 8 minutes through 4 interactive labs.",
+    "twitterTitle": "ReLU & Activation Functions Explained Visually | SeeingML",
+    "twitterDescription": "Compare ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU activation functions interactively: see vanishing gradients, dead neurons, and why linearity collapses.",
     "twitterImage": "https://seeingml.com/og/activation-functions.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

@@ -79,23 +79,24 @@
   "previousChapterId": "random-forests",
   "nextChapterId": "support-vector-machines",
   "seo": {
-    "title": "Gradient Boosting (XGBoost & LightGBM) Guide | SeeingML",
-    "description": "Learn Gradient Boosting visually: step through residual trees, tune learning rate & early stopping, and compare XGBoost, LightGBM, and CatBoost.",
+    "title": "Gradient Boosting & XGBoost Explained Visually | SeeingML",
+    "description": "Learn Gradient Boosting and XGBoost interactively: watch trees fit residuals step by step, tune shrinkage learning rate, and compare XGBoost vs LightGBM.",
     "keywords": [
-      "gradient boosting explained visually",
-      "XGBoost vs LightGBM vs CatBoost",
-      "gradient boosting residuals intuition",
-      "random forest vs gradient boosting",
-      "learning rate shrinkage early stopping",
-      "GBDT tabular machine learning"
+      "gradient boosting",
+      "xgboost",
+      "lightgbm",
+      "gradient boosted trees",
+      "xgboost explained",
+      "boosting vs bagging",
+      "residual fitting"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/gradient-boosting",
-    "ogTitle": "Gradient Boosting (XGBoost & LightGBM) Guide | SeeingML",
-    "ogDescription": "Step through sequential residual trees fixing leftover errors, tune learning rate shrinkage, see why early stopping matters, and compare XGBoost, LightGBM, and CatBoost in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/gradient-boosting/",
+    "ogTitle": "Gradient Boosting & XGBoost Explained Visually | SeeingML",
+    "ogDescription": "Learn Gradient Boosting and XGBoost interactively: watch trees fit residuals step by step, tune shrinkage learning rate, and compare XGBoost vs LightGBM.",
     "ogImage": "https://seeingml.com/og/gradient-boosting.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Gradient Boosting (XGBoost & LightGBM) Guide | SeeingML",
-    "twitterDescription": "Master Gradient Boosting, residual trees, shrinkage, early stopping, and XGBoost vs. LightGBM vs. CatBoost in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "Gradient Boosting & XGBoost Explained Visually | SeeingML",
+    "twitterDescription": "Learn Gradient Boosting and XGBoost interactively: watch trees fit residuals step by step, tune shrinkage learning rate, and compare XGBoost vs LightGBM.",
     "twitterImage": "https://seeingml.com/og/gradient-boosting.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

@@ -3,8 +3,8 @@
   "topicId": "modern-ai-transformers",
   "domainId": "modern-ai-llms",
   "slug": "transformers",
-  "title": "The Transformer Architecture",
-  "shortTitle": "Transformers",
+  "title": "Transformer Architecture & KV Cache",
+  "shortTitle": "Transformers & KV Cache",
   "tagline": "Step inside the complete blueprint powering GPT, Claude, and Gemini: Pre-Norm blocks, RoPE positional encoding, Encoder vs. Decoder families, and KV Caching.",
   "overview": "An interactive visual guide to the Transformer architecture ('Attention Is All You Need'). Click inside a modern Pre-Norm Transformer block, prove why Attention needs Positional Encoding / RoPE on 'Dog bites man', compare BERT vs. T5 vs. GPT/Gemini families, and inspect O(N^2) context costs and KV Caching.",
   "realWorldHook": "Think of a Transformer layer as a two-step brainstorm: first Self-Attention holds a quick group meeting so words swap clues across the page, then each word steps into its own private MLP booth to think and recall facts.",
@@ -34,6 +34,14 @@
     }
   ],
   "faq": [
+    {
+      "question": "What is KV Cache in an LLM and how does it work?",
+      "answer": "During autoregressive generation, every new token attends back to all previous tokens' Key (K) and Value (V) vectors. Instead of recomputing K and V for the whole prompt on every generated word (O(N^2) redundant work), KV Caching stores past K and V tensors in GPU memory so each new token only computes one fresh K/V row."
+    },
+    {
+      "question": "What is KV cache quantization and why does it matter?",
+      "answer": "Long prompts and large batch sizes can push the KV Cache into tens of gigabytes of GPU VRAM. Quantizing cached K/V values from 16-bit floats down to 8-bit or 4-bit numbers (alongside Grouped-Query Attention) shrinks VRAM usage dramatically with minimal loss in answer quality."
+    },
     {
       "question": "How does a Transformer block work in simple terms?",
       "answer": "Every Transformer block alternates two complementary steps wrapped in Residual Skip Connections and Layer/RMS Normalisation: (1) Multi-Head Self-Attention mixes context across different tokens, and (2) a Feed-Forward MLP processes each token individually to transform features and retrieve stored factual knowledge."
@@ -79,23 +87,25 @@
   "previousChapterId": "self-attention",
   "nextChapterId": "llm-text-generation",
   "seo": {
-    "title": "The Transformer Architecture Visual Guide | SeeingML",
-    "description": "Learn the Transformer Architecture visually: explore inside a Transformer block, test RoPE positional encoding, compare BERT vs. GPT, and see KV Caching.",
+    "title": "Transformer Architecture & KV Cache Visualized | SeeingML",
+    "description": "Step inside the Transformer architecture: inspect Pre-Norm blocks, RoPE positional encoding, BERT vs T5 vs GPT families, and live KV Cache memory savings.",
     "keywords": [
-      "transformer architecture explained visually",
-      "how transformers work attention is all you need",
-      "positional encoding RoPE explained",
-      "encoder vs decoder BERT GPT T5",
-      "KV cache LLM inference explained",
-      "Pre-Norm RMSNorm SwiGLU transformer block"
+      "transformer architecture",
+      "kv cache",
+      "what is kv cache",
+      "transformer explained",
+      "transformer visualization",
+      "positional encoding",
+      "rope",
+      "bert vs gpt"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/transformers",
-    "ogTitle": "The Transformer Architecture Visual Guide | SeeingML",
-    "ogDescription": "Explore inside a modern Pre-Norm Transformer block, prove why RoPE positional encoding matters, compare BERT vs. T5 vs. GPT/Gemini, and test KV Caching in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/transformers/",
+    "ogTitle": "Transformer Architecture & KV Cache Visualized | SeeingML",
+    "ogDescription": "Step inside the Transformer architecture: inspect Pre-Norm blocks, RoPE positional encoding, BERT vs T5 vs GPT families, and live KV Cache memory savings.",
     "ogImage": "https://seeingml.com/og/transformers.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "The Transformer Architecture Visual Guide | SeeingML",
-    "twitterDescription": "Master the Transformer Architecture, RoPE Positional Encoding, Encoder vs. Decoder families, and KV Caching in 9 minutes through 4 labs.",
+    "twitterTitle": "Transformer Architecture & KV Cache Visualized | SeeingML",
+    "twitterDescription": "Step inside the Transformer architecture: inspect Pre-Norm blocks, RoPE positional encoding, BERT vs T5 vs GPT families, and live KV Cache memory savings.",
     "twitterImage": "https://seeingml.com/og/transformers.png",
     "jsonLdTypes": [
       "LearningResource",

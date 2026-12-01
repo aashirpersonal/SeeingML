@@ -114,4 +114,4 @@ print(f"5-Fold CV: {scores.mean():.3f} ± {scores.std():.3f}")
 
 1. **Preprocess inside every fold:** Wrap your scaler, imputer, encoder, and oversampler inside a `Pipeline` so each fold learns preprocessing rules strictly from its own training slice.
 2. **Pick the right flavour:** Use `StratifiedKFold` for classification, `GroupKFold` whenever rows share a patient/user/store ID, and `TimeSeriesSplit` for time-ordered series.
-3. **Watch out when classes are rare:** Even perfect 10-fold CV can still report a deceptive **99% accuracy** if 99% of your rows belong to one class. Next up in [Imbalanced Data](/learn/imbalanced-data), we crack open the Accuracy Paradox, Precision, Recall, F1, and PR curves.
+3. **Watch out when classes are rare:** Even perfect 10-fold CV can still report a deceptive **99% accuracy** if 99% of your rows belong to one class. Next up in [Imbalanced Data](/learn/imbalanced-data/), we crack open the Accuracy Paradox, Precision, Recall, F1, and PR curves.

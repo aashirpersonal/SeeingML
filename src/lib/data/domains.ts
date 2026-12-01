@@ -2,7 +2,7 @@ import type { Domain, SEOMetadata } from '@lib/types';
 
 function makeSeo(title: string, description: string, slug: string): SEOMetadata {
   const fullTitle = `${title} | SeeingML`;
-  const canonicalUrl = `https://seeingml.com/learn#${slug}`;
+  const canonicalUrl = `https://seeingml.com/learn/#${slug}`;
   return {
     title: fullTitle,
     description,
@@ -35,7 +35,7 @@ export const DOMAINS: readonly Domain[] = [
     outcome:
       'Explain how a model predicts numbers and yes/no outcomes, measures mistakes, improves on its own, and proves it can handle unseen data.',
     category: 'path',
-    flagshipHref: '/learn/linear-regression',
+    flagshipHref: '/learn/linear-regression/',
     overviewMdx: '',
     icon: '',
     color: 'var(--color-domain-1)',
@@ -88,7 +88,7 @@ export const DOMAINS: readonly Domain[] = [
     outcome:
       'Understand how KNN, decision trees, random forests, gradient boosting, SVMs, and K-Means work visually, and know when to pick each.',
     category: 'path',
-    flagshipHref: '/learn/k-nearest-neighbours',
+    flagshipHref: '/learn/k-nearest-neighbors/',
     overviewMdx: '',
     icon: '',
     color: 'var(--color-domain-3)',
@@ -115,7 +115,7 @@ export const DOMAINS: readonly Domain[] = [
     outcome:
       'Explain perceptrons, ReLU/GELU activations, backpropagation, SGD vs. Adam, dropout and batch norm, and convolutional neural networks visually.',
     category: 'path',
-    flagshipHref: '/learn/neural-networks',
+    flagshipHref: '/learn/neural-networks/',
     overviewMdx: '',
     icon: '',
     color: 'var(--color-domain-5)',
@@ -142,7 +142,7 @@ export const DOMAINS: readonly Domain[] = [
     outcome:
       'Explain BPE tokenisation, embeddings, Q/K/V self-attention, Transformer blocks, temperature/top-p sampling, LoRA, RLHF/DPO, RAG, and tool-using AI agents visually.',
     category: 'path',
-    flagshipHref: '/learn/tokenisation-embeddings',
+    flagshipHref: '/learn/tokenization-embeddings/',
     overviewMdx: '',
     icon: '',
     color: 'var(--color-domain-7)',
@@ -169,7 +169,7 @@ export const DOMAINS: readonly Domain[] = [
     outcome:
       'Picture vectors as arrows, matrices as space stretchers, eigenvectors as invariant axes, and gradients as uphill compasses, visually first and formulas second.',
     category: 'toolkit',
-    flagshipHref: '/learn/vectors-dot-products',
+    flagshipHref: '/learn/vectors-dot-products/',
     overviewMdx: '',
     icon: '',
     color: 'var(--color-domain-4)',

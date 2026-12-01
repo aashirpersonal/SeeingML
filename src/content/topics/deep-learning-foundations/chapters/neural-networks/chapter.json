@@ -79,23 +79,24 @@
   "previousChapterId": null,
   "nextChapterId": "activation-functions",
   "seo": {
-    "title": "Neural Networks Explained Visually | SeeingML",
-    "description": "Learn how Neural Networks work visually: tune neuron weights and bias, solve XOR with hidden layers, bend ReLU hinges, and explore deep hierarchies.",
+    "title": "Neural Network Visualization & Interactive Guide | SeeingML",
+    "description": "Explore neural networks visually: tilt a single perceptron, solve XOR with hidden layers, approximate curves with ReLU hinges, and inspect deep layers.",
     "keywords": [
-      "neural networks explained visually",
-      "how neural networks work",
-      "perceptron and XOR problem",
-      "weights and bias intuition",
-      "universal approximation theorem ReLU",
-      "multi-layer perceptron deep learning"
+      "neural networks",
+      "neural network visualization",
+      "neural network animation",
+      "neural network playground",
+      "perceptron",
+      "xor problem",
+      "universal approximation"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/neural-networks",
-    "ogTitle": "Neural Networks Explained Visually | SeeingML",
-    "ogDescription": "Tune a single neuron's weights and bias live, solve the classic XOR puzzle with a hidden layer, bend ReLU hinges onto curves, and inspect deep feature hierarchies in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/neural-networks/",
+    "ogTitle": "Neural Network Visualization & Interactive Guide | SeeingML",
+    "ogDescription": "Explore neural networks visually: tilt a single perceptron, solve XOR with hidden layers, approximate curves with ReLU hinges, and inspect deep layers.",
     "ogImage": "https://seeingml.com/og/neural-networks.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Neural Networks Explained Visually | SeeingML",
-    "twitterDescription": "Understand Neural Networks, Perceptrons, XOR hidden layers, and Universal Approximation in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "Neural Network Visualization & Interactive Guide | SeeingML",
+    "twitterDescription": "Explore neural networks visually: tilt a single perceptron, solve XOR with hidden layers, approximate curves with ReLU hinges, and inspect deep layers.",
     "twitterImage": "https://seeingml.com/og/neural-networks.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

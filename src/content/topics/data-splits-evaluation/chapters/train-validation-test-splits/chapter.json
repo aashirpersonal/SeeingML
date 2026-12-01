@@ -3,8 +3,8 @@
   "topicId": "data-splits-evaluation",
   "domainId": "how-machines-learn",
   "slug": "train-validation-test-splits",
-  "title": "Train, Validation, and Test Splits",
-  "shortTitle": "Train / Val / Test",
+  "title": "Train Test Split (Train, Validation & Test)",
+  "shortTitle": "Train Test Split",
   "tagline": "How to test a machine learning model honestly without letting it cheat, peek at the exam, or leak future data.",
   "overview": "An interactive visual guide to train, validation, and test splits. Explore split ratios and test-set confidence bands, see why peeking at the test set creates a mirage, catch time-travel and preprocessing data leaks, and compare random vs stratified splits.",
   "realWorldHook": "If you memorise the exact 50 practice questions for your driving theory test and score 100% on them, does that prove you know how to drive on unfamiliar streets?",
@@ -79,23 +79,23 @@
   "previousChapterId": "logistic-regression",
   "nextChapterId": "overfitting-underfitting",
   "seo": {
-    "title": "Train, Validation & Test Splits: Visual Guide | SeeingML",
-    "description": "Learn train, validation, and test splits visually: test split ratios, see test-set peeking and data leakage live, and compare random vs stratified splits.",
+    "title": "Train Test Split & Validation Sets Explained | SeeingML",
+    "description": "Understand train test split and validation sets visually: prevent data leakage, compare split ratios, and test stratified sampling in 4 live labs.",
     "keywords": [
+      "train test split",
       "train validation test split",
-      "train test split explained",
-      "validation set vs test set",
-      "data leakage machine learning",
+      "training test validation set",
+      "data leakage",
       "stratified split",
-      "time series train test split"
+      "machine learning evaluation"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/train-validation-test-splits",
-    "ogTitle": "Train, Validation & Test Splits: Visual Guide | SeeingML",
-    "ogDescription": "See why training accuracy lies, why test-set peeking creates a mirage, and how to prevent time-travel and scaler data leaks in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/train-validation-test-splits/",
+    "ogTitle": "Train Test Split & Validation Sets Explained | SeeingML",
+    "ogDescription": "Understand train test split and validation sets visually: prevent data leakage, compare split ratios, and test stratified sampling in 4 live labs.",
     "ogImage": "https://seeingml.com/og/train-validation-test-splits.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Train, Validation & Test Splits: Visual Guide | SeeingML",
-    "twitterDescription": "Understand train, validation, and test splits in 8 minutes through 4 interactive visual labs with zero jargon walls.",
+    "twitterTitle": "Train Test Split & Validation Sets Explained | SeeingML",
+    "twitterDescription": "Understand train test split and validation sets visually: prevent data leakage, compare split ratios, and test stratified sampling in 4 live labs.",
     "twitterImage": "https://seeingml.com/og/train-validation-test-splits.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

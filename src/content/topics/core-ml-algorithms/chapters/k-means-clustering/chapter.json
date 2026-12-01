@@ -79,23 +79,24 @@
   "previousChapterId": "support-vector-machines",
   "nextChapterId": null,
   "seo": {
-    "title": "K-Means Clustering Explained Visually | SeeingML",
-    "description": "Learn K-Means Clustering visually: step through Lloyd's loop, pick K via Elbow & Silhouette scores, beat bad starts with K-Means++, and spot shape traps.",
+    "title": "K-Means Clustering Visualization & Guide | SeeingML",
+    "description": "Step through K-Means clustering interactively: move centroids, watch Voronoi cells converge, pick K with the Elbow & Silhouette method, and compare DBSCAN.",
     "keywords": [
-      "k-means clustering explained visually",
-      "elbow method and silhouette score",
-      "k-means++ initialisation",
-      "lloyd algorithm WCSS inertia",
-      "k-means vs DBSCAN vs GMM",
-      "unsupervised learning clustering"
+      "k means clustering",
+      "k means clustering visualization",
+      "k means visualization",
+      "elbow method",
+      "silhouette score",
+      "unsupervised learning",
+      "kmeans++"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/k-means-clustering",
-    "ogTitle": "K-Means Clustering Explained Visually | SeeingML",
-    "ogDescription": "Step through Lloyd's Assign-and-Move loop, pick K with Elbow & Silhouette scores, escape bad random starts with K-Means++, and see when to switch to DBSCAN or GMM in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/k-means-clustering/",
+    "ogTitle": "K-Means Clustering Visualization & Guide | SeeingML",
+    "ogDescription": "Step through K-Means clustering interactively: move centroids, watch Voronoi cells converge, pick K with the Elbow & Silhouette method, and compare DBSCAN.",
     "ogImage": "https://seeingml.com/og/k-means-clustering.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "K-Means Clustering Explained Visually | SeeingML",
-    "twitterDescription": "Master K-Means Clustering, the Elbow Method, Silhouette Score, K-Means++, and DBSCAN/GMM limits in 8 minutes through 4 interactive labs.",
+    "twitterTitle": "K-Means Clustering Visualization & Guide | SeeingML",
+    "twitterDescription": "Step through K-Means clustering interactively: move centroids, watch Voronoi cells converge, pick K with the Elbow & Silhouette method, and compare DBSCAN.",
     "twitterImage": "https://seeingml.com/og/k-means-clustering.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

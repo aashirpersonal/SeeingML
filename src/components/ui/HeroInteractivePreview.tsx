@@ -7,19 +7,19 @@ const TABS: { key: TabKey; label: string; guideHref: string; guideLabel: string 
   {
     key: 'regression',
     label: '1. Drag Data',
-    guideHref: '/learn/linear-regression',
+    guideHref: '/learn/linear-regression/',
     guideLabel: 'Open Linear Regression (5 labs)',
   },
   {
     key: 'knn',
     label: '2. Paint KNN Map',
-    guideHref: '/learn/k-nearest-neighbours',
+    guideHref: '/learn/k-nearest-neighbors/',
     guideLabel: 'Open KNN Explorer (4 labs)',
   },
   {
     key: 'attention',
     label: '3. Touch Attention',
-    guideHref: '/learn/self-attention',
+    guideHref: '/learn/self-attention/',
     guideLabel: 'Open Self-Attention (4 labs)',
   },
 ];

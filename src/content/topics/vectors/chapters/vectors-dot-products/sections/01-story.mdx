@@ -43,7 +43,7 @@ Switch between both modes below and drag scalar `c` across zero to watch the arr
 
 ## The Dot Product: the single most important operation in AI
 
-Inside every artificial neuron (`w · x + b`) and inside every [Self-Attention](/learn/self-attention) head (`Q · K`), machines multiply pairs of vectors using the **Dot Product**: multiply matching slots and add them up (`u₁v₁ + u₂v₂`).
+Inside every artificial neuron (`w · x + b`) and inside every [Self-Attention](/learn/self-attention/) head (`Q · K`), machines multiply pairs of vectors using the **Dot Product**: multiply matching slots and add them up (`u₁v₁ + u₂v₂`).
 
 Why is that simple sum so magical? Rotate arrow **`v`** through 360° below to see what the Dot Product *actually* computes geometrically: **how far `v` casts a shadow along `u`!**
 
@@ -93,4 +93,4 @@ cos_sim = dot / (np.linalg.norm(u) * l2_v)     # 0.71 (cos 45 deg)`}</CodeBlock>
 
 Now that you know how to add and scale two arrows, ask a geometric question: if you combine `a · u + b · v` for every possible pair of numbers `a, b`, can you reach **every point on the 2D map**, or do two look-alike arrows trap you on a skinny 1D rail?
 
-Next up: [Vector Spaces, Span & Basis](/learn/vector-spaces-basis).
+Next up: [Vector Spaces, Span & Basis](/learn/vector-spaces-basis/).

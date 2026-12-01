@@ -35,7 +35,7 @@ Click each of the 4 steps inside a modern Pre-Norm Transformer block below to se
 
 Pop quiz: `"Dog bites man"` and `"Man bites dog"` contain the **exact same three words**, yet tell opposite news stories!
 
-Because [Self-Attention](/learn/self-attention) computes dot products between all word pairs simultaneously without reading left to right, it has **zero built-in sense of word order**! Toggle **Positional / RoPE ON** below and swap subject and object to watch position stamps rescue word order immediately.
+Because [Self-Attention](/learn/self-attention/) computes dot products between all word pairs simultaneously without reading left to right, it has **zero built-in sense of word order**! Toggle **Positional / RoPE ON** below and swap subject and object to watch position stamps rescue word order immediately.
 
 <div id="positional-encoding" class="scroll-mt-24"></div>
 
@@ -111,4 +111,4 @@ class TransformerBlock(nn.Module):
 
 You now understand the entire internal engine from raw string to final vocabulary logits! Yet ask the exact same prompt twice and an LLM writes two subtly different replies. How do **Temperature**, **Top-K**, and **Top-P** turn those final numbers into creative writing, crisp code, or accidental hallucinations?
 
-Next up: [How LLMs Generate Text (Temperature, Top-K & Top-P)](/learn/llm-text-generation).
+Next up: [How LLMs Generate Text (Temperature, Top-K & Top-P)](/learn/llm-text-generation/).

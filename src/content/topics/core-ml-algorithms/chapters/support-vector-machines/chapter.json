@@ -79,23 +79,24 @@
   "previousChapterId": "gradient-boosting",
   "nextChapterId": "k-means-clustering",
   "seo": {
-    "title": "Support Vector Machines (SVM) Visual Guide | SeeingML",
-    "description": "Learn Support Vector Machines (SVM) visually: maximise margins, tune C strictness, unlock the Kernel Trick on concentric rings, and explore RBF gamma.",
+    "title": "Support Vector Machine (SVM) Explained Visually | SeeingML",
+    "description": "Learn Support Vector Machines (SVM) visually: widen maximum-margin streets, drag support vectors, tune soft-margin C, and apply RBF kernels live.",
     "keywords": [
-      "support vector machine explained visually",
-      "SVM kernel trick intuition",
-      "maximum margin hyperplane support vectors",
-      "SVM C parameter and RBF gamma",
-      "soft margin SVM hinge loss",
-      "StandardScaler before SVM"
+      "support vector machine",
+      "svm machine learning",
+      "svm visualization",
+      "kernel trick",
+      "rbf kernel",
+      "support vectors",
+      "margin maximization"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/support-vector-machines",
-    "ogTitle": "Support Vector Machines (SVM) Visual Guide | SeeingML",
-    "ogDescription": "Build maximum-margin streets, prove only Support Vectors hold up the boundary, tune C strictness, lift concentric rings with the Kernel Trick, and explore RBF gamma in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/support-vector-machines/",
+    "ogTitle": "Support Vector Machine (SVM) Explained Visually | SeeingML",
+    "ogDescription": "Learn Support Vector Machines (SVM) visually: widen maximum-margin streets, drag support vectors, tune soft-margin C, and apply RBF kernels live.",
     "ogImage": "https://seeingml.com/og/support-vector-machines.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Support Vector Machines (SVM) Visual Guide | SeeingML",
-    "twitterDescription": "Master Support Vector Machines (SVM), margins, C strictness, the Kernel Trick, and RBF gamma in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "Support Vector Machine (SVM) Explained Visually | SeeingML",
+    "twitterDescription": "Learn Support Vector Machines (SVM) visually: widen maximum-margin streets, drag support vectors, tune soft-margin C, and apply RBF kernels live.",
     "twitterImage": "https://seeingml.com/og/support-vector-machines.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

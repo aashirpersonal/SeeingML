@@ -120,4 +120,4 @@ print("Ridge   Test RMSE:", round(root_mean_squared_error(y_test, calm_poly.pred
 
 1. **Train error high AND Validation error high?** You are **underfitting**. Add richer features, reduce regularisation, or try a more expressive model. Don't waste budget collecting more of the same data yet.
 2. **Train error tiny AND Validation error much higher?** You are **overfitting**. Collect more training examples, dial up regularisation (L2 / dropout / tree depth limit), or simplify the model.
-3. **Not enough rows for a trustworthy single validation curve?** Next up in [Cross-Validation](/learn/cross-validation), you will learn how to rotate every slice of a small dataset through the exam seat for a rock-solid score.
+3. **Not enough rows for a trustworthy single validation curve?** Next up in [Cross-Validation](/learn/cross-validation/), you will learn how to rotate every slice of a small dataset through the exam seat for a rock-solid score.

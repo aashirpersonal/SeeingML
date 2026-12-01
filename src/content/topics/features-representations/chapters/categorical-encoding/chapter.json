@@ -2,9 +2,9 @@
   "id": "categorical-encoding",
   "topicId": "features-representations",
   "domainId": "working-with-data",
-  "slug": "categorical-encoding",
-  "title": "Categorical Encoding",
-  "shortTitle": "Categorical Encoding",
+  "slug": "one-hot-encoding",
+  "title": "One-Hot Encoding & Categorical Encoding",
+  "shortTitle": "One-Hot Encoding",
   "tagline": "How to turn text categories like London boroughs, cup sizes, and postcodes into clean numbers without tricking your model into fake math.",
   "overview": "An interactive visual guide to categorical encoding for machine learning. See why assigning 1, 2, 3 to nominal categories breaks linear models, explore One-Hot Encoding, Ordinal ranks, and the Dummy Variable Trap, handle high-cardinality columns, and prevent rare-category overfitting with smoothed out-of-fold Target Encoding.",
   "realWorldHook": "If you encode Camden = 1, Croydon = 2, Hackney = 3, and Mayfair = 4, a linear model thinks Mayfair is worth four times Camden. How do you pass text into math safely?",
@@ -34,6 +34,18 @@
     }
   ],
   "faq": [
+    {
+      "question": "What is one-hot encoding in machine learning?",
+      "answer": "One-hot encoding turns a categorical column like City (London, Paris, Tokyo) into separate binary 0/1 columns (is_London, is_Paris, is_Tokyo) so models do not invent fake numerical rankings like Tokyo > Paris > London."
+    },
+    {
+      "question": "Does Random Forest or XGBoost need one-hot encoding?",
+      "answer": "Tree models can split on integer categories, but arbitrary integer codes still force deep, inefficient splits for unordered categories. For low-cardinality categories, one-hot encoding is safe and clear; for high-cardinality columns, smoothed target encoding or native categorical support in LightGBM and XGBoost works better."
+    },
+    {
+      "question": "Does one-hot encoding increase dimensionality?",
+      "answer": "Yes. Each unique category adds a new binary column, so a column with 500 postcodes adds 500 sparse columns. That is why high-cardinality features work better with smoothed target encoding, frequency encoding, or learned embeddings."
+    },
     {
       "question": "When should I use One-Hot Encoding vs. Ordinal Encoding?",
       "answer": "Use One-Hot Encoding for nominal categories with no built-in ranking (cities, colours, payment types) when there are fewer than ~20 unique values. Use Ordinal Encoding only when categories carry a real order (Small < Medium < Large or Bronze < Silver < Gold)."
@@ -79,24 +91,25 @@
   "previousChapterId": "data-quality-outliers",
   "nextChapterId": "normalisation-scaling",
   "seo": {
-    "title": "Categorical Encoding: One-Hot & Target Guide | SeeingML",
-    "description": "Learn categorical encoding visually: see why label encoding breaks models, toggle One-Hot and drop_first, handle high cardinality, and target encoding.",
+    "title": "One-Hot Encoding & Categorical Encoding Guide | SeeingML",
+    "description": "Understand one-hot encoding visually: see why label encoding tricks models, avoid the dummy variable trap, and compare ordinal vs target encoding.",
     "keywords": [
-      "categorical encoding machine learning",
-      "one hot encoding vs label encoding",
-      "dummy variable trap drop_first",
-      "target encoding smoothing",
-      "high cardinality categorical features",
+      "one hot encoding",
+      "what is one hot encoding",
+      "categorical encoding",
+      "label encoding vs one hot encoding",
+      "dummy variable trap",
+      "target encoding",
       "ordinal encoding"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/categorical-encoding",
-    "ogTitle": "Categorical Encoding: One-Hot & Target Guide | SeeingML",
-    "ogDescription": "See why 1, 2, 3 label encoding tricks linear models, build live One-Hot matrices, tame high-cardinality postcodes, and smooth Target Encoding in 4 interactive labs.",
-    "ogImage": "https://seeingml.com/og/categorical-encoding.png",
+    "canonicalUrl": "https://seeingml.com/learn/one-hot-encoding/",
+    "ogTitle": "One-Hot Encoding & Categorical Encoding Guide | SeeingML",
+    "ogDescription": "Understand one-hot encoding visually: see why label encoding tricks models, avoid the dummy variable trap, and compare ordinal vs target encoding.",
+    "ogImage": "https://seeingml.com/og/one-hot-encoding.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Categorical Encoding: One-Hot & Target Guide | SeeingML",
-    "twitterDescription": "Master One-Hot, Ordinal, and Smoothed Target Encoding in 8 minutes through 4 interactive visual labs.",
-    "twitterImage": "https://seeingml.com/og/categorical-encoding.png",
+    "twitterTitle": "One-Hot Encoding & Categorical Encoding Guide | SeeingML",
+    "twitterDescription": "Understand one-hot encoding visually: see why label encoding tricks models, avoid the dummy variable trap, and compare ordinal vs target encoding.",
+    "twitterImage": "https://seeingml.com/og/one-hot-encoding.png",
     "jsonLdTypes": [
       "LearningResource",
       "TechArticle",
@@ -107,5 +120,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

@@ -3,8 +3,8 @@
   "topicId": "features-representations",
   "domainId": "working-with-data",
   "slug": "similarity-distance",
-  "title": "Distance Metrics and Cosine Similarity",
-  "shortTitle": "Similarity & Distance",
+  "title": "Euclidean Distance & Cosine Similarity",
+  "shortTitle": "Distance & Cosine Similarity",
   "tagline": "How recommenders, search engines, and AI embeddings measure closeness, and why high dimensions distort everyday geometry.",
   "overview": "An interactive visual guide to feature vectors, Euclidean and Manhattan distance, Cosine similarity, and the Curse of Dimensionality. Drag a song mood vector across feature space, compare L1 vs. L2 vs. L-infinity unit balls, see why text search relies on Cosine angle instead of Euclidean distance, and watch distances concentrate as feature counts climb.",
   "realWorldHook": "A short tweet about a football match and a 2,000-word match report talk about the exact same game, yet straight-line distance thinks they are worlds apart. How do AI search engines tell they match?",
@@ -79,23 +79,23 @@
   "previousChapterId": "normalisation-scaling",
   "nextChapterId": "feature-engineering",
   "seo": {
-    "title": "Distance Metrics & Cosine Similarity: Guide | SeeingML",
-    "description": "Learn ML distance metrics visually: drag song feature vectors, compare Euclidean vs Manhattan vs Cosine similarity, and see the Curse of Dimensionality.",
+    "title": "Euclidean Distance & Cosine Similarity Guide | SeeingML",
+    "description": "Visualize Euclidean distance, Manhattan L1, and cosine similarity in 4 interactive labs, and see why high dimensions trigger the curse of dimensionality.",
     "keywords": [
-      "cosine similarity vs euclidean distance",
-      "manhattan vs euclidean distance",
+      "euclidean distance",
+      "cosine similarity",
+      "manhattan distance",
       "distance metrics machine learning",
-      "feature vectors explained",
-      "curse of dimensionality visual",
-      "L1 vs L2 distance"
+      "curse of dimensionality",
+      "vector similarity"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/similarity-distance",
-    "ogTitle": "Distance Metrics & Cosine Similarity: Guide | SeeingML",
-    "ogDescription": "Drag song feature vectors, compare Euclidean vs. Manhattan vs. Cosine similarity, and see the Curse of Dimensionality collapse distances in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/similarity-distance/",
+    "ogTitle": "Euclidean Distance & Cosine Similarity Guide | SeeingML",
+    "ogDescription": "Visualize Euclidean distance, Manhattan L1, and cosine similarity in 4 interactive labs, and see why high dimensions trigger the curse of dimensionality.",
     "ogImage": "https://seeingml.com/og/similarity-distance.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Distance Metrics & Cosine Similarity: Guide | SeeingML",
-    "twitterDescription": "Master feature vectors, Euclidean, Manhattan, Cosine similarity, and the Curse of Dimensionality in 8 minutes through 4 interactive labs.",
+    "twitterTitle": "Euclidean Distance & Cosine Similarity Guide | SeeingML",
+    "twitterDescription": "Visualize Euclidean distance, Manhattan L1, and cosine similarity in 4 interactive labs, and see why high dimensions trigger the curse of dimensionality.",
     "twitterImage": "https://seeingml.com/og/similarity-distance.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

@@ -8,6 +8,7 @@ import TopBar from '@components/ui/TopBar.astro';
 import { PlaygroundSection } from '@components/sections/PlaygroundSection';
 import { CheckpointSection } from '@components/sections/CheckpointSection';
 import { getDomain } from '@lib/data/domains';
+import { RELATED_GUIDE_IDS } from '@lib/data/relatedGuides';
 import type { PlaygroundContent, Chapter as ChapterType, Topic, CheckpointContent } from '@lib/types';
 import { chapterJsonLd } from '@lib/seo/jsonld';
 import {
@@ -27,6 +28,16 @@ type NavGuide = {
   isFlagship?: boolean;
 };
 
+type RelatedGuide = {
+  slug: string;
+  title: string;
+  tagline: string;
+  estimatedMinutes: number;
+  interactiveCount: number;
+  domainTitle: string;
+  domainColor: string;
+};
+
 export async function getStaticPaths() {
   const [allChapters, allTopics] = await Promise.all([
     getCollection('chapters'),
@@ -40,9 +51,11 @@ export async function getStaticPaths() {
   }
 
   const chapterObjs = allChapters.map((c) => c.data as unknown as ChapterType);
+  const chapterById = new Map<string, ChapterType>();
+  for (const c of chapterObjs) chapterById.set(c.id, c);
 
   return chapterObjs.map((chapter) => {
-    // All guides in this Learning Path sorted cleanly by topic order → chapter order
+    // All guides in this Learning Path sorted cleanly by topic order -> chapter order
     const pathChapters = chapterObjs
       .filter((c) => c.domainId === chapter.domainId)
       .sort((a, b) => {
@@ -70,6 +83,23 @@ export async function getStaticPaths() {
       isFlagship: c.isFlagship,
     }));
 
+    const relatedIds = RELATED_GUIDE_IDS[chapter.id] ?? [];
+    const relatedGuides: RelatedGuide[] = relatedIds
+      .map((rid) => chapterById.get(rid))
+      .filter((c): c is ChapterType => Boolean(c && c.slug !== chapter.slug))
+      .map((c) => {
+        const relDomain = getDomain(c.domainId);
+        return {
+          slug: c.slug,
+          title: c.title,
+          tagline: c.tagline,
+          estimatedMinutes: c.estimatedMinutes,
+          interactiveCount: c.interactiveCount ?? 4,
+          domainTitle: relDomain?.shortTitle ?? 'Guide',
+          domainColor: relDomain?.color ?? 'var(--color-accent)',
+        };
+      });
+
     return {
       params: { slug: chapter.slug },
       props: {
@@ -81,25 +111,27 @@ export async function getStaticPaths() {
           ? { title: nextChapterObj.title, shortTitle: nextChapterObj.shortTitle, slug: nextChapterObj.slug }
           : null,
         pathGuides,
+        relatedGuides,
       },
     };
   });
 }
 
-const { chapter, prevChapter, nextChapter, pathGuides } = Astro.props as {
+const { chapter, prevChapter, nextChapter, pathGuides, relatedGuides } = Astro.props as {
   chapter: ChapterType;
   prevChapter: { title: string; shortTitle: string; slug: string } | null;
   nextChapter: { title: string; shortTitle: string; slug: string } | null;
   pathGuides: NavGuide[];
+  relatedGuides: RelatedGuide[];
 };
 
 const domain = getDomain(chapter.domainId);
 if (!domain) throw new Error(`Domain not found: ${chapter.domainId}`);
 
-const prevUrl = prevChapter ? `/learn/${prevChapter.slug}` : null;
-const nextUrl = nextChapter ? `/learn/${nextChapter.slug}` : null;
+const prevUrl = prevChapter ? `/learn/${prevChapter.slug}/` : null;
+const nextUrl = nextChapter ? `/learn/${nextChapter.slug}/` : null;
 
-const contentBase = `./src/content/topics/${chapter.topicId}/chapters/${chapter.slug}`;
+const contentBase = `./src/content/topics/${chapter.topicId}/chapters/${chapter.id}`;
 
 const narrativeSection = chapter.sections.find((s) => s.type === 'narrative');
 const intuitionSection = chapter.sections.find((s) => s.type === 'intuition');
@@ -160,7 +192,7 @@ let NarrativeContent: any = null;
 if (narrativeSection?.contentPath.endsWith('.mdx')) {
   const entry = await getEntry(
     'mdxSections',
-    mdxSectionId(chapter.topicId, chapter.slug, narrativeSection.contentPath),
+    mdxSectionId(chapter.topicId, chapter.id, narrativeSection.contentPath),
   );
   if (entry) {
     if (isVisualStory && entry.data.keyPoints && entry.data.keyPoints.length > 0) {
@@ -175,7 +207,7 @@ let ReflectionContent: any = null;
 if (reflectionSection?.contentPath.endsWith('.mdx')) {
   const entry = await getEntry(
     'mdxSections',
-    mdxSectionId(chapter.topicId, chapter.slug, reflectionSection.contentPath),
+    mdxSectionId(chapter.topicId, chapter.id, reflectionSection.contentPath),
   );
   if (entry) {
     if (entry.data.keyPoints && entry.data.keyPoints.length > 0) {
@@ -202,10 +234,10 @@ type GlossaryEntry = {
   introducedIn?: string;
 };
 const chapterTerms = (glossaryData as GlossaryEntry[]).filter(
-  (g) => g.introducedIn === chapter.slug,
+  (g) => g.introducedIn === chapter.id || g.introducedIn === chapter.slug,
 );
 
-const pageUrl = `https://seeingml.com/learn/${chapter.slug}`;
+const pageUrl = `https://seeingml.com/learn/${chapter.slug}/`;
 const pageJsonLd = chapterJsonLd(chapter, pageUrl);
 
 const updatedDate = new Date(chapter.updatedAt || '2026-11-29T00:00:00Z');
@@ -308,7 +340,7 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
-  'categorical-encoding': [
+  'one-hot-encoding': [
     { href: '#label-trap', label: '1. Label Trap' },
     { href: '#onehot-ordinal', label: '2. One-Hot & Ordinal' },
     { href: '#high-cardinality', label: '3. High Cardinality' },
@@ -316,7 +348,7 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
-  'normalisation-scaling': [
+  'feature-scaling-normalization': [
     { href: '#why-scale-matters', label: '1. Why Scale Matters' },
     { href: '#three-scalers', label: '2. Three Scalers' },
     { href: '#gradient-bowl', label: '3. Gradient Bowl' },
@@ -348,7 +380,7 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
-  'k-nearest-neighbours': [
+  'k-nearest-neighbors': [
     { href: '#knn-voting', label: '1. Watch K Vote' },
     { href: '#choosing-k', label: '2. Choosing K' },
     { href: '#distance-weights', label: '3. Distance Weights' },
@@ -428,7 +460,7 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
-  'dropout-batch-normalisation': [
+  'dropout-batch-normalization': [
     { href: '#dropout-masks', label: '1. Dropout Masks' },
     { href: '#batch-layer-norm', label: '2. Batch & Layer Norm' },
     { href: '#weight-decay', label: '3. Weight Decay' },
@@ -444,8 +476,8 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
-  'tokenisation-embeddings': [
-    { href: '#bpe-tokeniser', label: '1. BPE Tokeniser' },
+  'tokenization-embeddings': [
+    { href: '#bpe-tokeniser', label: '1. BPE Tokenizer' },
     { href: '#embedding-map', label: '2. Meaning Map' },
     { href: '#vector-analogies', label: '3. Vector Analogies' },
     { href: '#context-shift', label: '4. Context Shift' },
@@ -516,7 +548,7 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
-  'eigenvectors': [
+  'eigenvalues-and-eigenvectors': [
     { href: '#hunt-eigenvectors', label: '1. Hunt Eigenvectors' },
     { href: '#eigenvalue-regimes', label: '2. Eigenvalue Regimes' },
     { href: '#power-iteration', label: '3. Power Iteration' },
@@ -567,7 +599,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
     <!-- Flat, 1-click path sidebar -->
     <nav slot="sidebar" class="flex flex-col p-4" aria-label="Guide navigation">
       <a
-        href="/learn"
+        href="/learn/"
         class="-mx-4 -mt-4 mb-4 flex items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-3 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-subtle)] hover:text-[var(--color-accent-text)]"
       >
         <span aria-hidden="true">←</span>
@@ -577,7 +609,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
       <div class="mb-2 flex items-center gap-2">
         <span class="h-2 w-2 shrink-0 rounded-full" style={`background: ${domain.color}`} />
         <a
-          href={`/learn#${domain.slug}`}
+          href={`/learn/#${domain.slug}`}
           class="truncate text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)] hover:text-[var(--color-text)]"
         >
           {domain.title}
@@ -594,7 +626,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
             </span>
           ) : (
             <a
-              href={`/learn/${g.slug}`}
+              href={`/learn/${g.slug}/`}
               class="flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
             >
               <span class="shrink-0 font-mono text-[10px] text-[var(--color-text-subtle)]">
@@ -646,7 +678,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
           <div class="flex flex-col gap-0.5 px-4 pb-3 pt-1">
             {pathGuides.map((g) => (
               <a
-                href={`/learn/${g.slug}`}
+                href={`/learn/${g.slug}/`}
                 class={`flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs ${
                   g.slug === chapter.slug
                     ? 'font-semibold text-[var(--color-accent-text)]'
@@ -665,8 +697,8 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
     <!-- Clean 2-level breadcrumb -->
     <TopBar
       breadcrumbs={[
-        { label: 'Guides', href: '/learn' },
-        { label: domain.title, href: `/learn#${domain.slug}` },
+        { label: 'Guides', href: '/learn/' },
+        { label: domain.title, href: `/learn/#${domain.slug}` },
         { label: chapter.shortTitle },
       ]}
     />
@@ -784,6 +816,47 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
           </section>
         )}
 
+        <!-- Contextual Related Visual Guides (Semantic Cross-Path Internal Links) -->
+        {relatedGuides.length > 0 && (
+          <section
+            aria-labelledby="related-guides-heading"
+            class="border-t border-[var(--color-border-subtle)]"
+          >
+            <div class="mx-auto max-w-4xl px-6 py-10 lg:px-10">
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                Keep Exploring
+              </span>
+              <h2 id="related-guides-heading" class="mt-1 text-lg font-semibold text-[var(--color-text)]">
+                Related Visual Guides
+              </h2>
+              <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {relatedGuides.map((rel) => (
+                  <a
+                    href={`/learn/${rel.slug}/`}
+                    class="group flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
+                  >
+                    <div>
+                      <span class="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+                        <span class="h-1.5 w-1.5 rounded-full" style={`background: ${rel.domainColor}`} aria-hidden="true" />
+                        {rel.domainTitle}
+                      </span>
+                      <h3 class="mt-2 text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                        {rel.title}
+                      </h3>
+                      <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                        {rel.tagline}
+                      </p>
+                    </div>
+                    <span class="mt-3 text-[11px] font-medium text-[var(--color-accent-text)]">
+                      {rel.interactiveCount} labs · {rel.estimatedMinutes} min →
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
         <!-- Academic E-E-A-T Author Byline, Share, Feedback & 1-Click Thesis Citation (BibTeX + APA) -->
         <section
           aria-label="Author, share, and citation"
@@ -794,7 +867,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
               <div class="text-xs text-[var(--color-text-muted)]">
                 <p>
                   Written &amp; illustrated by{' '}
-                  <a href="/about" class="font-semibold text-[var(--color-text)] underline decoration-[var(--color-border)] underline-offset-2 hover:text-[var(--color-accent-text)]">
+                  <a href="/about/" class="font-semibold text-[var(--color-text)] underline decoration-[var(--color-border)] underline-offset-2 hover:text-[var(--color-accent-text)]">
                     Muhammad Aashir Irshad
                   </a>
                   {' '}· Updated {updatedLabel} · Free open-access reference

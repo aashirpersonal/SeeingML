@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '@layouts/BaseLayout.astro';
 import PathVisual from '@components/ui/PathVisual.astro';
 import { DOMAINS, LEARNING_PATHS, TOOLKIT_DOMAINS } from '@lib/data/domains';
+import { learnLibraryJsonLd } from '@lib/seo/jsonld';
 import type { Topic, Chapter } from '@lib/types';
 
 const [allTopics, allChapters] = await Promise.all([
@@ -59,14 +60,25 @@ const filterButtons = [
     count: g.chapters.length,
   })),
 ];
+const orderedAllChapters = [...activeGroups, ...toolkitGroups].flatMap((g) => g.chapters);
+const libraryJsonLd = learnLibraryJsonLd(orderedAllChapters);
 ---
 
 <BaseLayout
-  title="Interactive Machine Learning Guides | SeeingML"
-  description="Browse every SeeingML visual guide in one click: regression, PCA, trees, XGBoost, neural networks, Transformers, self-attention, RAG, and AI agents."
-  canonicalUrl="https://seeingml.com/learn"
+  title="Interactive Machine Learning Guides & Visuals | SeeingML"
+  description="Browse all 38 interactive ML visual guides: Linear Regression, Decision Trees, XGBoost, Gradient Descent, Neural Networks, Transformers, and Math."
+  canonicalUrl="https://seeingml.com/learn/"
   ogImage="https://seeingml.com/og/learn.png"
   ogImageAlt="SeeingML Visual Library: 38 interactive machine learning guides with unique visual labs"
+  keywords={[
+    'interactive machine learning guides',
+    'machine learning visualization',
+    'ml explained visually',
+    'deep learning visualization',
+    'neural network interactive guide',
+    'SeeingML',
+  ]}
+  jsonLd={libraryJsonLd}
 >
   <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-10 lg:px-[var(--spacing-page-lg)]">
     <!-- Top Header + Live Search -->
@@ -115,7 +127,7 @@ const filterButtons = [
     <!-- Recommended First Step Spotlight (hidden while searching/filtering other paths) -->
     <section id="flagship-spotlight" aria-labelledby="spotlight-heading" class="mt-8">
       <a
-        href="/learn/linear-regression"
+        href="/learn/linear-regression/"
         class="group grid grid-cols-1 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-accent)]/55 bg-[var(--color-bg-subtle)] transition-all duration-200 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] md:grid-cols-12"
       >
         <div class="flex flex-col justify-between p-6 md:col-span-7 md:p-7">
@@ -186,7 +198,7 @@ const filterButtons = [
                 const searchBlob = `${ch.title} ${ch.shortTitle} ${ch.tagline} ${topicLabel} ${domain.title} ${(ch.seo.keywords ?? []).join(' ')}`.toLowerCase();
                 return (
                   <a
-                    href={`/learn/${ch.slug}`}
+                    href={`/learn/${ch.slug}/`}
                     data-guide-card=""
                     data-path={domain.slug}
                     data-search={searchBlob}

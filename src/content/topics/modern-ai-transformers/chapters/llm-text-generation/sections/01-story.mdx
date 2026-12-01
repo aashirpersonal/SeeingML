@@ -19,7 +19,7 @@ import { HallucinationModesLab } from '@components/labs/llm-generation/Hallucina
 
 When an AI assistant streams a crisp 40-line Python script or a heartfelt poem onto your screen, it does NOT plan the whole paragraph in advance like a human essayist.
 
-Instead, it runs ONE gloriously simple loop (**Autoregressive Next-Token Prediction**): feed the prompt through the [Transformer](/learn/transformers), score every word in its ~100,000-word vocabulary for what comes **next**, pick one word, glue it onto the end of the prompt, and feed the slightly longer sentence straight back in!
+Instead, it runs ONE gloriously simple loop (**Autoregressive Next-Token Prediction**): feed the prompt through the [Transformer](/learn/transformers/), score every word in its ~100,000-word vocabulary for what comes **next**, pick one word, glue it onto the end of the prompt, and feed the slightly longer sentence straight back in!
 
 Click **Append & Predict Next Token** below to step through five turns until the special **`<EOS>` (End-of-Sequence)** token cleanly ends the sentence!
 
@@ -104,4 +104,4 @@ A raw pretrained Transformer trained purely on internet next-token prediction is
 
 How do labs turn raw internet autocomplete into helpful, honest, reasoning assistants (and how can YOU customise an open 70B model on a single GPU)?
 
-Next up: [Fine-Tuning, LoRA & RLHF (Post-Training)](/learn/fine-tuning-lora-rlhf).
+Next up: [Fine-Tuning, LoRA & RLHF (Post-Training)](/learn/fine-tuning-lora-rlhf/).

@@ -3,7 +3,7 @@
   "topicId": "core-ml-algorithms",
   "domainId": "core-ml-models",
   "slug": "decision-trees",
-  "title": "Decision Trees",
+  "title": "Decision Trees & Split Impurity",
   "shortTitle": "Decision Trees",
   "tagline": "Turn messy tables into crystal-clear flowcharts of yes/no questions, understand Gini Impurity vs. Entropy, and see why pruning stops overfitted boxes.",
   "overview": "An interactive visual guide to Decision Trees (CART). Slide a split fence across loan applicants to maximise Gini Impurity reduction, grow tree depth from 1 to 6 to watch overfit sliver boxes form, compare Gini Impurity against Shannon Entropy curves, and diagnose single-tree instability and staircase boundaries.",
@@ -34,6 +34,14 @@
     }
   ],
   "faq": [
+    {
+      "question": "What is a decision tree in machine learning?",
+      "answer": "A decision tree is a supervised learning model that predicts a label or number by asking a sequence of yes/no threshold questions (like 'Credit Score >= 680?'), splitting the feature space into progressively purer boxes."
+    },
+    {
+      "question": "How do you build a decision tree step by step?",
+      "answer": "Start with all training rows at the root node, test every candidate feature threshold to find the single split that gives the largest drop in Gini impurity or entropy (highest Information Gain), then repeat recursively on each branch until you hit a stopping rule like max_depth or min_samples_leaf."
+    },
     {
       "question": "How does a Decision Tree decide which feature to split on first?",
       "answer": "At each node, the algorithm tests every feature and candidate threshold, measures the weighted Gini Impurity (or Entropy) of the two resulting child groups, and greedily chooses the single split that creates the largest drop in impurity (Information Gain)."
@@ -79,23 +87,24 @@
   "previousChapterId": "k-nearest-neighbours",
   "nextChapterId": "random-forests",
   "seo": {
-    "title": "Decision Trees Explained Visually | SeeingML",
-    "description": "Learn Decision Trees visually: drag split fences to cut Gini Impurity, compare Gini vs. Entropy, watch deep trees overfit boxes, and see tree instability.",
+    "title": "Decision Tree Visualization: Interactive Guide | SeeingML",
+    "description": "Master decision trees visually: drag split fences to lower Gini impurity and entropy, tune max depth to stop overfitting, and see tree blind spots.",
     "keywords": [
-      "decision trees explained visually",
+      "decision tree",
+      "decision trees",
+      "decision tree visualization",
+      "what is a decision tree",
       "gini impurity vs entropy",
-      "how decision trees split CART",
-      "decision tree overfitting pruning",
-      "max_depth min_samples_leaf",
-      "decision tree instability"
+      "decision tree interactive",
+      "cart algorithm"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/decision-trees",
-    "ogTitle": "Decision Trees Explained Visually | SeeingML",
-    "ogDescription": "Slide split fences to maximise Gini Purity Gain, grow tree depth to watch overfit boxes appear, compare Gini vs. Entropy, and inspect tree instability in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/decision-trees/",
+    "ogTitle": "Decision Tree Visualization: Interactive Guide | SeeingML",
+    "ogDescription": "Master decision trees visually: drag split fences to lower Gini impurity and entropy, tune max depth to stop overfitting, and see tree blind spots.",
     "ogImage": "https://seeingml.com/og/decision-trees.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Decision Trees Explained Visually | SeeingML",
-    "twitterDescription": "Master Decision Trees, Gini vs. Entropy, pruning, and high-variance instability in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "Decision Tree Visualization: Interactive Guide | SeeingML",
+    "twitterDescription": "Master decision trees visually: drag split fences to lower Gini impurity and entropy, tune max depth to stop overfitting, and see tree blind spots.",
     "twitterImage": "https://seeingml.com/og/decision-trees.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +116,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

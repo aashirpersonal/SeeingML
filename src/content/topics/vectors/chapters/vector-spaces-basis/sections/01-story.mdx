@@ -39,7 +39,7 @@ Switch between **Independent**, **Nearly Dependent**, and **Linearly Dependent**
 
 <IndependenceCollapseLab client:load />
 
-That exact collapse is why **multicollinearity** hurts [Linear Regression](/learn/linear-regression): when two columns say the exact same thing (like `Distance_km` and `Distance_mi`), your matrix loses a dimension and cannot uniquely decide how much weight to give each twin.
+That exact collapse is why **multicollinearity** hurts [Linear Regression](/learn/linear-regression/): when two columns say the exact same thing (like `Distance_km` and `Distance_mi`), your matrix loses a dimension and cannot uniquely decide how much weight to give each twin.
 
 ---
 
@@ -53,7 +53,7 @@ Rotate the green and teal **orthonormal basis rulers** below while keeping the p
 
 <ChangeOfBasisLab client:load />
 
-**Point `P` never moved.** Simply rotating to a smarter **orthonormal basis** (perpendicular unit arrows) compressed 100% of `P`'s story onto axis `u₁` (`4.30`) and dropped axis `u₂` to practically zero (`0.04`). That single geometric trick is the entire heart of [Principal Component Analysis (PCA)](/learn/principal-component-analysis)!
+**Point `P` never moved.** Simply rotating to a smarter **orthonormal basis** (perpendicular unit arrows) compressed 100% of `P`'s story onto axis `u₁` (`4.30`) and dropped axis `u₂` to practically zero (`0.04`). That single geometric trick is the entire heart of [Principal Component Analysis (PCA)](/learn/principal-component-analysis/)!
 
 ---
 
@@ -61,7 +61,7 @@ Rotate the green and teal **orthonormal basis rulers** below while keeping the p
 
 In practice, your dataset is a matrix whose columns are feature vectors. The **Rank** of a matrix is simply the **true number of independent dimensions** spanned by its columns (not the raw column count!).
 
-Inspect four real ML matrices below to see when low rank is a **bug** (Dummy Variable Trap, duplicate units) and when low rank is an intentional **superpower** ([LoRA fine-tuning](/learn/fine-tuning-lora-rlhf))!
+Inspect four real ML matrices below to see when low rank is a **bug** (Dummy Variable Trap, duplicate units) and when low rank is an intentional **superpower** ([LoRA fine-tuning](/learn/fine-tuning-lora-rlhf/))!
 
 <div id="matrix-rank" class="scroll-mt-24"></div>
 
@@ -100,4 +100,4 @@ print("Rotated coordinates z = Q.T @ p:", np.round(Q.T @ p, 2))   # [4.30, 0.04]
 
 Now that you know how two basis arrows define an entire grid, what happens when a **matrix** picks up both basis arrows and moves them to brand-new locations? The entire grid warps cleanly along with them!
 
-Next up: [Matrices & Matrix Multiplication](/learn/matrix-multiplication).
+Next up: [Matrices & Matrix Multiplication](/learn/matrix-multiplication/).

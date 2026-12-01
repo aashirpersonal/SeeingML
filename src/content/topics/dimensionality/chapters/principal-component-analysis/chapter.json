@@ -79,23 +79,24 @@
   "previousChapterId": "feature-engineering",
   "nextChapterId": null,
   "seo": {
-    "title": "Principal Component Analysis (PCA) Guide | SeeingML",
-    "description": "Learn Principal Component Analysis (PCA) visually: rotate axes to find PC1, read scree plots, avoid scaling traps, and compare PCA vs. t-SNE vs. UMAP.",
+    "title": "Principal Component Analysis (PCA) Visualized | SeeingML",
+    "description": "Visualize Principal Component Analysis (PCA): rotate PC1 to maximize variance, inspect scree plots, test the scaling trap, and compare PCA vs t-SNE/UMAP.",
     "keywords": [
-      "principal component analysis explained",
-      "PCA visual guide",
-      "scree plot explained variance",
-      "PCA vs t-SNE vs UMAP",
-      "dimensionality reduction machine learning",
-      "standardize before PCA"
+      "principal component analysis",
+      "pca visualization",
+      "pca machine learning",
+      "dimensionality reduction",
+      "scree plot",
+      "pca vs tsne",
+      "umap"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/principal-component-analysis",
-    "ogTitle": "Principal Component Analysis (PCA) Guide | SeeingML",
-    "ogDescription": "Rotate a projection line to find PC1, explore an interactive scree plot, catch the unscaled-units PCA trap, and compare PCA vs. t-SNE vs. UMAP in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/principal-component-analysis/",
+    "ogTitle": "Principal Component Analysis (PCA) Visualized | SeeingML",
+    "ogDescription": "Visualize Principal Component Analysis (PCA): rotate PC1 to maximize variance, inspect scree plots, test the scaling trap, and compare PCA vs t-SNE/UMAP.",
     "ogImage": "https://seeingml.com/og/principal-component-analysis.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Principal Component Analysis (PCA) Guide | SeeingML",
-    "twitterDescription": "Understand Principal Component Analysis (PCA), scree plots, and t-SNE/UMAP in 8 minutes through 4 interactive labs.",
+    "twitterTitle": "Principal Component Analysis (PCA) Visualized | SeeingML",
+    "twitterDescription": "Visualize Principal Component Analysis (PCA): rotate PC1 to maximize variance, inspect scree plots, test the scaling trap, and compare PCA vs t-SNE/UMAP.",
     "twitterImage": "https://seeingml.com/og/principal-component-analysis.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

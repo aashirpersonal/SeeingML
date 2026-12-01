@@ -3,8 +3,8 @@
   "topicId": "understanding-data",
   "domainId": "working-with-data",
   "slug": "probability-distributions",
-  "title": "Probability Distributions",
-  "shortTitle": "Distributions",
+  "title": "Probability Distributions (Normal, Binomial & CLT)",
+  "shortTitle": "Probability Distributions",
   "tagline": "The recurring shapes behind real-world data: bell curves, click counts, arrival rates, waiting times, and the Central Limit Theorem.",
   "overview": "An interactive visual guide to probability distributions for machine learning. Explore the Normal bell curve and 68-95-99.7 rule on London commutes, compare Binomial, Poisson, and Exponential distributions interactively, watch the Central Limit Theorem emerge from non-normal data, and tame right skew with log transforms.",
   "realWorldHook": "Why do adult heights form a symmetric bell curve, bus wait times drop off steeply from zero, and averages of messy data mysteriously turn into bell curves every time?",
@@ -79,23 +79,24 @@
   "previousChapterId": "descriptive-statistics",
   "nextChapterId": "data-quality-outliers",
   "seo": {
-    "title": "Probability Distributions: Interactive Guide | SeeingML",
-    "description": "Learn probability distributions visually: explore Normal bell curves, Binomial, Poisson, and Exponential shapes, see the Central Limit Theorem, and log skew.",
+    "title": "Probability Distribution: Interactive Guide | SeeingML",
+    "description": "Explore probability distributions visually: reshape Normal bell curves, compare Binomial and Poisson shapes, and watch the Central Limit Theorem live.",
     "keywords": [
-      "probability distributions explained",
-      "normal distribution 68 95 99.7",
-      "binomial vs poisson distribution",
-      "central limit theorem visual",
-      "log transform skewed data",
-      "exponential distribution"
+      "probability distribution",
+      "probability distributions",
+      "normal distribution",
+      "central limit theorem",
+      "binomial distribution",
+      "poisson distribution",
+      "log transformation"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/probability-distributions",
-    "ogTitle": "Probability Distributions: Interactive Guide | SeeingML",
-    "ogDescription": "Explore Normal bell curves, Binomial, Poisson, and Exponential shapes, watch the Central Limit Theorem live, and tame right skew with log transforms in 4 interactive labs.",
+    "canonicalUrl": "https://seeingml.com/learn/probability-distributions/",
+    "ogTitle": "Probability Distribution: Interactive Guide | SeeingML",
+    "ogDescription": "Explore probability distributions visually: reshape Normal bell curves, compare Binomial and Poisson shapes, and watch the Central Limit Theorem live.",
     "ogImage": "https://seeingml.com/og/probability-distributions.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Probability Distributions: Interactive Guide | SeeingML",
-    "twitterDescription": "Understand probability distributions and the Central Limit Theorem in 9 minutes through 4 interactive visual labs.",
+    "twitterTitle": "Probability Distribution: Interactive Guide | SeeingML",
+    "twitterDescription": "Explore probability distributions visually: reshape Normal bell curves, compare Binomial and Poisson shapes, and watch the Central Limit Theorem live.",
     "twitterImage": "https://seeingml.com/og/probability-distributions.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

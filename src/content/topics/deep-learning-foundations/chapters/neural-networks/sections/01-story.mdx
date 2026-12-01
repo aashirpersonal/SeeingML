@@ -21,7 +21,7 @@ Every headline about AI makes neural networks sound like glowing digital brains.
 
 Suppose you want a tiny switch to decide whether today is a **Great Beach Day** using just two clues: **Temperature (`x₁`)** and **Sunshine (`x₂`)**. You give each clue an importance **weight (`w₁`, `w₂`)**, add a personal strictness threshold called **bias (`b`)**, and check if the total score `z = w₁x₁ + w₂x₂ + b` crosses zero.
 
-That tiny calculator is an **Artificial Neuron** (and if you finished [Logistic Regression](/learn/logistic-regression), you already know its exact formula!). Slide **`w₁`**, **`w₂`**, and **Bias (`b`)** below to see weights tilt the decision line and bias slide it across 12 real weather days!
+That tiny calculator is an **Artificial Neuron** (and if you finished [Logistic Regression](/learn/logistic-regression/), you already know its exact formula!). Slide **`w₁`**, **`w₂`**, and **Bias (`b`)** below to see weights tilt the decision line and bias slide it across 12 real weather days!
 
 <div id="single-neuron" class="scroll-mt-24"></div>
 
@@ -105,4 +105,4 @@ print("Output shape:", logits.shape)  # torch.Size([16, 1])`}</CodeBlock>
 
 What happens if you build a 10-layer neural network and forget to put an **activation function** like ReLU, Sigmoid, or GELU between layers? Something shocking: the entire 10-layer network mathematically collapses back into ONE plain straight line!
 
-Let's see why right now in [Activation Functions](/learn/activation-functions).
+Let's see why right now in [Activation Functions](/learn/activation-functions/).

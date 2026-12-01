@@ -128,5 +128,5 @@ print("Final Test accuracy:", round(pipe.score(X_test, y_test), 3))`}</CodeBlock
 
 1. **Split first, preprocess second:** Never scale, fill missing values, or oversample before separating Train, Validation, and Test.
 2. **Match split structure to real life:** Use chronological splits for time series, group splits when multiple rows belong to one person or hospital, and stratified splits for rare classes.
-3. **Never tune on the Test Vault:** Tune on Validation (or [Cross-Validation](/learn/cross-validation) on smaller datasets), then unlock Test once.
-4. **Watch the Train vs Validation gap:** Next up in [Overfitting and Underfitting](/learn/overfitting-underfitting), we see exactly what that gap reveals about whether your model actually learned the pattern or just memorised the noise.
+3. **Never tune on the Test Vault:** Tune on Validation (or [Cross-Validation](/learn/cross-validation/) on smaller datasets), then unlock Test once.
+4. **Watch the Train vs Validation gap:** Next up in [Overfitting and Underfitting](/learn/overfitting-underfitting/), we see exactly what that gap reveals about whether your model actually learned the pattern or just memorised the noise.

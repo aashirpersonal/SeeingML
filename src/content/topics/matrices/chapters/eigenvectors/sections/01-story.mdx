@@ -37,7 +37,7 @@ Once you know a matrix's eigenvalues, you immediately know what happens if a neu
 
 <EigenvalueSignLab client:load />
 
-Look at **`λ = +2.4`** vs. **`λ = +0.4`**: that exact contrast explains why deep networks suffer from **exploding gradients** (`|λ| > 1`) and **vanishing gradients** (`|λ| < 1`) during [Backpropagation](/learn/backpropagation)!
+Look at **`λ = +2.4`** vs. **`λ = +0.4`**: that exact contrast explains why deep networks suffer from **exploding gradients** (`|λ| > 1`) and **vanishing gradients** (`|λ| < 1`) during [Backpropagation](/learn/backpropagation/)!
 
 ---
 
@@ -55,7 +55,7 @@ Click **Multiply by A & Normalise** six times below to watch an arrow starting w
 
 ## The Spectral Theorem: why Eigenvectors literally ARE PCA
 
-In [Principal Component Analysis (PCA)](/learn/principal-component-analysis), we compute the dataset's **covariance matrix `Σ`** (a square matrix that is always **symmetric**, meaning `Σ = Σᵀ`).
+In [Principal Component Analysis (PCA)](/learn/principal-component-analysis/), we compute the dataset's **covariance matrix `Σ`** (a square matrix that is always **symmetric**, meaning `Σ = Σᵀ`).
 
 By one of the most celebrated theorems in all of mathematics (**the Spectral Theorem**), every real symmetric matrix has **purely real eigenvalues** and **90° orthogonal eigenvectors**! Slide feature correlation **`ρ`** below to watch the covariance eigenvectors align cleanly along **`PC1`** and **`PC2`**!
 
@@ -97,4 +97,4 @@ print("PC1 eigenvector:", np.round(eigenvectors[:, idx[0]], 2))  # [0.71, 0.71]`
 
 Linear algebra (vectors, spaces, matrices, and eigenvectors) describes **what a model computes** during a forward pass. Now we need **calculus** to answer the second half of ML: *which direction should I nudge every weight to push loss downhill?*
 
-Next up: [Derivatives, Slopes & the Gradient](/learn/derivatives-gradients).
+Next up: [Derivatives, Slopes & the Gradient](/learn/derivatives-gradients/).

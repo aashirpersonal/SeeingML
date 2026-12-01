@@ -315,7 +315,7 @@ const ROSE = '#c45c99';
       </g>
     )}
 
-    {variant === 'categorical-encoding' && (
+    {variant === 'one-hot-encoding' && (
       <g>
         {/* Category badges on left */}
         {[
@@ -348,7 +348,7 @@ const ROSE = '#c45c99';
       </g>
     )}
 
-    {variant === 'normalisation-scaling' && (
+    {variant === 'feature-scaling-normalization' && (
       <g>
         {/* Left: stretched raw feature ellipse */}
         <ellipse cx="86" cy="80" rx="52" ry="18" fill={CORAL} fill-opacity="0.14" stroke={CORAL} stroke-width="2" />
@@ -414,7 +414,7 @@ const ROSE = '#c45c99';
         PATH 03: CORE ML MODELS (6 UNIQUE GUIDE VISUALS)
        ================================================================ */}
 
-    {variant === 'k-nearest-neighbours' && (
+    {variant === 'k-nearest-neighbors' && (
       <g>
         {/* K=5 Search Radar Circle */}
         <circle cx="160" cy="80" r="46" fill={accent} fill-opacity="0.1" stroke={accent} stroke-width="2" stroke-dasharray="5 3" />
@@ -610,7 +610,7 @@ const ROSE = '#c45c99';
       </g>
     )}
 
-    {variant === 'dropout-batch-normalisation' && (
+    {variant === 'dropout-batch-normalization' && (
       <g>
         {/* 2 layers with 2 "dropped" dashed nodes crossed out */}
         {[40, 80, 120].map((y1, i) =>
@@ -704,7 +704,7 @@ const ROSE = '#c45c99';
         PATH 05: MODERN AI & LLMS (6 UNIQUE GUIDE VISUALS)
        ================================================================ */}
 
-    {variant === 'tokenisation-embeddings' && (
+    {variant === 'tokenization-embeddings' && (
       <g>
         {/* Top colorful subword token chunks */}
         <rect x="36" y="26" width="54" height="24" rx="6" fill={ROSE} fill-opacity="0.22" stroke={ROSE} stroke-width="1.6" />
@@ -874,7 +874,7 @@ const ROSE = '#c45c99';
       </g>
     )}
 
-    {variant === 'eigenvectors' && (
+    {variant === 'eigenvalues-and-eigenvectors' && (
       <g>
         {/* Unit circle warped into ellipse + 2 invariant orthogonal eigenvector axes */}
         <circle cx="160" cy="82" r="34" fill="none" stroke="var(--color-text-muted)" stroke-dasharray="4 3" stroke-width="1.5" opacity="0.65" />

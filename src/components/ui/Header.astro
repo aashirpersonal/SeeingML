@@ -3,9 +3,9 @@ import Logo from '@components/ui/Logo.astro';
 import { ThemeSwitcher } from '@components/ui/ThemeSwitcher';
 
 const navLinks = [
-  { href: '/learn',     label: 'Guides'    },
-  { href: '/changelog', label: 'Changelog' },
-  { href: '/about',     label: 'About'     },
+  { href: '/learn/',     label: 'Guides'    },
+  { href: '/changelog/', label: 'Changelog' },
+  { href: '/about/',     label: 'About'     },
 ];
 
 const path = Astro.url.pathname;
@@ -115,7 +115,7 @@ const path = Astro.url.pathname;
     </p>
 
     <a
-      href="/learn/linear-regression"
+      href="/learn/linear-regression/"
       data-drawer-close=""
       class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-bg-subtle)]"
       style="border-left: 3px solid var(--color-accent);"
@@ -128,7 +128,7 @@ const path = Astro.url.pathname;
     </a>
 
     <a
-      href="/learn#how-machines-learn"
+      href="/learn/#how-machines-learn"
       data-drawer-close=""
       class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
       style="border-left: 3px solid var(--color-domain-1);"
@@ -137,7 +137,7 @@ const path = Astro.url.pathname;
     </a>
 
     <a
-      href="/learn#working-with-data"
+      href="/learn/#working-with-data"
       data-drawer-close=""
       class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
       style="border-left: 3px solid var(--color-domain-2);"
@@ -146,7 +146,34 @@ const path = Astro.url.pathname;
     </a>
 
     <a
-      href="/learn#math-toolkit"
+      href="/learn/#core-ml-models"
+      data-drawer-close=""
+      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+      style="border-left: 3px solid var(--color-domain-3);"
+    >
+      <span>Core ML Models</span>
+    </a>
+
+    <a
+      href="/learn/#neural-networks-deep-learning"
+      data-drawer-close=""
+      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+      style="border-left: 3px solid var(--color-domain-5);"
+    >
+      <span>Neural Networks &amp; Deep Learning</span>
+    </a>
+
+    <a
+      href="/learn/#modern-ai-llms"
+      data-drawer-close=""
+      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+      style="border-left: 3px solid var(--color-domain-7);"
+    >
+      <span>Modern AI &amp; LLMs</span>
+    </a>
+
+    <a
+      href="/learn/#math-toolkit"
       data-drawer-close=""
       class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
       style="border-left: 3px solid var(--color-domain-4);"
@@ -157,7 +184,7 @@ const path = Astro.url.pathname;
 
   <div class="shrink-0 border-t border-[var(--color-border-subtle)] px-5 pb-8 pt-4">
     <a
-      href="/learn/linear-regression"
+      href="/learn/linear-regression/"
       data-drawer-close=""
       class="block w-full rounded-lg bg-[var(--color-accent)] py-3 text-center text-sm font-semibold text-white transition-opacity hover:opacity-90"
     >

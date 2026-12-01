@@ -79,23 +79,24 @@
   "previousChapterId": "dropout-batch-normalisation",
   "nextChapterId": null,
   "seo": {
-    "title": "Convolutional Neural Networks (CNNs) Guide | SeeingML",
-    "description": "Learn Convolutional Neural Networks (CNNs) visually: slide 3x3 edge filters, test stride and padding, try Max Pooling, and compare CNN vs. MLP.",
+    "title": "CNN Visualization: Convolutional Neural Networks | SeeingML",
+    "description": "Understand CNNs visually: slide 3x3 edge-detection filters over pixels, tune stride and padding, inspect max pooling, and see why CNNs beat MLPs on images.",
     "keywords": [
-      "convolutional neural networks explained visually",
-      "how CNN filters kernels work",
-      "CNN stride padding formula",
-      "max pooling vs average pooling",
-      "CNN vs MLP parameter sharing",
-      "computer vision deep learning"
+      "convolutional neural network",
+      "cnn visualization",
+      "convolutional neural network visualization",
+      "cnn deep learning",
+      "stride and padding",
+      "max pooling",
+      "image convolution"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/convolutional-neural-networks",
-    "ogTitle": "Convolutional Neural Networks (CNNs) Guide | SeeingML",
-    "ogDescription": "Slide 3x3 edge and blur filters across pixel grids, explore stride and zero-padding geometry, test Max Pooling shift invariance, and compare CNN vs. MLP sizes in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/convolutional-neural-networks/",
+    "ogTitle": "CNN Visualization: Convolutional Neural Networks | SeeingML",
+    "ogDescription": "Understand CNNs visually: slide 3x3 edge-detection filters over pixels, tune stride and padding, inspect max pooling, and see why CNNs beat MLPs on images.",
     "ogImage": "https://seeingml.com/og/convolutional-neural-networks.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Convolutional Neural Networks (CNNs) Guide | SeeingML",
-    "twitterDescription": "Master Convolutional Neural Networks (CNNs), 3x3 filters, stride/padding, Max Pooling, and parameter sharing in 9 minutes through 4 interactive labs.",
+    "twitterTitle": "CNN Visualization: Convolutional Neural Networks | SeeingML",
+    "twitterDescription": "Understand CNNs visually: slide 3x3 edge-detection filters over pixels, tune stride and padding, inspect max pooling, and see why CNNs beat MLPs on images.",
     "twitterImage": "https://seeingml.com/og/convolutional-neural-networks.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

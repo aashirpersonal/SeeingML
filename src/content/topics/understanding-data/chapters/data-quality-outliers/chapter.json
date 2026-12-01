@@ -79,23 +79,23 @@
   "previousChapterId": "probability-distributions",
   "nextChapterId": "categorical-encoding",
   "seo": {
-    "title": "Missing Data & Outliers: Visual ML Guide | SeeingML",
-    "description": "Learn how to handle missing data and outliers visually: compare drop vs median imputation, test Z-score vs IQR fences, keep true signals, and catch bugs.",
+    "title": "Missing Data & Outliers in Machine Learning | SeeingML",
+    "description": "Handle missing data and outliers safely: compare median imputation with missing flags, IQR vs Z-score outlier fences, and spot silent data bugs.",
     "keywords": [
-      "handling missing data machine learning",
-      "outlier detection IQR vs z score",
-      "imputation missingness indicator",
-      "MCAR MAR MNAR explained",
-      "data cleaning machine learning",
-      "winsorizing outliers"
+      "missing data",
+      "handling outliers",
+      "data quality machine learning",
+      "imputation",
+      "iqr outlier detection",
+      "z score outliers"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/data-quality-outliers",
-    "ogTitle": "Missing Data & Outliers: Visual ML Guide | SeeingML",
-    "ogDescription": "Compare dropping rows vs. median imputation + missing flags, test IQR vs. Z-score fences, separate typos from real fraud signal, and spot silent bugs in 4 labs.",
+    "canonicalUrl": "https://seeingml.com/learn/data-quality-outliers/",
+    "ogTitle": "Missing Data & Outliers in Machine Learning | SeeingML",
+    "ogDescription": "Handle missing data and outliers safely: compare median imputation with missing flags, IQR vs Z-score outlier fences, and spot silent data bugs.",
     "ogImage": "https://seeingml.com/og/data-quality-outliers.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Missing Data & Outliers: Visual ML Guide | SeeingML",
-    "twitterDescription": "Master missing data imputation and outlier handling in 8 minutes through 4 interactive visual labs.",
+    "twitterTitle": "Missing Data & Outliers in Machine Learning | SeeingML",
+    "twitterDescription": "Handle missing data and outliers safely: compare median imputation with missing flags, IQR vs Z-score outlier fences, and spot silent data bugs.",
     "twitterImage": "https://seeingml.com/og/data-quality-outliers.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-11-29T00:00:00Z"
+  "updatedAt": "2026-12-01T00:00:00Z"
 }

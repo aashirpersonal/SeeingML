@@ -19,7 +19,7 @@ import { ModernGbdtsLab } from '@components/labs/gradient-boosting/ModernGbdtsLa
 
 Imagine trying to sink a 400-yard golf hole. You never expect one magic swing to drop straight into the cup. Your first swing gets you roughly 300 yards closer, your second swing closes the remaining 90 yards, and a careful final putt taps in the last 10 feet.
 
-**Gradient Boosted Decision Trees (GBDTs)** solve prediction problems with that exact sequential relay strategy. Instead of growing 300 deep independent trees in parallel like a [Random Forest](/learn/random-forests), Gradient Boosting starts with one flat guess, inspects every **leftover mistake (residual)**, and trains a tiny shallow tree strictly to patch those mistakes!
+**Gradient Boosted Decision Trees (GBDTs)** solve prediction problems with that exact sequential relay strategy. Instead of growing 300 deep independent trees in parallel like a [Random Forest](/learn/random-forests/), Gradient Boosting starts with one flat guess, inspects every **leftover mistake (residual)**, and trains a tiny shallow tree strictly to patch those mistakes!
 
 Click through **Start (0)** up to **+18 Trees** below on a city's hourly bike-share demand, and watch the bottom **Leftover Mistakes** bars shrink flat toward zero!
 
@@ -108,4 +108,4 @@ print("Test R^2:", round(gbdt.score(X_test, y_test), 3))`}</CodeBlock>
 
 Trees and boosted forests slice space strictly along perpendicular boxes (`X < c`). What if your data comes from high-dimensional text, biology, or curved geometric rings where you want the **widest, safest buffer highway** between classes instead of boxes?
 
-Next up: [Support Vector Machines (SVM)](/learn/support-vector-machines).
+Next up: [Support Vector Machines (SVM)](/learn/support-vector-machines/).

@@ -31,7 +31,7 @@ Click **Draw Next Training Batch** below to watch random hidden pathways turn of
 
 ## Keeping signals centred at every depth: BatchNorm vs. LayerNorm
 
-Remember how [Feature Scaling](/learn/normalisation-scaling) standardised your raw inputs before Layer 1? As signals travel through 10 or 50 hidden layers, matrix multiplications push distributions wildly off-centre again, slamming activations into flat or exploding zones!
+Remember how [Feature Scaling](/learn/feature-scaling-normalization/) standardised your raw inputs before Layer 1? As signals travel through 10 or 50 hidden layers, matrix multiplications push distributions wildly off-centre again, slamming activations into flat or exploding zones!
 
 **Batch Normalisation** (Ioffe &amp; Szegedy, 2015) fixes this right inside the network: after every layer, it re-centres activations back to `mean = 0, std = 1`, then lets two tiny learnable dials (`γ` scale and `β` shift) adjust the sweet spot automatically.
 
@@ -102,4 +102,4 @@ with torch.no_grad():    # skips building autograd graph -> faster & less RAM
 
 So far every layer we built connected *every* input directly to *every* hidden neuron. That works nicely for a 20-column spreadsheet, yet try feeding a `256 × 256` colour photograph (`196,608` pixels!) into a plain dense layer: a single layer explodes past **200 Million weights** and forgets which pixels sit next to each other!
 
-Let's finish Path 04 by discovering how sliding `3 × 3` visual magnifying glasses gave machines sight: [Convolutional Neural Networks (CNNs)](/learn/convolutional-neural-networks).
+Let's finish Path 04 by discovering how sliding `3 × 3` visual magnifying glasses gave machines sight: [Convolutional Neural Networks (CNNs)](/learn/convolutional-neural-networks/).

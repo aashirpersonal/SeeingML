@@ -41,7 +41,7 @@ Flip between **K = 1**, **K = 5**, and **K = 15** below to watch the full decisi
 
 <KnnBoundaryLab client:load />
 
-In practice, never guess `K` by eye: let [Cross-Validation](/learn/cross-validation) score candidate odd values (`3, 5, 7, 11, 15`) on held-out folds and pick the sweet spot that minimises validation error.
+In practice, never guess `K` by eye: let [Cross-Validation](/learn/cross-validation/) score candidate odd values (`3, 5, 7, 11, 15`) on held-out folds and pick the sweet spot that minimises validation error.
 
 ---
 
@@ -118,4 +118,4 @@ print("Best KNN settings:", grid.best_params_)`}</CodeBlock>
 
 KNN never compresses its knowledge into explicit rules: it lugs the entire training table around forever. What if a model could distil your data into a compact set of crisp, human-readable **if-then questions** that run in microseconds and ignore feature scaling altogether?
 
-That brings us straight to [Decision Trees](/learn/decision-trees).
+That brings us straight to [Decision Trees](/learn/decision-trees/).
