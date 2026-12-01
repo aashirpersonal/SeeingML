@@ -895,10 +895,19 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
                 </span>
 
                 <a
+                  href="https://github.com/aashirpersonal/SeeingML/issues/new/choose"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+                >
+                  Open GitHub issue <span aria-hidden="true">↗</span>
+                </a>
+
+                <a
                   href={`mailto:contribute@seeingml.com?subject=${encodeURIComponent(`Feedback on ${chapter.title} (${pageUrl})`)}`}
                   class="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
                 >
-                  Spot an issue or suggest an edit
+                  Suggest an edit
                 </a>
               </div>
             </div>

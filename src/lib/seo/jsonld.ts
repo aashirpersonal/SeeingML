@@ -37,7 +37,7 @@ const PUBLISHER_SCHEMA = {
     height: 630,
   },
   founder: { '@id': 'https://seeingml.com/about/#author' },
-  sameAs: ['https://github.com/aashirpersonal'],
+  sameAs: ['https://github.com/aashirpersonal/SeeingML'],
 };
 
 export function chapterJsonLd(chapter: Chapter, rawUrl: string) {
