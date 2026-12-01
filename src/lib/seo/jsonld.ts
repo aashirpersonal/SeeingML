@@ -131,7 +131,7 @@ export function learnLibraryJsonLd(chapters: readonly Chapter[]) {
           '@id': `${url}#collection`,
           name: 'Interactive Machine Learning Guides | SeeingML',
           description:
-            'Browse all 38 interactive visual machine learning guides and 154 hands-on labs covering regression, trees, neural networks, Transformers, and math.',
+            'Browse all 39 interactive visual machine learning guides and 158 hands-on labs covering regression, trees, neural networks, Transformers, 3D vector databases, and math.',
           url,
           inLanguage: 'en',
           isAccessibleForFree: true,
@@ -225,7 +225,7 @@ export function siteJsonLd() {
     alternateName: ['See ML', 'See Machine Learning'],
     url: 'https://seeingml.com/',
     description:
-      'Interactive visual learning platform for machine learning across 38 flagship guides and 154 hands-on labs.',
+      'Interactive visual learning platform for machine learning across 39 flagship guides and 158 hands-on labs.',
     inLanguage: 'en',
     publisher: { '@id': 'https://seeingml.com/#publisher' },
     author: { '@id': 'https://seeingml.com/about/#author' },

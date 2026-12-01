@@ -5,7 +5,7 @@
  *   - public/og/learn.png     (Visual Library /learn)
  *   - public/og/about.png     (About page /about)
  *   - public/og/changelog.png (Changelog /changelog)
- *   - public/og/<slug>.png    (All 38 interactive guides)
+ *   - public/og/<slug>.png    (All interactive guides)
  *
  * Extracts the exact rendered SVG illustrations (`data-visual-variant="..."`)
  * produced by `astro build` in `dist/index.html` and `dist/learn/index.html`
@@ -178,13 +178,13 @@ function buildVisualPanel({ visualInner, accent, windowLabel }) {
   `;
 }
 
-function buildMosaicPanel({ items }) {
+function buildMosaicPanel({ items, totalGuides }) {
   // 2x2 showcase of 4 iconic guide visuals for /learn OG card
   const cells = [
     { x: 694, y: 204, label: 'Linear Regression', accent: '#7c6fcd', inner: items[0] },
     { x: 916, y: 204, label: 'Decision Trees', accent: '#4aadbd', inner: items[1] },
     { x: 694, y: 336, label: 'Neural Networks', accent: '#d4904a', inner: items[2] },
-    { x: 916, y: 336, label: 'Self-Attention', accent: '#c45c99', inner: items[3] },
+    { x: 916, y: 336, label: 'Vector DBs & HNSW', accent: '#c45c99', inner: items[3] },
   ];
 
   const cellSvg = cells
@@ -207,7 +207,7 @@ function buildMosaicPanel({ items }) {
       <circle cx="702" cy="166" r="4.5" fill="#d96b57" opacity="0.78" />
       <circle cx="718" cy="166" r="4.5" fill="#d4904a" opacity="0.78" />
       <circle cx="734" cy="166" r="4.5" fill="#4aaa80" opacity="0.78" />
-      <text x="1114" y="170" text-anchor="end" font-family="Menlo, SF Mono, monospace" font-size="11" font-weight="600" letter-spacing="1.4" fill="#a39688">38 UNIQUE VISUALS</text>
+      <text x="1114" y="170" text-anchor="end" font-family="Menlo, SF Mono, monospace" font-size="11" font-weight="600" letter-spacing="1.4" fill="#a39688">${totalGuides} UNIQUE VISUALS</text>
       ${cellSvg}
     </g>
   `;
@@ -352,11 +352,12 @@ function main() {
       footerMeta: `${totalGuides} flagship visual guides · ${totalLabs} live labs`,
       footerUrl: 'seeingml.com/learn',
       rightPanelSvg: buildMosaicPanel({
+        totalGuides,
         items: [
           variants.get('linear-regression') ?? '',
           variants.get('decision-trees') ?? '',
           variants.get('neural-networks') ?? '',
-          variants.get('self-attention') ?? '',
+          variants.get('vector-databases') ?? '',
         ],
       }),
     },
@@ -397,7 +398,7 @@ function main() {
     count++;
   }
 
-  // 2. All 38 individual guide OG cards
+  // 2. All individual guide OG cards
   const missingVariants = [];
   for (const ch of chapters) {
     const visualInner = variants.get(ch.slug);
@@ -411,7 +412,7 @@ function main() {
     };
     const labsCount = ch.interactiveCount ?? 4;
     const svg = buildOgSvg({
-      badgeLabel: domainInfo.label,
+      badgeLabel: ch.is3D ? `${domainInfo.label} · 3D` : domainInfo.label,
       accent: domainInfo.accent,
       title: ch.title,
       subtitle: ch.tagline,
@@ -420,7 +421,7 @@ function main() {
       rightPanelSvg: buildVisualPanel({
         visualInner,
         accent: domainInfo.accent,
-        windowLabel: 'INTERACTIVE LAB',
+        windowLabel: ch.is3D ? '3D INTERACTIVE LAB' : 'INTERACTIVE LAB',
       }),
     });
     const bytes = renderPng(svg, resolve(OG_OUT_DIR, `${ch.slug}.png`));

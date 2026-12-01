@@ -77,7 +77,7 @@ Slide **Number of Feature Columns (`d`)** from `2` up to `100` below to watch tw
 
   <MathBlock latex="\text{cosine}(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u} \cdot \mathbf{v}}{\|\mathbf{u}\|_2 \,\|\mathbf{v}\|_2} = \cos\theta \in [-1, 1]" />
 
-  When vectors are L2-normalized (<InlineMath latex="\|\hat{\mathbf{u}}\|_2 = \|\hat{\mathbf{v}}\|_2 = 1" />), squared Euclidean distance reduces identically to <InlineMath latex="\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2^2 = 2(1 - \cos\theta)" />, which is why vector databases (FAISS, pgvector) normalize embeddings once at indexing time.
+  When vectors are L2-normalized (<InlineMath latex="\|\hat{\mathbf{u}}\|_2 = \|\hat{\mathbf{v}}\|_2 = 1" />), squared Euclidean distance reduces identically to <InlineMath latex="\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2^2 = 2(1 - \cos\theta)" />, which is why [Vector Databases & HNSW](/learn/vector-databases/) (FAISS, Qdrant, pgvector) normalize embeddings once at indexing time.
 
   **3. High-Dimensional Distance Concentration (Beyer et al., 1999; Aggarwal et al., 2001):** Under broad i.i.d. coordinate distributions, as <InlineMath latex="d \to \infty" />:
 

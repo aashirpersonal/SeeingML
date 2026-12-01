@@ -803,6 +803,65 @@ const ROSE = '#c45c99';
       </g>
     )}
 
+    {variant === 'vector-databases' && (
+      <g>
+        {/* Layer 0: Dense Semantic Ground Floor */}
+        <polygon points="58,128 164,148 270,124 164,104" fill="var(--color-bg)" fill-opacity="0.88" stroke="var(--color-border)" stroke-width="1.4" />
+        {/* Faint Layer 0 mesh */}
+        <g stroke="var(--color-text-subtle)" stroke-opacity="0.32" stroke-width="1">
+          <line x1="106" y1="126" x2="132" y2="119" />
+          <line x1="132" y1="119" x2="156" y2="132" />
+          <line x1="156" y1="132" x2="196" y2="128" />
+          <line x1="196" y1="128" x2="226" y2="123" />
+          <line x1="210" y1="116" x2="226" y2="123" />
+          <line x1="196" y1="128" x2="210" y2="116" />
+        </g>
+        {/* Layer 0 cluster nodes */}
+        <circle cx="106" cy="126" r="3.4" fill={ROSE} />
+        <circle cx="132" cy="119" r="3.2" fill={ROSE} opacity="0.8" />
+        <circle cx="156" cy="132" r="3.2" fill={TEAL} opacity="0.85" />
+        <circle cx="176" cy="116" r="3" fill={accent} opacity="0.7" />
+        <circle cx="196" cy="128" r="4.2" fill={GREEN} />
+        <circle cx="210" cy="116" r="4.4" fill={GREEN} />
+        <circle cx="226" cy="123" r="4.8" fill={GREEN} stroke="var(--color-bg)" stroke-width="1.2" />
+
+        {/* Layer 1: Regional Shortcuts */}
+        <polygon points="58,86 164,106 270,82 164,62" fill="var(--color-bg)" fill-opacity="0.72" stroke={accent} stroke-opacity="0.65" stroke-width="1.4" />
+        <g stroke={accent} stroke-opacity="0.45" stroke-width="1.2">
+          <line x1="108" y1="84" x2="162" y2="78" />
+          <line x1="162" y1="78" x2="206" y2="85" />
+          <line x1="162" y1="78" x2="154" y2="95" />
+        </g>
+        <circle cx="108" cy="84" r="3.6" fill={ROSE} />
+        <circle cx="154" cy="95" r="3.4" fill={TEAL} />
+        <circle cx="162" cy="78" r="4.2" fill={AMBER} />
+        <circle cx="206" cy="85" r="4.4" fill={AMBER} />
+
+        {/* Layer 2: Sparse Express Highway */}
+        <polygon points="58,42 164,62 270,38 164,18" fill="var(--color-bg)" fill-opacity="0.62" stroke={AMBER} stroke-opacity="0.75" stroke-width="1.5" />
+        <line x1="108" y1="40" x2="162" y2="34" stroke={AMBER} stroke-width="2.6" stroke-linecap="round" />
+        <line x1="162" y1="34" x2="222" y2="38" stroke={AMBER} stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="3 2" />
+        <circle cx="108" cy="40" r="4.6" fill={AMBER} stroke="var(--color-bg)" stroke-width="1.2" />
+        <circle cx="162" cy="34" r="4.8" fill={AMBER} stroke="var(--color-bg)" stroke-width="1.2" />
+        <circle cx="222" cy="38" r="3.6" fill={ROSE} opacity="0.85" />
+
+        {/* Glowing Vertical Descent Elevator Beams (L2 -> L1 -> L0) */}
+        <line x1="162" y1="38" x2="162" y2="74" stroke={TEAL} stroke-width="2.4" stroke-dasharray="4 2" />
+        <line x1="162" y1="78" x2="206" y2="85" stroke={AMBER} stroke-width="2.4" stroke-linecap="round" />
+        <line x1="206" y1="89" x2="206" y2="116" stroke={TEAL} stroke-width="2.4" stroke-dasharray="4 2" />
+        <line x1="206" y1="116" x2="226" y2="123" stroke={GREEN} stroke-width="2.4" stroke-linecap="round" />
+
+        {/* Query Beacon Diamond */}
+        <polygon points="240,104 247,111 240,118 233,111" fill={AMBER} stroke="var(--color-bg)" stroke-width="1.3" />
+        <line x1="234" y1="113" x2="226" y2="123" stroke={GREEN} stroke-width="1.8" />
+
+        {/* Layer Elevation Tags */}
+        <text x="26" y="45" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={AMBER}>L2</text>
+        <text x="26" y="89" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={accent}>L1</text>
+        <text x="26" y="131" font-size="9" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text-muted)">L0</text>
+      </g>
+    )}
+
     {variant === 'rag-and-ai-agents' && (
       <g>
         {/* Knowledge docs -> Retrieval -> LLM Agent loop */}

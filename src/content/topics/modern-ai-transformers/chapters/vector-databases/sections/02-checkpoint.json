@@ -1,0 +1,61 @@
+{
+  "id": "vdb-checkpoint",
+  "chapterId": "vector-databases",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick vector-search scenarios. No grades, just lock in your spatial intuition.",
+  "questions": [
+    {
+      "id": "vdb-q1",
+      "type": "multiple-choice",
+      "question": "Why does HNSW stack sparse upper layers (Layer 2 and Layer 1) directly on top of the dense Layer 0 vector graph?",
+      "options": [
+        "Upper layers provide long-range express shortcuts across clusters in O(log N) hops before dropping down to local Layer 0 beam search",
+        "Upper layers compress every float32 number into a single sign bit",
+        "Layer 2 stores SQL tables while Layer 0 stores images",
+        "HNSW requires three GPU cards, one per layer"
+      ],
+      "correct": 0,
+      "explanation": "Like a 3D skip list, sparse upper floors let queries leap across unrelated semantic regions in a few hops instead of walking step by step across millions of local neighbors.",
+      "linkedObjective": "vdb-obj-2"
+    },
+    {
+      "id": "vdb-q2",
+      "type": "multiple-choice",
+      "question": "Your production HNSW index has fast latency (1.2 ms) but Recall@5 slipped to 84% on tricky queries. Which parameter can you tune immediately at query time WITHOUT rebuilding the index?",
+      "options": [
+        "Increase efSearch so Layer 0 widens its candidate beam queue and escapes local minima",
+        "Increase M, because M never requires rebuilding the graph",
+        "Lower efConstruction at query time",
+        "Switch from Cosine Similarity to SQL LIKE queries"
+      ],
+      "correct": 0,
+      "explanation": "efSearch is a live query-time throttle controlling Layer 0 beam width. M and efConstruction shape the graph structure at index build time.",
+      "linkedObjective": "vdb-obj-2"
+    },
+    {
+      "id": "vdb-q3",
+      "type": "multiple-choice",
+      "question": "You compressed 10 million 1,536-dim embeddings 64x with Product Quantization (PQ), dropping Recall@5 from 98% to 82%. What is the standard production fix that preserves almost all of your RAM savings?",
+      "options": [
+        "Oversample the top 3x to 5x PQ candidates in RAM, then fetch only those few full-precision float32 vectors from disk to rerank the final Top-5",
+        "Decompress all 10 million vectors back into RAM before every query",
+        "Delete half the subspaces permanently",
+        "Disable Asymmetric Distance Computation"
+      ],
+      "correct": 0,
+      "explanation": "Oversampling + exact reranking combines PQ's tiny memory footprint and fast ADC lookup tables with exact float32 precision on the final candidate shortlist.",
+      "linkedObjective": "vdb-obj-3"
+    },
+    {
+      "id": "vdb-q4",
+      "type": "true-or-false",
+      "statement": "Naive post-filtering (running an unfiltered Top-5 HNSW search first and applying a selective WHERE tenant_id = 'acme' filter afterward) reliably returns 5 matching documents.",
+      "correct": false,
+      "explanation": "False! When a metadata filter matches only a small fraction of the corpus, most or all of the unfiltered Top-5 vectors get discarded, leaving you with 0 to 1 results. Use filter-aware iterative HNSW traversal or pre-filtering instead.",
+      "linkedObjective": "vdb-obj-4"
+    }
+  ]
+}

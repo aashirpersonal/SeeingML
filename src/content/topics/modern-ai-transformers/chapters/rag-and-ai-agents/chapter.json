@@ -73,10 +73,10 @@
       "title": "Quick Intuition Check"
     }
   ],
-  "order": 6,
+  "order": 7,
   "estimatedMinutes": 9,
   "difficulty": "intermediate",
-  "previousChapterId": "fine-tuning-lora-rlhf",
+  "previousChapterId": "vector-databases",
   "nextChapterId": null,
   "seo": {
     "title": "RAG & AI Agents Architecture Explained Visually | SeeingML",

@@ -340,5 +340,65 @@
       "gradient"
     ],
     "introducedIn": "the-chain-rule"
+  },
+  {
+    "id": "vector-database",
+    "term": "Vector Database",
+    "definition": "A specialized database designed to store, index, and query high-dimensional dense embeddings by semantic similarity rather than exact keyword equality. It combines Approximate Nearest Neighbor (ANN) indexes such as HNSW or IVF with metadata filtering, persistence, and horizontal scaling.",
+    "primaryDomain": "modern-ai-llms",
+    "relatedTerms": [
+      "hnsw",
+      "approximate-nearest-neighbor",
+      "product-quantization"
+    ],
+    "introducedIn": "vector-databases"
+  },
+  {
+    "id": "hnsw",
+    "term": "HNSW (Hierarchical Navigable Small World)",
+    "definition": "A multi-layer proximity graph algorithm for fast Approximate Nearest Neighbor search. Sparse upper layers provide long-range express hops across semantic clusters in O(log N) steps, while the dense ground layer (Layer 0) runs a dynamic beam search controlled by efSearch.",
+    "primaryDomain": "modern-ai-llms",
+    "relatedTerms": [
+      "vector-database",
+      "approximate-nearest-neighbor",
+      "ivf-index"
+    ],
+    "introducedIn": "vector-databases"
+  },
+  {
+    "id": "approximate-nearest-neighbor",
+    "term": "Approximate Nearest Neighbor (ANN)",
+    "definition": "A family of vector indexing algorithms (including HNSW, IVF, and DiskANN) that trade a tiny fraction of exact recall for orders-of-magnitude faster similarity search across millions or billions of embeddings.",
+    "primaryDomain": "modern-ai-llms",
+    "relatedTerms": [
+      "hnsw",
+      "ivf-index",
+      "vector-database"
+    ],
+    "introducedIn": "vector-databases"
+  },
+  {
+    "id": "ivf-index",
+    "term": "IVF (Inverted File Index)",
+    "definition": "A partition-based vector index that clusters embeddings into Voronoi cells using K-Means centroids and scans only the closest nprobe cells at query time, trading boundary recall for lower RAM usage than graph indexes.",
+    "primaryDomain": "modern-ai-llms",
+    "relatedTerms": [
+      "hnsw",
+      "product-quantization",
+      "approximate-nearest-neighbor"
+    ],
+    "introducedIn": "vector-databases"
+  },
+  {
+    "id": "product-quantization",
+    "term": "Product Quantization (PQ)",
+    "definition": "A vector compression technique that splits a high-dimensional float32 embedding into m independent subvectors and encodes each subvector as a 1-byte codebook centroid ID, cutting RAM usage by 16x to 64x while supporting fast lookup-table Asymmetric Distance Computation (ADC).",
+    "primaryDomain": "modern-ai-llms",
+    "relatedTerms": [
+      "vector-database",
+      "ivf-index",
+      "hnsw"
+    ],
+    "introducedIn": "vector-databases"
   }
 ]

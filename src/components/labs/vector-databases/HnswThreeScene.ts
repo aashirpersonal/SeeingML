@@ -1,0 +1,1247 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  CLUSTERS,
+  type FlatSearchResult,
+  type HnswIndex,
+  type HnswSearchResult,
+  type IvfIndex,
+  type IvfSearchResult,
+  type PresetQuery,
+  type VectorDoc,
+} from '@lib/utils/vectorDbEngine';
+
+export type IndexVisualMode = 'hnsw' | 'flat' | 'ivf';
+
+export interface CameraTargetSpec {
+  readonly pos: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+}
+
+export interface ProjectedLabel {
+  readonly id: string;
+  readonly text: string;
+  readonly subtext?: string;
+  readonly x: number;
+  readonly y: number;
+  readonly visible: boolean;
+  readonly tone: 'layer' | 'cluster' | 'query' | 'entry' | 'winner';
+  readonly accent?: string;
+}
+
+export interface HoverPayload {
+  readonly doc: VectorDoc;
+  readonly layer: number;
+  readonly screenX: number;
+  readonly screenY: number;
+  readonly degreeOnLayer: number;
+}
+
+export interface SceneRenderState {
+  readonly mode: IndexVisualMode;
+  readonly hnsw: HnswIndex;
+  readonly ivf: IvfIndex;
+  readonly query: PresetQuery;
+  readonly hnswResult: HnswSearchResult;
+  readonly flatResult: FlatSearchResult;
+  readonly ivfResult: IvfSearchResult;
+  /** Current step index into hnswResult.steps (or full completion if >= steps.length - 1) */
+  readonly activeStep: number;
+  /** Progress 0..1 for Flat scan wave animation */
+  readonly flatProgress: number;
+  readonly showAllEdges: boolean;
+  readonly isLight: boolean;
+  readonly reducedMotion: boolean;
+  readonly paused: boolean;
+}
+
+export const LAYER_Y = [-1.45, 1.45, 4.35] as const;
+const SLAB_W = 13.6;
+const SLAB_D = 12.6;
+
+interface ThemeColors {
+  bg: number;
+  slabFill: number;
+  slabOpacity: number;
+  slabBorder: number;
+  gridLine: number;
+  gridOpacity: number;
+  pillarLine: number;
+  edgeL0: number;
+  edgeL1: number;
+  edgeL2: number;
+  edgeL0Op: number;
+  edgeL1Op: number;
+  edgeL2Op: number;
+  hopColor: number;
+  descendColor: number;
+  beamColor: number;
+  winnerColor: number;
+  checkedColor: number;
+  queryColor: number;
+  dimNodeColor: number;
+  ivfRingProbed: number;
+  ivfRingPruned: number;
+  flatWaveColor: number;
+}
+
+const DARK_PALETTE: ThemeColors = {
+  bg: 0x161210,
+  slabFill: 0x26201c,
+  slabOpacity: 0.24,
+  slabBorder: 0x5c5048,
+  gridLine: 0x3b332d,
+  gridOpacity: 0.45,
+  pillarLine: 0x61554c,
+  edgeL0: 0x584d45,
+  edgeL1: 0x7c70b8,
+  edgeL2: 0xc99c62,
+  edgeL0Op: 0.2,
+  edgeL1Op: 0.34,
+  edgeL2Op: 0.62,
+  hopColor: 0xf4b860,
+  descendColor: 0x4ec4d4,
+  beamColor: 0xd99b4e,
+  winnerColor: 0x50d295,
+  checkedColor: 0xf0c274,
+  queryColor: 0xfff3d6,
+  dimNodeColor: 0x3a332e,
+  ivfRingProbed: 0x4ec4d4,
+  ivfRingPruned: 0x4a413b,
+  flatWaveColor: 0xe38b52,
+};
+
+const LIGHT_PALETTE: ThemeColors = {
+  bg: 0xf3eee7,
+  slabFill: 0xe8e0d6,
+  slabOpacity: 0.42,
+  slabBorder: 0xa6998c,
+  gridLine: 0xcfc4b8,
+  gridOpacity: 0.6,
+  pillarLine: 0xb0a396,
+  edgeL0: 0xb0a498,
+  edgeL1: 0x6c5eb8,
+  edgeL2: 0xb56d1c,
+  edgeL0Op: 0.28,
+  edgeL1Op: 0.42,
+  edgeL2Op: 0.72,
+  hopColor: 0xc96c0c,
+  descendColor: 0x0b7d8e,
+  beamColor: 0xbd7320,
+  winnerColor: 0x148255,
+  checkedColor: 0xc97b18,
+  queryColor: 0x33277a,
+  dimNodeColor: 0xc9bfb5,
+  ivfRingProbed: 0x0b7d8e,
+  ivfRingPruned: 0xbcb1a5,
+  flatWaveColor: 0xb8462c,
+};
+
+interface InstanceSlot {
+  docId: number;
+  layer: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+function makeRadialDiscTexture(hexColor: string): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, hexColor);
+    grad.addColorStop(0.55, `${hexColor}44`);
+    grad.addColorStop(1, `${hexColor}00`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export class HnswThreeScene {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+
+  private rootGroup = new THREE.Group();
+  private slabGroup = new THREE.Group();
+  private clusterAuraGroup = new THREE.Group();
+  private edgeGroup = new THREE.Group();
+  private beamGroup = new THREE.Group();
+  private ivfGroup = new THREE.Group();
+  private markerGroup = new THREE.Group();
+
+  private nodeMesh: THREE.InstancedMesh | null = null;
+  private instanceSlots: InstanceSlot[] = [];
+  private slotLookup = new Map<string, number>();
+
+  private queryMesh: THREE.Mesh;
+  private queryRing: THREE.Mesh;
+  private queryPlumbLine: THREE.Line;
+  private hoverRing: THREE.Mesh;
+  private flatWaveRing: THREE.Mesh;
+
+  private beamGeo: THREE.CylinderGeometry;
+  private winnerRingGeo: THREE.RingGeometry;
+  private disposableGeos: THREE.BufferGeometry[] = [];
+  private disposableMats: THREE.Material[] = [];
+  private disposableTex: THREE.Texture[] = [];
+
+  private raycaster = new THREE.Raycaster();
+  private pointerNdc = new THREE.Vector2(-99, -99);
+  private pointerScreen = { x: 0, y: 0 };
+  private hoveredInstanceIdx = -1;
+  private isPointerInside = false;
+
+  private currentState: SceneRenderState;
+  private palette: ThemeColors;
+  private lastGraphKey = '';
+
+  private animFrameId = 0;
+  private isVisible = true;
+  private isDestroyed = false;
+  private clock = new THREE.Clock();
+  private elapsed = 0;
+
+  // Smooth camera tween
+  private tweenActive = false;
+  private tweenStartTime = 0;
+  private tweenDuration = 0.9;
+  private tweenFromPos = new THREE.Vector3();
+  private tweenToPos = new THREE.Vector3();
+  private tweenFromTarget = new THREE.Vector3();
+  private tweenToTarget = new THREE.Vector3();
+
+  private resizeObserver: ResizeObserver;
+  private intersectionObserver: IntersectionObserver;
+
+  private onHoverChange: (payload: HoverPayload | null) => void;
+  private onNodeClick: (doc: VectorDoc) => void;
+  private onProjectLabels: (labels: ProjectedLabel[]) => void;
+  private onContextLost: () => void;
+
+  private tempMatrix = new THREE.Matrix4();
+  private tempColor = new THREE.Color();
+  private tempVec3 = new THREE.Vector3();
+  private tempQuat = new THREE.Quaternion();
+  private upVec = new THREE.Vector3(0, 1, 0);
+
+  constructor(
+    container: HTMLElement,
+    initialState: SceneRenderState,
+    callbacks: {
+      onHoverChange: (payload: HoverPayload | null) => void;
+      onNodeClick: (doc: VectorDoc) => void;
+      onProjectLabels: (labels: ProjectedLabel[]) => void;
+      onContextLost: () => void;
+    },
+  ) {
+    this.container = container;
+    this.currentState = initialState;
+    this.palette = initialState.isLight ? LIGHT_PALETTE : DARK_PALETTE;
+    this.onHoverChange = callbacks.onHoverChange;
+    this.onNodeClick = callbacks.onNodeClick;
+    this.onProjectLabels = callbacks.onProjectLabels;
+    this.onContextLost = callbacks.onContextLost;
+
+    const width = Math.max(300, container.clientWidth);
+    const height = Math.max(300, container.clientHeight);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer.domElement.setAttribute('aria-hidden', 'true');
+
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(this.palette.bg);
+    this.scene.fog = new THREE.FogExp2(this.palette.bg, 0.017);
+
+    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 140);
+    this.camera.position.set(13.2, 10.6, 15.2);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.075;
+    this.controls.minDistance = 6.2;
+    this.controls.maxDistance = 32;
+    this.controls.maxPolarAngle = Math.PI * 0.485;
+    this.controls.target.set(0, 1.35, 0);
+    this.controls.update();
+
+    // Yield immediately to the user when they drag or scroll
+    this.controls.addEventListener('start', () => {
+      this.tweenActive = false;
+    });
+
+    // Three-point warm architectural studio lighting
+    const ambient = new THREE.AmbientLight(0xffffff, 0.92);
+    this.scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 0.95);
+    keyLight.position.set(10, 18, 12);
+    this.scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xa99ff0, 0.52);
+    rimLight.position.set(-14, 9, -10);
+    this.scene.add(rimLight);
+
+    this.scene.add(this.rootGroup);
+    this.rootGroup.add(
+      this.slabGroup,
+      this.clusterAuraGroup,
+      this.edgeGroup,
+      this.ivfGroup,
+      this.beamGroup,
+      this.markerGroup,
+    );
+
+    // Reusable geometries
+    this.beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false);
+    this.winnerRingGeo = new THREE.RingGeometry(0.24, 0.34, 24);
+    this.winnerRingGeo.rotateX(-Math.PI / 2);
+
+    // Query beacon octahedron + halo ring + vertical plumb line
+    const qGeo = new THREE.OctahedronGeometry(0.27, 0);
+    const qMat = new THREE.MeshStandardMaterial({
+      color: this.palette.queryColor,
+      emissive: this.palette.hopColor,
+      emissiveIntensity: 0.45,
+      roughness: 0.2,
+      metalness: 0.15,
+    });
+    this.queryMesh = new THREE.Mesh(qGeo, qMat);
+
+    const qRingGeo = new THREE.RingGeometry(0.38, 0.5, 32);
+    qRingGeo.rotateX(-Math.PI / 2);
+    const qRingMat = new THREE.MeshBasicMaterial({
+      color: this.palette.hopColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.queryRing = new THREE.Mesh(qRingGeo, qRingMat);
+
+    const plumbGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, LAYER_Y[0] - 0.1, 0),
+      new THREE.Vector3(0, LAYER_Y[2] + 0.6, 0),
+    ]);
+    const plumbMat = new THREE.LineDashedMaterial({
+      color: this.palette.hopColor,
+      dashSize: 0.22,
+      gapSize: 0.16,
+      transparent: true,
+      opacity: 0.72,
+    });
+    this.queryPlumbLine = new THREE.Line(plumbGeo, plumbMat);
+    this.queryPlumbLine.computeLineDistances();
+
+    // Hover ring
+    const hoverGeo = new THREE.RingGeometry(0.26, 0.36, 28);
+    hoverGeo.rotateX(-Math.PI / 2);
+    const hoverMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    this.hoverRing = new THREE.Mesh(hoverGeo, hoverMat);
+    this.hoverRing.visible = false;
+
+    // Brute-force radial scan wave ring
+    const waveGeo = new THREE.RingGeometry(0.92, 1.0, 64);
+    waveGeo.rotateX(-Math.PI / 2);
+    const waveMat = new THREE.MeshBasicMaterial({
+      color: this.palette.flatWaveColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+    });
+    this.flatWaveRing = new THREE.Mesh(waveGeo, waveMat);
+    this.flatWaveRing.visible = false;
+
+    this.markerGroup.add(
+      this.queryMesh,
+      this.queryRing,
+      this.queryPlumbLine,
+      this.hoverRing,
+      this.flatWaveRing,
+    );
+
+    this.buildArchitecturalSlabs();
+    this.buildClusterAuras();
+    this.rebuildGraphGeometry(initialState);
+    this.applyDynamicState(initialState);
+
+    // Bind DOM events
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointermove', this.handlePointerMove);
+    dom.addEventListener('pointerleave', this.handlePointerLeave);
+    dom.addEventListener('click', this.handleClick);
+    dom.addEventListener('webglcontextlost', this.handleContextLost, false);
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(container);
+
+    this.intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        this.isVisible = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0.02 },
+    );
+    this.intersectionObserver.observe(container);
+
+    document.addEventListener('visibilitychange', this.handleVisibility);
+
+    this.animate();
+  }
+
+  private clearGroup(group: THREE.Group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      if ('geometry' in child && child.geometry instanceof THREE.BufferGeometry) {
+        if (child.geometry !== this.beamGeo && child.geometry !== this.winnerRingGeo) {
+          child.geometry.dispose();
+        }
+      }
+      if ('material' in child && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          if (m instanceof THREE.Material) m.dispose();
+        }
+      }
+    }
+  }
+
+  private buildArchitecturalSlabs() {
+    this.clearGroup(this.slabGroup);
+    const p = this.palette;
+
+    for (let l = 0; l < 3; l++) {
+      const y = LAYER_Y[l];
+
+      // Translucent frosted glass slab
+      const slabGeo = new THREE.PlaneGeometry(SLAB_W, SLAB_D);
+      slabGeo.rotateX(-Math.PI / 2);
+      const slabMat = new THREE.MeshBasicMaterial({
+        color: p.slabFill,
+        transparent: true,
+        opacity: l === 0 ? p.slabOpacity * 1.15 : p.slabOpacity * 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const slab = new THREE.Mesh(slabGeo, slabMat);
+      slab.position.y = y - 0.04;
+      this.slabGroup.add(slab);
+
+      // Crisp architectural perimeter frame
+      const hw = SLAB_W / 2;
+      const hd = SLAB_D / 2;
+      const borderPts = [
+        new THREE.Vector3(-hw, y - 0.03, -hd),
+        new THREE.Vector3(hw, y - 0.03, -hd),
+        new THREE.Vector3(hw, y - 0.03, hd),
+        new THREE.Vector3(-hw, y - 0.03, hd),
+      ];
+      const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+      const borderMat = new THREE.LineBasicMaterial({
+        color: l === 2 ? p.edgeL2 : l === 1 ? p.edgeL1 : p.slabBorder,
+        transparent: true,
+        opacity: l === 0 ? 0.65 : 0.72,
+      });
+      this.slabGroup.add(new THREE.LineLoop(borderGeo, borderMat));
+
+      // Subtle internal architectural gridlines
+      const gridVerts: number[] = [];
+      const divisions = 8;
+      for (let i = 1; i < divisions; i++) {
+        const tx = -hw + (SLAB_W * i) / divisions;
+        gridVerts.push(tx, y - 0.035, -hd, tx, y - 0.035, hd);
+        const tz = -hd + (SLAB_D * i) / divisions;
+        gridVerts.push(-hw, y - 0.035, tz, hw, y - 0.035, tz);
+      }
+      const gridGeo = new THREE.BufferGeometry();
+      gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridVerts, 3));
+      const gridMat = new THREE.LineBasicMaterial({
+        color: p.gridLine,
+        transparent: true,
+        opacity: l === 0 ? p.gridOpacity : p.gridOpacity * 0.55,
+      });
+      this.slabGroup.add(new THREE.LineSegments(gridGeo, gridMat));
+    }
+  }
+
+  private buildClusterAuras() {
+    this.clearGroup(this.clusterAuraGroup);
+    for (const tex of this.disposableTex) tex.dispose();
+    this.disposableTex = [];
+
+    for (const c of CLUSTERS) {
+      const hex = this.currentState.isLight ? c.lightColor : c.darkColor;
+      const tex = makeRadialDiscTexture(hex);
+      this.disposableTex.push(tex);
+      const discGeo = new THREE.PlaneGeometry(4.4, 4.4);
+      discGeo.rotateX(-Math.PI / 2);
+      const discMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: this.currentState.isLight ? 0.22 : 0.26,
+        depthWrite: false,
+      });
+      const disc = new THREE.Mesh(discGeo, discMat);
+      disc.position.set(c.center[0], LAYER_Y[0] - 0.025, c.center[1]);
+      this.clusterAuraGroup.add(disc);
+    }
+  }
+
+  private rebuildGraphGeometry(state: SceneRenderState) {
+    const { hnsw, isLight } = state;
+    const graphKey = `${hnsw.docs.length}-${hnsw.params.M}-${hnsw.params.efConstruction}-${isLight}`;
+    if (graphKey === this.lastGraphKey) return;
+    this.lastGraphKey = graphKey;
+
+    // 1. Rebuild instanced node slots across all 3 layers
+    if (this.nodeMesh) {
+      this.rootGroup.remove(this.nodeMesh);
+      this.nodeMesh.geometry.dispose();
+      (this.nodeMesh.material as THREE.Material).dispose();
+      this.nodeMesh = null;
+    }
+
+    this.instanceSlots = [];
+    this.slotLookup.clear();
+
+    for (let l = 0; l < 3; l++) {
+      for (const docId of hnsw.layerNodes[l]) {
+        const doc = hnsw.docs[docId];
+        const idx = this.instanceSlots.length;
+        this.instanceSlots.push({
+          docId,
+          layer: l,
+          x: doc.x,
+          y: LAYER_Y[l] + 0.14,
+          z: doc.z,
+        });
+        this.slotLookup.set(`${l}:${docId}`, idx);
+      }
+    }
+
+    const sphereGeo = new THREE.SphereGeometry(0.145, 16, 12);
+    const sphereMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.34,
+      metalness: 0.08,
+    });
+    this.nodeMesh = new THREE.InstancedMesh(sphereGeo, sphereMat, this.instanceSlots.length);
+    this.nodeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.rootGroup.add(this.nodeMesh);
+
+    // 2. Rebuild static resting graph edges & inter-layer vertical pillars
+    this.clearGroup(this.edgeGroup);
+    const p = this.palette;
+
+    const layerEdgeColors = [p.edgeL0, p.edgeL1, p.edgeL2];
+    const layerEdgeOps = [p.edgeL0Op, p.edgeL1Op, p.edgeL2Op];
+
+    for (let l = 0; l < 3; l++) {
+      const verts: number[] = [];
+      const seen = new Set<string>();
+      const y = LAYER_Y[l] + 0.14;
+      for (const docId of hnsw.layerNodes[l]) {
+        const a = hnsw.docs[docId];
+        for (const nbrId of hnsw.neighbors[l][docId]) {
+          const edgeId = docId < nbrId ? `${docId}-${nbrId}` : `${nbrId}-${docId}`;
+          if (seen.has(edgeId)) continue;
+          seen.add(edgeId);
+          const b = hnsw.docs[nbrId];
+          verts.push(a.x, y, a.z, b.x, y, b.z);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: layerEdgeColors[l],
+        transparent: true,
+        opacity: layerEdgeOps[l],
+        depthWrite: false,
+      });
+      const lines = new THREE.LineSegments(geo, mat);
+      lines.name = `edges-layer-${l}`;
+      this.edgeGroup.add(lines);
+    }
+
+    // Subtle vertical hub pillars connecting nodes promoted to Layer 1 / Layer 2
+    const pillarVerts: number[] = [];
+    for (let i = 0; i < hnsw.docs.length; i++) {
+      const topL = hnsw.nodeLayers[i];
+      if (topL >= 1) {
+        const d = hnsw.docs[i];
+        pillarVerts.push(d.x, LAYER_Y[0] + 0.14, d.z, d.x, LAYER_Y[topL] + 0.14, d.z);
+      }
+    }
+    const pillarGeo = new THREE.BufferGeometry();
+    pillarGeo.setAttribute('position', new THREE.Float32BufferAttribute(pillarVerts, 3));
+    const pillarMat = new THREE.LineBasicMaterial({
+      color: p.pillarLine,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    const pillarLines = new THREE.LineSegments(pillarGeo, pillarMat);
+    pillarLines.name = 'vertical-pillars';
+    this.edgeGroup.add(pillarLines);
+  }
+
+  private addCylinderBeam(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    radius: number,
+    colorHex: number,
+    opacity = 0.95,
+  ) {
+    const dir = new THREE.Vector3().subVectors(to, from);
+    const len = dir.length();
+    if (len < 0.001) return;
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: opacity < 1,
+      opacity,
+    });
+    const mesh = new THREE.Mesh(this.beamGeo, mat);
+    mesh.position.copy(from).addScaledVector(dir, 0.5);
+    this.tempQuat.setFromUnitVectors(this.upVec, dir.normalize());
+    mesh.quaternion.copy(this.tempQuat);
+    mesh.scale.set(radius, len, radius);
+    this.beamGroup.add(mesh);
+  }
+
+  private applyDynamicState(state: SceneRenderState) {
+    const {
+      mode,
+      hnsw,
+      ivf,
+      query,
+      hnswResult,
+      flatResult,
+      ivfResult,
+      activeStep,
+      flatProgress,
+      showAllEdges,
+      isLight,
+    } = state;
+    const p = this.palette;
+
+    // Toggle visibility of upper slabs & graph edges depending on mode
+    this.slabGroup.children.forEach((child, idx) => {
+      // 3 objects per layer (slab, border, grid)
+      const layerIdx = Math.floor(idx / 3);
+      if (mode === 'hnsw') {
+        child.visible = true;
+      } else {
+        // In Flat / IVF mode, focus cleanly on Layer 0 floor
+        child.visible = layerIdx === 0;
+      }
+    });
+
+    this.edgeGroup.children.forEach((child) => {
+      if (mode !== 'hnsw') {
+        child.visible = false;
+      } else if (child.name === 'edges-layer-0') {
+        child.visible = showAllEdges;
+      } else {
+        child.visible = true;
+      }
+    });
+
+    // Position Query Beacon
+    const currentStepObj =
+      hnswResult.steps[Math.min(activeStep, hnswResult.steps.length - 1)];
+    const queryFloorY =
+      mode === 'hnsw' ? LAYER_Y[currentStepObj?.layer ?? 0] + 0.58 : LAYER_Y[0] + 0.58;
+    this.queryMesh.position.set(query.x, queryFloorY, query.z);
+    this.queryRing.position.set(query.x, LAYER_Y[0] + 0.04, query.z);
+    this.queryPlumbLine.position.set(query.x, 0, query.z);
+    this.queryPlumbLine.visible = mode === 'hnsw';
+
+    // Update query beacon colors for theme
+    const qMat = this.queryMesh.material as THREE.MeshStandardMaterial;
+    qMat.color.setHex(p.queryColor);
+    qMat.emissive.setHex(p.hopColor);
+    (this.queryRing.material as THREE.MeshBasicMaterial).color.setHex(p.hopColor);
+    (this.queryPlumbLine.material as THREE.LineDashedMaterial).color.setHex(p.hopColor);
+
+    // Clear dynamic beams & IVF rings
+    this.clearGroup(this.beamGroup);
+    this.clearGroup(this.ivfGroup);
+
+    // Compute per-node highlight sets
+    const activeEvaluated = new Set<number>();
+    const activePathNodes = new Set<string>(); // "layer:docId"
+    const winnerIds = new Set<number>();
+    const isComplete = activeStep >= hnswResult.steps.length - 1;
+
+    if (mode === 'hnsw') {
+      const clampedStep = Math.max(0, Math.min(activeStep, hnswResult.steps.length - 1));
+      for (let s = 0; s <= clampedStep; s++) {
+        const st = hnswResult.steps[s];
+        activePathNodes.add(`${st.layer}:${st.nodeId}`);
+        for (const evId of st.evaluatedIds) activeEvaluated.add(evId);
+      }
+
+      if (isComplete) {
+        for (const m of hnswResult.matches) winnerIds.add(m.docId);
+      }
+
+      // Draw active 3D beams for steps up to clampedStep
+      for (const edge of hnswResult.pathEdges) {
+        if (edge.stepIndex > clampedStep) continue;
+        const aDoc = hnsw.docs[edge.fromId];
+        const bDoc = hnsw.docs[edge.toId];
+        const fromV = new THREE.Vector3(aDoc.x, LAYER_Y[edge.fromLayer] + 0.14, aDoc.z);
+        const toV = new THREE.Vector3(bDoc.x, LAYER_Y[edge.toLayer] + 0.14, bDoc.z);
+
+        if (edge.kind === 'descend') {
+          this.addCylinderBeam(fromV, toV, 0.058, p.descendColor, 0.96);
+        } else if (edge.kind === 'hop') {
+          this.addCylinderBeam(fromV, toV, 0.055, p.hopColor, 0.98);
+        } else {
+          this.addCylinderBeam(fromV, toV, 0.026, p.beamColor, 0.72);
+        }
+      }
+
+      // Winner rays & rings on completion
+      if (isComplete) {
+        const qPos = new THREE.Vector3(query.x, LAYER_Y[0] + 0.48, query.z);
+        for (const m of hnswResult.matches) {
+          const d = hnsw.docs[m.docId];
+          const dPos = new THREE.Vector3(d.x, LAYER_Y[0] + 0.14, d.z);
+          this.addCylinderBeam(qPos, dPos, 0.032, p.winnerColor, 0.82);
+
+          const ringMat = new THREE.MeshBasicMaterial({
+            color: p.winnerColor,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+          });
+          const ring = new THREE.Mesh(this.winnerRingGeo, ringMat);
+          ring.position.set(d.x, LAYER_Y[0] + 0.04, d.z);
+          this.beamGroup.add(ring);
+        }
+      }
+      this.flatWaveRing.visible = false;
+    } else if (mode === 'flat') {
+      // Brute-Force Flat Scan: radial sweep across every vector on Layer 0
+      const maxRadius = 12.8;
+      const waveR = Math.max(0.4, flatProgress * maxRadius);
+      this.flatWaveRing.visible = flatProgress < 0.99;
+      this.flatWaveRing.position.set(query.x, LAYER_Y[0] + 0.05, query.z);
+      this.flatWaveRing.scale.set(waveR, 1, waveR);
+      (this.flatWaveRing.material as THREE.MeshBasicMaterial).color.setHex(p.flatWaveColor);
+
+      const qPos = new THREE.Vector3(query.x, LAYER_Y[0] + 0.48, query.z);
+      for (const m of flatResult.matches) {
+        winnerIds.add(m.docId);
+        if (flatProgress >= 0.85) {
+          const d = hnsw.docs[m.docId];
+          this.addCylinderBeam(
+            qPos,
+            new THREE.Vector3(d.x, LAYER_Y[0] + 0.14, d.z),
+            0.036,
+            p.winnerColor,
+            0.88,
+          );
+        }
+      }
+    } else if (mode === 'ivf') {
+      this.flatWaveRing.visible = false;
+      const probedSet = new Set(ivfResult.probedCentroidIds);
+      const qPos = new THREE.Vector3(query.x, LAYER_Y[0] + 0.48, query.z);
+
+      for (const m of ivfResult.matches) winnerIds.add(m.docId);
+
+      // Draw IVF centroids + Voronoi cell rings + probe rays
+      for (const cent of ivf.centroids) {
+        const isProbed = probedSet.has(cent.id);
+
+        // Compute rough radius around centroid's member docs
+        let maxR = 1.1;
+        for (const docId of cent.docIds) {
+          const d = hnsw.docs[docId];
+          const dist2d = Math.hypot(d.x - cent.x, d.z - cent.z);
+          if (dist2d > maxR) maxR = dist2d;
+        }
+        maxR = Math.min(2.6, maxR + 0.22);
+
+        const cellGeo = new THREE.RingGeometry(maxR - 0.06, maxR, 42);
+        cellGeo.rotateX(-Math.PI / 2);
+        const cellMat = new THREE.MeshBasicMaterial({
+          color: isProbed ? p.ivfRingProbed : p.ivfRingPruned,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: isProbed ? 0.78 : 0.25,
+          depthWrite: false,
+        });
+        const cellMesh = new THREE.Mesh(cellGeo, cellMat);
+        cellMesh.position.set(cent.x, LAYER_Y[0] + 0.03, cent.z);
+        this.ivfGroup.add(cellMesh);
+
+        // Centroid floating crystal
+        const cGeo = new THREE.OctahedronGeometry(isProbed ? 0.22 : 0.15, 0);
+        const cMat = new THREE.MeshStandardMaterial({
+          color: isProbed ? p.ivfRingProbed : p.ivfRingPruned,
+          emissive: isProbed ? p.ivfRingProbed : 0x000000,
+          emissiveIntensity: isProbed ? 0.4 : 0,
+          roughness: 0.25,
+        });
+        const cMesh = new THREE.Mesh(cGeo, cMat);
+        cMesh.position.set(cent.x, LAYER_Y[0] + 0.5, cent.z);
+        this.ivfGroup.add(cMesh);
+
+        if (isProbed) {
+          this.addCylinderBeam(
+            qPos,
+            new THREE.Vector3(cent.x, LAYER_Y[0] + 0.5, cent.z),
+            0.032,
+            p.ivfRingProbed,
+            0.8,
+          );
+        }
+      }
+
+      // Winner rays
+      for (const m of ivfResult.matches) {
+        const d = hnsw.docs[m.docId];
+        this.addCylinderBeam(
+          qPos,
+          new THREE.Vector3(d.x, LAYER_Y[0] + 0.14, d.z),
+          0.034,
+          p.winnerColor,
+          0.88,
+        );
+      }
+    }
+
+    // Update all instanced node scales & colors
+    if (!this.nodeMesh) return;
+    const probedIvfDocs = new Set(ivfResult.scannedDocIds);
+    const boundaryMissSet = new Set(ivfResult.boundaryMissIds);
+
+    for (let i = 0; i < this.instanceSlots.length; i++) {
+      const slot = this.instanceSlots[i];
+      const doc = hnsw.docs[slot.docId];
+      const cMeta = CLUSTERS[doc.clusterId];
+      const baseHex = isLight ? cMeta.lightColor : cMeta.darkColor;
+
+      // Hide Layer 1 & Layer 2 instances in Flat / IVF mode by zeroing scale
+      if (mode !== 'hnsw' && slot.layer > 0) {
+        this.tempMatrix.makeScale(0, 0, 0);
+        this.nodeMesh.setMatrixAt(i, this.tempMatrix);
+        continue;
+      }
+
+      let scale = slot.layer === 2 ? 1.24 : slot.layer === 1 ? 0.96 : 0.78;
+      this.tempColor.set(baseHex);
+
+      if (mode === 'hnsw') {
+        const onPath = activePathNodes.has(`${slot.layer}:${slot.docId}`);
+        const isWinner = slot.layer === 0 && winnerIds.has(slot.docId);
+        const isChecked = activeEvaluated.has(slot.docId);
+        const isEntry = slot.layer === hnsw.topLayer && slot.docId === hnsw.entryPointId;
+
+        if (isWinner) {
+          scale = 1.62;
+          this.tempColor.setHex(p.winnerColor);
+        } else if (onPath) {
+          scale = slot.layer === 2 ? 1.56 : 1.42;
+          this.tempColor.setHex(p.hopColor);
+        } else if (isEntry) {
+          scale = 1.48;
+          this.tempColor.setHex(p.hopColor);
+        } else if (isChecked && slot.layer === 0) {
+          scale = 1.02;
+          this.tempColor.lerp(new THREE.Color(p.checkedColor), 0.52);
+        }
+      } else if (mode === 'flat') {
+        const dist2d = Math.hypot(doc.x - query.x, doc.z - query.z);
+        const scanned = dist2d <= flatProgress * 12.8;
+        if (winnerIds.has(slot.docId) && flatProgress >= 0.85) {
+          scale = 1.62;
+          this.tempColor.setHex(p.winnerColor);
+        } else if (scanned) {
+          scale = 1.02;
+          this.tempColor.lerp(new THREE.Color(p.flatWaveColor), 0.55);
+        } else {
+          scale = 0.68;
+          this.tempColor.lerp(new THREE.Color(p.dimNodeColor), 0.5);
+        }
+      } else if (mode === 'ivf') {
+        if (winnerIds.has(slot.docId)) {
+          scale = 1.6;
+          this.tempColor.setHex(p.winnerColor);
+        } else if (boundaryMissSet.has(slot.docId)) {
+          // Highlight true Top-K neighbor missed across Voronoi fence in coral-red!
+          scale = 1.45;
+          this.tempColor.setHex(0xd9534f);
+        } else if (probedIvfDocs.has(slot.docId)) {
+          scale = 1.04;
+        } else {
+          scale = 0.54;
+          this.tempColor.lerp(new THREE.Color(p.dimNodeColor), 0.72);
+        }
+      }
+
+      if (i === this.hoveredInstanceIdx) {
+        scale *= 1.38;
+      }
+
+      this.tempMatrix.makeTranslation(slot.x, slot.y, slot.z);
+      this.tempMatrix.scale(this.tempVec3.set(scale, scale, scale));
+      this.nodeMesh.setMatrixAt(i, this.tempMatrix);
+      this.nodeMesh.setColorAt(i, this.tempColor);
+    }
+
+    this.nodeMesh.instanceMatrix.needsUpdate = true;
+    if (this.nodeMesh.instanceColor) {
+      this.nodeMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  public updateState(next: SceneRenderState) {
+    const themeChanged = next.isLight !== this.currentState.isLight;
+    this.currentState = next;
+
+    if (themeChanged) {
+      this.palette = next.isLight ? LIGHT_PALETTE : DARK_PALETTE;
+      this.scene.background = new THREE.Color(this.palette.bg);
+      this.scene.fog = new THREE.FogExp2(this.palette.bg, 0.017);
+      this.buildArchitecturalSlabs();
+      this.buildClusterAuras();
+    }
+
+    this.rebuildGraphGeometry(next);
+    this.applyDynamicState(next);
+  }
+
+  public flyToCamera(spec: CameraTargetSpec) {
+    if (this.currentState.reducedMotion) {
+      this.tweenActive = false;
+      this.camera.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
+      this.controls.target.set(spec.target[0], spec.target[1], spec.target[2]);
+      this.controls.update();
+      return;
+    }
+    this.tweenFromPos.copy(this.camera.position);
+    this.tweenToPos.set(spec.pos[0], spec.pos[1], spec.pos[2]);
+    this.tweenFromTarget.copy(this.controls.target);
+    this.tweenToTarget.set(spec.target[0], spec.target[1], spec.target[2]);
+    this.tweenStartTime = this.elapsed;
+    this.tweenActive = true;
+  }
+
+  private projectPoint(x: number, y: number, z: number, width: number, height: number) {
+    this.tempVec3.set(x, y, z).project(this.camera);
+    const visible = this.tempVec3.z >= -1 && this.tempVec3.z <= 1;
+    return {
+      x: (this.tempVec3.x * 0.5 + 0.5) * width,
+      y: (-this.tempVec3.y * 0.5 + 0.5) * height,
+      visible,
+    };
+  }
+
+  private emitProjectedLabels() {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (width <= 0 || height <= 0) return;
+
+    const { mode, hnsw, query, hnswResult, flatResult, ivfResult, activeStep, isLight } =
+      this.currentState;
+    const labels: ProjectedLabel[] = [];
+
+    // Floor elevation labels
+    if (mode === 'hnsw') {
+      const layerSpecs = [
+        { id: 'layer-2', text: 'L2 · EXPRESS', y: LAYER_Y[2] },
+        { id: 'layer-1', text: 'L1 · REGIONAL', y: LAYER_Y[1] },
+        { id: 'layer-0', text: 'L0 · DENSE', y: LAYER_Y[0] },
+      ];
+      for (const ls of layerSpecs) {
+        const pt = this.projectPoint(-SLAB_W / 2 - 0.15, ls.y + 0.08, SLAB_D / 2, width, height);
+        labels.push({
+          id: ls.id,
+          text: ls.text,
+          x: pt.x,
+          y: pt.y,
+          visible: pt.visible,
+          tone: 'layer',
+        });
+      }
+    } else {
+      const pt = this.projectPoint(-SLAB_W / 2 - 0.15, LAYER_Y[0] + 0.08, SLAB_D / 2, width, height);
+      labels.push({
+        id: 'layer-0',
+        text: mode === 'flat' ? 'L0 · FLAT FULL SCAN' : 'L0 · IVF VORONOI CELLS',
+        x: pt.x,
+        y: pt.y,
+        visible: pt.visible,
+        tone: 'layer',
+      });
+    }
+
+    // 6 Semantic cluster territory labels around Layer 0
+    for (const c of CLUSTERS) {
+      const pt = this.projectPoint(c.center[0], LAYER_Y[0] - 0.15, c.center[1] + 2.05, width, height);
+      labels.push({
+        id: `cluster-${c.key}`,
+        text: c.shortName,
+        x: pt.x,
+        y: pt.y,
+        visible: pt.visible,
+        tone: 'cluster',
+        accent: isLight ? c.lightColor : c.darkColor,
+      });
+    }
+
+    // Query beacon label
+    const qPt = this.projectPoint(
+      this.queryMesh.position.x,
+      this.queryMesh.position.y + 0.55,
+      this.queryMesh.position.z,
+      width,
+      height,
+    );
+    labels.push({
+      id: 'query-badge',
+      text: 'QUERY',
+      x: qPt.x,
+      y: qPt.y,
+      visible: qPt.visible,
+      tone: 'query',
+    });
+
+    // Entry point badge on Layer 2 in HNSW mode
+    if (mode === 'hnsw') {
+      const ep = hnsw.docs[hnsw.entryPointId];
+      const epPt = this.projectPoint(ep.x, LAYER_Y[2] + 0.56, ep.z, width, height);
+      labels.push({
+        id: 'entry-badge',
+        text: 'ENTRY',
+        x: epPt.x,
+        y: epPt.y,
+        visible: epPt.visible,
+        tone: 'entry',
+      });
+    }
+
+    // Top-3 winner badges when complete
+    const showWinners =
+      mode === 'ivf' ||
+      (mode === 'flat' && this.currentState.flatProgress >= 0.85) ||
+      (mode === 'hnsw' && activeStep >= hnswResult.steps.length - 1);
+
+    if (showWinners) {
+      const matches =
+        mode === 'hnsw'
+          ? hnswResult.matches
+          : mode === 'flat'
+            ? flatResult.matches
+            : ivfResult.matches;
+      matches.slice(0, 3).forEach((m, idx) => {
+        const doc = hnsw.docs[m.docId];
+        const wPt = this.projectPoint(doc.x, LAYER_Y[0] + 0.45, doc.z, width, height);
+        labels.push({
+          id: `winner-${idx}`,
+          text: `#${idx + 1}`,
+          subtext: `${(m.similarity * 100).toFixed(0)}%`,
+          x: wPt.x,
+          y: wPt.y,
+          visible: wPt.visible,
+          tone: 'winner',
+        });
+      });
+    }
+
+    this.onProjectLabels(labels);
+  }
+
+  private performRaycast() {
+    if (!this.isPointerInside || !this.nodeMesh) return;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.raycaster.intersectObject(this.nodeMesh, false);
+
+    let nextIdx = -1;
+    for (const h of hits) {
+      if (h.instanceId === undefined) continue;
+      const slot = this.instanceSlots[h.instanceId];
+      if (!slot) continue;
+      if (this.currentState.mode !== 'hnsw' && slot.layer > 0) continue;
+      nextIdx = h.instanceId;
+      break;
+    }
+
+    if (nextIdx !== this.hoveredInstanceIdx) {
+      this.hoveredInstanceIdx = nextIdx;
+      this.applyDynamicState(this.currentState);
+    }
+
+    if (nextIdx >= 0) {
+      const slot = this.instanceSlots[nextIdx];
+      const doc = this.currentState.hnsw.docs[slot.docId];
+      this.hoverRing.visible = true;
+      this.hoverRing.position.set(slot.x, LAYER_Y[slot.layer] + 0.05, slot.z);
+      this.renderer.domElement.style.cursor = 'pointer';
+      const degree = this.currentState.hnsw.neighbors[slot.layer][slot.docId]?.length ?? 0;
+      this.onHoverChange({
+        doc,
+        layer: slot.layer,
+        screenX: this.pointerScreen.x,
+        screenY: this.pointerScreen.y,
+        degreeOnLayer: degree,
+      });
+    } else {
+      this.hoverRing.visible = false;
+      this.renderer.domElement.style.cursor = 'grab';
+      this.onHoverChange(null);
+    }
+  }
+
+  private handlePointerMove = (e: PointerEvent) => {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.isPointerInside = true;
+    this.pointerScreen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.performRaycast();
+  };
+
+  private handlePointerLeave = () => {
+    this.isPointerInside = false;
+    if (this.hoveredInstanceIdx !== -1) {
+      this.hoveredInstanceIdx = -1;
+      this.hoverRing.visible = false;
+      this.applyDynamicState(this.currentState);
+      this.onHoverChange(null);
+    }
+  };
+
+  private handleClick = () => {
+    if (this.hoveredInstanceIdx >= 0) {
+      const slot = this.instanceSlots[this.hoveredInstanceIdx];
+      if (slot) {
+        this.onNodeClick(this.currentState.hnsw.docs[slot.docId]);
+      }
+    }
+  };
+
+  private handleContextLost = (e: Event) => {
+    e.preventDefault();
+    this.onContextLost();
+  };
+
+  private handleVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      this.clock.getDelta();
+    }
+  };
+
+  public handleResize() {
+    if (this.isDestroyed) return;
+    const width = Math.max(260, this.container.clientWidth);
+    const height = Math.max(260, this.container.clientHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    this.emitProjectedLabels();
+  }
+
+  private animate = () => {
+    if (this.isDestroyed) return;
+    this.animFrameId = requestAnimationFrame(this.animate);
+
+    if (!this.isVisible || document.visibilityState === 'hidden') return;
+
+    const dt = Math.min(0.05, this.clock.getDelta());
+    this.elapsed += dt;
+
+    // Camera tween interpolation
+    if (this.tweenActive) {
+      const rawT = Math.min(1, (this.elapsed - this.tweenStartTime) / this.tweenDuration);
+      const ease = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+      this.camera.position.lerpVectors(this.tweenFromPos, this.tweenToPos, ease);
+      this.controls.target.lerpVectors(this.tweenFromTarget, this.tweenToTarget, ease);
+      if (rawT >= 1) this.tweenActive = false;
+    }
+
+    // Gentle living query beacon animation (respects reduced motion & pause)
+    if (!this.currentState.reducedMotion && !this.currentState.paused) {
+      this.queryMesh.rotation.y += dt * 1.1;
+      const pulse = 1 + Math.sin(this.elapsed * 3.1) * 0.14;
+      this.queryRing.scale.set(pulse, 1, pulse);
+    }
+
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    this.emitProjectedLabels();
+  };
+
+  public destroy() {
+    this.isDestroyed = true;
+    cancelAnimationFrame(this.animFrameId);
+    this.resizeObserver.disconnect();
+    this.intersectionObserver.disconnect();
+    document.removeEventListener('visibilitychange', this.handleVisibility);
+
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('pointermove', this.handlePointerMove);
+    dom.removeEventListener('pointerleave', this.handlePointerLeave);
+    dom.removeEventListener('click', this.handleClick);
+    dom.removeEventListener('webglcontextlost', this.handleContextLost);
+
+    this.clearGroup(this.slabGroup);
+    this.clearGroup(this.clusterAuraGroup);
+    this.clearGroup(this.edgeGroup);
+    this.clearGroup(this.beamGroup);
+    this.clearGroup(this.ivfGroup);
+    this.clearGroup(this.markerGroup);
+
+    if (this.nodeMesh) {
+      this.nodeMesh.geometry.dispose();
+      (this.nodeMesh.material as THREE.Material).dispose();
+    }
+    this.beamGeo.dispose();
+    this.winnerRingGeo.dispose();
+    for (const g of this.disposableGeos) g.dispose();
+    for (const m of this.disposableMats) m.dispose();
+    for (const t of this.disposableTex) t.dispose();
+
+    this.controls.dispose();
+    this.renderer.dispose();
+    if (dom.parentElement === this.container) {
+      this.container.removeChild(dom);
+    }
+  }
+}

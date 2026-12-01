@@ -7,7 +7,7 @@
 All interactive guides live at clean, flat URLs: `https://seeingml.com/learn/<concept-slug>/`
 Browse the complete visual library at: `https://seeingml.com/learn/`
 
-## Interactive Guides (38 Flagship Visual Stories, 154 Hands-On Labs)
+## Interactive Guides (39 Flagship Visual Stories, 158 Hands-On Labs)
 
 ### Path 01: How Machines Learn (6 guides, 26 labs)
 - [Linear Regression](https://seeingml.com/learn/linear-regression/): 5 interactive labs. Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.
@@ -43,12 +43,13 @@ Browse the complete visual library at: `https://seeingml.com/learn/`
 - [Batch Normalization, Dropout & Weight Decay](https://seeingml.com/learn/dropout-batch-normalization/): 4 interactive labs. Keep neural networks stable and prevent overfitting: toggle Dropout masks, compare Batch Normalization vs LayerNorm, and test L1 vs L2 weight decay live.
 - [Convolutional Neural Networks (CNNs)](https://seeingml.com/learn/convolutional-neural-networks/): 4 interactive labs. Understand CNNs visually: slide 3x3 edge-detection filters over pixels, tune stride and padding, inspect max pooling, and see why CNNs beat MLPs on images.
 
-### Path 05: Modern AI & LLMs (6 guides, 24 labs)
+### Path 05: Modern AI & LLMs (7 guides, 28 labs)
 - [Tokenization & Word Embeddings](https://seeingml.com/learn/tokenization-embeddings/): 4 interactive labs. See how LLMs turn text into numbers: test a live BPE subword tokenizer, explore 2D semantic word embeddings, run vector analogies, and watch context shift.
 - [Self-Attention & the Attention Mechanism](https://seeingml.com/learn/self-attention/): 4 interactive labs. Explore self-attention visually: inspect Query, Key, and Value dot products, see why Transformers divide by sqrt(d_k), and toggle multi-head causal masks.
 - [Transformer Architecture & KV Cache](https://seeingml.com/learn/transformers/): 4 interactive labs. Step inside the Transformer architecture: inspect Pre-Norm blocks, RoPE positional encoding, BERT vs T5 vs GPT families, and live KV Cache memory savings.
 - [LLM Temperature, Top-K & Top-P Sampling](https://seeingml.com/learn/llm-text-generation/): 4 interactive labs. See how LLMs generate text one token at a time: turn the live temperature dial, compare Top-K vs Top-P nucleus sampling, and diagnose repetition and drift.
 - [LoRA Fine-Tuning, RLHF & DPO (Post-Training)](https://seeingml.com/learn/fine-tuning-lora-rlhf/): 4 interactive labs. Learn LLM post-training visually: compare pre-training vs SFT vs alignment, shrink trainable weights with LoRA matrices, and weigh RLHF, DPO, and RAG.
+- [Vector Databases & HNSW](https://seeingml.com/learn/vector-databases/): 4 interactive labs (Flagship 3D WebGL). Explore vector databases and the HNSW algorithm in interactive 3D: fly through skip-graph layers, compare IVF vs HNSW, compress embeddings with Product Quantization, and test filtered HNSW search.
 - [RAG & AI Agents](https://seeingml.com/learn/rag-and-ai-agents/): 4 interactive labs. Explore RAG and AI agents visually: trace retrieval-augmented generation, tune hybrid search chunking, step through a ReAct loop, and test guardrails.
 
 ### Optional Reference: Visual Math Toolkit (6 guides, 24 labs)
@@ -62,7 +63,7 @@ Browse the complete visual library at: `https://seeingml.com/learn/`
 ## Reference Pages
 
 - [Homepage](https://seeingml.com/): Live 3-tab direct-manipulation ML sandbox and full curriculum map.
-- [Visual Library](https://seeingml.com/learn/): Filter and search all 38 interactive visual guides in one click.
+- [Visual Library](https://seeingml.com/learn/): Filter and search all 39 interactive visual guides in one click.
 - [About SeeingML](https://seeingml.com/about/): Author background, pedagogy, and feedback links.
 - [Changelog](https://seeingml.com/changelog/): Curriculum releases and platform milestones.
 - [XML Sitemap](https://seeingml.com/sitemap-index.xml)

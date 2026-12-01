@@ -516,6 +516,15 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
+  'vector-databases': [
+    { href: '#hnsw-3d-explorer', label: '1. 3D HNSW Explorer' },
+    { href: '#how-hnsw-skips', label: '2. How HNSW Skips' },
+    { href: '#ivf-vs-hnsw', label: '3. HNSW vs IVF' },
+    { href: '#product-quantization', label: '4. Product Quantization' },
+    { href: '#filtering-and-stack', label: '5. Filtering & Stack' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
   'rag-and-ai-agents': [
     { href: '#rag-pipeline', label: '1. Open-Book RAG' },
     { href: '#hybrid-search', label: '2. Hybrid Search' },
@@ -706,9 +715,13 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
     {isVisualStory ? (
       <>
         <!-- ── v2 VISUAL STORY GUIDE LAYOUT ── -->
-        <header class="mx-auto max-w-4xl px-6 pb-8 pt-10 lg:px-10">
+        <header class={`mx-auto ${chapter.wideStage ? 'max-w-6xl' : 'max-w-4xl'} px-6 pb-8 pt-10 lg:px-10`}>
           <div class="flex flex-wrap items-center gap-2.5">
-            {chapter.isFlagship && (
+            {chapter.is3D ? (
+              <span class="rounded-full bg-[var(--color-domain-7)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+                ✦ 3D Interactive Visual Guide
+              </span>
+            ) : chapter.isFlagship && (
               <span class="rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
                 ✦ Interactive Visual Guide
               </span>
@@ -716,7 +729,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
             <span class="text-xs text-[var(--color-text-subtle)]">
               {chapter.estimatedMinutes} min
               {chapter.interactiveCount ? ` · ${chapter.interactiveCount} hands-on labs` : ''}
-              {' · Beginner friendly'}
+              {chapter.is3D ? ' · Interactive 3D WebGL' : ' · Beginner friendly'}
             </span>
           </div>
 
@@ -745,7 +758,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
             data-section={narrativeSection.id}
             class="scroll-mt-24 border-t border-[var(--color-border-subtle)]"
           >
-            <div class="mx-auto max-w-4xl px-6 py-10 lg:px-10">
+            <div class={`mx-auto ${chapter.wideStage ? 'max-w-6xl' : 'max-w-4xl'} px-6 py-10 lg:px-10`}>
               <div class="[&_h2]:mb-3 [&_h2]:mt-12 [&_h2]:max-w-[65ch] [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-[var(--color-text)] [&_h2:first-child]:mt-0 [&_p]:mb-5 [&_p]:max-w-[65ch] [&_p]:text-[1.03rem] [&_p]:leading-[1.78] [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&_ul]:mb-5 [&_ul]:ml-5 [&_ul]:max-w-[65ch] [&_ul]:list-disc [&_ul]:text-[1.01rem] [&_ul]:text-[var(--color-text-muted)] [&_ol]:mb-5 [&_ol]:ml-5 [&_ol]:max-w-[65ch] [&_ol]:list-decimal [&_ol]:text-[1.01rem] [&_ol]:text-[var(--color-text-muted)] [&_li]:mb-2 [&_hr]:my-10 [&_hr]:border-[var(--color-border-subtle)]">
                 {NarrativeContent
                   ? <NarrativeContent components={mdxComponents} />
@@ -829,7 +842,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
               <h2 id="related-guides-heading" class="mt-1 text-lg font-semibold text-[var(--color-text)]">
                 Related Visual Guides
               </h2>
-              <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div class={`mt-5 grid grid-cols-1 gap-4 ${relatedGuides.length >= 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
                 {relatedGuides.map((rel) => (
                   <a
                     href={`/learn/${rel.slug}/`}

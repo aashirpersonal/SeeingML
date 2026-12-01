@@ -74,7 +74,7 @@ Toggle between **Static (Word2Vec)** and **Contextual (Transformer)** below whil
 
   <MathBlock latex="\mathbf{e}_t = \mathbf{E}_{t, :} = \mathbf{e}_{\text{one-hot}}(t)^\top \mathbf{E} \in \mathbb{R}^{d_{\text{model}}}" />
 
-  Similarity between two embeddings (or full document embeddings inside vector databases for RAG) is ranked via **Cosine Similarity**, invariant to vector length:
+  Similarity between two embeddings (or full document embeddings inside [Vector Databases & HNSW](/learn/vector-databases/) for RAG) is ranked via **Cosine Similarity**, invariant to vector length:
 
   <MathBlock latex="\cos(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{u}\|_2\,\|\mathbf{v}\|_2} \in [-1, +1]" />
 

@@ -77,7 +77,7 @@
   "estimatedMinutes": 9,
   "difficulty": "intermediate",
   "previousChapterId": "llm-text-generation",
-  "nextChapterId": "rag-and-ai-agents",
+  "nextChapterId": "vector-databases",
   "seo": {
     "title": "LoRA Fine-Tuning & RLHF Explained Visually | SeeingML",
     "description": "Learn LLM post-training visually: compare pre-training vs SFT vs alignment, shrink trainable weights with LoRA matrices, and weigh RLHF, DPO, and RAG.",

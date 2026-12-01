@@ -66,10 +66,10 @@ const libraryJsonLd = learnLibraryJsonLd(orderedAllChapters);
 
 <BaseLayout
   title="Interactive Machine Learning Guides & Visuals | SeeingML"
-  description="Browse all 38 interactive ML visual guides: Linear Regression, Decision Trees, XGBoost, Gradient Descent, Neural Networks, Transformers, and Math."
+  description="Browse all 39 interactive ML visual guides: Linear Regression, Decision Trees, XGBoost, Neural Networks, Transformers, 3D Vector Databases & HNSW, and Math."
   canonicalUrl="https://seeingml.com/learn/"
   ogImage="https://seeingml.com/og/learn.png"
-  ogImageAlt="SeeingML Visual Library: 38 interactive machine learning guides with unique visual labs"
+  ogImageAlt="SeeingML Visual Library: 39 interactive machine learning guides with unique visual labs"
   keywords={[
     'interactive machine learning guides',
     'machine learning visualization',
@@ -210,7 +210,11 @@ const libraryJsonLd = learnLibraryJsonLd(orderedAllChapters);
                   >
                     <div class="relative h-40 w-full overflow-hidden border-b border-[var(--color-border-subtle)]">
                       <PathVisual variant={ch.slug} accent={domain.color} />
-                      {ch.isFlagship && (
+                      {ch.is3D ? (
+                        <span class="absolute left-2.5 top-2.5 rounded-full bg-[var(--color-domain-7)] px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
+                          ✦ 3D WebGL
+                        </span>
+                      ) : ch.isFlagship && (
                         <span class="absolute left-2.5 top-2.5 rounded-full bg-[var(--color-accent)] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
                           ✦ Visual Story
                         </span>

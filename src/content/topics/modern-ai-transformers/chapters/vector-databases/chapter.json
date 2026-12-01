@@ -1,0 +1,121 @@
+{
+  "id": "vector-databases",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "vector-databases",
+  "title": "Vector Databases & HNSW",
+  "shortTitle": "Vector Databases & HNSW",
+  "tagline": "Fly inside a 3D multi-layer HNSW skip graph to see how vector databases search millions of embeddings in milliseconds, compare IVF vs. HNSW, and shrink RAM 32x with Product Quantization.",
+  "overview": "An interactive 3D visual guide to vector databases, approximate nearest neighbor (ANN) search, and the HNSW algorithm. Orbit stacked HNSW express layers, compare brute-force flat scan against IVF Voronoi pruning, compress 1,536-dim embeddings with Product Quantization, and avoid production metadata filtering traps.",
+  "realWorldHook": "Searching 10 million embeddings with brute-force cosine similarity is like driving door to door down every residential street in Europe to find one cafe. HNSW builds express flights (Layer 2) and regional highways (Layer 1) directly above your neighborhood map (Layer 0) so every query lands in milliseconds.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "is3D": true,
+  "wideStage": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "vdb-obj-1",
+      "bloom": "understand",
+      "text": "Explain what a vector database stores and why exact brute-force nearest-neighbor search hits an O(N) latency wall at million-vector scale."
+    },
+    {
+      "id": "vdb-obj-2",
+      "bloom": "apply",
+      "text": "Trace how HNSW (Hierarchical Navigable Small World) combines greedy descent across sparse upper skip layers with Layer 0 beam search tuned by M, efConstruction, and efSearch."
+    },
+    {
+      "id": "vdb-obj-3",
+      "bloom": "analyse",
+      "text": "Compare HNSW against IVF Voronoi partitioning and Product Quantization (PQ) across Recall@K, query latency, RAM consumption, and reranking recovery."
+    },
+    {
+      "id": "vdb-obj-4",
+      "bloom": "evaluate",
+      "text": "Diagnose post-filtering recall collapse under selective metadata predicates and choose appropriately between FAISS, pgvector, Qdrant, Milvus, and DiskANN."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a vector database in AI?",
+      "answer": "A vector database is a specialized data store built to index and search high-dimensional numerical embeddings (such as 1,536-dimensional text or image vectors) by semantic similarity rather than exact keyword or SQL equality. It pairs Approximate Nearest Neighbor (ANN) indexes like HNSW or IVF with metadata filtering, persistence, and horizontal scaling for RAG and semantic search."
+    },
+    {
+      "question": "How do vector databases work under the hood?",
+      "answer": "First, an embedding model converts each document, image, or product into a dense vector of numbers. Instead of scanning every stored vector on every query (which scales linearly as O(N)), the database builds a smart search structure such as a multi-layer HNSW proximity graph or IVF Voronoi clusters so queries evaluate only a tiny fraction of vectors while returning near-exact top-K matches."
+    },
+    {
+      "question": "What is the HNSW algorithm and why is it so fast?",
+      "answer": "HNSW (Hierarchical Navigable Small World, Malkov and Yashunin 2018) is a multi-layer proximity graph modeled like a 3D skip list. Sparse upper layers carry long-range express links across the whole vector space, while the dense bottom layer (Layer 0) connects local semantic neighbors. A query starts at the top, hops rapidly across clusters, drops vertically to finer layers, and runs a local beam search controlled by efSearch in roughly O(log N) distance checks."
+    },
+    {
+      "question": "HNSW vs. IVF: which vector index should I choose?",
+      "answer": "Choose HNSW when you want the fastest sub-millisecond query latency and highest Recall@K (95% to 99%+) and have enough RAM to hold the graph edges alongside your vectors. Choose IVF (especially IVF-PQ) when memory budget is tight, index build times must stay fast on massive datasets, or you can tolerate slightly higher query latency by tuning nprobe."
+    },
+    {
+      "question": "What is product quantization (PQ) in vector search?",
+      "answer": "Product Quantization compresses high-dimensional float32 vectors by 16x to 64x by splitting each vector into m independent subvectors and replacing each subvector with a single 1-byte ID pointing to its nearest learned K-Means centroid. At query time, Asymmetric Distance Computation (ADC) approximates distances using fast lookup-table additions, and oversampling plus exact float32 reranking recovers near-100% Recall@K."
+    },
+    {
+      "question": "Is FAISS a vector database, and how does it compare to Qdrant or pgvector?",
+      "answer": "No: FAISS (Facebook AI Similarity Search) is a high-performance C++/Python indexing library for in-memory and GPU nearest-neighbor search, not a full database. It lacks built-in CRUD persistence, crash recovery, replication, and rich metadata filtering out of the box. Dedicated vector databases (Qdrant, Milvus, Weaviate) or Postgres extensions (pgvector) wrap ANN algorithms like HNSW with storage durability, hybrid filtering, and production APIs."
+    }
+  ],
+  "sections": [
+    {
+      "id": "vdb-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 13,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Vector Databases & HNSW Explained in 3D"
+    },
+    {
+      "id": "vdb-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 6,
+  "estimatedMinutes": 14,
+  "difficulty": "intermediate",
+  "previousChapterId": "fine-tuning-lora-rlhf",
+  "nextChapterId": "rag-and-ai-agents",
+  "seo": {
+    "title": "Vector Databases & HNSW: Interactive 3D Guide | SeeingML",
+    "description": "Explore vector databases and the HNSW algorithm in interactive 3D: fly through skip-graph layers, compare IVF vs HNSW, and compress embeddings with PQ.",
+    "keywords": [
+      "vector database",
+      "what is a vector database",
+      "hnsw",
+      "hnsw algorithm",
+      "hierarchical navigable small world",
+      "approximate nearest neighbor",
+      "hnsw vs ivf",
+      "product quantization",
+      "vector search",
+      "pgvector hnsw"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/vector-databases/",
+    "ogTitle": "Vector Databases & HNSW: Interactive 3D Guide | SeeingML",
+    "ogDescription": "Explore vector databases and the HNSW algorithm in interactive 3D: fly through skip-graph layers, compare IVF vs HNSW, and compress embeddings with PQ.",
+    "ogImage": "https://seeingml.com/og/vector-databases.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Vector Databases & HNSW: Interactive 3D Guide | SeeingML",
+    "twitterDescription": "Explore vector databases and the HNSW algorithm in interactive 3D: fly through skip-graph layers, compare IVF vs HNSW, and compress embeddings with PQ.",
+    "twitterImage": "https://seeingml.com/og/vector-databases.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

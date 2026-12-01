@@ -136,11 +136,11 @@ export const DOMAINS: readonly Domain[] = [
     slug: 'modern-ai-llms',
     title: 'Modern AI & LLMs',
     shortTitle: 'Modern AI',
-    tagline: 'Tokenization, embeddings, self-attention, Transformers, text generation, LoRA/RLHF, and RAG + AI agents.',
+    tagline: 'Tokenization, embeddings, self-attention, Transformers, text generation, LoRA/RLHF, 3D vector databases & HNSW, and RAG + AI agents.',
     description:
-      'Demystify modern AI systems visually: how text becomes subword tokens and meaning coordinates, how self-attention links context inside Transformers, how temperature shapes generation, and how LoRA, RLHF, RAG, and AI agents work in production.',
+      'Demystify modern AI systems visually: how text becomes subword tokens and meaning coordinates, how self-attention links context inside Transformers, how temperature shapes generation, how HNSW vector databases retrieve millions of embeddings in 3D, and how LoRA, RLHF, RAG, and AI agents work in production.',
     outcome:
-      'Explain BPE tokenization, embeddings, Q/K/V self-attention, Transformer blocks, temperature/top-p sampling, LoRA, RLHF/DPO, RAG, and tool-using AI agents visually.',
+      'Explain BPE tokenization, embeddings, Q/K/V self-attention, Transformer blocks, temperature/top-p sampling, LoRA, RLHF/DPO, HNSW vector databases, RAG, and tool-using AI agents visually.',
     category: 'path',
     flagshipHref: '/learn/tokenization-embeddings/',
     overviewMdx: '',
@@ -151,7 +151,7 @@ export const DOMAINS: readonly Domain[] = [
     prerequisiteDomains: ['neural-networks-deep-learning'],
     seo: makeSeo(
       'Modern AI & LLMs',
-      'Embeddings, self-attention, Transformers, LLM generation, LoRA, RLHF, RAG, and AI agents explained visually through 24 interactive labs.',
+      'Embeddings, self-attention, Transformers, LLM generation, LoRA, RLHF, 3D vector databases & HNSW, RAG, and AI agents explained visually through 28 interactive labs.',
       'modern-ai-llms',
     ),
     status: 'published',

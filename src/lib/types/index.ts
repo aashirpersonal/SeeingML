@@ -189,6 +189,8 @@ export interface Chapter {
   readonly realWorldHook: string;
   readonly layout?: 'classic' | 'visual-story';
   readonly isFlagship?: boolean;
+  readonly is3D?: boolean;
+  readonly wideStage?: boolean;
   readonly interactiveCount?: number;
   readonly learningObjectives: readonly LearningObjective[];
   readonly faq: readonly FAQItem[];

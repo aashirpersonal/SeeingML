@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://seeingml.com">
-    <img src="./public/og/default.png" alt="SeeingML: Machine Learning, Explained Visually across 38 interactive guides and 154 hands-on labs" width="100%" />
+    <img src="./public/og/default.png" alt="SeeingML: Machine Learning, Explained Visually across 39 interactive guides and 158 hands-on labs" width="100%" />
   </a>
 </p>
 
@@ -12,8 +12,8 @@
 
 <p align="center">
   <a href="https://seeingml.com"><img src="https://img.shields.io/badge/Live-seeingml.com-7c6fcd?style=flat-square" alt="Live at seeingml.com" /></a>
-  <a href="https://seeingml.com/learn/"><img src="https://img.shields.io/badge/Guides-38%20Interactive-4aadbd?style=flat-square" alt="38 Interactive Guides" /></a>
-  <a href="https://seeingml.com/learn/"><img src="https://img.shields.io/badge/Labs-154%20Hands--On-d4904a?style=flat-square" alt="154 Hands-On Labs" /></a>
+  <a href="https://seeingml.com/learn/"><img src="https://img.shields.io/badge/Guides-39%20Interactive-4aadbd?style=flat-square" alt="39 Interactive Guides" /></a>
+  <a href="https://seeingml.com/learn/"><img src="https://img.shields.io/badge/Labs-158%20Hands--On-d4904a?style=flat-square" alt="158 Hands-On Labs" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/Code%20License-MIT-4aaa80?style=flat-square" alt="Code License: MIT" /></a>
   <a href="./LICENSE-CONTENT"><img src="https://img.shields.io/badge/Content%20License-CC%20BY--NC--SA%204.0-c45c99?style=flat-square" alt="Content License: CC BY-NC-SA 4.0" /></a>
 </p>
@@ -21,7 +21,7 @@
 <p align="center">
   <a href="https://seeingml.com"><strong>Explore Live Site →</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://seeingml.com/learn/">Browse All 38 Guides</a>
+  <a href="https://seeingml.com/learn/">Browse All 39 Guides</a>
   &nbsp;&middot;&nbsp;
   <a href="https://seeingml.com/changelog/">Changelog</a>
   &nbsp;&middot;&nbsp;
@@ -65,8 +65,8 @@ Most machine learning resources sit at one of two extremes: dense academic walls
       </a>
     </td>
     <td width="50%">
-      <a href="https://seeingml.com/learn/self-attention/">
-        <img src="./public/og/self-attention.png" alt="Self-Attention Explained interactive guide" />
+      <a href="https://seeingml.com/learn/vector-databases/">
+        <img src="./public/og/vector-databases.png" alt="Vector Databases & HNSW 3D interactive guide" />
       </a>
     </td>
   </tr>
@@ -74,7 +74,7 @@ Most machine learning resources sit at one of two extremes: dense academic walls
 
 ---
 
-## Curriculum Overview (38 Guides · 154 Interactive Labs)
+## Curriculum Overview (39 Guides · 158 Interactive Labs)
 
 Every guide lives at a clean canonical URL (`/learn/<slug>`) browsable in one click from [seeingml.com/learn](https://seeingml.com/learn/):
 
@@ -84,11 +84,11 @@ Every guide lives at a clean canonical URL (`/learn/<slug>`) browsable in one cl
 | **[02 · Working With Data](https://seeingml.com/learn/#working-with-data)** | 8 | 32 | Descriptive stats, distributions, missing data & outliers, encoding, scaling, distance metrics, feature engineering, PCA |
 | **[03 · Core ML Models](https://seeingml.com/learn/#core-ml-models)** | 6 | 24 | KNN, Decision Trees, Random Forests, Gradient Boosting (XGBoost/LightGBM), SVMs, K-Means Clustering |
 | **[04 · Neural Networks & Deep Learning](https://seeingml.com/learn/#neural-networks-deep-learning)** | 6 | 24 | Perceptrons & XOR, ReLU/Sigmoid/GELU activations, Backpropagation, SGD & Adam, Dropout & Batch Norm, CNNs |
-| **[05 · Modern AI & LLMs](https://seeingml.com/learn/#modern-ai-llms)** | 6 | 24 | BPE tokenization & embeddings, Self-Attention, Transformers, Temperature/Top-P decoding, LoRA & RLHF, RAG & AI Agents |
+| **[05 · Modern AI & LLMs](https://seeingml.com/learn/#modern-ai-llms)** | 7 | 28 | BPE tokenization & embeddings, Self-Attention, Transformers, Temperature/Top-P decoding, LoRA & RLHF, 3D Vector Databases & HNSW, RAG & AI Agents |
 | **[Visual Math Toolkit](https://seeingml.com/learn/#math-toolkit)** *(Optional)* | 6 | 24 | Vectors & dot products, span & basis, matrix transformations, eigenvectors, gradients, the chain rule |
 
 <details>
-<summary><strong>Browse all 38 direct guide links</strong></summary>
+<summary><strong>Browse all 39 direct guide links</strong></summary>
 
 #### Path 01: How Machines Learn (6 guides, 26 labs)
 - [Linear Regression](https://seeingml.com/learn/linear-regression/) (5 labs)
@@ -124,12 +124,13 @@ Every guide lives at a clean canonical URL (`/learn/<slug>`) browsable in one cl
 - [Batch Normalization, Dropout & Weight Decay](https://seeingml.com/learn/dropout-batch-normalization/) (4 labs)
 - [Convolutional Neural Networks (CNNs)](https://seeingml.com/learn/convolutional-neural-networks/) (4 labs)
 
-#### Path 05: Modern AI & LLMs (6 guides, 24 labs)
+#### Path 05: Modern AI & LLMs (7 guides, 28 labs)
 - [Tokenization & Word Embeddings](https://seeingml.com/learn/tokenization-embeddings/) (4 labs)
 - [Self-Attention & the Attention Mechanism](https://seeingml.com/learn/self-attention/) (4 labs)
 - [Transformer Architecture & KV Cache](https://seeingml.com/learn/transformers/) (4 labs)
 - [LLM Temperature, Top-K & Top-P Sampling](https://seeingml.com/learn/llm-text-generation/) (4 labs)
 - [LoRA Fine-Tuning, RLHF & DPO (Post-Training)](https://seeingml.com/learn/fine-tuning-lora-rlhf/) (4 labs)
+- [Vector Databases & HNSW (3D WebGL)](https://seeingml.com/learn/vector-databases/) (4 labs)
 - [RAG & AI Agents](https://seeingml.com/learn/rag-and-ai-agents/) (4 labs)
 
 #### Optional Reference: Visual Math Toolkit (6 guides, 24 labs)
@@ -146,17 +147,17 @@ Every guide lives at a clean canonical URL (`/learn/<slug>`) browsable in one cl
 
 ## Architecture & Tech Stack
 
-SeeingML builds into pure static HTML, CSS, and selective React islands (`43` static pages built in ~3 seconds) deployed on Cloudflare Workers Static Assets.
+SeeingML builds into pure static HTML, CSS, and selective React islands (`44` static pages built in ~4 seconds) deployed on Cloudflare Workers Static Assets.
 
 | Layer | Technology | Role |
 |---|---|---|
 | Framework | [Astro 5](https://astro.build) (`output: 'static'`) | Static site generation, MDX content layer, XML sitemap |
 | Language | TypeScript (`strict: true`) | End-to-end typed content schemas and math engines |
-| Interactivity | React 19 Islands | 154 focused direct-manipulation labs hydrated only where needed |
-| Visualization | Declarative React SVG + D3 | Theme-aware CSS custom properties (`var(--color-*)`) with instant warm-dark/warm-light switching |
+| Interactivity | React 19 Islands | 158 focused direct-manipulation labs hydrated only where needed |
+| Visualization | Declarative React SVG, D3 & lazy-loaded Three.js WebGL | Theme-aware CSS custom properties (`var(--color-*)`) with instant warm-dark/warm-light switching and 0 KB 3D overhead on standard guides |
 | Styling | [Tailwind CSS v4](https://tailwindcss.com) | `@theme` design tokens in `src/styles/global.css` |
 | Math Rendering | KaTeX (`htmlAndMathml`) | Server-rendered equations with accessible MathML and bundled CSS |
-| Social Cards | `@resvg/resvg-js` | Build-time script generating 42 bespoke `1200x630` PNG social cards directly from the site's rendered SVGs |
+| Social Cards | `@resvg/resvg-js` | Build-time script generating 43 bespoke `1200x630` PNG social cards directly from the site's rendered SVGs |
 | Hosting | Cloudflare Workers Static Assets | Global edge delivery (`wrangler.jsonc`), custom 301 redirects (`public/_redirects`) |
 
 ### Project Structure
@@ -164,7 +165,7 @@ SeeingML builds into pure static HTML, CSS, and selective React islands (`43` st
 ```text
 SeeingML/
 ├── public/
-│   ├── og/                  # 42 generated 1200x630 Open Graph PNG cards
+│   ├── og/                  # 43 generated 1200x630 Open Graph PNG cards
 │   ├── _headers             # Security and cache headers
 │   ├── _redirects           # Legacy URL 301 redirects
 │   ├── llms.txt             # Structured site map for AI search retrieval
@@ -173,10 +174,10 @@ SeeingML/
 │   └── generate-og-png.mjs  # Renders 1200x630 OG PNG cards from built SVGs
 ├── src/
 │   ├── components/
-│   │   ├── labs/            # 154 bespoke interactive lab components by guide
+│   │   ├── labs/            # 158 bespoke interactive lab components by guide
 │   │   ├── sections/        # Interactive checkpoints and editorial containers
-│   │   └── ui/              # Hero sandboxes, 44 unique PathVisual SVGs, Header, Footer
-│   ├── content/topics/      # 38 visual-story MDX guides, metadata, FAQs, checkpoints
+│   │   └── ui/              # Hero sandboxes, 45 unique PathVisual SVGs, Header, Footer
+│   ├── content/topics/      # 39 visual-story MDX guides, metadata, FAQs, checkpoints
 │   ├── layouts/             # BaseLayout (SEO, JSON-LD, Scholar citation meta), SidebarLayout
 │   ├── lib/
 │   │   ├── data/            # Learning path definitions
@@ -209,7 +210,7 @@ npm run dev                 # Start local Astro dev server
 npm run validate:all        # Verify figure registry & client:load hydration directives
 npm run typecheck           # Strict TypeScript check (tsc --noEmit)
 npm run build               # Production static build -> dist/
-npm run generate:og         # Regenerate all 42 OG PNG social cards from dist/ SVGs
+npm run generate:og         # Regenerate all 43 OG PNG social cards from dist/ SVGs
 npm run preview             # Preview production dist/ build locally
 ```
 

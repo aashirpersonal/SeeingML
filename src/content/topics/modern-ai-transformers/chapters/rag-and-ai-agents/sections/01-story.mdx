@@ -31,7 +31,7 @@ Toggle between **Closed-Book LLM** and **RAG (Open-Book)** across both company q
 
 ## Why pure vector search is not enough: Hybrid Search & Chunking
 
-Many teams build their first RAG demo with pure [Vector Embeddings](/learn/tokenization-embeddings/), celebrate on paraphrased queries like *"Can I get my money back?"*, and then get shocked when users search an exact internal ticket or error code like `"ERR_5092"` and get totally irrelevant matches!
+Many teams build their first RAG demo with pure [Vector Embeddings](/learn/tokenization-embeddings/) stored in a [Vector Database with HNSW](/learn/vector-databases/), celebrate on paraphrased queries like *"Can I get my money back?"*, and then get shocked when users search an exact internal ticket or error code like `"ERR_5092"` and get totally irrelevant matches!
 
 Compare **Keyword Only (BM25)**, **Vector Embeddings Only**, and **Hybrid Search (BM25 + Vectors + Reranker)** on BOTH query styles below!
 

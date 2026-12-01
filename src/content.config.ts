@@ -75,6 +75,8 @@ const chapterSchema = z.object({
   realWorldHook: z.string(),
   layout: z.enum(['classic', 'visual-story']).optional(),
   isFlagship: z.boolean().optional(),
+  is3D: z.boolean().optional(),
+  wideStage: z.boolean().optional(),
   interactiveCount: z.number().optional(),
   learningObjectives: z.array(
     z.object({

@@ -1,7 +1,7 @@
 {
   "name": "seeingml",
-  "version": "2.5.0",
-  "description": "Interactive visual learning platform for machine learning: 38 guides and 154 hands-on labs.",
+  "version": "2.6.0",
+  "description": "Interactive visual learning platform for machine learning: 39 guides and 158 hands-on labs.",
   "homepage": "https://seeingml.com",
   "repository": {
     "type": "git",
@@ -37,6 +37,7 @@
     "@tailwindcss/vite": "^4.2.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^8.57.1",
     "@typescript-eslint/parser": "^8.57.1",
     "astro": "^5.18.1",
@@ -55,6 +56,7 @@
     "@types/d3": "^7.4.3",
     "@types/katex": "^0.16.8",
     "d3": "^7.9.0",
-    "katex": "^0.16.40"
+    "katex": "^0.16.40",
+    "three": "^0.187.0"
   }
 }
