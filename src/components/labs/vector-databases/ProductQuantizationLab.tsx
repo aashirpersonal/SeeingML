@@ -68,6 +68,10 @@ export function ProductQuantizationLab() {
       </div>
 
       <div className="p-5">
+        <div className="mb-4 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          Instead of storing all 1,536 decimal numbers for every article in RAM, Product Quantization slices each vector into short chunks and stores a 1-byte nearest-centroid ID per chunk. Click any compression preset below and toggle Exact Rerank to see how recall recovers.
+        </div>
+
         {/* Step 1: Visual Subspace Slicing Diagram */}
         <div className="mb-5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

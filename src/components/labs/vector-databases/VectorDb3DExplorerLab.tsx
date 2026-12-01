@@ -421,12 +421,23 @@ export function VectorDb3DExplorerLab() {
       }
 
       el.style.display = 'block';
-      const padX = lbl.tone === 'layer' ? 74 : lbl.tone === 'cluster' ? 52 : 24;
+      const padX =
+        lbl.tone === 'layer'
+          ? 76
+          : lbl.tone === 'query'
+            ? 62
+            : lbl.tone === 'cluster' || lbl.tone === 'entry'
+              ? 52
+              : 28;
       const clampedX = Math.max(
         padX,
         Math.min(overlay.clientWidth - padX, Math.round(lbl.x)),
       );
-      el.style.transform = `translate3d(${clampedX}px, ${Math.round(lbl.y)}px, 0) translate(-50%, -50%)`;
+      const clampedY = Math.max(
+        20,
+        Math.min(overlay.clientHeight - 28, Math.round(lbl.y)),
+      );
+      el.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0) translate(-50%, -50%)`;
 
       if (lbl.tone === 'layer') {
         el.className =
