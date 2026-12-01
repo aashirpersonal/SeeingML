@@ -847,6 +847,8 @@ export function VectorDb3DExplorerLab() {
   return (
     <div
       ref={stageWrapperRef}
+      role="region"
+      aria-label="Interactive 3D Vector Database Walkthrough"
       className={`flex flex-col overflow-hidden border border-[var(--color-border)] bg-[var(--color-bg-subtle)] ${
         theaterMode
           ? 'fixed inset-0 z-[100] m-0 h-[100dvh] w-screen rounded-none border-0'
