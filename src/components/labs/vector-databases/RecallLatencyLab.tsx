@@ -287,10 +287,10 @@ export function RecallLatencyLab() {
               Production Extrapolation ({scalePreset.label} Vectors · 1,536 Dims · Float32)
             </span>
 
-            <div className="mt-3 grid grid-cols-3 gap-3">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <div className="flex justify-between text-[11px]">
-                  <label htmlFor="scale-ef" className="text-[var(--color-text-muted)]">efSearch</label>
+                  <label htmlFor="scale-ef" className="text-[var(--color-text-muted)]">Thoroughness (efSearch)</label>
                   <span className="font-mono font-bold text-[var(--color-text)]">{efSearch}</span>
                 </div>
                 <input
@@ -306,7 +306,7 @@ export function RecallLatencyLab() {
               </div>
               <div>
                 <div className="flex justify-between text-[11px]">
-                  <label htmlFor="scale-m" className="text-[var(--color-text-muted)]">HNSW M</label>
+                  <label htmlFor="scale-m" className="text-[var(--color-text-muted)]">Links/Node (M)</label>
                   <span className="font-mono font-bold text-[var(--color-text)]">{M}</span>
                 </div>
                 <input
@@ -322,7 +322,7 @@ export function RecallLatencyLab() {
               </div>
               <div>
                 <div className="flex justify-between text-[11px]">
-                  <label htmlFor="scale-nprobe" className="text-[var(--color-text-muted)]">IVF nprobe</label>
+                  <label htmlFor="scale-nprobe" className="text-[var(--color-text-muted)]">Zones Opened (nprobe)</label>
                   <span className="font-mono font-bold text-[var(--color-text)]">{nprobe}</span>
                 </div>
                 <input

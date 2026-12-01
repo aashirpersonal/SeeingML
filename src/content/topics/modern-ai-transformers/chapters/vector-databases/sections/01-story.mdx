@@ -18,11 +18,11 @@ import { RecallLatencyLab } from '@components/labs/vector-databases/RecallLatenc
 import { ProductQuantizationLab } from '@components/labs/vector-databases/ProductQuantizationLab';
 import { VectorStackLab } from '@components/labs/vector-databases/VectorStackLab';
 
-What is a **vector database**? Imagine running semantic search over 10 million research articles, support tickets, or product descriptions. An embedding model (from [Tokenization & Word Embeddings](/learn/tokenization-embeddings/)) turns every passage into a 1,536-number coordinate vector so related meanings sit close together in space.
+What is a **vector database**? Imagine running a digital library of 10 million articles. A visitor asks: *"How do space telescopes detect water on alien moons?"* Regular keyword search struggles when the best article is titled *"Europa Subsurface Saltwater Ocean"* and never even repeats the word *"telescopes"*.
 
-If you compare a user's query vector against every stored document using [Cosine Similarity](/learn/similarity-distance/) (exact brute-force [K-Nearest Neighbors](/learn/k-nearest-neighbors/)), you hit an unforgiving **O(N) wall**: 10 million dot products per query burns seconds of CPU time. A **vector database** solves this with **Approximate Nearest Neighbor (ANN)** indexes, trading a tiny fraction of exactness (say 98% instead of 100% Recall@5) for a **1,000x to 10,000x speedup**.
+An AI embedding model (from [Tokenization & Word Embeddings](/learn/tokenization-embeddings/)) solves this by turning every article into coordinates on a **map of meaning**, so similar ideas sit right next to each other. A **vector database** stores that map and builds smart shortcuts (called **Approximate Nearest Neighbor** indexes, like **HNSW**) so you can find the closest matching articles in milliseconds instead of checking every single document one by one.
 
-Step inside the live **3D HNSW Explorer** below. Click **Play Tour** (or **Next Stage**) for a camera-guided flythrough from **Brute-Force Flat Scan** to **Layer 2 Express Hops**, **Layer 1 Vertical Descent**, **Layer 0 Beam Search**, and **IVF Voronoi Pruning**, or grab the canvas right now to orbit, hover nodes for real cosine similarity, click any sphere to fire a new query, and tune `efSearch`, `M`, and `nprobe` live!
+**Start with Step 1 below and click Next Step.** We will build a 3D vector database **one floor at a time**, watching each step animate live before unlocking the full **Free 3D Sandbox**.
 
 <div id="hnsw-3d-explorer" class="scroll-mt-24"></div>
 
@@ -34,20 +34,20 @@ Step inside the live **3D HNSW Explorer** below. Click **Play Tour** (or **Next 
 
 ## How the HNSW algorithm skips millions of vectors
 
-The dominant index inside modern vector databases is **HNSW (Hierarchical Navigable Small World)**, introduced by Malkov and Yashunin (2018). Think of HNSW as a **3D highway system** stacked above your data, or a multidimensional cousin of the classic **Skip List**:
+Now that you have watched the 3 floors rise and seen the glowing orb hop across them, let's put official names to what just happened. That 3-story shortcut map is called **HNSW (Hierarchical Navigable Small World)**, introduced by Malkov and Yashunin (2018), built on the same distance math you saw in [Cosine Similarity](/learn/similarity-distance/) and [K-Nearest Neighbors](/learn/k-nearest-neighbors/):
 
-- **Layer 2 (Express Flights):** Only a tiny exponentially sampled fraction of documents gets promoted here. Long-range bridges cross the entire semantic map in 1 or 2 greedy hops, letting a query jump from *Culinary & Coffee* straight to *Space & Astrophysics* in milliseconds.
-- **Layer 1 (Regional Highways):** When no Layer 2 neighbor gets closer to the query, HNSW drops straight down the glowing vertical elevator pillar to the exact same node on Layer 1. Medium-range links narrow the search to the target neighborhood.
-- **Layer 0 (Local Streets + Beam Search):** Every vector lives on the dense ground floor. Instead of greedy single-path walking (which can get trapped in a local dead end), HNSW maintains a dynamic priority queue of the **`efSearch`** closest candidates discovered so far, expanding promising neighborhoods until no closer candidate remains.
+- **Floor 2 (Express Flights):** Only a tiny fraction of articles gets promoted to the top floor. Long-range bridges cross the entire meaning map in 1 or 2 hops, jumping from *Culinary & Coffee* straight over to *Space & Astrophysics* in milliseconds.
+- **Floor 1 (Regional Highways):** When no Floor 2 hub gets closer to your question, the search takes the glowing cyan vertical elevator straight down to the exact same article on Floor 1, where medium-range links narrow in on the target region.
+- **Floor 0 (Local Streets + Beam Search):** Every article lives on the ground floor. Instead of stopping at the first local dead end, HNSW keeps a live shortlist of backup candidates called **`efSearch`** (search thoroughness) until it is confident it found the true closest neighbors.
 
-Three knobs govern almost every real-world HNSW deployment:
+Three knobs govern almost every real-world HNSW deployment (all unlocked in the **Free 3D Sandbox** tab above):
 
-1. **`M` (max links per node):** Higher `M` (typically `16` to `32` in production) builds a richer highway mesh with higher recall, at the cost of extra RAM per vector (`~2M` edges on Layer 0) and slower indexing.
-2. **`efConstruction` (build-time beam width):** Controls how thoroughly HNSW searches for diverse neighbors when inserting each new document. Higher values (`100` to `200`) produce cleaner graphs once at build time with zero query-time RAM penalty.
-3. **`efSearch` (query-time beam width):** Your live speed-vs-accuracy throttle! Raising `efSearch` visits more Layer 0 candidates and eliminates local minima; lowering it slashes latency immediately.
+1. **`efSearch` (Search thoroughness at query time):** Your live speed-vs-accuracy dial! Raising `efSearch` checks more nearby ground-floor streets and prevents missed matches; lowering it speeds up every query immediately.
+2. **`M` (Links per article):** Higher `M` (typically `16` to `32` in production) builds more highway bridges for higher accuracy, at the cost of extra RAM per article (`~2M` edges on Floor 0).
+3. **`efConstruction` (Map-building effort):** Controls how carefully HNSW picks diverse bridges once when adding articles to the library. Higher values (`100` to `200`) build a cleaner map with zero extra RAM cost at query time.
 
 <Callout type="tip">
-  <strong>Try breaking HNSW in the 3D Explorer above:</strong> select the <strong>Ancient Roman Harbors</strong> query (which bridges History and Oceans) and slide <code>efSearch</code> down to <strong>1</strong>. Because Layer 0 stops the instant greedy descent hits a local pocket, recall drops! Raise <code>efSearch</code> back to <strong>12</strong> and watch the beam bridge across and recover 100% Recall@5.
+  <strong>Try breaking HNSW yourself:</strong> jump to <strong>Step 6 (Local Search)</strong> above and click <em>"Try tricky query at efSearch=1"</em>. Because the ground floor stops checking the instant it hits a local pocket, accuracy drops! Drag <strong>Search Thoroughness (efSearch)</strong> back up to <strong>12</strong> and watch the search bridge across and hit 100% accuracy.
 </Callout>
 
 ---

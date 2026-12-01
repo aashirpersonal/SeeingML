@@ -72,7 +72,7 @@ export function ProductQuantizationLab() {
         <div className="mb-5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-              1. Slice One 1,536-Dim Float32 Vector (6,144 Bytes) Into m Subvectors
+              1. Slice One Big Vector (1,536 Numbers = 6,144 Bytes) Into Short Chunks (m)
             </span>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="PQ subspace count">
               {SUBSPACE_OPTIONS.map((opt, idx) => (
