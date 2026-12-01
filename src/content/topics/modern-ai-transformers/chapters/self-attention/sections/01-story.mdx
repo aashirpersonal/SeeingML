@@ -6,10 +6,10 @@ order: 1
 title: "Self-Attention Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "Self-Attention lets every token scan the entire sequence in parallel and pull relevant context straight into its own embedding."
-  - "Query (what I seek), Key (my searchable label), and Value (my actual meaning content) compute relevance via Q·K, convert scores to % weights via Softmax, and blend matching Values."
-  - "Dividing dot products by sqrt(d_k) stops large dimensions from pushing Softmax into flat 100%/0% saturation where gradients vanish."
-  - "Multi-Head Attention lets parallel specialists track grammar, meaning, and references simultaneously, while a Causal (-∞) Mask stops generative LLMs from peeking at future words."
+  - "Self-Attention lets every word in a sentence shine a direct spotlight on the other words that clarify its meaning."
+  - "In the Library Search view, every word holds a Question Card (Query), wears a Topic Tag (Key), and carries Useful Meaning Notes (Value); Softmax turns match scores into spotlight percentages that blend the notes."
+  - "Dividing raw match scores by the square root of the vector width (sqrt(d_k)) keeps scores calm so Softmax does not lock into a frozen 100% / 0% spike."
+  - "A Causal Mask blocks future words to the right so writing models cannot peek ahead, while Multi-Head Attention runs parallel specialist readers at the same time."
 ---
 
 import { AttentionSpotlightLab } from '@components/labs/attention/AttentionSpotlightLab';
@@ -21,9 +21,11 @@ Read these two sentences aloud:
 1. *"The animal did not cross the street because **it** was too **tired**."*
 2. *"The animal did not cross the street because **it** was too **wide**."*
 
-Your brain solves both in a split second. Changing ONE single word at the end flips **"it"** from meaning **animal** to meaning **street**!
+Your brain solves both in a split second. Changing ONE single word at the very end flips **"it"** from meaning **animal** to meaning **street**!
 
-Before 2017, older recurrent neural networks (RNNs) read sentences painfully left-to-right one word at a time and quickly forgot words far back. **Self-Attention** (Vaswani et al., 2017) changed AI forever by giving every token a direct spotlight to every other token simultaneously! Toggle the sentence ending below to watch the spotlight snap instantly from **`animal`** to **`street`**!
+Before 2017, older word-by-word readers processed sentences strictly one word at a time from left to right and easily forgot clues from earlier in a long sentence. Researchers asked a bold question: *what if every word could shine a direct spotlight across the entire sentence at once and pull in clues from the words that actually matter to it?*
+
+That instant spotlight mechanism is called **Self-Attention** (introduced in the landmark 2017 Transformer paper). Flip the last word below between **`tired`** and **`wide`** to watch the spotlight from **`it`** snap immediately from **`animal`** to **`street`**!
 
 <div id="attention-spotlight" class="scroll-mt-24"></div>
 
@@ -33,13 +35,19 @@ Before 2017, older recurrent neural networks (RNNs) read sentences painfully lef
 
 ## Query, Key, and Value (Q, K, V): the Library Search analogy
 
-How does a computer calculate those exact percentage spotlight weights (`66%`, `68%`)? By turning every token's embedding into three lightweight learned roles (just three small linear layers `W_Q`, `W_K`, `W_V`):
+How does a computer decide those exact spotlight percentages (`66%` on `animal`, `68%` on `street`)? Think of every word walking into a library carrying three index cards:
 
-- **Query (`Q`):** *"What information am I currently searching for?"* (e.g., `"slept"` asks *"Who did the sleeping?"*)
-- **Key (`K`):** *"What topic label is printed on my book spine?"* (e.g., `"cat"` advertises *"I am a living noun subject!"*)
-- **Value (`V`):** *"Here are the actual contents inside my book if you pick me."*
+- **Question Card (`Query`, or `Q`):** *"What clue am I searching for right now?"* (For example, `"slept"` holds a card asking *"Who did the sleeping?"*)
+- **Topic Tag (`Key`, or `K`):** *"What topic label is printed on my book spine?"* (For example, `"cat"` wears a tag saying *"Living animal / subject"*)
+- **Useful Meaning Notes (`Value`, or `V`):** *"Here is the actual meaning inside my book if you pick me."*
 
-Click through all 4 query words in `"The tired cat slept"` below to trace every single step: `Q · K` -> divide by `√d_k` -> Softmax `%` -> blended `Value` output!
+Every word updates its meaning in three simple steps:
+
+1. **Score every match:** Compare the active word's Question Card against every word's Topic Tag to measure how well their directions line up (a multiply-and-add direction score called a **dot product**, written `Q · K`).
+2. **Turn match scores into percentages:** Pass those raw match scores through a helper called **Softmax** so they become clean spotlight percentages that add up to `100%`. Stronger matches claim a bigger slice of the spotlight.
+3. **Blend the meaning notes:** Mix every word's Useful Meaning Notes together using those exact percentages to create an updated, context-rich version of the active word!
+
+Click through all four words in `"The tired cat slept"` below to trace all three steps visually, from Question Card to Topic Tag match to the final blended Meaning Mix!
 
 <div id="qkv-library" class="scroll-mt-24"></div>
 
@@ -49,11 +57,17 @@ Click through all 4 query words in `"The tired cat slept"` below to trace every 
 
 ## Why divide by `√d_k`? (Preventing dead Softmax)
 
-Almost everyone reading the Transformer formula wonders: *"Where on Earth did that weird `÷ √d_k` come from?"*
+Almost everyone peeking under the hood of a Transformer asks the same question: *"Why do we divide the match scores by that strange square root, `√d_k`?"*
 
-Suppose `Q` and `K` are `256` numbers wide (`d_k = 256`). Multiplying and adding 256 random pairs produces huge raw numbers like `+21` and `-6`. Feed `+21` into Softmax (`e^21`), and one winner grabs `100.0%` while every other token gets `0.0%`, crushing Backpropagation gradients to **zero**!
+Imagine rolling dice or turning up a microphone amplifier. If you roll **4** dice and add them up, the total stays modest. If you roll **256** dice and add them up, the total swings wildly huge!
 
-Click from **`d_k = 4`** up to **`d_k = 256`** below to see unscaled Softmax freeze solid while dividing by `√d_k` keeps probabilities smoothly alive!
+The exact same thing happens when we compute match scores (`Q · K`). In real AI models, each word's Question Card and Topic Tag are not just 4 numbers wide; they are often **64, 128, or 256 numbers wide** (this list width is written as `d_k`). Multiplying and adding 256 pairs of numbers blasts the raw match scores sky-high like cranking a speaker volume to 1000%: instead of a calm `+2.7`, the top raw score explodes to `+21.6`!
+
+When Softmax receives booming scores like `+21.6`, it panics and slams **99.9% or 100.0%** of the spotlight onto one single word while crushing every other word flat to **0.0%**. Once the percentages lock solid at 100% and 0%, tiny adjustments barely move the output anymore, so learning signals shrink to zero and training freezes!
+
+The fix is wonderfully simple: right before Softmax, divide every raw match score by the **square root of the vector width (`√d_k`)**. For a width of 64 numbers, divide by `√64 = 8`; for 256 numbers, divide by `√256 = 16`. That turns the speaker volume right back down to a calm, healthy range so every word stays smoothly learnable.
+
+Start at **`4 nums`** below, then click **`16`**, **`64`**, and **`256`** to watch raw scores explode and freeze the left panel while dividing by `√d_k` keeps the right panel steady!
 
 <div id="sqrt-dk-scaling" class="scroll-mt-24"></div>
 
@@ -63,11 +77,12 @@ Click from **`d_k = 4`** up to **`d_k = 256`** below to see unscaled Softmax fre
 
 ## Causal Masks (no peeking!) & Multi-Head Attention
 
-Two final twists complete modern Self-Attention:
-1. **Causal Mask (`-∞` upper triangle):** When training an autoregressive LLM like GPT, Claude, or Gemini to predict the next word, `"fox"` must NOT peek ahead at `"jumped"`! Setting all future columns to `-∞` forces Softmax to assign them exact `0%` weight.
-2. **Multi-Head Attention:** Instead of one spotlight, modern LLMs run `32` to `128` parallel specialist heads at every layer (one head connects subjects to verbs, another connects adjectives to nouns, another matches code brackets!).
+Two everyday upgrades turn basic Self-Attention into the engine behind modern AI assistants:
 
-Explore both interactively below!
+1. **No peeking at future words (`Causal Mask`):** When an AI model like ChatGPT, Claude, or Gemini practices writing text, it learns by guessing the next word at every spot in a sentence at the same time. Think of a fill-in-the-blank quiz where the answer key sits right beside the blank: if `"fox"` could peek to its right and see `"jumped"`, it would cheat instead of learning! So we put one-way blinders on every word, letting it read only itself and earlier words to its left while blocking every future word to its right. This blinder is called a **Causal Mask**. Behind the scenes, the math sets every blocked future word to negative infinity (`-∞`) right before Softmax so its spotlight percentage becomes an exact `0%`.
+2. **Hiring a team of specialist readers (`Multi-Head Attention`):** One single spotlight can only look for one kind of clue at a time. When you read *"The tired fox rested after it ran"*, your mind tracks multiple threads simultaneously: `"it"` points back to `"fox"`, `"rested"` was done by `"fox"`, AND `"tired"` explains why `"fox"` rested! Instead of asking one spotlight to juggle everything, modern AI models run **`32` to `128` parallel specialist spotlights** side by side in every layer (one tracking subjects and pronouns, another tracking descriptions and timing, another tracking punctuation or code brackets), then combine all their notes together. That parallel teamwork is **Multi-Head Attention**.
+
+Test both features interactively below: click any word row in Tab 1 to inspect its blinders, then switch to Tab 2 to compare two specialist readers scanning the same sentence!
 
 <div id="multi-head-causal" class="scroll-mt-24"></div>
 
@@ -86,7 +101,7 @@ Explore both interactively below!
 
   <MathBlock latex="\operatorname{MHA}(\mathbf{X}) = \operatorname{Concat}\!\big(\text{head}_1, \dots, \text{head}_h\big)\mathbf{W}_O" />
 
-  **3. Scaling Beyond <InlineMath latex="\mathcal{O}(N^2)" /> Bottlenecks:** Standard attention materialises an <InlineMath latex="N \times N" /> matrix in GPU HBM memory. **FlashAttention** (Dao et al., 2022) tiles Q/K/V inside fast on-chip SRAM to compute exact attention in <InlineMath latex="\mathcal{O}(N)" /> memory with 3×–5× wall-clock speedups, while **Grouped-Query Attention (GQA)** (Ainslie et al., 2023; Llama 3 / Gemma 2) shares Key/Value heads across groups of Query heads to slash KV-cache RAM.
+  **3. Scaling Beyond <InlineMath latex="\mathcal{O}(N^2)" /> Bottlenecks:** Standard attention materializes an <InlineMath latex="N \times N" /> matrix in GPU HBM memory. **FlashAttention** (Dao et al., 2022) tiles Q/K/V inside fast on-chip SRAM to compute exact attention in <InlineMath latex="\mathcal{O}(N)" /> memory with 3x to 5x wall-clock speedups, while **Grouped-Query Attention (GQA)** (Ainslie et al., 2023; Llama 3 / Gemma 2) shares Key/Value heads across groups of Query heads to slash KV-cache RAM.
 </DeepDive>
 
 <DeepDive title="See Modern PyTorch Scaled Dot-Product Attention (FlashAttention Ready)" tag="Optional Code">
@@ -102,8 +117,6 @@ V = torch.randn(2, 8, 128, 64)
 out = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
 print("Attention output shape:", out.shape)  # torch.Size([2, 8, 128, 64])`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

@@ -10,51 +10,51 @@
     {
       "id": "tok-q1",
       "type": "multiple-choice",
-      "question": "Why do modern LLMs split text using Byte-Pair Encoding (BPE) subword tokens instead of splitting strictly into whole English words?",
+      "question": "Why do modern AI language models slice text using Byte-Pair Encoding (BPE) subword pieces instead of storing every whole English word?",
       "options": [
-        "Subwords keep common words as 1 token while cleanly breaking rare words, code, and typos into reusable pieces with zero out-of-vocabulary failures",
+        "Subword pieces keep common words as 1 token while cleanly breaking rare words, code, and unfamiliar emojis into reusable pieces so the model never crashes on an unknown word",
         "Because BPE deletes all spaces and punctuation",
         "Because whole words cannot be mapped to integers",
-        "Because BPE turns every letter into its own token"
+        "Because BPE turns every single letter into its own token"
       ],
       "correct": 0,
-      "explanation": "BPE balances compact sequence length (common words stay intact) with 100% open-vocabulary coverage down to raw UTF-8 bytes.",
+      "explanation": "BPE keeps common words compact (1 token) while breaking unfamiliar words or emojis into smaller reusable pieces (falling back to raw byte pieces when needed) so nothing ever crashes.",
       "linkedObjective": "tok-obj-1"
     },
     {
       "id": "tok-q2",
       "type": "multiple-choice",
-      "question": "Why did LLMs historically struggle to count how many times the letter 'r' appears in 'strawberry'?",
+      "question": "Why did AI language models historically struggle to count how many times the letter 'r' appears in 'strawberry'?",
       "options": [
-        "The tokenizer converts 'strawberry' into opaque multi-letter integer IDs ('straw' + 'berry'), so the model never sees individual characters directly",
-        "The model does not know the alphabet",
-        "Cosine similarity cannot compare fruits",
-        "Because 'r' is removed during embedding lookup"
+        "The tokenizer converts 'strawberry' into multi-letter numbered pieces ('straw' + 'berry'), so the model never directly sees the individual letters",
+        "The model does not know the English alphabet",
+        "Cosine similarity cannot compare fruit words",
+        "Because the letter 'r' is deleted before tokenization"
       ],
       "correct": 0,
-      "explanation": "Subword tokenization hides character-level spelling inside single integer IDs, making spelling and letter-counting puzzles surprisingly awkward without extra reasoning or code tools.",
+      "explanation": "Subword tokenization groups letters into multi-character token IDs (like 'straw' and 'berry'), making letter-by-letter spelling and counting puzzles surprisingly awkward for a plain model.",
       "linkedObjective": "tok-obj-1"
     },
     {
       "id": "tok-q3",
       "type": "multiple-choice",
-      "question": "What key advantage do Contextual Transformer embeddings have over classic static Word2Vec embeddings?",
+      "question": "What key advantage do Contextual Embeddings have over classic Static Embeddings like Word2Vec?",
       "options": [
-        "A word's vector shifts dynamically depending on surrounding words, separating 'river bank' cleanly from 'financial bank'",
+        "A word's coordinates shift based on surrounding words, separating 'river bank' cleanly from 'cash at the bank'",
         "They use smaller integers for token IDs",
         "They require zero training data",
-        "They assign every word the exact same coordinate"
+        "They assign every word in the dictionary the exact same coordinate"
       ],
       "correct": 0,
-      "explanation": "Static embeddings map each spelling to one permanent point, whereas Transformer self-attention blends context from surrounding tokens into every word's representation.",
+      "explanation": "Static embeddings freeze every spelling at one permanent coordinate, whereas contextual embeddings read neighboring words so ambiguous words like 'bank' slide straight into the matching neighborhood.",
       "linkedObjective": "tok-obj-4"
     },
     {
       "id": "tok-q4",
       "type": "true-or-false",
-      "statement": "Under the hood, a neural network's token embedding layer (nn.Embedding) is simply a learnable lookup matrix of shape (Vocab Size × d_model) updated via Backpropagation.",
-      "correct": true,
-      "explanation": "True! Each token ID selects one row vector from that trainable table, and gradients during training gradually organize similar tokens into clean geometric clusters.",
+      "statement": "Plain token IDs like 6891 and 6892 already tell an AI model that two words have similar meanings, so no coordinate map of meaning is needed.",
+      "correct": false,
+      "explanation": "False! Neighboring integer IDs can belong to totally unrelated words. That is why models look up each ID in an Embedding Matrix to place related words close together on a coordinate map where Cosine Similarity is high.",
       "linkedObjective": "tok-obj-2"
     }
   ]

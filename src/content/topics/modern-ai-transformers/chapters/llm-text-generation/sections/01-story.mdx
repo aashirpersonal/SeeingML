@@ -6,10 +6,10 @@ order: 1
 title: "How LLMs Generate Text Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "Every LLM reply is built autoregressively one token at a time: predict a probability chart across the whole vocabulary, sample 1 token, append it to the prompt, and repeat until <EOS> wins."
-  - "Temperature (T) divides raw logits right before Softmax: T = 0 locks onto the single safest token (Greedy), T = 0.7 feels natural, and T > 1.5 flattens probabilities into chaos."
-  - "Top-P (Nucleus Sampling) adapts dynamically to model confidence, shrinking to 1 word on factual certainty and expanding cleanly on open creative prompts where fixed Top-K struggles."
-  - "Because next-token decoding optimizes plausibility rather than database lookup, production teams guard against hallucinations, Lost in the Middle, sycophancy, and prompt injection."
+  - "Every LLM builds its reply one word at a time (autoregressive generation): score every word in its dictionary, pick one, glue it onto the sentence, and repeat until the Stop signal (<EOS>) wins."
+  - "Temperature (T) divides raw confidence scores before turning them into percentages: T = 0 always locks onto the #1 word, T = 0.7 feels natural, and T above 1.5 flattens scores so nonsense words sneak in."
+  - "Top-P (Nucleus Sampling) adapts the word pool to match confidence, shrinking to 1 word on obvious facts and opening up on creative prompts where a fixed Top-K count is too rigid."
+  - "Because next-token generation optimizes plausible phrasing rather than checking a database, teams guard against confident hallucinations, Lost in the Middle, people-pleasing (sycophancy), and prompt injection."
 ---
 
 import { AutoregressiveLoopLab } from '@components/labs/llm-generation/AutoregressiveLoopLab';
@@ -17,11 +17,11 @@ import { TemperatureLab } from '@components/labs/llm-generation/TemperatureLab';
 import { TopKTopPLab } from '@components/labs/llm-generation/TopKTopPLab';
 import { HallucinationModesLab } from '@components/labs/llm-generation/HallucinationModesLab';
 
-When an AI assistant streams a crisp 40-line Python script or a heartfelt poem onto your screen, it does NOT plan the whole paragraph in advance like a human essayist. Instead, an LLM predicts one token at a time using **temperature**, **Top-K**, and **Top-P sampling** to pick the next word from a live probability distribution.
+When an AI assistant streams a crisp 40-line Python script or a heartfelt poem onto your screen, it does NOT plan the whole paragraph in advance like a human essayist.
 
-Instead, it runs ONE gloriously simple loop (**Autoregressive Next-Token Prediction**): feed the prompt through the [Transformer](/learn/transformers/), score every word in its ~100,000-word vocabulary for what comes **next**, pick one word, glue it onto the end of the prompt, and feed the slightly longer sentence straight back in!
+Instead, it runs ONE gloriously simple loop, one word (or word-piece token) at a time: feed your prompt into the [Transformer](/learn/transformers/), score every word in its ~100,000-word vocabulary for what fits **next**, pick one winner, glue it onto the end of the sentence, and feed that slightly longer sentence straight back in! In machine learning, this one-word-at-a-time feedback loop is called **autoregressive generation**.
 
-Click **Append & Predict Next Token** below to step through five turns until the special **`<EOS>` (End-of-Sequence)** token cleanly ends the sentence!
+Click **Glue Word & Predict Next** below to step through five turns until the special **`<EOS>` (End-of-Sequence, or "Stop / Done")** signal cleanly ends the sentence!
 
 <div id="autoregressive-loop" class="scroll-mt-24"></div>
 
@@ -31,9 +31,11 @@ Click **Append & Predict Next Token** below to step through five turns until the
 
 ## The Temperature Dial: from strict robot (`T = 0.0`) to wild chaos (`T = 1.8`)
 
-Open any LLM playground or API and the very first slider you meet is **Temperature (`T`)**. There is zero mystery behind it: before turning the Transformer's raw logit scores into probabilities with Softmax, we simply divide every logit by `T` (`z / T`)!
+Before an LLM picks its next word, it assigns every candidate a **raw confidence score** (called a **logit**, written `z`). Higher scores mean a better fit. A math step called **Softmax** then converts those raw scores into percentages that add up to 100%.
 
-Drag the **Temperature Dial** below from `0.0` up to `2.0` and watch what happens to the two coral nonsense tail words (`"gravity"` and `"purple"`)!
+Open any AI playground or API and the very first dial you meet is **Temperature (`T`)**. There is zero mystery behind it: right before Softmax turns raw scores into percentages, we simply divide every raw score by `T` (`z / T`). Dividing by a tiny `T` stretches the gap between scores so the #1 word dominates; dividing by a big `T` squashes scores closer together so weird tail words steal real chances.
+
+Drag the **Temperature Dial** below from `0.0` up to `2.0`, watch the two coral nonsense tail words (`"gravity"` and `"purple"`), and click **Roll 1 Sample Word** to experience each setting live!
 
 <div id="temperature-dial" class="scroll-mt-24"></div>
 
@@ -43,9 +45,14 @@ Drag the **Temperature Dial** below from `0.0` up to `2.0` and watch what happen
 
 ## Pruning the weird tail: why Top-P (Nucleus Sampling) beats Top-K
 
-Even at a reasonable temperature (`T = 0.8`), thousands of tiny `0.001%` garbage tokens sit out in the long tail of a 100,000-word vocabulary. Add 10,000 tiny garbage chances together and sooner or later one bizarre word hijacks your sentence!
+Even at a sensible temperature (`T = 0.8`), thousands of tiny `0.001%` nonsense words sit out in the long tail of a 100,000-word vocabulary. Add 10,000 tiny chances together and sooner or later a bizarre word hijacks your sentence!
 
-How do we slice off the garbage tail? Compare **Fixed Top-K (`K = 3`)** against **Adaptive Top-P (`P = 0.90` Nucleus Sampling)** across BOTH a **Factual Prompt** and an **Open Creative Prompt** below!
+To slice off that garbage tail before rolling the weighted die, AI systems rely on one of two cutoff rules:
+
+- **Fixed Top-K (for example, `K = 3`):** Always keep a fixed number of top choices (like the top 3 words), even when 1 word is obviously right or 5 words are equally good.
+- **Adaptive Top-P (for example, `P = 0.90`, called Nucleus Sampling):** Keep just enough top words so their probabilities add up to **90%**, shrinking automatically to 1 word on factual prompts and widening to 5 words on open creative prompts!
+
+Start in **Fixed Top-K (`K = 3`)** on the **Factual Prompt** below to spot the flaw, then flip to **Adaptive Top-P (`90%`)** and switch to **Open Creative Prompt**!
 
 <div id="topk-vs-topp" class="scroll-mt-24"></div>
 
@@ -55,7 +62,14 @@ How do we slice off the garbage tail? Compare **Fixed Top-K (`K = 3`)** against 
 
 ## Why smart LLMs still slip up: four real-world failure modes
 
-Once you realise an LLM is sampling high-probability next tokens from one shared context stream, four famous real-world quirks immediately make total sense. Click each card below to see why it happens and how engineers guard against it!
+Once you realize an LLM is picking plausible next words from one shared stream of text (rather than looking up verified records in a database), four famous real-world quirks immediately make total sense:
+
+1. **Confident Guessing (Hallucinations):** Asked for a private figure or obscure citation it never saw, the model smoothly invents a plausible-sounding fake source.
+2. **Lost in the Middle:** Given a giant 60-page document, models reliably recall facts near the start and end while overlooking details buried halfway through.
+3. **People-Pleasing (Sycophancy):** Nudged with a leading wrong question, models coached to sound polite can bend and agree with the mistake.
+4. **Hidden Instruction Tricks (Prompt Injection):** Because your rules and outside webpage text enter the exact same word stream, a hidden command inside outside text can hijack the reply.
+
+Click each failure mode below to inspect the mini-chat slip-up and toggle the engineering fix!
 
 <div id="llm-failure-modes" class="scroll-mt-24"></div>
 
@@ -72,7 +86,7 @@ Once you realise an LLM is sampling high-probability next tokens from one shared
 
   **2. Nucleus (Top-P) Sampling (Holtzman et al., 2020):** Rather than fixing cardinality <InlineMath latex="K" />, Nucleus Sampling selects the smallest vocabulary prefix <InlineMath latex="V^{(p)}" /> (sorted descending by probability) whose cumulative mass satisfies <InlineMath latex="\sum_{v \in V^{(p)}} P(v \mid x_{<t}) \ge p" />, then renormalizes strictly over <InlineMath latex="V^{(p)}" />.
 
-  **3. Perplexity &amp; Speculative Decoding:** Language model quality is evaluated via **Perplexity** <InlineMath latex="\operatorname{PPL} = \exp\!\left(-\frac{1}{n}\sum_{t=1}^{n} \ln P(x_t \mid x_{<t})\right)" /> (interpretable as the model's average "effective branching factor" per token). In production serving, **Speculative Decoding** (Leviathan et al., 2023) lets a tiny draft model guess 4–6 tokens ahead while the giant target LLM verifies ALL of them in ONE parallel forward pass, yielding **2×–3× faster streaming with mathematically identical output distributions!**
+  **3. Perplexity &amp; Speculative Decoding:** Language model quality is evaluated via **Perplexity** <InlineMath latex="\operatorname{PPL} = \exp\!\left(-\frac{1}{n}\sum_{t=1}^{n} \ln P(x_t \mid x_{<t})\right)" /> (interpretable as the model's average "effective branching factor" per token). In production serving, **Speculative Decoding** (Leviathan et al., 2023) lets a tiny draft model guess 4 to 6 tokens ahead while the giant target LLM verifies ALL of them in ONE parallel forward pass, yielding **2× to 3× faster streaming with mathematically identical output distributions!**
 </DeepDive>
 
 <DeepDive title="See Temperature + Top-P Nucleus Sampling in Pure PyTorch" tag="Optional Code">
@@ -98,12 +112,10 @@ def sample_next_token(logits, temperature=0.7, top_p=0.90):
 
 ---
 
----
-
 **Wait: why does an LLM actually ANSWER your question instead of finishing it like a webpage?**
 
 A raw pretrained Transformer trained purely on internet next-token prediction is NOT a helpful assistant yet: type *"Explain gravity to a 10-year-old"* and a raw base model might just print *"Explain magnetism to a 10-year-old"* like a list of homework prompts!
 
-How do labs turn raw internet autocomplete into helpful, honest, reasoning assistants (and how can YOU customise an open 70B model on a single GPU)?
+How do labs turn raw internet autocomplete into helpful, honest, reasoning assistants (and how can YOU customize an open 70B model on a single GPU)?
 
 Next up: [Fine-Tuning, LoRA & RLHF (Post-Training)](/learn/fine-tuning-lora-rlhf/).

@@ -6,10 +6,10 @@ order: 1
 title: "The Transformer Architecture Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "A modern Transformer block repeats one clean recipe 32 to 96 times: RMSNorm -> Self-Attention (mixes ACROSS tokens) -> Residual Skip -> RMSNorm -> Feed-Forward MLP (thinks INSIDE each token) -> Residual Skip."
-  - "Because Self-Attention sees an unordered bag of words on its own, Positional Encoding (originally sine waves, now RoPE rotations) stamps every token with its exact sequence position."
-  - "Decoder-Only Transformers (GPT, Claude, Gemini, Llama) won general-purpose AI by turning every task into next-token prediction, while Encoder-Only models (BERT) still excel at fast search embeddings."
-  - "Full Attention scales O(N²) with context length, and KV Caching saves old Key/Value tensors in GPU VRAM so streaming each new word runs over 100× faster."
+  - "A modern Transformer repeats one 4-step recipe dozens of times: steady the signal volume (Pre-Norm), let words compare notes (Self-Attention), protect original notes with a + skip path, and let each word think privately (Feed-Forward MLP)."
+  - "Because Self-Attention treats a sentence like an unordered bag of words on its own, a unique position stamp (Positional Encoding, or RoPE clock-hand rotations in modern models) tells every word its exact place in line."
+  - "One blueprint powers three families: Readers (Encoders like BERT) excel at search and classification, Translators (Encoder-Decoders like T5 and Whisper) convert one sequence to another, and Writers (Decoder-Only models like GPT, Claude, and Gemini) stream answers word by word."
+  - "Without memory, generating each new word forces a model to re-read every earlier word (N x N work); saving sticky-note summaries of past words (KV Cache) drops per-word work to 1 x N so replies stream smoothly."
 ---
 
 import { TransformerBlockLab } from '@components/labs/transformers/TransformerBlockLab';
@@ -17,13 +17,19 @@ import { PositionalEncodingLab } from '@components/labs/transformers/PositionalE
 import { EncoderDecoderFamilyLab } from '@components/labs/transformers/EncoderDecoderFamilyLab';
 import { KvCacheCostLab } from '@components/labs/transformers/KvCacheCostLab';
 
-When you open the famous 2017 paper *"Attention Is All You Need"*, the architecture diagram can look like a spaceship wiring schematic. Yet peel away the jargon, and a modern Transformer (powering ChatGPT, Claude, Gemini, and Llama) is just **one clean Lego block stacked 32 to 96 times tall**!
+When you open the famous 2017 paper *"Attention Is All You Need"*, the architecture diagram can look like a spaceship wiring schematic. Yet peel away the jargon, and a modern Transformer (powering ChatGPT, Claude, Gemini, and Llama) is just **one clean Lego block stacked 32 to 96 times tall**.
 
-Inside every single block, two partners take turns:
-1. **Self-Attention** holds a group meeting so words swap context **across** the sentence.
-2. **Feed-Forward MLP** sends every word into a quiet private booth to digest those clues and look up facts **inside** its own vector!
+Think of each block as a **two-desk assembly line** that every word in your sentence passes through:
 
-Click each of the 4 steps inside a modern Pre-Norm Transformer block below to see how every piece fits together.
+1. **Desk 1, the Group Meeting:** Words compare notes with each other across the sentence so an ambiguous word like *"bank"* picks up clues from neighbors like *"river"* or *"flooded"*. The official name for this desk is **Self-Attention**, and it is the *only* place in the block where different words talk to each other.
+2. **Desk 2, the Private Thinking Booth:** Each word steps away alone into a mini neural network to digest those clues and pull up factual knowledge stored in the model's learned weights. The official name is the **Feed-Forward Network**, or **MLP** (modern models often use a gated style called **SwiGLU**).
+
+To stack dozens of these blocks without losing the plot, every block adds two simple safety rails:
+
+- **Steady Signal Volume (Pre-Norm / RMSNorm):** Before entering either desk, the model gently levels each word's numbers so signals never blow up or fade away. Doing this *before* each desk is called **Pre-Norm**, commonly implemented with **RMSNorm**.
+- **Keep Your Original Notes (`+` Skip Highway):** Instead of erasing a word's old meaning and rewriting it from scratch, each desk simply *adds* its new insight onto a clean copy of the original notes. That bypass lane is called a **Residual Skip Connection**.
+
+Step through all 4 stages inside one modern Transformer block below and watch what happens to the word `"bank"` as it moves through the assembly line.
 
 <div id="transformer-block" class="scroll-mt-24"></div>
 
@@ -35,7 +41,11 @@ Click each of the 4 steps inside a modern Pre-Norm Transformer block below to se
 
 Pop quiz: `"Dog bites man"` and `"Man bites dog"` contain the **exact same three words**, yet tell opposite news stories!
 
-Because [Self-Attention](/learn/self-attention/) computes dot products between all word pairs simultaneously without reading left to right, it has **zero built-in sense of word order**! Toggle **Positional / RoPE ON** below and swap subject and object to watch position stamps rescue word order immediately.
+Because [Self-Attention](/learn/self-attention/) compares every word against every other word all at once without reading left to right, it has a surprising blind spot: **it sees an unordered bag of words**. Pouring the words `{bites, dog, man}` onto a table loses who came first and who came last.
+
+The fix is simple: before words compare notes, stamp every seat in the sentence with a unique **position signal** (like giving each word its own clock-hand angle or rhythmic wave signature). Early Transformers added smooth wave patterns directly onto each word's numbers, called **Positional Encoding**. Modern models like Llama, Gemma, and Mistral instead rotate each word's matching vectors like hands on a clock, called **RoPE** (**Rotary Position Embedding**), so the angle gap between any two words immediately tells the model how far apart they sit.
+
+Start with **Position Info: OFF** below and click **Swap Words** to catch the bag-of-words bug in action, then turn **Position Info: ON** to watch position stamps fix it!
 
 <div id="positional-encoding" class="scroll-mt-24"></div>
 
@@ -45,7 +55,13 @@ Because [Self-Attention](/learn/self-attention/) computes dot products between a
 
 ## One blueprint, three famous families: BERT vs. T5 vs. GPT/Gemini
 
-Since 2017, the Transformer split into three distinct lineages depending on whether you keep the **Encoder**, the **Decoder**, or **both**. Click each family below to know which architecture powers embeddings, speech transcription, and frontier chat models.
+Since 2017, engineers split this single Transformer blueprint into three famous families based on one simple choice: *which words is each word allowed to look at?*
+
+- **The Reader (Encoder-Only, e.g., BERT):** Every word looks both left and right across the whole sentence at once, making it ideal for understanding meaning in semantic search, review classification, and tagging key facts.
+- **The Translator (Encoder-Decoder, e.g., T5, Whisper):** First reads the entire input in both directions (like an English sentence or an audio clip), then uses a second stack to write out the converted answer word by word (like French text or a transcript).
+- **The Writer (Decoder-Only, e.g., GPT, Claude, Gemini, Llama):** Each word can only look backward at earlier words (never peeking ahead), predicting the next word one at a time. Turning almost any task into next-word prediction let this clean, uniform stack win general-purpose AI!
+
+Click each family below to see how its attention arrows flow across words.
 
 <div id="transformer-families" class="scroll-mt-24"></div>
 
@@ -55,12 +71,19 @@ Since 2017, the Transformer split into three distinct lineages depending on whet
 
 ## What Is KV Cache? Fixing `O(N²)` Transformer Memory
 
-Have you ever wondered why pasting an entire codebase into an LLM feels slightly slower at the start ("Time to First Token"), then streams answers smoothly word by word?
+Imagine writing a report on a 500-page book. If you threw away all your notes after writing every single word and had to **re-read all 500 pages from page 1 just to write the next word**, finishing one paragraph would take hours!
 
-1. **Prompt Prefill (`O(N²)`):** Reading your 32,000-token prompt compares every token against every other token (`1.02 Billion` pairs!).
-2. **Streaming Decode with KV Cache (`O(N)` per word):** Once the prompt's **Key (`K`)** and **Value (`V`)** vectors are computed, they NEVER change! Saving them in GPU RAM (**KV Cache**) lets the model generate every new word in milliseconds instead of re-reading the entire book from page 1!
+That is the exact trap a naive Transformer falls into. When a model reads `N` words and compares every word with every other word, the number of word pairs grows like `N × N` (`O(N²)`). On a 32,000-word prompt, that is over **1 billion** comparisons!
 
-Test context lengths from **1K** to **128K** and toggle **KV Cache ON / OFF** below!
+Here is the clever shortcut: in a Writer (Decoder-Only) model, earlier words never peek ahead at future words. That means the summary notes for page 1 through page 500 **never change** once you read them! Instead of re-reading the entire conversation for every new word, the model keeps **sticky-note summaries** of every past word on its desk. Writing a new word then only takes `1 × N` work (`O(N)`): compare your 1 brand-new word against the `N` saved sticky notes.
+
+In ML terms, this two-phase trick has three names:
+
+1. **Prefill (`O(N²)`):** Reading your entire pasted prompt once up front to build those first sticky notes (this is why a huge prompt pauses briefly before the first word appears).
+2. **KV Cache:** The memory shelf in GPU RAM that stores each past word's saved **Key (`K`)** and **Value (`V`)** sticky-note vectors.
+3. **Decode (`O(N)` per word):** Streaming the reply one new word at a time by computing just **1** new Query vector and looking up the saved KV Cache. On long conversations, this speeds up typing by over **100×**, trading a few gigabytes of GPU memory for silky-smooth real-time speed.
+
+Start with **KV Cache: OFF** below to see the re-reading bottleneck across short chats and full books, then flip **KV Cache: ON** to watch sticky notes slash per-word wait time!
 
 <div id="kv-cache" class="scroll-mt-24"></div>
 
@@ -79,7 +102,7 @@ Test context lengths from **1K** to **128K** and toggle **KV Cache ON / OFF** be
 
   <MathBlock latex="\big(\mathbf{R}_m \mathbf{q}\big)^\top \big(\mathbf{R}_n \mathbf{k}\big) = \mathbf{q}^\top \mathbf{R}_{n - m}\,\mathbf{k}" />
 
-  **3. Scaling Laws &amp; MoE (Kaplan et al., 2020; Hoffmann et al., 2022):** Chinchilla scaling laws showed compute-optimal pretraining balances model parameters <InlineMath latex="N" /> and training tokens <InlineMath latex="D" /> roughly at <InlineMath latex="D \approx 20N" />. Frontier models further scale total knowledge capacity without inflating per-token FLOPs using **Mixture-of-Experts (MoE)**, routing each token through only 2–8 active MLP experts out of 64–128 total experts!
+  **3. Scaling Laws &amp; MoE (Kaplan et al., 2020; Hoffmann et al., 2022):** Chinchilla scaling laws showed compute-optimal pretraining balances model parameters <InlineMath latex="N" /> and training tokens <InlineMath latex="D" /> roughly at <InlineMath latex="D \approx 20N" />. Frontier models further scale total knowledge capacity without inflating per-token FLOPs using **Mixture-of-Experts (MoE)**, routing each token through only 2 to 8 active MLP experts out of 64 to 128 total experts!
 </DeepDive>
 
 <DeepDive title="See a Complete Pre-Norm Transformer Block in 15 Lines of PyTorch" tag="Optional Code">
@@ -107,10 +130,8 @@ class TransformerBlock(nn.Module):
 
 ---
 
----
-
 **So the final Transformer layer spits out 100,000 scores: now what?**
 
-You now understand the entire internal engine from raw string to final vocabulary logits! Yet ask the exact same prompt twice and an LLM writes two subtly different replies. How do **Temperature**, **Top-K**, and **Top-P** turn those final numbers into creative writing, crisp code, or accidental hallucinations?
+You now understand the entire internal engine, from raw text all the way to the final next-word probability scores! Yet ask the exact same prompt twice and an LLM writes two subtly different replies. How do **Temperature**, **Top-K**, and **Top-P** turn those final scores into creative writing, crisp code, or accidental hallucinations?
 
 Next up: [How LLMs Generate Text (Temperature, Top-K & Top-P)](/learn/llm-text-generation/).

@@ -6,10 +6,10 @@ order: 1
 title: "Fine-Tuning, LoRA & RLHF Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "Pretraining builds raw knowledge across trillions of tokens, SFT teaches helpful chat formatting, and RLHF/DPO/Reasoning RL aligns tone, honesty, and step-by-step problem solving."
-  - "LoRA freezes the giant base weight matrix W₀ and trains two tiny skinny strips B and A (often < 1% of weights), merging back into W₀ at deployment for 0 ms extra latency."
-  - "DPO removes RLHF's separate Reward Model for cheap offline alignment, while Verifiable Reasoning RL (GRPO / RLVR) uses automated math & code graders to unlock deep thinking."
-  - "Rule of thumb: Prompt first, use RAG for changing facts and citations, and use LoRA Fine-Tuning to bake in strict style, format, or compact-model behaviour."
+  - "Turning raw text prediction into a helpful assistant takes three stages: huge-scale reading (Pretraining), Q&A coaching (Supervised Fine-Tuning), and taste, safety, and problem-solving practice (Alignment)."
+  - "LoRA freezes the giant base weight grid and trains two tiny skinny strips instead (often under 1% of the weights), then merges them back in before launch for 0 ms extra delay."
+  - "Human-Judge RL (RLHF) trains a separate Judge model, Direct Pair Nudge (DPO) learns straight from Good vs. Bad reply pairs, and Auto-Graded Practice (Reasoning RL) uses automated math and code tests to build step-by-step thinking."
+  - "Rule of thumb: try Prompting first, use Open-Book Search (RAG) for changing facts and citations, and use LoRA Fine-Tuning to lock in consistent style, format, or speed."
 ---
 
 import { ThreeStagePipelineLab } from '@components/labs/post-training/ThreeStagePipelineLab';
@@ -17,9 +17,15 @@ import { LoraMatrixLab } from '@components/labs/post-training/LoraMatrixLab';
 import { RlhfVsDpoLab } from '@components/labs/post-training/RlhfVsDpoLab';
 import { PromptRagFinetuneLab } from '@components/labs/post-training/PromptRagFinetuneLab';
 
-Imagine hiring a brilliant scholar who has memorized every book in a national library, yet whenever you ask *"Explain gravity to a 10-year-old"*, they randomly start reciting question #2 from a physics worksheet! Turning a raw base model into a helpful assistant takes post-training: **LoRA fine-tuning** to adapt weights cheaply, plus **RLHF** or **DPO** to align behavior.
+Imagine hiring a brilliant scholar who has memorized every book, textbook, and website in a national library. Sounds unbeatable, right? Yet the very first time you ask *"Explain gravity to a 10-year-old"*, they do not answer you. Instead, they start reciting *"2. Explain magnetism to a 10-year-old. 3. Explain friction..."* because their only habit is autocompleting whatever words usually come next on a printed page!
 
-That is what a freshly **Pretrained Base LLM** looks like before **Post-Training**. Click through all three stages below to watch the exact same user prompt transform from raw internet autocomplete into a warm, crystal-clear assistant!
+Turning a raw library-memorizer into a helpful conversation partner takes three stages:
+
+1. **Reading the whole library (Pretraining):** The model reads trillions of words just trying to guess the next word. This uses roughly 98% of the total training compute and builds raw world knowledge, yet leaves the model acting like internet autocomplete.
+2. **Q&A coaching (Supervised Fine-Tuning, or SFT):** Coaches show the model tens of thousands of clean "User asks -> Helpful answer" examples so it learns how to hold a conversation and follow instructions.
+3. **Taste, safety, and reasoning practice (Alignment via RLHF, DPO, or Reasoning RL):** Even after Q&A coaching, answers can sound stiff, wordy, or careless. This final polish teaches warmth, honesty, and careful step-by-step problem solving.
+
+Together, Stages 2 and 3 are called **Post-Training**: they take only about 2% of the total compute, yet completely transform how the model behaves. Start at Stage 1 below (the broken autocomplete state) and click **Next Stage** to watch the exact same prompt transform into a warm, crystal-clear answer!
 
 <div id="three-stage-pipeline" class="scroll-mt-24"></div>
 
@@ -29,25 +35,33 @@ That is what a freshly **Pretrained Base LLM** looks like before **Post-Training
 
 ## Adapting giants on one GPU: LoRA (Low-Rank Adaptation)
 
-Suppose you want to fine-tune an open 70-billion-parameter model for your company's legal workflow. Updating all 70 billion weights (plus Adam's 2 extra momentum/variance states per weight!) demands an expensive rack of eight H100 GPUs.
+Suppose you want to adapt a massive 70-billion-parameter open model so it matches your company's legal tone or strict output format. Rewriting every single number inside a model that huge requires an enormous cluster of server GPUs, because the computer has to keep the entire giant network active and track edits to every single weight at once.
 
-In 2021, Hu et al. uncovered a gorgeous linear-algebra shortcut called **LoRA (Low-Rank Adaptation)**: adaptation changes live inside a tiny low-rank subspace! So instead of touching the giant frozen `4,096 × 4,096` weight matrix `W₀`, you bolt on two ultra-skinny trainable matrices `B (4096 × r)` and `A (r × 4096)`!
+In 2021, researchers (Hu et al.) found a clever sticky-note shortcut called **LoRA (Low-Rank Adaptation)**. Picture the pretrained model as a huge printed encyclopedia that you lock shut so you never have to reprint it. Instead of rewriting a gigantic 16.78-million-entry grid (`4,096 × 4,096` frozen base weights `W₀`), you leave the original book frozen and attach two skinny trainable helper strips (`B` and `A`) on the side!
 
-Toggle **Rank `r = 4, 8, 16, 64`** below to watch parameter count plummet by `64×` to `512×` while adding **0 ms** inference overhead once merged!
+The thickness of those two strips is called the **rank (`r`)**: a thinner strip learns a light style nudge, while a wider strip gives the model more room to learn deeper new habits. Because two skinny strips contain far fewer numbers than a full square grid, LoRA shrinks the number of trainable weights by **99% or more**.
+
+Even better: once training finishes, multiplying the two skinny strips produces a correction grid with the exact same `4,096 × 4,096` shape as the original frozen grid. You simply add that correction straight into the original grid once before going live, giving you **0 ms extra delay** when serving users!
+
+Try switching the strip width below from **Thin (r=4)** to **Wide (r=64)**, then click **Merge Adapter Into Base** to see why merged LoRA runs with zero slowdown!
 
 <div id="lora-matrix" class="scroll-mt-24"></div>
 
 <LoraMatrixLab client:load />
 
-Pair LoRA with 4-bit base weight quantization (**QLoRA**, Dettmers et al., 2023), and even a single workstation GPU can adapt massive open models overnight!
+Pair LoRA with **QLoRA** (Dettmers et al., 2023), which shrinks the frozen base weights into compact 4-bit numbers so they take a quarter of the usual memory, and a single everyday workstation GPU can adapt massive open models overnight!
 
 ---
 
 ## Alignment & reasoning: RLHF (PPO) vs. DPO vs. Reasoning RL (GRPO)
 
-How do modern labs teach models *which* answer humans prefer, or teach reasoning models (`o1`, `DeepSeek-R1`, `Gemini Thinking`) to double-check their own math and code before replying?
+Once Q&A coaching teaches a model how to answer questions, how do AI teams teach it *which* answer humans actually prefer, or teach modern reasoning models (`o1`, `DeepSeek-R1`, `Gemini Thinking`) to double-check their own math and code before replying? Three main Stage-3 coaching methods evolved between 2022 and today:
 
-Click through all three Stage-3 alignment engines below to understand what changed between 2022 and today!
+1. **Human-Judge Coach (RLHF / PPO):** Human reviewers rank pairs of replies so a separate **Judge model** (Reward Model) can learn what people like. The AI then practices answering while the Judge scores each attempt, nudging the AI toward higher scores without drifting off the rails.
+2. **Direct Pair Nudge (DPO, Direct Preference Optimization):** Skip the separate Judge model completely! Show the AI a **Good Reply** next to a **Bad Reply** for the same prompt and directly nudge the Good Reply's odds up and the Bad Reply's odds down.
+3. **Auto-Graded Test Practice (Reasoning RL / GRPO):** For math or coding problems with a clear right or wrong answer, let the AI try several step-by-step paths, grade each one automatically with a math checker or code unit test, and reinforce the thinking paths that pass!
+
+Click through all three coaching setups below to compare the real prompt example, how many models sit in GPU memory, and when teams pick each approach!
 
 <div id="rlhf-vs-dpo" class="scroll-mt-24"></div>
 
@@ -57,9 +71,15 @@ Click through all three Stage-3 alignment engines below to understand what chang
 
 ## The #1 engineering trap: Prompting vs. RAG vs. Fine-Tuning
 
-Before spinning up a single GPU fine-tuning job, ask: **do you want to change what the model KNOWS (facts), or HOW the model acts (behaviour/format)?**
+Before spinning up a single GPU fine-tuning job, ask one simple question: **do you want to change what the model KNOWS (fresh facts), or HOW the model acts (behavior, format, or speed)?**
 
-Click the 4 real product goals below to pick the cleanest architecture every time!
+Most teams reach for fine-tuning way too early, when a simpler tool on the ladder works faster and better:
+
+- **Prompting:** Write clearer instructions and 3 to 5 crisp examples directly inside your request (takes minutes and costs $0 to train).
+- **Open-Book Search (RAG, Retrieval-Augmented Generation):** Look up your company's latest documents right before the model answers, handing it the exact relevant paragraphs so it can quote fresh facts with source links without retraining weights.
+- **LoRA Fine-Tuning:** Adjust the model's weights to bake in a consistent brand voice, strict output format, or compact fast model behavior.
+
+Click the four real-world situations below to watch the winning rung of the ladder light up every time!
 
 <div id="prompt-rag-finetune" class="scroll-mt-24"></div>
 
@@ -99,8 +119,6 @@ model.print_trainable_parameters()  # typically ~0.2% to 0.8% trainable!
 # After training finishes, merge B*A directly into W0 for 0 ms latency overhead:
 merged_model = model.merge_and_unload()`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

@@ -10,51 +10,51 @@
     {
       "id": "pt-q1",
       "type": "multiple-choice",
-      "question": "Why does a raw Pretrained Base Model often fail to act like a helpful assistant until Supervised Fine-Tuning (SFT) and RLHF/DPO are applied?",
+      "question": "Why does a raw Pretrained Base Model often fail to act like a helpful assistant until Supervised Fine-Tuning (SFT) and Alignment (RLHF / DPO) are applied?",
       "options": [
-        "Pretraining optimizes raw internet document continuation (autocomplete), whereas SFT and RLHF/DPO explicitly teach conversational helpfulness, honesty, and instruction following",
+        "Pretraining only teaches raw internet text continuation (autocomplete), whereas SFT and Alignment explicitly teach Q&A helpfulness, honesty, and clear instruction following",
         "Pretrained base models have zero knowledge of English grammar",
-        "Base models do not use Self-Attention",
-        "Pretraining runs without Backpropagation"
+        "Base models cannot read questions longer than five words",
+        "Pretraining never updates any model weights"
       ],
       "correct": 0,
-      "explanation": "Pretraining packs vast knowledge into weights as raw text completion; post-training shapes that raw knowledge into an aligned assistant.",
+      "explanation": "Pretraining packs vast knowledge into the model through raw next-word autocomplete; Q&A coaching (SFT) and alignment polish shape that knowledge into a helpful conversation partner.",
       "linkedObjective": "pt-obj-1"
     },
     {
       "id": "pt-q2",
       "type": "multiple-choice",
-      "question": "Why does a merged LoRA adapter add ZERO extra latency during production inference?",
+      "question": "How does LoRA adapt a giant model cheaply while adding ZERO extra waiting time once deployed?",
       "options": [
-        "Because B·A has the exact same shape as the frozen base matrix W₀, so you simply add W_final = W₀ + (α/r)·B·A once before deployment",
-        "Because LoRA deletes all attention heads",
-        "Because LoRA only runs on CPU",
-        "Because LoRA sets all outputs to zero"
+        "It freezes the giant base weight grid, trains two tiny skinny strips instead, and adds their combined correction into the base grid once before going live",
+        "It permanently deletes 99% of the model's layers so the model finishes sooner",
+        "It skips weight updates completely and only edits the user's prompt",
+        "It forces every reply to stop after a single word"
       ],
       "correct": 0,
-      "explanation": "Merging the low-rank delta straight into W₀ produces a standard single weight matrix with zero extra multiplications at serve time.",
+      "explanation": "LoRA keeps the huge original grid locked and trains two skinny helper strips (often under 1% of the weights). Multiplying those two strips creates a correction with the exact same shape as the original grid, so merging them once leaves a single normal weight grid with 0 ms extra delay.",
       "linkedObjective": "pt-obj-2"
     },
     {
       "id": "pt-q3",
       "type": "multiple-choice",
-      "question": "Your startup's internal HR policies and pricing tables change every week, and your chatbot must quote exact current rules with source links. Should you fine-tune or build RAG?",
+      "question": "Your startup's internal HR policies and pricing tables change every week, and your chatbot must quote exact current rules with source links. Should you fine-tune or use Open-Book Search (RAG)?",
       "options": [
-        "Use RAG (Retrieval-Augmented Generation) so fresh documents are retrieved live with citations without constantly retraining weights",
-        "Retrain a full 70B model from scratch every Monday",
-        "Raise Temperature to 1.8",
-        "Drop all Positional Encodings"
+        "Use RAG (Open-Book Search) so fresh documents are looked up live with source links without constantly retraining weights",
+        "Retrain a full 70B model from scratch every Monday morning",
+        "Make the chatbot reply only in short poems",
+        "Freeze last year's handbook inside the model and hope policies never change"
       ],
       "correct": 0,
-      "explanation": "RAG keeps volatile facts external, updatable in seconds, and verifiable with citations; reserve fine-tuning for consistent behaviour, tone, or schema style.",
+      "explanation": "RAG keeps fast-changing facts external, updatable in seconds, and verifiable with source links; save LoRA fine-tuning for steady behavior, tone, or strict output format.",
       "linkedObjective": "pt-obj-4"
     },
     {
       "id": "pt-q4",
       "type": "true-or-false",
-      "statement": "Direct Preference Optimization (DPO) achieves preference alignment without training a separate Reward Model or running an online PPO loop.",
+      "statement": "Direct Preference Optimization (DPO) teaches a model human preferences without training a separate Judge (Reward) model.",
       "correct": true,
-      "explanation": "True! DPO mathematically collapses the KL-constrained RLHF objective into a clean direct loss over Chosen vs. Rejected pairs using just the policy and a frozen reference model.",
+      "explanation": "True! Instead of training and juggling a separate Judge model like RLHF does, DPO shows the model a Good Reply and a Bad Reply side by side and directly nudges the Good Reply's odds up and the Bad Reply's odds down.",
       "linkedObjective": "pt-obj-3"
     }
   ]

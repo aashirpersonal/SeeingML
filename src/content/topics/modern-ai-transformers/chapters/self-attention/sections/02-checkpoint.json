@@ -12,49 +12,49 @@
       "type": "multiple-choice",
       "question": "In the Library Search analogy of Self-Attention, what do Query (Q), Key (K), and Value (V) represent?",
       "options": [
-        "Q = what the current token is searching for, K = each token's searchable index label, V = each token's actual meaning content blended into the output",
+        "Q = the word's Question Card (what clue it seeks), K = each word's Topic Tag (book spine label), V = each word's Useful Meaning Notes blended into the result",
         "Q = the input text, K = the learning rate, V = the batch size",
-        "Q = the output probability, K = the vocabulary ID, V = the loss",
-        "All three are frozen constant copies of the word position"
+        "Q = the output percentage, K = the word ID number, V = the error score",
+        "All three are frozen copies of the word's position in the sentence"
       ],
       "correct": 0,
-      "explanation": "Q matches against every K via dot product to compute Softmax attention weights, which then compute a weighted blend of the V vectors.",
+      "explanation": "Every word compares its Question Card (Q) against every word's Topic Tag (K) via a match score (dot product), turns those scores into spotlight percentages with Softmax, and blends the matching Meaning Notes (V) together.",
       "linkedObjective": "att-obj-2"
     },
     {
       "id": "att-q2",
       "type": "multiple-choice",
-      "question": "What goes wrong if you skip dividing Q·K by sqrt(d_k) when head dimension d_k = 128?",
+      "question": "What goes wrong if you skip dividing raw match scores (Q · K) by √d_k when each word's vector is wide (such as 128 or 256 numbers wide)?",
       "options": [
-        "Dot-product magnitudes grow huge, pushing Softmax into flat 100%/0% saturation where backpropagation gradients vanish",
-        "All attention weights become negative",
-        "The causal mask stops working",
-        "Token embeddings collapse to 1 dimension"
+        "Adding so many pairs makes raw match scores explode huge, slamming Softmax into a rigid 100% / 0% spike where learning freezes",
+        "All spotlight percentages become negative numbers",
+        "The Causal Mask stops hiding future words",
+        "Every sentence gets shortened to a single word"
       ],
       "correct": 0,
-      "explanation": "Variance of Q·K grows proportionally with d_k. Dividing by sqrt(d_k) keeps logit variance near 1 so Softmax remains smooth and trainable.",
+      "explanation": "Multiplying and adding 128 or 256 pairs makes raw match scores boom like an overloaded speaker. Dividing by the square root of the vector width (√d_k) turns the scores back down to a calm range so Softmax stays smooth and trainable.",
       "linkedObjective": "att-obj-3"
     },
     {
       "id": "att-q3",
       "type": "multiple-choice",
-      "question": "During training of a decoder-only LLM (like GPT or Claude), how does the Causal Mask prevent token #3 from peeking ahead at token #4?",
+      "question": "When an AI model practices predicting the next word in a sentence, how does a Causal Mask stop a word from peeking at future words to its right?",
       "options": [
-        "It adds -infinity to all future positions (c > r) before Softmax so their attention weights equal exact 0%",
-        "It deletes token #4 from the training dataset",
-        "It multiplies future keys by +100",
-        "It trains only 1 token per week"
+        "It blocks all future words to the right (setting their pre-Softmax score to -∞) so Softmax gives them an exact 0% spotlight",
+        "It deletes all future words from the training book permanently",
+        "It multiplies future words' match scores by 100",
+        "It forces the model to read sentences backwards from right to left"
       ],
       "correct": 0,
-      "explanation": "Because exp(-infinity) = 0, masking the upper triangle strictly blocks future information while still letting GPUs train all positions in parallel.",
+      "explanation": "A Causal Mask puts one-way blinders on every word by setting all future words to its right to negative infinity (-∞) before Softmax, forcing their spotlight weight to exact 0% so the model genuinely practices predicting what comes next.",
       "linkedObjective": "att-obj-4"
     },
     {
       "id": "att-q4",
       "type": "true-or-false",
-      "statement": "Multi-Head Attention runs several smaller attention heads in parallel so different heads can specialise simultaneously in grammar, pronouns, adjectives, and structure.",
+      "statement": "Multi-Head Attention runs several specialist spotlights in parallel so different heads can track subjects, pronouns, descriptions, and structure at the same time.",
       "correct": true,
-      "explanation": "True! Each head projects into its own learned Q/K/V subspace, capturing diverse token relationships in parallel before concatenating back to d_model.",
+      "explanation": "True! Running many parallel specialist heads lets a single layer capture different kinds of links simultaneously, such as who did an action and which description belongs to which noun, before combining all their notes together.",
       "linkedObjective": "att-obj-4"
     }
   ]

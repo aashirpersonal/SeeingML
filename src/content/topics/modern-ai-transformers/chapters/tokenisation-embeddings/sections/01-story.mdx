@@ -6,10 +6,10 @@ order: 1
 title: "Tokenization & Embeddings Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "LLMs never read raw English characters directly: a BPE subword tokenizer slices text into integer token IDs (~3 to 4 characters per token on average in English)."
-  - "Tokenization explains famous LLM quirks like the 'strawberry' letter-counting riddle, arbitrary multi-digit number splits, and higher token costs in non-English scripts."
-  - "An Embedding converts each opaque token ID into a dense coordinate vector in meaning space where synonyms cluster closely under Cosine Similarity and relationships form parallel arrows."
-  - "Unlike static Word2Vec dictionaries, Transformers pass embeddings through Self-Attention so ambiguous words like 'bank' dynamically move toward 'river' or 'money'."
+  - "AI language models cannot read raw letters directly: they slice text into reusable word pieces (Subword Tokens built with Byte-Pair Encoding / BPE) and assign each piece an integer ID."
+  - "Slicing words into multi-letter pieces explains famous quirks like the 'strawberry' letter-counting riddle, uneven multi-digit number splits, and extra tokens for emojis and non-English text."
+  - "An Embedding turns each plain token ID into a coordinate on a map of meaning where related words cluster into tight neighborhoods (measured by Cosine Similarity) and relationships form parallel arrows."
+  - "Unlike older static word maps that froze each spelling in one spot, modern models adjust a word's position based on nearby words so 'river bank' and 'cash at the bank' land in completely different neighborhoods."
 ---
 
 import { BpeTokenizerLab } from '@components/labs/embeddings/BpeTokenizerLab';
@@ -17,11 +17,13 @@ import { EmbeddingMapLab } from '@components/labs/embeddings/EmbeddingMapLab';
 import { VectorAnalogyLab } from '@components/labs/embeddings/VectorAnalogyLab';
 import { ContextShiftLab } from '@components/labs/embeddings/ContextShiftLab';
 
-When you type `"Unbelievable coffee prices!"` into ChatGPT, Claude, or Gemini, the neural network inside cannot read letters, words, or emojis directly. Neural networks only multiply numbers!
+When you type `"Unbelievable coffee prices!"` into ChatGPT, Claude, or Gemini, the neural network inside cannot read letters, words, or emojis directly. Neural networks only do math with numbers!
 
-Step 1 of every Large Language Model is therefore **Subword Tokenization** (usually **Byte-Pair Encoding / BPE**). Rather than memorizing every word in human history (too huge) or feeding one letter at a time (too slow), BPE snaps text into a ~100,000-piece vocabulary of reusable word chunks and assigns each chunk an integer ID.
+How do you turn a sentence into numbers cleanly? Memorizing every word and typo in human history would require an impossibly huge dictionary, while feeding one letter at a time stretches short sentences into painfully long chains. Instead, modern models slice text into reusable word pieces, like Lego bricks: common words like `" coffee"` stay whole as 1 piece, while longer words like `"Unbelievable"` snap into smaller familiar pieces (`"Un"` + `"believ"` + `"able"`), and every piece gets an integer ID.
 
-Click through the 4 text samples below to inspect exactly what the model sees, including the real secret behind the famous **"strawberry" riddle**!
+This step is called **Subword Tokenization**, usually built with **Byte-Pair Encoding (BPE)**. It is called Byte-Pair because during setup, the computer scans billions of sentences and repeatedly merges the most frequent side-by-side pairs of characters or pieces until it builds a reusable ~100,000-piece vocabulary.
+
+Click through the 4 text samples below to inspect the exact pieces and IDs the model receives, including the real secret behind the famous **"strawberry" riddle**!
 
 <div id="bpe-tokeniser" class="scroll-mt-24"></div>
 
@@ -31,11 +33,13 @@ Click through the 4 text samples below to inspect exactly what the model sees, i
 
 ## From BPE Tokenization to Word Embeddings
 
-Wait: token ID `6891` (`" coffee"`) and token ID `6892` might be totally unrelated words! Remember the [Categorical Encoding trap](/learn/one-hot-encoding/)? Plain integer IDs carry zero sense of similarity.
+Wait: token ID `6891` (`" coffee"`) and token ID `6892` could be completely unrelated words! Remember the [Categorical Encoding trap](/learn/one-hot-encoding/)? Plain integer IDs carry zero sense of similarity.
 
-Step 2 therefore looks up each token ID inside a giant learned table called an **Embedding Matrix**, mapping every token to a point in a rich multi-dimensional **meaning map** (often 1,536 to 12,288 coordinates wide!). During training on trillions of words, words appearing in similar contexts naturally migrate into tight neighborhoods.
+To represent meaning, imagine placing every word onto a giant map using coordinates. On a tiny 2-number map, `"king"` might sit at `(6.2, 7.4)` right next door to `"queen"` at `(7.8, 6.6)`, while `"cat"` sits across town at `(-7.4, 6.8)` and `"Paris"` sits far below at `(-7.6, -6.8)`. Real language models use the exact same idea with a much richer map (often 1,536 to 12,288 coordinates per word!) so every shade of meaning has room.
 
-Click any word dot on the 2D semantic map below to highlight its 3 closest neighbors by [Cosine Similarity](/learn/similarity-distance/)!
+Each token's list of coordinates is called a **Word Embedding**, and the giant learned lookup table storing one coordinate row for every token ID is called an **Embedding Matrix**. During training on trillions of words, tokens appearing in similar contexts naturally drift into tight neighborhoods. To measure how close two words sit on this map, models use [Cosine Similarity](/learn/similarity-distance/): how closely two arrows pointing from the center line up in the same direction, from `0%` (unrelated) to `100%` (same direction).
+
+Click any word dot on the 2D meaning map below (or use the quick-pick buttons) to inspect its 3 closest neighbors!
 
 <div id="embedding-map" class="scroll-mt-24"></div>
 
@@ -45,9 +49,9 @@ Click any word dot on the 2D semantic map below to highlight its 3 closest neigh
 
 ## Doing arithmetic with ideas: `King - Man + Woman = Queen`
 
-Even more astonishing: embedding spaces do not just group similar words together; **relationships between concepts turn into consistent geometric directions!**
+Even more astonishing: a meaning map does not just group similar words together; **relationships between concepts turn into consistent directional steps!** If stepping right turns `"Man"` into `"Woman"`, taking that exact same step from `"King"` lands you right on `"Queen"`.
 
-Switch between the three classic discoveries below (**Royalty**, **Capital Cities**, and **Verb Tenses**) to see why shifting along the exact same arrow solves analogies mathematically!
+Pick one of the three classic discoveries below (**Royalty**, **Capital Cities**, or **Verb Tenses**) and walk through Steps **1 -> 2 -> 3** to watch the exact same arrow solve each analogy!
 
 <div id="vector-analogies" class="scroll-mt-24"></div>
 
@@ -57,9 +61,11 @@ Switch between the three classic discoveries below (**Royalty**, **Capital Citie
 
 ## Static vs. Contextual Embeddings: the `"bank"` test
 
-Early embedding models like **Word2Vec** (Mikolov et al., 2013) had one glaring limitation: every spelling got **one frozen coordinate forever**. So `"bank"` (river shore) and `"bank"` (money vault) got mashed into one awkward midpoint!
+Now try a tricky puzzle. Where on the meaning map should the word `"bank"` live? In `"I sat peacefully by the river bank,"` it belongs next to `"river"`, `"water"`, and `"shore"`. In `"I deposited cash at the bank,"` it belongs next to `"money"`, `"vault"`, and `"loan"`.
 
-Toggle between **Static (Word2Vec)** and **Contextual (Transformer)** below while switching the sentence between `"river bank"` and `"deposited cash at the bank"`!
+Early embedding dictionaries like **Word2Vec** (Mikolov et al., 2013) were **Static Embeddings**: every spelling got **one frozen map pin forever**, mashing `"river bank"` and `"money bank"` into one awkward midpoint! Modern language models fix this with **Contextual Embeddings**: the lookup table gives `"bank"` a starting spot, and then the model reads nearby words (using a spotlight mechanism called **Self-Attention**, which we will explore visually in the very next guide) to slide `"bank"` smoothly into the right neighborhood.
+
+The lab below starts on the old frozen map so you can see `"bank"` stuck in the middle. Switch sentences first, then toggle on **Contextual (Reads Neighbors)** to watch `"bank"` glide cleanly to the matching neighborhood!
 
 <div id="context-shift" class="scroll-mt-24"></div>
 
@@ -94,8 +100,6 @@ token_ids = torch.tensor([[1844, 42910, 489, 6891, 7609, 0]])
 vectors = embed_table(token_ids)
 print("Embedding tensor shape:", vectors.shape)  # torch.Size([1, 6, 768])`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 
