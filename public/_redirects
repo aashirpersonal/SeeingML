@@ -18,7 +18,6 @@
 /domains/neural-networks-deep-learning                                /learn/#neural-networks-deep-learning    301
 /domains/unsupervised-learning                                        /learn/#core-ml-models                   301
 /domains/unsupervised-learning/                                       /learn/#core-ml-models                   301
-/domains/*                                                            /learn/                                  301
 
 # Exact 1-hop 301s for Google-indexed v1 /topics/* pages (from GSC)
 /topics/mathematical-foundations/vectors                              /learn/vectors-dot-products/             301
@@ -87,5 +86,7 @@
 /learn/the-derivative                                                 /learn/derivatives-gradients/            301
 /learn/the-gradient                                                   /learn/derivatives-gradients/            301
 
-# Fallback for any remaining legacy /topics/* routes
+# Dynamic wildcard fallbacks MUST stay at the very bottom so Cloudflare Workers
+# keeps all exact paths above in its O(1) staticRedirects table.
+/domains/*                                                            /learn/                                  301
 /topics/*                                                             /learn/                                  301
