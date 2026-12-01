@@ -1,0 +1,98 @@
+---
+id: "calc-story"
+chapterId: "derivatives-gradients"
+type: "narrative"
+order: 1
+title: "Derivatives, Slopes & the Gradient Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "A derivative f'(x) is instantaneous sensitivity: shrink step width Δx toward zero and the secant rise-over-run snaps cleanly onto the exact tangent slope."
+  - "Zero slope (f'(x) = 0) occurs at Valley Minima, Hilltop Maxima, and Flat Saddle Shelves, which is why curvature (f'') and Momentum matter in deep learning."
+  - "A Partial Derivative (∂L/∂w₁) simply freezes every other weight and measures an ordinary 1D slope along a single laser slice through the loss landscape."
+  - "Stacking all partial derivatives builds the Gradient Vector ∇L, which always points steepest uphill perpendicular to contour rings, making -∇L the fastest path downhill."
+---
+
+import { ZoomTangentLab } from '@components/labs/calculus/ZoomTangentLab';
+import { ZeroSlopeMinMaxLab } from '@components/labs/calculus/ZeroSlopeMinMaxLab';
+import { PartialDerivativeSliceLab } from '@components/labs/calculus/PartialDerivativeSliceLab';
+import { GradientCompassLab } from '@components/labs/calculus/GradientCompassLab';
+
+Forget intimidating calculus symbols for a moment. In machine learning, a **derivative** answers one practical question: *"If I nudge this weight slightly up, how fast does my prediction error go up or down?"*
+
+On a straight ramp, slope is just `rise / run`. On a curved loss bowl like `f(x) = 0.5x²`, the slope changes at every single point! Shrink step width **`Δx`** toward `0.05` below to watch the coral secant line snap flush onto the exact green tangent slope!
+
+<div id="zoom-tangent" class="scroll-mt-24"></div>
+
+<ZoomTangentLab client:load />
+
+---
+
+## Why ML hunts for `Slope = 0` (and the 3 traps waiting there)
+
+When a ball settles at the bottom of a loss valley, the ground beneath it goes completely flat (**`slope = 0.00`**). Yet flat ground alone does *not* guarantee a valley!
+
+Slide weight **`w`** across the wavy landscape below (or click all three stationary points) to compare a **Hilltop Peak**, a **Flat Saddle Shelf**, and a true **Valley Minimum**!
+
+<div id="zero-slope" class="scroll-mt-24"></div>
+
+<ZeroSlopeMinMaxLab client:load />
+
+Notice **`w = 0.0` (the Saddle Shelf)**: the slope hits `0.00` even though a much lower valley sits right next door! In billion-parameter neural networks, saddle shelves are everywhere, which is why modern optimisers like [Adam & Momentum](/learn/gradient-descent) carry velocity right past flat shelves.
+
+---
+
+## Partial Derivatives: freeze every knob except one
+
+Real ML models do not have just 1 weight; they have millions (`w₁, w₂, ..., w_n`). How do you take a "slope" when you stand on a 2D hill (or a million-dimensional mountain)?
+
+Simple: **freeze every knob except one**, cut a straight 1D slice through the mountain, and measure an ordinary 1D derivative along that slice! Toggle between **Slice East-West (`∂L/∂w₁`)** and **Slice North-South (`∂L/∂w₂`)** below!
+
+<div id="partial-derivatives" class="scroll-mt-24"></div>
+
+<PartialDerivativeSliceLab client:load />
+
+---
+
+## The Gradient Compass (`∇L`): steepest uphill vs. downhill
+
+Once you have every individual partial derivative (`∂L/∂w₁`, `∂L/∂w₂`, ...), pack them together into a single arrow called the **Gradient Vector (`∇L`)**.
+
+Here is the geometric miracle that powers all of deep learning: **`+∇L` ALWAYS points in the single steepest uphill direction (at exact 90° to the contour rings)**! Therefore, flipping its sign (**`-∇L`**) points in the single **steepest downhill** direction!
+
+Click **Take 1 Gradient Descent Step** repeatedly below to watch `-∇L` steer the hiker straight into the valley minimum!
+
+<div id="gradient-compass" class="scroll-mt-24"></div>
+
+<GradientCompassLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Limit Definition, Directional Derivative Proof (Cauchy-Schwarz) & Hessian" tag="Thesis / Reference">
+  **1. Limit Definition of the Derivative:** For differentiable <InlineMath latex="f : \mathbb{R} \to \mathbb{R}" />, the instantaneous slope is:
+
+  <MathBlock latex="f'(x) = \lim_{h \to 0} \frac{f(x + h) - f(x)}{h}" />
+
+  **2. Why <InlineMath latex="+\nabla L" /> Points Steepest Uphill:** For any unit direction vector <InlineMath latex="\mathbf{u}" /> (<InlineMath latex="\|\mathbf{u}\|_2 = 1" />), the directional derivative along <InlineMath latex="\mathbf{u}" /> is the dot product <InlineMath latex="D_{\mathbf{u}} L(\mathbf{w}) = \nabla L(\mathbf{w})^\top \mathbf{u} = \|\nabla L(\mathbf{w})\|_2 \cos\theta" />. Since <InlineMath latex="\cos\theta \in [-1, +1]" />, ascent is maximised at <InlineMath latex="\theta = 0^\circ" /> (<InlineMath latex="\mathbf{u} \propto +\nabla L" />) and descent is maximised at <InlineMath latex="\theta = 180^\circ" /> (<InlineMath latex="\mathbf{u} \propto -\nabla L" />).
+
+  **3. Second-Order Curvature (The Hessian <InlineMath latex="\mathbf{H}" />):** At any stationary point where <InlineMath latex="\nabla L(\mathbf{w}^*) = \mathbf{0}" />, the eigenvalues of the symmetric Hessian matrix <InlineMath latex="H_{ij} = \frac{\partial^2 L}{\partial w_i \partial w_j}" /> classify the point: all <InlineMath latex="\lambda_i > 0" /> is a strict local minimum, all <InlineMath latex="\lambda_i < 0" /> is a local maximum, and mixed signs indicate a **saddle point**!
+</DeepDive>
+
+<DeepDive title="See Automatic Gradients with PyTorch Autograd" tag="Optional Code">
+  <CodeBlock language="python">{`import torch
+
+w = torch.tensor([2.2, 1.0], requires_grad=True)
+loss = 0.4 * w[0]**2 + 1.2 * w[1]**2
+loss.backward()
+
+print("Gradient +grad L (uphill):", w.grad.tolist())  # [1.76, 2.40]
+with torch.no_grad():
+    w -= 0.25 * w.grad  # One Gradient Descent step (-eta * grad L)`}</CodeBlock>
+</DeepDive>
+
+---
+
+## One final math superpower: how gradients flow through stacked layers
+
+In a simple bowl `L(w₁, w₂)`, computing derivatives by hand is easy. Yet in a 100-layer neural network, weight `w₁` sits 100 nested functions deep (`L(f₁₀₀(...f₂(f₁(w₁))))`)! How on earth does PyTorch compute `∂L/∂w₁` in milliseconds?
+
+With one simple gear-multiplication rule: **The Chain Rule**. Next up: [The Chain Rule](/learn/the-chain-rule).

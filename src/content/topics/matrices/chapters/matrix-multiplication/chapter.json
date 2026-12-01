@@ -1,0 +1,107 @@
+{
+  "id": "matrix-multiplication",
+  "topicId": "matrices",
+  "domainId": "math-toolkit",
+  "slug": "matrix-multiplication",
+  "title": "Matrices & Matrix Multiplication",
+  "shortTitle": "Matrices & Multiplication",
+  "tagline": "See a matrix as a live space-warping machine, watch the Determinant scale or squash area, and master PyTorch layer shapes.",
+  "overview": "An interactive visual guide to Matrices, Linear Transformations, Determinants, and Matrix Multiplication for Machine Learning. Scrub live 2D space warps, scale and collapse the Determinant area parallelogram, prove visually why A*B does not equal B*A, and explore PyTorch nn.Linear batch matrix shapes.",
+  "realWorldHook": "Every neural network layer, attention projection, and GPU tensor core is running one single geometric move: bending an entire batch of vectors through a matrix at once.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "mat-obj-1",
+      "bloom": "understand",
+      "text": "Read any 2x2 matrix geometrically by seeing its columns as the exact landing coordinates of the standard basis vectors i-hat and j-hat."
+    },
+    {
+      "id": "mat-obj-2",
+      "bloom": "analyse",
+      "text": "Interpret the Determinant as the signed area/volume scaling factor, explaining why det(A) = 0 collapses dimensions and makes a matrix non-invertible."
+    },
+    {
+      "id": "mat-obj-3",
+      "bloom": "apply",
+      "text": "Visualise Matrix Multiplication A*B as chaining two transformations right-to-left and prove why order matters (A*B != B*A)."
+    },
+    {
+      "id": "mat-obj-4",
+      "bloom": "evaluate",
+      "text": "Apply the inner-dimension matching rule (B, d_in) @ (d_in, d_out) -> (B, d_out) to size PyTorch nn.Linear layers and estimate GPU compute."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What does a matrix actually DO geometrically?",
+      "answer": "A matrix is a linear transformation that warps space while keeping grid lines straight, parallel, and evenly spaced with the origin fixed. Its columns simply record where the unit basis arrows i-hat and j-hat land after the warp."
+    },
+    {
+      "question": "What does a Determinant of 0 mean?",
+      "answer": "The Determinant measures how much a matrix scales area (in 2D) or volume (in 3D). When det(A) = 0, the matrix squashes space flat into a lower dimension (zero area), crushing infinitely many inputs onto the same line so no inverse matrix A^-1 can exist."
+    },
+    {
+      "question": "Why is Matrix Multiplication not commutative (A*B != B*A)?",
+      "answer": "Because multiplying matrices chains transformations sequentially (right-to-left). Rotating 90 degrees and then shearing horizontal lines produces a completely different landing position than shearing first and then rotating 90 degrees."
+    },
+    {
+      "question": "How do you check if two matrices can be multiplied in PyTorch or NumPy?",
+      "answer": "Write their shapes side by side: (M, K) @ (K, N). The two inner dimensions (K and K) must match identically so row-by-column dot products align, and the outer dimensions give the exact output shape (M, N)."
+    }
+  ],
+  "sections": [
+    {
+      "id": "mat-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Matrices & Matrix Multiplication Explained Visually"
+    },
+    {
+      "id": "mat-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "vector-spaces-basis",
+  "nextChapterId": "eigenvectors",
+  "seo": {
+    "title": "Matrices & Matrix Multiplication Guide | SeeingML",
+    "description": "Learn Matrices, Determinants, and Matrix Multiplication visually for ML: scrub 2D space warps, collapse area, prove A*B != B*A, and size PyTorch layers.",
+    "keywords": [
+      "matrix multiplication explained visually",
+      "matrices linear transformations geometry",
+      "determinant area invertibility intuition",
+      "why matrix multiplication is not commutative",
+      "PyTorch nn.Linear matrix shape rule",
+      "linear algebra for deep learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/matrix-multiplication",
+    "ogTitle": "Matrices, Transformations & Multiplication Guide | SeeingML",
+    "ogDescription": "Scrub live 2D space warps, scale and collapse the Determinant area, test why S*R != R*S, and size PyTorch nn.Linear matrices in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/matrix-multiplication.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Matrices, Transformations & Multiplication Guide | SeeingML",
+    "twitterDescription": "Master Matrices, Determinants, and Batch Matrix Multiplication for Deep Learning in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/matrix-multiplication.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

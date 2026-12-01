@@ -1,0 +1,111 @@
+{
+  "id": "tokenisation-embeddings",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "tokenisation-embeddings",
+  "title": "Tokenisation & Word Embeddings",
+  "shortTitle": "Tokenisation & Embeddings",
+  "tagline": "How LLMs turn raw text into subword token IDs and map meaning into geometry where King - Man + Woman lands right on Queen.",
+  "overview": "An interactive visual guide to LLM Tokenisation (BPE) and Semantic Embeddings. Inspect colour-coded subword chips and why LLMs stumble on counting letters in strawberry, click words in 2D meaning space to measure Cosine Similarity, test vector analogies, and compare Static vs. Contextual Transformer embeddings.",
+  "realWorldHook": "Computers cannot feel what 'coffee' or 'queen' means. First they snap sentences into reusable subword Lego bricks (tokens), then they park every brick on a massive meaning map where synonyms sit next door.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "tok-obj-1",
+      "bloom": "understand",
+      "text": "Explain how Byte-Pair Encoding (BPE) splits text into reusable subword tokens and why tokenisation causes character-counting quirks like the strawberry riddle."
+    },
+    {
+      "id": "tok-obj-2",
+      "bloom": "apply",
+      "text": "Interpret dense embedding vectors as coordinates in semantic space and measure conceptual closeness via Cosine Similarity."
+    },
+    {
+      "id": "tok-obj-3",
+      "bloom": "analyse",
+      "text": "Explain how linear semantic relationships emerge as parallel displacement vectors (King - Man + Woman ≈ Queen) during self-supervised language training."
+    },
+    {
+      "id": "tok-obj-4",
+      "bloom": "evaluate",
+      "text": "Contrast static dictionary embeddings (Word2Vec/GloVe) against contextual Transformer embeddings that disambiguate words like 'bank' dynamically."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why do LLMs use subword tokens (BPE) instead of whole words or single characters?",
+      "answer": "Whole-word dictionaries explode into millions of entries and break on typos or new compound words, while single characters produce super-long sequences that waste context window and compute. Subword BPE finds the sweet spot (~50k to 200k reusable chunks), keeping common words as 1 token while cleanly splitting rare words."
+    },
+    {
+      "question": "Why did LLMs famously fail to count the letter 'r' in 'strawberry'?",
+      "answer": "Because the neural network never receives raw characters s-t-r-a-w-b-e-r-r-y! The tokeniser immediately converts 'strawberry' into two opaque integer IDs ('straw' + 'berry'), forcing the model to recall spelling from memory rather than counting visible letters."
+    },
+    {
+      "question": "What is an Embedding in AI and LLMs?",
+      "answer": "An embedding is a dense list of numbers (for example 1,536 or 4,096 floats) representing the meaning of a token, sentence, or image as a point in geometric space so semantically related concepts sit close together."
+    },
+    {
+      "question": "How is an embedding lookup table actually stored inside a Transformer?",
+      "answer": "It is simply a learnable weight matrix E of shape (Vocabulary_Size x d_model). Passing token ID 6891 selects row 6891 of that matrix (mathematically equivalent to multiplying by a one-hot vector, just vastly faster)."
+    },
+    {
+      "question": "What is the difference between Word2Vec and modern LLM embeddings?",
+      "answer": "Word2Vec (2013) gives every word ONE frozen static vector regardless of context, blending 'river bank' and 'money bank' together. Modern Transformers start from a token lookup vector and let Self-Attention reshape it dynamically based on every surrounding word in the prompt."
+    }
+  ],
+  "sections": [
+    {
+      "id": "tok-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Tokenisation & Embeddings Explained Visually"
+    },
+    {
+      "id": "tok-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "self-attention",
+  "seo": {
+    "title": "Tokenisation & Word Embeddings Visual Guide | SeeingML",
+    "description": "Learn LLM Tokenisation and Embeddings visually: inspect BPE subword chips, explore meaning space, test King - Man + Woman, and see context shift.",
+    "keywords": [
+      "LLM tokenization explained visually",
+      "word embeddings meaning space",
+      "BPE subword tokenizer strawberry riddle",
+      "king minus man plus woman queen",
+      "static vs contextual embeddings",
+      "cosine similarity text embeddings"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/tokenisation-embeddings",
+    "ogTitle": "Tokenisation & Word Embeddings Visual Guide | SeeingML",
+    "ogDescription": "Inspect BPE subword chips and why LLMs fumble strawberry, click words in 2D meaning space, see vector analogies, and compare Static vs. Contextual embeddings in 4 labs.",
+    "ogImage": "https://seeingml.com/og/tokenisation-embeddings.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Tokenisation & Word Embeddings Visual Guide | SeeingML",
+    "twitterDescription": "Master LLM BPE Tokenisation, Semantic Embeddings, Vector Analogies, and Contextual Shifts in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/tokenisation-embeddings.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

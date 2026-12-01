@@ -1,0 +1,61 @@
+{
+  "id": "cnn-checkpoint",
+  "chapterId": "convolutional-neural-networks",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "cnn-q1",
+      "type": "multiple-choice",
+      "question": "You feed a 16×16 feature map into a Conv2d layer with kernel size K = 3, zero padding P = 1, and stride S = 1. What is the output spatial size?",
+      "options": [
+        "16×16 (Same Padding: floor((16 + 2 - 3)/1) + 1 = 16)",
+        "14×14",
+        "8×8",
+        "32×32"
+      ],
+      "correct": 0,
+      "explanation": "K = 3, P = 1, S = 1 is the universal 'Same Padding' recipe in CNNs, preserving spatial width and height identically across deep layers.",
+      "linkedObjective": "cnn-obj-2"
+    },
+    {
+      "id": "cnn-q2",
+      "type": "multiple-choice",
+      "question": "You double an input photo's resolution from 224×224 to 448×448. How many MORE learnable weights does a Conv2d(3, 32, kernel_size=3) layer need?",
+      "options": [
+        "Zero extra weights (still 896 shared weights, because the exact same 3×3 kernels slide across every coordinate)",
+        "4× as many weights",
+        "2× as many weights",
+        "100× as many weights"
+      ],
+      "correct": 0,
+      "explanation": "Weight sharing makes a convolutional layer's parameter count completely independent of image width and height (though compute FLOPs scale with pixel count).",
+      "linkedObjective": "cnn-obj-4"
+    },
+    {
+      "id": "cnn-q3",
+      "type": "multiple-choice",
+      "question": "What two benefits does 2×2 Max Pooling deliver inside a Convolutional Neural Network?",
+      "options": [
+        "Shrinks spatial feature map area by 4× AND keeps strong feature detections unchanged under tiny 1-pixel shifts",
+        "Eliminates the need for non-linear activation functions",
+        "Adds extra zero-padding borders around the image",
+        "Doubles the image height and width"
+      ],
+      "correct": 0,
+      "explanation": "Taking the maximum over each 2×2 window preserves strong local detections regardless of exact sub-patch pixel alignment while cutting downstream compute by 4×.",
+      "linkedObjective": "cnn-obj-3"
+    },
+    {
+      "id": "cnn-q4",
+      "type": "true-or-false",
+      "statement": "In a modern CNN, engineers manually hard-code fixed numbers like [-1, 0, +1] inside every convolutional layer rather than learning the filter weights via Backpropagation.",
+      "correct": false,
+      "explanation": "False! While hand-crafted edge kernels like [-1, 0, +1] help build visual intuition, real CNNs initialise filter weights randomly and learn task-optimal edge, texture, and object filters automatically via Backpropagation.",
+      "linkedObjective": "cnn-obj-1"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+---
+id: "vs-story"
+chapterId: "vector-spaces-basis"
+type: "narrative"
+order: 1
+title: "Vector Spaces, Span & Basis Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "A Linear Combination (a·b₁ + b·b₂) mixes scaled copies of vectors; the Span is every point in space reachable by all possible mixes."
+  - "Vectors are Linearly Independent when every new arrow unlocks a brand-new dimension; collinear copies collapse the span and cause multicollinearity in regression."
+  - "A Basis is a minimal non-redundant ruler set; rotating to an orthonormal basis leaves data points untouched while concentrating signal onto fewer coordinates (as in PCA)."
+  - "Matrix Rank counts true independent dimensions: unintended rank drops break unregularised OLS (like the Dummy Variable Trap), while intentional low rank powers LoRA."
+---
+
+import { LinearCombinationLab } from '@components/labs/vector-spaces/LinearCombinationLab';
+import { IndependenceCollapseLab } from '@components/labs/vector-spaces/IndependenceCollapseLab';
+import { ChangeOfBasisLab } from '@components/labs/vector-spaces/ChangeOfBasisLab';
+import { RankAndDimensionsLab } from '@components/labs/vector-spaces/RankAndDimensionsLab';
+
+Suppose someone hands you two arrows: **`b₁ = [2, 1]`** and **`b₂ = [-1, 2]`**. You are allowed to stretch, shrink, flip, and add them in any recipe **`a · b₁ + b · b₂`**.
+
+That weighted recipe is called a **Linear Combination**, and the collection of every destination you can possibly reach is called their **Span**. Dial `a` and `b` below to hit all three target pins on the map!
+
+<div id="linear-combinations" class="scroll-mt-24"></div>
+
+<LinearCombinationLab client:load />
+
+Because `b₁` and `b₂` do not point along the same line, their tilted lattice tiles **every single point on the 2D plane**. A clean, non-redundant set of arrows that spans the whole space is called a **Basis**.
+
+---
+
+## Linear Independence vs. Rank Collapse
+
+Now ask what happens if your second arrow is just a stretched copy of your first arrow (`b₂ = 2 · b₁ = [4, 2]`). Even though you *own* two vectors, you have lost an entire dimension!
+
+Switch between **Independent**, **Nearly Dependent**, and **Linearly Dependent** below, then try sliding `a` and `b` in Dependent mode to see if you can ever escape the red 1D rail!
+
+<div id="independence-collapse" class="scroll-mt-24"></div>
+
+<IndependenceCollapseLab client:load />
+
+That exact collapse is why **multicollinearity** hurts [Linear Regression](/learn/linear-regression): when two columns say the exact same thing (like `Distance_km` and `Distance_mi`), your matrix loses a dimension and cannot uniquely decide how much weight to give each twin.
+
+---
+
+## Change of Basis: same point, smarter rulers
+
+By default, every spreadsheet measures data along standard horizontal (`[1, 0]`) and vertical (`[0, 1]`) axes. Yet nothing forces you to keep those axes!
+
+Rotate the green and teal **orthonormal basis rulers** below while keeping the purple data point **`P`** frozen in physical space. Watch what happens to `P`'s coordinates as you snap the ruler to `35°`!
+
+<div id="change-of-basis" class="scroll-mt-24"></div>
+
+<ChangeOfBasisLab client:load />
+
+**Point `P` never moved.** Simply rotating to a smarter **orthonormal basis** (perpendicular unit arrows) compressed 100% of `P`'s story onto axis `u₁` (`4.30`) and dropped axis `u₂` to practically zero (`0.04`). That single geometric trick is the entire heart of [Principal Component Analysis (PCA)](/learn/principal-component-analysis)!
+
+---
+
+## Matrix Rank in real ML tables (and LoRA!)
+
+In practice, your dataset is a matrix whose columns are feature vectors. The **Rank** of a matrix is simply the **true number of independent dimensions** spanned by its columns (not the raw column count!).
+
+Inspect four real ML matrices below to see when low rank is a **bug** (Dummy Variable Trap, duplicate units) and when low rank is an intentional **superpower** ([LoRA fine-tuning](/learn/fine-tuning-lora-rlhf))!
+
+<div id="matrix-rank" class="scroll-mt-24"></div>
+
+<RankAndDimensionsLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Formal Span, Linear Independence, Orthonormal Basis & Rank-Nullity" tag="Thesis / Reference">
+  **1. Span & Linear Independence:** Given vectors <InlineMath latex="\{\mathbf{v}_1, \dots, \mathbf{v}_k\} \subset \mathbb{R}^n" />, their span is <InlineMath latex="\operatorname{span}\{\mathbf{v}_1,\dots,\mathbf{v}_k\} = \left\{\sum_{i=1}^k c_i \mathbf{v}_i : c_i \in \mathbb{R}\right\}" />. They are **linearly independent** if and only if <InlineMath latex="\sum_{i=1}^k c_i \mathbf{v}_i = \mathbf{0} \implies c_1 = \dots = c_k = 0" />.
+
+  **2. Orthonormal Change of Basis:** If columns of <InlineMath latex="\mathbf{Q} \in \mathbb{R}^{d \times d}" /> form an orthonormal basis (<InlineMath latex="\mathbf{Q}^\top \mathbf{Q} = \mathbf{I}" />), converting any point <InlineMath latex="\mathbf{x}" /> into the new basis needs no matrix inversion, only a fast dot-product transpose:
+
+  <MathBlock latex="\mathbf{z} = \mathbf{Q}^\top \mathbf{x}, \qquad \mathbf{x} = \mathbf{Q}\mathbf{z}" />
+
+  **3. Rank-Nullity Theorem:** For any feature matrix <InlineMath latex="\mathbf{X} \in \mathbb{R}^{n \times p}" />, <InlineMath latex="\operatorname{rank}(\mathbf{X}) + \operatorname{nullity}(\mathbf{X}) = p" />. Whenever <InlineMath latex="\operatorname{rank}(\mathbf{X}) < p" />, <InlineMath latex="\mathbf{X}^\top \mathbf{X}" /> has a zero eigenvalue and is singular (non-invertible).
+</DeepDive>
+
+<DeepDive title="See Matrix Rank & Orthonormal Basis (QR / Gram-Schmidt) in NumPy" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+
+# Collinear columns: col 2 = 2 * col 1
+X_bad = np.array([[2.0, 4.0], [1.0, 2.0], [3.0, 6.0]])
+print("Rank of duplicate columns:", np.linalg.matrix_rank(X_bad))  # 1 (deficient!)
+
+# Orthonormal rotation matrix Q at 35 degrees
+theta = np.deg2rad(35)
+Q = np.array([[np.cos(theta), -np.sin(theta)],
+              [np.sin(theta),  np.cos(theta)]])
+p = np.array([3.5, 2.5])
+print("Rotated coordinates z = Q.T @ p:", np.round(Q.T @ p, 2))   # [4.30, 0.04]`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Next: how matrices bend entire spaces at once
+
+Now that you know how two basis arrows define an entire grid, what happens when a **matrix** picks up both basis arrows and moves them to brand-new locations? The entire grid warps cleanly along with them!
+
+Next up: [Matrices & Matrix Multiplication](/learn/matrix-multiplication).

@@ -1,0 +1,61 @@
+{
+  "id": "ce-checkpoint",
+  "chapterId": "categorical-encoding",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "ce-q1",
+      "type": "multiple-choice",
+      "question": "You encode Car Brand as Audi=1, BMW=2, Ford=3, Toyota=4 and feed it into Linear Regression to predict resale price. What is the main flaw?",
+      "options": [
+        "Linear regression assumes Toyota is mathematically 4x Audi and forces prices to rise or fall by one fixed step alphabetically",
+        "Linear regression cannot handle the number 4",
+        "It creates too many columns for RAM to store",
+        "There is no flaw because brand names are alphabetically sorted"
+      ],
+      "correct": 0,
+      "explanation": "Unordered nominal categories should never be given arbitrary integers in linear or distance models. One-Hot Encoding gives each car brand its own independent weight.",
+      "linkedObjective": "ce-obj-1"
+    },
+    {
+      "id": "ce-q2",
+      "type": "multiple-choice",
+      "question": "Which column is the best match for Ordinal Encoding (1, 2, 3, 4) rather than One-Hot Encoding?",
+      "options": [
+        "Hotel Star Rating (1-Star, 2-Star, 3-Star, 4-Star, 5-Star)",
+        "Payment Method (Visa, Mastercard, PayPal, Apple Pay)",
+        "Country of Birth (UK, India, Brazil, Japan)",
+        "Favourite Colour (Red, Blue, Green)"
+      ],
+      "correct": 0,
+      "explanation": "Hotel star ratings carry a genuine built-in progression from lowest to highest, making Ordinal Encoding natural and compact.",
+      "linkedObjective": "ce-obj-2"
+    },
+    {
+      "id": "ce-q3",
+      "type": "multiple-choice",
+      "question": "In Target Encoding, why do we apply Empirical-Bayes smoothing toward the global average?",
+      "options": [
+        "To stop rare categories seen only 1 or 2 times from memorising noisy 0% or 100% flukes while letting frequent categories keep their own true average",
+        "To convert every category into alphabetical order",
+        "To force all categories to share the exact same number",
+        "To delete unseen test categories automatically"
+      ],
+      "correct": 0,
+      "explanation": "Smoothing blends a category's observed average with the global training prior based on sample count n_c, shrinking tiny noisy categories safely toward the mean.",
+      "linkedObjective": "ce-obj-4"
+    },
+    {
+      "id": "ce-q4",
+      "type": "true-or-false",
+      "statement": "One-Hot Encoding a column with 50,000 unique customer postcodes is a great default choice for a small tabular dataset.",
+      "correct": false,
+      "explanation": "False! Creating 50,000 binary columns that are 99.998% zeros causes severe sparsity, memory bloat, and overfitting. Use out-of-fold Smoothed Target Encoding, Frequency Encoding, or embeddings instead.",
+      "linkedObjective": "ce-obj-3"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+---
+id: "cnn-story"
+chapterId: "convolutional-neural-networks"
+type: "narrative"
+order: 1
+title: "Convolutional Neural Networks Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "A CNN slides compact 3×3 learnable filters (kernels) across a 2D pixel grid, multiplying overlapping entries to create feature maps highlighting edges, textures, and parts."
+  - "Zero Padding preserves image size across deep layers (K=3, P=1, S=1 = Same Padding), while Stride = 2 cleanly halves spatial dimensions via floor((N + 2P - K)/S) + 1."
+  - "Max Pooling compresses spatial feature maps 4× while keeping strong detections intact even when objects shift by a pixel (local translation invariance)."
+  - "Parameter sharing lets a 32-filter 3×3 CNN layer use just 896 total weights at ANY photo resolution, versus hundreds of millions for a flattened dense MLP."
+---
+
+import { ConvolutionFilterLab } from '@components/labs/cnn/ConvolutionFilterLab';
+import { StridePaddingLab } from '@components/labs/cnn/StridePaddingLab';
+import { PoolingInvarianceLab } from '@components/labs/cnn/PoolingInvarianceLab';
+import { MlpVsCnnParamsLab } from '@components/labs/cnn/MlpVsCnnParamsLab';
+
+To your eyes, a photograph of a coffee mug is made of edges, curves, and handles. To a computer, it is a giant spreadsheet of pixel brightness numbers (`0` = black, `8` = bright white).
+
+Instead of connecting every single pixel directly to every neuron, a **Convolutional Neural Network (CNN)** slides a tiny **3×3 magnifying filter (kernel)** step by step across the image. At every position, it multiplies the 9 overlapping pixels by the 9 kernel weights and adds them up into one output score!
+
+Pick an image pattern and a 3×3 filter below, then **click any cell in the 4×4 Output Feature Map** to slide the glowing purple 3×3 window across the input grid!
+
+<div id="conv-filter" class="scroll-mt-24"></div>
+
+<ConvolutionFilterLab client:load />
+
+The magical part of Deep Learning is that **you never hand-design those 3×3 numbers**: [Backpropagation](/learn/backpropagation) automatically *learns* the exact edge, corner, eye, and wheel filters needed from labelled images!
+
+---
+
+## Controlling output size: Stride & Zero Padding
+
+Notice what happened above: sliding a `3×3` filter across a `6×6` image shrank the output to `4×4` because the filter cannot step off the edges! Stack 10 unpadded layers and your image vanishes to nothing.
+
+Two simple knobs control spatial geometry cleanly:
+- **Zero Padding (`P = 1`)** wraps a 1-pixel frame of zeros around the border so `3×3` filters inspect corner pixels fairly and preserve exact image size (`Same Padding`).
+- **Stride (`S = 2`)** makes the filter hop 2 pixels per step, neatly downsampling resolution in half!
+
+Experiment with **Input Size**, **Kernel**, **Zero Padding**, and **Stride** below to watch the exact grid dimensions recalculate live!
+
+<div id="stride-padding" class="scroll-mt-24"></div>
+
+<StridePaddingLab client:load />
+
+---
+
+## Max Pooling: shrinking maps while ignoring tiny shifts
+
+Once a convolutional layer spots an edge or a cat ear, you usually do not care whether that ear sat at pixel `(14, 22)` or `(14, 23)`: you only care that an ear appeared in that neighbourhood!
+
+**2×2 Max Pooling** keeps just the single loudest number inside each 2×2 patch, cutting feature map area by `4×`. Click **Shift Peaks 1 Pixel Right** below to prove why Max Pooling keeps the output 100% identical!
+
+<div id="max-pooling" class="scroll-mt-24"></div>
+
+<PoolingInvarianceLab client:load />
+
+---
+
+## Why CNNs crushed dense MLPs on vision: Parameter Sharing
+
+Still wondering why we cannot just flatten a photo into a giant 1D vector and hand it to a plain Multi-Layer Perceptron?
+
+Click through photo resolutions from tiny `28×28` handwritten digits up to a `512×512` HD image below to watch a single dense MLP layer explode past **200 Million weights**, while a 32-filter `3×3` CNN stays frozen at **896 shared weights**!
+
+<div id="cnn-vs-mlp" class="scroll-mt-24"></div>
+
+<MlpVsCnnParamsLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Multi-Channel 2D Convolution, Output Geometry & Receptive Fields" tag="Thesis / Reference">
+  **1. Multi-Channel Discrete 2D Cross-Correlation (LeCun et al., 1998):** Given an input tensor <InlineMath latex="\mathbf{X} \in \mathbb{R}^{C_{\text{in}} \times H \times W}" /> (for example <InlineMath latex="C_{\text{in}} = 3" /> RGB channels) and <InlineMath latex="C_{\text{out}}" /> learnable kernels <InlineMath latex="\mathbf{K} \in \mathbb{R}^{C_{\text{out}} \times C_{\text{in}} \times k \times k}" /> with bias <InlineMath latex="b_o" />, output feature map <InlineMath latex="o" /> at spatial index <InlineMath latex="(i, j)" /> computes:
+
+  <MathBlock latex="\mathbf{Y}_{o, i, j} = b_o + \sum_{c=1}^{C_{\text{in}}} \sum_{u=0}^{k-1} \sum_{v=0}^{k-1} \mathbf{K}_{o, c, u, v}\,\mathbf{X}_{c,\, i \cdot S + u - P,\, j \cdot S + v - P}" />
+
+  Total learnable parameters equal strictly <InlineMath latex="C_{\text{out}} \cdot (C_{\text{in}} \cdot k^2 + 1)" />, completely independent of spatial resolution <InlineMath latex="H \times W" />!
+
+  **2. Spatial Output Geometry &amp; Translation Equivariance:** With square input size <InlineMath latex="N" />, kernel <InlineMath latex="K" />, zero-padding <InlineMath latex="P" />, and stride <InlineMath latex="S" />:
+
+  <MathBlock latex="N_{\text{out}} = \left\lfloor \frac{N + 2P - K}{S} \right\rfloor + 1" />
+
+  Because the exact same filter slides across all coordinates, convolution is mathematically **translation equivariant** (shifting the input shifts the feature map identically), and stacking two <InlineMath latex="3\times 3" /> layers achieves the exact <InlineMath latex="5\times 5" /> **receptive field** of one <InlineMath latex="5\times 5" /> kernel using 28% fewer parameters (<InlineMath latex="18" /> vs. <InlineMath latex="25" />) plus an extra non-linearity (VGG, Simonyan &amp; Zisserman, 2015; ResNet, He et al., 2016; ConvNeXt, Liu et al., 2022).
+</DeepDive>
+
+<DeepDive title="See a Clean Modern CNN Classifier in PyTorch" tag="Optional Code">
+  <CodeBlock language="python">{`import torch.nn as nn
+
+# Clean Conv -> BatchNorm -> ReLU -> Pool vision block
+cnn = nn.Sequential(
+    # Stage 1: 3 RGB channels -> 32 edge filters (Same Padding: k=3, p=1)
+    nn.Conv2d(in_channels=3, out_channels=32, kernel_size=3, padding=1, bias=False),
+    nn.BatchNorm2d(32),
+    nn.ReLU(),
+    nn.MaxPool2d(kernel_size=2),          # halves H and W
+
+    # Stage 2: 32 edge maps -> 64 higher-level part detectors
+    nn.Conv2d(32, 64, kernel_size=3, padding=1, bias=False),
+    nn.BatchNorm2d(64),
+    nn.ReLU(),
+    nn.AdaptiveAvgPool2d((1, 1)),         # Global Average Pooling -> (B, 64, 1, 1)
+    nn.Flatten(),
+    nn.Linear(64, 10),                    # 10 class logits
+)`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Congratulations: you just completed Path 04!
+
+Across **Neural Networks & Deep Learning**, you went from a single weighted Perceptron and ReLU/GELU activations all the way through Backpropagation, Gradient Descent with AdamW & Cosine Warmup, Dropout & Batch/Layer Normalisation, and Convolutional Neural Networks!
+
+Ready to see how Transformers, Self-Attention, LoRA, RAG, and AI Agents power modern LLMs? Continue straight into [Path 05: Modern AI & LLMs (Tokenisation & Word Embeddings)](/learn/tokenisation-embeddings) or browse the complete [Visual Library](/learn).

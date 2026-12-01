@@ -1,0 +1,116 @@
+---
+id: "pd-story"
+chapterId: "probability-distributions"
+type: "narrative"
+order: 1
+title: "Probability Distributions Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "A probability distribution maps how likely every outcome is. The Normal bell curve captures additive noise, with 68%, 95%, and 99.7% of values inside 1, 2, and 3 standard deviations."
+  - "Real life is not always a bell curve: use Binomial for clicks out of fixed trials, Poisson for random arrivals per hour, and Exponential for waiting times between events."
+  - "The Central Limit Theorem explains why the bell curve is everywhere: averaging enough independent draws produces a bell-shaped distribution of averages even if single observations are flat or wildly skewed."
+  - "When money or traffic features are heavily right-skewed (Log-Normal), taking log(x) or log1p(x) compresses extreme tails into a clean, model-friendly scale."
+---
+
+import { NormalBellLab } from '@components/labs/probability-distributions/NormalBellLab';
+import { DistributionGalleryLab } from '@components/labs/probability-distributions/DistributionGalleryLab';
+import { CentralLimitLab } from '@components/labs/probability-distributions/CentralLimitLab';
+import { LogTransformLab } from '@components/labs/probability-distributions/LogTransformLab';
+
+Every time you step onto a London train platform, check website clicks, or look at house prices, the numbers do not appear at random. They follow recognizable **shapes** called **probability distributions**.
+
+Think of your morning commute. Most days take right around 32 minutes. A few lucky days with green lights take 24 minutes; a few rough rainy days stretch past 44 minutes. Because dozens of tiny independent delays add together, your commute naturally forms the famous **Normal (Gaussian) bell curve**.
+
+Adjust the average commute time, spread, and late-meeting cutoff below, and toggle the **68-95-99.7 bands** to read exact tail probabilities right off the curve.
+
+<div id="normal-bell" class="scroll-mt-24"></div>
+
+<NormalBellLab client:load />
+
+Notice the clean mental shortcut every scientist carries in their head: **68% of values sit within ±1σ, 95% within ±2σ, and 99.7% within ±3σ**. Anything more than 3 standard deviations away is a roughly 1-in-370 surprise.
+
+---
+
+## Beyond the bell curve: three shapes you meet every week
+
+A common rookie mistake in machine learning is assuming every column is a symmetric bell curve. In reality, three other classic families govern huge parts of business and science:
+
+- **Binomial:** Counting *yes/no wins* out of a fixed number of tries (how many of 20 subscribers click your email).
+- **Poisson:** Counting *independent events* arriving in an hour or square kilometre (helpline calls per hour).
+- **Exponential:** Measuring *waiting time* until the next random arrival (minutes waiting for a randomly spaced bus).
+
+Switch between all three below and slide their knobs to feel how each real-world process shapes its probability curve.
+
+<div id="distribution-gallery" class="scroll-mt-24"></div>
+
+<DistributionGalleryLab client:load />
+
+---
+
+## Why the bell curve shows up everywhere: the Central Limit Theorem
+
+Wait: if dice rolls are completely flat and online shop orders are wildly lopsided, why do statisticians keep drawing bell curves?
+
+Because of the **Central Limit Theorem (CLT)**: even when *individual* measurements look nothing like a bell curve, the **average of a batch of them** rapidly turns into a tight Normal bell curve as batch size grows!
+
+Pick **Lopsided Skewed World** or **Flat 6-Sided Die** below, then step batch size from **n = 1** up to **n = 30** and watch the bell curve assemble itself out of pure asymmetry.
+
+<div id="central-limit" class="scroll-mt-24"></div>
+
+<CentralLimitLab client:load />
+
+That is why A/B tests, election polls, and model accuracy confidence intervals work so reliably: even if individual customer spends are wildly skewed, the *average spend across 500 visitors* behaves cleanly like a Normal bell curve whose wobble shrinks proportionally to <InlineMath latex="1/\sqrt{n}" />.
+
+---
+
+## Fixing heavy right skew with a single Log Transform
+
+Money, social media likes, and city populations rarely add small increments. They grow by *multipliers* (10% raises, viral reposts), creating **Log-Normal** right-skewed shapes where 90% of rows pile up on the left while a handful of huge spikes stretch the scale tenfold.
+
+Toggle between **Raw Order Spend (£)** and **Log-Transformed (log₁₀ £)** below to see why applying `np.log1p(x)` is one of the highest-impact preprocessing tricks in tabular ML.
+
+<div id="log-transform" class="scroll-mt-24"></div>
+
+<LogTransformLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See exact PDFs/PMFs, the Central Limit Theorem & power transforms" tag="Thesis / Reference">
+  **1. Normal (Gaussian) PDF:**
+
+  <MathBlock latex="f(x \mid \mu, \sigma^2) = \frac{1}{\sigma\sqrt{2\pi}} \exp\!\left(-\frac{(x - \mu)^2}{2\sigma^2}\right)" />
+
+  **2. Discrete & Waiting-Time Families:**
+  - **Binomial** (<InlineMath latex="n" /> independent Bernoulli(<InlineMath latex="p" />) trials): <InlineMath latex="P(X=k) = \binom{n}{k} p^k (1-p)^{n-k}" />, mean <InlineMath latex="np" />, variance <InlineMath latex="np(1-p)" />.
+  - **Poisson** (arrival rate <InlineMath latex="\lambda > 0" />): <InlineMath latex="P(X=k) = \frac{\lambda^k e^{-\lambda}}{k!}" />, where **mean equals variance** (<InlineMath latex="\mu = \sigma^2 = \lambda" />).
+  - **Exponential** (memoryless inter-arrival time with rate <InlineMath latex="\lambda" />): <InlineMath latex="f(t) = \lambda e^{-\lambda t}" /> for <InlineMath latex="t \ge 0" />, satisfying <InlineMath latex="P(T > s + t \mid T > s) = P(T > t)" />.
+
+  **3. Lindeberg-Lévy Central Limit Theorem:** Let <InlineMath latex="X_1, \dots, X_n" /> be i.i.d. random variables with finite mean <InlineMath latex="\mu" /> and finite variance <InlineMath latex="0 < \sigma^2 < \infty" />. Then the standardised sample mean converges in distribution to a standard Normal:
+
+  <MathBlock latex="\frac{\bar{X}_n - \mu}{\sigma / \sqrt{n}} \xrightarrow{\;d\;} \mathcal{N}(0, 1) \quad \text{as } n \to \infty" />
+
+  **4. Power Transforms for Skewed Features:** For non-negative skewed features containing zeros, <InlineMath latex="\ln(1 + x)" /> (`np.log1p`) avoids <InlineMath latex="\ln(0) = -\infty" />. When data spans negative and positive values or requires an optimal exponent, **Box-Cox** (<InlineMath latex="x > 0" />) and **Yeo-Johnson** (any real <InlineMath latex="x" />) estimate the power parameter <InlineMath latex="\lambda" /> via maximum likelihood strictly on the Training Set.
+</DeepDive>
+
+<DeepDive title="See distributions & log1p transform in Python" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+from scipy import stats
+
+# 1. Exact tail probability: P(commute > 40 min) when mean=32, sd=6
+late_prob = 1 - stats.norm.cdf(40, loc=32, scale=6)
+print(f"Chance of taking > 40 min: {late_prob:.1%}")
+
+# 2. Safe log transform for skewed positive/zero money features
+orders = np.array([12, 18, 24, 35, 60, 140, 460, 1100])
+orders_log = np.log1p(orders)
+print("Raw skew:", round(stats.skew(orders), 2), "| Log skew:", round(stats.skew(orders_log), 2))`}</CodeBlock>
+</DeepDive>
+
+---
+
+## What to carry into real datasets
+
+1. **Match the distribution to the story:** Continuous symmetric noise looks Normal; fixed-trial counts are Binomial; arrival counts per hour are Poisson; waiting times are Exponential.
+2. **Remember `1/√n`:** Cutting uncertainty in half requires four times as many samples.
+3. **Log-transform heavy right tails before linear or distance models:** Check `log1p` whenever a money or traffic column spans multiple orders of magnitude.
+4. **Watch for corrupted values hiding in the tails:** Next up in [Missing Data & Outliers](/learn/data-quality-outliers), we tackle blank spreadsheet cells, entry typos, and real extreme signals.

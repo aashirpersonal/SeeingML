@@ -1,0 +1,114 @@
+---
+id: "tf-story"
+chapterId: "transformers"
+type: "narrative"
+order: 1
+title: "The Transformer Architecture Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "A modern Transformer block repeats one clean recipe 32 to 96 times: RMSNorm -> Self-Attention (mixes ACROSS tokens) -> Residual Skip -> RMSNorm -> Feed-Forward MLP (thinks INSIDE each token) -> Residual Skip."
+  - "Because Self-Attention sees an unordered bag of words on its own, Positional Encoding (originally sine waves, now RoPE rotations) stamps every token with its exact sequence position."
+  - "Decoder-Only Transformers (GPT, Claude, Gemini, Llama) won general-purpose AI by turning every task into next-token prediction, while Encoder-Only models (BERT) still excel at fast search embeddings."
+  - "Full Attention scales O(N²) with context length, and KV Caching saves old Key/Value tensors in GPU VRAM so streaming each new word runs over 100× faster."
+---
+
+import { TransformerBlockLab } from '@components/labs/transformers/TransformerBlockLab';
+import { PositionalEncodingLab } from '@components/labs/transformers/PositionalEncodingLab';
+import { EncoderDecoderFamilyLab } from '@components/labs/transformers/EncoderDecoderFamilyLab';
+import { KvCacheCostLab } from '@components/labs/transformers/KvCacheCostLab';
+
+When you open the famous 2017 paper *"Attention Is All You Need"*, the architecture diagram can look like a spaceship wiring schematic. Yet peel away the jargon, and a modern Transformer (powering ChatGPT, Claude, Gemini, and Llama) is just **one clean Lego block stacked 32 to 96 times tall**!
+
+Inside every single block, two partners take turns:
+1. **Self-Attention** holds a group meeting so words swap context **across** the sentence.
+2. **Feed-Forward MLP** sends every word into a quiet private booth to digest those clues and look up facts **inside** its own vector!
+
+Click each of the 4 steps inside a modern Pre-Norm Transformer block below to see how every piece fits together.
+
+<div id="transformer-block" class="scroll-mt-24"></div>
+
+<TransformerBlockLab client:load />
+
+---
+
+## Solving Attention's blind spot: Positional Encoding & RoPE
+
+Pop quiz: `"Dog bites man"` and `"Man bites dog"` contain the **exact same three words**, yet tell opposite news stories!
+
+Because [Self-Attention](/learn/self-attention) computes dot products between all word pairs simultaneously without reading left to right, it has **zero built-in sense of word order**! Toggle **Positional / RoPE ON** below and swap subject and object to watch position stamps rescue word order immediately.
+
+<div id="positional-encoding" class="scroll-mt-24"></div>
+
+<PositionalEncodingLab client:load />
+
+---
+
+## One blueprint, three famous families: BERT vs. T5 vs. GPT/Gemini
+
+Since 2017, the Transformer split into three distinct lineages depending on whether you keep the **Encoder**, the **Decoder**, or **both**. Click each family below to know which architecture powers embeddings, speech transcription, and frontier chat models.
+
+<div id="transformer-families" class="scroll-mt-24"></div>
+
+<EncoderDecoderFamilyLab client:load />
+
+---
+
+## Why 128K context windows eat GPU RAM: `O(N²)` & the KV Cache
+
+Have you ever wondered why pasting an entire codebase into an LLM feels slightly slower at the start ("Time to First Token"), then streams answers smoothly word by word?
+
+1. **Prompt Prefill (`O(N²)`):** Reading your 32,000-token prompt compares every token against every other token (`1.02 Billion` pairs!).
+2. **Streaming Decode with KV Cache (`O(N)` per word):** Once the prompt's **Key (`K`)** and **Value (`V`)** vectors are computed, they NEVER change! Saving them in GPU RAM (**KV Cache**) lets the model generate every new word in milliseconds instead of re-reading the entire book from page 1!
+
+Test context lengths from **1K** to **128K** and toggle **KV Cache ON / OFF** below!
+
+<div id="kv-cache" class="scroll-mt-24"></div>
+
+<KvCacheCostLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Pre-Norm Residual Blocks, Sinusoidal Waves & Rotary Position Embeddings (RoPE)" tag="Thesis / Reference">
+  **1. Modern Pre-Norm Decoder Block (Xiong et al., 2020; Touvron et al., 2023):** Given hidden state matrix <InlineMath latex="\mathbf{X}^{(\ell)} \in \mathbb{R}^{N \times d}" />, each layer updates the clean residual stream via:
+
+  <MathBlock latex="\mathbf{U}^{(\ell)} = \mathbf{X}^{(\ell)} + \operatorname{MHA}\!\big(\operatorname{RMSNorm}(\mathbf{X}^{(\ell)})\big), \qquad \mathbf{X}^{(\ell+1)} = \mathbf{U}^{(\ell)} + \operatorname{SwiGLU}\!\big(\operatorname{RMSNorm}(\mathbf{U}^{(\ell)})\big)" />
+
+  After <InlineMath latex="L" /> blocks, a final normalisation and unembedding projection <InlineMath latex="\mathbf{W}_{\text{lm}} \in \mathbb{R}^{d \times |V|}" /> produces next-token logits across the full vocabulary.
+
+  **2. Sinusoidal Positional Encoding (Vaswani et al., 2017) vs. RoPE (Su et al., 2021):** Vaswani et al. added multi-frequency waves <InlineMath latex="\text{PE}_{(p, 2i)} = \sin(p / 10000^{2i/d})" /> and <InlineMath latex="\text{PE}_{(p, 2i+1)} = \cos(p / 10000^{2i/d})" /> to input embeddings. Modern frontier LLMs instead apply **Rotary Position Embeddings (RoPE)**, rotating each 2D pair of Query/Key coordinates by angle <InlineMath latex="m\theta_i" /> so their inner product depends *exclusively* on relative token distance <InlineMath latex="m - n" />:
+
+  <MathBlock latex="\big(\mathbf{R}_m \mathbf{q}\big)^\top \big(\mathbf{R}_n \mathbf{k}\big) = \mathbf{q}^\top \mathbf{R}_{n - m}\,\mathbf{k}" />
+
+  **3. Scaling Laws &amp; MoE (Kaplan et al., 2020; Hoffmann et al., 2022):** Chinchilla scaling laws showed compute-optimal pretraining balances model parameters <InlineMath latex="N" /> and training tokens <InlineMath latex="D" /> roughly at <InlineMath latex="D \approx 20N" />. Frontier models further scale total knowledge capacity without inflating per-token FLOPs using **Mixture-of-Experts (MoE)**, routing each token through only 2–8 active MLP experts out of 64–128 total experts!
+</DeepDive>
+
+<DeepDive title="See a Complete Pre-Norm Transformer Block in 15 Lines of PyTorch" tag="Optional Code">
+  <CodeBlock language="python">{`import torch.nn as nn
+import torch.nn.functional as F
+
+class TransformerBlock(nn.Module):
+    def __init__(self, d_model=512, n_heads=8):
+        super().__init__()
+        self.norm1 = nn.RMSNorm(d_model)
+        self.attn = nn.MultiheadAttention(d_model, n_heads, batch_first=True)
+        self.norm2 = nn.RMSNorm(d_model)
+        self.mlp = nn.Sequential(
+            nn.Linear(d_model, 4 * d_model),
+            nn.GELU(),
+            nn.Linear(4 * d_model, d_model),
+        )
+
+    def forward(self, x, causal_mask):
+        h = self.norm1(x)
+        x = x + self.attn(h, h, h, attn_mask=causal_mask, is_causal=True)[0]
+        x = x + self.mlp(self.norm2(x))
+        return x`}</CodeBlock>
+</DeepDive>
+
+---
+
+## So the final Transformer layer spits out 100,000 scores: now what?
+
+You now understand the entire internal engine from raw string to final vocabulary logits! Yet ask the exact same prompt twice and an LLM writes two subtly different replies. How do **Temperature**, **Top-K**, and **Top-P** turn those final numbers into creative writing, crisp code, or accidental hallucinations?
+
+Next up: [How LLMs Generate Text (Temperature, Top-K & Top-P)](/learn/llm-text-generation).

@@ -1,0 +1,113 @@
+---
+id: "gd-story"
+chapterId: "gradient-descent"
+type: "narrative"
+order: 1
+title: "Gradient Descent & Optimisers Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "The Learning Rate (η) scales every downhill weight step: too small crawls forever, sweet spot glides cleanly to the bottom, and too large overshoots straight into NaN."
+  - "In steep, narrow ravines, plain SGD wastes energy zig-zagging across walls; Momentum cancels opposite bounces like a heavy ball, and Adam rescales every single parameter's stride automatically."
+  - "Mini-Batch training (32 to 256 rows) dominates Deep Learning by balancing GPU tensor speed with helpful stochastic jitter that escapes sharp traps."
+  - "Pairing AdamW with Warmup + Cosine Decay prevents wild early shocks while gently landing weights at the deepest floor late in training."
+---
+
+import { LearningRateBowlLab } from '@components/labs/gradient-descent/LearningRateBowlLab';
+import { SgdMomentumAdamLab } from '@components/labs/gradient-descent/SgdMomentumAdamLab';
+import { MiniBatchNoiseLab } from '@components/labs/gradient-descent/MiniBatchNoiseLab';
+import { LrScheduleLab } from '@components/labs/gradient-descent/LrScheduleLab';
+
+Picture standing on a foggy hillside at night trying to reach the lowest valley floor. [Backpropagation](/learn/backpropagation) hands you a compass pointing straight downhill. Now you face the single most important knob in Deep Learning: **how big a stride should you take?**
+
+That stride multiplier is the **Learning Rate (`η`)**. Take tiny shuffling steps and sunrise arrives before you move halfway down. Take giant leaps and you sail straight over the valley floor onto an even higher opposite cliff!
+
+Slide the **Learning Rate (`η`)** dial below (or tap the 4 regime presets) to watch all four behaviours unfold live on the exact loss bowl `L(w) = (w - 3)²`!
+
+<div id="learning-rate-bowl" class="scroll-mt-24"></div>
+
+<LearningRateBowlLab client:load />
+
+---
+
+## Racing the optimisers: Vanilla SGD vs. Momentum vs. Adam
+
+Real neural networks do not sit inside neat round 1D bowls: their loss landscapes resemble **steep, skinny mountain canyons**, sloping 20 times steeper across the canyon walls than lengthwise down the valley floor!
+
+Watch what happens when we drop three classic optimisers onto the exact same canyon ridge below for 26 steps:
+- **Vanilla SGD** slams back and forth across the steep walls while barely moving sideways.
+- **SGD + Momentum** rolls like a heavy bowling ball: up-down bounces cancel out while consistent forward pushes accelerate!
+- **Adam** (Adaptive Moment Estimation) tracks BOTH momentum AND each individual parameter's recent steepness, shrinking wild vertical bounces while amplifying gentle horizontal progress!
+
+<div id="sgd-momentum-adam" class="scroll-mt-24"></div>
+
+<SgdMomentumAdamLab client:load />
+
+---
+
+## Full-Batch vs. Mini-Batch vs. Pure SGD
+
+Suppose your training dataset has 1 million images. Should you average the gradient over all 1 million images before taking one step (**Full-Batch GD**), update after every single image (**Pure SGD, Batch = 1**), or grab tidy chunks of 64 images at a time (**Mini-Batch**)?
+
+Compare all three trajectories below on the exact same GPU wall-clock budget!
+
+<div id="mini-batch" class="scroll-mt-24"></div>
+
+<MiniBatchNoiseLab client:load />
+
+---
+
+## Why one fixed learning rate is never enough (Warmup + Cosine Decay)
+
+Early in training, you want brisk strides to cover big miles quickly, yet not on Step 1 when random initial weights can explode. Late in training, you want tiny delicate adjustments to land gently at the exact bottom without rattling around the bowl walls.
+
+Switch between **Constant**, **Step Decay**, and **Warmup + Cosine** below and drag the **Epoch** probe to inspect the exact schedule used to train modern LLMs and vision backbones!
+
+<div id="lr-schedule" class="scroll-mt-24"></div>
+
+<LrScheduleLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Momentum, Adam & Decoupled AdamW Update Equations" tag="Thesis / Reference">
+  **1. Convex Step-Size Stability Bound:** On an <InlineMath latex="L" />-smooth quadratic bowl <InlineMath latex="\frac{1}{2} \mathbf{w}^\top \mathbf{H} \mathbf{w}" /> with largest Hessian eigenvalue <InlineMath latex="\lambda_{\max}" />, vanilla Gradient Descent converges if and only if <InlineMath latex="0 < \eta < \frac{2}{\lambda_{\max}}" />. In our Lab 1 bowl <InlineMath latex="L(w) = (w-3)^2" />, <InlineMath latex="\lambda_{\max} = L''(w) = 2" />, yielding the exact divergence threshold <InlineMath latex="\eta = 1.0" />!
+
+  **2. Polyak Momentum &amp; Adam (Kingma &amp; Ba, 2015):** Given mini-batch gradient <InlineMath latex="\mathbf{g}_t = \nabla_{\boldsymbol{\theta}} \mathcal{L}_t" />, Adam tracks exponentially decayed moving averages of the 1st moment (mean direction) and 2nd raw moment (uncentred variance) with bias correction for early steps:
+
+  <MathBlock latex="\mathbf{m}_t = \beta_1 \mathbf{m}_{t-1} + (1 - \beta_1)\mathbf{g}_t, \qquad \mathbf{v}_t = \beta_2 \mathbf{v}_{t-1} + (1 - \beta_2)\mathbf{g}_t^2" />
+
+  <MathBlock latex="\hat{\mathbf{m}}_t = \frac{\mathbf{m}_t}{1 - \beta_1^t}, \qquad \hat{\mathbf{v}}_t = \frac{\mathbf{v}_t}{1 - \beta_2^t}, \qquad \boldsymbol{\theta}_t = \boldsymbol{\theta}_{t-1} - \eta \frac{\hat{\mathbf{m}}_t}{\sqrt{\hat{\mathbf{v}}_t} + \varepsilon}" />
+
+  Standard defaults are <InlineMath latex="\beta_1 = 0.9" />, <InlineMath latex="\beta_2 = 0.999" /> (or <InlineMath latex="0.95" /> for LLMs), and <InlineMath latex="\varepsilon = 10^{-8}" />.
+
+  **3. Why Modern Practice Uses AdamW (Loshchilov &amp; Hutter, 2019):** Classic L2 regularisation adds <InlineMath latex="\lambda \boldsymbol{\theta}" /> inside <InlineMath latex="\mathbf{g}_t" />, which Adam mistakenly rescales by <InlineMath latex="1 / \sqrt{\hat{\mathbf{v}}_t}" />, weakening regularisation on large-gradient weights. **AdamW** decouples weight decay directly onto the parameter update: <InlineMath latex="\boldsymbol{\theta}_t \leftarrow (1 - \eta\lambda)\boldsymbol{\theta}_{t-1} - \eta\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{v}}_t} + \varepsilon)" />.
+</DeepDive>
+
+<DeepDive title="See AdamW + Cosine Annealing Schedule in PyTorch" tag="Optional Code">
+  <CodeBlock language="python">{`import torch
+
+# Modern Deep Learning default: AdamW (decoupled weight decay) + Cosine Decay
+optimizer = torch.optim.AdamW(
+    model.parameters(),
+    lr=3e-4,              # Andrej Karpathy's classic AdamW starting sweet spot
+    weight_decay=0.01,    # decoupled L2 shrinkage
+)
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+    optimizer,
+    T_max=100,            # total epochs
+    eta_min=1e-5,         # gentle landing floor
+)
+
+for epoch in range(100):
+    train_one_epoch(model, train_loader, optimizer)
+    scheduler.step()`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Fast optimisation creates a new danger: memorising the training set!
+
+With ReLU/GELU, Backpropagation, and AdamW working together, a deep neural network is so powerful that it can memorise every single training image or sentence cleanly in minutes.
+
+How do deep learning engineers keep million-parameter networks stable AND force them to generalise to unseen data?
+
+Next up: [Dropout, Batch Norm & Weight Decay](/learn/dropout-batch-normalisation).

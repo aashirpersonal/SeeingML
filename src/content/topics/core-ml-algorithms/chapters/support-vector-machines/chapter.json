@@ -1,0 +1,111 @@
+{
+  "id": "support-vector-machines",
+  "topicId": "core-ml-algorithms",
+  "domainId": "core-ml-models",
+  "slug": "support-vector-machines",
+  "title": "Support Vector Machines (SVM)",
+  "shortTitle": "Support Vector Machines",
+  "tagline": "Carve the widest possible safety margin between classes, ignore interior clutter, and curve boundaries effortlessly using the Kernel Trick.",
+  "overview": "An interactive visual guide to Support Vector Machines (SVM). Build the widest maximum-margin street and see why only Support Vectors matter, balance margin width against errors with C, lift concentric rings into higher space with the Kernel Trick, and tune RBF gamma.",
+  "realWorldHook": "Imagine painting a centre stripe down a road separating two rows of parked cars. You would never paint the line 2 inches from one bumper; you put it dead-centre down the widest clear street possible. That widest safe highway is an SVM.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "svm-obj-1",
+      "bloom": "understand",
+      "text": "Explain maximum-margin classification and why the optimal hyperplane depends exclusively on the handful of boundary Support Vectors."
+    },
+    {
+      "id": "svm-obj-2",
+      "bloom": "apply",
+      "text": "Tune soft-margin regularisation C to balance a wide, generalisable street against tolerance for noisy overlapping training rows."
+    },
+    {
+      "id": "svm-obj-3",
+      "bloom": "analyse",
+      "text": "Explain how the Kernel Trick (especially the RBF Gaussian Kernel) computes inner products in high-dimensional spaces to separate curved patterns like concentric rings."
+    },
+    {
+      "id": "svm-obj-4",
+      "bloom": "evaluate",
+      "text": "Control RBF kernel width gamma to avoid underfitting or overfit island bubbles, and remember to always pair SVMs with StandardScaler."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What are Support Vectors in a Support Vector Machine (SVM)?",
+      "answer": "Support Vectors are the small handful of training points sitting closest to the opposing class (directly on or inside the margin kerbs). They literally hold up the decision street: moving far-away interior points changes the SVM boundary by zero, while moving a Support Vector shifts it immediately."
+    },
+    {
+      "question": "What does the C parameter do in an SVM?",
+      "answer": "C controls how harshly the SVM penalises margin violations. Small C prefers a wide, forgiving safety street that ignores a few noisy outliers (strong regularisation), whereas very large C acts like a strict perfectionist, narrowing and twisting the street to classify every single training point (high overfitting risk)."
+    },
+    {
+      "question": "What is the Kernel Trick in simple terms?",
+      "answer": "Some shapes (like concentric circles) cannot be separated by a straight line in 2D, yet separate easily with a flat plane if you lift points into a higher dimension. A kernel function like RBF computes exact similarity scores in that higher-dimensional space directly from 2D coordinates, without ever paying the memory cost of building extra columns."
+    },
+    {
+      "question": "Do Support Vector Machines require feature scaling?",
+      "answer": "Yes, strictly! Because SVMs maximise geometric Euclidean margin width and RBF kernels compute squared Euclidean distances between points, unscaled large-unit columns distort the margin completely unless you run StandardScaler inside a Pipeline first."
+    },
+    {
+      "question": "When should you use an SVM instead of Gradient Boosting or Logistic Regression?",
+      "answer": "SVMs shine on small-to-medium datasets (roughly under 50,000 rows) with high-dimensional continuous or sparse text features (like bioinformatics, gene expression, or TF-IDF text classification). On very large tabular datasets with mixed categories, tree ensembles like LightGBM usually train much faster."
+    }
+  ],
+  "sections": [
+    {
+      "id": "svm-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Support Vector Machines Explained Visually"
+    },
+    {
+      "id": "svm-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 5,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "gradient-boosting",
+  "nextChapterId": "k-means-clustering",
+  "seo": {
+    "title": "Support Vector Machines (SVM) Visual Guide | SeeingML",
+    "description": "Learn Support Vector Machines (SVM) visually: maximise margins, tune C strictness, unlock the Kernel Trick on concentric rings, and explore RBF gamma.",
+    "keywords": [
+      "support vector machine explained visually",
+      "SVM kernel trick intuition",
+      "maximum margin hyperplane support vectors",
+      "SVM C parameter and RBF gamma",
+      "soft margin SVM hinge loss",
+      "StandardScaler before SVM"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/support-vector-machines",
+    "ogTitle": "Support Vector Machines (SVM) Visual Guide | SeeingML",
+    "ogDescription": "Build maximum-margin streets, prove only Support Vectors hold up the boundary, tune C strictness, lift concentric rings with the Kernel Trick, and explore RBF gamma in 4 labs.",
+    "ogImage": "https://seeingml.com/og/support-vector-machines.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Support Vector Machines (SVM) Visual Guide | SeeingML",
+    "twitterDescription": "Master Support Vector Machines (SVM), margins, C strictness, the Kernel Trick, and RBF gamma in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/support-vector-machines.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

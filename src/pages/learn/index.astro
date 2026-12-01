@@ -1,0 +1,332 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import PathVisual from '@components/ui/PathVisual.astro';
+import { DOMAINS, LEARNING_PATHS, TOOLKIT_DOMAINS } from '@lib/data/domains';
+import type { Topic, Chapter } from '@lib/types';
+
+const [allTopics, allChapters] = await Promise.all([
+  getCollection('topics'),
+  getCollection('chapters'),
+]);
+
+const topicOrderMap = new Map<string, number>();
+const topicTitleMap = new Map<string, string>();
+for (const t of allTopics) {
+  const td = t.data as unknown as Topic;
+  topicOrderMap.set(td.id, td.order);
+  topicTitleMap.set(td.id, td.shortTitle);
+}
+
+// Group and order all published guides directly under each Learning Path (zero middle clicks!)
+type PathGroup = {
+  domain: (typeof DOMAINS)[number];
+  chapters: Chapter[];
+  totalMinutes: number;
+};
+
+const groups: PathGroup[] = DOMAINS.map((domain) => {
+  const chapters = allChapters
+    .map((c) => c.data as unknown as Chapter)
+    .filter((c) => c.domainId === domain.id)
+    .sort((a, b) => {
+      const ta = topicOrderMap.get(a.topicId) ?? 99;
+      const tb = topicOrderMap.get(b.topicId) ?? 99;
+      if (ta !== tb) return ta - tb;
+      return a.order - b.order;
+    });
+  const totalMinutes = chapters.reduce((s, c) => s + c.estimatedMinutes, 0);
+  return { domain, chapters, totalMinutes };
+});
+
+const activeGroups = groups.filter((g) => g.chapters.length > 0 && g.domain.category !== 'toolkit');
+const toolkitGroups = groups.filter((g) => g.chapters.length > 0 && g.domain.category === 'toolkit');
+const plannedPaths = LEARNING_PATHS.filter(
+  (d) => !activeGroups.some((g) => g.domain.id === d.id),
+);
+const totalGuides = allChapters.length;
+
+const filterButtons = [
+  { id: 'all', label: 'All Guides', count: totalGuides },
+  ...activeGroups.map((g) => ({
+    id: g.domain.slug,
+    label: g.domain.shortTitle,
+    count: g.chapters.length,
+  })),
+  ...toolkitGroups.map((g) => ({
+    id: g.domain.slug,
+    label: g.domain.shortTitle,
+    count: g.chapters.length,
+  })),
+];
+---
+
+<BaseLayout
+  title="Interactive Machine Learning Guides | SeeingML"
+  description="Browse every SeeingML visual guide in one click: regression, PCA, trees, XGBoost, neural networks, Transformers, self-attention, RAG, and AI agents."
+  canonicalUrl="https://seeingml.com/learn"
+  ogImage="https://seeingml.com/og/learn.png"
+  ogImageAlt="SeeingML Visual Library: 38 interactive machine learning guides with unique visual labs"
+>
+  <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-10 lg:px-[var(--spacing-page-lg)]">
+    <!-- Top Header + Live Search -->
+    <div class="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+      <div>
+        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+          Visual Library · {totalGuides} Interactive Guides
+        </span>
+        <h1 class="mt-1.5 text-[var(--color-text)]">Learn Machine Learning Visually</h1>
+        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--color-text-muted)]">
+          Click any concept to start interacting immediately. Zero nested menus, zero accounts, and real-world intuition first.
+        </p>
+      </div>
+
+      <!-- Instant search input -->
+      <div class="w-full md:w-72">
+        <label for="guide-search" class="sr-only">Search interactive guides</label>
+        <input
+          id="guide-search"
+          type="search"
+          placeholder="Search e.g. linear regression, PCA, overfitting…"
+          class="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        />
+      </div>
+    </div>
+
+    <!-- Path Filter Pills -->
+    <div class="mt-6 flex flex-wrap items-center gap-2 border-b border-[var(--color-border-subtle)] pb-5" role="group" aria-label="Filter guides by learning path">
+      {filterButtons.map((btn, i) => (
+        <button
+          type="button"
+          data-filter-btn={btn.id}
+          aria-pressed={i === 0 ? 'true' : 'false'}
+          class={`min-h-[36px] cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+            i === 0
+              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+              : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+          }`}
+        >
+          {btn.label}
+          <span class="ml-1.5 font-mono text-[10px] opacity-75">{btn.count}</span>
+        </button>
+      ))}
+    </div>
+
+    <!-- Recommended First Step Spotlight (hidden while searching/filtering other paths) -->
+    <section id="flagship-spotlight" aria-labelledby="spotlight-heading" class="mt-8">
+      <a
+        href="/learn/linear-regression"
+        class="group grid grid-cols-1 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-accent)]/55 bg-[var(--color-bg-subtle)] transition-all duration-200 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] md:grid-cols-12"
+      >
+        <div class="flex flex-col justify-between p-6 md:col-span-7 md:p-7">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+                ✦ Recommended First Guide
+              </span>
+              <span class="text-xs text-[var(--color-text-subtle)]">
+                8 min · 5 interactive labs · Beginner friendly
+              </span>
+            </div>
+            <h2 id="spotlight-heading" class="mt-3 text-2xl font-bold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+              Linear Regression
+            </h2>
+            <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
+              How a machine learns to draw the best prediction line from real examples. Drag handles on London homes, see squared mistakes and R² visually, combine multiple clues, and break the line with outliers and curves.
+            </p>
+          </div>
+          <div class="mt-5 flex items-center gap-2 text-sm font-semibold text-[var(--color-accent-text)]">
+            <span>Open interactive guide</span>
+            <span class="transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+          </div>
+        </div>
+        <div class="h-52 border-t border-[var(--color-border-subtle)] md:col-span-5 md:h-auto md:border-l md:border-t-0">
+          <PathVisual variant="linear-regression" accent="var(--color-domain-1)" />
+        </div>
+      </a>
+    </section>
+
+    <!-- Empty search state -->
+    <p id="no-matches" class="mt-10 hidden rounded-[var(--radius-lg)] border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-8 text-center text-sm text-[var(--color-text-muted)]">
+      No guides matched your search. Try another term like <strong>linear regression</strong>, <strong>overfitting</strong>, <strong>PCA</strong>, or <strong>vectors</strong>.
+    </p>
+
+    <!-- Learning Path Sections: 1-Click Direct Guide Cards -->
+    <div class="mt-10 flex flex-col gap-12">
+      {[...activeGroups, ...toolkitGroups].map(({ domain, chapters, totalMinutes }) => {
+        const isToolkit = domain.category === 'toolkit';
+        return (
+          <section
+            id={domain.slug}
+            data-path-section={domain.slug}
+            class="scroll-mt-24"
+          >
+            <div class="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-3.5">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="h-2.5 w-2.5 rounded-full" style={`background: ${domain.color}`} />
+                  <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                    {isToolkit
+                      ? 'Optional Reference · Jump in only when curious'
+                      : `Path ${String(domain.order).padStart(2, '0')}`}
+                  </span>
+                </div>
+                <h2 class="mt-1 text-lg font-bold text-[var(--color-text)]">{domain.title}</h2>
+                <p class="mt-0.5 text-xs text-[var(--color-text-muted)]">{domain.tagline}</p>
+              </div>
+              <span class="text-xs text-[var(--color-text-subtle)]">
+                {chapters.length} guide{chapters.length !== 1 ? 's' : ''} · {totalMinutes >= 60 ? `~${(totalMinutes / 60).toFixed(1)} hrs` : `${totalMinutes} min`}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {chapters.map((ch) => {
+                const labs = ch.interactiveCount ?? ch.sections.filter((s) => s.type === 'playground').length;
+                const topicLabel = topicTitleMap.get(ch.topicId) ?? '';
+                const searchBlob = `${ch.title} ${ch.shortTitle} ${ch.tagline} ${topicLabel} ${domain.title} ${(ch.seo.keywords ?? []).join(' ')}`.toLowerCase();
+                return (
+                  <a
+                    href={`/learn/${ch.slug}`}
+                    data-guide-card=""
+                    data-path={domain.slug}
+                    data-search={searchBlob}
+                    class={`group flex flex-col overflow-hidden rounded-[var(--radius-lg)] border transition-all duration-200 hover:-translate-y-0.5 ${
+                      ch.isFlagship
+                        ? 'border-[var(--color-accent)]/60 bg-[var(--color-bg-subtle)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]'
+                    }`}
+                  >
+                    <div class="relative h-40 w-full overflow-hidden border-b border-[var(--color-border-subtle)]">
+                      <PathVisual variant={ch.slug} accent={domain.color} />
+                      {ch.isFlagship && (
+                        <span class="absolute left-2.5 top-2.5 rounded-full bg-[var(--color-accent)] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
+                          ✦ Visual Story
+                        </span>
+                      )}
+                      {topicLabel && !ch.isFlagship && (
+                        <span class="absolute left-2.5 top-2.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)]/90 px-2 py-0.5 text-[10px] text-[var(--color-text-muted)]">
+                          {topicLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    <div class="flex flex-1 flex-col p-4">
+                      <h3 class="text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                        {ch.title}
+                      </h3>
+                      <p class="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                        {ch.tagline}
+                      </p>
+                      <div class="mt-4 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-[11px] text-[var(--color-text-subtle)]">
+                        <span>
+                          {ch.estimatedMinutes} min{labs > 0 ? ` · ${labs} lab${labs !== 1 ? 's' : ''}` : ''}
+                        </span>
+                        <span class="font-medium text-[var(--color-accent-text)] transition-transform group-hover:translate-x-0.5">
+                          Open →
+                        </span>
+                      </div>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+
+    <!-- Compact Roadmap Strip -->
+    {plannedPaths.length > 0 && (
+      <section aria-labelledby="roadmap-heading" class="mt-14 border-t border-[var(--color-border-subtle)] pt-10">
+        <h2 id="roadmap-heading" class="text-sm font-semibold text-[var(--color-text)]">
+          Up Next on the Roadmap
+        </h2>
+        <p class="mt-1 text-xs text-[var(--color-text-subtle)]">
+          Being crafted in the new interactive visual-story format: direct manipulation, real-world stories, and searchable single-concept guides.
+        </p>
+        <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {plannedPaths.map((p) => (
+            <div class="flex items-start gap-4 rounded-[var(--radius-lg)] border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60 p-4">
+              <div class="h-14 w-20 shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] opacity-80">
+                <PathVisual variant={p.slug} accent={p.color} />
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-semibold text-[var(--color-text)]">{p.title}</h3>
+                  <span class="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[10px] text-[var(--color-text-subtle)]">
+                    Planned
+                  </span>
+                </div>
+                <p class="mt-1 text-xs text-[var(--color-text-subtle)]">{p.tagline}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<script>
+  const searchInput = document.getElementById('guide-search') as HTMLInputElement | null;
+  const filterBtns = document.querySelectorAll<HTMLButtonElement>('[data-filter-btn]');
+  const sections = document.querySelectorAll<HTMLElement>('[data-path-section]');
+  const spotlight = document.getElementById('flagship-spotlight');
+  const noMatches = document.getElementById('no-matches');
+
+  let activeFilter = 'all';
+
+  function applyFilters() {
+    const query = (searchInput?.value ?? '').trim().toLowerCase();
+    let visibleTotal = 0;
+
+    if (spotlight) {
+      spotlight.style.display = activeFilter === 'all' && query === '' ? '' : 'none';
+    }
+
+    sections.forEach((sec) => {
+      const pathSlug = sec.dataset.pathSection ?? '';
+      const pathMatch = activeFilter === 'all' || pathSlug === activeFilter;
+      let sectionVisible = 0;
+
+      sec.querySelectorAll<HTMLElement>('[data-guide-card]').forEach((card) => {
+        const text = card.dataset.search ?? '';
+        const show = pathMatch && (query === '' || text.includes(query));
+        card.style.display = show ? '' : 'none';
+        if (show) {
+          sectionVisible++;
+          visibleTotal++;
+        }
+      });
+
+      sec.style.display = sectionVisible > 0 ? '' : 'none';
+    });
+
+    if (noMatches) {
+      noMatches.classList.toggle('hidden', visibleTotal > 0);
+    }
+  }
+
+  function setFilter(slug: string) {
+    activeFilter = slug;
+    filterBtns.forEach((btn) => {
+      const isSelected = btn.dataset.filterBtn === slug;
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.className = isSelected
+        ? 'min-h-[36px] cursor-pointer rounded-full border border-[var(--color-accent)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-medium text-white transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]'
+        : 'min-h-[36px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]';
+    });
+    applyFilters();
+  }
+
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setFilter(btn.dataset.filterBtn ?? 'all'));
+  });
+  searchInput?.addEventListener('input', applyFilters);
+
+  // Support deep links like /learn#working-with-data
+  const hash = window.location.hash.replace('#', '');
+  if (hash && Array.from(filterBtns).some((b) => b.dataset.filterBtn === hash)) {
+    setFilter(hash);
+  }
+</script>

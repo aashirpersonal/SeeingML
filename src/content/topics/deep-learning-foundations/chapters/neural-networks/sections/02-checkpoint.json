@@ -1,0 +1,61 @@
+{
+  "id": "nn-checkpoint",
+  "chapterId": "neural-networks",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "nn-q1",
+      "type": "multiple-choice",
+      "question": "Inside a single neuron computing z = w₁x₁ + w₂x₂ + b, what do weights (w₁, w₂) and bias (b) do geometrically?",
+      "options": [
+        "Weights tilt the angle of the straight decision boundary, while bias slides the boundary up or down as a firing threshold",
+        "Weights turn straight lines into circles, while bias removes outliers",
+        "Bias rotates the boundary 90 degrees while weights have no geometric effect",
+        "Both simply copy the raw input values unchanged"
+      ],
+      "correct": 0,
+      "explanation": "Changing weights rotates the normal vector (slope) of the hyperplane, while changing the bias shifts how easily the weighted sum crosses zero.",
+      "linkedObjective": "nn-obj-1"
+    },
+    {
+      "id": "nn-q2",
+      "type": "multiple-choice",
+      "question": "Why is a single-layer Perceptron mathematically stuck at 75% accuracy on the XOR staircase switch problem?",
+      "options": [
+        "Because one neuron can only draw one straight line, and no single straight line can separate diagonal XOR corners",
+        "Because XOR needs more training epochs",
+        "Because single neurons cannot use negative weights",
+        "Because XOR has too many input features"
+      ],
+      "correct": 0,
+      "explanation": "XOR is not linearly separable in 2D. Adding a hidden layer of at least 2 neurons lets the network combine two straight boundaries into a diagonal region and hit 100%.",
+      "linkedObjective": "nn-obj-2"
+    },
+    {
+      "id": "nn-q3",
+      "type": "true-or-false",
+      "statement": "Adding more ReLU hidden neurons lets a neural network insert more bendable piecewise-linear hinges, allowing it to approximate practically any smooth continuous curve.",
+      "correct": true,
+      "explanation": "True! That is the exact intuition behind the Universal Approximation Theorem: sums of hinged non-linear units can fit continuous functions to arbitrary accuracy.",
+      "linkedObjective": "nn-obj-3"
+    },
+    {
+      "id": "nn-q4",
+      "type": "multiple-choice",
+      "question": "If a single ultra-wide hidden layer can theoretically approximate any function, why do modern deep learning models stack many layers deep instead?",
+      "options": [
+        "Stacking layers learns reusable compositional hierarchies (edges -> parts -> objects), requiring exponentially fewer parameters than one giant flat layer",
+        "Because shallow networks cannot run on GPUs",
+        "Because deeper layers eliminate all training data requirements",
+        "Because Universal Approximation fails in 2D"
+      ],
+      "correct": 0,
+      "explanation": "Depth allows early layers to learn shared primitives like edges and textures that deeper layers recombine, slashing the parameter count needed for real-world data.",
+      "linkedObjective": "nn-obj-4"
+    }
+  ]
+}

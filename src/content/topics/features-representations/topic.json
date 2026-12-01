@@ -1,0 +1,53 @@
+{
+  "id": "features-representations",
+  "domainId": "working-with-data",
+  "slug": "features-representations",
+  "title": "Features & Representations",
+  "shortTitle": "Features",
+  "tagline": "Turn text categories, mismatched units, and raw columns into clean numeric clues that models actually understand.",
+  "description": "Master categorical encoding, Min-Max vs. Z-Score vs. RobustScaler, distance metrics and Cosine similarity, cyclical feature engineering, multicollinearity, and Lasso feature selection.",
+  "overviewMdx": "topics/features-representations/overview.mdx",
+  "glossaryTerms": [
+    "one-hot-encoding",
+    "target-encoding",
+    "feature-scaling",
+    "cosine-similarity",
+    "feature-engineering"
+  ],
+  "chapters": [
+    "categorical-encoding",
+    "normalisation-scaling",
+    "similarity-distance",
+    "feature-engineering"
+  ],
+  "order": 2,
+  "estimatedMinutes": 32,
+  "difficulty": "foundational",
+  "prerequisites": [
+    {
+      "topicId": "understanding-data",
+      "reason": "Knowing data types and skew makes encoding and scaling choices obvious.",
+      "essential": false
+    }
+  ],
+  "relatedTopics": ["understanding-data", "dimensionality"],
+  "furtherReading": [],
+  "seo": {
+    "title": "Features & Representations | SeeingML",
+    "description": "Interactive guides to categorical encoding, feature scaling, distance metrics, Cosine similarity, and feature engineering.",
+    "keywords": ["categorical encoding", "feature scaling", "cosine similarity", "feature engineering"],
+    "canonicalUrl": "https://seeingml.com/learn/categorical-encoding",
+    "ogTitle": "Features & Representations | SeeingML",
+    "ogDescription": "Turn messy columns into clean numeric features through interactive visual labs.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Features & Representations | SeeingML",
+    "twitterDescription": "Turn messy columns into clean numeric features through interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

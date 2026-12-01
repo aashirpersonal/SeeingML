@@ -1,0 +1,61 @@
+{
+  "id": "svm-checkpoint",
+  "chapterId": "support-vector-machines",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "svm-q1",
+      "type": "multiple-choice",
+      "question": "You delete 10 training dots that sit far away from the decision boundary (deep inside their own class territories) and retrain a hard-margin linear SVM. What happens to the decision boundary?",
+      "options": [
+        "Nothing changes at all, because only Support Vectors sitting on the margin kerbs determine the hyperplane",
+        "The margin collapses to zero",
+        "The line flips 90 degrees immediately",
+        "The model switches automatically to an RBF kernel"
+      ],
+      "correct": 0,
+      "explanation": "Far-away interior points have zero Lagrange multiplier (alpha = 0) and zero hinge loss. Removing or nudging them leaves the optimal SVM hyperplane completely unchanged.",
+      "linkedObjective": "svm-obj-1"
+    },
+    {
+      "id": "svm-q2",
+      "type": "multiple-choice",
+      "question": "Your noisy dataset has a few mislabelled outliers near the boundary. Setting C = 1,000 causes Training accuracy to jump while Validation accuracy drops sharply. Why?",
+      "options": [
+        "Very large C heavily penalises every margin violation, forcing a razor-thin twisted street that overfits noisy outliers",
+        "Large C widens the margin too much and causes underfitting",
+        "Large C deletes all Support Vectors",
+        "Large C turns off feature scaling"
+      ],
+      "correct": 0,
+      "explanation": "Lowering C relaxes the penalty on slack violations, letting the SVM keep a wider, calmer safety margin that generalises far better on unseen data.",
+      "linkedObjective": "svm-obj-2"
+    },
+    {
+      "id": "svm-q3",
+      "type": "multiple-choice",
+      "question": "You fit an RBF Kernel SVM with gamma = 100 and see tiny circular bubbles tightly hugging every single training point (including outliers). What is happening?",
+      "options": [
+        "Severe overfitting (high variance) because huge gamma shrinks each point's Gaussian influence radius into a sharp local island",
+        "Severe underfitting (high bias) because huge gamma forces a flat straight line",
+        "Data leakage from StandardScaler",
+        "Perfect generalisation"
+      ],
+      "correct": 0,
+      "explanation": "In K(x, z) = exp(-gamma ||x - z||²), very large gamma makes similarity vanish rapidly with distance, turning each training point into its own tiny overfitted island.",
+      "linkedObjective": "svm-obj-4"
+    },
+    {
+      "id": "svm-q4",
+      "type": "true-or-false",
+      "statement": "Because SVMs rely on geometric margin width and pairwise Euclidean distances, skipping StandardScaler on mixed-unit columns can distort the boundary severely.",
+      "correct": true,
+      "explanation": "True! Always wrap StandardScaler immediately ahead of SVC inside a scikit-learn Pipeline so every column contributes fairly to margins and kernel distances.",
+      "linkedObjective": "svm-obj-4"
+    }
+  ]
+}

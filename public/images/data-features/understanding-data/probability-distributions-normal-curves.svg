@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 200" role="img" aria-label="Three overlapping normal distribution curves with different standard deviations showing how spread changes with sigma">
+  <rect width="480" height="200" fill="var(--color-bg-elevated)" rx="4"/>
+
+  <!-- X-axis baseline -->
+  <line x1="40" y1="165" x2="440" y2="165" stroke="var(--color-border)" stroke-width="1.5"/>
+
+  <!-- X-axis tick marks and labels (centred at 0, range -25 to +25) -->
+  <line x1="40"  y1="165" x2="40"  y2="170" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="140" y1="165" x2="140" y2="170" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="240" y1="165" x2="240" y2="170" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="340" y1="165" x2="340" y2="170" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="440" y1="165" x2="440" y2="170" stroke="var(--color-border)" stroke-width="1"/>
+
+  <text x="40"  y="181" text-anchor="middle" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">−25</text>
+  <text x="140" y="181" text-anchor="middle" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">−12</text>
+  <text x="240" y="181" text-anchor="middle" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">0</text>
+  <text x="340" y="181" text-anchor="middle" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">+12</text>
+  <text x="440" y="181" text-anchor="middle" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">+25</text>
+
+  <!-- Curve σ=9 (wide, flat) — drawn first so it appears behind -->
+  <path d="M 40,164 L 80,162 L 120,158 L 160,149 L 200,139 L 240,135 L 280,139 L 320,149 L 360,158 L 400,162 L 440,164"
+        fill="none" stroke="var(--color-accent)" stroke-width="2" opacity="0.35" stroke-dasharray="2 4"/>
+
+  <!-- Curve σ=5 (medium) -->
+  <path d="M 40,165 L 80,165 L 120,164 L 160,158 L 176,150 L 200,132 L 216,120 L 240,111 L 264,120 L 280,132 L 304,150 L 320,158 L 360,164 L 400,165 L 440,165"
+        fill="none" stroke="var(--color-accent)" stroke-width="2" opacity="0.65" stroke-dasharray="5 3"/>
+
+  <!-- Curve σ=2 (narrow, tall) — drawn last so it appears in front -->
+  <path d="M 184,165 L 192,163 L 200,159 L 208,147 L 216,121 L 224,83 L 232,46 L 240,30 L 248,46 L 256,83 L 264,121 L 272,147 L 280,159 L 288,163 L 296,165"
+        fill="none" stroke="var(--color-accent)" stroke-width="2" opacity="1.0"/>
+
+  <!-- Legend box -->
+  <rect x="22" y="20" width="92" height="72" fill="var(--color-bg)" rx="3" opacity="0.85"/>
+
+  <!-- Legend: σ=2 -->
+  <line x1="30" y1="36" x2="50" y2="36" stroke="var(--color-accent)" stroke-width="2" opacity="1.0"/>
+  <text x="55" y="40" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-muted)">σ = 2</text>
+
+  <!-- Legend: σ=5 -->
+  <line x1="30" y1="54" x2="50" y2="54" stroke="var(--color-accent)" stroke-width="2" opacity="0.65" stroke-dasharray="5 3"/>
+  <text x="55" y="58" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-muted)">σ = 5</text>
+
+  <!-- Legend: σ=9 -->
+  <line x1="30" y1="72" x2="50" y2="72" stroke="var(--color-accent)" stroke-width="2" opacity="0.35" stroke-dasharray="2 4"/>
+  <text x="55" y="76" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-muted)">σ = 9</text>
+
+  <!-- X-axis unit label -->
+  <text x="240" y="197" text-anchor="middle" font-size="12" font-family="system-ui,sans-serif" fill="var(--color-text-muted)">Deviation from mean</text>
+</svg>

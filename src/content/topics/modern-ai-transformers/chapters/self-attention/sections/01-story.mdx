@@ -1,0 +1,112 @@
+---
+id: "att-story"
+chapterId: "self-attention"
+type: "narrative"
+order: 1
+title: "Self-Attention Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "Self-Attention lets every token scan the entire sequence in parallel and pull relevant context straight into its own embedding."
+  - "Query (what I seek), Key (my searchable label), and Value (my actual meaning content) compute relevance via Q·K, convert scores to % weights via Softmax, and blend matching Values."
+  - "Dividing dot products by sqrt(d_k) stops large dimensions from pushing Softmax into flat 100%/0% saturation where gradients vanish."
+  - "Multi-Head Attention lets parallel specialists track grammar, meaning, and references simultaneously, while a Causal (-∞) Mask stops generative LLMs from peeking at future words."
+---
+
+import { AttentionSpotlightLab } from '@components/labs/attention/AttentionSpotlightLab';
+import { QkvLibraryLab } from '@components/labs/attention/QkvLibraryLab';
+import { SqrtDkScalingLab } from '@components/labs/attention/SqrtDkScalingLab';
+import { MultiHeadCausalLab } from '@components/labs/attention/MultiHeadCausalLab';
+
+Read these two sentences aloud:
+1. *"The animal did not cross the street because **it** was too **tired**."*
+2. *"The animal did not cross the street because **it** was too **wide**."*
+
+Your brain solves both in a split second. Changing ONE single word at the end flips **"it"** from meaning **animal** to meaning **street**!
+
+Before 2017, older recurrent neural networks (RNNs) read sentences painfully left-to-right one word at a time and quickly forgot words far back. **Self-Attention** (Vaswani et al., 2017) changed AI forever by giving every token a direct spotlight to every other token simultaneously! Toggle the sentence ending below to watch the spotlight snap instantly from **`animal`** to **`street`**!
+
+<div id="attention-spotlight" class="scroll-mt-24"></div>
+
+<AttentionSpotlightLab client:load />
+
+---
+
+## Query, Key, and Value (Q, K, V): the Library Search analogy
+
+How does a computer calculate those exact percentage spotlight weights (`66%`, `68%`)? By turning every token's embedding into three lightweight learned roles (just three small linear layers `W_Q`, `W_K`, `W_V`):
+
+- **Query (`Q`):** *"What information am I currently searching for?"* (e.g., `"slept"` asks *"Who did the sleeping?"*)
+- **Key (`K`):** *"What topic label is printed on my book spine?"* (e.g., `"cat"` advertises *"I am a living noun subject!"*)
+- **Value (`V`):** *"Here are the actual contents inside my book if you pick me."*
+
+Click through all 4 query words in `"The tired cat slept"` below to trace every single step: `Q · K` -> divide by `√d_k` -> Softmax `%` -> blended `Value` output!
+
+<div id="qkv-library" class="scroll-mt-24"></div>
+
+<QkvLibraryLab client:load />
+
+---
+
+## Why divide by `√d_k`? (Preventing dead Softmax)
+
+Almost everyone reading the Transformer formula wonders: *"Where on Earth did that weird `÷ √d_k` come from?"*
+
+Suppose `Q` and `K` are `256` numbers wide (`d_k = 256`). Multiplying and adding 256 random pairs produces huge raw numbers like `+21` and `-6`. Feed `+21` into Softmax (`e^21`), and one winner grabs `100.0%` while every other token gets `0.0%`, crushing Backpropagation gradients to **zero**!
+
+Click from **`d_k = 4`** up to **`d_k = 256`** below to see unscaled Softmax freeze solid while dividing by `√d_k` keeps probabilities smoothly alive!
+
+<div id="sqrt-dk-scaling" class="scroll-mt-24"></div>
+
+<SqrtDkScalingLab client:load />
+
+---
+
+## Causal Masks (no peeking!) & Multi-Head Attention
+
+Two final twists complete modern Self-Attention:
+1. **Causal Mask (`-∞` upper triangle):** When training an autoregressive LLM like GPT, Claude, or Gemini to predict the next word, `"fox"` must NOT peek ahead at `"jumped"`! Setting all future columns to `-∞` forces Softmax to assign them exact `0%` weight.
+2. **Multi-Head Attention:** Instead of one spotlight, modern LLMs run `32` to `128` parallel specialist heads at every layer (one head connects subjects to verbs, another connects adjectives to nouns, another matches code brackets!).
+
+Explore both interactively below!
+
+<div id="multi-head-causal" class="scroll-mt-24"></div>
+
+<MultiHeadCausalLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Scaled Dot-Product, Multi-Head Attention & FlashAttention Complexity" tag="Thesis / Reference">
+  **1. Scaled Dot-Product Attention (Vaswani et al., 2017):** Packing all <InlineMath latex="N" /> sequence tokens into matrices <InlineMath latex="\mathbf{Q}, \mathbf{K} \in \mathbb{R}^{N \times d_k}" /> and <InlineMath latex="\mathbf{V} \in \mathbb{R}^{N \times d_v}" /> (projected from <InlineMath latex="\mathbf{X}" /> via <InlineMath latex="\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V" />), with optional causal mask <InlineMath latex="\mathbf{M}_{i,j} = -\infty" /> for <InlineMath latex="j > i" />:
+
+  <MathBlock latex="\operatorname{Attention}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \operatorname{Softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top + \mathbf{M}}{\sqrt{d_k}}\right)\mathbf{V}" />
+
+  If entries of <InlineMath latex="\mathbf{q}, \mathbf{k}" /> are independent with zero mean and unit variance, <InlineMath latex="\operatorname{Var}(\mathbf{q}^\top \mathbf{k}) = d_k" />; dividing by <InlineMath latex="\sqrt{d_k}" /> restores exact unit variance <InlineMath latex="\operatorname{Var}(\mathbf{q}^\top \mathbf{k} / \sqrt{d_k}) = 1" />.
+
+  **2. Multi-Head Attention (MHA) &amp; Grouped-Query Attention (GQA):** Running <InlineMath latex="h" /> parallel heads projecting into smaller subspaces <InlineMath latex="d_k = d_{\text{model}} / h" /> and fusing via <InlineMath latex="\mathbf{W}_O" />:
+
+  <MathBlock latex="\operatorname{MHA}(\mathbf{X}) = \operatorname{Concat}\!\big(\text{head}_1, \dots, \text{head}_h\big)\mathbf{W}_O" />
+
+  **3. Scaling Beyond <InlineMath latex="\mathcal{O}(N^2)" /> Bottlenecks:** Standard attention materialises an <InlineMath latex="N \times N" /> matrix in GPU HBM memory. **FlashAttention** (Dao et al., 2022) tiles Q/K/V inside fast on-chip SRAM to compute exact attention in <InlineMath latex="\mathcal{O}(N)" /> memory with 3×–5× wall-clock speedups, while **Grouped-Query Attention (GQA)** (Ainslie et al., 2023; Llama 3 / Gemma 2) shares Key/Value heads across groups of Query heads to slash KV-cache RAM.
+</DeepDive>
+
+<DeepDive title="See Modern PyTorch Scaled Dot-Product Attention (FlashAttention Ready)" tag="Optional Code">
+  <CodeBlock language="python">{`import torch
+import torch.nn.functional as F
+
+# Shape: (Batch=2, Heads=8, SeqLen=128, HeadDim=64)
+Q = torch.randn(2, 8, 128, 64)
+K = torch.randn(2, 8, 128, 64)
+V = torch.randn(2, 8, 128, 64)
+
+# PyTorch 2+ automatically dispatches FlashAttention + Causal Masking!
+out = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
+print("Attention output shape:", out.shape)  # torch.Size([2, 8, 128, 64])`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Wrapping Self-Attention into a full machine: the Transformer!
+
+Self-Attention is a brilliant spotlight, yet on its own it has one surprising blind spot: **it cannot tell word order apart!** (`"Dog bites man"` and `"Man bites dog"` look identical unless we stamp word positions!)
+
+Let's assemble Self-Attention, Positional Encoding, Residual Skip Highways, and Feed-Forward Layers into the complete blueprint of modern AI: [The Transformer Architecture](/learn/transformers).

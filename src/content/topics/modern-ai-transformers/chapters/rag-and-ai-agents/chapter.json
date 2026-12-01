@@ -1,0 +1,111 @@
+{
+  "id": "rag-and-ai-agents",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "rag-and-ai-agents",
+  "title": "RAG & AI Agents",
+  "shortTitle": "RAG & AI Agents",
+  "tagline": "Give LLMs an open-book library with Retrieval-Augmented Generation (RAG) and real-world hands with ReAct tool-calling AI Agents.",
+  "overview": "An interactive visual guide to Retrieval-Augmented Generation (RAG) and tool-calling AI Agents. Compare closed-book guessing vs. open-book RAG citations, test Hybrid BM25 + Vector search + Reranking, step through a live ReAct Think-Act-Observe agent loop, and apply production agent guardrails.",
+  "realWorldHook": "A standalone LLM is like a brilliant student taking a closed-book exam from last year's textbook. RAG hands them an open-book library of today's docs, and an AI Agent hands them a laptop, calculator, and calendar to actually get work done.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "rag-obj-1",
+      "bloom": "understand",
+      "text": "Explain how Retrieval-Augmented Generation (RAG) reduces hallucinations on private or up-to-date facts by injecting retrieved chunks into the prompt without retraining weights."
+    },
+    {
+      "id": "rag-obj-2",
+      "bloom": "apply",
+      "text": "Design high-recall retrieval pipelines combining thoughtful document chunking, Hybrid Search (BM25 lexical + dense vector embeddings via RRF), and Cross-Encoder Reranking."
+    },
+    {
+      "id": "rag-obj-3",
+      "bloom": "analyse",
+      "text": "Trace the ReAct (Reason + Act) tool-calling agent loop (Thought -> JSON Tool Call -> Runtime Observation -> Final Grounded Reply)."
+    },
+    {
+      "id": "rag-obj-4",
+      "bloom": "evaluate",
+      "text": "Apply production reliability and safety guardrails (max_steps caps, structured JSON schemas, Human-in-the-Loop approvals, and golden eval suites) to AI agents."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is RAG (Retrieval-Augmented Generation) in simple terms?",
+      "answer": "RAG is an open-book architecture for LLMs: before the model answers your question, a fast search engine fetches the top 3 to 5 relevant paragraphs from your private PDFs, wikis, or databases and pastes them straight into the prompt so the LLM answers accurately with citations."
+    },
+    {
+      "question": "Why does Hybrid Search (BM25 + Vectors) beat pure Vector Search in RAG?",
+      "answer": "Vector embeddings shine at paraphrased meaning ('money back' -> 'refund'), yet frequently fumble exact rare IDs like SKU numbers or error codes ('ERR_5092'). Combining lexical BM25 keyword search with vector search via Reciprocal Rank Fusion (plus a reranker) achieves top recall on BOTH."
+    },
+    {
+      "question": "How does an AI Agent actually 'call tools' if an LLM only outputs text?",
+      "answer": "The LLM does not execute code directly! Instead, your runtime application gives the model a JSON list of available tools; when the model wants live data, it outputs a structured JSON tool call (e.g., check_calendar), your backend runs the function safely, and hands the JSON observation back into the next LLM turn."
+    },
+    {
+      "question": "What is the ReAct pattern in AI Agents?",
+      "answer": "ReAct (Yao et al., 2023: Reason + Act) interleaves explicit reasoning steps ('Thought') with external tool calls ('Action') and returned tool outputs ('Observation') inside a loop until the agent has enough verified facts to give a final answer."
+    },
+    {
+      "question": "What are the most important guardrails when deploying an AI Agent to production?",
+      "answer": "Always enforce a strict max_steps / budget cap to stop infinite loops, validate tool arguments with strict JSON Schemas, require Human-in-the-Loop approval before destructive or paid actions (protecting against prompt injection), and run an automated Golden Eval Suite on every prompt change."
+    }
+  ],
+  "sections": [
+    {
+      "id": "rag-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "RAG & AI Agents Explained Visually"
+    },
+    {
+      "id": "rag-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 6,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "fine-tuning-lora-rlhf",
+  "nextChapterId": null,
+  "seo": {
+    "title": "RAG & AI Agents Explained Visually (ReAct) | SeeingML",
+    "description": "Learn RAG and AI Agents visually: test open-book retrieval, compare Hybrid BM25 + Vector search, step through a ReAct tool loop, and add guardrails.",
+    "keywords": [
+      "RAG retrieval augmented generation explained",
+      "how AI agents work ReAct tool calling",
+      "hybrid search BM25 vector database RRF",
+      "document chunking RAG best practices",
+      "AI agent guardrails prompt injection",
+      "function calling MCP agents"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/rag-and-ai-agents",
+    "ogTitle": "RAG & AI Agents Explained Visually (ReAct) | SeeingML",
+    "ogDescription": "Toggle closed-book vs. open-book RAG citations, test Hybrid BM25 + Vector search, step through a live ReAct Think-Act-Observe agent loop, and inspect 4 production guardrails.",
+    "ogImage": "https://seeingml.com/og/rag-and-ai-agents.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "RAG & AI Agents Explained Visually (ReAct) | SeeingML",
+    "twitterDescription": "Master RAG pipelines, Hybrid Search, ReAct Tool-Calling Agents, and Production Guardrails in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/rag-and-ai-agents.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

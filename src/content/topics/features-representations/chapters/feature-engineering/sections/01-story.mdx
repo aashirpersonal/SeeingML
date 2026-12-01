@@ -1,0 +1,111 @@
+---
+id: "fe-story"
+chapterId: "feature-engineering"
+type: "narrative"
+order: 1
+title: "Feature Engineering and Selection Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "Better clues usually beat bigger algorithms. Wrapping cyclical hours onto a sin/cos clock and building ratios or interactions (Width x Length) lets simple models shine."
+  - "Pearson correlation r only spots straight-line relationships. A crisp curved U-shape can score r = 0.00 while still being 100% predictive."
+  - "Redundant twin columns (like Area in m² alongside Area in sq ft) trigger multicollinearity, making linear weights swing wildly on tiny sample shifts."
+  - "Prune irrelevant noise columns inside your training folds using Lasso (L1) shrinkage, Mutual Information, or permutation importance."
+---
+
+import { CyclicalTimeLab } from '@components/labs/feature-engineering/CyclicalTimeLab';
+import { CorrelationExplorerLab } from '@components/labs/feature-engineering/CorrelationExplorerLab';
+import { CollinearityTwinLab } from '@components/labs/feature-engineering/CollinearityTwinLab';
+import { LassoFeatureSelectionLab } from '@components/labs/feature-engineering/LassoFeatureSelectionLab';
+
+Ask any Kaggle Grandmaster what separates a mediocre tabular model from a winning one, and almost all of them give the same answer: **feature engineering**. Giving a simple model clean, domain-smart clues routinely beats throwing a giant neural network at raw columns.
+
+Consider two everyday examples:
+1. **Midnight on a clock:** On a raw `0 to 23` number line, `23:00` (11 PM) and `01:00` (1 AM) look 22 hours apart! Wrapping hour onto a 24-hour `sin/cos` circle puts them right next door.
+2. **Interactions:** A straight linear model given `Width` and `Length` separately struggles to price rooms, until you add `Area = Width × Length`.
+
+Try both transformations below.
+
+<div id="cyclical-interactions" class="scroll-mt-24"></div>
+
+<CyclicalTimeLab client:load />
+
+---
+
+## Measuring linear links (and avoiding the r = 0.00 trap)
+
+Before keeping or cutting columns, teams often check **Pearson correlation (`r`)**, running from `-1.0` (perfect downward slope) through `0.0` (no straight-line trend) to `+1.0` (perfect upward slope).
+
+Drag the correlation slider below to calibrate your eye, then click **Show r = 0.00 Curved Trap!** to see why blindly deleting columns with `r ≈ 0` can throw away golden non-linear clues.
+
+<div id="correlation" class="scroll-mt-24"></div>
+
+<CorrelationExplorerLab client:load />
+
+---
+
+## Why twin columns scramble model weights (Multicollinearity)
+
+What happens if a spreadsheet accidentally carries **two columns saying the exact same thing**, like `Floor Area (m²)` and `Floor Area (sq ft)` (`r = 0.998`)?
+
+Click **Retrain on Slightly Different Sample** below with both twins kept vs. dropping the redundant twin. When two clues are near-clones, Linear Regression can add `+£200k` to one and `-£196k` to the other for nearly the exact same prediction, destroying interpretability!
+
+<div id="multicollinearity" class="scroll-mt-24"></div>
+
+<CollinearityTwinLab client:load />
+
+---
+
+## Pruning junk columns automatically with Lasso (L1)
+
+Real tables often carry deadweight columns (internal IDs, random listing weekdays, noisy metadata) that encourage overfitting. One of the cleanest ways to prune junk automatically is **Lasso (L1) regularisation**, which shrinks weak weights all the way to **exact zero**.
+
+Slide the Lasso penalty `λ` upward below and watch the three random noise columns drop to `0.00 (Pruned!)` while the three real clues survive and unseen test error falls.
+
+<div id="lasso-selection" class="scroll-mt-24"></div>
+
+<LassoFeatureSelectionLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Pearson r, Variance Inflation Factor (VIF) & Lasso L1 Selection" tag="Thesis / Reference">
+  **1. Pearson Correlation Coefficient (<InlineMath latex="r" />):** Measures strictly *linear* covariance normalised by both standard deviations:
+
+  <MathBlock latex="r_{xy} = \frac{\sum_{i=1}^{n}(x_i - \bar{x})(y_i - \bar{y})}{\sqrt{\sum_{i=1}^{n}(x_i - \bar{x})^2}\sqrt{\sum_{i=1}^{n}(y_i - \bar{y})^2}} \in [-1, 1]" />
+
+  To capture monotonic non-linear trends use **Spearman's rank correlation** (<InlineMath latex="\rho" />); to capture arbitrary curves (like Lab 2's U-shape) use **Mutual Information** <InlineMath latex="I(X; Y) = \iint p(x,y)\ln\frac{p(x,y)}{p(x)p(y)}\,dx\,dy" />.
+
+  **2. Multicollinearity & Variance Inflation Factor (VIF):** Regressing feature <InlineMath latex="x_j" /> onto all other predictors yields <InlineMath latex="R_j^2" /> and:
+
+  <MathBlock latex="\text{VIF}_j = \frac{1}{1 - R_j^2}" />
+
+  When <InlineMath latex="R_j^2 = 0.99" />, <InlineMath latex="\text{VIF}_j = 100" />, inflating the variance of estimated slope <InlineMath latex="\hat{w}_j" /> by 100×. Values above 5 to 10 warn against interpreting individual OLS coefficients directly.
+
+  **3. Three Feature Selection Families (Guyon &amp; Elisseeff, 2003):**
+  - **Filter methods** (Pearson, Mutual Information, ANOVA F-test): fast model-free screening, may miss feature interactions.
+  - **Wrapper methods** (Recursive Feature Elimination / forward selection): evaluate subsets directly via cross-validation; accurate yet compute-heavy.
+  - **Embedded methods** (**Lasso <InlineMath latex="\ell_1" />**, tree split importance, permutation importance): select features jointly during training. Crucially, **always run feature selection strictly inside cross-validation folds** (Ambroise &amp; McLachlan, 2002) to prevent severe selection bias!
+</DeepDive>
+
+<DeepDive title="See cyclical encoding & Lasso feature selection in Python" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LassoCV
+
+# 1. Cyclical clock encoding for hour of day (0..23)
+hour = np.array([23, 0, 1, 12])
+hour_sin = np.sin(2 * np.pi * hour / 24)
+hour_cos = np.cos(2 * np.pi * hour / 24)
+
+# 2. Leak-free automatic feature selection with scaled LassoCV
+lasso = make_pipeline(StandardScaler(), LassoCV(cv=5, random_state=42))
+lasso.fit(X_train, y_train)
+kept = [name for name, w in zip(feature_names, lasso[-1].coef_) if abs(w) > 1e-4]
+print("Selected features:", kept)`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Final step in Path 02: compressing dozens of correlated columns cleanly
+
+What if you have 30 correlated sensor or financial columns where *every* column carries a slice of truth, so you cannot simply drop 25 of them? Next up in [Principal Component Analysis (PCA)](/learn/principal-component-analysis), you will rotate and compress high-dimensional clouds into a handful of super-features while keeping almost all the information.

@@ -1,0 +1,61 @@
+{
+  "id": "rf-checkpoint",
+  "chapterId": "random-forests",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "rf-q1",
+      "type": "multiple-choice",
+      "question": "What crucial ingredient separates a Random Forest from plain Bagging of Decision Trees?",
+      "options": [
+        "At every node split, each tree considers only a random subset of features (max_features), decorrelating the trees",
+        "Random Forests train trees sequentially on previous errors",
+        "Random Forests require StandardScaler on all features",
+        "Random Forests only ever use Decision Stumps of depth 1"
+      ],
+      "correct": 0,
+      "explanation": "Plain Bagging bootstraps rows but lets every tree inspect all features, creating highly correlated clones. Random feature subsampling lowers tree correlation rho and slashes ensemble variance.",
+      "linkedObjective": "rf-obj-3"
+    },
+    {
+      "id": "rf-q2",
+      "type": "multiple-choice",
+      "question": "Roughly what share of training rows are left untouched (Out-of-Bag) by any single bootstrapped tree in a large dataset?",
+      "options": [
+        "About 36.8% (1/e), which can be used immediately as free Out-of-Bag validation data",
+        "Exactly 50%",
+        "0% because every row is guaranteed to appear at least once",
+        "About 90%"
+      ],
+      "correct": 0,
+      "explanation": "Drawing n rows with replacement skips any given row with probability (1 - 1/n)^n, which converges to e^-1 ≈ 36.8%.",
+      "linkedObjective": "rf-obj-2"
+    },
+    {
+      "id": "rf-q3",
+      "type": "true-or-false",
+      "statement": "Increasing n_estimators in a Random Forest from 200 trees to 1,000 trees will cause severe overfitting on the training set.",
+      "correct": false,
+      "explanation": "False! Adding more independent bagged trees only shrinks the (1 - rho)/B variance term toward zero. It will never cause overfitting, though training takes more compute.",
+      "linkedObjective": "rf-obj-1"
+    },
+    {
+      "id": "rf-q4",
+      "type": "multiple-choice",
+      "question": "Your Random Forest's default feature_importances_ ranks a randomly generated 6-digit Customer Reference ID as #2 most important. What should you do?",
+      "options": [
+        "Check Permutation Importance on a held-out validation set (and drop the ID column), since built-in MDI favours high-cardinality split noise",
+        "Trust MDI and keep the random ID because the trees split on it often",
+        "Increase max_depth to 100",
+        "Switch from Gini to Entropy"
+      ],
+      "correct": 0,
+      "explanation": "Default MDI sums training-set impurity reductions and systematically inflates high-cardinality columns. Held-out Permutation Importance exposes pure noise columns at ~0 importance.",
+      "linkedObjective": "rf-obj-4"
+    }
+  ]
+}

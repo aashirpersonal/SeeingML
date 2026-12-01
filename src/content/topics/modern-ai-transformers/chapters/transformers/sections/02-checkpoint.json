@@ -1,0 +1,61 @@
+{
+  "id": "tf-checkpoint",
+  "chapterId": "transformers",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "tf-q1",
+      "type": "multiple-choice",
+      "question": "Inside a single Transformer block, how do Multi-Head Self-Attention and the Feed-Forward MLP divide the work?",
+      "options": [
+        "Self-Attention mixes information ACROSS different tokens in the sequence; the Feed-Forward MLP transforms features independently INSIDE each token",
+        "Self-Attention runs only on the last token, while the MLP connects tokens across paragraphs",
+        "Both perform identical dot products across words",
+        "The MLP handles tokenisation while Attention handles saving files"
+      ],
+      "correct": 0,
+      "explanation": "Attention is the sole cross-token communication channel, whereas the wider MLP layers hold roughly two-thirds of the weights and process each token independently.",
+      "linkedObjective": "tf-obj-1"
+    },
+    {
+      "id": "tf-q2",
+      "type": "multiple-choice",
+      "question": "What happens if you delete Positional Encodings (and RoPE) from a bare Self-Attention layer and feed it 'Dog bites man' vs. 'Man bites dog'?",
+      "options": [
+        "Both sentences produce the exact same bag-of-words attention results because bare Self-Attention has no built-in sense of token order",
+        "The model crashes with a matrix shape error",
+        "Self-Attention automatically reads right-to-left",
+        "Only nouns receive attention weights"
+      ],
+      "correct": 0,
+      "explanation": "Because dot products are permutation invariant, Positional Encoding or RoPE is strictly required so Attention can tell position 1 apart from position 3.",
+      "linkedObjective": "tf-obj-2"
+    },
+    {
+      "id": "tf-q3",
+      "type": "multiple-choice",
+      "question": "Why does enabling the KV Cache speed up token-by-token LLM text generation by over 100× on long conversations?",
+      "options": [
+        "It stores previously computed Key and Value vectors in GPU VRAM so each new word only computes 1 new Query instead of re-projecting the whole prompt",
+        "It deletes half of the model weights during generation",
+        "It turns causal attention into bidirectional attention",
+        "It lowers vocabulary size to 10 words"
+      ],
+      "correct": 0,
+      "explanation": "In causal attention, earlier tokens never depend on future tokens, so caching their K and V tensors avoids O(N²) recomputation on every newly generated word.",
+      "linkedObjective": "tf-obj-4"
+    },
+    {
+      "id": "tf-q4",
+      "type": "true-or-false",
+      "statement": "An Encoder-Only Transformer like BERT uses bidirectional attention (seeing both left and right words), making it ideal for semantic search embeddings and classification rather than streaming open-ended chat replies.",
+      "correct": true,
+      "explanation": "True! Bidirectional context creates ultra-strong text representations for search and classification, while Decoder-Only models (GPT, Claude, Gemini) dominate open-ended generation.",
+      "linkedObjective": "tf-obj-3"
+    }
+  ]
+}

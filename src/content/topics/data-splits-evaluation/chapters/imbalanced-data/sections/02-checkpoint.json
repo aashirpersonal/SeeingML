@@ -1,0 +1,61 @@
+{
+  "id": "imb-checkpoint",
+  "chapterId": "imbalanced-data",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "imb-q1",
+      "type": "multiple-choice",
+      "question": "Only 0.5% of transactions on a payment network are fraudulent. A new classifier reports 99.5% accuracy on the test set. What should you check first?",
+      "options": [
+        "Its Recall and Precision on the fraud class, because predicting 'Safe' on every transaction automatically scores 99.5% accuracy",
+        "Whether 99.5% can be rounded up to 100%",
+        "Whether the model used too many decimals",
+        "Nothing, 99.5% accuracy proves the fraud detector is ready to launch"
+      ],
+      "correct": 0,
+      "explanation": "On 0.5% fraud data, a completely broken classifier that catches zero frauds achieves 99.5% accuracy. Always inspect the confusion matrix, Recall, Precision, and PR-AUC.",
+      "linkedObjective": "imb-obj-1"
+    },
+    {
+      "id": "imb-q2",
+      "type": "multiple-choice",
+      "question": "An email spam filter catches 95% of spam messages (high Recall), yet 40% of the emails it dumps into the spam folder are actually important bills and job offers. Which metric is suffering?",
+      "options": [
+        "Precision is low (too many false positives among flagged emails)",
+        "Recall is zero",
+        "The dataset has too few features",
+        "True negatives are too high"
+      ],
+      "correct": 0,
+      "explanation": "Precision measures how many flagged items were genuinely positive. Dumping important emails into spam creates heavy false positives, lowering Precision.",
+      "linkedObjective": "imb-obj-2"
+    },
+    {
+      "id": "imb-q3",
+      "type": "multiple-choice",
+      "question": "Why is the Precision-Recall curve usually preferred over the ROC curve when only 1% of rows are positive?",
+      "options": [
+        "ROC divides false alarms by the massive healthy majority (hiding noisy alerts), whereas Precision directly pits true catches against false alarms",
+        "ROC curves cannot be drawn when there are fewer than 10 features",
+        "PR curves ignore Recall completely",
+        "ROC curves only work for linear regression"
+      ],
+      "correct": 0,
+      "explanation": "When negatives outnumber positives 99 to 1, dozens of false positives barely move False Positive Rate on an ROC plot, while Precision plunges immediately on a PR plot.",
+      "linkedObjective": "imb-obj-3"
+    },
+    {
+      "id": "imb-q4",
+      "type": "true-or-false",
+      "statement": "Applying SMOTE oversampling to your entire dataset before splitting into train and validation sets is a safe way to boost rare-class F1 scores.",
+      "correct": false,
+      "explanation": "False! Generating synthetic minority clones before splitting places near-identical copies of the same rare records into both training and validation, producing artificially inflated validation scores that collapse on unseen live data.",
+      "linkedObjective": "imb-obj-4"
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "id": "self-attention",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "self-attention",
+  "title": "Self-Attention Explained",
+  "shortTitle": "Self-Attention",
+  "tagline": "Understand the exact spotlight powering modern AI: Query, Key, Value dot products, sqrt(d_k) scaling, Multi-Head Attention, and Causal Masks.",
+  "overview": "An interactive visual guide to Scaled Dot-Product Self-Attention. Flip one word to watch pronoun attention arcs jump from animal to street, trace Query/Key/Value math step by step, prove why dividing by sqrt(d_k) stops Softmax saturation, and explore Multi-Head Attention and Causal Masks.",
+  "realWorldHook": "Read 'The animal didn't cross the street because it was too tired.' Instantly your eyes snap from 'it' back to 'animal'. Swap 'tired' for 'wide' and your spotlight jumps to 'street'. Self-Attention teaches computers that exact instant connection.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "att-obj-1",
+      "bloom": "understand",
+      "text": "Explain intuitively how Self-Attention lets every token dynamically attend to relevant context tokens across the entire sequence in O(1) path length."
+    },
+    {
+      "id": "att-obj-2",
+      "bloom": "apply",
+      "text": "Trace Scaled Dot-Product Attention step by step using Query (Q), Key (K), and Value (V) projections: dot product -> divide by sqrt(d_k) -> Softmax -> weighted sum of Values."
+    },
+    {
+      "id": "att-obj-3",
+      "bloom": "analyse",
+      "text": "Explain why dividing dot products by sqrt(d_k) keeps logit variance near 1 and prevents Softmax from collapsing into saturated 1/0 spikes with vanishing gradients."
+    },
+    {
+      "id": "att-obj-4",
+      "bloom": "evaluate",
+      "text": "Distinguish Multi-Head Attention (parallel specialist subspaces) and Causal Masking (-infinity upper triangle for autoregressive LLMs) from bidirectional encoder attention."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What are Query (Q), Key (K), and Value (V) in Self-Attention?",
+      "answer": "Think of searching a library: Query (Q) represents what the current word is looking for, Key (K) represents the index label on every word's spine, and Value (V) holds the actual meaning content to pass along. Dot products between Q and K score relevance, Softmax turns those scores into weights, and the output blends the matching Values."
+    },
+    {
+      "question": "Why does Scaled Dot-Product Attention divide by sqrt(d_k)?",
+      "answer": "When Q and K have dimension d_k (such as 64 or 128), their dot product sums d_k multiplications, causing its variance to grow proportionally to d_k. Huge raw scores push Softmax into flat 100%/0% saturation where gradients vanish; dividing by sqrt(d_k) normalises variance right back to 1."
+    },
+    {
+      "question": "Why do Transformers use Multi-Head Attention instead of one giant head?",
+      "answer": "One attention head outputs only a single weighted average per token. Running 32 to 128 smaller heads in parallel lets different heads specialise simultaneously: one tracks pronoun coreference, another links adjectives to nouns, another matches code parentheses, and their outputs concatenate cleanly."
+    },
+    {
+      "question": "What is a Causal Mask in GPT and decoder-only LLMs?",
+      "answer": "A Causal Mask sets all attention scores above the diagonal (future tokens c > r) to negative infinity before Softmax so their attention weight equals exact 0%. This stops token 3 from cheating by peeking at token 4 during parallel training."
+    },
+    {
+      "question": "What is the main computational bottleneck of standard Self-Attention?",
+      "answer": "Every token compares its Query against every token's Key across sequence length N, creating an N x N attention matrix with O(N^2) time and memory complexity (mitigated in hardware by FlashAttention and Grouped-Query Attention)."
+    }
+  ],
+  "sections": [
+    {
+      "id": "att-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Self-Attention Explained Visually"
+    },
+    {
+      "id": "att-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "tokenisation-embeddings",
+  "nextChapterId": "transformers",
+  "seo": {
+    "title": "Self-Attention Explained Visually (Q, K, V) | SeeingML",
+    "description": "Learn Self-Attention visually: watch attention arcs flip, trace Query/Key/Value math, see why sqrt(d_k) prevents dead Softmax, and try causal masks.",
+    "keywords": [
+      "self-attention explained visually",
+      "query key value attention intuition",
+      "scaled dot product attention sqrt d_k",
+      "multi-head attention explained",
+      "causal attention mask GPT",
+      "attention is all you need visual guide"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/self-attention",
+    "ogTitle": "Self-Attention Explained Visually (Q, K, V) | SeeingML",
+    "ogDescription": "Flip one word to watch pronoun attention arcs jump, trace Q/K/V math step by step, prove why sqrt(d_k) prevents dead Softmax, and test Causal Masks in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/self-attention.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Self-Attention Explained Visually (Q, K, V) | SeeingML",
+    "twitterDescription": "Master Self-Attention, Q/K/V library search, sqrt(d_k) scaling, Multi-Head Attention, and Causal Masks in 9 minutes through 4 labs.",
+    "twitterImage": "https://seeingml.com/og/self-attention.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

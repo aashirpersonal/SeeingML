@@ -1,0 +1,61 @@
+{
+  "id": "gen-checkpoint",
+  "chapterId": "llm-text-generation",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "gen-q1",
+      "type": "multiple-choice",
+      "question": "You are building a strict SQL / JSON extractor that must output reliable, reproducible syntax with zero creative surprises. What Temperature setting fits best?",
+      "options": [
+        "Very low Temperature (T = 0.0 to 0.2), sharpening probabilities onto the highest-confidence valid tokens",
+        "Very high Temperature (T = 1.9)",
+        "Deleting the <EOS> stop token",
+        "Using uniform random sampling across all 100,000 tokens"
+      ],
+      "correct": 0,
+      "explanation": "Low Temperature sharpens Softmax sharply onto the top-ranked token, eliminating risky low-probability tail words that break JSON or SQL syntax.",
+      "linkedObjective": "gen-obj-2"
+    },
+    {
+      "id": "gen-q2",
+      "type": "multiple-choice",
+      "question": "Why does Top-P (Nucleus Sampling, e.g., P = 0.90) generally outperform fixed Top-K (e.g., K = 10) across varied prompts?",
+      "options": [
+        "Top-P adapts pool size dynamically to model confidence: narrowing to 1 word on obvious facts while expanding to many rich options on open creative prompts",
+        "Top-P runs without computing Softmax",
+        "Top-P always picks the 10th most likely word",
+        "Top-P eliminates the need for KV Caching"
+      ],
+      "correct": 0,
+      "explanation": "Fixed K cannot adapt between sharp peaks ('capital of France is Paris') and flat distributions ('She opened the door and saw...'), whereas cumulative mass P adapts automatically.",
+      "linkedObjective": "gen-obj-3"
+    },
+    {
+      "id": "gen-q3",
+      "type": "true-or-false",
+      "statement": "During autoregressive generation, an LLM knows when to finish its reply because it predicts and samples a special learned End-of-Sequence (<EOS>) token from its vocabulary.",
+      "correct": true,
+      "explanation": "True! <EOS> sits inside the vocabulary just like any regular word; when the model finishes answering, <EOS> climbs to the top probability and cleanly halts the generation loop.",
+      "linkedObjective": "gen-obj-1"
+    },
+    {
+      "id": "gen-q4",
+      "type": "multiple-choice",
+      "question": "Your chatbot extracts answers from a 60-page uploaded PDF, yet keeps missing exact pricing rules sitting on page 31 while nailing page 1 and page 60. What known phenomenon is this?",
+      "options": [
+        "Lost in the Middle: long-context attention often focuses heavily on the start and end of huge prompts; retrieve crisp top chunks via RAG instead",
+        "Gradient clipping overflow",
+        "Dying ReLU saturation",
+        "Greedy decoding repetition"
+      ],
+      "correct": 0,
+      "explanation": "Even with huge context windows, burying key facts in the middle of massive text dumps degrades recall compared to retrieving concise, high-relevance chunks.",
+      "linkedObjective": "gen-obj-4"
+    }
+  ]
+}

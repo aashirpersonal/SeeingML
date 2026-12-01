@@ -1,0 +1,61 @@
+{
+  "id": "mat-checkpoint",
+  "chapterId": "matrix-multiplication",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "mat-q1",
+      "type": "multiple-choice",
+      "question": "In PyTorch, your batch tensor X has shape (32, 768) and you multiply it by a weight matrix W of shape (768, 3072). What is the output shape of X @ W?",
+      "options": [
+        "(32, 3072)",
+        "(768, 768)",
+        "(3072, 32)",
+        "RuntimeError: shapes cannot be multiplied"
+      ],
+      "correct": 0,
+      "explanation": "The matching inner dimensions (768 and 768) collapse via dot products, leaving the outer dimensions (32, 3072).",
+      "linkedObjective": "mat-obj-4"
+    },
+    {
+      "id": "mat-q2",
+      "type": "multiple-choice",
+      "question": "A 2x2 matrix A has det(A) = 0. What happens geometrically to the 2D plane when you multiply every point by A?",
+      "options": [
+        "The entire 2D plane collapses onto a 1D line (or the origin), destroying area so A has no inverse",
+        "Every vector rotates 90 degrees with no change in area",
+        "Every vector stays exactly where it started",
+        "The plane doubles in area"
+      ],
+      "correct": 0,
+      "explanation": "Zero determinant means the area scaling factor is 0: 2D space gets squashed flat into a lower dimension, making the transformation irreversible (singular).",
+      "linkedObjective": "mat-obj-2"
+    },
+    {
+      "id": "mat-q3",
+      "type": "true-or-false",
+      "statement": "For any two square matrices A and B, A @ B always gives the exact same transformation as B @ A.",
+      "correct": false,
+      "explanation": "False! Matrix multiplication chains transformations right-to-left, and order matters (rotating then shearing lands in a completely different spot than shearing then rotating).",
+      "linkedObjective": "mat-obj-3"
+    },
+    {
+      "id": "mat-q4",
+      "type": "multiple-choice",
+      "question": "Given a 2x2 transformation matrix A = [[3, -1], [2, 4]], where does the horizontal unit basis arrow i-hat = [1, 0] land after applying A?",
+      "options": [
+        "At Column 1: [3, 2]",
+        "At Row 1: [3, -1]",
+        "At Column 2: [-1, 4]",
+        "At the origin [0, 0]"
+      ],
+      "correct": 0,
+      "explanation": "Multiplying A by [1, 0] picks out Column 1 cleanly: 1 * [3, 2] + 0 * [-1, 4] = [3, 2]. Columns always tell you where basis arrows land.",
+      "linkedObjective": "mat-obj-1"
+    }
+  ]
+}

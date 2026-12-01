@@ -1,0 +1,100 @@
+---
+id: "mat-story"
+chapterId: "matrix-multiplication"
+type: "narrative"
+order: 1
+title: "Matrices & Matrix Multiplication Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "A matrix is not just a passive grid of numbers: it is a live geometric transformation whose columns record exactly where unit rulers î and ĵ land."
+  - "The Determinant det(A) measures how much area/volume stretches; det(A) = 0 means space collapsed to a lower dimension and the matrix cannot be inverted."
+  - "Matrix multiplication B·A chains two warps right-to-left (apply A first, then B), which is why order matters (S·R ≠ R·S)."
+  - "Neural network layers batch thousands of examples into one GPU matrix multiply obeying the Golden Shape Rule: (B, d_in) @ (d_in, d_out) = (B, d_out)."
+---
+
+import { MatrixTransformGridLab } from '@components/labs/matrices/MatrixTransformGridLab';
+import { DeterminantAreaLab } from '@components/labs/matrices/DeterminantAreaLab';
+import { NonCommutativeCompLab } from '@components/labs/matrices/NonCommutativeCompLab';
+import { NeuralLayerMatmulLab } from '@components/labs/matrices/NeuralLayerMatmulLab';
+
+Most textbooks introduce a matrix as a lifeless rectangle of numbers and immediately force you to memorise a row-by-column arithmetic dance. No wonder beginners get lost!
+
+Instead, think of a matrix as a **space-warping machine**. Every 2×2 matrix simply picks up the two unit rulers **`î = [1, 0]`** and **`ĵ = [0, 1]`** and places them at **Column 1** and **Column 2**, smoothly pulling the entire grid along with them! Pick any transformation below and scrub the animation slider to watch!
+
+<div id="space-warper" class="scroll-mt-24"></div>
+
+<MatrixTransformGridLab client:load />
+
+Notice that linear transformations follow two strict laws: **grid lines stay straight and parallel**, and **the origin `[0, 0]` stays bolted down**. (That is also why neural networks add a non-linear [Activation Function](/learn/activation-functions) like ReLU after every matrix multiply so layers can bend curves!)
+
+---
+
+## The Determinant: how much did space stretch (or crush)?
+
+Watch the shaded unit square in Lab 1 above: some matrices stretch it bigger, some tilt it without changing its size, and **`Flatten [[1, 2], [0.5, 1]]`** crushes it completely flat into a 1D line!
+
+The single number measuring that exact area multiplier is the **Determinant (`det(A)`)**. Slide width `a`, height `d`, and shear `b` below to test three critical regimes: **positive area**, **negative mirror flip**, and **zero-area collapse**!
+
+<div id="determinant" class="scroll-mt-24"></div>
+
+<DeterminantAreaLab client:load />
+
+Whenever **`det(A) = 0`**, the matrix is **singular (non-invertible)**: once a transformation smashes an entire 2D plane flat onto a 1D line, no inverse matrix `A⁻¹` can ever guess where the crushed points originally came from.
+
+---
+
+## Matrix Multiplication = Chaining Two Warps (Order Matters!)
+
+Suppose you want to **Rotate 90° (`R`)** and **Shear (`S`)** an arrow `x = [2, 1]`. Instead of running two separate steps forever, you can multiply the two matrices once into a single combined warp!
+
+Because functions read **right-to-left** (`S(R(x))`), `S · R` means **apply `R` first, then `S`**. Toggle both orders below to see why **`S · R ≠ R · S`**!
+
+<div id="matrix-composition" class="scroll-mt-24"></div>
+
+<NonCommutativeCompLab client:load />
+
+---
+
+## Why GPUs run Deep Learning on Matrix Multiplication
+
+Inside every [Neural Network](/learn/neural-networks) layer (`nn.Linear(d_in, d_out)`), you do not transform one vector at a time. You stack an entire batch of `B` inputs into matrix **`X`** of shape `(B, d_in)` and multiply it by weight matrix **`W`** of shape `(d_in, d_out)` in one GPU shot!
+
+Click different Transformer layer sizes below, and press **Test Shape Mismatch Bug** to see the Golden Shape Rule in action.
+
+<div id="nn-linear-shapes" class="scroll-mt-24"></div>
+
+<NeuralLayerMatmulLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Matrix Product Definition, Determinant Formula & Transpose Rules" tag="Thesis / Reference">
+  **1. Matrix Product as Row-by-Column Dot Products:** For <InlineMath latex="\mathbf{A} \in \mathbb{R}^{m \times k}" /> and <InlineMath latex="\mathbf{B} \in \mathbb{R}^{k \times n}" />, every entry of <InlineMath latex="\mathbf{C} = \mathbf{A}\mathbf{B} \in \mathbb{R}^{m \times n}" /> is the dot product of row <InlineMath latex="i" /> of <InlineMath latex="\mathbf{A}" /> with column <InlineMath latex="j" /> of <InlineMath latex="\mathbf{B}" />:
+
+  <MathBlock latex="C_{ij} = \sum_{r=1}^{k} A_{ir} B_{rj}" />
+
+  **2. 2×2 Determinant & Inverse:** For <InlineMath latex="\mathbf{A} = \begin{bmatrix} a & b \\ c & d \end{bmatrix}" />, <InlineMath latex="\det(\mathbf{A}) = ad - bc" />. When <InlineMath latex="\det(\mathbf{A}) \neq 0" />, the exact inverse exists:
+
+  <MathBlock latex="\mathbf{A}^{-1} = \frac{1}{ad - bc} \begin{bmatrix} d & -b \\ -c & a \end{bmatrix}" />
+
+  **3. Reversal Rule for Transposes & Inverses:** Reversing a chain of transformations unrolls in reverse order: <InlineMath latex="(\mathbf{A}\mathbf{B})^\top = \mathbf{B}^\top \mathbf{A}^\top" /> and <InlineMath latex="(\mathbf{A}\mathbf{B})^{-1} = \mathbf{B}^{-1} \mathbf{A}^{-1}" />.
+</DeepDive>
+
+<DeepDive title="See Matrix Multiplication & Determinants in NumPy / PyTorch" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+
+R = np.array([[0, -1], [1, 0]])    # Rotate 90 deg CCW
+S = np.array([[1,  1], [0, 1]])    # Horizontal shear
+x = np.array([2, 1])
+
+print("S @ R @ x =", S @ R @ x)    # [ 1, 2]
+print("R @ S @ x =", R @ S @ x)    # [-1, 3]  (Different!)
+print("det(S @ R) =", round(np.linalg.det(S @ R), 2))  # 1.0`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Which special arrows refuse to spin when space warps?
+
+When a matrix bends, stretches, and shears a 2D plane, almost every arrow gets knocked sideways off its original line. Yet a few magical arrows stay glued to their exact own line, only stretching or shrinking!
+
+Those special invariant axes are **Eigenvectors**, and they unlock PCA, PageRank, and spectral graph theory. Next up: [Eigenvectors & Eigenvalues](/learn/eigenvectors).

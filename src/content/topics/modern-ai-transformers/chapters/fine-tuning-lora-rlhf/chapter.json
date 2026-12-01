@@ -1,0 +1,111 @@
+{
+  "id": "fine-tuning-lora-rlhf",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "fine-tuning-lora-rlhf",
+  "title": "Fine-Tuning, LoRA & RLHF (Post-Training)",
+  "shortTitle": "Fine-Tuning, LoRA & RLHF",
+  "tagline": "How raw internet autocomplete becomes a helpful, aligned assistant via SFT, RLHF/DPO, and verifiable reasoning RL, plus low-cost LoRA adaptation.",
+  "overview": "An interactive visual guide to LLM Post-Training and Parameter-Efficient Fine-Tuning. Watch a prompt evolve across Pretraining, SFT, and RLHF/DPO, explore LoRA low-rank matrix compression with zero inference overhead, compare PPO vs. DPO vs. GRPO reasoning RL, and decide between Prompting, RAG, and Fine-Tuning.",
+  "realWorldHook": "Pretraining gives an AI a university library inside its head, yet leaves it rambling like raw internet text. Post-training (SFT + RLHF) is the finishing school that turns raw knowledge into a helpful, honest collaborator.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "pt-obj-1",
+      "bloom": "understand",
+      "text": "Trace the three-stage LLM training pipeline (Pretraining -> Supervised Fine-Tuning -> Preference / Verifiable Reasoning RL) and how each reshapes model behaviour."
+    },
+    {
+      "id": "pt-obj-2",
+      "bloom": "apply",
+      "text": "Calculate LoRA parameter savings (2 * d * r vs. d^2) and explain why merging W0 + B*A incurs zero extra latency during inference."
+    },
+    {
+      "id": "pt-obj-3",
+      "bloom": "analyse",
+      "text": "Compare RLHF (Reward Model + PPO), Direct Preference Optimisation (DPO), and Verifiable Reasoning RL (GRPO / RLVR) in stability, memory, and reasoning power."
+    },
+    {
+      "id": "pt-obj-4",
+      "bloom": "evaluate",
+      "text": "Choose cleanly between Prompt Engineering, RAG (live factual knowledge), and LoRA Fine-Tuning (style, format, and domain behaviour)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between Pretraining, SFT, and RLHF?",
+      "answer": "Pretraining teaches world knowledge and language via next-token prediction over trillions of raw tokens. Supervised Fine-Tuning (SFT) teaches conversational helpfulness on curated prompt/answer pairs. RLHF (or DPO / Reasoning RL) aligns tone, honesty, safety, and deep problem solving using preference rankings or verifiable checks."
+    },
+    {
+      "question": "How does LoRA (Low-Rank Adaptation) fine-tune huge LLMs so cheaply?",
+      "answer": "Instead of updating all billions of base weights W0 (which requires massive optimizer GPU memory), LoRA freezes W0 and trains two tiny skinny matrices B (d x r) and A (r x d) with small rank r = 8 or 16, cutting trainable parameters by 100x to 500x while merging cleanly back into W0 at zero extra inference latency."
+    },
+    {
+      "question": "What is QLoRA?",
+      "answer": "QLoRA (Dettmers et al., 2023) compresses the frozen base weights W0 down to 4-bit NormalFloat (NF4) precision while training 16-bit LoRA adapters on top, letting a single 24GB–48GB GPU fine-tune a 65B+ parameter model!"
+    },
+    {
+      "question": "What is the difference between RLHF (PPO) and DPO?",
+      "answer": "Classic RLHF trains a separate Reward Model on human preferences and runs online PPO reinforcement learning (holding up to 4 copies of the model in GPU RAM). DPO (Direct Preference Optimisation) eliminates the separate Reward Model and PPO loop, optimising preference pairs directly with a clean closed-form loss."
+    },
+    {
+      "question": "Should I fine-tune an LLM or use RAG for my company's private documents?",
+      "answer": "Use RAG for up-to-date factual documents and citations (fine-tuning is poor for injecting volatile facts and risks hallucination). Use LoRA Fine-Tuning when you want to change HOW the model writes (strict JSON format, terse clinical style, low-latency small model distillation)."
+    }
+  ],
+  "sections": [
+    {
+      "id": "pt-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Fine-Tuning, LoRA & RLHF Explained Visually"
+    },
+    {
+      "id": "pt-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 5,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "llm-text-generation",
+  "nextChapterId": "rag-and-ai-agents",
+  "seo": {
+    "title": "Fine-Tuning, LoRA & RLHF Explained Visually | SeeingML",
+    "description": "Learn LLM Post-Training visually: step through Pretraining -> SFT -> RLHF, see LoRA matrix rank compression, compare RLHF vs. DPO, and pick RAG vs. LoRA.",
+    "keywords": [
+      "LoRA fine tuning explained visually",
+      "RLHF vs DPO alignment",
+      "pretraining SFT RLHF pipeline",
+      "QLoRA low rank adaptation",
+      "RAG vs fine tuning when to use",
+      "GRPO reasoning models RLVR"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/fine-tuning-lora-rlhf",
+    "ogTitle": "Fine-Tuning, LoRA & RLHF Explained Visually | SeeingML",
+    "ogDescription": "Trace Pretraining -> SFT -> RLHF/DPO on a live prompt, visualise LoRA matrix rank compression, compare PPO vs. DPO vs. GRPO, and pick Prompting vs. RAG vs. LoRA in 4 labs.",
+    "ogImage": "https://seeingml.com/og/fine-tuning-lora-rlhf.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Fine-Tuning, LoRA & RLHF Explained Visually | SeeingML",
+    "twitterDescription": "Master LLM Post-Training (SFT, RLHF, DPO, GRPO) and LoRA / QLoRA in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/fine-tuning-lora-rlhf.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

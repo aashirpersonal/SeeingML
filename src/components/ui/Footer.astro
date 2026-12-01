@@ -1,0 +1,80 @@
+---
+import Logo from '@components/ui/Logo.astro';
+
+const pathLinks = [
+  { href: '/learn#how-machines-learn',            label: '01 · How Machines Learn'           },
+  { href: '/learn#working-with-data',             label: '02 · Working With Data'            },
+  { href: '/learn#core-ml-models',                label: '03 · Core ML Models'               },
+  { href: '/learn#neural-networks-deep-learning', label: '04 · Neural Networks & Deep Learning' },
+  { href: '/learn#modern-ai-llms',                label: '05 · Modern AI & LLMs'             },
+  { href: '/learn#math-toolkit',                  label: 'Visual Math Toolkit'               },
+];
+
+const platformLinks = [
+  { href: '/learn',                        label: 'All Guides',         external: false },
+  { href: '/about',                        label: 'About',             external: false },
+  { href: '/changelog',                    label: 'Changelog',         external: false },
+  { href: 'mailto:hello@seeingml.com',     label: 'Contact & Feedback', external: false },
+  { href: 'https://github.com/aashirpersonal', label: 'GitHub',        external: true  },
+];
+---
+
+<footer class="mt-auto border-t border-[var(--color-border-subtle)]">
+  <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-14 lg:px-[var(--spacing-page-lg)]">
+    <div class="grid grid-cols-1 gap-10 md:grid-cols-12">
+
+      <!-- Column 1: Logo + tagline -->
+      <div class="flex flex-col gap-3 md:col-span-4">
+        <Logo size="sm" />
+        <p class="max-w-xs text-sm leading-relaxed text-[var(--color-text-subtle)]">
+          Interactive machine learning, explained visually through real-world stories and hands-on labs. Free, with zero accounts.
+        </p>
+      </div>
+
+      <!-- Column 2: All 6 Learning Paths -->
+      <div class="flex flex-col gap-4 md:col-span-5">
+        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+          Learning Paths
+        </span>
+        <nav class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2" aria-label="Learning paths">
+          {pathLinks.map(({ href, label }) => (
+            <a
+              href={href}
+              class="text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+      </div>
+
+      <!-- Column 3: Platform links -->
+      <div class="flex flex-col gap-4 md:col-span-3">
+        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+          Platform
+        </span>
+        <nav class="flex flex-col gap-2" aria-label="Platform">
+          {platformLinks.map(({ href, label, external }) => (
+            <a
+              href={href}
+              class="text-sm text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+              target={external ? '_blank' : undefined}
+              rel={external ? 'noopener noreferrer' : undefined}
+            >
+              {label}{external && <span class="ml-1 text-[var(--color-text-subtle)]" aria-hidden="true">↗</span>}
+            </a>
+          ))}
+        </nav>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Bottom bar -->
+  <div class="border-t border-[var(--color-border-subtle)]">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-[var(--spacing-page)] py-4 lg:px-[var(--spacing-page-lg)]">
+      <span class="text-sm text-[var(--color-text-subtle)]">© 2026 SeeingML</span>
+      <span class="text-sm italic text-[var(--color-text-subtle)]">Built for curious minds.</span>
+    </div>
+  </div>
+</footer>

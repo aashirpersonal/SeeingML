@@ -1,0 +1,25 @@
+name: Bug or Typo Report
+description: Report a visual bug in an interactive lab, accessibility issue, or math/copy typo.
+labels: ["bug"]
+body:
+  - type: input
+    id: guide_url
+    attributes:
+      label: Guide or Page URL
+      placeholder: https://seeingml.com/learn/self-attention
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug, visual glitch, or typo you spotted.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser & Device (optional)
+      placeholder: e.g. Safari 18 on macOS, Chrome on Android
+    validations:
+      required: false

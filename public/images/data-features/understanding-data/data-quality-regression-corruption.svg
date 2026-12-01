@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 188" role="img" aria-label="Two scatter plots side by side showing how outliers corrupt a regression line. Left panel shows clean data with a correct upward-sloping regression line. Right panel shows the same data plus two extreme outliers pulling the regression line nearly flat.">
+
+  <rect width="380" height="188" fill="var(--color-bg)" rx="6"/>
+
+  <!-- ─── LEFT PANEL: Clean data ──────────────────────────── -->
+
+  <rect x="45" y="14" width="122" height="132" fill="var(--color-bg-elevated)" rx="3"/>
+
+  <!-- Panel label -->
+  <text x="106" y="11" text-anchor="middle" fill="var(--color-text-muted)" font-size="10" font-family="var(--font-display)" font-weight="500">Clean data</text>
+
+  <!-- Axes -->
+  <line x1="45" y1="146" x2="167" y2="146" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="45" y1="14"  x2="45"  y2="146" stroke="var(--color-border)" stroke-width="1"/>
+
+  <!-- Clean regression line (y ≈ 0.87x + 0.7, slope upward, left to right) -->
+  <line x1="45" y1="136" x2="167" y2="23"
+        stroke="var(--color-accent)" stroke-width="2" stroke-dasharray="5 3" opacity="0.8"/>
+
+  <!-- Clean data points (6 dots on a positive trend) -->
+  <g fill="var(--color-accent)" stroke="var(--color-accent)" stroke-width="1" fill-opacity="0.7">
+    <circle cx="63"  cy="119" r="4.5"/>
+    <circle cx="81"  cy="100" r="4.5"/>
+    <circle cx="99"  cy="80"  r="4.5"/>
+    <circle cx="117" cy="67"  r="4.5"/>
+    <circle cx="135" cy="48"  r="4.5"/>
+    <circle cx="153" cy="35"  r="4.5"/>
+  </g>
+
+  <!-- Regression label -->
+  <text x="60" y="27" fill="var(--color-accent)" font-size="8" font-family="var(--font-display)" opacity="0.9">Fitted line</text>
+
+  <!-- ─── RIGHT PANEL: With outliers ─────────────────────── -->
+
+  <rect x="213" y="14" width="122" height="132" fill="var(--color-bg-elevated)" rx="3"/>
+
+  <!-- Panel label -->
+  <text x="274" y="11" text-anchor="middle" fill="var(--color-text-muted)" font-size="10" font-family="var(--font-display)" font-weight="500">With outliers added</text>
+
+  <!-- Axes -->
+  <line x1="213" y1="146" x2="335" y2="146" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="213" y1="14"  x2="213" y2="146" stroke="var(--color-border)" stroke-width="1"/>
+
+  <!-- Corrupted regression line (nearly flat, pulled by outliers) -->
+  <line x1="213" y1="80" x2="335" y2="77"
+        stroke="var(--color-domain-6)" stroke-width="2" stroke-dasharray="5 3" opacity="0.8"/>
+
+  <!-- Original data points (same 6, shifted right) -->
+  <g fill="var(--color-accent)" stroke="var(--color-accent)" stroke-width="1" fill-opacity="0.7">
+    <circle cx="231" cy="119" r="4.5"/>
+    <circle cx="249" cy="100" r="4.5"/>
+    <circle cx="267" cy="80"  r="4.5"/>
+    <circle cx="285" cy="67"  r="4.5"/>
+    <circle cx="303" cy="48"  r="4.5"/>
+    <circle cx="321" cy="35"  r="4.5"/>
+  </g>
+
+  <!-- Extreme outliers (red) — pull the line flat -->
+  <circle cx="221" cy="18" r="5.5" fill="var(--color-domain-6)" fill-opacity="0.9" stroke="var(--color-domain-6)" stroke-width="1.5"/>
+  <circle cx="329" cy="143" r="5.5" fill="var(--color-domain-6)" fill-opacity="0.9" stroke="var(--color-domain-6)" stroke-width="1.5"/>
+
+  <!-- Outlier labels -->
+  <text x="228" y="24" fill="var(--color-domain-6)" font-size="8" font-family="var(--font-display)">Outlier</text>
+  <text x="305" y="143" fill="var(--color-domain-6)" font-size="8" font-family="var(--font-display)">Outlier</text>
+
+  <!-- Corrupted line label -->
+  <text x="214" y="74" fill="var(--color-domain-6)" font-size="8" font-family="var(--font-display)" opacity="0.9">Line corrupted</text>
+
+  <!-- ─── Summary caption ─────────────────────────────────── -->
+  <text x="190" y="175" text-anchor="middle" fill="var(--color-text-subtle)" font-size="9" font-family="var(--font-display)">Two extreme outliers pull the fitted line from an upward slope to nearly flat</text>
+
+  <!-- Arrow between panels to suggest before→after -->
+  <line x1="175" y1="80" x2="205" y2="80" stroke="var(--color-text-subtle)" stroke-width="1.2" opacity="0.5"/>
+  <polygon points="204,77 210,80 204,83" fill="var(--color-text-subtle)" opacity="0.5"/>
+
+</svg>

@@ -1,0 +1,143 @@
+---
+id: "logr-story"
+chapterId: "logistic-regression"
+type: "narrative"
+order: 1
+title: "Logistic Regression Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "Logistic regression predicts the probability of a yes/no outcome (between 0% and 100%) by bending a straight-line score through an S-shaped sigmoid curve."
+  - "Turning a probability into a yes/no action requires a decision threshold. Lowering the threshold catches more real cases at the cost of extra false alarms."
+  - "Instead of squared error, logistic regression shrinks Log-Loss (binary cross-entropy), which harshly punishes confident wrong predictions and keeps optimization smooth."
+  - "Even with many features, plain logistic regression draws a single straight dividing boundary. When patterns wrap around each other, you need smarter features or a non-linear model."
+---
+
+import { WhyLinearBreaksLab } from '@components/labs/logistic-regression/WhyLinearBreaksLab';
+import { SigmoidThresholdLab } from '@components/labs/logistic-regression/SigmoidThresholdLab';
+import { LogLossExplorerLab } from '@components/labs/logistic-regression/LogLossExplorerLab';
+import { DecisionBoundary2DLab } from '@components/labs/logistic-regression/DecisionBoundary2DLab';
+import { WhenLogisticBreaksLab } from '@components/labs/logistic-regression/WhenLogisticBreaksLab';
+
+**Logistic regression** is the classic machine learning tool for answering **yes-or-no questions** with a probability: Is this email spam? Does this scan need a specialist? Is this late-night card payment fraud?
+
+Think about that text from your bank: *"Did you just spend £460 at an electronics store abroad?"* Unlike house prices (where linear regression predicts any pound figure), fraud only has two real outcomes: **Safe (0)** or **Fraud (1)**.
+
+You might wonder why we don't just reuse a straight line from linear regression. **Try it below.** Toggle between **Straight Line** and **S-Curve**, then click **+ Add £2,200 Luxury Wire Fraud** to see what happens when one huge confirmed fraud enters the history.
+
+<div id="why-linear-breaks" class="scroll-mt-24"></div>
+
+<WhyLinearBreaksLab client:load />
+
+A straight line fails in two fatal ways on yes/no data. First, it shoots past 100% and dips below 0%, producing nonsense probabilities like **-12% chance of fraud**. Second, a single huge £2,200 fraud forces the straight ruler to flatten out so it doesn't overshoot 100%, dragging its 50% cutoff so far right that real £400 frauds slip through unblocked. Meanwhile, the **sigmoid S-curve** saturates smoothly at 100% and barely flinches.
+
+**Logistic regression** fixes both problems with one elegant trick: it takes the exact same weighted score, then feeds it through an S-shaped **sigmoid curve** that smoothly squeezes every output between **0% and 100%**.
+
+---
+
+## Turning probabilities into real decisions
+
+A probability by itself does not block a stolen card. Your bank still has to decide: *how suspicious is suspicious enough to freeze the payment and text the customer?*
+
+That cutoff is the **decision threshold**. By default, models use **50%**, but in real life you almost never leave it there. Grab the amber threshold bar on the chart below and drag it up and down, or adjust the curve's midpoint and steepness, to feel the real tug-of-war between **missed frauds** and **annoying false alarms**.
+
+<div id="sigmoid-threshold" class="scroll-mt-24"></div>
+
+<SigmoidThresholdLab client:load />
+
+Notice the clean separation of responsibilities:
+- The **S-curve** (learned from data) estimates honest probabilities.
+- The **threshold** (chosen by humans or business costs) decides where to pull the alarm.
+
+---
+
+## How logistic regression scores its mistakes (Log-Loss)
+
+In linear regression, we judged a line by squaring every miss (MSE). On yes/no probabilities, squared error is far too polite. If a payment is real fraud and your model confidently insists there is only a **1% chance of fraud**, squared error barely gives a penalty of 0.98.
+
+Logistic regression uses **Log-Loss** (also called **binary cross-entropy**) instead. Log-Loss stays tiny when the model is confident and right, stays modest when the model admits it is unsure (50/50), and **shoots sharply skyward** whenever the model is dead certain and dead wrong.
+
+Slide the predicted probability on the left to feel that penalty spike, then hit **Let It Learn** on the right to watch the S-curve tighten itself automatically by stepping down Log-Loss.
+
+<div id="log-loss" class="scroll-mt-24"></div>
+
+<LogLossExplorerLab client:load />
+
+Because Log-Loss punishes overconfident blunders so fiercely, logistic regression naturally learns **well-calibrated probabilities**: when it says a purchase has an 80% chance of being fraud, roughly 8 out of 10 similar transactions really are fraud.
+
+---
+
+## Using multiple clues at once: the 2D decision boundary
+
+No real bank judges fraud from price alone. A £520 furniture purchase 15 km from your home looks completely normal; a £480 phone purchase 360 km away screams stolen card.
+
+Just like multiple linear regression, logistic regression gives **each clue its own weight** (one for price, one for distance from home) and passes their sum through the sigmoid curve. Where the combined probability hits your alarm threshold, you get a clean **decision boundary** slicing the map into a Safe Zone and a Fraud Alert Zone.
+
+Click anywhere on the map below to drop new Fraud or Safe transactions and watch the dividing line adapt, or slide the threshold to push the boundary back and forth.
+
+<div id="decision-boundary" class="scroll-mt-24"></div>
+
+<DecisionBoundary2DLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See the exact math, log-odds, MLE & statistical assumptions" tag="Thesis / Reference">
+  **1. Log-odds (the logit link function):** Logistic regression models the natural log of the odds as a linear function of the inputs:
+
+  <MathBlock latex="\ln\!\left(\frac{p}{1 - p}\right) = z = b + w_1 x_1 + w_2 x_2 + \dots + w_p x_p = \mathbf{x}^\top \boldsymbol{\beta}" />
+
+  **2. Sigmoid (inverse logit):** Solving for the probability <InlineMath latex="p = P(Y = 1 \mid \mathbf{x})" /> yields the logistic sigmoid:
+
+  <MathBlock latex="\hat{p} = \sigma(z) = \frac{1}{1 + e^{-z}}" />
+
+  Every 1-unit increase in feature <InlineMath latex="x_j" /> multiplies the **odds** <InlineMath latex="\frac{p}{1-p}" /> by <InlineMath latex="e^{w_j}" /> (the **odds ratio**, widely reported in medical and social science papers).
+
+  **3. Maximum Likelihood Estimation & Binary Cross-Entropy (Log-Loss):** Treating each label as <InlineMath latex="Y_i \sim \text{Bernoulli}(\hat{p}_i)" />, maximising the log-likelihood across independent examples is mathematically identical to minimising average Log-Loss:
+
+  <MathBlock latex="\mathcal{L}(\boldsymbol{\beta}) = -\frac{1}{n} \sum_{i=1}^{n} \left[\, y_i \ln \hat{p}_i + (1 - y_i) \ln(1 - \hat{p}_i) \,\right]" />
+
+  **4. No closed-form solution, yet a single global bowl:** Setting the gradient <InlineMath latex="\nabla_{\boldsymbol{\beta}}\mathcal{L} = \frac{1}{n}\mathbf{X}^\top(\hat{\mathbf{p}} - \mathbf{y}) = \mathbf{0}" /> produces a non-linear system with no Normal Equation shortcut. However, the Hessian <InlineMath latex="\mathbf{H} = \frac{1}{n}\mathbf{X}^\top \mathbf{W} \mathbf{X}" /> (with diagonal weights <InlineMath latex="W_{ii} = \hat{p}_i(1-\hat{p}_i) > 0" />) is positive semi-definite everywhere, making <InlineMath latex="\mathcal{L}" /> **convex**. Gradient descent, L-BFGS, or Newton-Raphson (IRLS) reliably find the global optimum.
+
+  **5. Classical assumptions & complete separation:** Logistic regression does *not* require normally distributed features or equal variance across groups. It *does* assume (1) independent observations, (2) linearity in the **log-odds**, (3) absence of severe multicollinearity, and (4) sufficient sample size per predictor. Under **complete or quasi-complete separation** (Albert &amp; Anderson, 1984), where a plane separates the classes with zero overlap, unregularised weights diverge to <InlineMath latex="\pm\infty" />; adding **L2 regularisation** (<InlineMath latex="\lambda\|\mathbf{w}\|_2^2" />) keeps weights finite and probabilities calibrated.
+</DeepDive>
+
+<DeepDive title="See how clean this is in Python" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+from sklearn.linear_model import LogisticRegression
+
+# Features: [Amount (£), Distance from home (km)]
+X = np.array([
+    [45, 5], [110, 18], [220, 12], [520, 15], [160, 210],
+    [480, 360], [640, 260], [790, 140], [920, 420], [310, 450],
+])
+y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+
+model = LogisticRegression()
+model.fit(X, y)
+
+# Predict probability for a £450 purchase 300 km from home
+prob = model.predict_proba([[450, 300]])[0, 1]
+threshold = 0.35  # stricter bank fraud cutoff
+alert = prob >= threshold
+print(f"Fraud probability: {prob:.1%} | Alert triggered: {alert}")`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Where logistic regression breaks (and how one clue saves it)
+
+Because logistic regression combines clues with a weighted sum, its decision boundary is **always straight** (a line in 2D, a flat sheet in 3D). That makes it fast, interpretable, and hard to overfit, until the real-world pattern is no longer linearly separable.
+
+Consider **card-testing fraud**. Scammers who steal a card number often run two very different transactions: a **tiny £4 to £15 probe** to check if the card works, followed by a **huge £700+ cash-out**. Meanwhile, your normal everyday spending sits right in the middle (£120 to £380).
+
+Inspect **1. Raw Amount (Breaks)** below, then switch to **2. Distance From Usual Spend (Fixed!)** to watch one clever feature transform turn a failing linear model into a clean separator.
+
+<div id="when-it-breaks" class="scroll-mt-24"></div>
+
+<WhenLogisticBreaksLab client:load />
+
+Before deploying logistic regression on a real yes/no problem, run four practical checks:
+
+1. **Can a straight boundary separate the classes?** If positive examples wrap around or sit on both sides of negative ones, either engineer a domain-smart clue (like distance from normal spend) or switch to decision trees, random forests, or neural networks.
+2. **Did you pick a real-world threshold?** Never blindly stick with 50% when false negatives and false positives carry wildly different costs.
+3. **Are the classes heavily imbalanced?** If 99% of events are Safe, plain accuracy can mislead you. Inspect Precision, Recall, and calibration curves (we explore this deeply in our [Imbalanced Data](/learn/imbalanced-data) guide).
+4. **Is regularisation turned on?** If a clue separates your training labels too cleanly, L2 regularisation stops weights from blowing up and keeps predicted probabilities realistic on unseen data.

@@ -1,0 +1,111 @@
+{
+  "id": "neural-networks",
+  "topicId": "deep-learning-foundations",
+  "domainId": "neural-networks-deep-learning",
+  "slug": "neural-networks",
+  "title": "Neural Networks & the Perceptron",
+  "shortTitle": "Neural Networks",
+  "tagline": "Demystify neural networks from a single weighted switch to multi-layer perceptrons that solve XOR and approximate any curve.",
+  "overview": "An interactive visual guide to Neural Networks and the Multi-Layer Perceptron (MLP). Tune a single neuron's weights and bias live, discover why one perceptron fails on XOR while a 2-neuron hidden layer solves it cleanly, bend ReLU hinges onto a wavy curve, and inspect why deep layers beat wide flat networks.",
+  "realWorldHook": "A neural network sounds mysterious until you open it up and find a stack of tiny decision switches, each doing nothing fancier than multiplying clues by weights, adding a threshold bias, and passing its verdict forward.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "nn-obj-1",
+      "bloom": "understand",
+      "text": "Explain how a single artificial neuron computes a weighted sum plus bias (z = w·x + b) followed by an activation function, acting geometrically like a single straight hyperplane."
+    },
+    {
+      "id": "nn-obj-2",
+      "bloom": "analyse",
+      "text": "Demonstrate why a single-layer perceptron cannot solve non-linearly separable tasks like XOR and how adding one hidden layer combines linear cuts to solve it."
+    },
+    {
+      "id": "nn-obj-3",
+      "bloom": "apply",
+      "text": "Visualise the Universal Approximation Theorem by observing how summing ReLU hinge functions lets a hidden layer approximate arbitrary continuous curves."
+    },
+    {
+      "id": "nn-obj-4",
+      "bloom": "evaluate",
+      "text": "Explain why deep hierarchical networks (pixels -> edges -> parts -> objects) represent complex functions exponentially more efficiently than single wide shallow layers."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a neural network in simple terms?",
+      "answer": "A neural network is a layered team of simple mathematical switches called neurons. Each neuron multiplies its input numbers by learned weights, adds a bias threshold, applies a bendy activation function, and passes its score to the next layer until the final layer outputs a prediction."
+    },
+    {
+      "question": "What is the role of weights and bias inside a neuron?",
+      "answer": "Weights control how important each input clue is (and tilt the angle of the neuron's decision boundary), while the bias shifts the boundary up or down, acting like a strictness threshold for how strong the evidence must be before the neuron activates."
+    },
+    {
+      "question": "Why did the XOR problem matter so much in neural network history?",
+      "answer": "In 1969, Marvin Minsky and Seymour Papert proved that a single-layer Perceptron can only draw one straight line, making it mathematically impossible to solve XOR (where diagonal corners share labels). Adding a Hidden Layer solved XOR cleanly and launched modern Multi-Layer Perceptrons (MLPs)."
+    },
+    {
+      "question": "What does the Universal Approximation Theorem actually say?",
+      "answer": "Proven by Cybenko (1989) and Hornik (1991), it guarantees that a neural network with just ONE sufficiently wide hidden layer and a non-linear activation (like ReLU or Sigmoid) can approximate any continuous function on a bounded domain to arbitrary precision."
+    },
+    {
+      "question": "If one wide hidden layer can approximate anything, why do we build DEEP networks?",
+      "answer": "Approximating a complex real-world pattern like human faces with a single flat layer can require an astronomically huge number of neurons. Stacking multiple layers lets the network compose reusable hierarchies (edges -> shapes -> eyes -> faces) using exponentially fewer parameters."
+    }
+  ],
+  "sections": [
+    {
+      "id": "nn-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Neural Networks Explained Visually"
+    },
+    {
+      "id": "nn-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "activation-functions",
+  "seo": {
+    "title": "Neural Networks Explained Visually | SeeingML",
+    "description": "Learn how Neural Networks work visually: tune neuron weights and bias, solve XOR with hidden layers, bend ReLU hinges, and explore deep hierarchies.",
+    "keywords": [
+      "neural networks explained visually",
+      "how neural networks work",
+      "perceptron and XOR problem",
+      "weights and bias intuition",
+      "universal approximation theorem ReLU",
+      "multi-layer perceptron deep learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/neural-networks",
+    "ogTitle": "Neural Networks Explained Visually | SeeingML",
+    "ogDescription": "Tune a single neuron's weights and bias live, solve the classic XOR puzzle with a hidden layer, bend ReLU hinges onto curves, and inspect deep feature hierarchies in 4 labs.",
+    "ogImage": "https://seeingml.com/og/neural-networks.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Neural Networks Explained Visually | SeeingML",
+    "twitterDescription": "Understand Neural Networks, Perceptrons, XOR hidden layers, and Universal Approximation in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/neural-networks.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

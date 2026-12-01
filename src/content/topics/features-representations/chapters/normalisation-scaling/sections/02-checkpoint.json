@@ -1,0 +1,61 @@
+{
+  "id": "ns-checkpoint",
+  "chapterId": "normalisation-scaling",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "ns-q1",
+      "type": "multiple-choice",
+      "question": "Your salary column has 999 normal staff earning £30k to £70k plus 1 billionaire founder earning £12M. Which scaler keeps normal staff cleanly separated?",
+      "options": [
+        "RobustScaler (Median and IQR), because Min-Max would crush all 999 staff between 0.000 and 0.005",
+        "MinMaxScaler [0, 1]",
+        "Dividing every value by £12M",
+        "Multiplying every value by 100"
+      ],
+      "correct": 0,
+      "explanation": "MinMaxScaler stretches [0, 1] to the single £12M maximum, squashing ordinary workers together. RobustScaler centres on the Median and scales by the middle 50% (IQR).",
+      "linkedObjective": "ns-obj-2"
+    },
+    {
+      "id": "ns-q2",
+      "type": "multiple-choice",
+      "question": "Which model will behave identically whether you scale your numeric columns or leave them in raw pounds and years?",
+      "options": [
+        "Random Forest / Decision Trees",
+        "K-Nearest Neighbours (KNN)",
+        "Ridge Regression (L2 regularised)",
+        "Principal Component Analysis (PCA)"
+      ],
+      "correct": 0,
+      "explanation": "Decision trees evaluate threshold splits on one column at a time based only on sorted order, making them naturally invariant to monotonic scaling.",
+      "linkedObjective": "ns-obj-4"
+    },
+    {
+      "id": "ns-q3",
+      "type": "multiple-choice",
+      "question": "Why does standardising features speed up gradient descent in logistic regression and neural networks?",
+      "options": [
+        "It turns narrow, stretched loss canyons into rounder bowls so steps move directly toward the minimum instead of zigzagging",
+        "It deletes half the rows from memory",
+        "It converts classification into regression",
+        "It automatically sets the learning rate to 100"
+      ],
+      "correct": 0,
+      "explanation": "Equalising feature scales lowers the Hessian condition number, preventing gradients from oscillating wildly across steep canyon walls.",
+      "linkedObjective": "ns-obj-3"
+    },
+    {
+      "id": "ns-q4",
+      "type": "true-or-false",
+      "statement": "To save time, it is fine to call StandardScaler().fit_transform(X_all) on your whole dataset before splitting into train and test sets.",
+      "correct": false,
+      "explanation": "False! Fitting a scaler on X_all leaks test-set means and standard deviations into training. Always split first and wrap StandardScaler inside a scikit-learn Pipeline.",
+      "linkedObjective": "ns-obj-1"
+    }
+  ]
+}

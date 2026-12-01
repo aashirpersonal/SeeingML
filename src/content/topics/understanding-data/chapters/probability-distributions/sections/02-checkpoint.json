@@ -1,0 +1,61 @@
+{
+  "id": "pd-checkpoint",
+  "chapterId": "probability-distributions",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "pd-q1",
+      "type": "multiple-choice",
+      "question": "Battery life for a phone model follows a Normal curve with mean 14 hours and standard deviation 1.5 hours. Roughly 95% of phones last between which two values?",
+      "options": [
+        "11 hours and 17 hours (mean ± 2 standard deviations)",
+        "12.5 hours and 15.5 hours (mean ± 1 standard deviation)",
+        "13 hours and 15 hours",
+        "0 hours and 14 hours"
+      ],
+      "correct": 0,
+      "explanation": "By the 68-95-99.7 rule, about 95% of a Normal distribution sits within ±2σ: 14 - 2(1.5) = 11 hours up to 14 + 2(1.5) = 17 hours.",
+      "linkedObjective": "pd-obj-1"
+    },
+    {
+      "id": "pd-q2",
+      "type": "multiple-choice",
+      "question": "A café wants to model how many customers walk through the door each hour (average 9/hour, no fixed ceiling). Which distribution fits naturally?",
+      "options": [
+        "Poisson distribution (counts of independent events per time window)",
+        "Binomial distribution with n = 2",
+        "Uniform flat distribution",
+        "Log-Normal distribution"
+      ],
+      "correct": 0,
+      "explanation": "Poisson models random event counts occurring inside a fixed interval of time or space with a known average rate lambda.",
+      "linkedObjective": "pd-obj-2"
+    },
+    {
+      "id": "pd-q3",
+      "type": "multiple-choice",
+      "question": "Individual website order values are heavily right-skewed. If you repeatedly take random batches of 50 orders and plot each batch's average, what shape appears?",
+      "options": [
+        "A symmetric Normal bell curve, thanks to the Central Limit Theorem",
+        "An even sharper right-skewed spike",
+        "A perfectly flat horizontal bar",
+        "Two completely separate peaks"
+      ],
+      "correct": 0,
+      "explanation": "The Central Limit Theorem ensures that sample averages of enough independent draws converge toward a Normal bell curve even when individual records are skewed.",
+      "linkedObjective": "pd-obj-3"
+    },
+    {
+      "id": "pd-q4",
+      "type": "true-or-false",
+      "statement": "Applying np.log1p(x) to a heavily right-skewed revenue column compresses extreme high spikes and spreads out the crowded small values into a more balanced scale.",
+      "correct": true,
+      "explanation": "True! Logarithms turn multiplicative spacing (10, 100, 1000) into equal additive steps (1, 2, 3), taming extreme right tails cleanly while safely handling zeros via +1.",
+      "linkedObjective": "pd-obj-4"
+    }
+  ]
+}

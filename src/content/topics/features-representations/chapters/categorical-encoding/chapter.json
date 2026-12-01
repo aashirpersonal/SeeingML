@@ -1,0 +1,111 @@
+{
+  "id": "categorical-encoding",
+  "topicId": "features-representations",
+  "domainId": "working-with-data",
+  "slug": "categorical-encoding",
+  "title": "Categorical Encoding",
+  "shortTitle": "Categorical Encoding",
+  "tagline": "How to turn text categories like London boroughs, cup sizes, and postcodes into clean numbers without tricking your model into fake math.",
+  "overview": "An interactive visual guide to categorical encoding for machine learning. See why assigning 1, 2, 3 to nominal categories breaks linear models, explore One-Hot Encoding, Ordinal ranks, and the Dummy Variable Trap, handle high-cardinality columns, and prevent rare-category overfitting with smoothed out-of-fold Target Encoding.",
+  "realWorldHook": "If you encode Camden = 1, Croydon = 2, Hackney = 3, and Mayfair = 4, a linear model thinks Mayfair is worth four times Camden. How do you pass text into math safely?",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "ce-obj-1",
+      "bloom": "understand",
+      "text": "Explain why naive integer label encoding creates artificial ordering that harms linear and distance-based models."
+    },
+    {
+      "id": "ce-obj-2",
+      "bloom": "apply",
+      "text": "Match Ordinal Encoding to ordered ranks, One-Hot Encoding to low-cardinality nominal categories, and drop_first to avoid the Dummy Variable Trap."
+    },
+    {
+      "id": "ce-obj-3",
+      "bloom": "analyse",
+      "text": "Recognise when high-cardinality columns cause One-Hot matrix explosion and select Frequency, Target, or Embedding encodings instead."
+    },
+    {
+      "id": "ce-obj-4",
+      "bloom": "apply",
+      "text": "Apply empirical-Bayes smoothing and out-of-fold computation to keep Target Encoding free of label leakage and rare-category overfitting."
+    }
+  ],
+  "faq": [
+    {
+      "question": "When should I use One-Hot Encoding vs. Ordinal Encoding?",
+      "answer": "Use One-Hot Encoding for nominal categories with no built-in ranking (cities, colours, payment types) when there are fewer than ~20 unique values. Use Ordinal Encoding only when categories carry a real order (Small < Medium < Large or Bronze < Silver < Gold)."
+    },
+    {
+      "question": "What is the Dummy Variable Trap (and when should I use drop_first)?",
+      "answer": "When you one-hot encode K categories into K columns, every row sums to 1, making the final column 100% redundant from the others. Unregularised OLS regression cannot invert the collinear matrix unless you drop one reference column (drop_first=True). Regularised models (Ridge, neural nets) and trees work fine with all K columns."
+    },
+    {
+      "question": "Why does One-Hot Encoding fail on postcodes or user IDs?",
+      "answer": "High-cardinality columns with thousands of unique values explode into thousands of 99.9%-zero columns, wasting memory, slowing training, and starving decision tree splits. Use smoothed Target Encoding, Frequency Encoding, or learned neural embeddings instead."
+    },
+    {
+      "question": "How do you prevent data leakage when using Target Encoding?",
+      "answer": "Because Target Encoding uses the training label y to encode categories, computing it directly on the same rows you train on leaks the answer into the feature. Always compute Target Encoding out-of-fold inside cross-validation (like scikit-learn's TargetEncoder) and apply smoothing for rare categories."
+    },
+    {
+      "question": "What happens when an unseen category appears in production or test data?",
+      "answer": "Configure your encoder explicitly with handle_unknown='ignore' (all-zero One-Hot row) or fallback to the global training prior for Target Encoding so new cities or product codes never crash your live pipeline."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ce-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Categorical Encoding Explained Visually"
+    },
+    {
+      "id": "ce-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "data-quality-outliers",
+  "nextChapterId": "normalisation-scaling",
+  "seo": {
+    "title": "Categorical Encoding: One-Hot & Target Guide | SeeingML",
+    "description": "Learn categorical encoding visually: see why label encoding breaks models, toggle One-Hot and drop_first, handle high cardinality, and target encoding.",
+    "keywords": [
+      "categorical encoding machine learning",
+      "one hot encoding vs label encoding",
+      "dummy variable trap drop_first",
+      "target encoding smoothing",
+      "high cardinality categorical features",
+      "ordinal encoding"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/categorical-encoding",
+    "ogTitle": "Categorical Encoding: One-Hot & Target Guide | SeeingML",
+    "ogDescription": "See why 1, 2, 3 label encoding tricks linear models, build live One-Hot matrices, tame high-cardinality postcodes, and smooth Target Encoding in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/categorical-encoding.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Categorical Encoding: One-Hot & Target Guide | SeeingML",
+    "twitterDescription": "Master One-Hot, Ordinal, and Smoothed Target Encoding in 8 minutes through 4 interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/categorical-encoding.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

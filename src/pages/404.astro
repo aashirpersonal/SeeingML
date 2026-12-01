@@ -1,0 +1,31 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Page Not Found — SeeingML"
+  description="This page does not exist on SeeingML. Browse all interactive visual machine learning guides."
+  noIndex={true}
+>
+  <div class="mx-auto flex min-h-[65vh] max-w-xl flex-col items-center justify-center px-6 py-20 text-center">
+    <span class="font-mono text-xs uppercase tracking-widest text-[var(--color-accent-text)]">404</span>
+    <h1 class="mt-2 text-2xl font-bold text-[var(--color-text)]">We couldn't find that guide.</h1>
+    <p class="mt-3 text-sm leading-relaxed text-[var(--color-text-muted)]">
+      It may have moved to our new clean `/learn` library, or it's still being built.
+    </p>
+    <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+      <a
+        href="/learn"
+        class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+      >
+        Browse All Guides →
+      </a>
+      <a
+        href="/learn/linear-regression"
+        class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-5 py-2.5 text-sm text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
+      >
+        Try Linear Regression
+      </a>
+    </div>
+  </div>
+</BaseLayout>

@@ -1,0 +1,111 @@
+{
+  "id": "random-forests",
+  "topicId": "core-ml-algorithms",
+  "domainId": "core-ml-models",
+  "slug": "random-forests",
+  "title": "Random Forests",
+  "shortTitle": "Random Forests",
+  "tagline": "Average hundreds of decorrelated decision trees trained on random bootstrap bags to crush variance and win on tabular datasets out of the box.",
+  "overview": "An interactive visual guide to Random Forests (Bagging + feature subsampling). Watch 1 jagged tree smooth into a 100-tree probability surface, draw bootstrap bags to see ~36.8% Out-of-Bag validation rows, see why max_features=sqrt(p) decorrelates trees, and compare biased MDI against Permutation Importance.",
+  "realWorldHook": "Ask one person to guess the weight of an ox at a country fair and they might miss by 200 pounds. Average 500 independent guesses and the crowd lands within a single pound. Random Forests apply that exact Wisdom of the Crowd to Decision Trees.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "rf-obj-1",
+      "bloom": "understand",
+      "text": "Explain how averaging many diverse Decision Trees dramatically reduces variance and smooths jagged axis-aligned boundaries without overfitting as tree count grows."
+    },
+    {
+      "id": "rf-obj-2",
+      "bloom": "apply",
+      "text": "Explain Bootstrap Aggregating (Bagging) and derive why roughly 36.8% (1/e) of rows remain Out-of-Bag (OOB) for free zero-leakage validation."
+    },
+    {
+      "id": "rf-obj-3",
+      "bloom": "analyse",
+      "text": "Contrast plain Bagging against Random Forests using Breiman's variance formula, showing why random feature subsampling (max_features) lowers pairwise tree correlation rho."
+    },
+    {
+      "id": "rf-obj-4",
+      "bloom": "evaluate",
+      "text": "Diagnose high-cardinality bias in default Impurity Importance (MDI) and apply held-out Permutation Importance instead."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between Bagging and a Random Forest?",
+      "answer": "Both train many Decision Trees on random bootstrap samples of rows. Plain Bagging lets every tree consider all features at every split (producing correlated look-alike trees), whereas a Random Forest randomly restricts each split to a subset of features (commonly sqrt(p)), decorrelating the trees for much stronger variance reduction."
+    },
+    {
+      "question": "Does adding more trees (n_estimators) cause a Random Forest to overfit?",
+      "answer": "No! Unlike Gradient Boosting, growing more independent trees in a Random Forest does not overfit the training data. Variance smoothly declines and flattens out toward a steady floor; the only downside of 2,000 trees instead of 200 is extra compute time and memory."
+    },
+    {
+      "question": "What is Out-of-Bag (OOB) error in Random Forests?",
+      "answer": "Because each bootstrap bag draws N rows with replacement, roughly 36.8% of training rows are left out of any given tree. Predicting each row using only the trees that never saw it during training gives a fast, built-in validation estimate (oob_score=True)."
+    },
+    {
+      "question": "Why should you be cautious with built-in feature_importances_ (MDI)?",
+      "answer": "Mean Decrease in Impurity (MDI) measures training-set splits and strongly favours continuous or high-cardinality features (even pure random ID numbers) simply because they offer more candidate cutpoints. Always double-check with Permutation Importance on a held-out validation set."
+    },
+    {
+      "question": "When should you pick Random Forests vs. Gradient Boosting (XGBoost / LightGBM)?",
+      "answer": "Random Forests are a rock-solid, parallelisable, nearly tuning-free baseline that rarely blows up on noisy data. Gradient Boosting usually squeezes out higher accuracy on clean structured competitions, but requires careful tuning of learning rate, depth, and early stopping to prevent overfitting."
+    }
+  ],
+  "sections": [
+    {
+      "id": "rf-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Random Forests Explained Visually"
+    },
+    {
+      "id": "rf-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 3,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": "decision-trees",
+  "nextChapterId": "gradient-boosting",
+  "seo": {
+    "title": "Random Forests Explained Visually | SeeingML",
+    "description": "Learn Random Forests visually: grow 1 tree into a 100-tree forest, explore Bootstrap Bagging and OOB error, test feature subsets, and catch MDI bias.",
+    "keywords": [
+      "random forest explained visually",
+      "bootstrap bagging OOB error",
+      "random forest vs bagging max_features",
+      "permutation importance vs MDI",
+      "does random forest overfit with more trees",
+      "ensemble learning machine learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/random-forests",
+    "ogTitle": "Random Forests Explained Visually | SeeingML",
+    "ogDescription": "Smooth 1 noisy tree into a 100-tree forest, draw bootstrap bags with ~36.8% Out-of-Bag validation, decorrelate splits with max_features, and catch MDI bias in 4 labs.",
+    "ogImage": "https://seeingml.com/og/random-forests.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Random Forests Explained Visually | SeeingML",
+    "twitterDescription": "Master Random Forests, Bootstrap Bagging, OOB error, feature subsampling, and Permutation Importance in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/random-forests.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

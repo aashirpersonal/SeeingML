@@ -1,0 +1,1161 @@
+---
+import { readFileSync } from 'node:fs';
+import { getCollection, getEntry, render } from 'astro:content';
+import glossaryData from '@content/glossary.json';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import SidebarLayout from '@layouts/SidebarLayout.astro';
+import TopBar from '@components/ui/TopBar.astro';
+import { PlaygroundSection } from '@components/sections/PlaygroundSection';
+import { CheckpointSection } from '@components/sections/CheckpointSection';
+import { getDomain } from '@lib/data/domains';
+import type { PlaygroundContent, Chapter as ChapterType, Topic, CheckpointContent } from '@lib/types';
+import { chapterJsonLd } from '@lib/seo/jsonld';
+import {
+  KeyTerm, MathBlock, InlineMath, Callout,
+  Figure, CodeBlock, ComparisonTable,
+  RealWorldNote, CommonMistake, QuickRecap, DeepDive,
+} from '@components/mdx';
+
+type NavGuide = {
+  id: string;
+  slug: string;
+  title: string;
+  shortTitle: string;
+  topicId: string;
+  topicShortTitle: string;
+  order: number;
+  isFlagship?: boolean;
+};
+
+export async function getStaticPaths() {
+  const [allChapters, allTopics] = await Promise.all([
+    getCollection('chapters'),
+    getCollection('topics'),
+  ]);
+
+  const topicMap = new Map<string, Topic>();
+  for (const t of allTopics) {
+    const td = t.data as unknown as Topic;
+    topicMap.set(td.id, td);
+  }
+
+  const chapterObjs = allChapters.map((c) => c.data as unknown as ChapterType);
+
+  return chapterObjs.map((chapter) => {
+    // All guides in this Learning Path sorted cleanly by topic order → chapter order
+    const pathChapters = chapterObjs
+      .filter((c) => c.domainId === chapter.domainId)
+      .sort((a, b) => {
+        const ta = topicMap.get(a.topicId)?.order ?? 99;
+        const tb = topicMap.get(b.topicId)?.order ?? 99;
+        if (ta !== tb) return ta - tb;
+        return a.order - b.order;
+      });
+
+    const currentIdx = pathChapters.findIndex((c) => c.slug === chapter.slug);
+    const prevChapterObj = currentIdx > 0 ? pathChapters[currentIdx - 1] : null;
+    const nextChapterObj =
+      currentIdx >= 0 && currentIdx < pathChapters.length - 1
+        ? pathChapters[currentIdx + 1]
+        : null;
+
+    const pathGuides: NavGuide[] = pathChapters.map((c, idx) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      shortTitle: c.shortTitle,
+      topicId: c.topicId,
+      topicShortTitle: topicMap.get(c.topicId)?.shortTitle ?? c.topicId,
+      order: idx + 1,
+      isFlagship: c.isFlagship,
+    }));
+
+    return {
+      params: { slug: chapter.slug },
+      props: {
+        chapter,
+        prevChapter: prevChapterObj
+          ? { title: prevChapterObj.title, shortTitle: prevChapterObj.shortTitle, slug: prevChapterObj.slug }
+          : null,
+        nextChapter: nextChapterObj
+          ? { title: nextChapterObj.title, shortTitle: nextChapterObj.shortTitle, slug: nextChapterObj.slug }
+          : null,
+        pathGuides,
+      },
+    };
+  });
+}
+
+const { chapter, prevChapter, nextChapter, pathGuides } = Astro.props as {
+  chapter: ChapterType;
+  prevChapter: { title: string; shortTitle: string; slug: string } | null;
+  nextChapter: { title: string; shortTitle: string; slug: string } | null;
+  pathGuides: NavGuide[];
+};
+
+const domain = getDomain(chapter.domainId);
+if (!domain) throw new Error(`Domain not found: ${chapter.domainId}`);
+
+const prevUrl = prevChapter ? `/learn/${prevChapter.slug}` : null;
+const nextUrl = nextChapter ? `/learn/${nextChapter.slug}` : null;
+
+const contentBase = `./src/content/topics/${chapter.topicId}/chapters/${chapter.slug}`;
+
+const narrativeSection = chapter.sections.find((s) => s.type === 'narrative');
+const intuitionSection = chapter.sections.find((s) => s.type === 'intuition');
+const playgroundSection = chapter.sections.find((s) => s.type === 'playground');
+const reflectionSection = chapter.sections.find((s) => s.type === 'reflection');
+const checkpointSection = chapter.sections.find((s) => s.type === 'checkpoint');
+
+let intuitionBody = '';
+if (intuitionSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${intuitionSection.contentPath}`, 'utf-8');
+    intuitionBody = raw.split('---').slice(2).join('---').trim();
+  } catch { /* keep empty */ }
+}
+
+let keyPoints: string[] = [];
+if (reflectionSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${reflectionSection.contentPath}`, 'utf-8');
+    keyPoints = [...raw.matchAll(/^ {2}-\s+"(.+)"$/gm)].map((m) => m[1]);
+  } catch { /* keep empty */ }
+}
+
+let checkpoint: CheckpointContent | null = null;
+if (checkpointSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${checkpointSection.contentPath}`, 'utf-8');
+    checkpoint = JSON.parse(raw) as CheckpointContent;
+  } catch { /* keep null */ }
+}
+
+let playgroundConfig: PlaygroundContent | null = null;
+if (playgroundSection) {
+  try {
+    const raw = readFileSync(`${contentBase}/${playgroundSection.contentPath}`, 'utf-8');
+    playgroundConfig = JSON.parse(raw) as PlaygroundContent;
+  } catch {
+    try {
+      const raw = readFileSync(`./public/data/${chapter.topicId}/playground-config.json`, 'utf-8');
+      playgroundConfig = JSON.parse(raw) as PlaygroundContent;
+    } catch { /* keep null */ }
+  }
+}
+
+function mdxSectionId(topicId: string, chapterSlug: string, contentPath: string): string {
+  return `topics/${topicId}/chapters/${chapterSlug}/${contentPath.replace(/\.mdx$/, '')}`;
+}
+
+const mdxComponents = {
+  KeyTerm, MathBlock, InlineMath, Callout,
+  Figure, CodeBlock, ComparisonTable,
+  RealWorldNote, CommonMistake, QuickRecap, DeepDive,
+};
+
+const isVisualStory = chapter.layout === 'visual-story';
+
+let NarrativeContent: any = null;
+if (narrativeSection?.contentPath.endsWith('.mdx')) {
+  const entry = await getEntry(
+    'mdxSections',
+    mdxSectionId(chapter.topicId, chapter.slug, narrativeSection.contentPath),
+  );
+  if (entry) {
+    if (isVisualStory && entry.data.keyPoints && entry.data.keyPoints.length > 0) {
+      keyPoints = entry.data.keyPoints as string[];
+    }
+    const rendered = await render(entry);
+    NarrativeContent = rendered.Content;
+  }
+}
+
+let ReflectionContent: any = null;
+if (reflectionSection?.contentPath.endsWith('.mdx')) {
+  const entry = await getEntry(
+    'mdxSections',
+    mdxSectionId(chapter.topicId, chapter.slug, reflectionSection.contentPath),
+  );
+  if (entry) {
+    if (entry.data.keyPoints && entry.data.keyPoints.length > 0) {
+      keyPoints = entry.data.keyPoints as string[];
+    }
+    const rendered = await render(entry);
+    ReflectionContent = rendered.Content;
+  }
+}
+
+const SECTION_ICONS: Record<string, string> = {
+  narrative: '¶',
+  intuition: '◎',
+  playground: '⬡',
+  reflection: '↺',
+  checkpoint: '✓',
+};
+
+const totalSections = chapter.sections.length;
+
+type GlossaryEntry = {
+  id: string; term: string; definition: string;
+  formalDefinition?: string; relatedTerms: string[];
+  introducedIn?: string;
+};
+const chapterTerms = (glossaryData as GlossaryEntry[]).filter(
+  (g) => g.introducedIn === chapter.slug,
+);
+
+const pageUrl = `https://seeingml.com/learn/${chapter.slug}`;
+const pageJsonLd = chapterJsonLd(chapter, pageUrl);
+
+const updatedDate = new Date(chapter.updatedAt || '2026-11-29T00:00:00Z');
+const updatedYear = updatedDate.getUTCFullYear();
+const updatedMonthShort = updatedDate.toLocaleDateString('en-US', {
+  month: 'short',
+  timeZone: 'UTC',
+}).toLowerCase();
+const updatedLabel = updatedDate.toLocaleDateString('en-GB', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const citeKey = `irshad${updatedYear}${chapter.slug.replace(/[^a-z0-9]/gi, '')}`;
+const citationTitle = `${chapter.title}: Interactive Visual Guide`;
+const bibtexCitation = `@misc{${citeKey},
+  author       = {Irshad, Muhammad Aashir},
+  title        = {${citationTitle}},
+  howpublished = {SeeingML},
+  year         = {${updatedYear}},
+  month        = {${updatedMonthShort}},
+  url          = {${pageUrl}},
+  note         = {Interactive visual guide}
+}`;
+const apaCitation = `Irshad, M. A. (${updatedYear}). ${citationTitle}. SeeingML. ${pageUrl}`;
+
+// Quick-jump links for flagship guides
+const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
+  'linear-regression': [
+    { href: '#try-it', label: '1. Try Drawing a Line' },
+    { href: '#how-it-learns', label: '2. How It Learns' },
+    { href: '#r-squared', label: '3. R² Fit' },
+    { href: '#multiple-clues', label: '4. Multiple Clues' },
+    { href: '#when-it-breaks', label: '5. When It Breaks' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'logistic-regression': [
+    { href: '#why-linear-breaks', label: '1. Why Straight Lines Break' },
+    { href: '#sigmoid-threshold', label: '2. S-Curve & Threshold' },
+    { href: '#log-loss', label: '3. Log-Loss' },
+    { href: '#decision-boundary', label: '4. 2D Boundary' },
+    { href: '#when-it-breaks', label: '5. Non-Linear Limits' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'train-validation-test-splits': [
+    { href: '#split-ratios', label: '1. Split Ratios' },
+    { href: '#peeking-mirage', label: '2. Peeking Mirage' },
+    { href: '#data-leakage', label: '3. Data Leakage' },
+    { href: '#stratified-splits', label: '4. Stratified Splits' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'overfitting-underfitting': [
+    { href: '#complexity-curve', label: '1. U-Shaped Error' },
+    { href: '#bias-variance', label: '2. Bias vs Variance' },
+    { href: '#cures', label: '3. Three Cures' },
+    { href: '#learning-curves', label: '4. Learning Curves' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'cross-validation': [
+    { href: '#split-roulette', label: '1. Split Roulette' },
+    { href: '#kfold-stepper', label: '2. K-Fold Stepper' },
+    { href: '#group-and-time', label: '3. Group & Time CV' },
+    { href: '#choosing-k', label: '4. Choosing K' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'imbalanced-data': [
+    { href: '#accuracy-paradox', label: '1. 99% Paradox' },
+    { href: '#confusion-matrix', label: '2. Confusion Matrix' },
+    { href: '#roc-vs-pr', label: '3. ROC vs PR' },
+    { href: '#imbalance-fixes', label: '4. Real Fixes' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'descriptive-statistics': [
+    { href: '#data-types', label: '1. Data Types' },
+    { href: '#mean-vs-median', label: '2. Mean vs Median' },
+    { href: '#spread-iqr', label: '3. Spread & IQR' },
+    { href: '#shape-trap', label: '4. Shape Trap' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'probability-distributions': [
+    { href: '#normal-bell', label: '1. Bell Curve' },
+    { href: '#distribution-gallery', label: '2. Everyday Shapes' },
+    { href: '#central-limit', label: '3. Central Limit' },
+    { href: '#log-transform', label: '4. Log Transform' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'data-quality-outliers': [
+    { href: '#missing-data', label: '1. Missing Data' },
+    { href: '#outlier-fences', label: '2. IQR vs Z-Score' },
+    { href: '#typo-vs-signal', label: '3. Typo vs Signal' },
+    { href: '#silent-bugs', label: '4. Silent Bugs' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'categorical-encoding': [
+    { href: '#label-trap', label: '1. Label Trap' },
+    { href: '#onehot-ordinal', label: '2. One-Hot & Ordinal' },
+    { href: '#high-cardinality', label: '3. High Cardinality' },
+    { href: '#target-smoothing', label: '4. Target Smoothing' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'normalisation-scaling': [
+    { href: '#why-scale-matters', label: '1. Why Scale Matters' },
+    { href: '#three-scalers', label: '2. Three Scalers' },
+    { href: '#gradient-bowl', label: '3. Gradient Bowl' },
+    { href: '#which-models', label: '4. Model Checklist' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'similarity-distance': [
+    { href: '#feature-vectors', label: '1. Feature Space' },
+    { href: '#euclidean-manhattan', label: '2. L1 vs L2' },
+    { href: '#cosine-similarity', label: '3. Cosine Angle' },
+    { href: '#curse-of-dimensionality', label: '4. High-D Curse' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'feature-engineering': [
+    { href: '#cyclical-interactions', label: '1. Clocks & Clues' },
+    { href: '#correlation', label: '2. Correlation Trap' },
+    { href: '#multicollinearity', label: '3. Twin Columns' },
+    { href: '#lasso-selection', label: '4. Lasso Pruning' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'principal-component-analysis': [
+    { href: '#find-pc1', label: '1. Find PC1' },
+    { href: '#scree-plot', label: '2. Scree Plot' },
+    { href: '#pca-scaling', label: '3. Scaling Trap' },
+    { href: '#pca-tsne-umap', label: '4. PCA vs t-SNE/UMAP' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'k-nearest-neighbours': [
+    { href: '#knn-voting', label: '1. Watch K Vote' },
+    { href: '#choosing-k', label: '2. Choosing K' },
+    { href: '#distance-weights', label: '3. Distance Weights' },
+    { href: '#knn-limits', label: '4. Limits & Fixes' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'decision-trees': [
+    { href: '#split-fences', label: '1. Split Fences' },
+    { href: '#tree-depth', label: '2. Tree Depth' },
+    { href: '#gini-vs-entropy', label: '3. Gini vs. Entropy' },
+    { href: '#tree-limits', label: '4. Tree Blind Spots' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'random-forests': [
+    { href: '#wisdom-of-crowd', label: '1. 1 vs 100 Trees' },
+    { href: '#bootstrap-bagging', label: '2. Bagging & OOB' },
+    { href: '#feature-subsampling', label: '3. Feature Subsets' },
+    { href: '#feature-importance', label: '4. MDI vs Permutation' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'gradient-boosting': [
+    { href: '#residual-relay', label: '1. Residual Relay' },
+    { href: '#shrinkage', label: '2. Learning Rate' },
+    { href: '#bagging-vs-boosting', label: '3. RF vs Boosting' },
+    { href: '#modern-gbdts', label: '4. XGB / LGBM / Cat' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'support-vector-machines': [
+    { href: '#max-margin', label: '1. Max-Margin Street' },
+    { href: '#soft-margin-c', label: '2. Soft Margin C' },
+    { href: '#kernel-trick', label: '3. Kernel Trick' },
+    { href: '#rbf-gamma', label: '4. RBF Gamma' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'k-means-clustering': [
+    { href: '#lloyd-stepper', label: '1. Lloyd Stepper' },
+    { href: '#elbow-silhouette', label: '2. Elbow & Silhouette' },
+    { href: '#kmeans-plusplus', label: '3. K-Means++' },
+    { href: '#when-kmeans-breaks', label: '4. When It Breaks' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'neural-networks': [
+    { href: '#single-neuron', label: '1. Single Neuron' },
+    { href: '#xor-hidden-layer', label: '2. XOR & Hidden Layers' },
+    { href: '#universal-approximation', label: '3. Bending ReLU Hinges' },
+    { href: '#deep-hierarchies', label: '4. Deep Hierarchies' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'activation-functions': [
+    { href: '#linear-collapse', label: '1. Linear Collapse' },
+    { href: '#activation-gallery', label: '2. ReLU / Sigmoid / GELU' },
+    { href: '#vanishing-gradient', label: '3. Vanishing Gradient' },
+    { href: '#dying-relu', label: '4. Dying ReLU' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'backpropagation': [
+    { href: '#forward-backward', label: '1. Forward & Backward' },
+    { href: '#blame-steps', label: '2. Weight Updates' },
+    { href: '#chain-multiplier', label: '3. Vanish vs Explode' },
+    { href: '#numerical-check', label: '4. Sanity-Check Autograd' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'gradient-descent': [
+    { href: '#learning-rate-bowl', label: '1. Learning Rate Bowl' },
+    { href: '#sgd-momentum-adam', label: '2. SGD vs Momentum vs Adam' },
+    { href: '#mini-batch', label: '3. Mini-Batch Noise' },
+    { href: '#lr-schedule', label: '4. Warmup & Cosine' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'dropout-batch-normalisation': [
+    { href: '#dropout-masks', label: '1. Dropout Masks' },
+    { href: '#batch-layer-norm', label: '2. Batch & Layer Norm' },
+    { href: '#weight-decay', label: '3. Weight Decay' },
+    { href: '#regularisation-doctor', label: '4. Diagnostic Doctor' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'convolutional-neural-networks': [
+    { href: '#conv-filter', label: '1. 3×3 Filter Lab' },
+    { href: '#stride-padding', label: '2. Stride & Padding' },
+    { href: '#max-pooling', label: '3. Max Pooling' },
+    { href: '#cnn-vs-mlp', label: '4. CNN vs MLP' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'tokenisation-embeddings': [
+    { href: '#bpe-tokeniser', label: '1. BPE Tokeniser' },
+    { href: '#embedding-map', label: '2. Meaning Map' },
+    { href: '#vector-analogies', label: '3. Vector Analogies' },
+    { href: '#context-shift', label: '4. Context Shift' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'self-attention': [
+    { href: '#attention-spotlight', label: '1. Attention Spotlight' },
+    { href: '#qkv-library', label: '2. Q, K, V Step by Step' },
+    { href: '#sqrt-dk-scaling', label: '3. Why ÷ √d_k?' },
+    { href: '#multi-head-causal', label: '4. Multi-Head & Mask' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'transformers': [
+    { href: '#transformer-block', label: '1. Inside a Block' },
+    { href: '#positional-encoding', label: '2. Position & RoPE' },
+    { href: '#transformer-families', label: '3. BERT vs T5 vs GPT' },
+    { href: '#kv-cache', label: '4. O(N²) & KV Cache' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'llm-text-generation': [
+    { href: '#autoregressive-loop', label: '1. Next-Token Loop' },
+    { href: '#temperature-dial', label: '2. Temperature Dial' },
+    { href: '#topk-vs-topp', label: '3. Top-K vs Top-P' },
+    { href: '#llm-failure-modes', label: '4. Failure Modes' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'fine-tuning-lora-rlhf': [
+    { href: '#three-stage-pipeline', label: '1. 3 Training Stages' },
+    { href: '#lora-matrix', label: '2. LoRA Matrices' },
+    { href: '#rlhf-vs-dpo', label: '3. RLHF vs DPO vs GRPO' },
+    { href: '#prompt-rag-finetune', label: '4. Prompt vs RAG vs LoRA' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'rag-and-ai-agents': [
+    { href: '#rag-pipeline', label: '1. Open-Book RAG' },
+    { href: '#hybrid-search', label: '2. Hybrid Search' },
+    { href: '#react-agent-loop', label: '3. ReAct Agent Loop' },
+    { href: '#agent-guardrails', label: '4. Guardrails' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'vectors-dot-products': [
+    { href: '#vector-arrow', label: '1. Arrow = Feature List' },
+    { href: '#vector-add-scale', label: '2. Add & Scale' },
+    { href: '#dot-product', label: '3. Dot Product' },
+    { href: '#vector-norms', label: '4. L1 vs L2 Norms' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'vector-spaces-basis': [
+    { href: '#linear-combinations', label: '1. Combinations & Span' },
+    { href: '#independence-collapse', label: '2. Independence & Collapse' },
+    { href: '#change-of-basis', label: '3. Change of Basis' },
+    { href: '#matrix-rank', label: '4. Matrix Rank & LoRA' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'matrix-multiplication': [
+    { href: '#space-warper', label: '1. Space Warper' },
+    { href: '#determinant', label: '2. Determinant Area' },
+    { href: '#matrix-composition', label: '3. S·R ≠ R·S' },
+    { href: '#nn-linear-shapes', label: '4. PyTorch Layer Shapes' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'eigenvectors': [
+    { href: '#hunt-eigenvectors', label: '1. Hunt Eigenvectors' },
+    { href: '#eigenvalue-regimes', label: '2. Eigenvalue Regimes' },
+    { href: '#power-iteration', label: '3. Power Iteration' },
+    { href: '#covariance-pca', label: '4. Covariance & PCA' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'derivatives-gradients': [
+    { href: '#zoom-tangent', label: '1. Secant → Tangent' },
+    { href: '#zero-slope', label: '2. Peak, Saddle & Valley' },
+    { href: '#partial-derivatives', label: '3. Partial Slices' },
+    { href: '#gradient-compass', label: '4. Gradient Compass' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'the-chain-rule': [
+    { href: '#linked-gears', label: '1. Linked Gears' },
+    { href: '#nested-neuron', label: '2. Nested Neuron' },
+    { href: '#branching-paths', label: '3. Skip Branches' },
+    { href: '#reverse-mode', label: '4. Reverse-Mode Backprop' },
+    { href: '#formula-and-code', label: 'Math & Code' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+};
+const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
+---
+
+<BaseLayout
+  title={chapter.seo.title || `${chapter.title} | SeeingML`}
+  description={chapter.seo.description}
+  ogType="article"
+  ogTitle={chapter.seo.ogTitle}
+  ogDescription={chapter.seo.ogDescription}
+  ogImage={chapter.seo.ogImage}
+  ogImageAlt={`${chapter.title}: interactive visual guide on SeeingML`}
+  twitterTitle={chapter.seo.twitterTitle}
+  twitterDescription={chapter.seo.twitterDescription}
+  twitterImage={chapter.seo.twitterImage}
+  publishedAt={chapter.publishedAt}
+  updatedAt={chapter.updatedAt}
+  citationTitle={citationTitle}
+  showFooter={false}
+  canonicalUrl={pageUrl}
+  keywords={chapter.seo.keywords as string[]}
+  jsonLd={pageJsonLd}
+>
+  <SidebarLayout>
+    <!-- Flat, 1-click path sidebar -->
+    <nav slot="sidebar" class="flex flex-col p-4" aria-label="Guide navigation">
+      <a
+        href="/learn"
+        class="-mx-4 -mt-4 mb-4 flex items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-3 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-subtle)] hover:text-[var(--color-accent-text)]"
+      >
+        <span aria-hidden="true">←</span>
+        <span>All Guides</span>
+      </a>
+
+      <div class="mb-2 flex items-center gap-2">
+        <span class="h-2 w-2 shrink-0 rounded-full" style={`background: ${domain.color}`} />
+        <a
+          href={`/learn#${domain.slug}`}
+          class="truncate text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)] hover:text-[var(--color-text)]"
+        >
+          {domain.title}
+        </a>
+      </div>
+
+      <div class="flex flex-col gap-0.5">
+        {pathGuides.map((g) => {
+          const isCurrent = g.slug === chapter.slug;
+          return isCurrent ? (
+            <span class="flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--color-bg-elevated)] px-2 py-1.5 text-xs font-semibold text-[var(--color-accent-text)]">
+              <span class="shrink-0 font-mono text-[10px]">{String(g.order).padStart(2, '0')}</span>
+              <span class="truncate">{g.shortTitle}</span>
+            </span>
+          ) : (
+            <a
+              href={`/learn/${g.slug}`}
+              class="flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
+            >
+              <span class="shrink-0 font-mono text-[10px] text-[var(--color-text-subtle)]">
+                {String(g.order).padStart(2, '0')}
+              </span>
+              <span class="truncate">{g.shortTitle}</span>
+            </a>
+          );
+        })}
+      </div>
+
+      {(prevChapter || nextChapter) && (
+        <div class="mt-5 flex flex-col gap-1.5 border-t border-[var(--color-border-subtle)] pt-4">
+          {prevChapter && (
+            <a
+              href={prevUrl!}
+              class="flex items-center gap-1 text-xs text-[var(--color-text-subtle)] transition-colors hover:text-[var(--color-accent-text)]"
+            >
+              <span aria-hidden="true">←</span>
+              <span class="truncate">{prevChapter.shortTitle}</span>
+            </a>
+          )}
+          {nextChapter && (
+            <a
+              href={nextUrl!}
+              class="flex items-center justify-end gap-1 text-xs text-[var(--color-text-subtle)] transition-colors hover:text-[var(--color-accent-text)]"
+            >
+              <span class="truncate">{nextChapter.shortTitle}</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          )}
+        </div>
+      )}
+    </nav>
+
+    <!-- Mobile guide switcher -->
+    {pathGuides.length > 1 && (() => {
+      const currentIndex = pathGuides.findIndex((g) => g.slug === chapter.slug);
+      const posLabel = currentIndex >= 0 ? `Guide ${currentIndex + 1} of ${pathGuides.length}` : `${pathGuides.length} guides`;
+      return (
+        <details class="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] lg:hidden" style="border-left: 3px solid var(--color-accent);">
+          <summary class="flex cursor-pointer select-none items-center justify-between gap-3 px-4 py-3.5 hover:bg-[var(--color-bg-elevated)]">
+            <span class="flex min-w-0 flex-col">
+              <span class="truncate text-xs font-semibold text-[var(--color-text)]">{domain.title}</span>
+              <span class="truncate text-[10px] text-[var(--color-text-subtle)]">{posLabel} · tap to switch</span>
+            </span>
+            <span class="shrink-0 text-[var(--color-text-subtle)]" aria-hidden="true">▾</span>
+          </summary>
+          <div class="flex flex-col gap-0.5 px-4 pb-3 pt-1">
+            {pathGuides.map((g) => (
+              <a
+                href={`/learn/${g.slug}`}
+                class={`flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs ${
+                  g.slug === chapter.slug
+                    ? 'font-semibold text-[var(--color-accent-text)]'
+                    : 'text-[var(--color-text-muted)] hover:bg-[var(--color-bg-elevated)]'
+                }`}
+              >
+                <span class="font-mono text-[10px]">{String(g.order).padStart(2, '0')}</span>
+                <span>{g.shortTitle}</span>
+              </a>
+            ))}
+          </div>
+        </details>
+      );
+    })()}
+
+    <!-- Clean 2-level breadcrumb -->
+    <TopBar
+      breadcrumbs={[
+        { label: 'Guides', href: '/learn' },
+        { label: domain.title, href: `/learn#${domain.slug}` },
+        { label: chapter.shortTitle },
+      ]}
+    />
+
+    {isVisualStory ? (
+      <>
+        <!-- ── v2 VISUAL STORY GUIDE LAYOUT ── -->
+        <header class="mx-auto max-w-4xl px-6 pb-8 pt-10 lg:px-10">
+          <div class="flex flex-wrap items-center gap-2.5">
+            {chapter.isFlagship && (
+              <span class="rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+                ✦ Interactive Visual Guide
+              </span>
+            )}
+            <span class="text-xs text-[var(--color-text-subtle)]">
+              {chapter.estimatedMinutes} min
+              {chapter.interactiveCount ? ` · ${chapter.interactiveCount} hands-on labs` : ''}
+              {' · Beginner friendly'}
+            </span>
+          </div>
+
+          <h1 class="mt-3 font-bold text-[var(--color-text)]">{chapter.title}</h1>
+          <p class="mt-3 max-w-[65ch] text-base leading-relaxed text-[var(--color-text-muted)]">
+            {chapter.tagline}
+          </p>
+
+          {quickJumps.length > 0 && (
+            <nav aria-label="Jump to section" class="mt-6 flex flex-wrap gap-2">
+              {quickJumps.map((item) => (
+                <a
+                  href={item.href}
+                  class="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-1 text-xs text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)]"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+          )}
+        </header>
+
+        {narrativeSection && (
+          <section
+            id={narrativeSection.id}
+            data-section={narrativeSection.id}
+            class="scroll-mt-24 border-t border-[var(--color-border-subtle)]"
+          >
+            <div class="mx-auto max-w-4xl px-6 py-10 lg:px-10">
+              <div class="[&_h2]:mb-3 [&_h2]:mt-12 [&_h2]:max-w-[65ch] [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-[var(--color-text)] [&_h2:first-child]:mt-0 [&_p]:mb-5 [&_p]:max-w-[65ch] [&_p]:text-[1.03rem] [&_p]:leading-[1.78] [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&_ul]:mb-5 [&_ul]:ml-5 [&_ul]:max-w-[65ch] [&_ul]:list-disc [&_ul]:text-[1.01rem] [&_ul]:text-[var(--color-text-muted)] [&_ol]:mb-5 [&_ol]:ml-5 [&_ol]:max-w-[65ch] [&_ol]:list-decimal [&_ol]:text-[1.01rem] [&_ol]:text-[var(--color-text-muted)] [&_li]:mb-2 [&_hr]:my-10 [&_hr]:border-[var(--color-border-subtle)]">
+                {NarrativeContent
+                  ? <NarrativeContent components={mdxComponents} />
+                  : <p class="text-sm text-[var(--color-text-subtle)]">Content coming soon</p>
+                }
+              </div>
+
+              {keyPoints.length > 0 && (
+                <aside class="mt-12 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-6">
+                  <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                    What to Remember
+                  </span>
+                  <ul class="mt-4 flex flex-col gap-3">
+                    {keyPoints.map((point) => (
+                      <li class="flex items-start gap-3 text-sm leading-relaxed text-[var(--color-text-muted)]">
+                        <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </aside>
+              )}
+            </div>
+          </section>
+        )}
+
+        {checkpointSection && checkpoint && (
+          <section
+            id={checkpointSection.id}
+            data-section={checkpointSection.id}
+            class="scroll-mt-24 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]"
+          >
+            <CheckpointSection
+              client:load
+              checkpoint={checkpoint}
+              sectionIcon={SECTION_ICONS.checkpoint}
+            />
+          </section>
+        )}
+
+        <!-- Visible FAQ section (100% aligned with FAQPage JSON-LD for Google Rich Results) -->
+        {chapter.faq && chapter.faq.length > 0 && (
+          <section
+            id="common-questions"
+            aria-labelledby="faq-heading"
+            class="scroll-mt-24 border-t border-[var(--color-border-subtle)]"
+          >
+            <div class="mx-auto max-w-4xl px-6 py-12 lg:px-10">
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                Quick Reference
+              </span>
+              <h2 id="faq-heading" class="mt-1.5 text-xl font-semibold text-[var(--color-text)]">
+                Common Questions
+              </h2>
+              <div class="mt-6 flex flex-col gap-3">
+                {chapter.faq.map(({ question, answer }) => (
+                  <details class="deep-dive rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
+                    <summary class="flex min-h-[44px] cursor-pointer items-center gap-3 px-4 py-3 text-sm font-medium text-[var(--color-text)] transition-colors hover:text-[var(--color-accent-text)]">
+                      <span>{question}</span>
+                    </summary>
+                    <div class="border-t border-[var(--color-border-subtle)] px-5 py-4 text-sm leading-relaxed text-[var(--color-text-muted)]">
+                      {answer}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        <!-- Academic E-E-A-T Author Byline, Share, Feedback & 1-Click Thesis Citation (BibTeX + APA) -->
+        <section
+          aria-label="Author, share, and citation"
+          class="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]"
+        >
+          <div class="mx-auto max-w-4xl px-6 py-8 lg:px-10">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="text-xs text-[var(--color-text-muted)]">
+                <p>
+                  Written &amp; illustrated by{' '}
+                  <a href="/about" class="font-semibold text-[var(--color-text)] underline decoration-[var(--color-border)] underline-offset-2 hover:text-[var(--color-accent-text)]">
+                    Muhammad Aashir Irshad
+                  </a>
+                  {' '}· Updated {updatedLabel} · Free open-access reference
+                </p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span id="guide-share-url" class="sr-only">{pageUrl}</span>
+                <span class="copy-control">
+                  <button
+                    type="button"
+                    {...({ command: '--copy', commandfor: 'guide-share-url' } as Record<string, string>)}
+                    class="copy-button inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  >
+                    <svg class="copy-icon-copy h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path d="M6.5 9.5a3.2 3.2 0 0 0 4.5 0l2-2a3.2 3.2 0 0 0-4.5-4.5l-1 1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                      <path d="M9.5 6.5a3.2 3.2 0 0 0-4.5 0l-2 2a3.2 3.2 0 0 0 4.5 4.5l1-1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                    </svg>
+                    <svg class="copy-icon-check h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path d="M3.2 8.4 6.4 11.6 12.8 4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Copy guide link</span>
+                  </button>
+                  <span class="copy-tip" role="status"></span>
+                </span>
+
+                <a
+                  href={`mailto:contribute@seeingml.com?subject=${encodeURIComponent(`Feedback on ${chapter.title} (${pageUrl})`)}`}
+                  class="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+                >
+                  Spot an issue or suggest an edit
+                </a>
+              </div>
+            </div>
+
+            <details class="deep-dive mt-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]">
+              <summary class="flex min-h-[40px] cursor-pointer items-center gap-3 px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]">
+                <span>Cite this guide in a paper, thesis, or course (BibTeX &amp; APA)</span>
+              </summary>
+              <div class="border-t border-[var(--color-border-subtle)] p-4">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                    BibTeX
+                  </span>
+                  <span class="copy-control">
+                    <button
+                      type="button"
+                      {...({ command: '--copy', commandfor: 'bibtex-citation-text' } as Record<string, string>)}
+                      class="copy-button inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      <svg class="copy-icon-copy h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="5" y="5" width="8.5" height="8.5" rx="1.5" stroke="currentColor" stroke-width="1.3" />
+                        <path d="M11 5V3.8A1.3 1.3 0 0 0 9.7 2.5H3.8A1.3 1.3 0 0 0 2.5 3.8v5.9A1.3 1.3 0 0 0 3.8 11H5" stroke="currentColor" stroke-width="1.3" />
+                      </svg>
+                      <svg class="copy-icon-check h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M3.2 8.4 6.4 11.6 12.8 4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <span>Copy BibTeX</span>
+                    </button>
+                    <span class="copy-tip" role="status"></span>
+                  </span>
+                </div>
+                <pre class="overflow-x-auto rounded bg-[var(--color-bg-elevated)] p-3 font-mono text-xs text-[var(--color-text-muted)]"><code id="bibtex-citation-text">{bibtexCitation}</code></pre>
+
+                <div class="mb-2 mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                    APA
+                  </span>
+                  <span class="copy-control">
+                    <button
+                      type="button"
+                      {...({ command: '--copy', commandfor: 'apa-citation-text' } as Record<string, string>)}
+                      class="copy-button inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      <svg class="copy-icon-copy h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="5" y="5" width="8.5" height="8.5" rx="1.5" stroke="currentColor" stroke-width="1.3" />
+                        <path d="M11 5V3.8A1.3 1.3 0 0 0 9.7 2.5H3.8A1.3 1.3 0 0 0 2.5 3.8v5.9A1.3 1.3 0 0 0 3.8 11H5" stroke="currentColor" stroke-width="1.3" />
+                      </svg>
+                      <svg class="copy-icon-check h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M3.2 8.4 6.4 11.6 12.8 4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <span>Copy APA</span>
+                    </button>
+                    <span class="copy-tip" role="status"></span>
+                  </span>
+                </div>
+                <p id="apa-citation-text" class="rounded bg-[var(--color-bg-elevated)] p-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                  {apaCitation}
+                </p>
+              </div>
+            </details>
+          </div>
+        </section>
+      </>
+    ) : (
+      <>
+        <!-- ── CLASSIC CHAPTER LAYOUT (legacy chapters) ── -->
+        <div class="px-8 py-10">
+          <h1 class="font-bold text-[var(--color-text)]">{chapter.title}</h1>
+          <p class="mt-2 text-[var(--color-text-muted)]">{chapter.tagline}</p>
+
+          <div class="mt-6 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-5 py-4">
+            <p class="text-sm italic text-[var(--color-text-muted)]">{chapter.realWorldHook}</p>
+          </div>
+        </div>
+
+        {narrativeSection && (
+          <section id={narrativeSection.id} data-section={narrativeSection.id} class="relative scroll-mt-24 border-t border-[var(--color-border-subtle)]">
+            <div class="flex flex-col md:flex-row">
+              <div class="min-w-0 px-6 py-8 md:w-[65%] md:px-8 md:py-10">
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                  {SECTION_ICONS.narrative} Narrative
+                </span>
+                <h2 class="mt-2 font-semibold text-[var(--color-text)]">{narrativeSection.title}</h2>
+                <div class="mt-6 [&_h2]:mb-3 [&_h2]:mt-8 [&_h2]:text-[1rem] [&_h2]:font-semibold [&_h2]:text-[var(--color-text)] [&_h2:first-child]:mt-0 [&_p]:mb-4 [&_p]:text-sm [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&_ul]:mb-4 [&_ul]:ml-5 [&_ul]:list-disc [&_ul]:text-sm [&_ul]:text-[var(--color-text-muted)] [&_li]:mb-1 [&_ol]:mb-4 [&_ol]:ml-5 [&_ol]:list-decimal [&_ol]:text-sm [&_ol]:text-[var(--color-text-muted)] [&>*:last-child]:mb-0">
+                  {NarrativeContent ? <NarrativeContent components={mdxComponents} /> : null}
+                </div>
+              </div>
+
+              <div class="border-t border-[var(--color-border-subtle)] px-6 py-8 md:w-[35%] md:shrink-0 md:border-l md:border-t-0 md:py-10">
+                <div class="lg:sticky lg:top-24 lg:self-start">
+                  <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                    Quick Q&amp;A
+                  </span>
+                  <div class="mt-4 flex flex-col divide-y divide-[var(--color-border-subtle)]">
+                    {chapter.faq.slice(0, 3).map(({ question, answer }) => (
+                      <div class="py-3 first:pt-0 last:pb-0">
+                        <p class="text-xs font-medium text-[var(--color-text)]">{question}</p>
+                        <p class="mt-0.5 text-xs text-[var(--color-text-subtle)]">{answer}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {chapterTerms.length > 0 && (
+                    <div class="mt-6 border-t border-[var(--color-border-subtle)] pt-5">
+                      <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                        Key Terms
+                      </span>
+                      <div class="mt-3 flex flex-wrap gap-1.5">
+                        {chapterTerms.map((term) => {
+                          const tooltipId = `pill-${term.id}`;
+                          return (
+                            <span class="group relative inline-block">
+                              <span
+                                tabindex="0"
+                                role="button"
+                                aria-describedby={tooltipId}
+                                class="inline-block cursor-help rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)]"
+                              >
+                                {term.term}
+                              </span>
+                              <span
+                                id={tooltipId}
+                                role="tooltip"
+                                class="pointer-events-none absolute bottom-full left-0 z-20 mb-2 w-64 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                              >
+                                <span class="block text-xs font-semibold text-[var(--color-text)]">{term.term}</span>
+                                <span class="mt-1.5 block text-xs leading-relaxed text-[var(--color-text-muted)]">{term.definition}</span>
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {intuitionSection && (
+          <section id={intuitionSection.id} data-section={intuitionSection.id} class="scroll-mt-24 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]">
+            <div class="mx-auto max-w-2xl px-8 py-12 text-center">
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                {SECTION_ICONS.intuition} Intuition
+              </span>
+              <p class="mt-6 text-xl italic leading-relaxed text-[var(--color-text-muted)]">{intuitionBody}</p>
+            </div>
+          </section>
+        )}
+
+        {playgroundSection && playgroundConfig && (
+          <section id={playgroundSection.id} data-section={playgroundSection.id} class="scroll-mt-24 border-b border-t border-[var(--color-border-subtle)] px-6 py-8 lg:px-8">
+            <PlaygroundSection client:load config={playgroundConfig} />
+          </section>
+        )}
+
+        {reflectionSection && (
+          <section id={reflectionSection.id} data-section={reflectionSection.id} class="scroll-mt-24 border-t border-[var(--color-border-subtle)]">
+            <div class="flex flex-col md:flex-row">
+              <div class="min-w-0 px-6 py-8 md:w-[60%] md:px-8 md:py-10">
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                  {SECTION_ICONS.reflection} Reflection
+                </span>
+                <h2 class="mt-2 font-semibold text-[var(--color-text)]">{reflectionSection.title}</h2>
+                <div class="mt-6 [&_p]:mb-4 [&_p]:text-sm [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&>*:last-child]:mb-0">
+                  {ReflectionContent ? <ReflectionContent components={mdxComponents} /> : null}
+                </div>
+              </div>
+              <div class="border-t border-[var(--color-border-subtle)] px-6 py-8 md:w-[40%] md:shrink-0 md:border-l md:border-t-0 md:py-10">
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+                  Key Points
+                </span>
+                <div class="mt-4 flex flex-col gap-2">
+                  {keyPoints.map((point) => (
+                    <div class="rounded-[var(--radius-sm)] border-l-2 border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-3">
+                      <p class="text-xs text-[var(--color-text-muted)]">{point}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {checkpointSection && checkpoint && (
+          <section id={checkpointSection.id} data-section={checkpointSection.id} class="scroll-mt-24 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]">
+            <CheckpointSection client:load checkpoint={checkpoint} sectionIcon={SECTION_ICONS.checkpoint} />
+          </section>
+        )}
+      </>
+    )}
+
+    <!-- PREV / NEXT GUIDE NAVIGATION -->
+    {(prevChapter || nextChapter) && (
+      <nav class="border-t border-[var(--color-border)] bg-[var(--color-bg-elevated)]" aria-label="Adjacent guides">
+        <div class="flex min-h-[80px] items-stretch divide-x divide-[var(--color-border)]">
+          <div class="flex flex-1 items-center">
+            {prevChapter ? (
+              <a href={prevUrl!} class="flex h-full w-full flex-col justify-center px-6 py-5 transition-colors hover:bg-[var(--color-bg)]">
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                  ← Previous Guide
+                </span>
+                <span class="mt-1.5 font-medium text-[var(--color-text)]">{prevChapter.title}</span>
+              </a>
+            ) : (
+              <div class="flex-1" />
+            )}
+          </div>
+          <div class="flex flex-1 items-center justify-end">
+            {nextChapter ? (
+              <a href={nextUrl!} class="flex h-full w-full flex-col items-end justify-center px-6 py-5 transition-colors hover:bg-[var(--color-bg)]">
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                  Next Guide →
+                </span>
+                <span class="mt-1.5 text-right font-medium text-[var(--color-text)]">{nextChapter.title}</span>
+              </a>
+            ) : (
+              <div class="flex-1" />
+            )}
+          </div>
+        </div>
+      </nav>
+    )}
+  </SidebarLayout>
+</BaseLayout>
+
+<script>
+  const copyTimers = new WeakMap<HTMLButtonElement, number>();
+  let lastCopyAnnouncement = '';
+
+  function reportCopy(button: HTMLButtonElement, ok: boolean) {
+    const tip = button.nextElementSibling as HTMLElement | null;
+    const prevTimer = copyTimers.get(button);
+    if (prevTimer) window.clearTimeout(prevTimer);
+
+    button.removeAttribute('data-copied');
+    button.removeAttribute('data-failed');
+
+    let message = ok ? 'Copied' : 'Copy failed';
+    if (message === lastCopyAnnouncement) message += '\u00A0';
+    lastCopyAnnouncement = message;
+
+    if (tip) tip.textContent = '';
+    void button.offsetWidth;
+    button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+    if (tip) {
+      requestAnimationFrame(() => {
+        tip.textContent = message;
+      });
+    }
+
+    copyTimers.set(
+      button,
+      window.setTimeout(() => {
+        button.removeAttribute('data-copied');
+        button.removeAttribute('data-failed');
+        if (tip) tip.textContent = '';
+      }, 2000),
+    );
+  }
+
+  async function copyFromTarget(button: HTMLButtonElement, target: HTMLElement) {
+    const rawText =
+      target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+        ? target.value
+        : (target.innerText || target.textContent || '');
+    const text = rawText.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      reportCopy(button, true);
+    } catch {
+      reportCopy(button, false);
+    }
+  }
+
+  // Native Invoker Commands (`command="--copy"`) do not bubble: listen in capture phase.
+  if ('CommandEvent' in window) {
+    document.addEventListener(
+      'command',
+      (event: Event) => {
+        const cmdEvent = event as Event & {
+          command?: string;
+          source?: Element | null;
+        };
+        if (
+          cmdEvent.command?.startsWith('--copy') &&
+          cmdEvent.source instanceof HTMLButtonElement &&
+          cmdEvent.target instanceof HTMLElement
+        ) {
+          void copyFromTarget(cmdEvent.source, cmdEvent.target);
+        }
+      },
+      true,
+    );
+  } else {
+    // Progressive fallback for browsers without Invoker Commands (never double-fires).
+    document.addEventListener('click', (event) => {
+      if (event.defaultPrevented) return;
+      const targetEl = event.target instanceof Element ? event.target : null;
+      const button = targetEl?.closest<HTMLButtonElement>('button[command^="--copy"]');
+      if (!button) return;
+      const forId = button.getAttribute('commandfor');
+      const target = forId ? document.getElementById(forId) : null;
+      if (target) void copyFromTarget(button, target);
+    });
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.code-block-copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const wrapper = btn.closest('.code-block-wrapper');
+      const code = wrapper?.querySelector('code')?.textContent ?? '';
+      if (!code) return;
+      const original = btn.dataset.originalLabel ?? btn.textContent ?? 'Copy';
+      btn.dataset.originalLabel = original;
+      try {
+        await navigator.clipboard.writeText(code);
+        btn.textContent = 'Copied';
+      } catch {
+        btn.textContent = 'Copy failed';
+      }
+      const prev = copyTimers.get(btn);
+      if (prev) window.clearTimeout(prev);
+      copyTimers.set(
+        btn,
+        window.setTimeout(() => {
+          btn.textContent = original;
+        }, 1800),
+      );
+    });
+  });
+</script>

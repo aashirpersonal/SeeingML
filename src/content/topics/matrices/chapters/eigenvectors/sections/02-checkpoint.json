@@ -1,0 +1,61 @@
+{
+  "id": "eig-checkpoint",
+  "chapterId": "eigenvectors",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "eig-q1",
+      "type": "multiple-choice",
+      "question": "If v is an eigenvector of matrix A with eigenvalue lambda = -2, what happens when you compute A * v?",
+      "options": [
+        "v flips 180 degrees to point the opposite way along its own line and doubles in length",
+        "v rotates 90 degrees counter-clockwise",
+        "v shrinks to the zero vector [0, 0]",
+        "v stays completely unchanged"
+      ],
+      "correct": 0,
+      "explanation": "By definition A*v = lambda*v = -2*v. The minus sign reverses direction 180 degrees along the exact same span line while the 2 doubles its magnitude.",
+      "linkedObjective": "eig-obj-2"
+    },
+    {
+      "id": "eig-q2",
+      "type": "multiple-choice",
+      "question": "A 2D data covariance matrix Sigma has eigenvalues lambda_1 = 1.8 and lambda_2 = 0.2. What fraction of the total data variance is captured by keeping only PC1?",
+      "options": [
+        "90% (1.8 / (1.8 + 0.2))",
+        "50% because there are two axes",
+        "18% because lambda_1 is 1.8",
+        "0.2% because lambda_2 is dropped"
+      ],
+      "correct": 0,
+      "explanation": "For a covariance matrix, each eigenvalue equals the exact variance along its principal eigenvector, so PC1 explains 1.8 / 2.0 = 90% of total variance.",
+      "linkedObjective": "eig-obj-4"
+    },
+    {
+      "id": "eig-q3",
+      "type": "true-or-false",
+      "statement": "A pure 90-degree rotation matrix in 2D has two real perpendicular eigenvectors.",
+      "correct": false,
+      "explanation": "False! A 90-degree rotation turns every non-zero arrow off its original line, so it has zero real eigenvectors (only complex eigenvalues +i and -i).",
+      "linkedObjective": "eig-obj-2"
+    },
+    {
+      "id": "eig-q4",
+      "type": "multiple-choice",
+      "question": "You repeatedly multiply a random starting vector by matrix A and re-normalise (Power Iteration). Which direction does the arrow converge toward?",
+      "options": [
+        "The eigenvector belonging to the eigenvalue with the largest absolute magnitude |lambda_1|",
+        "Always the horizontal x-axis [1, 0]",
+        "The eigenvector with eigenvalue closest to 0",
+        "A completely random angle every step"
+      ],
+      "correct": 0,
+      "explanation": "Each multiplication amplifies every eigenvector component by its own lambda^k, so the largest |lambda_1|^k exponentially outgrows all smaller components.",
+      "linkedObjective": "eig-obj-3"
+    }
+  ]
+}

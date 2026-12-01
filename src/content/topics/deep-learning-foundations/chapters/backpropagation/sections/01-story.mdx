@@ -1,0 +1,101 @@
+---
+id: "bp-story"
+chapterId: "backpropagation"
+type: "narrative"
+order: 1
+title: "Backpropagation Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "Training runs in two sweeps: Forward Pass (left to right) makes a guess and scores the Loss; Backward Pass (right to left) assigns exact blame (gradients) to every weight."
+  - "Backpropagation is simply the Chain Rule applied lazily backward: each node multiplies the incoming blame from ahead by its own local slope."
+  - "Repeated multiplication across deep stacks can shrink gradients to 0 (Vanishing) or blow them up to NaN (Exploding), cured by He/Xavier init, Skip Connections, and Gradient Clipping."
+  - "Reverse-Mode Autograd computes exact gradients for billions of weights simultaneously in ONE backward sweep, rather than wiggling each weight individually."
+---
+
+import { ForwardBackwardGraphLab } from '@components/labs/backpropagation/ForwardBackwardGraphLab';
+import { BlameGameStepLab } from '@components/labs/backpropagation/BlameGameStepLab';
+import { ChainRuleMultiplierLab } from '@components/labs/backpropagation/ChainRuleMultiplierLab';
+import { NumericalCheckLab } from '@components/labs/backpropagation/NumericalCheckLab';
+
+Imagine a three-station pizza kitchen (Dough -> Oven -> Delivery) trying to get a fresh pizza to a customer's door in 20 minutes. Today it arrives 6 minutes late. How do you fix tomorrow's timing? You walk **backward** from the front door: how much delay did Delivery add, how much came from the Oven, and how much started back at Dough?
+
+**Backpropagation** (Rumelhart, Hinton &amp; Williams, 1986) does that exact backward blame-check inside a neural network!
+
+1. **Forward Pass (Green arrows, left -> right):** Push input `x = 2.0` through `w₁`, `ReLU`, and `w₂` to get prediction `ŷ`, then measure the mistake (**Loss** vs. target `8.0`).
+2. **Backward Pass (Coral arrows, right -> left):** Walk backward multiplying local sensitivities so every weight gets its exact blame score (`∂Loss / ∂w`).
+
+Drag **`w₁`** and **`w₂`** below and watch BOTH the green forward values AND coral backward blame numbers update instantaneously (try dragging `w₁` negative to watch `ReLU` slam the backward blame gate shut to `0.00`!).
+
+<div id="forward-backward" class="scroll-mt-24"></div>
+
+<ForwardBackwardGraphLab client:load />
+
+---
+
+## Putting blame to work: watching weights learn automatically
+
+Notice a subtle distinction that trips up beginners: **Backpropagation** only *measures* the gradient (the blame). Once every weight knows its gradient, we nudge every weight slightly in the **opposite** direction (`w ← w - lr · grad`) to walk downhill!
+
+Click **Run 1 Backprop Step** below repeatedly to watch `w₁`, `b₁`, and `w₂` automatically steer the prediction toward `8.00` while Loss collapses smoothly toward `0.00`!
+
+<div id="blame-steps" class="scroll-mt-24"></div>
+
+<BlameGameStepLab client:load />
+
+---
+
+## Why deep chains vanish or explode (and how Gradient Clipping saves you)
+
+Because Backpropagation multiplies local slopes from layer to layer (`g₁ × g₂ × g₃ × g₄`), any consistent drift away from `1.0` compounds exponentially!
+
+Test **Tiny Weights (`0.3×`)**, **He / Xavier Init (`1.0×`)**, and **Huge Weights (`2.2×`)** below, then toggle **Gradient Clipping** ON to see how engineers stop exploding numbers from turning a 3-day GPU training run into `NaN`!
+
+<div id="chain-multiplier" class="scroll-mt-24"></div>
+
+<ChainRuleMultiplierLab client:load />
+
+---
+
+## Sanity-checking autograd: why Backprop beats wiggling weights
+
+Ever wondered if PyTorch's `loss.backward()` is actually magic? It is not! You could measure the exact same slope by nudging `w₁` up by a microscopic `+0.001`, re-running the network, and dividing `change in Loss / change in w₁`.
+
+Verify below that wiggling `w₁` gives the exact same `-12.7500` gradient as Backpropagation, and see why Reverse-Mode Autograd is literally **billions of times faster** on modern AI models!
+
+<div id="numerical-check" class="scroll-mt-24"></div>
+
+<NumericalCheckLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Vectorised Reverse-Mode Autograd, VJP & Residual Skip Highways" tag="Thesis / Reference">
+  **1. Vectorised Backpropagation (Reverse-Mode AD, Linnainmaa, 1970; Rumelhart et al., 1986):** For layer <InlineMath latex="\ell" /> with pre-activation <InlineMath latex="\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\mathbf{h}^{(\ell-1)} + \mathbf{b}^{(\ell)}" /> and activation <InlineMath latex="\mathbf{h}^{(\ell)} = \phi(\mathbf{z}^{(\ell)})" />, define the local error signal <InlineMath latex="\boldsymbol{\delta}^{(\ell)} = \frac{\partial \mathcal{L}}{\partial \mathbf{z}^{(\ell)}}" />. Walking backward from <InlineMath latex="\ell = L" /> down to <InlineMath latex="1" /> computes exact parameter gradients using cached forward activations:
+
+  <MathBlock latex="\boldsymbol{\delta}^{(\ell)} = \Big(\big(\mathbf{W}^{(\ell+1)}\big)^\top \boldsymbol{\delta}^{(\ell+1)}\Big) \odot \phi'\!\big(\mathbf{z}^{(\ell)}\big)" />
+
+  <MathBlock latex="\frac{\partial \mathcal{L}}{\partial \mathbf{W}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)}\big(\mathbf{h}^{(\ell-1)}\big)^\top, \qquad \frac{\partial \mathcal{L}}{\partial \mathbf{b}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)}" />
+
+  Every backward step is a single **Vector-Jacobian Product (VJP)** costing roughly <InlineMath latex="2\times" /> the FLOPs of the forward pass, regardless of whether the network contains 100 or 100 billion parameters (trading RAM to cache <InlineMath latex="\mathbf{h}^{(\ell)}" />, or recomputing slices via *gradient checkpointing*).
+
+  **2. Why Residual Skip Connections Revolutionised Depth (He et al., 2016):** Writing a block as <InlineMath latex="\mathbf{h}^{(\ell+1)} = \mathbf{h}^{(\ell)} + \mathcal{F}(\mathbf{h}^{(\ell)})" /> gives a backward Jacobian of <InlineMath latex="\mathbf{I} + \frac{\partial \mathcal{F}}{\partial \mathbf{h}^{(\ell)}}" />. That identity term <InlineMath latex="\mathbf{I}" /> creates an unobstructed **gradient superhighway** straight back to Layer 1, letting 100-layer ResNets and Transformers train without vanishing gradients!
+</DeepDive>
+
+<DeepDive title="See the Exact 5-Line PyTorch Autograd Loop (With Gradient Clipping)" tag="Optional Code">
+  <CodeBlock language="python">{`import torch
+
+# Standard PyTorch training step (notice zero_grad + backward + clip + step!)
+optimizer.zero_grad()                             # 1. clear old .grad buffers
+preds = model(X_batch)                            # 2. Forward Pass
+loss = loss_fn(preds, y_batch)                    # 3. compute scalar Loss
+loss.backward()                                   # 4. Backprop (fills every .grad!)
+torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)  # prevent explosions
+optimizer.step()                                  # 5. nudge weights downhill`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Now that every weight has its gradient: how big a step should we take?
+
+Backpropagation hands you the compass pointing straight uphill (so moving opposite walks downhill). Yet walking downhill on a twisted million-dimensional mountain valley is trickier than it sounds: take too small a step and training takes weeks; take too big a step and you catapult off the cliff!
+
+That brings us straight to [Gradient Descent, Learning Rate & Adam](/learn/gradient-descent).

@@ -1,0 +1,61 @@
+{
+  "id": "fe-checkpoint",
+  "chapterId": "feature-engineering",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "fe-q1",
+      "type": "multiple-choice",
+      "question": "Why is mapping 'Month of Year (1 to 12)' into sin(2πm/12) and cos(2πm/12) better than leaving it as raw integers for a weather model?",
+      "options": [
+        "It places December (12) right next to January (1) smoothly instead of pretending they sit 11 months apart",
+        "It deletes summer months automatically",
+        "It converts regression into binary classification",
+        "Raw integers cannot be stored in NumPy arrays"
+      ],
+      "correct": 0,
+      "explanation": "Cyclical sine/cosine coordinates preserve wrap-around continuity so December and January sit immediately adjacent on the unit circle.",
+      "linkedObjective": "fe-obj-1"
+    },
+    {
+      "id": "fe-q2",
+      "type": "multiple-choice",
+      "question": "A sensor feature shows Pearson correlation r = 0.01 with machine failure, yet plotting it shows failures spike steeply whenever temperature is EITHER too cold OR too hot. Why did r miss it?",
+      "options": [
+        "Pearson r only detects straight-line relationships, so symmetric U-shaped curves cancel out near zero",
+        "Pearson r cannot be computed on temperature values",
+        "The sensor is guaranteed to be pure noise",
+        "Only features with r > 0.90 are useful in ML"
+      ],
+      "correct": 0,
+      "explanation": "Left-side negative slope and right-side positive slope cancel out in Pearson covariance. Always plot or check Mutual Information before dropping low-r features.",
+      "linkedObjective": "fe-obj-2"
+    },
+    {
+      "id": "fe-q3",
+      "type": "multiple-choice",
+      "question": "When predicting hospital bills, you accidentally include both patient weight in kilograms AND patient weight in pounds (r = 1.00). What breaks in plain linear regression?",
+      "options": [
+        "Perfect multicollinearity makes the individual weights on kg and lbs unstable and unidentifiable",
+        "The training set shrinks by 50%",
+        "Both columns turn into zeros automatically",
+        "Nothing changes at all for coefficient interpretation"
+      ],
+      "correct": 0,
+      "explanation": "Redundant collinear twins cause huge Variance Inflation Factors (VIF), letting opposing massive weights cancel out and scrambling feature interpretation.",
+      "linkedObjective": "fe-obj-3"
+    },
+    {
+      "id": "fe-q4",
+      "type": "true-or-false",
+      "statement": "Selecting the top 10 features using correlations computed across the ENTIRE dataset (before cross-validation splitting) gives an honest cross-validation score.",
+      "correct": false,
+      "explanation": "False! Filtering features using labels from validation/test rows leaks target information across splits and produces heavily inflated CV scores. Always run feature selection strictly inside each training fold.",
+      "linkedObjective": "fe-obj-4"
+    }
+  ]
+}

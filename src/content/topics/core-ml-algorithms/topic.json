@@ -1,0 +1,49 @@
+{
+  "id": "core-ml-algorithms",
+  "domainId": "core-ml-models",
+  "slug": "core-ml-algorithms",
+  "title": "Core Machine Learning Algorithms",
+  "shortTitle": "Core Algorithms",
+  "tagline": "The six classical algorithms that power real-world tabular ML: KNN, Decision Trees, Random Forests, Gradient Boosting, SVMs, and K-Means.",
+  "description": "Master the everyday workhorses of applied machine learning through direct visual manipulation: nearest-neighbour voting, flowchart splits, random forest ensembles, residual gradient boosting, maximum-margin kernels, and unsupervised clustering.",
+  "overviewMdx": "",
+  "glossaryTerms": ["knn", "decision-tree", "random-forest", "gradient-boosting", "svm", "k-means"],
+  "chapters": [
+    "k-nearest-neighbours",
+    "decision-trees",
+    "random-forests",
+    "gradient-boosting",
+    "support-vector-machines",
+    "k-means-clustering"
+  ],
+  "order": 1,
+  "estimatedMinutes": 52,
+  "difficulty": "foundational",
+  "prerequisites": [
+    {
+      "topicId": "predicting-from-examples",
+      "reason": "Knowing regression, classification, and overfitting makes comparing classical models immediately clear.",
+      "essential": false
+    }
+  ],
+  "relatedTopics": ["predicting-from-examples", "data-splits-evaluation"],
+  "furtherReading": [],
+  "seo": {
+    "title": "Core Machine Learning Algorithms | SeeingML",
+    "description": "Interactive visual guides to KNN, Decision Trees, Random Forests, Gradient Boosting, SVMs, and K-Means clustering.",
+    "keywords": ["decision trees", "random forests", "gradient boosting", "support vector machines", "k-means clustering", "k-nearest neighbours"],
+    "canonicalUrl": "https://seeingml.com/learn/k-nearest-neighbours",
+    "ogTitle": "Core Machine Learning Algorithms | SeeingML",
+    "ogDescription": "Explore the six classical ML workhorses visually through direct-manipulation interactive labs.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Core Machine Learning Algorithms | SeeingML",
+    "twitterDescription": "Explore the six classical ML workhorses visually through direct-manipulation interactive labs.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

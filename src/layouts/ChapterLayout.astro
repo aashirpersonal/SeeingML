@@ -1,0 +1,26 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import type { Chapter } from '@lib/types';
+
+interface Props {
+  chapter: Chapter;
+}
+
+const { chapter } = Astro.props;
+---
+
+<BaseLayout title={chapter.title} description={chapter.overview}>
+  <header class="mx-auto max-w-3xl px-6 py-12">
+    <p class="text-sm font-medium uppercase tracking-widest text-gray-500">{chapter.shortTitle}</p>
+    <h1 class="mt-2 text-4xl font-bold tracking-tight text-gray-900">{chapter.title}</h1>
+    <p class="mt-3 text-xl text-gray-600">{chapter.tagline}</p>
+    <p class="mt-4 text-base text-gray-700">{chapter.overview}</p>
+    <p class="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-sm italic text-gray-600">
+      {chapter.realWorldHook}
+    </p>
+  </header>
+
+  <main class="mx-auto max-w-3xl px-6 pb-24">
+    <slot />
+  </main>
+</BaseLayout>

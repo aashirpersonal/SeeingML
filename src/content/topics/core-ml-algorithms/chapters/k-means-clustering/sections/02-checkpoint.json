@@ -1,0 +1,61 @@
+{
+  "id": "km-checkpoint",
+  "chapterId": "k-means-clustering",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "km-q1",
+      "type": "multiple-choice",
+      "question": "Why can you NOT choose the best number of clusters K simply by picking whichever K produces the lowest WCSS Inertia?",
+      "options": [
+        "Because WCSS Inertia always drops monotonically toward 0 as K increases (reaching 0 when every single point is its own cluster)",
+        "Because WCSS Inertia always increases with larger K",
+        "Because K-Means only works for K = 2",
+        "Because Inertia requires supervised ground-truth labels y"
+      ],
+      "correct": 0,
+      "explanation": "Adding more centroids always shrinks distances to the nearest centre. Instead of minimising raw Inertia, look for the diminishing-returns Elbow bend and verify with peak Silhouette Score.",
+      "linkedObjective": "km-obj-2"
+    },
+    {
+      "id": "km-q2",
+      "type": "multiple-choice",
+      "question": "How does K-Means++ improve over plain random centroid initialisation?",
+      "options": [
+        "It chooses each new initial centroid with probability proportional to squared distance D(x)² from existing seeds, spreading them across separate clusters",
+        "It automatically chooses the optimal value of K without user input",
+        "It eliminates the need for feature scaling",
+        "It turns K-Means into a supervised classifier"
+      ],
+      "correct": 0,
+      "explanation": "Spreading initial seeds far apart via D(x)² probability avoids dropping multiple seeds into the same cluster and prevents Lloyd's loop from getting trapped in high-Inertia local minima.",
+      "linkedObjective": "km-obj-3"
+    },
+    {
+      "id": "km-q3",
+      "type": "multiple-choice",
+      "question": "Your unlabelled sensor points form two clean concentric rings (an inner circle surrounded by an outer halo). K-Means slices straight down the middle of both rings. Which clustering algorithm fits this geometry naturally?",
+      "options": [
+        "DBSCAN (density-based clustering that follows arbitrary curved shapes and rings without assuming round centroids)",
+        "K-Means with 500 more Lloyd iterations",
+        "Plain Linear Regression",
+        "Increasing K to 20"
+      ],
+      "correct": 0,
+      "explanation": "K-Means always divides space with straight Euclidean Voronoi boundaries between centroids. DBSCAN connects dense neighbouring regions, tracing rings and crescents effortlessly.",
+      "linkedObjective": "km-obj-4"
+    },
+    {
+      "id": "km-q4",
+      "type": "true-or-false",
+      "statement": "Because K-Means measures Euclidean distance from every point to each centroid, forgetting to run StandardScaler on mixed-unit columns (like Annual Spend in £ vs. Visits per Month) lets the larger-unit column dominate clustering.",
+      "correct": true,
+      "explanation": "True! Just like KNN and SVM, always standardise features before K-Means so every column contributes fairly to cluster distances.",
+      "linkedObjective": "km-obj-4"
+    }
+  ]
+}

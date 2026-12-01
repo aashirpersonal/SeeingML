@@ -1,0 +1,111 @@
+{
+  "id": "probability-distributions",
+  "topicId": "understanding-data",
+  "domainId": "working-with-data",
+  "slug": "probability-distributions",
+  "title": "Probability Distributions",
+  "shortTitle": "Distributions",
+  "tagline": "The recurring shapes behind real-world data: bell curves, click counts, arrival rates, waiting times, and the Central Limit Theorem.",
+  "overview": "An interactive visual guide to probability distributions for machine learning. Explore the Normal bell curve and 68-95-99.7 rule on London commutes, compare Binomial, Poisson, and Exponential distributions interactively, watch the Central Limit Theorem emerge from non-normal data, and tame right skew with log transforms.",
+  "realWorldHook": "Why do adult heights form a symmetric bell curve, bus wait times drop off steeply from zero, and averages of messy data mysteriously turn into bell curves every time?",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "pd-obj-1",
+      "bloom": "understand",
+      "text": "Interpret Normal bell curves using mean, standard deviation, and the 68-95-99.7 empirical rule to read tail probabilities."
+    },
+    {
+      "id": "pd-obj-2",
+      "bloom": "apply",
+      "text": "Match real-world processes to Binomial (fixed trials), Poisson (counts per interval), and Exponential (waiting times) distributions."
+    },
+    {
+      "id": "pd-obj-3",
+      "bloom": "understand",
+      "text": "Explain why the Central Limit Theorem makes sample averages roughly Normal even when the underlying data is heavily skewed or flat."
+    },
+    {
+      "id": "pd-obj-4",
+      "bloom": "apply",
+      "text": "Apply logarithmic transforms (log or log1p) to tame heavily right-skewed money and count features before modelling."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a probability distribution in plain English?",
+      "answer": "A probability distribution is a visual map showing which outcomes are common and which are rare. Taller peaks mean outcomes happen often; low flat tails mean those extremes happen rarely."
+    },
+    {
+      "question": "What is the 68-95-99.7 rule for the Normal distribution?",
+      "answer": "For any Normal bell curve, roughly 68% of values fall within 1 standard deviation of the mean, 95% fall within 2 standard deviations, and 99.7% fall within 3 standard deviations."
+    },
+    {
+      "question": "What is the difference between Binomial and Poisson distributions?",
+      "answer": "Use Binomial when you count successes out of a fixed number of trials (such as clicks out of 20 emails). Use Poisson when you count random events arriving inside a window of time or space with no fixed upper limit (such as calls arriving per hour)."
+    },
+    {
+      "question": "Why is the Central Limit Theorem so important in statistics and machine learning?",
+      "answer": "The Central Limit Theorem guarantees that when you average enough independent random samples, the distribution of those averages approaches a Normal bell curve regardless of how lopsided the original data was. That lets us build reliable confidence intervals and hypothesis tests."
+    },
+    {
+      "question": "Why do data scientists apply log transforms to skewed features like prices or incomes?",
+      "answer": "Money, traffic, and company sizes grow multiplicatively, producing extreme right tails that distort linear models and distance calculations. Taking log(x) or log1p(x) compresses extreme upper tails into a balanced, symmetric scale."
+    }
+  ],
+  "sections": [
+    {
+      "id": "pd-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Probability Distributions Explained Visually"
+    },
+    {
+      "id": "pd-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": "descriptive-statistics",
+  "nextChapterId": "data-quality-outliers",
+  "seo": {
+    "title": "Probability Distributions: Interactive Guide | SeeingML",
+    "description": "Learn probability distributions visually: explore Normal bell curves, Binomial, Poisson, and Exponential shapes, see the Central Limit Theorem, and log skew.",
+    "keywords": [
+      "probability distributions explained",
+      "normal distribution 68 95 99.7",
+      "binomial vs poisson distribution",
+      "central limit theorem visual",
+      "log transform skewed data",
+      "exponential distribution"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/probability-distributions",
+    "ogTitle": "Probability Distributions: Interactive Guide | SeeingML",
+    "ogDescription": "Explore Normal bell curves, Binomial, Poisson, and Exponential shapes, watch the Central Limit Theorem live, and tame right skew with log transforms in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/probability-distributions.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Probability Distributions: Interactive Guide | SeeingML",
+    "twitterDescription": "Understand probability distributions and the Central Limit Theorem in 9 minutes through 4 interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/probability-distributions.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

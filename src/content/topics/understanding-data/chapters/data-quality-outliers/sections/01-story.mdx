@@ -1,0 +1,106 @@
+---
+id: "dq-story"
+chapterId: "data-quality-outliers"
+type: "narrative"
+order: 1
+title: "Missing Data and Outliers Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "Blank spreadsheet cells are rarely harmless accidents. Dropping incomplete rows can silently erase entire high-risk groups; imputing with Train-only median plus a binary missingness flag preserves both rows and clue."
+  - "Standard Z-score outlier fences suffer from masking: one giant typo inflates Standard Deviation so much that smaller outliers slip past unnoticed. Tukey's 1.5x IQR fence stays unbothered."
+  - "Never delete outliers blindly. Fix physically impossible typos (like age 240), keep genuine rare signals (like card fraud), and clip (Winsorise) or log-transform heavy real tails."
+  - "Before modelling, audit for three silent killers: duplicate rows leaking across splits, mixed units inside one column, and disguised sentinel codes like -999."
+---
+
+import { MissingDataStrategiesLab } from '@components/labs/data-quality/MissingDataStrategiesLab';
+import { OutlierFenceLab } from '@components/labs/data-quality/OutlierFenceLab';
+import { TypoVsSignalLab } from '@components/labs/data-quality/TypoVsSignalLab';
+import { SilentBugsLab } from '@components/labs/data-quality/SilentBugsLab';
+
+Clean textbook CSV files barely exist outside university homework. Real datasets arrive with blank cells, broken sensors, duplicated exports, and impossible typos. Spending twenty minutes cleaning your table often boosts model performance more than switching algorithms ever could.
+
+Start with **missing values**. Suppose a clinic asks ten patients to report their household income, and the three highest-risk patients leave that optional box blank. Click through **Drop Rows**, **Fill With Mean**, and **Median + Missing Flag** below to see what each choice quietly does to your dataset.
+
+<div id="missing-data" class="scroll-mt-24"></div>
+
+<MissingDataStrategiesLab client:load />
+
+Notice the power of adding one extra 0/1 column (`income_was_missing`): instead of pretending those three blanks never happened, your model gets to learn *from* the missingness itself. (And remember: always compute your median strictly inside the Training Set so test values never leak!)
+
+---
+
+## Catching outliers: why Z-score gets tricked (the masking trap)
+
+Now look at extreme numbers in a shop's daily checkout log. Two classic detectors compete in almost every data science pipeline:
+
+- **Z-Score (±2.5σ or ±3σ):** Flags anything far from the Mean in Standard Deviation units.
+- **Tukey IQR Fence (`Q3 + 1.5 × IQR`):** Flags anything far outside the middle 50% box.
+
+Click **+ £760 Spike & £2,900 Typo** below, then toggle between **IQR Fence** and **Z-Score** to watch the giant £2,900 typo blind the Z-Score detector completely!
+
+<div id="outlier-fences" class="scroll-mt-24"></div>
+
+<OutlierFenceLab client:load />
+
+Because Mean and SD break as soon as one extreme value enters, a massive typo stretches the Z-Score ruler so wide that it **masks** moderate outliers sitting right beside it. Quartiles (Q1 and Q3) ignore the outer tails, keeping the IQR fence honest.
+
+---
+
+## Should you delete an outlier? Ask where it came from
+
+Flagging an extreme point only starts the conversation. Deleting every flagged point automatically is one of the worst habits in applied ML. Inspect the three real-world cases below to see why the right action depends completely on the physical origin of the number.
+
+<div id="typo-vs-signal" class="scroll-mt-24"></div>
+
+<TypoVsSignalLab client:load />
+
+---
+
+## Three silent bugs that never throw a Python error
+
+Your code can run cleanly with zero warnings while silently training on garbage. Click through the three real-world pipeline bugs below that every seasoned ML engineer checks on day one.
+
+<div id="silent-bugs" class="scroll-mt-24"></div>
+
+<SilentBugsLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Rubin's missingness taxonomy (MCAR/MAR/MNAR) & Modified Z-Score" tag="Thesis / Reference">
+  **1. Rubin's Missing-Data Mechanisms (Little &amp; Rubin, 2002):** Let <InlineMath latex="M" /> denote the binary missingness mask and <InlineMath latex="X = (X_{\text{obs}}, X_{\text{mis}})" />:
+  - **MCAR (Missing Completely at Random):** <InlineMath latex="P(M \mid X) = P(M)" />. Dropping rows is unbiased, though it reduces statistical power.
+  - **MAR (Missing at Random):** <InlineMath latex="P(M \mid X) = P(M \mid X_{\text{obs}})" />. Missingness depends on *other observed columns* (e.g. older patients skipping an online form). Dropping rows biases estimates; model-based imputation (MICE / IterativeImputer) recovers unbiased estimates.
+  - **MNAR (Missing Not at Random):** <InlineMath latex="P(M \mid X)" /> depends on the *unobserved missing value itself* (e.g. high earners hiding income). Adding a missingness indicator column <InlineMath latex="M_j" /> is critical for predictive models.
+
+  **2. Tukey IQR Fence & Iglewicz-Hoaglin Modified Z-Score:** Standard Z-score <InlineMath latex="z_i = (x_i - \bar{x})/s" /> has a 0% breakdown point. Both Tukey's fence and the MAD-based Modified Z-Score achieve a 50% breakdown point:
+
+  <MathBlock latex="\text{IQR Fence: }\left[\,Q_1 - 1.5\cdot\text{IQR},\;\; Q_3 + 1.5\cdot\text{IQR}\,\right]" />
+
+  <MathBlock latex="M_i = \frac{0.6745\,(x_i - \text{median}(x))}{\text{MAD}}, \qquad \text{flag if } |M_i| > 3.5" />
+
+  Here <InlineMath latex="0.6745 = \Phi^{-1}(0.75)" /> scales <InlineMath latex="\text{MAD}" /> to match <InlineMath latex="\sigma" /> for Normal data. For multivariate outliers (rows where every single column looks normal alone, yet their *combination* is bizarre, like a 10 m² mansion with 6 bedrooms), use **Mahalanobis distance** or **Isolation Forests**.
+</DeepDive>
+
+<DeepDive title="See leak-free imputation + missing flags in Python" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
+from sklearn.linear_model import Ridge
+
+# Convert hidden -999 sentinel codes to real NaN first
+X_train = np.where(X_train == -999, np.nan, X_train)
+X_test  = np.where(X_test  == -999, np.nan, X_test)
+
+# Fit median imputer on Train ONLY, and auto-append binary missingness flags!
+pipe = make_pipeline(
+    SimpleImputer(strategy="median", add_indicator=True),
+    Ridge(alpha=1.0),
+)
+pipe.fit(X_train, y_train)`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Next step: turning text categories into safe numbers
+
+Your numeric columns are now clean, inspected, and leak-free. What about text columns like `"Hackney"`, `"Camden"`, `"Card"`, or `"Small / Medium / Large"`? Next up in [Categorical Encoding](/learn/categorical-encoding), we see how to turn text into numbers without tricking your model into fake math.

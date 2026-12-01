@@ -1,0 +1,107 @@
+{
+  "id": "vector-spaces-basis",
+  "topicId": "vectors",
+  "domainId": "math-toolkit",
+  "slug": "vector-spaces-basis",
+  "title": "Vector Spaces, Span & Basis",
+  "shortTitle": "Span, Basis & Rank",
+  "tagline": "See how two basis arrows tile an entire 2D plane, watch dependent columns collapse into a 1D rail, and rotate rulers like PCA.",
+  "overview": "An interactive visual guide to Vector Spaces, Linear Combinations, Span, Linear Independence, Basis, and Matrix Rank for Machine Learning. Hit target pins using linear combinations, witness rank collapse from collinear features, rotate orthonormal rulers without moving a data point, and inspect rank in real ML tables and LoRA.",
+  "realWorldHook": "Adding both Distance_km and Distance_miles to your dataset gives you two columns, yet zero extra dimensions, and crashes standard regression.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "vs-obj-1",
+      "bloom": "understand",
+      "text": "Visualise Linear Combinations (a*b1 + b*b2) and Span as the exact set of points reachable by scaling and adding a collection of vectors."
+    },
+    {
+      "id": "vs-obj-2",
+      "bloom": "analyse",
+      "text": "Distinguish linearly independent vectors (full-dimension span) from linearly dependent vectors (collapsed subspace) and connect dependence directly to multicollinearity."
+    },
+    {
+      "id": "vs-obj-3",
+      "bloom": "apply",
+      "text": "Explain Change of Basis geometrically: rotating orthonormal basis rulers gives the exact same physical point cleaner, compressed coordinates (as in PCA)."
+    },
+    {
+      "id": "vs-obj-4",
+      "bloom": "evaluate",
+      "text": "Interpret Matrix Rank in real ML workflows, from diagnosing the One-Hot Dummy Variable Trap to understanding low-rank LoRA fine-tuning."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the Span of a set of vectors in plain English?",
+      "answer": "The Span of a set of vectors is every point in space you can reach by stretching, shrinking, flipping, and adding those vectors together (a*v1 + b*v2 + ...). Two non-parallel 2D vectors span the entire flat 2D plane; two parallel vectors only span a 1D line."
+    },
+    {
+      "question": "Why does linear dependence break Linear Regression?",
+      "answer": "When one feature column is an exact linear combination of others (such as keeping both kilometres and miles, or all one-hot categories plus an intercept), the feature matrix becomes rank-deficient and X^T X becomes singular (non-invertible), meaning infinitely many weight combinations give identical predictions."
+    },
+    {
+      "question": "What is a Basis of a vector space?",
+      "answer": "A Basis is a minimal set of linearly independent vectors that span the entire space. You need just enough arrows so every point can be written in one unique way, with zero redundant arrows."
+    },
+    {
+      "question": "How is Matrix Rank related to LoRA in modern LLMs?",
+      "answer": "Matrix Rank counts the true number of independent dimensions in a matrix. LoRA intentionally restricts huge weight updates (like 4096 x 4096) to a tiny rank-r product (e.g., r = 8 or 16), saving over 99% of trainable parameters while preserving adaptation quality."
+    }
+  ],
+  "sections": [
+    {
+      "id": "vs-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Vector Spaces, Span & Basis Explained Visually"
+    },
+    {
+      "id": "vs-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "vectors-dot-products",
+  "nextChapterId": "matrix-multiplication",
+  "seo": {
+    "title": "Vector Spaces, Span & Basis Visual Guide | SeeingML",
+    "description": "Learn Span, Linear Independence, Basis, and Matrix Rank visually for ML: tile a 2D plane, trigger rank collapse, rotate PCA rulers, and inspect LoRA.",
+    "keywords": [
+      "vector space span basis explained visually",
+      "linear independence machine learning multicollinearity",
+      "change of basis PCA intuition",
+      "matrix rank dummy variable trap",
+      "low rank LoRA linear algebra",
+      "linear combinations geometry"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/vector-spaces-basis",
+    "ogTitle": "Vector Spaces, Span, Basis & Rank Visual Guide | SeeingML",
+    "ogDescription": "Build linear combinations to hit target pins, trigger rank collapse, rotate orthonormal PCA rulers, and inspect ML matrix rank in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/vector-spaces-basis.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Vector Spaces, Span, Basis & Rank Visual Guide | SeeingML",
+    "twitterDescription": "Master Span, Linear Independence, Basis, and Matrix Rank for Machine Learning in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/vector-spaces-basis.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

@@ -1,0 +1,105 @@
+---
+id: "reg-story"
+chapterId: "dropout-batch-normalisation"
+type: "narrative"
+order: 1
+title: "Dropout, Batch Norm & Weight Decay Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "Dropout randomly silences hidden neurons on every training batch to break fragile co-adaptation, then turns 100% back ON during model.eval() inference."
+  - "BatchNorm (CNNs) and LayerNorm / RMSNorm (Transformers) keep hidden activations neatly centred around mean 0, std 1 so deeper networks converge fast and cleanly."
+  - "AdamW Weight Decay gently shrinks large weights toward zero on every step, smoothing noisy overfit wiggles without starving useful features."
+  - "Never forget model.eval() and torch.no_grad() at test time so Dropout shuts off and BatchNorm uses frozen running averages."
+---
+
+import { DropoutMaskLab } from '@components/labs/dl-regularisation/DropoutMaskLab';
+import { BatchNormShiftLab } from '@components/labs/dl-regularisation/BatchNormShiftLab';
+import { WeightDecayLab } from '@components/labs/dl-regularisation/WeightDecayLab';
+import { RegularisationToolkitLab } from '@components/labs/dl-regularisation/RegularisationToolkitLab';
+
+Suppose a football coach trains an 11-player squad where two star strikers score every goal while everyone else coasts. Everything looks rosy in practice until one striker twists an ankle on match day and the whole offence collapses!
+
+Deep neural networks fall into the exact same trap (called **co-adaptation**): a few oversized weights memorise training shortcuts while neighbouring neurons lazily piggyback on them. **Dropout** (Srivastava et al., 2014) fixes this brilliantly: during *every training batch*, randomly bench `25%` to `50%` of hidden neurons so every surviving neuron must learn solid, independent features! Then on match day (`model.eval()`), put the entire full squad back on the pitch together.
+
+Click **Draw Next Training Batch** below to watch random hidden pathways turn off, then switch to **Test Time (`model.eval`)** to see the full team reunite!
+
+<div id="dropout-masks" class="scroll-mt-24"></div>
+
+<DropoutMaskLab client:load />
+
+---
+
+## Keeping signals centred at every depth: BatchNorm vs. LayerNorm
+
+Remember how [Feature Scaling](/learn/normalisation-scaling) standardised your raw inputs before Layer 1? As signals travel through 10 or 50 hidden layers, matrix multiplications push distributions wildly off-centre again, slamming activations into flat or exploding zones!
+
+**Batch Normalisation** (Ioffe &amp; Szegedy, 2015) fixes this right inside the network: after every layer, it re-centres activations back to `mean = 0, std = 1`, then lets two tiny learnable dials (`γ` scale and `β` shift) adjust the sweet spot automatically.
+
+Toggle **Normalisation ON** below and compare **BatchNorm** (vision CNNs) against **LayerNorm / RMSNorm** (modern Transformers and LLMs)!
+
+<div id="batch-layer-norm" class="scroll-mt-24"></div>
+
+<BatchNormShiftLab client:load />
+
+---
+
+## Weight Decay (L2 Shrinkage): calming oversized weights
+
+Deep networks memorise random noise by growing huge opposing weights (`+8.4` and `-7.2`) that cancel out everywhere except right on top of a noisy outlier.
+
+**Weight Decay** (built cleanly into **AdamW**) multiplies every weight by `(1 - ηλ)` on every step, gently pulling runaway parameters back toward modest sizes. Compare `λ = 0`, `λ = 0.01`, and `λ = 0.50` below!
+
+<div id="weight-decay" class="scroll-mt-24"></div>
+
+<WeightDecayLab client:load />
+
+---
+
+## Putting the toolkit together: Deep Learning Diagnostic Doctor
+
+When a real PyTorch training run misbehaves at 2am, how do you know whether to reach for Dropout, LayerNorm, Data Augmentation, or `model.eval()`? Click each symptom card below for the exact first-line fix!
+
+<div id="regularisation-doctor" class="scroll-mt-24"></div>
+
+<RegularisationToolkitLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Inverted Dropout, BatchNorm, LayerNorm & RMSNorm Equations" tag="Thesis / Reference">
+  **1. Inverted Dropout (Srivastava et al., 2014):** Given hidden activation vector <InlineMath latex="\mathbf{h}" /> and drop probability <InlineMath latex="p \in [0, 1)" />, draw binary Bernoulli mask <InlineMath latex="\mathbf{m} \sim \operatorname{Bernoulli}(1 - p)" /> at training time only:
+
+  <MathBlock latex="\tilde{\mathbf{h}}_{\text{train}} = \frac{\mathbf{m} \odot \mathbf{h}}{1 - p}, \qquad \tilde{\mathbf{h}}_{\text{eval}} = \mathbf{h}" />
+
+  Dividing by <InlineMath latex="1 - p" /> during training guarantees <InlineMath latex="\mathbb{E}[\tilde{\mathbf{h}}_{\text{train}}] = \mathbf{h}" />, so test-time inference requires zero rescaling!
+
+  **2. Batch Normalisation (Ioffe &amp; Szegedy, 2015) vs. Layer Normalisation (Ba et al., 2016):** Both apply affine-restored z-score normalisation <InlineMath latex="\hat{x} = \gamma \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \beta" />, differing strictly in *which axis* computes <InlineMath latex="(\mu, \sigma^2)" />:
+
+  - **BatchNorm:** computes <InlineMath latex="(\mu_c, \sigma_c^2)" /> across mini-batch <InlineMath latex="B" /> (and spatial pixels <InlineMath latex="H \times W" />) per channel <InlineMath latex="c" />, smoothing the optimisation landscape (Santurkar et al., 2018) and tracking exponential moving averages for inference.
+  - **LayerNorm:** computes <InlineMath latex="(\mu_i, \sigma_i^2)" /> across the feature dimension <InlineMath latex="d" /> of *each single token* <InlineMath latex="i" /> independently, eliminating batch-size dependence.
+  - **RMSNorm (Zhang &amp; Sennrich, 2019):** modern LLM default (Llama, Gemma, Qwen) skipping mean subtraction entirely for ~15% faster GPU kernels: <InlineMath latex="\operatorname{RMSNorm}(\mathbf{x}) = \boldsymbol{\gamma} \odot \frac{\mathbf{x}}{\sqrt{\frac{1}{d}\sum_{j=1}^{d} x_j^2 + \varepsilon}}" />.
+</DeepDive>
+
+<DeepDive title="See Clean Regularised PyTorch Block + Mandatory model.eval()" tag="Optional Code">
+  <CodeBlock language="python">{`import torch
+import torch.nn as nn
+
+block = nn.Sequential(
+    nn.Linear(256, 256),
+    nn.LayerNorm(256),   # keeps activations centred cleanly (batch-size independent!)
+    nn.GELU(),
+    nn.Dropout(p=0.2),   # breaks co-adaptation during model.train()
+)
+
+# --- Evaluation / Production Inference ---
+block.eval()             # CRITICAL: turns Dropout OFF & freezes BatchNorm stats!
+with torch.no_grad():    # skips building autograd graph -> faster & less RAM
+    predictions = block(X_test)`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Why flat dense layers choke on photos (and how CNNs see!)
+
+So far every layer we built connected *every* input directly to *every* hidden neuron. That works nicely for a 20-column spreadsheet, yet try feeding a `256 × 256` colour photograph (`196,608` pixels!) into a plain dense layer: a single layer explodes past **200 Million weights** and forgets which pixels sit next to each other!
+
+Let's finish Path 04 by discovering how sliding `3 × 3` visual magnifying glasses gave machines sight: [Convolutional Neural Networks (CNNs)](/learn/convolutional-neural-networks).

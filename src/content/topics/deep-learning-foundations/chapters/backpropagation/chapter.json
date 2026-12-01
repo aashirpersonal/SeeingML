@@ -1,0 +1,111 @@
+{
+  "id": "backpropagation",
+  "topicId": "deep-learning-foundations",
+  "domainId": "neural-networks-deep-learning",
+  "slug": "backpropagation",
+  "title": "Backpropagation",
+  "shortTitle": "Backpropagation",
+  "tagline": "See how neural networks pass blame backward from a wrong guess to every weight in one efficient Chain Rule sweep.",
+  "overview": "An interactive visual guide to Backpropagation and Reverse-Mode Automatic Differentiation. Watch live Forward activations and Backward gradients flow across a computation graph, step through weight updates watching Loss drop, diagnose vanishing vs. exploding gradient chains, and verify Backprop against finite differences.",
+  "realWorldHook": "If a restaurant delivery arrives 15 minutes late, the manager walks backward from the front door to the driver, the oven, and the prep table to see who slowed down the order most. Backpropagation runs that exact backward blame-check on neural networks.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "bp-obj-1",
+      "bloom": "understand",
+      "text": "Trace both the Forward Pass (computing activations and Loss left-to-right) and Backward Pass (multiplying local derivatives right-to-left) on a computation graph."
+    },
+    {
+      "id": "bp-obj-2",
+      "bloom": "apply",
+      "text": "Explain how Backpropagation hands exact gradients (dL/dw) to an optimiser so every weight moves downhill via w <- w - lr * grad."
+    },
+    {
+      "id": "bp-obj-3",
+      "bloom": "analyse",
+      "text": "Explain why repeatedly multiplying local derivatives causes Vanishing or Exploding Gradients and apply Gradient Clipping, Residual Skip Connections, and He/Xavier initialisation."
+    },
+    {
+      "id": "bp-obj-4",
+      "bloom": "evaluate",
+      "text": "Compare Reverse-Mode Automatic Differentiation (O(1) backward pass for billions of weights) against O(P) finite-difference wiggling and remember optimizer.zero_grad()."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What does Backpropagation actually do in a neural network?",
+      "answer": "Backpropagation computes the exact gradient (dLoss/dw) of the loss function with respect to every weight and bias in the network by applying the Chain Rule backward from the final loss to the earliest layer. It tells the optimiser which direction to nudge each weight to shrink the mistake."
+    },
+    {
+      "question": "What is the difference between Backpropagation and Gradient Descent?",
+      "answer": "Backpropagation is the accounting step that calculates the gradients (how much each weight is to blame for the error). Gradient Descent (or Adam) is the action step that actually updates the weights using those gradients and a learning rate."
+    },
+    {
+      "question": "Why is Backpropagation so much faster than wiggling each weight one by one?",
+      "answer": "Testing every weight individually via finite differences would require two full forward passes per parameter (2 billion passes for a 1B-parameter model!). Reverse-mode Backpropagation reuses cached intermediate activations from a single forward pass to compute ALL gradients simultaneously in one backward pass."
+    },
+    {
+      "question": "What causes Exploding Gradients and how do engineers stop them?",
+      "answer": "If layer derivatives repeatedly exceed 1.0 across a deep stack or long sequence, their product snowballs exponentially until weights overflow into NaN. Engineers stop exploding gradients with He/Xavier initialisation, Layer/Batch Normalisation, Residual Skip Connections, and Gradient Clipping (clip_grad_norm_)."
+    },
+    {
+      "question": "Why do you have to call optimizer.zero_grad() in PyTorch before loss.backward()?",
+      "answer": "PyTorch accumulates (adds) newly computed gradients onto existing .grad buffers by default so engineers can simulate larger batches via gradient accumulation. Forgetting optimizer.zero_grad() mixes stale gradients from previous batches into the current update and corrupts training."
+    }
+  ],
+  "sections": [
+    {
+      "id": "bp-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Backpropagation Explained Visually"
+    },
+    {
+      "id": "bp-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 3,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "activation-functions",
+  "nextChapterId": "gradient-descent",
+  "seo": {
+    "title": "Backpropagation Explained Visually | SeeingML",
+    "description": "Learn Backpropagation visually: trace forward and backward passes, step through live weight updates, fix exploding gradients, and check autograd.",
+    "keywords": [
+      "backpropagation explained visually",
+      "how backpropagation works step by step",
+      "chain rule neural networks",
+      "computation graph forward backward pass",
+      "exploding gradients gradient clipping",
+      "reverse mode automatic differentiation"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/backpropagation",
+    "ogTitle": "Backpropagation Explained Visually | SeeingML",
+    "ogDescription": "Trace live Forward activations and Backward blame gradients across a computation graph, watch Loss drop step by step, clip exploding gradients, and sanity-check autograd in 4 labs.",
+    "ogImage": "https://seeingml.com/og/backpropagation.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Backpropagation Explained Visually | SeeingML",
+    "twitterDescription": "Master Backpropagation, the Chain Rule blame pass, vanishing/exploding gradients, and PyTorch autograd in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/backpropagation.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

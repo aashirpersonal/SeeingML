@@ -1,0 +1,48 @@
+{
+  "id": "understanding-data",
+  "domainId": "working-with-data",
+  "slug": "understanding-data",
+  "title": "Understanding & Cleaning Data",
+  "shortTitle": "Data Foundations",
+  "tagline": "Read any dataset in minutes: data types, summary statistics, probability shapes, missing values, and outliers.",
+  "description": "Before training any algorithm, learn to inspect real-world records visually: data types, mean vs. median, standard deviation and IQR, probability distributions, the Central Limit Theorem, missing data imputation, and outlier detection.",
+  "overviewMdx": "topics/understanding-data/overview.mdx",
+  "glossaryTerms": [
+    "mean",
+    "median",
+    "standard-deviation",
+    "iqr",
+    "normal-distribution",
+    "central-limit-theorem",
+    "outlier"
+  ],
+  "chapters": [
+    "descriptive-statistics",
+    "probability-distributions",
+    "data-quality-outliers"
+  ],
+  "order": 1,
+  "estimatedMinutes": 25,
+  "difficulty": "foundational",
+  "prerequisites": [],
+  "relatedTopics": ["features-representations", "dimensionality"],
+  "furtherReading": [],
+  "seo": {
+    "title": "Understanding & Cleaning Data | SeeingML",
+    "description": "Visual guides to descriptive statistics, probability distributions, missing data imputation, and outlier detection for machine learning.",
+    "keywords": ["descriptive statistics", "probability distributions", "missing data", "outlier detection"],
+    "canonicalUrl": "https://seeingml.com/learn/descriptive-statistics",
+    "ogTitle": "Understanding & Cleaning Data | SeeingML",
+    "ogDescription": "Read any dataset in minutes through interactive visual labs.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Understanding & Cleaning Data | SeeingML",
+    "twitterDescription": "Read any dataset in minutes through interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": ["Course", "LearningResource"],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

@@ -1,0 +1,111 @@
+{
+  "id": "gradient-boosting",
+  "topicId": "core-ml-algorithms",
+  "domainId": "core-ml-models",
+  "slug": "gradient-boosting",
+  "title": "Gradient Boosting (XGBoost & LightGBM)",
+  "shortTitle": "Gradient Boosting",
+  "tagline": "Build a relay team of small trees where every new tree fixes the leftover mistakes of the previous ones, dominating real-world tabular ML.",
+  "overview": "An interactive visual guide to Gradient Boosted Decision Trees (XGBoost, LightGBM, and CatBoost). Step through sequential residual trees shrinking errors toward zero, tune learning rate shrinkage to prevent jagged overfitting, contrast Bagging vs. Boosting with Early Stopping, and compare the big three GBDT engines.",
+  "realWorldHook": "Golfers do not try to sink a 400-yard hole in one giant swing: the drive covers 300 yards, the iron covers the remaining 90, and a gentle putt taps in the final 10. Gradient Boosting predicts numbers the exact same sequential way.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "gb-obj-1",
+      "bloom": "understand",
+      "text": "Explain how Gradient Boosting trains shallow trees sequentially, where each new tree fits the negative gradient (leftover residuals) of the ensemble so far."
+    },
+    {
+      "id": "gb-obj-2",
+      "bloom": "apply",
+      "text": "Tune the interaction between learning rate (shrinkage), tree depth, and number of boosting rounds to minimise unseen validation error."
+    },
+    {
+      "id": "gb-obj-3",
+      "bloom": "analyse",
+      "text": "Contrast Random Forests (parallel variance reduction that plateaus safely) against Gradient Boosting (sequential bias reduction requiring early stopping)."
+    },
+    {
+      "id": "gb-obj-4",
+      "bloom": "evaluate",
+      "text": "Distinguish the architectural strengths of XGBoost (2nd-order regularised leaves), LightGBM (histogram leaf-wise speed), and CatBoost (ordered native categoricals)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How does Gradient Boosting work in simple terms?",
+      "answer": "Gradient Boosting starts with a simple base prediction (like the average), computes the leftover errors (residuals), and trains a small shallow Decision Tree specifically to predict those errors. It adds a shrunken fraction of that tree's correction and repeats hundreds of times until residuals shrink close to zero."
+    },
+    {
+      "question": "What is the main difference between Random Forest and Gradient Boosting?",
+      "answer": "Random Forests grow hundreds of deep trees independently in parallel to cancel out variance, and adding more trees never overfits. Gradient Boosting grows shallow trees sequentially so each fixes previous mistakes (slashing bias), achieving higher accuracy on structured data if you control learning rate and early stopping."
+    },
+    {
+      "question": "Why does Gradient Boosting use a small learning rate like 0.05 or 0.10?",
+      "answer": "Shrinking each tree's update by a small learning rate (eta) stops any single tree from jumping aggressively onto noisy training outliers. Taking many gentle corrective steps with early stopping consistently beats taking a few giant steps."
+    },
+    {
+      "question": "Should I use XGBoost, LightGBM, or CatBoost?",
+      "answer": "All three are elite tabular models. Pick LightGBM when speed on hundreds of thousands or millions of rows matters most, CatBoost when your table has many messy string categories and you want strong defaults, and XGBoost (or scikit-learn's HistGradientBoosting) as a rock-solid, finely regularised all-rounder."
+    },
+    {
+      "question": "Why is it called 'Gradient' Boosting instead of just 'Residual' Boosting?",
+      "answer": "For Squared Error regression, the negative gradient of the loss function happens to equal the exact residual (y - y_hat). Framing each round as fitting negative gradients generalises the exact same algorithm smoothly to Log-Loss classification, Huber loss, Quantile regression, and Ranking losses."
+    }
+  ],
+  "sections": [
+    {
+      "id": "gb-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Gradient Boosting Explained Visually"
+    },
+    {
+      "id": "gb-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 4,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "random-forests",
+  "nextChapterId": "support-vector-machines",
+  "seo": {
+    "title": "Gradient Boosting (XGBoost & LightGBM) Guide | SeeingML",
+    "description": "Learn Gradient Boosting visually: step through residual trees, tune learning rate & early stopping, and compare XGBoost, LightGBM, and CatBoost.",
+    "keywords": [
+      "gradient boosting explained visually",
+      "XGBoost vs LightGBM vs CatBoost",
+      "gradient boosting residuals intuition",
+      "random forest vs gradient boosting",
+      "learning rate shrinkage early stopping",
+      "GBDT tabular machine learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/gradient-boosting",
+    "ogTitle": "Gradient Boosting (XGBoost & LightGBM) Guide | SeeingML",
+    "ogDescription": "Step through sequential residual trees fixing leftover errors, tune learning rate shrinkage, see why early stopping matters, and compare XGBoost, LightGBM, and CatBoost in 4 labs.",
+    "ogImage": "https://seeingml.com/og/gradient-boosting.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Gradient Boosting (XGBoost & LightGBM) Guide | SeeingML",
+    "twitterDescription": "Master Gradient Boosting, residual trees, shrinkage, early stopping, and XGBoost vs. LightGBM vs. CatBoost in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/gradient-boosting.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

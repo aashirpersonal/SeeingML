@@ -1,0 +1,111 @@
+{
+  "id": "train-validation-test-splits",
+  "topicId": "data-splits-evaluation",
+  "domainId": "how-machines-learn",
+  "slug": "train-validation-test-splits",
+  "title": "Train, Validation, and Test Splits",
+  "shortTitle": "Train / Val / Test",
+  "tagline": "How to test a machine learning model honestly without letting it cheat, peek at the exam, or leak future data.",
+  "overview": "An interactive visual guide to train, validation, and test splits. Explore split ratios and test-set confidence bands, see why peeking at the test set creates a mirage, catch time-travel and preprocessing data leaks, and compare random vs stratified splits.",
+  "realWorldHook": "If you memorise the exact 50 practice questions for your driving theory test and score 100% on them, does that prove you know how to drive on unfamiliar streets?",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "tvt-obj-1",
+      "bloom": "understand",
+      "text": "Explain why training accuracy measures memorisation rather than real-world skill, and why a sealed test set is essential."
+    },
+    {
+      "id": "tvt-obj-2",
+      "bloom": "apply",
+      "text": "Separate the distinct jobs of training, validation, and test splits, and choose sensible ratios based on absolute dataset size."
+    },
+    {
+      "id": "tvt-obj-3",
+      "bloom": "analyse",
+      "text": "Spot and prevent preprocessing leakage, repeated test-set peeking, and chronological time-travel leaks."
+    },
+    {
+      "id": "tvt-obj-4",
+      "bloom": "apply",
+      "text": "Apply stratified splits on imbalanced datasets and group splits when records share an underlying person or entity."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why can't I evaluate my machine learning model on the training set?",
+      "answer": "Because the model adjusted its internal knobs directly on those examples. Scoring it on training data only measures how well it memorised past answers, not whether it can handle fresh unseen users in production."
+    },
+    {
+      "question": "What is the difference between a validation set and a test set?",
+      "answer": "You use the validation set repeatedly while comparing models and tuning settings. You lock the test set away and open it exactly once at the very end for an unbiased final grade. Reusing the test set to make tuning choices quietly turns it into a validation set."
+    },
+    {
+      "question": "What split ratio should I use (70/15/15 vs 80/10/10 vs 98/1/1)?",
+      "answer": "Absolute sample count matters more than fixed percentages. On 1,000 to 20,000 rows, 70/15/15 or 80/10/10 gives enough training data while keeping test uncertainty tight. On 1,000,000 rows, even 98/1/1 puts 10,000 rows in validation and test. On tiny datasets under 500 rows, use cross-validation instead of a single validation split."
+    },
+    {
+      "question": "What is data leakage in machine learning?",
+      "answer": "Data leakage happens whenever information from validation or test examples slips into training. Common examples include fitting a scaler or imputer before splitting, shuffling time-ordered data randomly so future days leak into past predictions, or letting the same patient appear in both train and test."
+    },
+    {
+      "question": "When should I use a stratified or chronological split instead of a random split?",
+      "answer": "Use a stratified split whenever one class is rare (such as 1% to 15% fraud or disease) so every split preserves the true class ratio. Use a chronological split for time-ordered data like sales forecasts, where training must strictly come from the past and testing from the future."
+    }
+  ],
+  "sections": [
+    {
+      "id": "tvt-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Train, Validation, and Test Splits Explained Visually"
+    },
+    {
+      "id": "tvt-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "logistic-regression",
+  "nextChapterId": "overfitting-underfitting",
+  "seo": {
+    "title": "Train, Validation & Test Splits: Visual Guide | SeeingML",
+    "description": "Learn train, validation, and test splits visually: test split ratios, see test-set peeking and data leakage live, and compare random vs stratified splits.",
+    "keywords": [
+      "train validation test split",
+      "train test split explained",
+      "validation set vs test set",
+      "data leakage machine learning",
+      "stratified split",
+      "time series train test split"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/train-validation-test-splits",
+    "ogTitle": "Train, Validation & Test Splits: Visual Guide | SeeingML",
+    "ogDescription": "See why training accuracy lies, why test-set peeking creates a mirage, and how to prevent time-travel and scaler data leaks in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/train-validation-test-splits.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Train, Validation & Test Splits: Visual Guide | SeeingML",
+    "twitterDescription": "Understand train, validation, and test splits in 8 minutes through 4 interactive visual labs with zero jargon walls.",
+    "twitterImage": "https://seeingml.com/og/train-validation-test-splits.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

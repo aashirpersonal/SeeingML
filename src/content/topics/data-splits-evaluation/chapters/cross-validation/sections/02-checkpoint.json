@@ -1,0 +1,61 @@
+{
+  "id": "cv-checkpoint",
+  "chapterId": "cross-validation",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "cv-q1",
+      "type": "multiple-choice",
+      "question": "Why is 5-fold cross-validation much more trustworthy than a single 80/20 split on a 60-patient medical dataset?",
+      "options": [
+        "Every single patient gets tested once across 5 rounds, averaging out the luck of which 12 patients landed in validation",
+        "It creates 5 times more brand-new patients automatically",
+        "It guarantees the model reaches 100% accuracy",
+        "It eliminates the need to clean bad features"
+      ],
+      "correct": 0,
+      "explanation": "On small datasets, one unlucky 12-patient validation draw can swing accuracy by 20 points. Rotating every slice through the validation role stabilises the estimate and reveals fold-to-fold spread.",
+      "linkedObjective": "cv-obj-1"
+    },
+    {
+      "id": "cv-q2",
+      "type": "multiple-choice",
+      "question": "You have 1,200 chest X-rays taken from 300 patients (4 scans per patient). Which cross-validation scheme prevents patient-identity leakage?",
+      "options": [
+        "Group K-Fold grouped by patient ID, so all 4 scans of any patient stay together in either train or validation",
+        "Standard randomly shuffled 10-Fold CV across all 1,200 scans",
+        "Leave-One-Out CV on individual X-rays",
+        "Using the same single scan in every fold"
+      ],
+      "correct": 0,
+      "explanation": "Shuffling scans puts the same person in both train and validation, inflating accuracy by memorising anatomy. Group K-Fold guarantees every validation fold tests truly unseen patients.",
+      "linkedObjective": "cv-obj-3"
+    },
+    {
+      "id": "cv-q3",
+      "type": "multiple-choice",
+      "question": "When running 5-fold cross-validation, where must StandardScaler (mean and standard deviation scaling) be fitted?",
+      "options": [
+        "Separately inside each fold on that fold's 4 training slices only, then applied to the held-out 5th slice",
+        "Once on the entire dataset before creating the 5 folds",
+        "On the validation fold first, then copied to the training folds",
+        "Only on Fold 1, then turned off for Folds 2 through 5"
+      ],
+      "correct": 0,
+      "explanation": "Fitting a scaler before splitting leaks validation fold statistics into every training round. Wrapping preprocessing inside a scikit-learn Pipeline ensures clean per-fold fitting automatically.",
+      "linkedObjective": "cv-obj-2"
+    },
+    {
+      "id": "cv-q4",
+      "type": "true-or-false",
+      "statement": "Because 2-fold cross-validation only trains each model on 50% of the available data, it tends to underestimate how well your final model will perform when retrained on 100% of the data.",
+      "correct": true,
+      "explanation": "True! Training on only half the data starves the model compared to the full dataset, introducing pessimistic bias. That is why 5-fold (80% per fold) and 10-fold (90% per fold) are strongly preferred.",
+      "linkedObjective": "cv-obj-4"
+    }
+  ]
+}

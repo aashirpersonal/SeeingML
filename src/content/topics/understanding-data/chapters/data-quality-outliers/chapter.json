@@ -1,0 +1,111 @@
+{
+  "id": "data-quality-outliers",
+  "topicId": "understanding-data",
+  "domainId": "working-with-data",
+  "slug": "data-quality-outliers",
+  "title": "Missing Data and Outliers",
+  "shortTitle": "Missing Data & Outliers",
+  "tagline": "How to handle blank spreadsheet cells, catch outliers without falling for the Z-score masking trap, and tell typos apart from real signal.",
+  "overview": "An interactive visual guide to data cleaning, missing data imputation, and outlier handling for machine learning. Compare dropping rows vs. median imputation with missingness flags, test IQR vs. Z-score fences under extreme typos, separate impossible errors from genuine fraud signals, and spot duplicate, unit, and sentinel bugs.",
+  "realWorldHook": "A hospital spreadsheet shows blank salaries for its highest-risk patients and one patient aged 240 years. Delete them blindly and you erase your best signal; ignore them and your model breaks.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "dq-obj-1",
+      "bloom": "apply",
+      "text": "Compare dropping missing rows, mean imputation, and median imputation paired with a binary missingness indicator flag."
+    },
+    {
+      "id": "dq-obj-2",
+      "bloom": "analyse",
+      "text": "Explain why Tukey's IQR fence resists the outlier masking trap that defeats standard Z-score detection."
+    },
+    {
+      "id": "dq-obj-3",
+      "bloom": "evaluate",
+      "text": "Distinguish data-entry typos from genuine extreme signals and apply clipping (Winsorising) or robust losses appropriately."
+    },
+    {
+      "id": "dq-obj-4",
+      "bloom": "analyse",
+      "text": "Detect silent data bugs including duplicate rows across train/test splits, mixed measurement units, and disguised -999 sentinel codes."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Should I drop rows with missing values or impute them?",
+      "answer": "Only drop rows when missingness is tiny (under 1% to 2%) and completely random. Otherwise, dropping rows shrinks your dataset and introduces severe selection bias if certain groups skip questions more often. Imputing on Train only plus adding a missingness flag preserves both rows and signal."
+    },
+    {
+      "question": "Why add a binary missingness indicator column (like income_was_missing)?",
+      "answer": "In real life, the fact that a field is blank often carries strong predictive information (for example, patients skipping an optional test or high earners skipping income). Adding a 0/1 indicator column lets your model learn directly from missingness itself."
+    },
+    {
+      "question": "Why is the IQR method often better than Z-score for detecting outliers?",
+      "answer": "Standard Z-score relies on Mean and Standard Deviation, which are themselves inflated by extreme outliers (the masking trap). Tukey's IQR fence uses Q1 and Q3, staying rock-solid even when massive data-entry typos appear."
+    },
+    {
+      "question": "Should I always delete outliers before training a machine learning model?",
+      "answer": "Never delete outliers automatically without investigating first. Fix or drop physically impossible typos (like age = 240), keep genuine rare events in fraud or medical detection, and cap (Winsorise) or log-transform heavy real tails."
+    },
+    {
+      "question": "When should I fit my missing-value imputer?",
+      "answer": "Always fit imputers (medians, means, KNN imputers) strictly inside the Training Set or inside a scikit-learn Pipeline during cross-validation so validation and test rows never leak into imputed values."
+    }
+  ],
+  "sections": [
+    {
+      "id": "dq-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Missing Data and Outliers Explained Visually"
+    },
+    {
+      "id": "dq-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 3,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "probability-distributions",
+  "nextChapterId": "categorical-encoding",
+  "seo": {
+    "title": "Missing Data & Outliers: Visual ML Guide | SeeingML",
+    "description": "Learn how to handle missing data and outliers visually: compare drop vs median imputation, test Z-score vs IQR fences, keep true signals, and catch bugs.",
+    "keywords": [
+      "handling missing data machine learning",
+      "outlier detection IQR vs z score",
+      "imputation missingness indicator",
+      "MCAR MAR MNAR explained",
+      "data cleaning machine learning",
+      "winsorizing outliers"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/data-quality-outliers",
+    "ogTitle": "Missing Data & Outliers: Visual ML Guide | SeeingML",
+    "ogDescription": "Compare dropping rows vs. median imputation + missing flags, test IQR vs. Z-score fences, separate typos from real fraud signal, and spot silent bugs in 4 labs.",
+    "ogImage": "https://seeingml.com/og/data-quality-outliers.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Missing Data & Outliers: Visual ML Guide | SeeingML",
+    "twitterDescription": "Master missing data imputation and outlier handling in 8 minutes through 4 interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/data-quality-outliers.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

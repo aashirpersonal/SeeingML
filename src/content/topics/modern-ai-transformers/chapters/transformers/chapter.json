@@ -1,0 +1,111 @@
+{
+  "id": "transformers",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "transformers",
+  "title": "The Transformer Architecture",
+  "shortTitle": "Transformers",
+  "tagline": "Step inside the complete blueprint powering GPT, Claude, and Gemini: Pre-Norm blocks, RoPE positional encoding, Encoder vs. Decoder families, and KV Caching.",
+  "overview": "An interactive visual guide to the Transformer architecture ('Attention Is All You Need'). Click inside a modern Pre-Norm Transformer block, prove why Attention needs Positional Encoding / RoPE on 'Dog bites man', compare BERT vs. T5 vs. GPT/Gemini families, and inspect O(N^2) context costs and KV Caching.",
+  "realWorldHook": "Think of a Transformer layer as a two-step brainstorm: first Self-Attention holds a quick group meeting so words swap clues across the page, then each word steps into its own private MLP booth to think and recall facts.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "tf-obj-1",
+      "bloom": "understand",
+      "text": "Explain the four subcomponents inside a modern Pre-Norm Transformer block (RMSNorm, Multi-Head Attention, Residual Skip Highways, and SwiGLU Feed-Forward MLP)."
+    },
+    {
+      "id": "tf-obj-2",
+      "bloom": "analyse",
+      "text": "Demonstrate why bare Self-Attention is permutation invariant and how Sinusoidal Positional Encodings and RoPE inject relative token order."
+    },
+    {
+      "id": "tf-obj-3",
+      "bloom": "apply",
+      "text": "Choose between Encoder-Only (BERT/embeddings), Encoder-Decoder (T5/Whisper), and Decoder-Only (GPT/Claude/Gemini/Llama) architectures for real tasks."
+    },
+    {
+      "id": "tf-obj-4",
+      "bloom": "evaluate",
+      "text": "Explain why full Self-Attention scales quadratically O(N^2) with context length and how KV Caching trades GPU VRAM for 100x faster token-by-token generation."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How does a Transformer block work in simple terms?",
+      "answer": "Every Transformer block alternates two complementary steps wrapped in Residual Skip Connections and Layer/RMS Normalisation: (1) Multi-Head Self-Attention mixes context across different tokens, and (2) a Feed-Forward MLP processes each token individually to transform features and retrieve stored factual knowledge."
+    },
+    {
+      "question": "Why do Transformers need Positional Encoding or RoPE?",
+      "answer": "Unlike older sequential RNNs, Self-Attention compares all tokens simultaneously like an unordered set, so 'Dog bites man' and 'Man bites dog' produce identical scores unless position information is injected via Sinusoidal waves or Rotary Position Embeddings (RoPE)."
+    },
+    {
+      "question": "What is the difference between BERT, T5, and GPT/Claude/Gemini?",
+      "answer": "BERT is Encoder-Only (bidirectional attention, great for search embeddings and classification). T5 and Whisper are Encoder-Decoder (read a full source input then generate a target output). GPT, Claude, Gemini, and Llama are Decoder-Only (causal left-to-right attention that scales cleanly into general-purpose assistants)."
+    },
+    {
+      "question": "What is a KV Cache in LLM inference?",
+      "answer": "When generating an answer word by word, earlier tokens' Key and Value vectors never change in a causal Transformer. Saving those K and V tensors in GPU RAM (the KV Cache) avoids recomputing the entire conversation history on every single new output token."
+    },
+    {
+      "question": "Why are long context windows (like 128K or 1M tokens) expensive?",
+      "answer": "Full Self-Attention compares every token against every prior token (O(N^2) compute during prompt prefill), and the KV Cache grows linearly with context length N, consuming gigabytes of GPU memory per active user."
+    }
+  ],
+  "sections": [
+    {
+      "id": "tf-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "The Transformer Architecture Explained Visually"
+    },
+    {
+      "id": "tf-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 3,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "self-attention",
+  "nextChapterId": "llm-text-generation",
+  "seo": {
+    "title": "The Transformer Architecture Visual Guide | SeeingML",
+    "description": "Learn the Transformer Architecture visually: explore inside a Transformer block, test RoPE positional encoding, compare BERT vs. GPT, and see KV Caching.",
+    "keywords": [
+      "transformer architecture explained visually",
+      "how transformers work attention is all you need",
+      "positional encoding RoPE explained",
+      "encoder vs decoder BERT GPT T5",
+      "KV cache LLM inference explained",
+      "Pre-Norm RMSNorm SwiGLU transformer block"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/transformers",
+    "ogTitle": "The Transformer Architecture Visual Guide | SeeingML",
+    "ogDescription": "Explore inside a modern Pre-Norm Transformer block, prove why RoPE positional encoding matters, compare BERT vs. T5 vs. GPT/Gemini, and test KV Caching in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/transformers.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "The Transformer Architecture Visual Guide | SeeingML",
+    "twitterDescription": "Master the Transformer Architecture, RoPE Positional Encoding, Encoder vs. Decoder families, and KV Caching in 9 minutes through 4 labs.",
+    "twitterImage": "https://seeingml.com/og/transformers.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

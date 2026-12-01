@@ -1,0 +1,111 @@
+{
+  "id": "llm-text-generation",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "llm-text-generation",
+  "title": "How LLMs Generate Text (Temperature, Top-K & Top-P)",
+  "shortTitle": "LLM Generation & Temp",
+  "tagline": "See how next-token prediction turns logits into fluent prose, why Temperature reshapes probabilities, why Top-P beats Top-K, and why hallucinations happen.",
+  "overview": "An interactive visual guide to LLM decoding and text generation. Step through the autoregressive next-token loop, drag the Temperature slider from Greedy 0.0 to chaotic 2.0, compare fixed Top-K against adaptive Top-P Nucleus Sampling, and diagnose four real-world LLM failure modes.",
+  "realWorldHook": "Every brilliant paragraph written by an LLM is produced the exact same humble way: score every word in the dictionary for what comes NEXT, roll a weighted die, append that one token, and repeat until the Stop token wins.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "gen-obj-1",
+      "bloom": "understand",
+      "text": "Trace the autoregressive next-token decoding loop from prompt -> vocabulary logits -> sampling -> appending -> stopping at End-of-Sequence (<EOS>)."
+    },
+    {
+      "id": "gen-obj-2",
+      "bloom": "apply",
+      "text": "Explain how Temperature T divides raw logits before Softmax, shifting smoothly from deterministic Greedy argmax (T = 0) to high-entropy chaos (T > 1.5)."
+    },
+    {
+      "id": "gen-obj-3",
+      "bloom": "analyse",
+      "text": "Demonstrate why adaptive Top-P (Nucleus Sampling) outperforms fixed Top-K across both confident factual prompts and open creative prompts."
+    },
+    {
+      "id": "gen-obj-4",
+      "bloom": "evaluate",
+      "text": "Diagnose core generative failure modes (hallucinations, Lost in the Middle, sycophancy, and prompt injection) and select practical engineering mitigations."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What does Temperature do in ChatGPT, Claude, or Gemini APIs?",
+      "answer": "Temperature T divides the model's raw output logits (z / T) right before Softmax. Low temperature (0.0 to 0.3) sharpens probabilities onto the single safest answer (best for code, JSON, and facts), medium temperature (0.7) adds lively natural variety, and high temperature (> 1.5) flattens probabilities so bizarre tail words get sampled."
+    },
+    {
+      "question": "What is the difference between Top-K and Top-P (Nucleus Sampling)?",
+      "answer": "Top-K always keeps a fixed number K of top tokens regardless of confidence, which either keeps junk words on obvious factual questions or cuts off good words on creative prompts. Top-P (Holtzman et al., 2020) keeps the smallest dynamic set of top words whose cumulative probability reaches P (e.g., 90%), adapting automatically to confidence."
+    },
+    {
+      "question": "How does an LLM know when to stop writing?",
+      "answer": "The vocabulary includes a special End-of-Sequence (<EOS> or <|eot_id|>) token learned during training. Whenever the model predicts and samples <EOS> as the next token, the generation loop halts cleanly."
+    },
+    {
+      "question": "Why do Large Language Models hallucinate false facts confidently?",
+      "answer": "Base next-token training optimises linguistic plausibility rather than looking up verified records in a database. When asked about obscure facts or private data outside its memory, the model smoothly outputs the highest-probability plausible-sounding continuation unless grounded by RAG or search tools."
+    },
+    {
+      "question": "Should you change BOTH Temperature and Top-P at the same time?",
+      "answer": "Most LLM API docs recommend tuning one primary dial at a time: for factual/code tasks set temperature = 0 (or 0.2) with default top_p = 1.0, and for creative writing pair moderate temperature (~0.7 to 0.9) with top_p = 0.90 to clip the nonsense tail."
+    }
+  ],
+  "sections": [
+    {
+      "id": "gen-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "How LLMs Generate Text Explained Visually"
+    },
+    {
+      "id": "gen-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 4,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": "transformers",
+  "nextChapterId": "fine-tuning-lora-rlhf",
+  "seo": {
+    "title": "How LLMs Generate Text (Temperature, Top-P) | SeeingML",
+    "description": "Learn how LLMs generate text visually: step through next-token prediction, tune Temperature Softmax, compare Top-K vs. Top-P, and diagnose hallucinations.",
+    "keywords": [
+      "how LLMs generate text visually",
+      "LLM temperature top-k top-p explained",
+      "nucleus sampling vs top-k",
+      "autoregressive next token prediction",
+      "why LLMs hallucinate",
+      "softmax temperature formula"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/llm-text-generation",
+    "ogTitle": "How LLMs Generate Text (Temperature, Top-P) | SeeingML",
+    "ogDescription": "Step through the autoregressive next-token loop, drag Temperature from 0.0 to 2.0, see why Top-P beats Top-K, and diagnose 4 real LLM failure modes in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/llm-text-generation.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "How LLMs Generate Text (Temperature, Top-P) | SeeingML",
+    "twitterDescription": "Master LLM next-token generation, Temperature, Top-K vs. Top-P Nucleus Sampling, and Hallucinations in 9 minutes through 4 labs.",
+    "twitterImage": "https://seeingml.com/og/llm-text-generation.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

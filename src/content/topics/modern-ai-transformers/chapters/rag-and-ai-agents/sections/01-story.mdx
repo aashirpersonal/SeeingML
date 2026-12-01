@@ -1,0 +1,108 @@
+---
+id: "rag-story"
+chapterId: "rag-and-ai-agents"
+type: "narrative"
+order: 1
+title: "RAG & AI Agents Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "RAG turns a closed-book LLM into an open-book researcher by retrieving the top relevant snippets from private/live documents and pasting them directly into the prompt with citations."
+  - "Hybrid Search (combining exact lexical BM25 keywords + semantic vector embeddings via Reciprocal Rank Fusion + a Reranker) crushes both paraphrased meaning queries and exact error codes."
+  - "AI Agents wrap an LLM inside a ReAct (Think -> Act -> Observe) loop: the LLM outputs structured JSON tool calls, your runtime executes them safely, and observations feed straight back into the prompt."
+  - "Production reliability lives in the engineering harness around the model: max_steps caps, strict JSON Schemas, Human-in-the-Loop approvals for writes, and automated Golden Eval Suites."
+---
+
+import { RagPipelineLab } from '@components/labs/rag-agents/RagPipelineLab';
+import { ChunkingHybridLab } from '@components/labs/rag-agents/ChunkingHybridLab';
+import { AgentReactLoopLab } from '@components/labs/rag-agents/AgentReactLoopLab';
+import { AgentGuardrailsLab } from '@components/labs/rag-agents/AgentGuardrailsLab';
+
+Imagine asking even the sharpest genius on Earth: *"What is our startup's Q4 2026 refund policy?"* They have never opened your internal Notion wiki, so on a closed-book test they can only guess!
+
+**RAG (Retrieval-Augmented Generation, Lewis et al., 2020)** solves this without touching a single neural weight: before asking the LLM to answer, a fast search engine grabs the top 2 to 5 matching paragraphs from your live documents and tapes them directly onto the prompt!
+
+Toggle between **Closed-Book LLM** and **RAG (Open-Book)** across both company questions below to watch confident hallucinations turn into crisp, cited answers!
+
+<div id="rag-pipeline" class="scroll-mt-24"></div>
+
+<RagPipelineLab client:load />
+
+---
+
+## Why pure vector search is not enough: Hybrid Search & Chunking
+
+Many teams build their first RAG demo with pure [Vector Embeddings](/learn/tokenisation-embeddings), celebrate on paraphrased queries like *"Can I get my money back?"*, and then get shocked when users search an exact internal ticket or error code like `"ERR_5092"` and get totally irrelevant matches!
+
+Compare **Keyword Only (BM25)**, **Vector Embeddings Only**, and **Hybrid Search (BM25 + Vectors + Reranker)** on BOTH query styles below!
+
+<div id="hybrid-search" class="scroll-mt-24"></div>
+
+<ChunkingHybridLab client:load />
+
+---
+
+## From open-book reader to real-world doer: the ReAct AI Agent Loop
+
+RAG lets an LLM read documents. **AI Agents** let an LLM take multi-step actions in the real world using **Tool Calling** (including open standards like **MCP**, Model Context Protocol)!
+
+Notice how there is zero black magic: the LLM still only outputs text tokens! When it needs live facts, it emits a structured JSON **Tool Call** (`check_calendar`, `search_flights`), your host application executes the tool safely, and feeds the real **Observation** straight back into the next LLM turn!
+
+Click **Next Agent Step** below to trace a complete **ReAct (Reason + Act)** loop from goal to Human-in-the-Loop confirmation!
+
+<div id="react-agent-loop" class="scroll-mt-24"></div>
+
+<AgentReactLoopLab client:load />
+
+---
+
+## Shipping agents that do not catch fire: four production guardrails
+
+Building a flashy 20-line agent prototype takes an afternoon. Making an agent survive 100,000 real users without infinite retry bills or prompt-injection disasters takes disciplined software engineering. Click each production risk below to learn the exact guardrail!
+
+<div id="agent-guardrails" class="scroll-mt-24"></div>
+
+<AgentGuardrailsLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Dense Retrieval, Reciprocal Rank Fusion (RRF) & ReAct Formalisation" tag="Thesis / Reference">
+  **1. Retrieval-Augmented Generation (Lewis et al., 2020):** Given user query <InlineMath latex="q" /> and external document corpus <InlineMath latex="\mathcal{D}" />, a retriever selects top-<InlineMath latex="k" /> passages <InlineMath latex="z_1, \dots, z_k \subset \mathcal{D}" /> maximising relevance score, and the generator conditions autoregressively on the concatenated context:
+
+  <MathBlock latex="P_{\text{RAG}}(y \mid q) = \prod_{t=1}^{T} P_\theta\!\big(y_t \mid q,\, z_1, \dots, z_k,\, y_{<t}\big)" />
+
+  **2. Hybrid Search via Reciprocal Rank Fusion (Cormack et al., 2009):** To fuse incompatible BM25 lexical scores and Cosine vector similarities without fragile weight tuning, **RRF** combines each document <InlineMath latex="d" />'s rank positions across retrievers <InlineMath latex="R" /> (typically constant <InlineMath latex="c = 60" />):
+
+  <MathBlock latex="\operatorname{RRF}(d) = \sum_{r \in R} \frac{1}{c + \operatorname{rank}_r(d)}" />
+
+  Top-50 RRF candidates are then optionally scored jointly by a **Cross-Encoder Reranker** (running full bidirectional attention over `[query, chunk]`) to select the highest-precision top 3–5 chunks!
+
+  **3. ReAct Agent Trajectory (Yao et al., 2023):** An agent extends a language model policy <InlineMath latex="\pi_\theta" /> over an interleaved history <InlineMath latex="c_t = (o_0, \tau_1, a_1, o_1, \dots, \tau_t, a_t)" /> of internal reasoning thoughts <InlineMath latex="\tau_t" />, structured tool invocations <InlineMath latex="a_t \in \mathcal{A}" />, and environment observations <InlineMath latex="o_t" />, turning static next-token prediction into closed-loop goal-directed problem solving.
+</DeepDive>
+
+<DeepDive title="See a Minimal ReAct Tool-Calling Loop in Python" tag="Optional Code">
+  <CodeBlock language="python">{`# Minimal safe ReAct agent harness (works with OpenAI, Anthropic, or Gemini SDKs)
+MAX_STEPS = 8
+
+messages = [{"role": "user", "content": "Find nonstop flights LON->BER next Tue if free"}]
+
+for step in range(MAX_STEPS):
+    reply = llm.generate(messages=messages, tools=TOOL_SCHEMAS)
+
+    if not reply.tool_calls:
+        print("Final verified answer:", reply.text)
+        break
+
+    for call in reply.tool_calls:
+        if call.name in WRITE_TOOLS:           # Human-in-the-Loop guardrail!
+            ask_user_approval(call.name, call.args)
+        observation = run_validated_tool(call.name, call.args)
+        messages.append({"role": "tool", "name": call.name, "content": observation})`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Congratulations: you just completed ALL FIVE Core Paths of SeeingML!
+
+From drawing your very first straight line in [Path 01: How Machines Learn](/learn/linear-regression), cleaning real datasets in [Path 02: Working With Data](/learn/descriptive-statistics), mastering classical workhorses in [Path 03: Core ML Models](/learn/k-nearest-neighbours), building deep neural nets and CNNs in [Path 04: Neural Networks & Deep Learning](/learn/neural-networks), all the way to Tokens, Self-Attention, Transformers, LoRA/RLHF, RAG, and AI Agents here in **Path 05**!
+
+Browse the complete [Visual Library](/learn) anytime or dip into the optional [Visual Math Toolkit](/learn#math-toolkit) whenever geometric curiosity strikes.

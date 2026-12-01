@@ -1,0 +1,45 @@
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+(CC BY-NC-SA 4.0)
+
+Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML)
+
+Scope
+-----
+SeeingML uses a dual license:
+
+1. Source Code (MIT License, see LICENSE):
+   All software, Astro pages and layouts, React interactive lab components,
+   deterministic simulation utilities, stylesheets, and build scripts under
+   src/pages/, src/layouts/, src/components/ (excluding bespoke editorial
+   artwork noted below), src/lib/, src/styles/, and scripts/ are licensed
+   under the MIT License.
+
+2. Educational Content & Original Artwork (CC BY-NC-SA 4.0, this file):
+   All original written guides, stories, FAQs, checkpoints, curriculum copy,
+   bespoke concept illustrations (src/components/ui/PathVisual.astro), and
+   social preview artwork (public/og/) under src/content/ and public/og/ are
+   licensed under the Creative Commons Attribution-NonCommercial-ShareAlike
+   4.0 International License.
+
+You are free to:
+  - Share: copy and redistribute the educational material in any medium or
+    format for non-commercial purposes (e.g., university lectures, study
+    notes, personal blogs, academic citations, and open study groups).
+  - Adapt: remix, transform, translate, and build upon the material for
+    non-commercial purposes.
+
+Under the following terms:
+  - Attribution: You must give appropriate credit to "Muhammad Aashir Irshad /
+    SeeingML", provide a link to https://seeingml.com and the license, and
+    indicate if changes were made.
+  - NonCommercial: You may not use the educational guides, prose, or
+    illustrations for commercial purposes (such as repackaging SeeingML
+    guides into paid courses, commercial books, or ad-monetised mirror sites)
+    without prior written permission (hello@seeingml.com).
+  - ShareAlike: If you remix, transform, or build upon the material, you must
+    distribute your contributions under the same CC BY-NC-SA 4.0 license.
+
+Full Legal Code
+---------------
+The complete legal text of this license is available at:
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode

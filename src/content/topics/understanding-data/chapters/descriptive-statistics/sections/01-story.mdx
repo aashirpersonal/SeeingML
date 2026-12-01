@@ -1,0 +1,120 @@
+---
+id: "ds-story"
+chapterId: "descriptive-statistics"
+type: "narrative"
+order: 1
+title: "Descriptive Statistics Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "Every tabular dataset turns each real-world record into a row of typed clues (continuous numbers, discrete counts, ordinal ranks, or nominal categories) paired with a target."
+  - "Mean adds every value equally, so a single extreme billionaire can pull it far away from normal life. Median finds the exact middle person and barely budges."
+  - "An average alone hides reliability. Standard Deviation and Interquartile Range (IQR) tell you how tightly or wildly examples scatter around the centre."
+  - "Always plot a histogram before trusting summary numbers. Skewed and two-peak (bimodal) data can share the exact same Mean and Standard Deviation as a tidy bell curve."
+---
+
+import { DatasetAnatomyLab } from '@components/labs/descriptive-statistics/DatasetAnatomyLab';
+import { MeanVsMedianLab } from '@components/labs/descriptive-statistics/MeanVsMedianLab';
+import { SpreadAndIqrLab } from '@components/labs/descriptive-statistics/SpreadAndIqrLab';
+import { SkewnessAndSummaryTrapLab } from '@components/labs/descriptive-statistics/SkewnessAndSummaryTrapLab';
+
+Before you train any machine learning model, you have to actually **understand the table sitting in front of you**. Good models are rarely rescued by fancy algorithms if nobody noticed skewed columns, mixed categories, or hidden outliers first.
+
+In tabular machine learning, every **row** is one real-world example (one flat, one customer, one patient) and every **column** is a clue (**feature**) or the answer you want to predict (**target**). Click any column header or row in the London flat listings below to inspect how ML classifies each kind of data.
+
+<div id="data-types" class="scroll-mt-24"></div>
+
+<DatasetAnatomyLab client:load />
+
+Spot that crucial distinction early: **Nominal categories** like London boroughs have *no* built-in order, while **Ordinal categories** like Energy Ratings (`A > B > C > D`) do. Treating nominal names as raw numbers (`1, 2, 3`) is one of the fastest ways to corrupt a model.
+
+---
+
+## Finding the centre: why Mean lies when one person is extreme
+
+Once you have a column of numbers, the first question everyone asks is: *"What is a typical value?"*
+
+The **Mean** (plain arithmetic average) sums every value and divides by the count. The **Median** lines everyone up from smallest to largest and picks the middle person.
+
+Grab the glowing amber dot below representing the 10th neighbour on a normal street, and drag their salary from **£60k** up to **£450k** to watch Mean and Median react completely differently.
+
+<div id="mean-vs-median" class="scroll-mt-24"></div>
+
+<MeanVsMedianLab client:load />
+
+That is why economists report **Median household income** and estate agents report **Median house price**. When one extreme outlier enters the room, the Mean leaps upward so high that almost nobody on the street actually earns the "average."
+
+---
+
+## Measuring predictability: Standard Deviation and IQR box plots
+
+Knowing the centre is only half the story. Imagine choosing between two takeaway apps that both advertise a **25-minute average delivery time**:
+
+- **App A** arrives between 22 and 28 minutes almost every single evening.
+- **App B** arrives in 8 minutes once, then makes you wait 50 minutes the next time.
+
+To measure spread, statisticians pair each centre with a matching ruler:
+- **Standard Deviation (SD)** pairs with the Mean, measuring typical distance from the average in the exact same units (minutes).
+- **Interquartile Range (IQR)** pairs with the Median, marking the width of the **middle 50%** of orders (the shaded box on a box plot, immune to outliers).
+
+Slide App B's unpredictability below and watch its box plot stretch while its 25-minute Mean stays completely frozen.
+
+<div id="spread-iqr" class="scroll-mt-24"></div>
+
+<SpreadAndIqrLab client:load />
+
+---
+
+## The summary trap: same Mean, totally different worlds
+
+Even Mean and Standard Deviation *together* can fool you if you never glance at a chart. Switch through the three real-world datasets below, all hovering near the same ~50 average, to see why plotting the distribution shape is non-negotiable.
+
+<div id="shape-trap" class="scroll-mt-24"></div>
+
+<SkewnessAndSummaryTrapLab client:load />
+
+Notice the **Bimodal (Two Peaks)** restaurant rush: almost nobody arrives at 50 minutes, yet the average lands dead-centre in the empty valley between lunch and dinner!
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See exact formulas, Bessel's correction & skewness definitions" tag="Thesis / Reference">
+  **1. Sample Mean and Sample Variance (with Bessel's correction):** For observations <InlineMath latex="x_1, \dots, x_n" />:
+
+  <MathBlock latex="\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s^2 = \frac{1}{n - 1}\sum_{i=1}^{n}(x_i - \bar{x})^2, \qquad s = \sqrt{s^2}" />
+
+  Dividing sample variance by <InlineMath latex="n - 1" /> instead of <InlineMath latex="n" /> (**Bessel's correction**) produces an **unbiased estimator** of the true population variance <InlineMath latex="\sigma^2" />, compensating for the 1 degree of freedom spent estimating <InlineMath latex="\bar{x}" /> from the same sample.
+
+  **2. Robust Location & Scale (Median, IQR, and MAD):** Because Mean and SD have a **breakdown point of 0%** (a single corrupted value sent to <InlineMath latex="\infty" /> sends both to <InlineMath latex="\infty" />), skewed or outlier-prone ML features are better summarised with **Median** (50% breakdown point) and **IQR** (<InlineMath latex="Q_3 - Q_1" />) or **Median Absolute Deviation (MAD)**:
+
+  <MathBlock latex="\text{IQR} = Q_{0.75} - Q_{0.25}, \qquad \text{MAD} = \text{median}\!\left(\,|x_i - \text{median}(x)|\,\right)" />
+
+  **3. Sample Skewness (Fisher-Pearson standardised third moment):**
+
+  <MathBlock latex="g_1 = \frac{\frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^3}{s^3}" />
+
+  Values near <InlineMath latex="0" /> indicate symmetry; <InlineMath latex="g_1 > 1" /> signals strong right skew (long upper tail, where typically <InlineMath latex="\text{Mean} > \text{Median}" />); <InlineMath latex="g_1 < -1" /> signals strong left skew. As shown famously by **Anscombe (1973)** and **Matejka &amp; Fitzmaurice (2017, *Datasaurus Dozen*)**, identical means, standard deviations, and correlations can hide radically different distributions, making visual EDA mandatory.
+</DeepDive>
+
+<DeepDive title="See fast summary profiling in Python (pandas)" tag="Optional Code">
+  <CodeBlock language="python">{`import pandas as pd
+
+df = pd.DataFrame({
+    "rent_gbp": [1650, 2150, 1480, 2680, 1920, 9500],
+    "rooms": [1, 2, 1, 3, 2, 4],
+    "borough": ["Hackney", "Camden", "Greenwich", "Richmond", "Hackney", "Mayfair"],
+})
+
+# Compare Mean vs Median and SD vs IQR immediately
+q1, med, q3 = df["rent_gbp"].quantile([0.25, 0.5, 0.75])
+print(f"Mean: £{df['rent_gbp'].mean():.0f} | Median: £{med:.0f}")
+print(f"SD:   £{df['rent_gbp'].std():.0f} | IQR:    £{q3 - q1:.0f}")
+print(f"Skew: {df['rent_gbp'].skew():.2f}")`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Four-step data check before building any model
+
+1. **Tag every column type:** Separate continuous numbers, discrete counts, ordinal ranks, and nominal names right at the start.
+2. **Compare Mean against Median:** A big gap immediately warns you about extreme outliers or heavy skew.
+3. **Check spread alongside centre:** Pair Mean with SD on clean bell-shaped columns, and Median with IQR on skewed ones.
+4. **Always plot the histogram:** Next up in [Probability Distributions](/learn/probability-distributions), we explore the recurring shapes real-world data takes, from bell curves and waiting times to the Central Limit Theorem.

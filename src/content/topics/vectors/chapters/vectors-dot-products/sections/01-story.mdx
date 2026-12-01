@@ -1,0 +1,96 @@
+---
+id: "vec-story"
+chapterId: "vectors-dot-products"
+type: "narrative"
+order: 1
+title: "Vectors, Norms & Dot Products Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "A vector is simultaneously a Python list of numbers ([4, 3]) and a geometric arrow in space with direction and Euclidean length √(4² + 3²) = 5."
+  - "Adding vectors walks tip-to-tail (like Gradient Descent weight steps and Transformer skip connections); multiplying by a negative scalar flips the arrow 180 degrees."
+  - "The Dot Product u · v = ||u|| ||v|| cos θ measures directional alignment: positive when pointing together, exact 0 when perpendicular (orthogonal), and negative when opposing."
+  - "L2 length powers K-Means and AdamW weight decay, L1 Manhattan length powers Lasso sparsity, and dividing by L2 length turns Dot Products into Cosine Similarity."
+---
+
+import { VectorArrowLab } from '@components/labs/vectors/VectorArrowLab';
+import { VectorAddScaleLab } from '@components/labs/vectors/VectorAddScaleLab';
+import { DotProductAngleLab } from '@components/labs/vectors/DotProductAngleLab';
+import { VectorNormsMlLab } from '@components/labs/vectors/VectorNormsMlLab';
+
+Every single machine learning model speaks one native language: **vectors**. A house record (`[size, bedrooms]`), a neural network's weights (`[w₁, w₂]`), and a word embedding in an LLM are all vectors.
+
+The secret superpower of linear algebra is seeing that a plain list of numbers `[4, 3]` is ALSO an **arrow** walking 4 steps East and 3 steps North! Slide `x` and `y` below to watch coordinates, arrow direction, and length `‖v‖` move together.
+
+<div id="vector-arrow" class="scroll-mt-24"></div>
+
+<VectorArrowLab client:load />
+
+---
+
+## Adding arrows & flipping direction
+
+Two tiny operations build practically all of Deep Learning:
+- **Vector Addition (`u + v`):** walk tip-to-tail (literally what happens inside a Transformer's `x + Attention(x)` skip highway!).
+- **Scalar Multiplication (`c · u`):** stretch, shrink, or flip an arrow 180° when `c < 0` (literally what happens when Gradient Descent walks in the `-η · ∇L` direction!).
+
+Switch between both modes below and drag scalar `c` across zero to watch the arrow invert smoothly!
+
+<div id="vector-add-scale" class="scroll-mt-24"></div>
+
+<VectorAddScaleLab client:load />
+
+---
+
+## The Dot Product: the single most important operation in AI
+
+Inside every artificial neuron (`w · x + b`) and inside every [Self-Attention](/learn/self-attention) head (`Q · K`), machines multiply pairs of vectors using the **Dot Product**: multiply matching slots and add them up (`u₁v₁ + u₂v₂`).
+
+Why is that simple sum so magical? Rotate arrow **`v`** through 360° below to see what the Dot Product *actually* computes geometrically: **how far `v` casts a shadow along `u`!**
+
+<div id="dot-product" class="scroll-mt-24"></div>
+
+<DotProductAngleLab client:load />
+
+Notice **`90°` (Orthogonal)**: whenever two arrows meet at a right angle, their dot product equals exact **`0.0`**, meaning they carry completely independent, zero-overlap directions!
+
+---
+
+## Measuring vector length in ML: L1 vs. L2 vs. Unit Vectors
+
+Depending on what ML job you are doing, you measure a vector's size with one of three classic rulers. Click through all three below!
+
+<div id="vector-norms" class="scroll-mt-24"></div>
+
+<VectorNormsMlLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Algebraic & Geometric Dot Product Equivalence, Cauchy-Schwarz & Lp Norms" tag="Thesis / Reference">
+  **1. Algebraic vs. Geometric Dot Product:** For any <InlineMath latex="\mathbf{u}, \mathbf{v} \in \mathbb{R}^d" /> separated by angle <InlineMath latex="\theta" />, the Law of Cosines proves exact equivalence between the coordinate sum and the projection shadow:
+
+  <MathBlock latex="\mathbf{u}^\top \mathbf{v} = \sum_{i=1}^{d} u_i v_i = \|\mathbf{u}\|_2\,\|\mathbf{v}\|_2 \cos\theta" />
+
+  By the **Cauchy-Schwarz inequality**, <InlineMath latex="|\mathbf{u}^\top \mathbf{v}| \le \|\mathbf{u}\|_2 \|\mathbf{v}\|_2" />, guaranteeing Cosine Similarity <InlineMath latex="\cos\theta = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{u}\|_2 \|\mathbf{v}\|_2} \in [-1, +1]" />.
+
+  **2. <InlineMath latex="L_p" /> Vector Norms:** The general family <InlineMath latex="\|\mathbf{v}\|_p = \left(\sum_{i=1}^{d} |v_i|^p\right)^{1/p}" /> unifies Manhattan (<InlineMath latex="p=1" />), Euclidean (<InlineMath latex="p=2" />), and Chebyshev max-norm (<InlineMath latex="p=\infty" />).
+</DeepDive>
+
+<DeepDive title="See Vector Norms & Dot Products in NumPy" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+
+u = np.array([4.0, 0.0])
+v = np.array([2.83, 2.83])
+
+dot = np.dot(u, v)                             # 11.32
+l2_v = np.linalg.norm(v, ord=2)                # 4.00
+l1_v = np.linalg.norm(v, ord=1)                # 5.66
+cos_sim = dot / (np.linalg.norm(u) * l2_v)     # 0.71 (cos 45 deg)`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Where can two arrows take you?
+
+Now that you know how to add and scale two arrows, ask a geometric question: if you combine `a · u + b · v` for every possible pair of numbers `a, b`, can you reach **every point on the 2D map**, or do two look-alike arrows trap you on a skinny 1D rail?
+
+Next up: [Vector Spaces, Span & Basis](/learn/vector-spaces-basis).

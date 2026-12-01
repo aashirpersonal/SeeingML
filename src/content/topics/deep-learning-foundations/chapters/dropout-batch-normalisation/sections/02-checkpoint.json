@@ -1,0 +1,61 @@
+{
+  "id": "reg-checkpoint",
+  "chapterId": "dropout-batch-normalisation",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "reg-q1",
+      "type": "multiple-choice",
+      "question": "You deploy a PyTorch model with Dropout and BatchNorm to production, yet sending the exact same image twice gives slightly different predictions every time. What classic bug happened?",
+      "options": [
+        "You forgot to call model.eval(), leaving Dropout randomly silencing neurons during inference",
+        "Weight Decay was set to 0.01",
+        "You used GELU instead of ReLU",
+        "The learning rate was too small"
+      ],
+      "correct": 0,
+      "explanation": "In model.train() mode, Dropout randomly zeroes different neurons on every forward call. Calling model.eval() disables Dropout and locks BatchNorm to running averages.",
+      "linkedObjective": "reg-obj-1"
+    },
+    {
+      "id": "reg-q2",
+      "type": "multiple-choice",
+      "question": "Why do Transformers and Large Language Models (LLMs) use LayerNorm or RMSNorm instead of BatchNorm?",
+      "options": [
+        "LayerNorm normalises across features inside each single token independently, so it works cleanly with variable sentence lengths and tiny batch sizes (even batch = 1)",
+        "LayerNorm deletes half the weights at random",
+        "BatchNorm cannot be computed on GPUs",
+        "LayerNorm requires labelled target y during forward pass"
+      ],
+      "correct": 0,
+      "explanation": "BatchNorm relies on noisy cross-batch statistics that degrade with tiny batches or padded variable-length token sequences, whereas LayerNorm/RMSNorm operate purely per token.",
+      "linkedObjective": "reg-obj-2"
+    },
+    {
+      "id": "reg-q3",
+      "type": "true-or-false",
+      "statement": "Under Inverted Dropout (p = 0.5), surviving neuron activations are scaled up by 2x during training so that turning all neurons back on during model.eval() needs zero extra rescaling.",
+      "correct": true,
+      "explanation": "True! Scaling by 1 / (1 - p) during training preserves the exact expected sum of activations between training and full-network evaluation.",
+      "linkedObjective": "reg-obj-1"
+    },
+    {
+      "id": "reg-q4",
+      "type": "multiple-choice",
+      "question": "Your deep neural network has 99% Training accuracy, 68% Validation accuracy, and massive weights ranging from -15 to +18. Which combination directly targets this overfitting?",
+      "options": [
+        "Add AdamW Weight Decay, moderate Dropout, Early Stopping, and Data Augmentation",
+        "Remove all normalisation and double the number of layers",
+        "Set Weight Decay to 0 and turn off validation monitoring",
+        "Increase training epochs from 50 to 500"
+      ],
+      "correct": 0,
+      "explanation": "Weight Decay tames huge weight norms, Dropout breaks co-adaptation, Data Augmentation expands effective variety, and Early Stopping saves the best generalising weights.",
+      "linkedObjective": "reg-obj-4"
+    }
+  ]
+}

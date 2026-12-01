@@ -1,0 +1,65 @@
+# SeeingML
+
+> An interactive visual learning platform for machine learning. Every concept is taught through a real-world story and hands-on interactive labs: intuition first, equations optional, zero accounts or tracking.
+
+## Canonical Guide Structure
+
+All interactive guides live at clean, flat URLs: `https://seeingml.com/learn/<concept-slug>`
+Browse the complete visual library at: `https://seeingml.com/learn`
+
+## Featured Guides
+
+### Path 01: How Machines Learn (Complete Flagship Pathway)
+- [Linear Regression](https://seeingml.com/learn/linear-regression): 5 interactive labs
+- [Logistic Regression](https://seeingml.com/learn/logistic-regression): 5 interactive labs
+- [Train, Validation, and Test Splits](https://seeingml.com/learn/train-validation-test-splits): 4 interactive labs
+- [Overfitting and Underfitting](https://seeingml.com/learn/overfitting-underfitting): 4 interactive labs
+- [Cross-Validation](https://seeingml.com/learn/cross-validation): 4 interactive labs
+- [Imbalanced Data](https://seeingml.com/learn/imbalanced-data): 4 interactive labs
+
+### Path 02: Working With Data (Complete Flagship Pathway)
+- [Descriptive Statistics](https://seeingml.com/learn/descriptive-statistics): 4 interactive labs (data types, mean vs. median, spread & IQR box plots, skewness & bimodal shape traps)
+- [Probability Distributions](https://seeingml.com/learn/probability-distributions): 4 interactive labs (Normal bell curve & 68-95-99.7 rule, Binomial/Poisson/Exponential gallery, Central Limit Theorem live, log transform for skew)
+- [Missing Data and Outliers](https://seeingml.com/learn/data-quality-outliers): 4 interactive labs (drop vs. median + missing flag, IQR vs. Z-score masking trap, typo vs. real signal, silent data bugs)
+- [Categorical Encoding](https://seeingml.com/learn/categorical-encoding): 4 interactive labs (label encoding trap, One-Hot/Ordinal/drop_first, high-cardinality explosion, smoothed Target Encoding)
+- [Feature Scaling and Normalisation](https://seeingml.com/learn/normalisation-scaling): 4 interactive labs (unscaled KNN failure, Min-Max vs. Z-Score vs. RobustScaler under CEO outlier, gradient descent canyon vs. bowl, model checklist)
+- [Distance Metrics and Cosine Similarity](https://seeingml.com/learn/similarity-distance): 4 interactive labs (song feature vector space, Euclidean vs. Manhattan vs. Chebyshev unit shapes, Cosine angle for text search, Curse of Dimensionality)
+- [Feature Engineering and Selection](https://seeingml.com/learn/feature-engineering): 4 interactive labs (cyclical sin/cos clocks & Width x Length interactions, Pearson r = 0.00 curved trap, collinear twins, Lasso L1 pruning)
+- [Principal Component Analysis (PCA)](https://seeingml.com/learn/principal-component-analysis): 4 interactive labs (rotatable PC1 variance/reconstruction axis, interactive scree plot, unscaled PCA trap, PCA vs. t-SNE vs. UMAP)
+
+### Path 03: Core ML Models (Complete Flagship Pathway)
+- [K-Nearest Neighbours (KNN)](https://seeingml.com/learn/k-nearest-neighbours): 4 interactive labs (draggable mystery point + K search circle, K=1 vs. K=5 vs. K=15 decision maps, uniform vs. 1/d distance weighting, lazy/scaling/high-D fixes)
+- [Decision Trees](https://seeingml.com/learn/decision-trees): 4 interactive labs (draggable split fence + Gini Impurity Gain, tree depth 1 to 6 overfit boxes, Gini vs. Shannon Entropy curves, single-tree instability & diagonal staircase trap)
+- [Random Forests](https://seeingml.com/learn/random-forests): 4 interactive labs (1 tree vs. 100-tree smooth forest surface, Bootstrap Bagging & ~36.8% OOB validation, plain Bagging vs. sqrt(p) feature subsampling, MDI bias vs. Permutation Importance)
+- [Gradient Boosting (XGBoost & LightGBM)](https://seeingml.com/learn/gradient-boosting): 4 interactive labs (step-by-step residual relay trees, learning rate shrinkage vs. overfitting, Random Forest plateau vs. Gradient Boosting early stopping, XGBoost vs. LightGBM vs. CatBoost)
+- [Support Vector Machines (SVM)](https://seeingml.com/learn/support-vector-machines): 4 interactive labs (maximum-margin street & Support Vector sensitivity proof, soft-margin C strictness dial, Kernel Trick lifting concentric rings, RBF gamma tightness)
+- [K-Means Clustering](https://seeingml.com/learn/k-means-clustering): 4 interactive labs (step-by-step Lloyd's Assign-and-Move loop, synced Elbow Curve + Silhouette Score, unlucky random start trap vs. K-Means++, round blobs vs. rings/DBSCAN & ellipses/GMM)
+
+### Path 04: Neural Networks & Deep Learning (Complete Flagship Pathway)
+- [Neural Networks & the Perceptron](https://seeingml.com/learn/neural-networks): 4 interactive labs (single neuron weights & bias boundary, XOR staircase puzzle with hidden layer, ReLU hinge Universal Approximation, deep feature hierarchies)
+- [Activation Functions (ReLU, Sigmoid & GELU)](https://seeingml.com/learn/activation-functions): 4 interactive labs (linear layer collapse proof, ReLU/Sigmoid/Tanh/Leaky ReLU/GELU value & derivative gallery, 6-layer vanishing gradient pipeline, Dying ReLU rescue)
+- [Backpropagation](https://seeingml.com/learn/backpropagation): 4 interactive labs (live Forward + Backward computation graph, 10-step live weight update loop, Chain Rule vanishing vs. exploding multiplier + Gradient Clipping, finite-difference autograd proof)
+- [Gradient Descent, Learning Rate & Adam](https://seeingml.com/learn/gradient-descent): 4 interactive labs (learning rate crawl/glide/ping-pong/explode bowl, racing SGD vs. Momentum vs. Adam down a steep canyon, Full-Batch vs. Mini-Batch vs. SGD noise, Warmup + Cosine Decay schedule)
+- [Dropout, Batch Norm & Weight Decay](https://seeingml.com/learn/dropout-batch-normalisation): 4 interactive labs (Dropout masks in train vs. model.eval(), BatchNorm vs. LayerNorm/RMSNorm activation re-centring, AdamW Weight Decay shrinkage, Deep Learning diagnostic doctor)
+- [Convolutional Neural Networks (CNNs)](https://seeingml.com/learn/convolutional-neural-networks): 4 interactive labs (clickable 3x3 convolution filter lab, Stride & Zero-Padding geometry calculator, Max Pooling shift invariance, CNN vs. MLP parameter sharing)
+
+### Path 05: Modern AI & LLMs (Complete Flagship Pathway)
+- [Tokenisation & Word Embeddings](https://seeingml.com/learn/tokenisation-embeddings): 4 interactive labs (BPE subword tokeniser & strawberry riddle, clickable 2D semantic meaning map, King - Man + Woman vector analogies, Static vs. Contextual Transformer embeddings)
+- [Self-Attention Explained](https://seeingml.com/learn/self-attention): 4 interactive labs (dynamic pronoun attention spotlight, step-by-step Q/K/V library search calculator, why dividing by sqrt(d_k) stops dead Softmax, Multi-Head Attention & Causal Look-Ahead Mask)
+- [The Transformer Architecture](https://seeingml.com/learn/transformers): 4 interactive labs (clickable Pre-Norm Transformer block blueprint, Positional Encoding & RoPE word-order proof, Encoder vs. Encoder-Decoder vs. Decoder-Only families, O(N^2) context & KV Cache)
+- [How LLMs Generate Text (Temperature, Top-K & Top-P)](https://seeingml.com/learn/llm-text-generation): 4 interactive labs (autoregressive next-token loop, Temperature Softmax slider 0.0 to 2.0, fixed Top-K vs. adaptive Top-P Nucleus Sampling, four LLM failure modes & fixes)
+- [Fine-Tuning, LoRA & RLHF (Post-Training)](https://seeingml.com/learn/fine-tuning-lora-rlhf): 4 interactive labs (3-stage Pretraining -> SFT -> RLHF/DPO evolution, LoRA low-rank matrix rank compression, RLHF vs. DPO vs. GRPO Reasoning RL, Prompting vs. RAG vs. Fine-Tuning decision wizard)
+- [RAG & AI Agents](https://seeingml.com/learn/rag-and-ai-agents): 4 interactive labs (Closed-Book hallucination vs. Open-Book RAG citations, Hybrid Search BM25 + Vectors + Reranker, step-by-step ReAct tool-calling agent loop, four production agent guardrails)
+
+### Optional Reference: Visual Math Toolkit (Complete Flagship Reference)
+- [Vectors, Norms & Dot Products](https://seeingml.com/learn/vectors-dot-products): 4 interactive labs (arrow-as-feature-list coordinates, tip-to-tail addition & negative scalar flips, 360-degree Dot Product projection shadow, L1 vs. L2 vs. Unit Cosine norms)
+- [Vector Spaces, Span & Basis](https://seeingml.com/learn/vector-spaces-basis): 4 interactive labs (linear combinations & 2D span lattice, linear independence vs. rank-1 collapse, orthonormal Change of Basis like PCA, matrix rank in ML datasets & LoRA)
+- [Matrices & Matrix Multiplication](https://seeingml.com/learn/matrix-multiplication): 4 interactive labs (live 2D space-warping grid, Determinant area scaling & singular collapse, visual proof that S*R != R*S, PyTorch nn.Linear batch shape explorer)
+- [Eigenvectors & Eigenvalues](https://seeingml.com/learn/eigenvectors): 4 interactive labs (spin probe vector until A*v locks on, stretch/shrink/flip/zero/rotation regimes, PageRank Power Iteration steps, symmetric covariance eigenvectors = PCA)
+- [Derivatives, Slopes & the Gradient](https://seeingml.com/learn/derivatives-gradients): 4 interactive labs (shrink secant step h to exact tangent, zero-slope peak/saddle/valley traps, 2D-to-1D partial derivative laser slices, Gradient compass +grad L vs. -grad L steps)
+- [The Chain Rule](https://seeingml.com/learn/the-chain-rule): 4 interactive labs (linked spinning gear ratios, nested sigmoid neuron gradient flow & saturation, multivariable parallel skip branches, Reverse-Mode Backpropagation vs. Forward-Mode speedup)
+
+## Platform Pages
+- [All Guides](https://seeingml.com/learn)
+- [About](https://seeingml.com/about)
+- [Changelog](https://seeingml.com/changelog)

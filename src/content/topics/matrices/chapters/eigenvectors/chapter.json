@@ -1,0 +1,107 @@
+{
+  "id": "eigenvectors",
+  "topicId": "matrices",
+  "domainId": "math-toolkit",
+  "slug": "eigenvectors",
+  "title": "Eigenvectors & Eigenvalues",
+  "shortTitle": "Eigenvectors & Eigenvalues",
+  "tagline": "Spin a probe arrow to catch the rare directions that refuse to tilt under a matrix warp, and see why they power PCA and PageRank.",
+  "overview": "An interactive visual guide to Eigenvectors, Eigenvalues, Power Iteration, and the Spectral Theorem for Machine Learning. Spin a probe vector until A*v locks onto v, compare stretch/shrink/flip/zero eigenvalues, run Google PageRank's Power Iteration step by step, and connect symmetric covariance matrices directly to PCA.",
+  "realWorldHook": "When a matrix bends all of space, almost every arrow gets knocked sideways, except a few invariant axes that only stretch or shrink, and those axes literally define PCA and Google PageRank.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "eig-obj-1",
+      "bloom": "understand",
+      "text": "Define an Eigenvector geometrically as a non-zero direction that stays on its own span line under a matrix transformation (A*v = lambda*v), scaled only by its Eigenvalue lambda."
+    },
+    {
+      "id": "eig-obj-2",
+      "bloom": "analyse",
+      "text": "Interpret eigenvalue regimes: |lambda| > 1 (growth / exploding), |lambda| < 1 (decay / vanishing), lambda < 0 (180-degree flip), lambda = 0 (singular collapse), and pure rotations (complex)."
+    },
+    {
+      "id": "eig-obj-3",
+      "bloom": "apply",
+      "text": "Trace how Power Iteration repeatedly multiplies by A and normalises to isolate the dominant eigenvector behind PageRank and large-scale PCA."
+    },
+    {
+      "id": "eig-obj-4",
+      "bloom": "evaluate",
+      "text": "Apply the Spectral Theorem to real symmetric covariance matrices, explaining why PCA's principal components are guaranteed orthogonal with variance equal to their eigenvalues."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What are Eigenvectors and Eigenvalues in plain English?",
+      "answer": "When a square matrix A warps space, most arrows change both length and direction. An Eigenvector is a special non-zero arrow whose direction stays completely unchanged (remaining on its own line), and its Eigenvalue (lambda) is simply the stretch, shrink, or flip factor along that line: A*v = lambda*v."
+    },
+    {
+      "question": "Why are Eigenvectors so important in Machine Learning?",
+      "answer": "They reveal a matrix's natural coordinate axes. In PCA, the eigenvectors of the data covariance matrix point along the directions of maximum spread, and their eigenvalues equal the exact variance captured along each axis. They also power Google PageRank, Spectral Clustering, and gradient stability analysis."
+    },
+    {
+      "question": "Does every 2x2 matrix have real eigenvectors?",
+      "answer": "No! A pure 90-degree rotation turns every non-zero arrow off its original line, so it has zero real eigenvectors (only complex ones). However, the Spectral Theorem guarantees that every real symmetric matrix (such as every ML covariance matrix) has purely real eigenvalues and perpendicular eigenvectors."
+    },
+    {
+      "question": "How is a zero eigenvalue connected to the Determinant?",
+      "answer": "The determinant of any square matrix equals the product of all its eigenvalues (det(A) = lambda_1 * lambda_2 * ... * lambda_n). Therefore, a matrix is singular (non-invertible, det = 0) if and only if at least one of its eigenvalues is 0."
+    }
+  ],
+  "sections": [
+    {
+      "id": "eig-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Eigenvectors & Eigenvalues Explained Visually"
+    },
+    {
+      "id": "eig-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 8,
+  "difficulty": "intermediate",
+  "previousChapterId": "matrix-multiplication",
+  "nextChapterId": "derivatives-gradients",
+  "seo": {
+    "title": "Eigenvectors & Eigenvalues Visual Guide | SeeingML",
+    "description": "Learn Eigenvectors and Eigenvalues visually for ML: spin vectors until A*v aligns, compare regimes, run Power Iteration, and connect to PCA.",
+    "keywords": [
+      "eigenvectors and eigenvalues explained visually",
+      "eigenvalues machine learning PCA intuition",
+      "power iteration PageRank visual",
+      "spectral theorem symmetric covariance matrix",
+      "characteristic equation det(A - lambda I) = 0",
+      "linear algebra for data science"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/eigenvectors",
+    "ogTitle": "Eigenvectors & Eigenvalues Visual Guide for ML | SeeingML",
+    "ogDescription": "Spin a probe vector until A*v locks onto its line, test stretch/shrink/flip/zero eigenvalues, run Power Iteration, and watch PCA emerge in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/eigenvectors.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Eigenvectors & Eigenvalues Visual Guide for ML | SeeingML",
+    "twitterDescription": "Master Eigenvectors, Eigenvalues, Power Iteration, and Covariance PCA geometry in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/eigenvectors.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

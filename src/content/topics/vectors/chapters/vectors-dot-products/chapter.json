@@ -1,0 +1,107 @@
+{
+  "id": "vectors-dot-products",
+  "topicId": "vectors",
+  "domainId": "math-toolkit",
+  "slug": "vectors-dot-products",
+  "title": "Vectors, Norms & Dot Products",
+  "shortTitle": "Vectors & Dot Products",
+  "tagline": "See every ML data row and embedding as an arrow in space, add and scale vectors visually, and feel why Dot Products measure alignment.",
+  "overview": "An interactive visual guide to Vectors, Vector Norms (L1/L2), and the Dot Product for Machine Learning. Slide vector coordinates to connect geometry with feature arrays, test tip-to-tail addition and scalar flips, rotate arrows to see the Dot Product shadow projection, and compare L1, L2, and unit normalisation.",
+  "realWorldHook": "Every customer profile, image pixel grid, and ChatGPT word embedding is just a list of numbers, and every list of numbers is an arrow pointing somewhere in space.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "vec-obj-1",
+      "bloom": "understand",
+      "text": "Connect a vector's dual identity as both an ordered list of ML feature numbers and a geometric arrow with magnitude and direction."
+    },
+    {
+      "id": "vec-obj-2",
+      "bloom": "apply",
+      "text": "Visualise vector addition (tip-to-tail) and scalar multiplication (stretching, shrinking, and 180-degree flipping) as the engine of gradient updates and residual skips."
+    },
+    {
+      "id": "vec-obj-3",
+      "bloom": "analyse",
+      "text": "Interpret the Dot Product both algebraically (sum of element-wise products) and geometrically (projection shadow ||u|| ||v|| cos theta), spotting orthogonal 90-degree vectors at 0."
+    },
+    {
+      "id": "vec-obj-4",
+      "bloom": "evaluate",
+      "text": "Compare L1 norm (Lasso sparsity), L2 norm (Euclidean length / weight decay), and unit normalisation (Cosine Similarity in LLMs)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a vector in machine learning?",
+      "answer": "In machine learning, a vector is simply an ordered list of numbers representing one data point, weight set, or word embedding (like [age, salary, clicks]), which we can visualise geometrically as an arrow from the origin to those coordinates."
+    },
+    {
+      "question": "What does the Dot Product measure intuitively?",
+      "answer": "The Dot Product measures how strongly two arrows point in the same direction (weighted by their lengths): positive when they agree (< 90 degrees), exact 0 when perpendicular/unrelated (90 degrees), and negative when opposing (> 90 degrees). It powers neurons (w·x) and Self-Attention (Q·K)."
+    },
+    {
+      "question": "What is the difference between L1 Norm and L2 Norm?",
+      "answer": "The L2 Norm measures straight-line Euclidean length sqrt(sum v_i^2) and is used in Ridge/AdamW weight decay and K-Means. The L1 Norm sums absolute city-block steps sum(|v_i|) and drives Lasso feature selection to zero out noisy weights."
+    },
+    {
+      "question": "What does normalising a vector to unit length mean?",
+      "answer": "Dividing every coordinate of a vector v by its L2 length ||v||_2 keeps its exact direction while setting its length to 1.0. The dot product of two unit vectors equals their exact Cosine Similarity."
+    }
+  ],
+  "sections": [
+    {
+      "id": "vec-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Vectors, Norms & Dot Products Explained Visually"
+    },
+    {
+      "id": "vec-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "vector-spaces-basis",
+  "seo": {
+    "title": "Vectors, Norms & Dot Products Visual Guide | SeeingML",
+    "description": "Learn Vectors and Dot Products visually for ML: slide arrow coordinates, add and scale vectors, rotate dot-product shadows, and compare L1/L2 norms.",
+    "keywords": [
+      "vectors machine learning explained visually",
+      "dot product intuition geometry",
+      "L1 vs L2 vector norm",
+      "unit vector cosine similarity",
+      "orthogonal vectors dot product zero",
+      "linear algebra for machine learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/vectors-dot-products",
+    "ogTitle": "Vectors, Norms & Dot Products Visual Guide | SeeingML",
+    "ogDescription": "Slide arrow coordinates, explore tip-to-tail addition and flips, rotate the Dot Product alignment shadow, and compare L1, L2, and unit norms in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/vectors-dot-products.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Vectors, Norms & Dot Products Visual Guide | SeeingML",
+    "twitterDescription": "Master Vectors, Magnitude, Dot Products, and L1/L2 Norms for ML in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/vectors-dot-products.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

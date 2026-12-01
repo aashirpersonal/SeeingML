@@ -1,0 +1,61 @@
+{
+  "id": "vs-checkpoint",
+  "chapterId": "vector-spaces-basis",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "vs-q1",
+      "type": "multiple-choice",
+      "question": "You add a new column Distance_miles = 0.621 * Distance_km to an existing 3-column dataset that already contains Distance_km. What happens to the Matrix Rank?",
+      "options": [
+        "It stays 3 because Distance_miles is linearly dependent on Distance_km and adds zero new dimensions",
+        "It increases to 4 because the table now has 4 columns",
+        "It drops to 1 because kilometres and miles cancel out",
+        "It becomes infinite"
+      ],
+      "correct": 0,
+      "explanation": "Matrix Rank counts independent directions, not raw columns. A rescaled copy lies strictly inside the existing span and leaves the rank unchanged (creating rank deficiency).",
+      "linkedObjective": "vs-obj-4"
+    },
+    {
+      "id": "vs-q2",
+      "type": "true-or-false",
+      "statement": "When you perform an orthonormal Change of Basis (like rotating axes in PCA), the underlying data points physically shift to brand-new locations in space.",
+      "correct": false,
+      "explanation": "False! The data points stay completely fixed in physical space. Only the coordinate rulers rotate so the points can be described more compactly.",
+      "linkedObjective": "vs-obj-3"
+    },
+    {
+      "id": "vs-q3",
+      "type": "multiple-choice",
+      "question": "What is the geometric Span of two non-zero 2D vectors v1 = [2, 1] and v2 = [-4, -2]?",
+      "options": [
+        "A single 1D line through the origin (because v2 = -2 * v1)",
+        "The entire 2D plane",
+        "Only the single point [0, 0]",
+        "A 3D cube"
+      ],
+      "correct": 0,
+      "explanation": "Because v2 is just -2 times v1, both arrows lie on the exact same line. No linear combination a*v1 + b*v2 can ever step off that 1D rail.",
+      "linkedObjective": "vs-obj-2"
+    },
+    {
+      "id": "vs-q4",
+      "type": "multiple-choice",
+      "question": "Why does pandas get_dummies(..., drop_first=True) drop one category column when fitting unregularised Linear Regression with an intercept?",
+      "options": [
+        "To avoid the Dummy Variable Trap: all one-hot columns sum to 1 (matching the bias column), causing linear dependence",
+        "Because pandas can only store 2 columns at a time",
+        "To randomly remove outliers from the dataset",
+        "Because the first category always has a weight of zero in tree models"
+      ],
+      "correct": 0,
+      "explanation": "When every row has exactly one 1 across the categories, their sum equals the constant intercept column of all 1s, making the feature matrix rank-deficient.",
+      "linkedObjective": "vs-obj-4"
+    }
+  ]
+}

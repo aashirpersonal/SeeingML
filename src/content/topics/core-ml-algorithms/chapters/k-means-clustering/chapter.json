@@ -1,0 +1,111 @@
+{
+  "id": "k-means-clustering",
+  "topicId": "core-ml-algorithms",
+  "domainId": "core-ml-models",
+  "slug": "k-means-clustering",
+  "title": "K-Means Clustering",
+  "shortTitle": "K-Means Clustering",
+  "tagline": "Discover natural groups inside completely unlabelled data using Lloyd's two-step loop, the Elbow Method, Silhouette Score, and K-Means++.",
+  "overview": "An interactive visual guide to K-Means Unsupervised Clustering. Step through Lloyd's Assign-and-Move algorithm watching WCSS Inertia drop, pick the right K with a synced Elbow Curve and Silhouette Score, compare bad random starts against K-Means++, and see when to switch to DBSCAN or Gaussian Mixture Models.",
+  "realWorldHook": "You open a city grocery delivery startup with 5,000 customer addresses and budget for 4 dispatch hubs. Nobody hands you neighbourhood labels: K-Means automatically slides those 4 hubs straight into the natural centres of demand.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "km-obj-1",
+      "bloom": "understand",
+      "text": "Trace Lloyd's iterative two-step loop (assign points to nearest centroid, move each centroid to its cluster mean) and explain why WCSS Inertia drops monotonically until convergence."
+    },
+    {
+      "id": "km-obj-2",
+      "bloom": "apply",
+      "text": "Combine an Elbow Curve (WCSS vs. K) with the Silhouette Score to select a meaningful cluster count K rather than blindly minimising inertia."
+    },
+    {
+      "id": "km-obj-3",
+      "bloom": "analyse",
+      "text": "Diagnose why unlucky random centroid starts get stuck in poor local minima and explain how K-Means++ (D(x)^2 seeding) fixes initialisation reliably."
+    },
+    {
+      "id": "km-obj-4",
+      "bloom": "evaluate",
+      "text": "Identify K-Means geometric assumptions (equal spherical clusters + scaled features) and choose DBSCAN or Gaussian Mixture Models (GMM) when shapes are curved or elliptical."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How does K-Means clustering work step by step?",
+      "answer": "First, place K starting cluster centres (centroids) using K-Means++. Then repeat two steps until nothing changes: (1) assign every unlabelled data point to its closest centroid, and (2) move each centroid to the average coordinates (mean) of the points currently assigned to it."
+    },
+    {
+      "question": "How do you choose the right number of clusters (K) in K-Means?",
+      "answer": "Run K-Means across several candidate values of K and inspect two diagnostics together: the Elbow Curve (look for the bend where WCSS Inertia stops dropping sharply) and the Silhouette Score (choose the K that maximises cohesion within clusters relative to separation from neighbouring clusters)."
+    },
+    {
+      "question": "What is K-Means++ and why is it the default in scikit-learn?",
+      "answer": "Standard random starts can drop two initial centroids into the same cluster and trap Lloyd's algorithm in a bad local minimum forever. K-Means++ spreads initial centroids far apart by choosing each new seed with probability proportional to squared distance D(x)^2 from existing centroids."
+    },
+    {
+      "question": "Do you need to scale features before running K-Means?",
+      "answer": "Yes! Because K-Means assigns points using Euclidean distance, a column measured in thousands (such as annual spend in pounds) will completely dominate a small-scale column (such as website visits) unless you run StandardScaler first."
+    },
+    {
+      "question": "When should you use DBSCAN or GMM instead of K-Means?",
+      "answer": "Use K-Means for fast segmentation of compact, roughly spherical clusters when you know roughly how many groups you want. Switch to DBSCAN for curved shapes, concentric rings, or heavy outlier noise, and switch to Gaussian Mixture Models (GMM) for stretched elliptical clusters of unequal sizes."
+    }
+  ],
+  "sections": [
+    {
+      "id": "km-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "K-Means Clustering Explained Visually"
+    },
+    {
+      "id": "km-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 6,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "support-vector-machines",
+  "nextChapterId": null,
+  "seo": {
+    "title": "K-Means Clustering Explained Visually | SeeingML",
+    "description": "Learn K-Means Clustering visually: step through Lloyd's loop, pick K via Elbow & Silhouette scores, beat bad starts with K-Means++, and spot shape traps.",
+    "keywords": [
+      "k-means clustering explained visually",
+      "elbow method and silhouette score",
+      "k-means++ initialisation",
+      "lloyd algorithm WCSS inertia",
+      "k-means vs DBSCAN vs GMM",
+      "unsupervised learning clustering"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/k-means-clustering",
+    "ogTitle": "K-Means Clustering Explained Visually | SeeingML",
+    "ogDescription": "Step through Lloyd's Assign-and-Move loop, pick K with Elbow & Silhouette scores, escape bad random starts with K-Means++, and see when to switch to DBSCAN or GMM in 4 labs.",
+    "ogImage": "https://seeingml.com/og/k-means-clustering.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "K-Means Clustering Explained Visually | SeeingML",
+    "twitterDescription": "Master K-Means Clustering, the Elbow Method, Silhouette Score, K-Means++, and DBSCAN/GMM limits in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/k-means-clustering.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

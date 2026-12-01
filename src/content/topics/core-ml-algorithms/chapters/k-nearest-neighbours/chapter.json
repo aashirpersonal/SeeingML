@@ -1,0 +1,111 @@
+{
+  "id": "k-nearest-neighbours",
+  "topicId": "core-ml-algorithms",
+  "domainId": "core-ml-models",
+  "slug": "k-nearest-neighbours",
+  "title": "K-Nearest Neighbours (KNN)",
+  "shortTitle": "K-Nearest Neighbours",
+  "tagline": "Predict a new example simply by asking its K closest neighbours to vote, and see why choosing K and scaling features make or break the result.",
+  "overview": "An interactive visual guide to K-Nearest Neighbours (KNN) classification and regression. Drag a mystery coffee bean across 2D feature space to watch K neighbours vote, compare K=1 overfitting islands against K=5 and K=15 decision maps, test 1/d distance-weighted voting, and diagnose scaling, latency, and high-dimensional limits.",
+  "realWorldHook": "Walk into a new neighbourhood and wonder how much a house costs. Before writing any equation, you simply glance at the 5 closest houses on the same street and average their prices. That everyday instinct is K-Nearest Neighbours.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "knn-obj-1",
+      "bloom": "understand",
+      "text": "Explain how K-Nearest Neighbours classifies or regresses a new point purely from the labels of its K closest training examples without fitting a global equation."
+    },
+    {
+      "id": "knn-obj-2",
+      "bloom": "analyse",
+      "text": "Diagnose how K controls the bias-variance trade-off: K = 1 creates overfitted noise islands while very large K oversmooths real local boundaries."
+    },
+    {
+      "id": "knn-obj-3",
+      "bloom": "apply",
+      "text": "Decide when inverse-distance (1/d) weighting outperforms uniform voting and why odd K values prevent ties in binary classification."
+    },
+    {
+      "id": "knn-obj-4",
+      "bloom": "evaluate",
+      "text": "Identify KNN failure modes (unscaled features, O(N) lazy prediction latency, and the Curse of Dimensionality) and choose appropriate fixes like StandardScaler or HNSW."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How does K-Nearest Neighbours (KNN) work in simple terms?",
+      "answer": "KNN stores all labelled training examples and waits until a new query arrives. It measures the distance from the query to every stored point, grabs the K closest neighbours, and predicts the majority class (for classification) or average value (for regression)."
+    },
+    {
+      "question": "How do you choose the right value of K in KNN?",
+      "answer": "Use cross-validation on your training data to test several odd values of K (such as 3, 5, 7, 11, or near sqrt(N)). Too small (K = 1) memorises single noisy points; too large blurs real local clusters into one generic guess."
+    },
+    {
+      "question": "Why is KNN called a lazy learner?",
+      "answer": "Unlike Linear Regression or Decision Trees, KNN does almost no mathematical work during training: it simply keeps the training dataset in memory and defers all distance computation until prediction time."
+    },
+    {
+      "question": "Does KNN require feature scaling?",
+      "answer": "Yes, almost always. Because KNN relies directly on geometric distances, a column measured in thousands (like annual salary) will completely dominate a column measured in small numbers (like years of experience) unless you apply StandardScaler or MinMaxScaler first."
+    },
+    {
+      "question": "When should you use distance-weighted KNN instead of uniform voting?",
+      "answer": "Use distance weighting (weights='distance' in scikit-learn) when clusters vary in density or when a query sits right next to one very close neighbour while the remaining K-1 neighbours lie much farther away."
+    }
+  ],
+  "sections": [
+    {
+      "id": "knn-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "K-Nearest Neighbours Explained Visually"
+    },
+    {
+      "id": "knn-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "decision-trees",
+  "seo": {
+    "title": "K-Nearest Neighbours (KNN) Visual Guide | SeeingML",
+    "description": "Learn K-Nearest Neighbours (KNN) visually: drag points to watch votes, compare K=1 vs. K=15 boundaries, test 1/d weights, and avoid scaling traps.",
+    "keywords": [
+      "k nearest neighbours explained",
+      "KNN visual guide",
+      "how to choose K in KNN",
+      "distance weighted KNN",
+      "KNN overfitting K=1",
+      "lazy learner machine learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/k-nearest-neighbours",
+    "ogTitle": "K-Nearest Neighbours (KNN) Visual Guide | SeeingML",
+    "ogDescription": "Drag a mystery point across 2D space to watch K neighbours vote, see K=1 overfitting islands vanish at K=5, test 1/d distance weighting, and master KNN in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/k-nearest-neighbours.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "K-Nearest Neighbours (KNN) Visual Guide | SeeingML",
+    "twitterDescription": "Master K-Nearest Neighbours (KNN), choosing K, distance weighting, and scaling traps in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/k-nearest-neighbours.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

@@ -1,0 +1,136 @@
+---
+id: "imb-story"
+chapterId: "imbalanced-data"
+type: "narrative"
+order: 1
+title: "Imbalanced Data, Precision & Recall Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "When one class is rare (like 1% cancer or 0.5% bank fraud), a lazy model that always guesses the majority class can score 99% accuracy while catching zero real cases."
+  - "Replace raw accuracy with the 2x2 confusion matrix: Precision tracks how trustworthy your alarms are, Recall tracks how many real cases you caught, and F1 balances both."
+  - "On severely imbalanced data, ROC curves can stay deceptively rosy above 0.90 while Precision-Recall (PR) curves immediately expose a flood of false alarms."
+  - "Fix class imbalance in order: tune your decision threshold first, test class weights second, and if you ever use SMOTE, apply it strictly inside training folds so clones never leak into validation."
+---
+
+import { AccuracyParadoxLab } from '@components/labs/imbalanced-data/AccuracyParadoxLab';
+import { ConfusionThresholdLab } from '@components/labs/imbalanced-data/ConfusionThresholdLab';
+import { RocVsPrLab } from '@components/labs/imbalanced-data/RocVsPrLab';
+import { ImbalanceFixesLab } from '@components/labs/imbalanced-data/ImbalanceFixesLab';
+
+Suppose a hospital builds an AI tool to scan 1,000 routine checkups for a rare early-stage tumour. Out of every 1,000 patients, **990 are healthy** and **10 actually need urgent care (1%)**.
+
+An engineer excitedly walks into the meeting and announces: *"Our model hit **99.0% accuracy**!"*
+
+Sounds incredible, until you peek inside the code and discover the model ignores the scan completely and outputs **"Healthy"** for every single person who walks through the door.
+
+Try toggling between **Lazy Model** and **Real Screening Model** across different rarity levels below to feel the **Accuracy Paradox** firsthand.
+
+<div id="accuracy-paradox" class="scroll-mt-24"></div>
+
+<AccuracyParadoxLab client:load />
+
+On imbalanced problems (cancer screening, credit card fraud, jet engine failure, spam detection), **plain accuracy is a vanity metric**. A genuinely helpful model that catches 8 of 10 sick patients while flagging a few dozen healthy scans for a double-check can actually show *lower* headline accuracy than a broken rubber stamp!
+
+---
+
+## Precision, Recall, and F1: reading the confusion matrix
+
+Instead of mashing all four outcomes into one misleading accuracy percentage, break every decision into a **2×2 Confusion Matrix**:
+
+- **True Positives (TP):** Sick patients we caught.
+- **False Negatives (FN):** Sick patients we missed (dangerous in medicine!).
+- **False Positives (FP):** Healthy patients we alarmed unnecessarily (annoying in spam filters!).
+- **True Negatives (TN):** Healthy patients we cleared cleanly.
+
+From those four boxes come the three metrics real ML teams actually monitor:
+1. **Precision:** Out of everyone we flagged, how many were truly positive?
+2. **Recall:** Out of all truly positive patients, how many did we actually catch?
+3. **F1-Score:** A single balance score that refuses to be fooled (if either Precision or Recall hits zero, F1 drops straight to zero).
+
+Grab the amber **Cut** handle below and slide it left and right, or click the clinic vs. spam presets, to watch Precision and Recall trade places in real time.
+
+<div id="confusion-matrix" class="scroll-mt-24"></div>
+
+<ConfusionThresholdLab client:load />
+
+---
+
+## Why ROC curves can disguise rare-event failure (ROC vs. PR)
+
+When comparing classifiers across *all possible thresholds*, researchers often plot an **ROC curve** (True Positive Rate vs. False Positive Rate) and report **ROC-AUC**.
+
+Here is the trap that catches even experienced practitioners: **False Positive Rate** divides false alarms by the total number of healthy negatives. When you have 990 healthy patients, creating **50 false alarms** only nudges FPR up by `50 / 990 = 0.05`, so the ROC curve barely flinches!
+
+Click **50% Balanced** and then **1% Rare** below to watch the exact same model's **ROC-AUC stay frozen** while its **Precision-Recall curve** drops sharply to tell the honest story.
+
+<div id="roc-vs-pr" class="scroll-mt-24"></div>
+
+<RocVsPrLab client:load />
+
+That contrast explains why the **Precision-Recall curve (PR-AUC)** is the gold standard for rare-event detection: Precision compares true catches directly against false alarms (`TP / (TP + FP)`), so huge healthy populations can never hide a noisy alarm system.
+
+---
+
+## Three real fixes for imbalanced data (and one sneaky leak)
+
+Once you are measuring the right metric, how do you actually improve rare-class detection without ruining your model's honesty?
+
+Compare the three most widely used fixes below, and click **Broken: SMOTE Before Split** on tab 3 to see the exact oversampling leak that ruins countless notebooks and research papers.
+
+<div id="imbalance-fixes" class="scroll-mt-24"></div>
+
+<ImbalanceFixesLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See exact formulas, Bayes-optimal thresholds & academic citations" tag="Thesis / Reference">
+  **1. Precision, Recall, and the <InlineMath latex="F_\beta" /> Family:**
+
+  <MathBlock latex="\text{Precision} = \frac{\text{TP}}{\text{TP} + \text{FP}}, \qquad \text{Recall} = \frac{\text{TP}}{\text{TP} + \text{FN}}" />
+
+  <MathBlock latex="F_\beta = (1 + \beta^2)\,\frac{\text{Precision} \cdot \text{Recall}}{\beta^2 \cdot \text{Precision} + \text{Recall}}, \qquad F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}" />
+
+  Setting <InlineMath latex="\beta = 2" /> (<InlineMath latex="F_2" />) weights Recall twice as heavily as Precision (medical screening); setting <InlineMath latex="\beta = 0.5" /> weights Precision twice as heavily (spam / content moderation).
+
+  **2. Bayes-Optimal Cost-Sensitive Threshold (Elkan, 2001):** If a classifier outputs calibrated posterior probabilities <InlineMath latex="\hat{p} = P(Y=1 \mid \mathbf{x})" />, and a False Positive costs <InlineMath latex="C_{\text{FP}}" /> while a False Negative costs <InlineMath latex="C_{\text{FN}}" />, expected cost is minimised strictly at:
+
+  <MathBlock latex="\tau^* = \frac{C_{\text{FP}}}{C_{\text{FP}} + C_{\text{FN}}}" />
+
+  For example, if missing a malignant tumour is 19× costlier than a follow-up biopsy, the optimal decision threshold is <InlineMath latex="\tau^* = \frac{1}{1+19} = 0.05" />, requiring **zero** distortion of training class priors!
+
+  **3. ROC-AUC vs. PR-AUC & Matthews Correlation Coefficient (MCC):** As demonstrated by **Saito &amp; Rehmsmeier (2015, *PLOS ONE*)**, ROC-AUC is invariant to class prevalence whereas PR-AUC reflects the real-world precision drop under severe skew. When you need a single symmetric summary across all four confusion quadrants, **Matthews Correlation Coefficient (MCC)** (Chicco &amp; Jurman, 2020) remains strictly honest even at 99:1 skew:
+
+  <MathBlock latex="\text{MCC} = \frac{\text{TP}\cdot\text{TN} - \text{FP}\cdot\text{FN}}{\sqrt{(\text{TP}+\text{FP})(\text{TP}+\text{FN})(\text{TN}+\text{FP})(\text{TN}+\text{FN})}}" />
+
+  **4. Caution on Resampling / SMOTE (Chawla et al., 2002):** Artificially balancing training classes via SMOTE shifts the learned log-odds intercept by <InlineMath latex="\ln\!\left(\frac{\pi_{\text{resampled}}(1-\pi_{\text{true}})}{\pi_{\text{true}}(1-\pi_{\text{resampled}})}\right)" />, miscalibrating raw probabilities unless recalibrated afterward (see van den Goorbergh et al., 2022, *JAMIA*). Always benchmark plain threshold tuning first.
+</DeepDive>
+
+<DeepDive title="See PR-AUC, class weights & threshold tuning in Python" tag="Optional Code">
+  <CodeBlock language="python">{`from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, precision_recall_curve, classification_report
+import numpy as np
+
+# Option A: Keep honest probabilities, then pick threshold on validation set
+model = LogisticRegression()
+model.fit(X_train, y_train)
+probs = model.predict_proba(X_val)[:, 1]
+
+print("PR-AUC (Average Precision):", round(average_precision_score(y_val, probs), 3))
+
+# Pick the threshold that maximises F1 on validation
+prec, rec, thresholds = precision_recall_curve(y_val, probs)
+f1_scores = 2 * prec[:-1] * rec[:-1] / np.maximum(prec[:-1] + rec[:-1], 1e-9)
+best_t = thresholds[np.argmax(f1_scores)]
+
+preds = (probs >= best_t).astype(int)
+print(f"Best validation threshold: {best_t:.2f}")
+print(classification_report(y_val, preds, digits=3))`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Congratulations: you just completed Path 01!
+
+Across **How Machines Learn**, you went from drawing your first prediction line on London homes to classifying bank fraud with sigmoid probabilities, locking test vaults against leakage, diagnosing bias vs. variance, running K-fold cross-validation, and seeing right through the 99% Accuracy Paradox.
+
+Ready for **Path 02: Working With Data**? Jump into [Descriptive Statistics](/learn/descriptive-statistics) or browse the full [Visual Library](/learn).

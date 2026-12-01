@@ -1,0 +1,61 @@
+{
+  "id": "ds-checkpoint",
+  "chapterId": "descriptive-statistics",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "ds-q1",
+      "type": "multiple-choice",
+      "question": "A tech startup has 9 junior engineers earning £45k and 1 founder earning £950k. Which summary best represents a typical employee's pay?",
+      "options": [
+        "The Median (£45k), because the Mean (£135.5k) is pulled wildly upward by the founder's outlier pay",
+        "The Mean (£135.5k), because it includes every pound paid",
+        "The Maximum (£950k)",
+        "The Variance in pounds squared"
+      ],
+      "correct": 0,
+      "explanation": "A single extreme salary drags the Mean above what 90% of employees actually earn. Median stays anchored at the true middle worker.",
+      "linkedObjective": "ds-obj-2"
+    },
+    {
+      "id": "ds-q2",
+      "type": "multiple-choice",
+      "question": "Which column in a customer table is Nominal Categorical (labels with no natural numeric order)?",
+      "options": [
+        "Home City (London, Manchester, Leeds, Bristol)",
+        "Customer Satisfaction Rating (Poor, Fair, Good, Excellent)",
+        "Number of Purchases Last Month (0, 1, 2, 5)",
+        "Total Checkout Weight in Kilograms (1.4 kg, 3.8 kg)"
+      ],
+      "correct": 0,
+      "explanation": "Cities have no inherent ranking, making them nominal categorical. Satisfaction ratings are ordinal, purchase counts are discrete numerical, and weight is continuous numerical.",
+      "linkedObjective": "ds-obj-1"
+    },
+    {
+      "id": "ds-q3",
+      "type": "multiple-choice",
+      "question": "Two coffee machines both pour an average of 250 ml per cup. Machine A has SD = 4 ml; Machine B has SD = 38 ml. What does that tell you?",
+      "options": [
+        "Machine A pours consistently close to 250 ml, while Machine B frequently under-fills or overflows cups",
+        "Machine B pours hotter coffee",
+        "Machine A has a smaller average cup size",
+        "Both machines behave identically because their means match"
+      ],
+      "correct": 0,
+      "explanation": "Standard Deviation measures typical spread around the mean in the same units (ml). A low SD means high consistency.",
+      "linkedObjective": "ds-obj-3"
+    },
+    {
+      "id": "ds-q4",
+      "type": "true-or-false",
+      "statement": "If a dataset has a Mean of 50 and Standard Deviation of 15, the values are guaranteed to form a single symmetric bell curve centred at 50.",
+      "correct": false,
+      "explanation": "False! A right-skewed distribution or a bimodal distribution with two separate peaks (and an empty trough at 50) can share the exact same Mean and Standard Deviation. Always plot a histogram.",
+      "linkedObjective": "ds-obj-4"
+    }
+  ]
+}

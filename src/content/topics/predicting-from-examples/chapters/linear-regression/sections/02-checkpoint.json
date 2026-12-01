@@ -1,0 +1,61 @@
+{
+  "id": "lr-checkpoint",
+  "chapterId": "linear-regression",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "lr-q1",
+      "type": "multiple-choice",
+      "question": "A coffee shop uses linear regression to predict daily iced-latte sales from outside temperature. What are the two knobs the computer learns?",
+      "options": [
+        "The starting baseline sales level and how many extra lattes each degree of warmth adds",
+        "The total population of the city and the coffee brand",
+        "Tomorrow's weather forecast and the shop's rent",
+        "The number of rows in the spreadsheet"
+      ],
+      "correct": 0,
+      "explanation": "A single-feature linear regression model always learns two knobs: a baseline (intercept) and how much the prediction rises or falls per unit of input (slope).",
+      "linkedObjective": "lr-obj-1"
+    },
+    {
+      "id": "lr-q2",
+      "type": "multiple-choice",
+      "question": "A model predicting home prices gets R² = 0.88. What does that mean in plain English?",
+      "options": [
+        "The model's line erased 88% of the squared mistake area compared to blindly guessing the average home price",
+        "88% of the homes sold for the exact penny the model predicted",
+        "The model is 88% certain the next home will increase in value",
+        "The slope of the line is 0.88"
+      ],
+      "correct": 0,
+      "explanation": "R² compares your line's squared mistakes against the flat average baseline. R² = 0.88 means your inputs explain 88% of the price variation across those homes.",
+      "linkedObjective": "lr-obj-3"
+    },
+    {
+      "id": "lr-q3",
+      "type": "multiple-choice",
+      "question": "While gradient descent is stepping down the Mistake Bowl, the total error starts bouncing wildly and getting worse. What should you adjust?",
+      "options": [
+        "Make the step size (learning rate) smaller so updates settle smoothly instead of jumping past the valley",
+        "Add more extreme outliers to weigh the line down",
+        "Remove the baseline intercept",
+        "Switch the axes on the chart"
+      ],
+      "correct": 0,
+      "explanation": "An oversized learning rate overshoots the bottom of the bowl and climbs the opposite wall. Lowering the step size brings convergence back under control.",
+      "linkedObjective": "lr-obj-2"
+    },
+    {
+      "id": "lr-q4",
+      "type": "true-or-false",
+      "statement": "A linear regression model trained on 0-to-10-year-old used cars can safely predict the resale price of a 15-year-old car.",
+      "correct": false,
+      "explanation": "False! Car depreciation curves downward and flattens out rather than dropping in a straight line. Extending a straight ruler far past seen data (extrapolation) can even predict absurd negative prices.",
+      "linkedObjective": "lr-obj-4"
+    }
+  ]
+}

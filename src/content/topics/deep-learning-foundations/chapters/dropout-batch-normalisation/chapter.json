@@ -1,0 +1,111 @@
+{
+  "id": "dropout-batch-normalisation",
+  "topicId": "deep-learning-foundations",
+  "domainId": "neural-networks-deep-learning",
+  "slug": "dropout-batch-normalisation",
+  "title": "Dropout, Batch Norm & Weight Decay",
+  "shortTitle": "Dropout & Batch Norm",
+  "tagline": "Keep deep neural networks stable and prevent memorisation using Dropout, Batch/Layer Normalisation, Weight Decay, and Data Augmentation.",
+  "overview": "An interactive visual guide to Deep Learning regularisation and normalisation. Toggle Dropout neuron masks in train vs. model.eval() mode, re-centre drifting activations with BatchNorm and LayerNorm, shrink oversized weights via AdamW Weight Decay, and diagnose real training failure symptoms.",
+  "realWorldHook": "Bench half your basketball starters randomly during practice so every player learns to pass and score independently, then put the full rested squad on the court on game day. That is literally how Dropout strengthens a neural network.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "reg-obj-1",
+      "bloom": "understand",
+      "text": "Explain how Dropout breaks fragile neuron co-adaptation during training, uses inverted 1/(1-p) scaling, and turns completely off during model.eval() inference."
+    },
+    {
+      "id": "reg-obj-2",
+      "bloom": "analyse",
+      "text": "Contrast Batch Normalisation (normalising across the mini-batch in CNNs) against Layer Normalisation and RMSNorm (normalising inside each token in Transformers)."
+    },
+    {
+      "id": "reg-obj-3",
+      "bloom": "apply",
+      "text": "Explain how decoupled Weight Decay (AdamW) constrains parameter norms to prevent sharp overfitted wiggles without distorting adaptive step sizes."
+    },
+    {
+      "id": "reg-obj-4",
+      "bloom": "evaluate",
+      "text": "Select the right combination of Dropout, Normalisation, Data Augmentation, Early Stopping, and model.eval() to diagnose common deep learning bugs."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How does Dropout prevent overfitting in neural networks?",
+      "answer": "During each training mini-batch, Dropout randomly zeroes out a fraction p (commonly 20% to 50%) of hidden neurons. Because no neuron can rely on one specific neighbour always being present, the network learns redundant, independent representations and behaves like an implicit ensemble of many sub-networks."
+    },
+    {
+      "question": "Why must you call model.eval() before testing a PyTorch model?",
+      "answer": "Two critical layers behave completely differently at test time: Dropout must turn OFF so all neurons participate deterministically, and BatchNorm must switch from noisy live mini-batch statistics to its saved running training mean and variance."
+    },
+    {
+      "question": "What is the difference between Batch Normalisation and Layer Normalisation?",
+      "answer": "BatchNorm computes the mean and variance across all examples in a mini-batch for each channel, making it ideal for fixed-size image batches in CNNs. LayerNorm (and RMSNorm) computes statistics across the features of ONE single example/token independently, making it standard in Transformers and LLMs regardless of batch size or sentence length."
+    },
+    {
+      "question": "Why does Batch Normalisation include learnable gamma and beta parameters?",
+      "answer": "Always forcing activations strictly to mean 0 and variance 1 might strip away helpful scale or shift information before a non-linearity. Including learnable scale (gamma) and shift (beta) lets gradient descent recover any optimal distribution whenever needed."
+    },
+    {
+      "question": "What is the difference between Weight Decay and Dropout?",
+      "answer": "Weight Decay (L2 shrinkage in AdamW) smoothly pulls every weight slightly toward zero on each step to favour simpler, flatter functions everywhere, whereas Dropout randomly silences hidden activations during training to break neuron co-adaptation. Modern deep nets frequently combine mild Weight Decay with LayerNorm/BatchNorm and light Dropout."
+    }
+  ],
+  "sections": [
+    {
+      "id": "reg-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Dropout, Batch Norm & Weight Decay Explained Visually"
+    },
+    {
+      "id": "reg-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 5,
+  "estimatedMinutes": 8,
+  "difficulty": "intermediate",
+  "previousChapterId": "gradient-descent",
+  "nextChapterId": "convolutional-neural-networks",
+  "seo": {
+    "title": "Dropout, Batch Norm & Weight Decay Guide | SeeingML",
+    "description": "Learn Dropout, Batch Norm, LayerNorm, and Weight Decay visually: toggle dropout masks, re-centre drifting activations, and tame deep overfitting.",
+    "keywords": [
+      "dropout neural networks explained",
+      "batch normalization vs layer normalization",
+      "weight decay AdamW deep learning",
+      "inverted dropout model.eval",
+      "prevent overfitting deep learning",
+      "RMSNorm LayerNorm transformers"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/dropout-batch-normalisation",
+    "ogTitle": "Dropout, Batch Norm & Weight Decay Guide | SeeingML",
+    "ogDescription": "Toggle random Dropout masks in train vs. model.eval() mode, re-centre drifting activations with BatchNorm and LayerNorm, and shrink weights via AdamW in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/dropout-batch-normalisation.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Dropout, Batch Norm & Weight Decay Guide | SeeingML",
+    "twitterDescription": "Master Dropout, BatchNorm vs. LayerNorm, AdamW Weight Decay, and Deep Learning diagnostics in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/dropout-batch-normalisation.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

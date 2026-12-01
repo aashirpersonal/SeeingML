@@ -1,0 +1,111 @@
+{
+  "id": "logistic-regression",
+  "topicId": "predicting-from-examples",
+  "domainId": "how-machines-learn",
+  "slug": "logistic-regression",
+  "title": "Logistic Regression",
+  "shortTitle": "Logistic Regression",
+  "tagline": "How a machine turns clues into clean 0% to 100% probabilities and makes yes/no decisions, from spam filters to bank fraud alerts.",
+  "overview": "An interactive visual guide to logistic regression for beginners and researchers. See why straight lines fail on yes/no labels, shape the sigmoid S-curve and decision threshold, explore binary cross-entropy (log-loss), map 2D decision boundaries, and fix non-linear failure modes.",
+  "realWorldHook": "Your bank sends a text at 2 AM asking if a £460 purchase abroad was you. How does logistic regression turn clues like price and distance from home into a fraud probability?",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 5,
+  "learningObjectives": [
+    {
+      "id": "logr-obj-1",
+      "bloom": "understand",
+      "text": "Explain why linear regression fails on yes/no classification and how the sigmoid S-curve keeps predictions inside 0% to 100%."
+    },
+    {
+      "id": "logr-obj-2",
+      "bloom": "apply",
+      "text": "Adjust a decision threshold to balance false alarms against missed detections in real-world classification."
+    },
+    {
+      "id": "logr-obj-3",
+      "bloom": "understand",
+      "text": "See why logistic regression minimises log-loss (binary cross-entropy) instead of squared error."
+    },
+    {
+      "id": "logr-obj-4",
+      "bloom": "analyse",
+      "text": "Recognise how linear decision boundaries work in multiple dimensions and when non-linear patterns require feature engineering or another model."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why is logistic regression called regression if it is used for classification?",
+      "answer": "Under the hood, logistic regression still computes a linear weighted sum of inputs (the log-odds), just like linear regression. It then squeezes that continuous score through an S-shaped sigmoid function to output a probability between 0 and 1, which you threshold into a yes/no class."
+    },
+    {
+      "question": "What does the sigmoid function do in logistic regression?",
+      "answer": "The sigmoid function converts any raw number from negative infinity to positive infinity into a smooth probability between 0% and 100%. Large negative scores squeeze near 0, zero maps to exactly 50%, and large positive scores squeeze near 1."
+    },
+    {
+      "question": "Why does logistic regression use log-loss instead of Mean Squared Error?",
+      "answer": "Log-loss (binary cross-entropy) penalises confident wrong predictions exponentially and creates a smooth single-bowl (convex) loss surface with one global minimum. Mean Squared Error paired with a sigmoid produces flat plateaus and local valleys that stall learning."
+    },
+    {
+      "question": "Should the decision threshold in logistic regression always be 0.5?",
+      "answer": "No. A 50% threshold treats false alarms and missed detections as equally costly. In cancer screening or bank fraud detection, missing a real case is far worse than an extra check, so teams often lower the threshold to 0.2 or 0.3."
+    },
+    {
+      "question": "When does logistic regression fail?",
+      "answer": "Plain logistic regression can only draw a straight line (or flat hyperplane) between classes. It fails when one class sits inside or on both sides of another, unless you engineer non-linear features or switch to trees or neural networks."
+    }
+  ],
+  "sections": [
+    {
+      "id": "logr-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Logistic Regression Explained Visually"
+    },
+    {
+      "id": "logr-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": "linear-regression",
+  "nextChapterId": "train-validation-test-splits",
+  "seo": {
+    "title": "Logistic Regression: Interactive Visual Guide | SeeingML",
+    "description": "Learn logistic regression interactively: drag the sigmoid curve and threshold, see log-loss live, map 2D decision boundaries, and test non-linear fraud.",
+    "keywords": [
+      "logistic regression",
+      "logistic regression explained",
+      "sigmoid function visual",
+      "log loss binary cross entropy",
+      "decision boundary interactive",
+      "binary classification machine learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/logistic-regression",
+    "ogTitle": "Logistic Regression: Interactive Visual Guide | SeeingML",
+    "ogDescription": "See why straight lines break on yes/no data, drag the sigmoid S-curve and alarm threshold, explore log-loss, and map 2D decision boundaries in 5 interactive labs.",
+    "ogImage": "https://seeingml.com/og/logistic-regression.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Logistic Regression: Interactive Visual Guide | SeeingML",
+    "twitterDescription": "Understand logistic regression in 9 minutes through 5 direct-manipulation labs covering sigmoid curves, thresholds, log-loss, and 2D boundaries.",
+    "twitterImage": "https://seeingml.com/og/logistic-regression.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

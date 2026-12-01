@@ -1,0 +1,61 @@
+{
+  "id": "dq-checkpoint",
+  "chapterId": "data-quality-outliers",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "dq-q1",
+      "type": "multiple-choice",
+      "question": "In a loan application dataset, 25% of applicants left the 'previous bankruptcy year' column blank (mostly people who never went bankrupt). What is the safest preprocessing move?",
+      "options": [
+        "Impute on the Training Set AND add a binary indicator column recording whether the field was missing",
+        "Delete all rows that have a blank entry",
+        "Replace every blank with 0 and tell nobody",
+        "Compute the median across train + test combined before splitting"
+      ],
+      "correct": 0,
+      "explanation": "Deleting 25% of rows would wipe out healthy borrowers, and the fact that the field is blank carries huge signal. Imputing strictly on Train plus a missingness flag preserves both rows and meaning.",
+      "linkedObjective": "dq-obj-1"
+    },
+    {
+      "id": "dq-q2",
+      "type": "multiple-choice",
+      "question": "A single £50,000 scanner typo enters a column of £300 daily sales. Why might a standard Z-score detector suddenly fail to flag a genuine £900 anomaly?",
+      "options": [
+        "The £50,000 typo inflates the Mean and Standard Deviation so massively that £900 falls well inside ±3σ (the masking trap)",
+        "Z-score cannot work on currency values",
+        "£900 becomes negative after subtracting the mean",
+        "Z-score only checks the first 10 rows of a table"
+      ],
+      "correct": 0,
+      "explanation": "Because Mean and SD have a 0% breakdown point, one extreme error inflates the ruler itself and hides moderate outliers. Tukey's IQR fence or MAD-based Modified Z-Score avoids this trap.",
+      "linkedObjective": "dq-obj-2"
+    },
+    {
+      "id": "dq-q3",
+      "type": "multiple-choice",
+      "question": "You are building a credit card fraud detector and discover 15 transactions over £10,000 sitting far outside the IQR fence. What should you do?",
+      "options": [
+        "Investigate and keep genuine extreme purchases, because rare high-value spikes are often the exact fraud signal you want to detect",
+        "Automatically drop every row beyond Q3 + 1.5 * IQR",
+        "Overwrite all £10,000 transactions with the £45 median",
+        "Duplicate them into the test set"
+      ],
+      "correct": 0,
+      "explanation": "Outliers are not automatically errors. In fraud, anomaly, and medical risk tasks, rare extreme values are often the core signal.",
+      "linkedObjective": "dq-obj-3"
+    },
+    {
+      "id": "dq-q4",
+      "type": "true-or-false",
+      "statement": "If a legacy database stores unknown patient ages as -999, scikit-learn's SimpleImputer automatically detects -999 as missing data without being told.",
+      "correct": false,
+      "explanation": "False! By default SimpleImputer only looks for NaN. Unless you inspect column minimums and explicitly convert sentinel codes like -999 to NaN first, models will treat -999 as a real age.",
+      "linkedObjective": "dq-obj-4"
+    }
+  ]
+}

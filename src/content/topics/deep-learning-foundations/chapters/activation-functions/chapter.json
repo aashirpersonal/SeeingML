@@ -1,0 +1,111 @@
+{
+  "id": "activation-functions",
+  "topicId": "deep-learning-foundations",
+  "domainId": "neural-networks-deep-learning",
+  "slug": "activation-functions",
+  "title": "Activation Functions (ReLU, Sigmoid & GELU)",
+  "shortTitle": "Activation Functions",
+  "tagline": "Why every neural layer needs a non-linear bend, how ReLU cured vanishing gradients, and why modern LLMs love GELU.",
+  "overview": "An interactive visual guide to Activation Functions in neural networks. Prove why stacking linear layers collapses to one line, inspect output values and live gradient slopes for ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU, watch Sigmoid gradients vanish across 6 layers, and rescue Dying ReLU neurons.",
+  "realWorldHook": "Stack ten magnifying glasses in a row and a straight ruler still looks straight. Put one tiny hinge in the middle, and suddenly you can fold straight lines into any shape on Earth. That hinge is an Activation Function.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "act-obj-1",
+      "bloom": "understand",
+      "text": "Prove visually and algebraically why deep networks without non-linear activation functions collapse into a single linear transformation."
+    },
+    {
+      "id": "act-obj-2",
+      "bloom": "apply",
+      "text": "Compare the shape, output range, derivative profile, and canonical use case of Sigmoid, Tanh, ReLU, Leaky ReLU, and GELU."
+    },
+    {
+      "id": "act-obj-3",
+      "bloom": "analyse",
+      "text": "Diagnose the Vanishing Gradient problem in deep Sigmoid/Tanh stacks by tracing how sub-unit slopes (<= 0.25) multiply exponentially toward zero across layers."
+    },
+    {
+      "id": "act-obj-4",
+      "bloom": "evaluate",
+      "text": "Identify the Dying ReLU failure mode when large negative biases zero out all gradients, and resolve it using Leaky ReLU, GELU, or lower learning rates with He initialisation."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Why do neural networks need activation functions at all?",
+      "answer": "Without a non-linear activation function between layers, multiplying matrix after matrix (W2 * (W1 * x)) algebraically collapses into one single linear matrix multiplication (W_combined * x). Even a 100-layer network could only draw straight lines until you add non-linearities like ReLU or GELU."
+    },
+    {
+      "question": "Why did ReLU replace Sigmoid in hidden layers of deep neural networks?",
+      "answer": "Sigmoid's maximum derivative is only 0.25 and drops near 0 for large positive or negative inputs, so multiplying slopes across many layers makes gradients vanish exponentially (0.25^6 = 0.00024). ReLU keeps a constant derivative of 1.0 for all positive inputs and computes in a single comparison."
+    },
+    {
+      "question": "What is the Dying ReLU problem and how do you fix it?",
+      "answer": "If a big gradient step pushes a neuron's bias deeply negative so every training input produces z < 0, ReLU outputs 0 with exact derivative 0 forever, permanently killing that neuron. Fixes include using a sane learning rate, He initialisation, or switching to Leaky ReLU, SiLU/Swish, or GELU."
+    },
+    {
+      "question": "Why do modern LLMs like GPT and Gemini use GELU or SwiGLU instead of plain ReLU?",
+      "answer": "GELU (Gaussian Error Linear Unit) behaves like a smooth, probabilistic version of ReLU without a sharp kink at zero, letting small negative signals carry slight gradients. Combined with gating (SwiGLU), it delivers noticeably smoother optimisation and lower perplexity in billion-parameter Transformers."
+    },
+    {
+      "question": "Which activation function should go on the FINAL output layer?",
+      "answer": "Match the output activation strictly to your task: None (linear) for regression predicting continuous numbers, Sigmoid for binary yes/no probability, and Softmax for mutually exclusive multi-class probabilities that sum to 100%."
+    }
+  ],
+  "sections": [
+    {
+      "id": "act-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Activation Functions Explained Visually"
+    },
+    {
+      "id": "act-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "neural-networks",
+  "nextChapterId": "backpropagation",
+  "seo": {
+    "title": "Activation Functions (ReLU, Sigmoid, GELU) | SeeingML",
+    "description": "Learn Activation Functions visually: see linear collapse, compare ReLU, Sigmoid, and GELU slopes, trace vanishing gradients, and fix Dying ReLU.",
+    "keywords": [
+      "activation functions neural networks",
+      "ReLU vs Sigmoid vs GELU",
+      "why activation functions are needed",
+      "vanishing gradient sigmoid",
+      "dying ReLU problem leaky ReLU",
+      "softmax vs sigmoid output layer"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/activation-functions",
+    "ogTitle": "Activation Functions (ReLU, Sigmoid, GELU) | SeeingML",
+    "ogDescription": "See why linear layers collapse without activation, explore ReLU/Sigmoid/Tanh/GELU curves and slopes, watch vanishing gradients across 6 layers, and fix Dying ReLU in 4 labs.",
+    "ogImage": "https://seeingml.com/og/activation-functions.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Activation Functions (ReLU, Sigmoid, GELU) | SeeingML",
+    "twitterDescription": "Master ReLU, Sigmoid, Tanh, Leaky ReLU, GELU, vanishing gradients, and Dying ReLU in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/activation-functions.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 150" role="img" aria-label="Number line showing ten salary values clustered between twenty and thirty-three thousand pounds plus one outlier at two hundred thousand. The mean is pulled far right of the cluster while the median sits inside it.">
+  <rect width="480" height="150" fill="var(--color-bg-elevated)" rx="4"/>
+
+  <!-- Axis line -->
+  <line x1="44" y1="96" x2="460" y2="96" stroke="var(--color-border)" stroke-width="1.5"/>
+
+  <!-- Tick marks (0, 50k, 100k, 150k, 200k) -->
+  <line x1="44"  y1="96" x2="44"  y2="102" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="139" y1="96" x2="139" y2="102" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="233" y1="96" x2="233" y2="102" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="327" y1="96" x2="327" y2="102" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="422" y1="96" x2="422" y2="102" stroke="var(--color-border)" stroke-width="1"/>
+
+  <!-- Tick labels -->
+  <text x="44"  y="116" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£0k</text>
+  <text x="139" y="116" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£50k</text>
+  <text x="233" y="116" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£100k</text>
+  <text x="327" y="116" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£150k</text>
+  <text x="422" y="116" text-anchor="middle" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£200k</text>
+
+  <!-- Cluster of 10 salary dots (£20k–£33k) -->
+  <circle cx="82"  cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="86"  cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="89"  cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="91"  cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="93"  cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="95"  cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="99"  cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="103" cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+  <circle cx="106" cy="96" r="5" fill="var(--color-accent)" opacity="0.65"/>
+
+  <!-- Outlier dot at £200k -->
+  <circle cx="422" cy="96" r="5" fill="var(--color-accent)" opacity="0.9"/>
+
+  <!-- Median indicator (x=94, £26.5k) — dashed line + caret + label -->
+  <line x1="94" y1="60" x2="94" y2="89" stroke="var(--color-text-muted)" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <polygon points="94,90 89,80 99,80" fill="var(--color-text-muted)" opacity="0.85"/>
+  <text x="90" y="54" text-anchor="end" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-text-muted)" font-weight="500">Median: £26.5k</text>
+
+  <!-- Mean indicator (x=127, £43.7k) — solid line + caret + label -->
+  <line x1="127" y1="60" x2="127" y2="89" stroke="var(--color-accent)" stroke-width="2"/>
+  <polygon points="127,90 122,80 132,80" fill="var(--color-accent)" opacity="0.9"/>
+  <text x="131" y="54" text-anchor="start" font-size="10" font-family="system-ui,sans-serif" fill="var(--color-accent)" font-weight="500">Mean: £43.7k</text>
+
+  <!-- Outlier annotation -->
+  <text x="422" y="82" text-anchor="middle" font-size="9" font-family="system-ui,sans-serif" fill="var(--color-text-subtle)">£200k</text>
+
+  <!-- Axis unit label -->
+  <text x="240" y="136" text-anchor="middle" font-size="11" font-family="system-ui,sans-serif" fill="var(--color-text-muted)">Annual salary</text>
+</svg>

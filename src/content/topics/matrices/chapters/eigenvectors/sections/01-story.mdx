@@ -1,0 +1,100 @@
+---
+id: "eig-story"
+chapterId: "eigenvectors"
+type: "narrative"
+order: 1
+title: "Eigenvectors & Eigenvalues Explained Visually"
+estimatedMinutes": 7
+keyPoints:
+  - "When matrix A warps space, an Eigenvector v is a special non-zero arrow that refuses to spin off its own line (A·v = λ·v); its Eigenvalue λ is the pure stretch factor."
+  - "Eigenvalue size governs repeated matrix steps: |λ| > 1 explodes, |λ| < 1 vanishes toward zero, λ < 0 flips 180°, λ = 0 collapses a dimension (singular), and pure rotations have no real eigenvectors."
+  - "Power Iteration repeatedly multiplies any starting vector by A and normalises it, causing the largest eigenvalue λ₁ to drown out smaller ones (the engine behind Google PageRank)."
+  - "Every real symmetric covariance matrix has guaranteed orthogonal eigenvectors pointing straight along PCA's Principal Components, with λ equal to each axis's variance."
+---
+
+import { FindEigenvectorLab } from '@components/labs/eigenvectors/FindEigenvectorLab';
+import { EigenvalueSignLab } from '@components/labs/eigenvectors/EigenvalueSignLab';
+import { PowerIterationLab } from '@components/labs/eigenvectors/PowerIterationLab';
+import { CovariancePcaBridgeLab } from '@components/labs/eigenvectors/CovariancePcaBridgeLab';
+
+The scary German word *eigen* simply means **"own"** or **"characteristic"**. When a square matrix **`A`** bends and stretches the 2D plane, almost every arrow gets knocked sideways off its original line.
+
+Yet a few rare arrows stay **glued to their own line**, changing *only* in length (`A · v = λ · v`). Spin the purple unit arrow **`v`** below and watch the transformed arrow **`A · v`**: find the exact two angles where **`A · v`** locks cleanly onto `v`'s dashed line!
+
+<div id="hunt-eigenvectors" class="scroll-mt-24"></div>
+
+<FindEigenvectorLab client:load />
+
+At **`45°`**, `A · v` stretches to **exact 3.0× length (`λ₁ = 3`)** without tilting by even a fraction of a degree. At **`135°`**, `A · v` stays at **exact 1.0× length (`λ₂ = 1`)**. Those two invariant directions are the matrix's **Eigenvectors**, and `3` and `1` are its **Eigenvalues**!
+
+---
+
+## Reading Eigenvalues like an ML engineer
+
+Once you know a matrix's eigenvalues, you immediately know what happens if a neural network or dynamical system applies that matrix 50 times in a row (`A⁵⁰ · v`). Click through all five geometric regimes below!
+
+<div id="eigenvalue-regimes" class="scroll-mt-24"></div>
+
+<EigenvalueSignLab client:load />
+
+Look at **`λ = +2.4`** vs. **`λ = +0.4`**: that exact contrast explains why deep networks suffer from **exploding gradients** (`|λ| > 1`) and **vanishing gradients** (`|λ| < 1`) during [Backpropagation](/learn/backpropagation)!
+
+---
+
+## Power Iteration: how Google PageRank finds the #1 Eigenvector
+
+On a billion-page web graph, you could never solve a billion-degree polynomial by hand. Instead, you pick almost *any* starting arrow and keep multiplying by `A` and normalising back to length 1!
+
+Click **Multiply by A & Normalise** six times below to watch an arrow starting way over at **`125°`** snap straight onto the dominant `45°` eigenvector automatically!
+
+<div id="power-iteration" class="scroll-mt-24"></div>
+
+<PowerIterationLab client:load />
+
+---
+
+## The Spectral Theorem: why Eigenvectors literally ARE PCA
+
+In [Principal Component Analysis (PCA)](/learn/principal-component-analysis), we compute the dataset's **covariance matrix `Σ`** (a square matrix that is always **symmetric**, meaning `Σ = Σᵀ`).
+
+By one of the most celebrated theorems in all of mathematics (**the Spectral Theorem**), every real symmetric matrix has **purely real eigenvalues** and **90° orthogonal eigenvectors**! Slide feature correlation **`ρ`** below to watch the covariance eigenvectors align cleanly along **`PC1`** and **`PC2`**!
+
+<div id="covariance-pca" class="scroll-mt-24"></div>
+
+<CovariancePcaBridgeLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Characteristic Equation, Determinant/Trace Identities & Spectral Decomposition" tag="Thesis / Reference">
+  **1. The Characteristic Equation:** Rewriting <InlineMath latex="\mathbf{A}\mathbf{v} = \lambda\mathbf{v}" /> as <InlineMath latex="(\mathbf{A} - \lambda\mathbf{I})\mathbf{v} = \mathbf{0}" /> shows a non-zero eigenvector exists if and only if <InlineMath latex="\mathbf{A} - \lambda\mathbf{I}" /> collapses space (singular):
+
+  <MathBlock latex="\det(\mathbf{A} - \lambda\mathbf{I}) = 0" />
+
+  **2. Trace & Determinant Shortcuts:** For any <InlineMath latex="n \times n" /> matrix with eigenvalues <InlineMath latex="\lambda_1, \dots, \lambda_n" />, the sum equals the trace and the product equals the determinant: <InlineMath latex="\sum_i \lambda_i = \operatorname{tr}(\mathbf{A})" /> and <InlineMath latex="\prod_i \lambda_i = \det(\mathbf{A})" />.
+
+  **3. Spectral Decomposition (Symmetric Matrices):** Every real symmetric matrix <InlineMath latex="\mathbf{\Sigma} = \mathbf{\Sigma}^\top" /> factorises into an orthonormal eigenbasis <InlineMath latex="\mathbf{Q}" /> and diagonal eigenvalue matrix <InlineMath latex="\mathbf{\Lambda}" />:
+
+  <MathBlock latex="\mathbf{\Sigma} = \mathbf{Q}\,\mathbf{\Lambda}\,\mathbf{Q}^\top = \sum_{i=1}^{d} \lambda_i\,\mathbf{q}_i \mathbf{q}_i^\top" />
+</DeepDive>
+
+<DeepDive title="See Eigendecomposition in NumPy (eig vs. eigh)" tag="Optional Code">
+  <CodeBlock language="python">{`import numpy as np
+
+# Use eigh() for symmetric matrices (covariance, Hessians): faster & guaranteed real!
+Sigma = np.array([[1.0, 0.8],
+                  [0.8, 1.0]])
+
+eigenvalues, eigenvectors = np.linalg.eigh(Sigma)
+# eigh sorts ascending; reverse so PC1 (largest variance) comes first:
+idx = eigenvalues.argsort()[::-1]
+print("Eigenvalues (PC1, PC2):", np.round(eigenvalues[idx], 2))  # [1.8, 0.2]
+print("PC1 eigenvector:", np.round(eigenvectors[:, idx[0]], 2))  # [0.71, 0.71]`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Shifting from Linear Algebra to Calculus: how models actually learn
+
+Linear algebra (vectors, spaces, matrices, and eigenvectors) describes **what a model computes** during a forward pass. Now we need **calculus** to answer the second half of ML: *which direction should I nudge every weight to push loss downhill?*
+
+Next up: [Derivatives, Slopes & the Gradient](/learn/derivatives-gradients).

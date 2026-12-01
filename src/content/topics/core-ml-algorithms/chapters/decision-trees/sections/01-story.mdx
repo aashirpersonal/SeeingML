@@ -1,0 +1,116 @@
+---
+id: "dt-story"
+chapterId: "decision-trees"
+type: "narrative"
+order: 1
+title: "Decision Trees Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "A Decision Tree learns a flowchart of simple yes/no threshold fences, greedily picking whichever cut makes the two child buckets purest."
+  - "Gini Impurity and Shannon Entropy measure node messiness identically in practice (0 = pure, peak at 50/50); CART prefers Gini purely because it avoids logarithms."
+  - "Left unconstrained, a deep tree memorises every single noisy outlier into surgical sliver boxes; restrict max_depth, min_samples_leaf, or ccp_alpha pruning to generalise."
+  - "Single trees need zero feature scaling and are effortless to explain to regulators, yet suffer from high variance and jagged staircases on diagonal patterns."
+---
+
+import { TreeSplitCutLab } from '@components/labs/decision-trees/TreeSplitCutLab';
+import { TreeDepthLab } from '@components/labs/decision-trees/TreeDepthLab';
+import { GiniVsEntropyLab } from '@components/labs/decision-trees/GiniVsEntropyLab';
+import { TreeInstabilityLab } from '@components/labs/decision-trees/TreeInstabilityLab';
+
+Think of how a veteran bank officer reviews small-business loan applications. They do not multiply weights by a sigmoid curve in their head. They follow a crisp mental checklist: *First, is the Credit Score at least 635? If yes, is Annual Income above £45k?*
+
+A **Decision Tree** discovers that exact checklist automatically from past data. At every step, it draws one straight vertical or horizontal fence through your scatter plot, trying to separate Approved loans cleanly from Rejected loans so each new bucket is as **pure** (single-colour) as possible.
+
+Switch between **Credit Score** and **Annual Income** below, slide the decision fence, and watch **Gini Impurity Reduction** climb to its exact mathematical peak!
+
+<div id="split-fences" class="scroll-mt-24"></div>
+
+<TreeSplitCutLab client:load />
+
+Notice a massive everyday superpower of Decision Trees: **they do not care about feature scaling!** Whether Annual Income is written in pounds (`£45,000`) or thousands (`45`), the exact same rank-order fence separates the exact same applicants.
+
+---
+
+## Growing the tree: from clean rules to overfitted boxes
+
+Once the root question splits the room in two, the tree repeats the exact same trick inside each child bucket (called **recursive binary splitting**).
+
+One question gives a blunt **Decision Stump** (`Depth 1`). Two or three levels carve sensible approval rules. What happens if you let the tree keep growing to `Depth 6`? Click through the depths below and watch both **Training Accuracy** and **Unseen Test Accuracy** (the hollow diamonds)!
+
+<div id="tree-depth" class="scroll-mt-24"></div>
+
+<TreeDepthLab client:load />
+
+Look closely at **Depth 6**: it hits `100%` on the Training circles by carving tiny surgical trap boxes around the two noisy outlier applicants, immediately misclassifying unseen Test diamonds sitting nearby! That is why production trees ALWAYS use regularisation controls like `max_depth`, `min_samples_leaf`, or **cost-complexity pruning** (`ccp_alpha`).
+
+---
+
+## Gini Impurity vs. Shannon Entropy: does it matter?
+
+Open scikit-learn's `DecisionTreeClassifier` and you immediately meet a choice: `criterion="gini"` (default) or `criterion="entropy"`. Both formulas score how mixed a bucket is (`0` when completely pure, maximum when split 50/50).
+
+Drag the bucket mix slider below to see both curves side by side, along with half-Entropy drawn as a dashed line.
+
+<div id="gini-vs-entropy" class="scroll-mt-24"></div>
+
+<GiniVsEntropyLab client:load />
+
+Because their curves share practically the identical bowl shape, **Gini and Entropy choose the exact same split roughly 98% of the time**. Standard CART implementations default to Gini simply because squaring numbers (`p²`) runs faster than computing logarithms (`log₂ p`).
+
+---
+
+## The two blind spots of a single Decision Tree
+
+If Decision Trees are fast, scale-free, and readable by non-technical stakeholders, why do Kaggle winners and production teams almost never ship a **single** tree?
+
+Explore both weaknesses below: extreme **Instability (High Variance)** when just a few rows change, and clunky **Staircase Boundaries** whenever a real-world rule tilts diagonally.
+
+<div id="tree-limits" class="scroll-mt-24"></div>
+
+<TreeInstabilityLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See CART Impurity Objectives, Regression MSE & Cost-Complexity Pruning" tag="Thesis / Reference">
+  **1. Classification Impurity Criteria (Breiman et al., 1984):** For a node <InlineMath latex="m" /> containing <InlineMath latex="C" /> classes with empirical proportions <InlineMath latex="p_{m,k}" />, **Gini Impurity** measures the probability of misclassifying a randomly chosen element if labelled according to the node's class distribution, while **Shannon Entropy** measures expected surprise in bits:
+
+  <MathBlock latex="G(m) = 1 - \sum_{k=1}^{C} p_{m,k}^2, \qquad H(m) = -\sum_{k=1}^{C} p_{m,k} \log_2 p_{m,k}" />
+
+  At each step, CART picks the feature <InlineMath latex="j" /> and threshold <InlineMath latex="t" /> minimising the sample-weighted child impurity (equivalently maximising **Impurity Reduction / Information Gain**):
+
+  <MathBlock latex="\Delta I(m; j, t) = I(m) - \frac{n_L}{n_m}\,I(m_L) - \frac{n_R}{n_m}\,I(m_R)" />
+
+  **2. Regression Trees:** For continuous targets <InlineMath latex="y \in \mathbb{R}" />, CART replaces Gini with within-node **Mean Squared Error (Variance)** around each child mean <InlineMath latex="\bar{y}_L, \bar{y}_R" />, outputting the piecewise-constant leaf average <InlineMath latex="\hat{y}(x) = \bar{y}_m" />.
+
+  **3. Minimal Cost-Complexity Pruning (Weakest-Link Pruning):** Finding the globally optimal binary tree is NP-complete (Hyafil &amp; Rivest, 1976), so CART grows greedily and prunes back by minimising penalised empirical risk across subtrees <InlineMath latex="T" /> with <InlineMath latex="|T|" /> terminal leaves:
+
+  <MathBlock latex="R_\alpha(T) = R(T) + \alpha\,|T|" />
+
+  Larger <InlineMath latex="\alpha \ge 0" /> (`ccp_alpha` in scikit-learn) collapses leaves whose impurity reduction fails to justify an extra split, directly trading tiny training gains for dramatic test-set stability.
+</DeepDive>
+
+<DeepDive title="See Pruned Decision Tree in Python (No Scaler Needed!)" tag="Optional Code">
+  <CodeBlock language="python">{`from sklearn.tree import DecisionTreeClassifier, export_text
+from sklearn.model_selection import cross_val_score
+
+# Notice: NO StandardScaler needed because trees split purely on rank thresholds!
+tree = DecisionTreeClassifier(
+    criterion="gini",
+    max_depth=3,          # prevents deep memorisation boxes
+    min_samples_leaf=5,   # ensures every leaf represents real volume
+    ccp_alpha=0.01,       # cost-complexity pruning penalty
+    random_state=42,
+)
+tree.fit(X_train, y_train)
+
+print("5-fold CV accuracy:", cross_val_score(tree, X_train, y_train, cv=5).mean().round(3))
+print(export_text(tree, feature_names=["credit_score", "annual_income"]))`}</CodeBlock>
+</DeepDive>
+
+---
+
+## How do we cure a single tree's jitteriness?
+
+You just saw a single tree swing wildly when 4 borderline rows changed. Imagine instead growing **100 slightly different trees** on random slices of your data and features, and letting the whole forest vote together.
+
+Next up: [Random Forests](/learn/random-forests).

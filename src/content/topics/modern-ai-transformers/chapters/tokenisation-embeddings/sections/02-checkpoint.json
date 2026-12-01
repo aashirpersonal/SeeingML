@@ -1,0 +1,61 @@
+{
+  "id": "tok-checkpoint",
+  "chapterId": "tokenisation-embeddings",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "tok-q1",
+      "type": "multiple-choice",
+      "question": "Why do modern LLMs split text using Byte-Pair Encoding (BPE) subword tokens instead of splitting strictly into whole English words?",
+      "options": [
+        "Subwords keep common words as 1 token while cleanly breaking rare words, code, and typos into reusable pieces with zero out-of-vocabulary failures",
+        "Because BPE deletes all spaces and punctuation",
+        "Because whole words cannot be mapped to integers",
+        "Because BPE turns every letter into its own token"
+      ],
+      "correct": 0,
+      "explanation": "BPE balances compact sequence length (common words stay intact) with 100% open-vocabulary coverage down to raw UTF-8 bytes.",
+      "linkedObjective": "tok-obj-1"
+    },
+    {
+      "id": "tok-q2",
+      "type": "multiple-choice",
+      "question": "Why did LLMs historically struggle to count how many times the letter 'r' appears in 'strawberry'?",
+      "options": [
+        "The tokeniser converts 'strawberry' into opaque multi-letter integer IDs ('straw' + 'berry'), so the model never sees individual characters directly",
+        "The model does not know the alphabet",
+        "Cosine similarity cannot compare fruits",
+        "Because 'r' is removed during embedding lookup"
+      ],
+      "correct": 0,
+      "explanation": "Subword tokenisation hides character-level spelling inside single integer IDs, making spelling and letter-counting puzzles surprisingly awkward without extra reasoning or code tools.",
+      "linkedObjective": "tok-obj-1"
+    },
+    {
+      "id": "tok-q3",
+      "type": "multiple-choice",
+      "question": "What key advantage do Contextual Transformer embeddings have over classic static Word2Vec embeddings?",
+      "options": [
+        "A word's vector shifts dynamically depending on surrounding words, separating 'river bank' cleanly from 'financial bank'",
+        "They use smaller integers for token IDs",
+        "They require zero training data",
+        "They assign every word the exact same coordinate"
+      ],
+      "correct": 0,
+      "explanation": "Static embeddings map each spelling to one permanent point, whereas Transformer self-attention blends context from surrounding tokens into every word's representation.",
+      "linkedObjective": "tok-obj-4"
+    },
+    {
+      "id": "tok-q4",
+      "type": "true-or-false",
+      "statement": "Under the hood, a neural network's token embedding layer (nn.Embedding) is simply a learnable lookup matrix of shape (Vocab Size × d_model) updated via Backpropagation.",
+      "correct": true,
+      "explanation": "True! Each token ID selects one row vector from that trainable table, and gradients during training gradually organise similar tokens into clean geometric clusters.",
+      "linkedObjective": "tok-obj-2"
+    }
+  ]
+}

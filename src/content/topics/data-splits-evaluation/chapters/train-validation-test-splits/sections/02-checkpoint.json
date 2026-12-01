@@ -1,0 +1,61 @@
+{
+  "id": "tvt-checkpoint",
+  "chapterId": "train-validation-test-splits",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "tvt-q1",
+      "type": "multiple-choice",
+      "question": "A data scientist scales all 5,000 customer rows using StandardScaler, then splits them 80/20 into train and test sets. What went wrong?",
+      "options": [
+        "Preprocessing data leakage: test-set averages and spreads leaked into the training features before splitting",
+        "80/20 is always an illegal split ratio",
+        "StandardScaler only works on text data",
+        "Nothing went wrong as long as random_state=42 was set"
+      ],
+      "correct": 0,
+      "explanation": "Always split first, then fit scalers, imputers, and encoders on the Training Set only. Fitting on the full dataset leaks test-set statistics into training.",
+      "linkedObjective": "tvt-obj-3"
+    },
+    {
+      "id": "tvt-q2",
+      "type": "multiple-choice",
+      "question": "You want to forecast next month's grocery store demand using three years of daily sales records. Which split is honest?",
+      "options": [
+        "Chronological split: train on the earliest 30 months, validate on months 31 to 33, and test on the final 3 months",
+        "Randomly shuffle all 1,095 days and take 20% for the test set",
+        "Put every Monday in the test set and all other days in training",
+        "Duplicate the summer months so train and test look identical"
+      ],
+      "correct": 0,
+      "explanation": "Shuffling time-ordered rows randomly lets the model peek at neighbouring future days to guess today. A chronological split mirrors real production forecasting.",
+      "linkedObjective": "tvt-obj-3"
+    },
+    {
+      "id": "tvt-q3",
+      "type": "multiple-choice",
+      "question": "A team tests 30 different model configurations directly on their test set and reports the highest score (93%) to leadership. Why is 93% likely misleading?",
+      "options": [
+        "Repeatedly picking the top score on the same set exploits finite-sample luck (winner's curse), inflating the score above real unseen performance",
+        "Testing 30 models makes Python round numbers upward",
+        "A model can never score above 90% in real life",
+        "Because they didn't train on the test set directly, 93% is guaranteed to be exact"
+      ],
+      "correct": 0,
+      "explanation": "Every peek at the test set to guide decisions contaminates its independence. Use a separate validation set for tuning and open the test vault once at the end.",
+      "linkedObjective": "tvt-obj-2"
+    },
+    {
+      "id": "tvt-q4",
+      "type": "true-or-false",
+      "statement": "If a medical dataset has 10 X-ray scans per patient across 200 patients, randomly splitting individual scans 80/20 is safe.",
+      "correct": false,
+      "explanation": "False! A random scan-level split puts the same patient's X-rays in both training and test sets, letting the model recognise the patient's anatomy rather than the disease. Always split by patient (group split).",
+      "linkedObjective": "tvt-obj-4"
+    }
+  ]
+}

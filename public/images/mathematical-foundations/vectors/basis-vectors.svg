@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 240" fill="none" role="img" aria-label="Two basis vectors e₁ and e₂ drawn as colored arrows from the origin, with a deformed parallelogram grid">
+  <defs>
+    <clipPath id="bv-clip">
+      <rect x="0" y="0" width="280" height="240"/>
+    </clipPath>
+    <marker id="bv-arr-e1" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,-4L10,0L0,4" fill="var(--color-accent)"/>
+    </marker>
+    <marker id="bv-arr-e2" viewBox="0 -5 10 10" refX="8" refY="0" markerWidth="6" markerHeight="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,-4L10,0L0,4" fill="var(--color-domain-5)"/>
+    </marker>
+  </defs>
+
+  <!-- Grid lines in e₁ direction (horizontal, offset by n*e₂) -->
+  <!-- e₁=(1,0), e₂=(0.5,1); scale=60px; origin=(100,180) -->
+  <!-- n*e₂ in px: n*(30, -60); line extends ±180px in e₁ direction -->
+  <g clip-path="url(#bv-clip)" stroke="var(--color-border-subtle)" stroke-width="0.75">
+    <!-- n=-1: base=(70,240) -->
+    <line x1="-110" y1="240" x2="250" y2="240"/>
+    <!-- n=0: base=(100,180) -->
+    <line x1="-80" y1="180" x2="280" y2="180"/>
+    <!-- n=1: base=(130,120) -->
+    <line x1="-50" y1="120" x2="310" y2="120"/>
+    <!-- n=2: base=(160,60) -->
+    <line x1="-20" y1="60" x2="340" y2="60"/>
+    <!-- n=3: base=(190,0) -->
+    <line x1="10" y1="0" x2="370" y2="0"/>
+
+    <!-- Grid lines in e₂ direction (diagonal, offset by n*e₁) -->
+    <!-- n*e₁ in px: n*(60,0); line extends t*30, t*(-60) for t in ±3 -->
+    <!-- n=-1: base=(40,180), extends: (40±90, 180∓180) -->
+    <line x1="-50" y1="360" x2="130" y2="0"/>
+    <!-- n=0: base=(100,180) -->
+    <line x1="10" y1="360" x2="190" y2="0"/>
+    <!-- n=1: base=(160,180) -->
+    <line x1="70" y1="360" x2="250" y2="0"/>
+    <!-- n=2: base=(220,180) -->
+    <line x1="130" y1="360" x2="310" y2="0"/>
+    <!-- n=3: base=(280,180) -->
+    <line x1="190" y1="360" x2="370" y2="0"/>
+  </g>
+
+  <!-- Unit cell highlight: (100,180) → (160,180) → (190,120) → (130,120) -->
+  <polygon
+    points="100,180 160,180 190,120 130,120"
+    fill="var(--color-accent)"
+    fill-opacity="0.09"
+    stroke="var(--color-accent)"
+    stroke-width="1"
+    stroke-opacity="0.35"
+    clip-path="url(#bv-clip)"
+  />
+
+  <!-- Origin dot -->
+  <circle cx="100" cy="180" r="3" fill="var(--color-text-subtle)"/>
+
+  <!-- e₁ arrow: origin (100,180) → tip (160,180); shorten line for arrowhead -->
+  <line
+    x1="100" y1="180"
+    x2="150" y2="180"
+    stroke="var(--color-accent)"
+    stroke-width="2.5"
+    marker-end="url(#bv-arr-e1)"
+  />
+  <text x="164" y="196" font-size="12" fill="var(--color-accent)" font-weight="600" font-family="sans-serif">e₁</text>
+
+  <!-- e₂ arrow: origin (100,180) → tip (130,120); direction (30,-60), unit≈(0.447,-0.894) -->
+  <!-- Shorten by ~10px: endpoint ≈ (100+30-4.5, 180-60+8.9) ≈ (125.5, 128.9) -->
+  <line
+    x1="100" y1="180"
+    x2="125" y2="129"
+    stroke="var(--color-domain-5)"
+    stroke-width="2.5"
+    marker-end="url(#bv-arr-e2)"
+  />
+  <text x="106" y="113" font-size="12" fill="var(--color-domain-5)" font-weight="600" font-family="sans-serif">e₂</text>
+</svg>

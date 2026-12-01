@@ -1,0 +1,111 @@
+{
+  "id": "overfitting-underfitting",
+  "topicId": "data-splits-evaluation",
+  "domainId": "how-machines-learn",
+  "slug": "overfitting-underfitting",
+  "title": "Overfitting and Underfitting",
+  "shortTitle": "Overfitting & Underfitting",
+  "tagline": "How to tell real learning apart from blind memorisation, understand the bias-variance tradeoff, and cure overfit models.",
+  "overview": "An interactive visual guide to overfitting, underfitting, and the bias-variance tradeoff. Drag polynomial curve flexibility on café iced-coffee sales, watch the U-shaped validation curve live, explore the bias-variance dartboard, cure overfitting with Ridge regularisation and more data, and diagnose learning curves.",
+  "realWorldHook": "A tailor cuts a suit so tight to your exact standing posture that you cannot lift your arms. Another sells a shapeless tent. Machine learning models fall into the exact same two traps.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "ovf-obj-1",
+      "bloom": "understand",
+      "text": "Distinguish underfitting (high bias) from overfitting (high variance) visually and from the gap between training and validation error."
+    },
+    {
+      "id": "ovf-obj-2",
+      "bloom": "understand",
+      "text": "Explain the bias-variance tradeoff using repeated sample fits and the dartboard intuition."
+    },
+    {
+      "id": "ovf-obj-3",
+      "bloom": "apply",
+      "text": "Cure an overfit model using three levers: collecting more training data, adding regularisation (Ridge/Lasso), or reducing model flexibility."
+    },
+    {
+      "id": "ovf-obj-4",
+      "bloom": "analyse",
+      "text": "Read learning curves to decide whether a struggling model needs more training data or stronger features and capacity."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is overfitting in machine learning in simple terms?",
+      "answer": "Overfitting happens when a model memorises random quirks and noise inside its training data instead of learning the true underlying pattern. It looks brilliant on training examples (near-zero error) but makes wild mistakes on fresh unseen data."
+    },
+    {
+      "question": "What is the difference between overfitting and underfitting?",
+      "answer": "Underfitting means a model is too rigid to capture the real pattern, causing high error on both training and test data. Overfitting means a model is overly flexible and chases noise, causing tiny training error alongside high test error."
+    },
+    {
+      "question": "What is the bias-variance tradeoff?",
+      "answer": "Bias is systematic error from an overly simple model consistently missing the true curve. Variance is instability from an overly complex model changing wildly whenever the training sample changes. Lowering one tends to raise the other, so you tune model flexibility to minimise their sum."
+    },
+    {
+      "question": "How do you fix overfitting in practice?",
+      "answer": "The three most reliable fixes are: collecting more diverse training examples, adding regularisation (such as Ridge L2 or Lasso L1 penalties that discourage extreme weights), and simplifying the model or pruning excess features."
+    },
+    {
+      "question": "Will adding more training data always fix a bad model?",
+      "answer": "No. More data shrinks variance and helps an overfit model dramatically, but if a model is underfitting (for example, fitting a straight line to curved data), even a million extra rows will still plateau at high error."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ovf-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Overfitting and Underfitting Explained Visually"
+    },
+    {
+      "id": "ovf-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": "train-validation-test-splits",
+  "nextChapterId": "cross-validation",
+  "seo": {
+    "title": "Overfitting & Underfitting: Visual ML Guide | SeeingML",
+    "description": "Learn overfitting, underfitting, and the bias-variance tradeoff visually: drag curve complexity, see U-shaped test error, and test Ridge regularisation.",
+    "keywords": [
+      "overfitting and underfitting",
+      "bias variance tradeoff explained",
+      "overfitting in machine learning",
+      "regularisation ridge lasso",
+      "learning curves machine learning",
+      "generalisation gap"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/overfitting-underfitting",
+    "ogTitle": "Overfitting & Underfitting: Visual ML Guide | SeeingML",
+    "ogDescription": "Drag polynomial flexibility, inspect the bias-variance dartboard, cure overfitting with Ridge regularisation, and diagnose learning curves in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/overfitting-underfitting.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Overfitting & Underfitting: Visual ML Guide | SeeingML",
+    "twitterDescription": "See real learning vs memorisation in 9 minutes through 4 interactive visual labs covering complexity, bias-variance, regularisation, and learning curves.",
+    "twitterImage": "https://seeingml.com/og/overfitting-underfitting.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

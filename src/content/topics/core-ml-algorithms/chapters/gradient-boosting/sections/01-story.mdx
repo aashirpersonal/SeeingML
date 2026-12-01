@@ -1,0 +1,111 @@
+---
+id: "gb-story"
+chapterId: "gradient-boosting"
+type: "narrative"
+order: 1
+title: "Gradient Boosting Explained Visually"
+estimatedMinutes: 8
+keyPoints:
+  - "Gradient Boosting chains shallow trees sequentially, where every brand-new tree specifically predicts the leftover errors (negative gradients) of the ensemble so far."
+  - "Multiplying each tree's correction by a small learning rate (shrinkage, typically 0.03 to 0.15) stops the model from chasing noisy training spikes."
+  - "Unlike Random Forests, growing too many boosted trees eventually overfits noise; always monitor a validation split with early stopping."
+  - "XGBoost, LightGBM, and CatBoost remain the undisputed workhorses of real-world tabular data because histogram splits, 2nd-order regularisation, and native categorical handling scale effortlessly."
+---
+
+import { ResidualRelayLab } from '@components/labs/gradient-boosting/ResidualRelayLab';
+import { ShrinkageLearningRateLab } from '@components/labs/gradient-boosting/ShrinkageLearningRateLab';
+import { BaggingVsBoostingLab } from '@components/labs/gradient-boosting/BaggingVsBoostingLab';
+import { ModernGbdtsLab } from '@components/labs/gradient-boosting/ModernGbdtsLab';
+
+Imagine trying to sink a 400-yard golf hole. You never expect one magic swing to drop straight into the cup. Your first swing gets you roughly 300 yards closer, your second swing closes the remaining 90 yards, and a careful final putt taps in the last 10 feet.
+
+**Gradient Boosted Decision Trees (GBDTs)** solve prediction problems with that exact sequential relay strategy. Instead of growing 300 deep independent trees in parallel like a [Random Forest](/learn/random-forests), Gradient Boosting starts with one flat guess, inspects every **leftover mistake (residual)**, and trains a tiny shallow tree strictly to patch those mistakes!
+
+Click through **Start (0)** up to **+18 Trees** below on a city's hourly bike-share demand, and watch the bottom **Leftover Mistakes** bars shrink flat toward zero!
+
+<div id="residual-relay" class="scroll-mt-24"></div>
+
+<ResidualRelayLab client:load />
+
+Because each shallow tree only takes a small corrective bite, a handful of tiny depth-2 trees stitch together to hug complex, wavy real-world patterns that a straight line could never touch.
+
+---
+
+## Learning Rate (Shrinkage): why tiny careful steps win
+
+What happens if you let every new tree leap 85% of the way onto its leftover errors (`lr = 0.85`)? It immediately pounces onto random one-off noisy hours (`11:00` and `15:00`) and builds a jagged roller coaster.
+
+Shrink each tree's vote to a gentle `lr = 0.15`, and the team glides calmly toward the true demand wave instead! Switch between **Reckless (`lr = 0.85`)** and **Gentle Shrinkage (`lr = 0.15`)** below and slide the number of boosting rounds to compare **Unseen Test RMSE**.
+
+<div id="shrinkage" class="scroll-mt-24"></div>
+
+<ShrinkageLearningRateLab client:load />
+
+In real-world projects, engineers pair a low learning rate (`0.03` to `0.10`) with a higher tree budget (`500` to `3,000` rounds) and let **Early Stopping** pause automatically the moment validation loss stops improving.
+
+---
+
+## Random Forest (Bagging) vs. Gradient Boosting
+
+This is one of the most common interview and architecture questions in machine learning: *both build ensembles of trees, so how do their error curves behave differently?*
+
+Drag the **Ensemble Size** slider from `1` to `100` trees below to witness the exact trade-off: Random Forests cut **variance** and plateau safely forever, whereas Gradient Boosting cuts **bias** even deeper, then climbs back up if you forget Early Stopping!
+
+<div id="bagging-vs-boosting" class="scroll-mt-24"></div>
+
+<BaggingVsBoostingLab client:load />
+
+---
+
+## The Big Three of tabular ML: XGBoost, LightGBM & CatBoost
+
+If you check Kaggle leaderboards, credit risk engines, demand forecasting pipelines, and hospital triage models on structured tables (CSVs / SQL tables), three modern Gradient Boosting libraries dominate over deep neural networks year after year.
+
+Click each engine below to understand what engineering breakthrough makes it special and when to reach for it.
+
+<div id="modern-gbdts" class="scroll-mt-24"></div>
+
+<ModernGbdtsLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Functional Gradient Descent (Friedman, 2001) & XGBoost 2nd-Order Leaves" tag="Thesis / Reference">
+  **1. Boosting as Gradient Descent in Function Space (Friedman, 2001):** Given a differentiable loss <InlineMath latex="\mathcal{L}(y_i, F(x_i))" />, Gradient Boosting builds an additive model <InlineMath latex="F_M(x) = F_0(x) + \sum_{m=1}^{M} \eta\,h_m(x)" />. At round <InlineMath latex="m" />, it computes **pseudo-residuals** equal to the negative gradient of the loss with respect to current predictions:
+
+  <MathBlock latex="r_{i,m} = -\left[\frac{\partial \mathcal{L}(y_i, F(x_i))}{\partial F(x_i)}\right]_{F = F_{m-1}}" />
+
+  For Squared Error <InlineMath latex="\mathcal{L} = \frac{1}{2}(y_i - F(x_i))^2" />, this negative gradient simplifies identically to the raw residual <InlineMath latex="r_{i,m} = y_i - F_{m-1}(x_i)" />. For binary Log-Loss classification, <InlineMath latex="r_{i,m} = y_i - \sigma(F_{m-1}(x_i))" /> (actual label minus predicted probability!). Each shallow tree <InlineMath latex="h_m" /> is fitted to <InlineMath latex="r_{i,m}" /> and shrunk by learning rate <InlineMath latex="\eta \in (0, 1]" />.
+
+  **2. XGBoost 2nd-Order Taylor Approximation &amp; Optimal Leaf Weights (Chen &amp; Guestrin, 2016):** XGBoost accelerates and regularises boosting by taking a second-order Taylor expansion using per-sample gradient <InlineMath latex="g_i = \partial_{\hat{y}} \mathcal{L}" /> and Hessian curvature <InlineMath latex="h_i = \partial_{\hat{y}}^2 \mathcal{L}" />, plus explicit leaf penalty <InlineMath latex="\Omega(f) = \gamma T + \frac{1}{2}\lambda \sum_{j=1}^{T} w_j^2" />:
+
+  <MathBlock latex="w_j^* = -\frac{\sum_{i \in I_j} g_i}{\sum_{i \in I_j} h_i + \lambda}, \qquad \text{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda}\right] - \gamma" />
+
+  Notice how <InlineMath latex="\lambda" /> shrinks extreme leaf weights on tiny noisy leaves (analogous to Ridge <InlineMath latex="L_2" /> regularisation), while <InlineMath latex="\gamma" /> refuses to create any new branch whose gain fails to clear the complexity threshold!
+</DeepDive>
+
+<DeepDive title="See Modern Histogram Gradient Boosting with Early Stopping in Python" tag="Optional Code">
+  <CodeBlock language="python">{`# Built right into modern scikit-learn (inspired directly by LightGBM!)
+from sklearn.ensemble import HistGradientBoostingRegressor
+
+gbdt = HistGradientBoostingRegressor(
+    learning_rate=0.05,        # gentle shrinkage
+    max_iter=500,              # generous round budget
+    max_leaf_nodes=31,         # controls tree complexity
+    l2_regularization=1.0,     # shrinks noisy leaves
+    early_stopping=True,       # automatically stops when validation plateaus
+    validation_fraction=0.15,
+    n_iter_no_change=20,
+    random_state=42,
+)
+gbdt.fit(X_train, y_train)
+print("Stopped cleanly at round:", gbdt.n_iter_)
+print("Test R^2:", round(gbdt.score(X_test, y_test), 3))`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Beyond axis-aligned trees: geometry, margins & kernels
+
+Trees and boosted forests slice space strictly along perpendicular boxes (`X < c`). What if your data comes from high-dimensional text, biology, or curved geometric rings where you want the **widest, safest buffer highway** between classes instead of boxes?
+
+Next up: [Support Vector Machines (SVM)](/learn/support-vector-machines).

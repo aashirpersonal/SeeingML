@@ -1,0 +1,119 @@
+---
+id: "act-story"
+chapterId: "activation-functions"
+type: "narrative"
+order: 1
+title: "Activation Functions Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "Without a non-linear activation switch between layers, stacking 100 linear layers algebraically collapses into a single straight line."
+  - "An activation's derivative (slope f'(z)) controls how fast weights learn during Backpropagation: flat regions stall training completely."
+  - "Sigmoid's tiny peak slope (0.25) causes Vanishing Gradients in deep stacks (0.25^6 = 0.02%), whereas ReLU's constant positive slope (1.0) unlocks deep networks."
+  - "Use ReLU, Leaky ReLU, or GELU inside hidden layers (preventing Dying ReLU), and reserve Linear, Sigmoid, or Softmax for the final output layer."
+---
+
+import { LinearCollapseLab } from '@components/labs/activation-functions/LinearCollapseLab';
+import { ActivationGalleryLab } from '@components/labs/activation-functions/ActivationGalleryLab';
+import { VanishingGradientLab } from '@components/labs/activation-functions/VanishingGradientLab';
+import { DyingReluLab } from '@components/labs/activation-functions/DyingReluLab';
+
+Here is one of the coolest mathematical surprises in Deep Learning: build a giant 10-layer neural network with millions of weights, leave out **Activation Functions**, and try fitting a simple V-shaped curve. No matter how long you train it, the entire 10-layer network can **only ever draw one flat straight line**!
+
+Why? Because a straight line plugged into another straight line (`w₂ · (w₁ · x + b₁) + b₂`) simply multiplies out into one combined straight line (`(w₂w₁)x + b_new`).
+
+Drag `w₁` and `w₂` below with **No Activation** selected to verify it never bends, then flip **Turn On ReLU Hinge** to watch it fold effortlessly onto the V-shape!
+
+<div id="linear-collapse" class="scroll-mt-24"></div>
+
+<LinearCollapseLab client:load />
+
+---
+
+## Meet the five everyday activation switches (and their slopes!)
+
+When choosing an activation function, deep learning engineers actually care about **two curves at once**:
+
+1. **The output `f(z)`** (solid purple line): what signal moves forward to the next layer.
+2. **The slope `f'(z)`** (dashed green line): how strongly learning feedback travels backward! Wherever the green dashed slope drops to `0`, learning stalls completely.
+
+Click through **ReLU**, **Sigmoid**, **Tanh**, **Leaky ReLU**, and **GELU** below, and drag the input probe `z` from `-5.0` to `+5.0` to inspect both curves simultaneously!
+
+<div id="activation-gallery" class="scroll-mt-24"></div>
+
+<ActivationGalleryLab client:load />
+
+A crisp practical cheat sheet for output layers vs. hidden layers:
+- **Hidden layers:** Default to **ReLU** (fast, clean CNN/MLP workhorse) or **GELU / SiLU** (smooth modern Transformer / LLM favourite).
+- **Final output layer:** Use **None (Linear)** for regression prices, **Sigmoid** for binary yes/no probability, or **Softmax** when picking 1 winner out of 3+ classes so all probabilities sum cleanly to `100%`.
+
+---
+
+## Why Sigmoid killed deep networks in the 1990s (Vanishing Gradients)
+
+Before 2010, researchers put **Sigmoid** inside every hidden layer because its smooth S-curve looked biologically natural. Then they tried stacking 6 or 10 layers deep, and early layers simply stopped learning!
+
+Look back at Sigmoid's dashed green slope curve above: even at its very steepest midpoint (`z = 0`), Sigmoid's slope is at most **`0.25`** (and near `0.01` in the tails!). Toggle **Sigmoid**, **Tanh**, and **ReLU** below to watch what happens when six layers multiply those slopes backward!
+
+<div id="vanishing-gradient" class="scroll-mt-24"></div>
+
+<VanishingGradientLab client:load />
+
+Replacing Sigmoid with **ReLU** (Nair &amp; Hinton, 2010; AlexNet, 2012) immediately removed that exponential decay on active neurons and sparked the modern Deep Learning boom!
+
+---
+
+## ReLU's one catch: the "Dying ReLU" trap
+
+ReLU's flat zero shelf for negative inputs (`z < 0`) is super fast, yet carries one famous trap: if a large negative gradient update shoves a neuron's bias deeply negative so every single training row lands below zero, **both its output AND its slope freeze at `0.00` forever**!
+
+Slide the bias down below `-2.2` with **Standard ReLU** selected to kill the neuron, then click **Leaky ReLU** or **GELU** to rescue gradient flow immediately!
+
+<div id="dying-relu" class="scroll-mt-24"></div>
+
+<DyingReluLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Analytic Formulas, Softmax & Modern SwiGLU Activations" tag="Thesis / Reference">
+  **1. Core Hidden Activations &amp; Derivatives:**
+
+  <MathBlock latex="\text{ReLU}(z) = \max(0, z), \qquad \text{LeakyReLU}_\alpha(z) = \begin{cases} z & z > 0 \\ \alpha z & z \le 0 \end{cases}" />
+
+  <MathBlock latex="\sigma(z) = \frac{1}{1 + e^{-z}}, \quad \sigma'(z) = \sigma(z)\big(1 - \sigma(z)\big) \le \frac{1}{4}" />
+
+  <MathBlock latex="\text{GELU}(z) = z\,\Phi(z) \approx \frac{1}{2}z\left[1 + \tanh\!\left(\sqrt{\frac{2}{\pi}}\big(z + 0.044715\,z^3\big)\right)\right]" />
+
+  where <InlineMath latex="\Phi(z)" /> is the standard Normal CDF (Hendrycks &amp; Gimpel, 2016). Notice how GELU smoothly weights inputs by their Gaussian percentile rather than cutting abruptly at zero.
+
+  **2. Multi-Class Output Softmax:** To turn <InlineMath latex="C" /> raw output logits <InlineMath latex="\mathbf{z} \in \mathbb{R}^C" /> into a valid probability simplex summing to 1:
+
+  <MathBlock latex="\operatorname{Softmax}(\mathbf{z})_k = \frac{e^{z_k - \max_j z_j}}{\sum_{c=1}^{C} e^{z_c - \max_j z_j}}" />
+
+  (Subtracting <InlineMath latex="\max_j z_j" /> preserves exact values while preventing floating-point `exp` overflow.)
+
+  **3. Frontier LLM Standard (SwiGLU, Shazeer, 2020):** Leading open and frontier Transformers (Llama, PaLM, Gemma) upgrade feed-forward layers to **SwiGLU**, combining a smooth Swish/SiLU gate <InlineMath latex="\operatorname{SiLU}(z) = z\,\sigma(z)" /> with an element-wise multiplicative branch: <InlineMath latex="\operatorname{SwiGLU}(\mathbf{x}) = \operatorname{SiLU}(\mathbf{x}\mathbf{W}_1) \odot (\mathbf{x}\mathbf{W}_2)" />.
+</DeepDive>
+
+<DeepDive title="See ReLU, GELU & Softmax Output Layers in PyTorch" tag="Optional Code">
+  <CodeBlock language="python">{`import torch.nn as nn
+
+# Hidden layers use GELU (or ReLU / LeakyReLU); final layer outputs raw logits
+# because nn.CrossEntropyLoss applies numerically stable Log-Softmax internally!
+classifier = nn.Sequential(
+    nn.Linear(128, 256),
+    nn.GELU(),           # smooth modern activation (zero Dying ReLU)
+    nn.Linear(256, 128),
+    nn.GELU(),
+    nn.Linear(128, 10),  # 10 raw class logits -> pass straight to CrossEntropyLoss
+)
+
+loss_fn = nn.CrossEntropyLoss()`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Now the million-dollar question: how does the network adjust millions of weights?
+
+We can push inputs forward through weights, biases, and ReLU/GELU switches to make a prediction. When that prediction is wrong, how does every single hidden weight deep inside the network figure out whether to nudge up or down?
+
+Welcome to the engine of Deep Learning: [Backpropagation](/learn/backpropagation).

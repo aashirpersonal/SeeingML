@@ -1,0 +1,147 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { authorJsonLd, publisherJsonLd } from '@lib/seo/jsonld';
+import type { Chapter } from '@lib/types';
+
+const allChapters = await getCollection('chapters');
+const chapters = allChapters.map((c) => c.data as unknown as Chapter);
+const totalGuides = chapters.length;
+const totalLabs = chapters.reduce(
+  (sum, c) => sum + (c.interactiveCount ?? c.sections.filter((s) => s.type === 'playground').length),
+  0,
+);
+const totalHours = Math.max(1, Math.round(chapters.reduce((sum, c) => sum + c.estimatedMinutes, 0) / 60));
+
+// /about is the canonical URL behind the Person @id so search engines bind
+// the author profile cleanly to this page.
+const aboutJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'AboutPage',
+    url: 'https://seeingml.com/about',
+    mainEntity: { '@id': 'https://seeingml.com/about#author' },
+  },
+  authorJsonLd(),
+  publisherJsonLd(),
+];
+---
+
+<BaseLayout
+  title="About SeeingML | Visual Machine Learning"
+  description={`SeeingML is an independent visual learning platform built by Muhammad Aashir Irshad: ${totalGuides} interactive guides and ${totalLabs} hands-on labs.`}
+  canonicalUrl="https://seeingml.com/about"
+  ogImage="https://seeingml.com/og/about.png"
+  ogImageAlt="About SeeingML: interactive visual machine learning built in London"
+  keywords={['about SeeingML', 'SeeingML', 'interactive machine learning', 'Muhammad Aashir Irshad']}
+  jsonLd={aboutJsonLd}
+>
+  <div class="mx-auto max-w-[var(--max-w-prose)] px-6 pb-24 pt-14 lg:px-8">
+
+    <!-- Section 1: The problem -->
+    <section>
+      <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+        Why SeeingML Exists
+      </span>
+      <h1 class="mt-2 text-3xl font-bold text-[var(--color-text)]">
+        ML shouldn&apos;t require a PhD to visualise.
+      </h1>
+
+      <div class="mt-6 flex flex-col gap-4 text-[0.98rem] leading-relaxed text-[var(--color-text-muted)]">
+        <p>
+          Most machine learning resources sit at one of two extremes. On one side: dense mathematical textbooks full of theorems, proofs, and notation that assume you already understand what you are trying to learn. On the other: shallow code tutorials that show you how to call{' '}
+          <code class="rounded bg-[var(--color-bg-elevated)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-text)]">model.fit()</code>{' '}
+          without explaining why the loss curve bends the way it does, or what gradient descent is actually doing to the weights.
+        </p>
+        <p>
+          SeeingML is built on a simpler belief: the right interactive visual, grounded in a real-world story, builds deeper intuition faster than either extreme. When you drag an outlier across a scatter plot and watch a regression line snap toward it, or flip one word in a sentence and watch self-attention beams redirect, the formal equation becomes obvious instead of intimidating.
+        </p>
+        <p>
+          Every guide starts with a concrete scenario, drops you into direct manipulation within seconds, and keeps formal derivations, runnable Python, and thesis-ready citations cleanly inside optional Deep Dive drawers so beginners are never blocked and researchers still have complete rigour.
+        </p>
+      </div>
+
+      <!-- Dynamic platform summary strip -->
+      <div class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4">
+          <div class="font-mono text-2xl font-bold text-[var(--color-text)]">{totalGuides}</div>
+          <div class="mt-0.5 text-xs text-[var(--color-text-subtle)]">Visual Guides</div>
+        </div>
+        <div class="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4">
+          <div class="font-mono text-2xl font-bold text-[var(--color-text)]">{totalLabs}</div>
+          <div class="mt-0.5 text-xs text-[var(--color-text-subtle)]">Interactive Labs</div>
+        </div>
+        <div class="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4">
+          <div class="font-mono text-2xl font-bold text-[var(--color-text)]">5 + 1</div>
+          <div class="mt-0.5 text-xs text-[var(--color-text-subtle)]">Paths &amp; Math Toolkit</div>
+        </div>
+        <div class="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4">
+          <div class="font-mono text-2xl font-bold text-[var(--color-text)]">~{totalHours} hrs</div>
+          <div class="mt-0.5 text-xs text-[var(--color-text-subtle)]">Free &amp; Zero Signup</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="my-12 border-t border-[var(--color-border-subtle)]"></div>
+
+    <!-- Section 2: Who built it -->
+    <section>
+      <h2 class="text-2xl font-bold text-[var(--color-text)]">
+        Built independently, for anyone curious about ML.
+      </h2>
+
+      <div class="mt-5 flex flex-col gap-4 text-[0.98rem] leading-relaxed text-[var(--color-text-muted)]">
+        <p>
+          I&apos;m Aashir, based in London, with a Master&apos;s in AI, working as a researcher and developer. I built SeeingML because the resource I wished existed wasn&apos;t there: not a 40-hour video course, not a dry textbook, and not a gated newsletter, just a fast visual site you can open, play with for ten minutes, truly understand a core idea, and close.
+        </p>
+        <p>
+          All five core learning paths (from Linear Regression and Working With Data through Core ML Models, Neural Networks, and Modern AI &amp; LLMs) plus the optional Visual Math Toolkit are now live, free, and built to work with zero accounts and zero popups.
+        </p>
+        <p>
+          I use these ideas daily in research, on{' '}
+          <a href="https://www.kaggle.com" target="_blank" rel="noopener noreferrer" class="text-[var(--color-accent-text)] underline decoration-[var(--color-border)] underline-offset-2 hover:decoration-[var(--color-accent)]">Kaggle</a>, and across{' '}
+          <a href="https://github.com/aashirpersonal" target="_blank" rel="noopener noreferrer" class="text-[var(--color-accent-text)] underline decoration-[var(--color-border)] underline-offset-2 hover:decoration-[var(--color-accent)]">GitHub</a>. SeeingML is written from the perspective of someone who runs into these trade-offs every week and remembers what finally made each concept click.
+        </p>
+      </div>
+    </section>
+
+    <div class="my-12 border-t border-[var(--color-border-subtle)]"></div>
+
+    <!-- Section 3: Feedback & contact -->
+    <section>
+      <h2 class="text-2xl font-bold text-[var(--color-text)]">
+        Feedback, typos, and guide requests.
+      </h2>
+
+      <div class="mt-4 flex flex-col gap-4 text-[0.98rem] leading-relaxed text-[var(--color-text-muted)]">
+        <p>
+          If an explanation feels unclear, you spot a bug in a lab, or there is a machine learning topic you want visualised next, I would genuinely love to hear from you. Educators and students are welcome to link or cite any guide directly in coursework, notes, or papers.
+        </p>
+      </div>
+
+      <div class="mt-6 flex flex-wrap gap-3">
+        <a
+          href="/learn"
+          class="inline-flex min-h-[40px] items-center rounded-full bg-[var(--color-accent)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+        >
+          Browse all {totalGuides} guides
+        </a>
+        <a
+          href="mailto:hello@seeingml.com"
+          class="inline-flex min-h-[40px] items-center rounded-full border border-[var(--color-border)] px-5 py-2 text-sm text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+        >
+          Say hello
+        </a>
+        <a
+          href="mailto:contribute@seeingml.com?subject=SeeingML%20feedback%20or%20topic%20suggestion"
+          class="inline-flex min-h-[40px] items-center rounded-full border border-[var(--color-border)] px-5 py-2 text-sm text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+        >
+          Suggest a topic or fix
+        </a>
+      </div>
+    </section>
+
+    <p class="mt-16 text-xs text-[var(--color-text-subtle)]">Made in London · 2026</p>
+
+  </div>
+</BaseLayout>

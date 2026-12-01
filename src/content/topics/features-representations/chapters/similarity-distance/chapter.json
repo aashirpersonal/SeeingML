@@ -1,0 +1,111 @@
+{
+  "id": "similarity-distance",
+  "topicId": "features-representations",
+  "domainId": "working-with-data",
+  "slug": "similarity-distance",
+  "title": "Distance Metrics and Cosine Similarity",
+  "shortTitle": "Similarity & Distance",
+  "tagline": "How recommenders, search engines, and AI embeddings measure closeness, and why high dimensions distort everyday geometry.",
+  "overview": "An interactive visual guide to feature vectors, Euclidean and Manhattan distance, Cosine similarity, and the Curse of Dimensionality. Drag a song mood vector across feature space, compare L1 vs. L2 vs. L-infinity unit balls, see why text search relies on Cosine angle instead of Euclidean distance, and watch distances concentrate as feature counts climb.",
+  "realWorldHook": "A short tweet about a football match and a 2,000-word match report talk about the exact same game, yet straight-line distance thinks they are worlds apart. How do AI search engines tell they match?",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "sd-obj-1",
+      "bloom": "understand",
+      "text": "Visualise tabular rows as feature vector coordinates in geometric space where proximity means similarity."
+    },
+    {
+      "id": "sd-obj-2",
+      "bloom": "apply",
+      "text": "Compare Euclidean (L2), Manhattan (L1), and Chebyshev (L-infinity) distances and recognise their unit-ball geometry."
+    },
+    {
+      "id": "sd-obj-3",
+      "bloom": "analyse",
+      "text": "Explain why Cosine Similarity ignores vector length and dominates text search, RAG, and neural embeddings."
+    },
+    {
+      "id": "sd-obj-4",
+      "bloom": "understand",
+      "text": "Describe the Curse of Dimensionality (distance concentration and outer-shell volume collapse) as feature count grows."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between Euclidean distance and Manhattan distance?",
+      "answer": "Euclidean distance (L2) measures the straight diagonal line between two points, as the crow flies. Manhattan distance (L1) adds up axis-by-axis steps like driving around city blocks, making it less sensitive to single-feature spikes in high dimensions."
+    },
+    {
+      "question": "Why do text search and LLM embeddings use Cosine Similarity instead of Euclidean distance?",
+      "answer": "Cosine Similarity measures the angle between two vectors rather than their lengths. A 20-word tweet and a 2,000-word article on the exact same topic point in the same direction (Cosine = 1.0), whereas Euclidean distance penalises the difference in document length."
+    },
+    {
+      "question": "What is a feature vector in machine learning?",
+      "answer": "A feature vector is simply an ordered list of numbers describing one item, such as [Energy: 74, Tempo: 122] for a song. Treating every row as a point in space lets algorithms measure similarity using geometry."
+    },
+    {
+      "question": "What is the Curse of Dimensionality in simple terms?",
+      "answer": "When you add dozens or hundreds of feature columns, the volume of space grows exponentially while your dataset stays fixed. Almost every point becomes isolated near the outer edges, and the gap between your nearest neighbour and farthest neighbour shrinks toward zero."
+    },
+    {
+      "question": "When are Euclidean distance and Cosine distance equivalent?",
+      "answer": "When every vector is first L2-normalised to unit length (||x|| = 1), squared Euclidean distance equals 2 * (1 - Cosine Similarity), so both rank neighbours in the exact same order."
+    }
+  ],
+  "sections": [
+    {
+      "id": "sd-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Distance Metrics and Cosine Similarity Explained Visually"
+    },
+    {
+      "id": "sd-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 3,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "normalisation-scaling",
+  "nextChapterId": "feature-engineering",
+  "seo": {
+    "title": "Distance Metrics & Cosine Similarity: Guide | SeeingML",
+    "description": "Learn ML distance metrics visually: drag song feature vectors, compare Euclidean vs Manhattan vs Cosine similarity, and see the Curse of Dimensionality.",
+    "keywords": [
+      "cosine similarity vs euclidean distance",
+      "manhattan vs euclidean distance",
+      "distance metrics machine learning",
+      "feature vectors explained",
+      "curse of dimensionality visual",
+      "L1 vs L2 distance"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/similarity-distance",
+    "ogTitle": "Distance Metrics & Cosine Similarity: Guide | SeeingML",
+    "ogDescription": "Drag song feature vectors, compare Euclidean vs. Manhattan vs. Cosine similarity, and see the Curse of Dimensionality collapse distances in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/similarity-distance.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Distance Metrics & Cosine Similarity: Guide | SeeingML",
+    "twitterDescription": "Master feature vectors, Euclidean, Manhattan, Cosine similarity, and the Curse of Dimensionality in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/similarity-distance.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

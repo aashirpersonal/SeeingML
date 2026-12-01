@@ -1,0 +1,25 @@
+name: Suggest a Guide or Lab
+description: Propose a new machine learning topic or interactive visual lab for SeeingML.
+labels: ["enhancement"]
+body:
+  - type: input
+    id: topic
+    attributes:
+      label: Concept or Topic Name
+      placeholder: e.g. Diffusion Models, KV Cache, Bayesian Inference
+    validations:
+      required: true
+  - type: textarea
+    id: intuition
+    attributes:
+      label: What should learners be able to see or manipulate?
+      description: Share what part of this concept usually feels confusing and what kind of live visual would make it click.
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: Real-world scenario idea (optional)
+      placeholder: e.g. Denoising a snowy photograph step by step
+    validations:
+      required: false

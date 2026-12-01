@@ -1,0 +1,239 @@
+[
+  {
+    "id": "vector",
+    "term": "Vector",
+    "definition": "An object with both magnitude (size) and direction. In ML, vectors represent data points, word meanings, and model weights as lists of numbers.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["scalar", "magnitude", "dot-product"],
+    "introducedIn": "vectors-dot-products"
+  },
+  {
+    "id": "scalar",
+    "term": "Scalar",
+    "definition": "A single number with magnitude but no direction. Scalars scale vectors: multiplying a vector by a scalar stretches, shrinks, or flips it 180 degrees along its line.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["vector"],
+    "introducedIn": "vectors-dot-products"
+  },
+  {
+    "id": "magnitude",
+    "term": "Magnitude",
+    "definition": "The length of a vector, computed as the square root of the sum of squared components. Written as ||v||.",
+    "formalDefinition": "||\\mathbf{v}|| = \\sqrt{v_1^2 + v_2^2 + ... + v_n^2}",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["vector", "unit-vector"],
+    "introducedIn": "vectors-dot-products"
+  },
+  {
+    "id": "dot-product",
+    "term": "Dot Product",
+    "definition": "A measure of how similar two vectors are in direction. If the dot product is zero, the vectors are perpendicular. The larger the dot product, the more aligned the vectors.",
+    "formalDefinition": "\\mathbf{a} \\cdot \\mathbf{b} = \\sum_{i} a_i b_i = ||\\mathbf{a}|| \\, ||\\mathbf{b}|| \\cos\\theta",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["vector", "magnitude", "cosine-similarity"],
+    "introducedIn": "vectors-dot-products"
+  },
+  {
+    "id": "unit-vector",
+    "term": "Unit Vector",
+    "definition": "A vector with magnitude exactly 1. Created by dividing any vector by its magnitude. Unit vectors represent pure direction with no size information.",
+    "formalDefinition": "\\hat{\\mathbf{v}} = \\frac{\\mathbf{v}}{||\\mathbf{v}||}",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["vector", "magnitude"],
+    "introducedIn": "vectors-dot-products"
+  },
+  {
+    "id": "basis-vector",
+    "term": "Basis Vector",
+    "definition": "A set of vectors that can be combined to reach any point in a vector space. The standard basis in 2D is î = (1,0) and ĵ = (0,1).",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["vector", "vector-space"],
+    "introducedIn": "vector-spaces-basis"
+  },
+  {
+    "id": "linear-combination",
+    "term": "Linear Combination",
+    "definition": "A sum of vectors each multiplied by a scalar: c₁v₁ + c₂v₂ + ... The scalars are the coefficients. Varying the coefficients over all real numbers sweeps out the span of the vectors.",
+    "formalDefinition": "\\mathbf{w} = c_1 \\mathbf{v}_1 + c_2 \\mathbf{v}_2 + \\cdots + c_n \\mathbf{v}_n",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["vector", "scalar", "span", "basis"],
+    "introducedIn": "vector-spaces-basis"
+  },
+  {
+    "id": "span",
+    "term": "Span",
+    "definition": "The complete set of points reachable by all possible linear combinations of a given set of vectors. Two non-parallel vectors span a full 2D plane; two parallel vectors span only a line.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["linear-combination", "basis", "linear-independence"],
+    "introducedIn": "vector-spaces-basis"
+  },
+  {
+    "id": "linear-independence",
+    "term": "Linear Independence",
+    "definition": "A set of vectors is linearly independent when none of them can be expressed as a linear combination of the others, so each contributes a genuinely new direction. The only way to combine them to get the zero vector is to set all coefficients to zero.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["span", "basis", "linear-combination"],
+    "introducedIn": "vector-spaces-basis"
+  },
+  {
+    "id": "basis",
+    "term": "Basis",
+    "definition": "A minimal set of linearly independent vectors that spans an entire vector space. Every point in the space has exactly one address (the unique set of coefficients that produces it as a linear combination of the basis vectors). Any two non-parallel vectors form a valid basis for 2D space.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["linear-independence", "span", "basis-vector", "linear-combination"],
+    "introducedIn": "vector-spaces-basis"
+  },
+  {
+    "id": "matrix",
+    "term": "Matrix",
+    "definition": "A rectangular array of numbers that represents a linear transformation. A 2×2 matrix has four entries and transforms 2D vectors by a specific combination of rotation, scaling, shearing, and reflection. Multiplying a matrix by a vector produces a new vector according to the row-dot-column rule.",
+    "formalDefinition": "M\\mathbf{v} = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}\\begin{pmatrix} v_x \\\\ v_y \\end{pmatrix} = \\begin{pmatrix} av_x + bv_y \\\\ cv_x + dv_y \\end{pmatrix}",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["linear-transformation", "determinant", "vector"],
+    "introducedIn": "matrix-multiplication"
+  },
+  {
+    "id": "linear-transformation",
+    "term": "Linear Transformation",
+    "definition": "A function that maps vectors to vectors while preserving addition and scalar multiplication: T(u + v) = T(u) + T(v) and T(cv) = cT(v). Every linear transformation in finite dimensions can be represented as matrix multiplication. Linear layers in neural networks are linear transformations.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["matrix", "vector", "basis"],
+    "introducedIn": "matrix-multiplication"
+  },
+  {
+    "id": "determinant",
+    "term": "Determinant",
+    "definition": "A scalar computed from a square matrix that measures how much the transformation scales area. For a 2×2 matrix [[a, b], [c, d]], the determinant is ad − bc. A rotation has determinant 1 (area preserved). A 2× scale has determinant 4 (area quadruples). A determinant of zero means the matrix collapses space to a lower dimension and is singular.",
+    "formalDefinition": "\\det\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["matrix", "linear-transformation"],
+    "introducedIn": "matrix-multiplication"
+  },
+  {
+    "id": "eigenvector",
+    "term": "Eigenvector",
+    "definition": "A nonzero vector v that satisfies Av = λv for some scalar λ. When a matrix is applied, an eigenvector only stretches or flips and never rotates off its own line. Eigenvectors are the skeleton of a linear transformation: the directions along which it acts most simply.",
+    "formalDefinition": "A\\mathbf{v} = \\lambda\\mathbf{v}",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["eigenvalue", "matrix", "linear-transformation", "pca"],
+    "introducedIn": "eigenvectors"
+  },
+  {
+    "id": "eigenvalue",
+    "term": "Eigenvalue",
+    "definition": "The scalar λ in Av = λv that measures how much the transformation stretches its eigenvector. λ > 1 stretches, 0 < λ < 1 shrinks, λ < 0 flips direction, and λ = 0 collapses the eigenvector to zero, making the matrix singular.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["eigenvector", "determinant", "matrix"],
+    "introducedIn": "eigenvectors"
+  },
+  {
+    "id": "pca",
+    "term": "PCA",
+    "definition": "Principal Component Analysis. A dimensionality-reduction technique that finds the eigenvectors of a dataset's covariance matrix (the directions of maximum variance). The first principal component is the eigenvector with the largest eigenvalue. Projecting onto the top k eigenvectors gives the best k-dimensional summary of the data.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["eigenvector", "eigenvalue"],
+    "introducedIn": "eigenvectors"
+  },
+  {
+    "id": "identity-matrix",
+    "term": "Identity Matrix",
+    "definition": "The matrix with 1s on the main diagonal and 0s everywhere else. Multiplying any vector by the identity matrix leaves it unchanged. Multiplying any matrix M by the identity gives back M: MI = IM = M. It is the multiplicative neutral element for matrix multiplication.",
+    "formalDefinition": "I = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}, \\quad MI = IM = M",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["matrix", "composition"],
+    "introducedIn": "matrix-multiplication"
+  },
+  {
+    "id": "composition",
+    "term": "Composition",
+    "definition": "Applying two transformations in sequence. The composition of matrices A and B, written AB, means apply B first and then A. The result is a single matrix encoding both operations. Matrix multiplication is not commutative: AB and BA are generally different.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["matrix", "linear-transformation", "identity-matrix"],
+    "introducedIn": "matrix-multiplication"
+  },
+  {
+    "id": "cosine-similarity",
+    "term": "Cosine Similarity",
+    "definition": "The cosine of the angle between two vectors, computed as their dot product divided by the product of their magnitudes. It ranges from −1 (opposite directions) through 0 (perpendicular) to +1 (identical directions) and is magnitude-invariant: scaling either vector leaves the value unchanged.",
+    "formalDefinition": "\\cos\\theta = \\frac{\\mathbf{a} \\cdot \\mathbf{b}}{\\|\\mathbf{a}\\| \\, \\|\\mathbf{b}\\|}",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["dot-product", "vector", "magnitude"],
+    "introducedIn": "vectors-dot-products"
+  },
+  {
+    "id": "derivative",
+    "term": "Derivative",
+    "definition": "The instantaneous rate of change of a function at a point (the slope of the tangent line to the function's graph at that location). If f′(x) = 3, the function is rising at 3 units of output per unit of input at x. Derivatives drive every training algorithm in machine learning: the gradient is the vector of partial derivatives of the loss function.",
+    "formalDefinition": "f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["tangent-line", "critical-point", "gradient"],
+    "introducedIn": "derivatives-gradients"
+  },
+  {
+    "id": "tangent-line",
+    "term": "Tangent Line",
+    "definition": "The straight line that touches a curve at a single point and matches the curve's direction at that point. Its slope equals the derivative of the function at the point of contact. A horizontal tangent line (slope = 0) marks a critical point (a candidate for a minimum, maximum, or saddle point).",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["derivative", "critical-point"],
+    "introducedIn": "derivatives-gradients"
+  },
+  {
+    "id": "critical-point",
+    "term": "Critical Point",
+    "definition": "A location x₀ where f′(x₀) = 0, meaning the tangent line is horizontal. Critical points include local minima (the function turns from decreasing to increasing), local maxima (the function turns from increasing to decreasing), and saddle points (the derivative is zero but the function does not reverse). In machine learning, gradient descent converges when it reaches a critical point of the loss function.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["derivative", "tangent-line"],
+    "introducedIn": "derivatives-gradients"
+  },
+  {
+    "id": "partial-derivative",
+    "term": "Partial Derivative",
+    "definition": "The rate of change of a function of several variables with respect to one variable, holding all others fixed. Written ∂f/∂xᵢ, where the rounded ∂ signals that other variables are frozen. Geometrically it is the slope of the function in the xᵢ direction at a given point.",
+    "formalDefinition": "\\frac{\\partial f}{\\partial x_i} = \\lim_{h \\to 0} \\frac{f(x_1, \\ldots, x_i + h, \\ldots, x_n) - f(x_1, \\ldots, x_n)}{h}",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["gradient", "derivative"],
+    "introducedIn": "derivatives-gradients"
+  },
+  {
+    "id": "gradient",
+    "term": "Gradient",
+    "definition": "The vector of all partial derivatives of a scalar function: ∇f(x) = (∂f/∂x₁, ..., ∂f/∂xₙ). The gradient lives in the input space, points in the direction of steepest ascent of f, and has magnitude equal to the rate of that ascent. Gradient descent moves in the negative gradient direction to minimise f.",
+    "formalDefinition": "\\nabla f(\\mathbf{x}) = \\left(\\frac{\\partial f}{\\partial x_1},\\, \\frac{\\partial f}{\\partial x_2},\\, \\ldots,\\, \\frac{\\partial f}{\\partial x_n}\\right)",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["partial-derivative", "derivative", "loss-surface", "critical-point"],
+    "introducedIn": "derivatives-gradients"
+  },
+  {
+    "id": "loss-surface",
+    "term": "Loss Surface",
+    "definition": "The graph of a neural network's loss function over the space of all its weights. Training is the problem of navigating this high-dimensional surface to find a region where the gradient is near zero (a local minimum of the loss). Gradient descent traces a path on the loss surface by following the negative gradient at each step.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["gradient", "critical-point", "derivative"],
+    "introducedIn": "derivatives-gradients"
+  },
+  {
+    "id": "chain-rule",
+    "term": "Chain Rule",
+    "definition": "The rule for differentiating a composition of functions. If y = f(g(x)), the chain rule states dy/dx = (dy/du) · (du/dx) where u = g(x). The outer derivative is evaluated at the inner function's output; the inner derivative is evaluated at the input. Extended to any number of composed functions by multiplying one local derivative per stage.",
+    "formalDefinition": "\\frac{dy}{dx} = \\frac{dy}{du} \\cdot \\frac{du}{dx}, \\quad u = g(x)",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["derivative", "backpropagation", "vanishing-gradient"],
+    "introducedIn": "the-chain-rule"
+  },
+  {
+    "id": "backpropagation",
+    "term": "Backpropagation",
+    "definition": "The algorithm for computing the gradient of a neural network's loss with respect to every weight in a single backward pass. It applies the chain rule layer by layer, starting at the loss output and traversing the network in reverse order. At each layer it multiplies the incoming gradient by the local derivative and accumulates the weight gradient. Modern deep learning frameworks implement backpropagation automatically via computation graphs.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["chain-rule", "gradient", "vanishing-gradient"],
+    "introducedIn": "the-chain-rule"
+  },
+  {
+    "id": "vanishing-gradient",
+    "term": "Vanishing Gradient",
+    "definition": "A training failure that occurs in deep networks when local derivatives less than 1 are multiplied together across many layers, causing the gradient at early layers to shrink exponentially toward zero. Early layers receive an effectively zero training signal and stop learning. Addressed by ReLU activations, residual connections, and careful weight initialisation.",
+    "primaryDomain": "mathematical-foundations",
+    "relatedTerms": ["chain-rule", "backpropagation", "gradient"],
+    "introducedIn": "the-chain-rule"
+  }
+]

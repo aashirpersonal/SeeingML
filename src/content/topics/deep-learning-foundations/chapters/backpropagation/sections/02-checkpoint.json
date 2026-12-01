@@ -1,0 +1,61 @@
+{
+  "id": "bp-checkpoint",
+  "chapterId": "backpropagation",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "bp-q1",
+      "type": "multiple-choice",
+      "question": "If a neuron's gradient dLoss/dw₁ equals -12.75 (negative), which direction should the optimiser nudge w₁ to shrink the Loss?",
+      "options": [
+        "Increase w₁ (because w ← w - lr * (-12.75) adds a positive nudge, moving downhill)",
+        "Decrease w₁ by 12.75",
+        "Set w₁ to exactly 0",
+        "Leave w₁ frozen permanently"
+      ],
+      "correct": 0,
+      "explanation": "A negative gradient means increasing w₁ makes Loss go DOWN. Subtracting a negative gradient (w - lr * grad) automatically increases w₁.",
+      "linkedObjective": "bp-obj-2"
+    },
+    {
+      "id": "bp-q2",
+      "type": "multiple-choice",
+      "question": "Why does Reverse-Mode Backpropagation power modern AI instead of estimating each weight's slope via finite-difference wiggling?",
+      "options": [
+        "Backprop reuses cached forward activations to compute exact gradients for ALL billions of weights in one single backward sweep, whereas wiggling requires 2 forward passes per weight",
+        "Finite differences cannot estimate slopes on smooth curves",
+        "Backprop does not need a loss function",
+        "Backprop only updates the final output layer"
+      ],
+      "correct": 0,
+      "explanation": "Reverse-mode automatic differentiation costs O(1) backward pass regardless of parameter count, making training billion-parameter networks computationally feasible.",
+      "linkedObjective": "bp-obj-4"
+    },
+    {
+      "id": "bp-q3",
+      "type": "multiple-choice",
+      "question": "During deep training, your gradient norms spike past 500 and the loss suddenly prints NaN. Which standard technique immediately prevents single giant batches from blowing up weights?",
+      "options": [
+        "Gradient Clipping (e.g., clip_grad_norm_), paired with sensible initialisation and learning rate warmup",
+        "Removing all activation functions",
+        "Deleting optimizer.zero_grad()",
+        "Doubling the learning rate"
+      ],
+      "correct": 0,
+      "explanation": "Gradient clipping rescales overly large gradient vectors down to a safe ceiling (such as max_norm = 1.0) while preserving their exact descent direction.",
+      "linkedObjective": "bp-obj-3"
+    },
+    {
+      "id": "bp-q4",
+      "type": "true-or-false",
+      "statement": "In PyTorch, calling loss.backward() automatically updates all model weights without needing optimizer.step().",
+      "correct": false,
+      "explanation": "False! loss.backward() ONLY computes and stores gradients inside param.grad. Calling optimizer.step() is what actually changes the weights.",
+      "linkedObjective": "bp-obj-1"
+    }
+  ]
+}

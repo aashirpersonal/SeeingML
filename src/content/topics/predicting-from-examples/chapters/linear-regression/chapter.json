@@ -1,0 +1,111 @@
+{
+  "id": "linear-regression",
+  "topicId": "predicting-from-examples",
+  "domainId": "how-machines-learn",
+  "slug": "linear-regression",
+  "title": "Linear Regression",
+  "shortTitle": "Linear Regression",
+  "tagline": "How a machine learns to draw the best prediction line from real examples, and when that line can be fooled.",
+  "overview": "A complete visual, interactive guide to linear regression for beginners. Drag prediction lines on London homes, see Mean Squared Error and gradient descent in action, understand R² visually, combine multiple features, and discover how outliers and curved data break straight-line models.",
+  "realWorldHook": "You see ten London flats sell this month. A friend asks what a 75 m² flat down the street is worth. How does linear regression turn ten real sales into a prediction?",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 5,
+  "learningObjectives": [
+    {
+      "id": "lr-obj-1",
+      "bloom": "understand",
+      "text": "Explain how linear regression predicts a number from inputs using a baseline and slope."
+    },
+    {
+      "id": "lr-obj-2",
+      "bloom": "understand",
+      "text": "See how squared mistakes and gradient descent let a computer find the best line automatically."
+    },
+    {
+      "id": "lr-obj-3",
+      "bloom": "understand",
+      "text": "Interpret R² visually as how much mistake area a line erases compared to guessing the average."
+    },
+    {
+      "id": "lr-obj-4",
+      "bloom": "analyse",
+      "text": "Recognise when linear regression breaks: extreme outliers, curved relationships, and extrapolating past seen data."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is linear regression in simple terms?",
+      "answer": "Linear regression is a machine learning method that predicts a number (such as a house price or daily sales) by finding the straight line, or weighted sum of clues, that passes as closely as possible through past examples."
+    },
+    {
+      "question": "What does R-squared (R²) mean in linear regression?",
+      "answer": "R² measures how much better your regression line is than simply guessing the average value every time. An R² of 0.90 means the line erased 90% of the squared mistake area compared to the flat average."
+    },
+    {
+      "question": "Can linear regression use more than one input feature?",
+      "answer": "Yes. Multiple linear regression simply gives each clue its own weight knob (such as price per square metre, price per bedroom, and a bonus for being near transit) and adds them to a starting baseline."
+    },
+    {
+      "question": "Why do outliers affect linear regression so strongly?",
+      "answer": "Standard linear regression minimises squared errors, so a single extreme miss creates a massive square that dominates the score. The line tilts aggressively toward the outlier just to shrink that one square."
+    },
+    {
+      "question": "When should you not use linear regression?",
+      "answer": "Avoid plain linear regression when the true relationship is curved (like used car depreciation over time), when predicting far outside the range of past data (extrapolation), or when predicting yes/no categories instead of numbers."
+    }
+  ],
+  "sections": [
+    {
+      "id": "lr-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Linear Regression Explained Visually"
+    },
+    {
+      "id": "lr-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "logistic-regression",
+  "seo": {
+    "title": "Linear Regression: Interactive Visual Guide | SeeingML",
+    "description": "Learn linear regression interactively: drag prediction lines, see MSE and gradient descent live, understand R² visually, and test outliers and curves.",
+    "keywords": [
+      "linear regression",
+      "linear regression explained",
+      "what is linear regression",
+      "R squared explained visually",
+      "multiple linear regression",
+      "interactive machine learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/linear-regression",
+    "ogTitle": "Linear Regression: Interactive Visual Guide | SeeingML",
+    "ogDescription": "Drag prediction lines, see R² and squared errors visually, and test how outliers and curves break linear regression in 5 interactive labs with zero math prerequisites.",
+    "ogImage": "https://seeingml.com/og/linear-regression.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Linear Regression: Interactive Visual Guide | SeeingML",
+    "twitterDescription": "Understand linear regression in 8 minutes through 5 direct-manipulation visual labs, with zero textbook walls.",
+    "twitterImage": "https://seeingml.com/og/linear-regression.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

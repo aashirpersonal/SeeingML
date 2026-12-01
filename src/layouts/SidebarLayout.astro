@@ -1,0 +1,20 @@
+---
+import Footer from '@components/ui/Footer.astro';
+---
+
+<div class="relative flex">
+  <!-- Sidebar: fixed beneath the 56px header, full remaining height -->
+  <aside
+    class="fixed bottom-0 top-14 hidden w-[220px] min-w-[220px] overflow-y-auto border-r border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] lg:block"
+  >
+    <slot name="sidebar" />
+  </aside>
+
+  <!-- Main column: offset by sidebar width, owns the footer -->
+  <div class="flex w-full flex-col lg:pl-[220px]">
+    <div class="flex-1">
+      <slot />
+    </div>
+    <Footer />
+  </div>
+</div>

@@ -1,0 +1,111 @@
+{
+  "id": "feature-engineering",
+  "topicId": "features-representations",
+  "domainId": "working-with-data",
+  "slug": "feature-engineering",
+  "title": "Feature Engineering and Selection",
+  "shortTitle": "Feature Engineering",
+  "tagline": "How turning raw columns into smarter clues and cutting redundant or noisy junk often beats switching to a bigger model.",
+  "overview": "An interactive visual guide to feature engineering, correlation, multicollinearity, and feature selection. Encode cyclical hours onto a sine/cosine clock, multiply Width x Length into high-signal interactions, inspect Pearson correlation and the r = 0.00 curved trap, see redundant twin columns scramble weights, and prune junk with Lasso L1.",
+  "realWorldHook": "To a raw number line, 11 PM and 1 AM sit 22 hours apart even though they are just 2 hours apart on a clock. Smart features teach models the real structure of the world.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "fe-obj-1",
+      "bloom": "apply",
+      "text": "Engineer domain-smart features including cyclical sine/cosine clocks, ratios, and multiplicative interactions."
+    },
+    {
+      "id": "fe-obj-2",
+      "bloom": "analyse",
+      "text": "Interpret Pearson correlation r and explain why a near-zero linear correlation can still hide a strong non-linear pattern."
+    },
+    {
+      "id": "fe-obj-3",
+      "bloom": "understand",
+      "text": "Diagnose multicollinearity (high Variance Inflation Factor) between redundant twin columns and understand its impact on weight stability."
+    },
+    {
+      "id": "fe-obj-4",
+      "bloom": "apply",
+      "text": "Compare Filter, Wrapper, and Embedded (Lasso L1) feature selection methods while keeping selection strictly inside training folds."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is feature engineering in machine learning?",
+      "answer": "Feature engineering is the craft of turning raw columns into clearer, higher-signal clues using domain knowledge, such as combining Width and Length into Area, turning 24-hour clock times into sine/cosine coordinates, or dividing debt by income."
+    },
+    {
+      "question": "Why encode cyclical time (hours, months, days of week) with sine and cosine?",
+      "answer": "On a plain 0 to 23 scale, 23:00 (11 PM) and 01:00 (1 AM) look 22 units apart. Mapping hour h to sin(2πh/24) and cos(2πh/24) places midnight seamlessly next to both 11 PM and 1 AM."
+    },
+    {
+      "question": "Why is multicollinearity (highly correlated input columns) a problem?",
+      "answer": "When two input columns carry nearly identical information (like Floor Area in m² and sq ft), linear models can assign huge opposing positive and negative weights that cancel each other out. Predictions may survive, but individual weights become unstable and impossible to interpret."
+    },
+    {
+      "question": "Does Pearson correlation r = 0 mean a feature is useless?",
+      "answer": "No. Pearson r only measures straight-line relationships. A clean curved relationship like y = x² scores r = 0.00 even when X predicts Y with 100% accuracy. Use Mutual Information or Spearman rank correlation to catch non-linear links."
+    },
+    {
+      "question": "How does Lasso (L1) perform automatic feature selection?",
+      "answer": "Lasso adds a penalty proportional to the sum of absolute weights (|w|), whose diamond-shaped geometry drives noisy or irrelevant feature weights all the way to exact zero during training."
+    }
+  ],
+  "sections": [
+    {
+      "id": "fe-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Feature Engineering and Selection Explained Visually"
+    },
+    {
+      "id": "fe-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 4,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "similarity-distance",
+  "nextChapterId": "principal-component-analysis",
+  "seo": {
+    "title": "Feature Engineering & Selection: Visual Guide | SeeingML",
+    "description": "Learn feature engineering and selection visually: encode cyclical clocks, build interactions, spot collinear twins, and prune noise with Lasso L1.",
+    "keywords": [
+      "feature engineering machine learning",
+      "feature selection methods",
+      "cyclical feature encoding sin cos",
+      "multicollinearity VIF explained",
+      "lasso L1 feature selection",
+      "correlation vs non linear"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/feature-engineering",
+    "ogTitle": "Feature Engineering & Selection: Visual Guide | SeeingML",
+    "ogDescription": "Wrap 23:00 next to 01:00 on a sin/cos clock, inspect the r = 0.00 curved trap, see collinear twins scramble weights, and prune junk with Lasso in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/feature-engineering.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Feature Engineering & Selection: Visual Guide | SeeingML",
+    "twitterDescription": "Master feature engineering, correlation, multicollinearity, and Lasso selection in 8 minutes through 4 interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/feature-engineering.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

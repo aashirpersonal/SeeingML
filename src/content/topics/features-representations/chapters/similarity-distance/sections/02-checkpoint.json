@@ -1,0 +1,61 @@
+{
+  "id": "sd-checkpoint",
+  "chapterId": "similarity-distance",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "sd-q1",
+      "type": "multiple-choice",
+      "question": "You are building a document search engine comparing short 2-sentence user queries against 10-page manuals. Which similarity metric ignores length differences best?",
+      "options": [
+        "Cosine Similarity, because it compares vector direction (topic angle) regardless of total word count",
+        "Raw unscaled Euclidean distance",
+        "Chebyshev distance",
+        "Subtracting the two word counts"
+      ],
+      "correct": 0,
+      "explanation": "Cosine Similarity divides by both vector lengths, focusing purely on the angle between term/embedding directions so short and long texts on the same topic score close to 1.0.",
+      "linkedObjective": "sd-obj-3"
+    },
+    {
+      "id": "sd-q2",
+      "type": "multiple-choice",
+      "question": "A delivery drone flies diagonally across rooftops while a courier van drives strictly north/south and east/west on city streets. Which pair of distances matches them?",
+      "options": [
+        "Drone = Euclidean (L2); Courier van = Manhattan (L1)",
+        "Drone = Manhattan (L1); Courier van = Cosine",
+        "Both use Chebyshev distance",
+        "Drone = L1; Courier van = L2"
+      ],
+      "correct": 0,
+      "explanation": "Euclidean (L2) is straight-line diagonal distance; Manhattan (L1) sums axis-aligned city blocks.",
+      "linkedObjective": "sd-obj-2"
+    },
+    {
+      "id": "sd-q3",
+      "type": "multiple-choice",
+      "question": "What happens to a K-Nearest Neighbours classifier when you append 150 random noise columns to a 5-feature dataset?",
+      "options": [
+        "Distances concentrate so nearest and farthest neighbours look almost equally far away, destroying accuracy (Curse of Dimensionality)",
+        "KNN automatically ignores the 150 noise columns",
+        "Euclidean distances shrink to zero",
+        "Points cluster tightly at the centre of the cube"
+      ],
+      "correct": 0,
+      "explanation": "Random noise columns swamp the 5 genuine signal dimensions in Euclidean distance, causing distance concentration and ruining neighbour quality.",
+      "linkedObjective": "sd-obj-4"
+    },
+    {
+      "id": "sd-q4",
+      "type": "true-or-false",
+      "statement": "If all vectors are L2-normalised to length 1 first, ranking neighbours by Euclidean distance produces the exact same order as ranking by Cosine Similarity.",
+      "correct": true,
+      "explanation": "True! On the unit sphere (||u|| = ||v|| = 1), ||u - v||² = 2(1 - cos θ), making Euclidean distance a strictly decreasing function of Cosine Similarity.",
+      "linkedObjective": "sd-obj-3"
+    }
+  ]
+}

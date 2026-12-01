@@ -1,0 +1,111 @@
+{
+  "id": "descriptive-statistics",
+  "topicId": "understanding-data",
+  "domainId": "working-with-data",
+  "slug": "descriptive-statistics",
+  "title": "Descriptive Statistics",
+  "shortTitle": "Descriptive Statistics",
+  "tagline": "How to read any dataset in minutes: data types, mean vs. median, standard deviation, IQR box plots, and why averages alone can mislead.",
+  "overview": "An interactive visual guide to descriptive statistics and data foundations for machine learning. Inspect numerical vs. categorical columns in real flat listings, drag an extreme salary to feel mean vs. median, compare two delivery apps with identical averages via standard deviation and box plots, and uncover skewed and bimodal traps.",
+  "realWorldHook": "Two takeaway apps both advertise an average 25-minute delivery time. One arrives between 22 and 28 minutes every night; the other shows up in 10 minutes or leaves you hungry for an hour.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "ds-obj-1",
+      "bloom": "understand",
+      "text": "Distinguish continuous numerical, discrete numerical, ordinal categorical, and nominal categorical columns in a tabular dataset."
+    },
+    {
+      "id": "ds-obj-2",
+      "bloom": "apply",
+      "text": "Choose between Mean and Median when extreme values or heavy skew pull the arithmetic average away from a typical example."
+    },
+    {
+      "id": "ds-obj-3",
+      "bloom": "understand",
+      "text": "Interpret Standard Deviation, Variance, Interquartile Range (IQR), and Box Plots as measures of real-world predictability."
+    },
+    {
+      "id": "ds-obj-4",
+      "bloom": "analyse",
+      "text": "Recognise skewed and bimodal distributions where summary numbers alone disguise the true shape of the data."
+    }
+  ],
+  "faq": [
+    {
+      "question": "When should I use Median instead of Mean?",
+      "answer": "Use Median whenever your data is skewed or contains extreme outliers, such as household incomes, London rents, or website session lengths. One billionaire pulls the Mean upward for everyone, while the Median stays anchored at the true middle person."
+    },
+    {
+      "question": "What is the difference between Variance and Standard Deviation?",
+      "answer": "Variance averages the squared distances from the mean, which puts it in squared units (like minutes squared). Standard Deviation takes the square root of Variance so the spread returns to the exact same everyday units as your data (minutes or pounds)."
+    },
+    {
+      "question": "What does Interquartile Range (IQR) show on a box plot?",
+      "answer": "IQR is the distance between the 75th percentile (Q3) and the 25th percentile (Q1), showing the width of the middle 50% of your data. Because it ignores the extreme top and bottom quarters, IQR is the outlier-resistant cousin of Standard Deviation."
+    },
+    {
+      "question": "Why does knowing data types matter before training a machine learning model?",
+      "answer": "Models treat every input as a number. Feeding nominal labels like borough names as 1, 2, 3 tricks models into inventing fake numeric ordering, whereas ordinal ratings like A, B, C have a real sequence and continuous measurements need scaling."
+    },
+    {
+      "question": "Why should you always plot a histogram even after computing mean and standard deviation?",
+      "answer": "Completely different datasets (symmetric, heavily right-skewed, or bimodal with two separate peaks) can share the exact same Mean and Standard Deviation. Plotting the histogram immediately exposes clusters, gaps, and skew."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ds-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Descriptive Statistics Explained Visually"
+    },
+    {
+      "id": "ds-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "probability-distributions",
+  "seo": {
+    "title": "Descriptive Statistics: Interactive Visual Guide | SeeingML",
+    "description": "Learn descriptive statistics visually: explore data types, drag salaries to compare mean vs median, inspect standard deviation and IQR, and spot skewness.",
+    "keywords": [
+      "descriptive statistics",
+      "mean vs median explained",
+      "standard deviation vs IQR",
+      "types of data machine learning",
+      "skewness and box plots",
+      "summary statistics visual"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/descriptive-statistics",
+    "ogTitle": "Descriptive Statistics: Interactive Visual Guide | SeeingML",
+    "ogDescription": "Explore data types, drag extreme salaries to feel mean vs. median, compare delivery spreads with SD and box plots, and spot skewness traps in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/descriptive-statistics.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Descriptive Statistics: Interactive Visual Guide | SeeingML",
+    "twitterDescription": "Understand descriptive statistics and data types in 8 minutes through 4 direct-manipulation visual labs.",
+    "twitterImage": "https://seeingml.com/og/descriptive-statistics.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

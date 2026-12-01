@@ -1,0 +1,61 @@
+{
+  "id": "ovf-checkpoint",
+  "chapterId": "overfitting-underfitting",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "ovf-q1",
+      "type": "multiple-choice",
+      "question": "Your house-price model gets £4k average error on the training set, but £58k average error on unseen test homes. What is happening?",
+      "options": [
+        "Overfitting (high variance): the model memorised training quirks instead of learning the general market rule",
+        "Underfitting (high bias): the model is too simple to fit the training homes",
+        "Irreducible noise dropped to zero",
+        "The test set was accidentally too large"
+      ],
+      "correct": 0,
+      "explanation": "A huge gap between near-zero training error and terrible test error is the textbook signature of overfitting. The model fit noise specific to the training houses.",
+      "linkedObjective": "ovf-obj-1"
+    },
+    {
+      "id": "ovf-q2",
+      "type": "multiple-choice",
+      "question": "Both your training error (32%) and validation error (34%) are painfully high and stay completely flat even when you double your training data. What should you try next?",
+      "options": [
+        "Give the model stronger features or more flexibility, because it is currently underfitting",
+        "Keep collecting ten times more of the exact same rows",
+        "Increase the Ridge regularisation penalty tenfold",
+        "Drop half of your input features"
+      ],
+      "correct": 0,
+      "explanation": "When training and validation errors plateau high together, the model suffers from high bias (underfitting). Adding more rows won't help a rigid model bend; it needs better clues or higher capacity.",
+      "linkedObjective": "ovf-obj-4"
+    },
+    {
+      "id": "ovf-q3",
+      "type": "multiple-choice",
+      "question": "How does Ridge (L2) regularisation calm down an overly wiggly polynomial curve?",
+      "options": [
+        "It adds a penalty on large squared weights, pushing the model toward smoother, gentler curves unless data strongly justifies a bend",
+        "It deletes all noisy rows from the test set automatically",
+        "It forces every predicted value to equal the dataset average",
+        "It multiplies all feature inputs by zero"
+      ],
+      "correct": 0,
+      "explanation": "Overfit polynomials rely on massive cancelling positive and negative weights to twist through noise. Penalising squared weight size shrinks those wild swings smoothly.",
+      "linkedObjective": "ovf-obj-3"
+    },
+    {
+      "id": "ovf-q4",
+      "type": "true-or-false",
+      "statement": "With a powerful enough neural network and enough tuning, you can reduce test error all the way to 0.0 even when real-world measurements contain random unrecorded noise.",
+      "correct": false,
+      "explanation": "False! The bias-variance decomposition includes an irreducible noise floor (sigma squared) caused by random variation not captured in your inputs. No model can predict genuinely random fluctuations on unseen data.",
+      "linkedObjective": "ovf-obj-2"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+<svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg" font-family="Inter, ui-sans-serif, sans-serif" overflow="hidden">
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="var(--color-bg-elevated)" rx="8"/>
+
+  <!-- Column widths: col0=120, col1=100, col2=100, col3=100, col4=110 -->
+  <!-- Header background -->
+  <rect x="1" y="1" width="518" height="36" fill="var(--color-bg-overlay)" rx="8"/>
+  <rect x="1" y="30" width="518" height="7" fill="var(--color-bg-overlay)"/>
+
+  <!-- Label column highlight (col 4) -->
+  <rect x="410" y="1" width="109" height="218" fill="var(--color-accent-subtle)" rx="0"/>
+  <rect x="410" y="1" width="109" height="36" fill="var(--color-accent-subtle)" rx="0"/>
+
+  <!-- Vertical dividers -->
+  <line x1="120" y1="1" x2="120" y2="219" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="220" y1="1" x2="220" y2="219" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="310" y1="1" x2="310" y2="219" stroke="var(--color-border)" stroke-width="1"/>
+  <line x1="410" y1="1" x2="410" y2="219" stroke="var(--color-border)" stroke-width="1.5"/>
+
+  <!-- Horizontal dividers -->
+  <line x1="1" y1="37" x2="519" y2="37" stroke="var(--color-border)" stroke-width="1.5"/>
+  <line x1="1" y1="73" x2="519" y2="73" stroke="var(--color-border)" stroke-width="0.5"/>
+  <line x1="1" y1="109" x2="519" y2="109" stroke="var(--color-border)" stroke-width="0.5"/>
+  <line x1="1" y1="145" x2="519" y2="145" stroke="var(--color-border)" stroke-width="0.5"/>
+  <line x1="1" y1="181" x2="519" y2="181" stroke="var(--color-border)" stroke-width="0.5"/>
+
+  <!-- Header labels -->
+  <text x="10" y="23" font-size="11" font-weight="600" fill="var(--color-text-muted)">Applicant</text>
+  <text x="130" y="23" font-size="11" font-weight="600" fill="var(--color-text-muted)">Income (£k)</text>
+  <text x="230" y="23" font-size="11" font-weight="600" fill="var(--color-text-muted)">Credit Score</text>
+  <text x="320" y="23" font-size="11" font-weight="600" fill="var(--color-text-muted)">Employment yr</text>
+  <text x="420" y="23" font-size="11" font-weight="700" fill="var(--color-accent-text)">Loan Approved?</text>
+
+  <!-- Row 1 -->
+  <text x="10" y="59" font-size="11" fill="var(--color-text-subtle)">Alice</text>
+  <text x="130" y="59" font-size="11" fill="var(--color-text)">62</text>
+  <text x="230" y="59" font-size="11" fill="var(--color-text)">740</text>
+  <text x="320" y="59" font-size="11" fill="var(--color-text)">5</text>
+  <text x="420" y="59" font-size="12" font-weight="600" fill="var(--color-domain-4)">Yes</text>
+
+  <!-- Row 2 -->
+  <text x="10" y="95" font-size="11" fill="var(--color-text-subtle)">Ben</text>
+  <text x="130" y="95" font-size="11" fill="var(--color-text)">28</text>
+  <text x="230" y="95" font-size="11" fill="var(--color-text)">580</text>
+  <text x="320" y="95" font-size="11" fill="var(--color-text)">1</text>
+  <text x="420" y="95" font-size="12" font-weight="600" fill="var(--color-domain-6)">No</text>
+
+  <!-- Row 3 -->
+  <text x="10" y="131" font-size="11" fill="var(--color-text-subtle)">Chidi</text>
+  <text x="130" y="131" font-size="11" fill="var(--color-text)">95</text>
+  <text x="230" y="131" font-size="11" fill="var(--color-text)">810</text>
+  <text x="320" y="131" font-size="11" fill="var(--color-text)">12</text>
+  <text x="420" y="131" font-size="12" font-weight="600" fill="var(--color-domain-4)">Yes</text>
+
+  <!-- Row 4 -->
+  <text x="10" y="167" font-size="11" fill="var(--color-text-subtle)">Dana</text>
+  <text x="130" y="167" font-size="11" fill="var(--color-text)">41</text>
+  <text x="230" y="167" font-size="11" fill="var(--color-text)">620</text>
+  <text x="320" y="167" font-size="11" fill="var(--color-text)">3</text>
+  <text x="420" y="167" font-size="12" font-weight="600" fill="var(--color-domain-6)">No</text>
+
+  <!-- Row 5 -->
+  <text x="10" y="203" font-size="11" fill="var(--color-text-subtle)">Elena</text>
+  <text x="130" y="203" font-size="11" fill="var(--color-text)">78</text>
+  <text x="230" y="203" font-size="11" fill="var(--color-text)">765</text>
+  <text x="320" y="203" font-size="11" fill="var(--color-text)">8</text>
+  <text x="420" y="203" font-size="12" font-weight="600" fill="var(--color-domain-4)">Yes</text>
+
+  <!-- Label annotation arrow -->
+  <text x="416" y="13" font-size="9" fill="var(--color-accent-text)" opacity="0.7">← label</text>
+</svg>

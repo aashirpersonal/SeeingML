@@ -1,0 +1,15 @@
+---
+// Applies the saved theme class synchronously before first paint.
+// Must be the first element in <head> to prevent flash of wrong theme.
+// Wrapped in try/catch so blocked site storage never throws.
+---
+<script is:inline>
+  try {
+    const theme = localStorage.getItem('seeingml-theme');
+    if (theme === 'light') {
+      document.documentElement.classList.add('light-theme');
+    }
+  } catch {
+    // Storage unavailable — stay on warm-dark default.
+  }
+</script>

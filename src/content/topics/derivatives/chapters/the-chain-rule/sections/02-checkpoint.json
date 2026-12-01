@@ -1,0 +1,61 @@
+{
+  "id": "cr-checkpoint",
+  "chapterId": "the-chain-rule",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "cr-q1",
+      "type": "multiple-choice",
+      "question": "Suppose u = 4 * x (so du/dx = 4) and y = 3 * u (so dy/du = 3). By the Chain Rule, what is dy/dx?",
+      "options": [
+        "12 (multiply the linked ratios: 3 * 4 = 12)",
+        "7 (add the linked ratios: 3 + 4 = 7)",
+        "0.75 (divide 3 by 4)",
+        "1 (subtract 3 from 4)"
+      ],
+      "correct": 0,
+      "explanation": "Along a single sequential chain x -> u -> y, local derivatives multiply: dy/dx = (dy/du) * (du/dx) = 3 * 4 = 12.",
+      "linkedObjective": "cr-obj-1"
+    },
+    {
+      "id": "cr-q2",
+      "type": "multiple-choice",
+      "question": "In a Transformer residual block y = F(x) + x, suppose the neural layer F(x) currently has tiny slope dF/dx = 0.02. What is the total gradient dy/dx?",
+      "options": [
+        "1.02 (parallel paths add: 0.02 from F(x) plus 1.00 from the skip highway)",
+        "0.02 (the skip highway is ignored during backpropagation)",
+        "0.00 (multiplying by the skip highway zeroes out F(x))",
+        "50.0 (dividing 1.00 by 0.02)"
+      ],
+      "correct": 0,
+      "explanation": "By the Multivariable Chain Rule, parallel paths summing into y add their derivatives together: dy/dx = dF/dx + dx/dx = 0.02 + 1.00 = 1.02!",
+      "linkedObjective": "cr-obj-3"
+    },
+    {
+      "id": "cr-q3",
+      "type": "true-or-false",
+      "statement": "Reverse-Mode Chain Rule (Backpropagation) computes exact gradients for all 100 million weights of a neural network in a single backward sweep starting from the scalar Loss.",
+      "correct": true,
+      "explanation": "True! Because training maps millions of weights down to 1 scalar Loss, walking backward shares upstream derivatives and gives every weight's gradient in 1 sweep instead of 100 million forward passes.",
+      "linkedObjective": "cr-obj-4"
+    },
+    {
+      "id": "cr-q4",
+      "type": "multiple-choice",
+      "question": "Inside a neuron y = sigmoid(w * x), why does an extreme pre-activation (like u = 8.0) make weight updates stall?",
+      "options": [
+        "Sigmoid flattens near 1.0, making local derivative dy/du near 0 and choking the Chain Rule product dy/dw = (dy/du)*(du/dw)",
+        "Weight w automatically turns into infinity",
+        "The Chain Rule stops working for positive numbers",
+        "Input x gets deleted from memory"
+      ],
+      "correct": 0,
+      "explanation": "Because the Chain Rule multiplies local derivatives together, one flat saturated sigmoid link (dy/du ≈ 0.0003) shrinks the entire gradient dy/dw close to zero.",
+      "linkedObjective": "cr-obj-2"
+    }
+  ]
+}

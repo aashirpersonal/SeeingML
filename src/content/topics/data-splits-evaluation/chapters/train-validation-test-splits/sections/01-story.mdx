@@ -1,0 +1,132 @@
+---
+id: "tvt-story"
+chapterId: "train-validation-test-splits"
+type: "narrative"
+order: 1
+title: "Train, Validation, and Test Splits Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "Training accuracy only measures memorisation. Split your data into three distinct piles before touching a model: Train to learn, Validation to tune, and a sealed Test Vault opened once at the end."
+  - "Absolute row count matters more than a magic ratio: starving the training pile hurts model quality, while shrinking the test pile makes your reported score swing wildly."
+  - "Repeatedly tuning against the same test set triggers winner's curse, inflating your reported score well above real-world performance."
+  - "Never let test rows leak into training. Fit scalers on Train only, split time-ordered records chronologically, and stratify splits whenever a class is rare."
+---
+
+import { SplitRatioLab } from '@components/labs/train-val-test/SplitRatioLab';
+import { TestSetPeekingLab } from '@components/labs/train-val-test/TestSetPeekingLab';
+import { DataLeakageLab } from '@components/labs/train-val-test/DataLeakageLab';
+import { StratifiedSplitLab } from '@components/labs/train-val-test/StratifiedSplitLab';
+
+Imagine you are studying for your driving theory exam using a booklet of 50 practice questions. After reading them ten times, you score **100%**. Does that prove you are ready for unfamiliar questions on the real exam?
+
+Of course not. You might simply have memorised the answers in your booklet.
+
+Machine learning models have the exact same problem. If you train a model on historical bank loan records and grade it on those same records, it can score 99% while failing completely on tomorrow's real applicants. The cure is dividing your dataset into **three separate jobs** before you fit anything:
+
+- **Training Set (The Study Booklet):** Examples the model learns its weights from.
+- **Validation Set (Mock Exams):** Unseen practice rounds used to compare models and tune knobs.
+- **Test Set (The Sealed Real Exam):** Locked in a vault and opened **once** at the very end for one honest grade.
+
+Play with the split sliders and dataset size below to feel the real tug-of-war between giving the model enough examples to learn and keeping enough locked away for a trustworthy grade.
+
+<div id="split-ratios" class="scroll-mt-24"></div>
+
+<SplitRatioLab client:load />
+
+Notice the surprise when you switch from **Small (150 rows)** to **Large (10,000 rows)**. On 150 rows, keeping only 5% for testing leaves just 8 examples, making your grade wobble by more than ±20%. On 10,000 rows, even 10% puts 1,000 examples in the test vault, tightening uncertainty down to ±2%. **Absolute test count matters far more than a rigid percentage rule.**
+
+---
+
+## Why two splits aren't enough: the test-set peeking mirage
+
+Beginners often ask: *"If I already have a Train set and a Test set, why bother with a third Validation set?"*
+
+Because the moment you look at a Test score, tweak a setting, and re-test to see if the number went up, **you have started fitting to the test set's quirks**. Even if every candidate model has the exact same 80% real-world skill, trying 25 random tweaks and keeping the highest score will hand you a lucky fluke around 90%.
+
+Click **Try +5 Tweaks** below to watch that illusion grow, then click **Unlock Sealed Test Vault Once** to see reality snap back into focus.
+
+<div id="peeking-mirage" class="scroll-mt-24"></div>
+
+<TestSetPeekingLab client:load />
+
+That widening red gap is why disciplined teams treat the Test Set like a sealed medical trial envelope. Tune freely on the **Validation Set**, pick one winner, and open the **Test Vault** once to report the honest number.
+
+---
+
+## Catching data leakage before it ruins production
+
+Even with three clean splits, subtle mistakes can quietly smuggle answers from the Test Vault back into Training. This bug is called **data leakage**, and it creates models that look brilliant on your laptop and collapse the day real users touch them.
+
+Test the two most common real-world leaks below:
+1. **Time-Travel Leak:** Shuffling monthly café revenue randomly lets the model peek at next month to guess this month.
+2. **Scaler-Before-Split Leak:** Normalising every row before splitting sneaks test-set averages into training features.
+
+<div id="data-leakage" class="scroll-mt-24"></div>
+
+<DataLeakageLab client:load />
+
+Rule of thumb: **split first, transform second.** Any step that learns numbers from data (means, standard deviations, medians for missing values, category encodings, feature selection) must fit strictly on the Training Set, then apply those frozen rules to Validation and Test.
+
+---
+
+## When plain random splits break: rare events and groups
+
+Randomly shuffling rows assumes every row is independent and every class is reasonably common. In real life, rare events break that assumption fast.
+
+Suppose you have 40 card transactions and only **4 are fraud (10%)**. Hit **Reshuffle Split** below in **Plain Random Split** mode and watch how easily a random draw drops **zero frauds** into your test pile, then switch to **Stratified Split** to lock the exact 10% ratio into both sets.
+
+<div id="stratified-splits" class="scroll-mt-24"></div>
+
+<StratifiedSplitLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See the statistical theory, sample-size bounds & leakage taxonomy" tag="Thesis / Reference">
+  **1. Empirical risk vs true generalisation risk:** A model <InlineMath latex="h" /> is judged by its expected loss over the true unseen data distribution <InlineMath latex="\mathcal{D}" />:
+
+  <MathBlock latex="R(h) = \mathbb{E}_{(x, y) \sim \mathcal{D}}\!\left[\,\ell(h(x), y)\,\right]" />
+
+  Because <InlineMath latex="\mathcal{D}" /> is unknown, an untouched i.i.d. test set <InlineMath latex="S_{\text{test}}" /> of size <InlineMath latex="n_{\text{test}}" /> provides an **unbiased estimator** <InlineMath latex="\hat{R}_{\text{test}}(h) = \frac{1}{n_{\text{test}}}\sum_{(x,y)\in S_{\text{test}}}\ell(h(x), y)" />.
+
+  **2. Why absolute test size beats fixed ratios:** For classification accuracy <InlineMath latex="\hat{p}" />, the approximate 95% confidence interval half-width scales inversely with <InlineMath latex="\sqrt{n_{\text{test}}}" />:
+
+  <MathBlock latex="\text{MOE}_{95\%} \approx 1.96 \sqrt{\frac{\hat{p}(1 - \hat{p})}{n_{\text{test}}}}" />
+
+  To cut evaluation uncertainty in half, you must **quadruple** <InlineMath latex="n_{\text{test}}" />. That is why 98/1/1 on a 1-million-row dataset (<InlineMath latex="n_{\text{test}} = 10{,}000" />, <InlineMath latex="\text{MOE} < 1\%" />) is vastly more accurate than 70/15/15 on 200 rows (<InlineMath latex="n_{\text{test}} = 30" />, <InlineMath latex="\text{MOE} \approx 14\%" />).
+
+  **3. Adaptive holdout bias (winner's curse):** Selecting the best of <InlineMath latex="M" /> models on a single finite validation set introduces positive selection bias scaling roughly as <InlineMath latex="O\!\left(\sqrt{\frac{\ln M}{n_{\text{val}}}}\right)" /> (see Dwork et al., 2015, *The Reusable Holdout*). Separating validation from a single-use test vault eliminates this bias from final reporting.
+
+  **4. Three non-i.i.d. splitting rules (Kaufman et al., 2012):** (a) **Stratified splits** preserve minority class prevalence; (b) **Chronological / walk-forward splits** enforce <InlineMath latex="t_{\text{train}} < t_{\text{val}} < t_{\text{test}}" /> for temporal series; and (c) **Group splits** keep all rows from the same patient, user, or device in one split so the model cannot memorise individual identities.
+</DeepDive>
+
+<DeepDive title="See leak-free splitting in Python (scikit-learn)" tag="Optional Code">
+  <CodeBlock language="python">{`from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+
+# 1. Split FIRST, preserving rare class ratios with stratify=y
+X_temp, X_test, y_temp, y_test = train_test_split(
+    X, y, test_size=0.15, stratify=y, random_state=42
+)
+X_train, X_val, y_train, y_val = train_test_split(
+    X_temp, y_temp, test_size=0.176, stratify=y_temp, random_state=42
+)  # 70% train / 15% val / 15% test
+
+# 2. Wrap scaler + model in a Pipeline so scaling fits on X_train ONLY
+pipe = make_pipeline(StandardScaler(), LogisticRegression())
+pipe.fit(X_train, y_train)
+
+print("Validation accuracy:", round(pipe.score(X_val, y_val), 3))
+# Open X_test ONCE after all tuning is finished:
+print("Final Test accuracy:", round(pipe.score(X_test, y_test), 3))`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Four-point split checklist before you train
+
+1. **Split first, preprocess second:** Never scale, fill missing values, or oversample before separating Train, Validation, and Test.
+2. **Match split structure to real life:** Use chronological splits for time series, group splits when multiple rows belong to one person or hospital, and stratified splits for rare classes.
+3. **Never tune on the Test Vault:** Tune on Validation (or [Cross-Validation](/learn/cross-validation) on smaller datasets), then unlock Test once.
+4. **Watch the Train vs Validation gap:** Next up in [Overfitting and Underfitting](/learn/overfitting-underfitting), we see exactly what that gap reveals about whether your model actually learned the pattern or just memorised the noise.

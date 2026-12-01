@@ -1,0 +1,61 @@
+{
+  "id": "gb-checkpoint",
+  "chapterId": "gradient-boosting",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "gb-q1",
+      "type": "multiple-choice",
+      "question": "In Squared-Error Gradient Boosting, what target values does Tree #2 actually train on?",
+      "options": [
+        "The leftover residuals (Actual minus Prediction) that Tree #1 failed to explain",
+        "A completely independent bootstrap sample of the raw target y",
+        "The exact same raw target y with double the depth",
+        "Only the held-out test set rows"
+      ],
+      "correct": 0,
+      "explanation": "Gradient Boosting works like a sequential relay: each new shallow tree fits the negative gradients (which equal raw residuals y - y_hat for MSE) left behind by the existing ensemble.",
+      "linkedObjective": "gb-obj-1"
+    },
+    {
+      "id": "gb-q2",
+      "type": "multiple-choice",
+      "question": "You train Gradient Boosting with learning_rate = 0.80 and 500 trees. Training RMSE hits 0.1, yet Validation RMSE rises sharply after round 25. What is the cleanest fix?",
+      "options": [
+        "Lower learning_rate (e.g., 0.05) and enable early_stopping on a validation split so training halts at the sweet spot",
+        "Increase learning_rate to 1.5 so it converges faster",
+        "Increase max_depth to 30",
+        "Apply StandardScaler before boosting"
+      ],
+      "correct": 0,
+      "explanation": "A high learning rate leaps aggressively onto noisy residuals and overfits rapidly. Smaller shrinkage steps paired with early stopping yield far better validation generalisation.",
+      "linkedObjective": "gb-obj-2"
+    },
+    {
+      "id": "gb-q3",
+      "type": "true-or-false",
+      "statement": "Just like Random Forests, you can always safely increase the number of trees in Gradient Boosting to 10,000 without any risk of overfitting.",
+      "correct": false,
+      "explanation": "False! Because each new boosted tree chases remaining training residuals, running too many rounds eventually memorises noise and hurts validation performance unless guarded by early stopping and regularisation.",
+      "linkedObjective": "gb-obj-3"
+    },
+    {
+      "id": "gb-q4",
+      "type": "multiple-choice",
+      "question": "You have a 5-million-row e-commerce table with 40 numeric columns and need rapid training iterations. Which Gradient Boosting innovation makes LightGBM dramatically faster than classic exact trees?",
+      "options": [
+        "Histogram binning (bucketing continuous values into ~256 discrete bins) combined with leaf-wise growth",
+        "Removing all decision trees and fitting a single straight line",
+        "Running brute-force K-Nearest Neighbours on every row",
+        "Training only 1 tree of depth 1"
+      ],
+      "correct": 0,
+      "explanation": "Histogram binning avoids sorting millions of exact floating-point thresholds at every split, speeding up tree construction by an order of magnitude with near-identical accuracy.",
+      "linkedObjective": "gb-obj-4"
+    }
+  ]
+}

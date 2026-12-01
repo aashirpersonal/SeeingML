@@ -1,0 +1,36 @@
+# SeeingML redirects
+# www -> non-www is handled in Cloudflare dashboard DNS settings, not here
+
+# Legacy v1/v2 nested routes -> clean flat /learn visual library & canonical guides
+/domains                                          /learn                                    301
+/domains/mathematical-foundations                 /learn#math-toolkit                       301
+/domains/math-toolkit                             /learn#math-toolkit                       301
+/domains/data-features                            /learn#working-with-data                  301
+/domains/working-with-data                        /learn#working-with-data                  301
+/domains/how-machines-learn                       /learn#how-machines-learn                 301
+/domains/neural-networks                          /learn#neural-networks-deep-learning      301
+/domains/neural-networks-deep-learning            /learn#neural-networks-deep-learning      301
+/domains/*                                        /learn                                    301
+
+# Consolidated Path 02 micro-chapters -> canonical flagship visual stories
+/learn/what-is-a-dataset                          /learn/descriptive-statistics             301
+/learn/types-of-data                              /learn/descriptive-statistics             301
+/learn/feature-vectors                            /learn/similarity-distance                301
+/learn/curse-of-dimensionality                    /learn/similarity-distance                301
+/learn/feature-selection                          /learn/feature-engineering                301
+/learn/correlation-redundancy                     /learn/feature-engineering                301
+/learn/other-reduction-techniques                 /learn/principal-component-analysis       301
+
+# Upgraded Path 04 legacy chapter -> canonical flagship visual story
+/learn/learning-rate                              /learn/gradient-descent                   301
+
+# Consolidated Visual Math Toolkit chapters -> canonical flagship visual stories
+/learn/what-is-a-vector                           /learn/vectors-dot-products               301
+/learn/vector-operations                          /learn/vectors-dot-products               301
+/learn/what-does-a-matrix-do                      /learn/matrix-multiplication              301
+/learn/the-derivative                             /learn/derivatives-gradients              301
+/learn/the-gradient                               /learn/derivatives-gradients              301
+
+# Legacy 4-level chapter URLs -> flat /learn/:slug canonical guide URLs
+/topics/:domain/:topic/:slug                      /learn/:slug                              301
+/topics/*                                         /learn                                    301

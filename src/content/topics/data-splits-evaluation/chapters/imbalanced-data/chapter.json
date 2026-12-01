@@ -1,0 +1,111 @@
+{
+  "id": "imbalanced-data",
+  "topicId": "data-splits-evaluation",
+  "domainId": "how-machines-learn",
+  "slug": "imbalanced-data",
+  "title": "Imbalanced Data",
+  "shortTitle": "Imbalanced Data",
+  "tagline": "Why 99% accuracy can hide a totally broken model, how Precision, Recall, F1, and PR curves expose the truth, and what fixes actually work.",
+  "overview": "An interactive visual guide to imbalanced datasets and classification metrics. Experience the 99% accuracy paradox on a 1,000-patient clinic, drag decision thresholds across a live confusion matrix for Precision, Recall, and F1, see why ROC curves stay deceptively rosy while PR curves drop on rare classes, and compare threshold tuning, class weights, and leak-free SMOTE.",
+  "realWorldHook": "In a cancer screening clinic where 99% of scans are healthy, a lazy model that ignores the image and shouts 'Healthy!' every single time scores 99% accuracy while missing every single patient who needs care.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "imb-obj-1",
+      "bloom": "understand",
+      "text": "Explain the Accuracy Paradox and why headline accuracy breaks whenever one class makes up less than 10% of the data."
+    },
+    {
+      "id": "imb-obj-2",
+      "bloom": "apply",
+      "text": "Read a 2x2 confusion matrix and balance Precision, Recall, and F1-Score by adjusting the decision threshold for real-world costs."
+    },
+    {
+      "id": "imb-obj-3",
+      "bloom": "analyse",
+      "text": "Explain why Precision-Recall (PR) curves reveal rare-event false alarms that ROC curves can disguise."
+    },
+    {
+      "id": "imb-obj-4",
+      "bloom": "evaluate",
+      "text": "Choose safely between threshold tuning, class weights, and fold-contained SMOTE without leaking synthetic rows across splits."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the Accuracy Paradox in machine learning?",
+      "answer": "The Accuracy Paradox happens on imbalanced datasets when a trivial model that always predicts the majority class gets a high accuracy score (such as 99% when 1% of rows are fraud or disease) despite catching zero real positive cases."
+    },
+    {
+      "question": "What is the difference between Precision and Recall?",
+      "answer": "Precision asks: out of every case the model flagged, how many were genuinely positive? Recall asks: out of all genuinely positive cases that existed, how many did the model catch? Raising the threshold boosts Precision; lowering it boosts Recall."
+    },
+    {
+      "question": "What does F1-Score measure?",
+      "answer": "F1-Score is the harmonic mean of Precision and Recall. Unlike a simple average, the harmonic mean collapses toward zero if either Precision or Recall is terrible, making it impossible to cheat by flagging everything or flagging nothing."
+    },
+    {
+      "question": "Should I use ROC-AUC or PR-AUC for imbalanced data?",
+      "answer": "Prefer the Precision-Recall curve (PR-AUC / Average Precision) when the positive class is rare (for example, under 5%). ROC curves divide false alarms by the huge pool of healthy negatives, making a flood of false positives look tiny."
+    },
+    {
+      "question": "Should I always use SMOTE on imbalanced datasets?",
+      "answer": "No. Start with threshold tuning and well-calibrated probabilities first, then test class weights. If you try SMOTE or oversampling, apply it strictly inside training folds (never before splitting) and check whether probability calibration got distorted."
+    }
+  ],
+  "sections": [
+    {
+      "id": "imb-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Imbalanced Data, Precision & Recall Explained Visually"
+    },
+    {
+      "id": "imb-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 4,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": "cross-validation",
+  "nextChapterId": null,
+  "seo": {
+    "title": "Imbalanced Data: Precision, Recall & F1 | SeeingML",
+    "description": "Learn imbalanced data visually: see the 99% accuracy paradox, drag thresholds across a live confusion matrix, compare ROC vs PR curves, and fix rare classes.",
+    "keywords": [
+      "imbalanced data machine learning",
+      "accuracy paradox",
+      "precision and recall explained",
+      "confusion matrix interactive",
+      "f1 score explained",
+      "roc curve vs precision recall curve"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/imbalanced-data",
+    "ogTitle": "Imbalanced Data: Precision, Recall & F1 | SeeingML",
+    "ogDescription": "See why 99% accuracy hides a broken classifier, drag thresholds on a live confusion matrix, compare ROC vs PR curves, and test real fixes in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/imbalanced-data.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Imbalanced Data: Precision, Recall & F1 | SeeingML",
+    "twitterDescription": "Understand imbalanced data, confusion matrices, Precision, Recall, F1, and PR curves in 9 minutes through 4 interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/imbalanced-data.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-04-20T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

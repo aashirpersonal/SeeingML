@@ -1,0 +1,101 @@
+---
+id: "cr-story"
+chapterId: "the-chain-rule"
+type: "narrative"
+order: 1
+title: "The Chain Rule Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "The Chain Rule multiplies linked gear ratios: if u turns 3× faster than x and y turns 2× faster than u, then y turns 3 × 2 = 6× faster than x (dy/dx = (dy/du)·(du/dx))."
+  - "Inside a neural network, each operation only computes its own tiny local derivative; one flat link (like a saturated sigmoid) multiplies the whole chain toward zero."
+  - "In branching graphs (Multivariable Chain Rule), multiply slopes along each path and ADD all parallel paths together, which is why Residual Skip Connections (+1.0) keep gradients alive."
+  - "Backpropagation is Reverse-Mode Chain Rule: walking backward from 1 scalar Loss computes gradients for billions of weights in a single pass instead of billions of forward passes."
+---
+
+import { LinkedGearsLab } from '@components/labs/chain-rule/LinkedGearsLab';
+import { NestedFunctionLab } from '@components/labs/chain-rule/NestedFunctionLab';
+import { BranchingPathsLab } from '@components/labs/chain-rule/BranchingPathsLab';
+import { BackpropBridgeLab } from '@components/labs/chain-rule/BackpropBridgeLab';
+
+Deep learning models are giant nested pipelines: an input goes into Layer 1, whose output goes into Layer 2, all the way to the final Loss score (`L(f₃(f₂(f₁(w))))`).
+
+How do you measure how much nudging an early weight `w` changes the final output `y`? Picture **three interlocking bicycle gears**. Dial the gear ratios **`du/dx`** and **`dy/du`** below and spin input **`Δx`** to see the entire Chain Rule in one second!
+
+<div id="linked-gears" class="scroll-mt-24"></div>
+
+<LinkedGearsLab client:load />
+
+You already knew the Chain Rule intuitively before ever opening a calculus book: **ratios along a chain multiply** (`dy/dx = (dy/du) · (du/dx)`).
+
+---
+
+## Tracing the Chain Rule inside one real neuron
+
+Now swap the abstract gears for a real artificial neuron: multiply input `x` by weight `w` (`u = w · x`), then squash it through a sigmoid probability gate (`y = σ(u)`).
+
+Slide `w` and `x` below, then click **Trigger Sigmoid Saturation** to see how a single flat gear at the end chokes the gradient for every weight behind it!
+
+<div id="nested-neuron" class="scroll-mt-24"></div>
+
+<NestedFunctionLab client:load />
+
+Notice why every box stays modular: Box 2 never needs to know what activation function sits downstream, and Box 3 never needs to know what happened upstream. Each layer simply stores its **local derivative** and multiplies it onto the incoming backward signal!
+
+---
+
+## When paths split: the Multivariable Chain Rule (& Skip Connections!)
+
+Real [Transformers](/learn/transformers) and ResNets are not single straight chains: the input `x` splits into **two parallel paths** (a deep neural block `F(x)` AND a straight skip highway `+ x`) that add back together!
+
+The **Multivariable Chain Rule** obeys one unforgettable motto: **multiply along each path, then ADD all parallel paths together**. Toggle the Bottom Skip Branch OFF and ON below to witness how ResNets solved the vanishing gradient crisis!
+
+<div id="branching-paths" class="scroll-mt-24"></div>
+
+<BranchingPathsLab client:load />
+
+---
+
+## From the Chain Rule straight to Backpropagation
+
+Why do PyTorch and JAX run the Chain Rule **backward** from the Loss instead of forward from the inputs? Because a neural network maps **billions of weights down to ONE scalar Loss**!
+
+Compare Forward-Mode vs. Reverse-Mode Chain Rule across model sizes below to see the billion-fold speedup that makes modern AI possible.
+
+<div id="reverse-mode" class="scroll-mt-24"></div>
+
+<BackpropBridgeLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Univariate, Multivariable & Vector Jacobian Chain Rule" tag="Thesis / Reference">
+  **1. Univariate Composition:** For differentiable <InlineMath latex="y = g(u)" /> and <InlineMath latex="u = f(x)" />:
+
+  <MathBlock latex="\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx}" />
+
+  **2. Multivariable Total Derivative (Parallel Branches):** When <InlineMath latex="y = g(u_1, \dots, u_k)" /> and each intermediate node <InlineMath latex="u_i(x)" /> depends on <InlineMath latex="x" />, sensitivities sum over every path:
+
+  <MathBlock latex="\frac{dy}{dx} = \sum_{i=1}^{k} \frac{\partial y}{\partial u_i}\,\frac{du_i}{dx}" />
+
+  **3. Matrix Jacobian Composition (Deep Layers):** For stacked vector layers <InlineMath latex="\mathbf{x} \xrightarrow{f} \mathbf{u} \xrightarrow{g} \mathbf{y}" />, the overall Jacobian is the matrix product <InlineMath latex="\mathbf{J}_{g \circ f}(\mathbf{x}) = \mathbf{J}_g(\mathbf{u})\,\mathbf{J}_f(\mathbf{x})" />. Reverse-mode Backpropagation evaluates **vector-Jacobian products (VJPs)** from left to right starting with the scalar loss gradient, costing only <InlineMath latex="O(1)" /> backward sweeps regardless of parameter count!
+</DeepDive>
+
+<DeepDive title="See Chain Rule & Residual Skip Gradients in PyTorch" tag="Optional Code">
+  <CodeBlock language="python">{`import torch
+
+x = torch.tensor(2.0, requires_grad=True)
+
+# Residual block: F(x) = 0.05 * x  PLUS  skip highway + x
+f_x = 0.05 * x
+y = f_x + x
+y.backward()
+
+print("Total dy/dx (0.05 + 1.00):", x.grad.item())  # 1.05`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Toolkit complete! Put every piece into action
+
+You now hold the complete visual math foundation behind modern AI: **Vectors & Dot Products**, **Span, Basis & Rank**, **Matrices & Determinants**, **Eigenvectors & PCA**, **Derivatives & Gradients**, and **The Chain Rule**!
+
+Ready to see the Chain Rule come alive inside a multi-layer neural network? Jump directly into [Backpropagation](/learn/backpropagation), or return to the full [Curriculum Explorer](/learn) to pick any Machine Learning or LLM path!

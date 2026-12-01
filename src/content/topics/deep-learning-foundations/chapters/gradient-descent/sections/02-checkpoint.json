@@ -1,0 +1,61 @@
+{
+  "id": "gd-checkpoint",
+  "chapterId": "gradient-descent",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "gd-q1",
+      "type": "multiple-choice",
+      "question": "You launch training and notice the loss jumps from 2.4 -> 18.7 -> 410.5 -> NaN within 5 steps. What is the very first lever you should check?",
+      "options": [
+        "Lower the learning rate (e.g., cut it by 10x) and consider adding brief warmup + gradient clipping, because steps are overshooting the bowl curvature",
+        "Increase the learning rate by 5x",
+        "Switch from Mini-Batch to Batch Size = 1",
+        "Remove all hidden layers"
+      ],
+      "correct": 0,
+      "explanation": "Exponentially blowing-up loss on early iterations is the textbook signature of a learning rate exceeding the curvature stability limit.",
+      "linkedObjective": "gd-obj-1"
+    },
+    {
+      "id": "gd-q2",
+      "type": "multiple-choice",
+      "question": "Why does Adam navigate elongated, steep-walled ravines dramatically faster than plain Vanilla SGD?",
+      "options": [
+        "Adam combines Momentum (smoothing bounces) with per-parameter adaptive step scaling (shrinking steep walls and boosting flat directions)",
+        "Adam skips Backpropagation completely",
+        "Adam uses a batch size of 1",
+        "Adam always freezes half the weights at zero"
+      ],
+      "correct": 0,
+      "explanation": "By dividing each coordinate's momentum estimate by the root-mean-square of its own recent gradients, Adam equalises steep and gentle axes automatically.",
+      "linkedObjective": "gd-obj-2"
+    },
+    {
+      "id": "gd-q3",
+      "type": "multiple-choice",
+      "question": "Why do almost all deep learning pipelines train on Mini-Batches (such as 32, 64, or 256 examples) instead of Full-Batch Gradient Descent?",
+      "options": [
+        "Mini-batches fit GPU RAM, maximise parallel matrix throughput, update weights thousands of times per epoch, and add helpful noise that escapes sharp minima",
+        "Because Full-Batch gradients are mathematically biased",
+        "Because Mini-Batches guarantee 0.00 training loss in 1 step",
+        "Because PyTorch does not support batches larger than 64"
+      ],
+      "correct": 0,
+      "explanation": "Mini-batches deliver the sweet spot between fast hardware vectorisation and gentle stochastic exploration.",
+      "linkedObjective": "gd-obj-3"
+    },
+    {
+      "id": "gd-q4",
+      "type": "true-or-false",
+      "statement": "Warmup + Cosine Decay starts with a gently rising learning rate to prevent early instability on random weights, then smoothly cools the step size toward zero late in training so parameters settle tightly.",
+      "correct": true,
+      "explanation": "True! Warmup guards early updates while Adam's moment estimates stabilise, and cosine annealing lets weights land smoothly in flat minima without rattling.",
+      "linkedObjective": "gd-obj-4"
+    }
+  ]
+}

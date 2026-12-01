@@ -1,0 +1,363 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { HeroCanvas } from '@components/ui/HeroCanvas';
+import { HeroInteractivePreview } from '@components/ui/HeroInteractivePreview';
+import PathVisual from '@components/ui/PathVisual.astro';
+import { DOMAINS } from '@lib/data/domains';
+import { siteJsonLd, authorJsonLd, publisherJsonLd } from '@lib/seo/jsonld';
+import type { Chapter, Topic } from '@lib/types';
+
+const [allTopics, allChapters] = await Promise.all([
+  getCollection('topics'),
+  getCollection('chapters'),
+]);
+
+const topicOrderMap = new Map<string, number>();
+for (const t of allTopics) {
+  const td = t.data as unknown as Topic;
+  topicOrderMap.set(td.id, td.order);
+}
+
+const chapters = allChapters.map((c) => c.data as unknown as Chapter);
+const totalGuides = chapters.length;
+const totalLabs = chapters.reduce(
+  (sum, c) => sum + (c.interactiveCount ?? c.sections.filter((s) => s.type === 'playground').length),
+  0,
+);
+const totalMinutes = chapters.reduce((sum, c) => sum + c.estimatedMinutes, 0);
+
+// Structured roadmap cards for all 5 learning paths + optional Visual Math Toolkit
+const curriculumPaths = DOMAINS.map((domain) => {
+  const domainChapters = chapters
+    .filter((c) => c.domainId === domain.id)
+    .sort((a, b) => {
+      const ta = topicOrderMap.get(a.topicId) ?? 99;
+      const tb = topicOrderMap.get(b.topicId) ?? 99;
+      if (ta !== tb) return ta - tb;
+      return a.order - b.order;
+    });
+  const labs = domainChapters.reduce((s, c) => s + (c.interactiveCount ?? 0), 0);
+  const mins = domainChapters.reduce((s, c) => s + c.estimatedMinutes, 0);
+  return {
+    domain,
+    chapters: domainChapters,
+    labs,
+    mins,
+    firstGuideHref: domain.flagshipHref ?? (domainChapters[0] ? `/learn/${domainChapters[0].slug}` : '/learn'),
+  };
+});
+
+// 4 iconic guides spanning the full breadth of SeeingML (Beginner -> Classical -> Deep Learning -> LLMs)
+const SPOTLIGHT_SLUGS: { slug: string; badge: string; accent: string }[] = [
+  { slug: 'linear-regression', badge: 'Start Here', accent: 'var(--color-domain-1)' },
+  { slug: 'gradient-boosting', badge: 'Core ML', accent: 'var(--color-domain-3)' },
+  { slug: 'backpropagation', badge: 'Deep Learning', accent: 'var(--color-domain-5)' },
+  { slug: 'self-attention', badge: 'Modern AI & LLMs', accent: 'var(--color-domain-7)' },
+];
+
+const spotlightGuides = SPOTLIGHT_SLUGS
+  .map((item) => {
+    const ch = chapters.find((c) => c.slug === item.slug);
+    return ch ? { ch, badge: item.badge, accent: item.accent } : null;
+  })
+  .filter((x): x is { ch: Chapter; badge: string; accent: string } => Boolean(x));
+
+const PILLARS = [
+  {
+    num: '01',
+    title: 'Real-world stories before symbols',
+    body: 'Every guide opens with a concrete scenario (London house prices, loan fraud, pronoun disambiguation) so the intuition clicks before you ever see an equation.',
+  },
+  {
+    num: '02',
+    title: 'Direct manipulation on live math',
+    body: 'Drag regression lines, tune SVM margins, watch gradients flow backward through neurons, and switch LLM sampling temperatures across 4 to 5 bespoke labs per guide.',
+  },
+  {
+    num: '03',
+    title: 'Optional thesis-grade rigour',
+    body: 'Open collapsible Deep Dive drawers for formal mathematical derivations, clean Python / NumPy / PyTorch code, and one-click BibTeX and APA citations.',
+  },
+];
+---
+
+<BaseLayout
+  title="SeeingML | Machine Learning Explained Visually"
+  description="Learn machine learning visually across 38 interactive guides and 154 live labs: Linear Regression, PCA, XGBoost, Neural Networks, Transformers, RAG, and Math."
+  canonicalUrl="https://seeingml.com/"
+  ogImage="https://seeingml.com/og/default.png"
+  ogImageAlt="SeeingML: Machine Learning, Explained Visually across 38 interactive guides and 154 hands-on labs"
+  keywords={[
+    'machine learning explained visually',
+    'interactive machine learning',
+    'linear regression visual',
+    'transformers self-attention visual',
+    'deep learning interactive guides',
+    'SeeingML',
+  ]}
+  jsonLd={[siteJsonLd(), publisherJsonLd(), authorJsonLd()]}
+>
+  <!-- Split Interactive Hero -->
+  <section class="relative overflow-hidden border-b border-[var(--color-border-subtle)] pb-16 pt-14 sm:pt-20 lg:pb-24 lg:pt-24">
+    <HeroCanvas client:load />
+
+    <div
+      class="pointer-events-none absolute inset-0 z-[1]"
+      style="background: radial-gradient(ellipse at 26% 45%, transparent 32%, var(--color-bg) 94%)"
+      aria-hidden="true"
+    ></div>
+
+    <div class="relative z-10 mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-[var(--spacing-page)] lg:grid-cols-12 lg:gap-12 lg:px-[var(--spacing-page-lg)]">
+      <!-- Left: Editorial Pitch & CTAs -->
+      <div class="lg:col-span-6">
+        <a
+          href="/learn"
+          class="inline-flex items-center gap-2 rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)]/70 px-3 py-1 text-[11px] font-semibold tracking-wide text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
+        >
+          <span aria-hidden="true">✦</span>
+          <span>Complete Library Live · {totalGuides} Guides · {totalLabs} Labs</span>
+        </a>
+
+        <h1
+          class="hero-heading mt-5 tracking-[-0.03em]"
+          style="font-size: clamp(3rem, 6.2vw, 5.25rem); line-height: 1.03;"
+        >
+          <span class="block font-light">See Machine</span>
+          <span class="block font-black">Learning.</span>
+        </h1>
+
+        <p class="mt-6 max-w-xl text-base leading-relaxed text-[var(--color-text-muted)] sm:text-lg">
+          Understand machine learning by touching it. Interactive visual guides from Linear Regression and XGBoost to Transformers, LoRA, and AI Agents, with intuition first and optional math inside.
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a
+            href="/learn/linear-regression"
+            class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+          >
+            Start With Linear Regression →
+          </a>
+          <a
+            href="/learn"
+            class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-6 py-3 text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
+          >
+            Browse All {totalGuides} Guides
+          </a>
+        </div>
+
+        <p class="mt-6 text-xs tracking-wide text-[var(--color-text-subtle)]">
+          100% Free &amp; Open · Zero Accounts or Tracking · Ready to Cite in Papers &amp; Theses
+        </p>
+      </div>
+
+      <!-- Right: Live Interactive Mini-Sandbox -->
+      <div class="lg:col-span-6">
+        <HeroInteractivePreview client:load />
+      </div>
+    </div>
+  </section>
+
+  <!-- Crisp Platform Proof Strip -->
+  <section aria-label="Platform highlights" class="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]/55">
+    <div class="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-[var(--spacing-page)] py-7 sm:grid-cols-4 lg:px-[var(--spacing-page-lg)]">
+      <div>
+        <span class="block font-mono text-2xl font-bold text-[var(--color-text)]">{totalGuides}</span>
+        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Flagship Visual Guides</span>
+      </div>
+      <div>
+        <span class="block font-mono text-2xl font-bold text-[var(--color-accent-text)]">{totalLabs}</span>
+        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Bespoke Interactive Labs</span>
+      </div>
+      <div>
+        <span class="block font-mono text-2xl font-bold text-[var(--color-text)]">5 + 1</span>
+        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Core Paths &amp; Math Toolkit</span>
+      </div>
+      <div>
+        <span class="block font-mono text-2xl font-bold text-[var(--color-domain-4)]">~{Math.round(totalMinutes / 60)} hrs</span>
+        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Self-Paced Interactive Curriculum</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Complete Curriculum Map: All 5 Core Learning Paths + Visual Math Toolkit -->
+  <section id="curriculum" class="mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)] lg:py-20">
+    <div class="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-4">
+      <div>
+        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+          Complete Curriculum · From Zero to Modern AI
+        </span>
+        <h2 class="mt-1 text-2xl font-bold text-[var(--color-text)]">
+          Five Learning Paths + Visual Math Toolkit
+        </h2>
+        <p class="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
+          Follow the numbered paths in order, or jump straight into any concept in one click.
+        </p>
+      </div>
+      <a href="/learn" class="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
+        Open searchable library ({totalGuides} guides) →
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {curriculumPaths.map(({ domain, chapters: pChapters, labs, mins, firstGuideHref }) => {
+        const isToolkit = domain.category === 'toolkit';
+        return (
+          <article class="flex flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] transition-colors hover:border-[var(--color-accent)]/70">
+            <a href={firstGuideHref} class="group relative block h-36 w-full overflow-hidden border-b border-[var(--color-border-subtle)]">
+              <PathVisual variant={domain.slug} accent={domain.color} />
+              <span
+                class="absolute left-3 top-3 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)]/90 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text)]"
+              >
+                {isToolkit ? 'Optional Toolkit' : `Path ${String(domain.order).padStart(2, '0')}`}
+              </span>
+              <span class="absolute right-3 top-3 rounded-full bg-[var(--color-bg)]/85 px-2 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">
+                {pChapters.length} guides · {labs} labs
+              </span>
+            </a>
+
+            <div class="flex flex-1 flex-col p-5">
+              <h3 class="text-base font-bold text-[var(--color-text)]">
+                <a href={`/learn#${domain.slug}`} class="hover:text-[var(--color-accent-text)]">
+                  {domain.title}
+                </a>
+              </h3>
+              <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                {domain.tagline}
+              </p>
+
+              {/* Direct 1-click guide chips inside each path */}
+              <div class="mt-4 flex flex-wrap gap-1.5">
+                {pChapters.map((ch) => (
+                  <a
+                    href={`/learn/${ch.slug}`}
+                    class="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2 py-1 text-[11px] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)]"
+                  >
+                    {ch.shortTitle}
+                  </a>
+                ))}
+              </div>
+
+              <div class="mt-5 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3.5 text-xs">
+                <span class="text-[var(--color-text-subtle)]">{mins} min total</span>
+                <a
+                  href={firstGuideHref}
+                  class="font-semibold text-[var(--color-accent-text)] hover:underline"
+                >
+                  {isToolkit ? 'Open toolkit →' : `Start Path ${String(domain.order).padStart(2, '0')} →`}
+                </a>
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  </section>
+
+  <!-- Pick Your Entry Point (4 Flagship Guides Across All Skill Levels) -->
+  <section class="deferred-section mx-auto max-w-6xl border-t border-[var(--color-border-subtle)] px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)]">
+    <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+          Featured Guides · 1 Click Straight Into Interactive Labs
+        </span>
+        <h2 class="mt-1 text-xl font-bold text-[var(--color-text)]">
+          Jump In at Your Level
+        </h2>
+      </div>
+      <a href="/learn" class="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
+        See all {totalGuides} guides →
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {spotlightGuides.map(({ ch, badge, accent }) => {
+        const labs = ch.interactiveCount ?? 4;
+        return (
+          <a
+            href={`/learn/${ch.slug}`}
+            class="group flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
+          >
+            <div class="relative h-40 w-full overflow-hidden border-b border-[var(--color-border-subtle)]">
+              <PathVisual variant={ch.slug} accent={accent} />
+              <span class="absolute left-2.5 top-2.5 rounded-full bg-[var(--color-bg)]/90 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text)] border border-[var(--color-border)]">
+                {badge}
+              </span>
+            </div>
+            <div class="flex flex-1 flex-col p-4">
+              <h3 class="text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                {ch.title}
+              </h3>
+              <p class="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                {ch.tagline}
+              </p>
+              <div class="mt-4 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-[11px] text-[var(--color-text-subtle)]">
+                <span>{ch.estimatedMinutes} min · {labs} labs</span>
+                <span class="font-medium text-[var(--color-accent-text)]">Open →</span>
+              </div>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+  </section>
+
+  <!-- How Every SeeingML Guide Works (3-Pillar Philosophy) -->
+  <section class="deferred-section border-y border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]/45">
+    <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)]">
+      <div class="mb-8 max-w-2xl">
+        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+          The SeeingML Approach
+        </span>
+        <h2 class="mt-1 text-xl font-bold text-[var(--color-text)]">
+          Built for deep intuition, without dumbing down the science
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+        {PILLARS.map((pillar) => (
+          <div class="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-6">
+            <span class="font-mono text-xs font-bold text-[var(--color-accent-text)]">
+              {pillar.num}
+            </span>
+            <h3 class="mt-2 text-base font-semibold text-[var(--color-text)]">
+              {pillar.title}
+            </h3>
+            <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
+              {pillar.body}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Clean Closing CTA -->
+  <section class="deferred-section mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)] lg:py-20">
+    <div class="flex flex-col items-start justify-between gap-6 rounded-[var(--radius-xl)] border border-[var(--color-accent)]/40 bg-[var(--color-bg-subtle)] p-8 sm:flex-row sm:items-center sm:p-10">
+      <div class="max-w-xl">
+        <h2 class="text-xl font-bold text-[var(--color-text)] sm:text-2xl">
+          Ready to see how machine learning actually works?
+        </h2>
+        <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
+          Open your first guide in one click. Every visual, proof, and interactive lab across all {totalGuides} guides is completely free.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <a
+          href="/learn/linear-regression"
+          class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+        >
+          Start Path 01 →
+        </a>
+        <a
+          href="/learn"
+          class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
+        >
+          Explore Library
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

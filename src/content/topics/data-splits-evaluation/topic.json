@@ -1,0 +1,74 @@
+{
+  "id": "data-splits-evaluation",
+  "domainId": "how-machines-learn",
+  "slug": "data-splits-evaluation",
+  "order": 2,
+  "title": "Testing & Trusting Your Model",
+  "shortTitle": "Evaluation",
+  "tagline": "How to know whether your model actually learned a real pattern or just memorised the noise.",
+  "description": "Learn how to split data cleanly without leaks, spot overfitting and underfitting visually, use cross-validation on small datasets, and judge rare-event models honestly when plain accuracy lies.",
+  "overviewMdx": "topics/data-splits-evaluation/overview.mdx",
+  "glossaryTerms": [
+    "train-test-split",
+    "overfitting",
+    "underfitting",
+    "cross-validation",
+    "generalisation",
+    "class-imbalance"
+  ],
+  "chapters": [
+    "train-validation-test-splits",
+    "overfitting-underfitting",
+    "cross-validation",
+    "imbalanced-data"
+  ],
+  "estimatedMinutes": 34,
+  "difficulty": "foundational",
+  "prerequisites": [
+    {
+      "topicId": "predicting-from-examples",
+      "reason": "Knowing how models fit examples makes honest testing and overfitting immediately intuitive.",
+      "essential": false
+    }
+  ],
+  "relatedTopics": [
+    "predicting-from-examples",
+    "understanding-data"
+  ],
+  "furtherReading": [
+    {
+      "title": "An Introduction to Statistical Learning (Chapter 5: Resampling Methods)",
+      "type": "book",
+      "url": "https://www.statlearning.com/",
+      "description": "James, Witten, Hastie, and Tibshirani on cross-validation, the bootstrap, and the bias-variance tradeoff.",
+      "free": true
+    }
+  ],
+  "seo": {
+    "title": "Testing & Trusting Your Model | SeeingML",
+    "description": "Learn train/validation/test splits, overfitting and underfitting, cross-validation, and imbalanced data through interactive visual labs.",
+    "keywords": [
+      "train test split",
+      "overfitting and underfitting",
+      "cross validation",
+      "imbalanced data",
+      "machine learning evaluation"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/train-validation-test-splits",
+    "ogTitle": "Testing & Trusting Your Model | SeeingML",
+    "ogDescription": "How to know whether your model actually learned a real pattern or just memorised the noise.",
+    "ogImage": "https://seeingml.com/og/default.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Testing & Trusting Your Model | SeeingML",
+    "twitterDescription": "How to know whether your model actually learned a real pattern or just memorised the noise.",
+    "twitterImage": "https://seeingml.com/og/default.png",
+    "jsonLdTypes": [
+      "Course",
+      "LearningResource"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-23T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

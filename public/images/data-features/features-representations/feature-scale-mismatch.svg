@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 220" role="img" aria-label="Bar chart showing raw value ranges for six audio features. Tempo spans 120 BPM and Duration spans 510 seconds — far larger than the unit-scale features energy, acousticness, danceability (range 1) and loudness (range 40 dB). In a KNN distance calculation using raw values, tempo and duration dwarf all other features.">
+  <rect width="540" height="220" fill="var(--color-bg)" rx="6"/>
+
+  <!-- Title -->
+  <text x="270" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--color-text)" font-family="system-ui,sans-serif">Raw value ranges of six audio features</text>
+  <text x="270" y="38" text-anchor="middle" font-size="10" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">In KNN, features with large raw ranges dominate every distance calculation</text>
+
+  <!-- Max range label -->
+  <text x="500" y="58" text-anchor="end" font-size="9" fill="var(--color-text-subtle)" font-family="system-ui,sans-serif">range →</text>
+
+  <!-- Bar chart area: left=110, right=500, top=55, bottom=195 -->
+  <!-- Max value for scale: 510 (duration range) maps to full width 390px -->
+
+  <!-- Feature: Duration — range 510 sec -->
+  <text x="105" y="77" text-anchor="end" font-size="10" fill="var(--color-text)" font-family="system-ui,sans-serif">Duration</text>
+  <rect x="110" y="62" width="390" height="18" fill="#f59e0b" opacity="0.85" rx="2"/>
+  <text x="504" y="75" font-size="9" fill="#92400e" font-family="system-ui,sans-serif">510 s</text>
+
+  <!-- Feature: Tempo — range 120 BPM -->
+  <text x="105" y="105" text-anchor="end" font-size="10" fill="var(--color-text)" font-family="system-ui,sans-serif">Tempo</text>
+  <rect x="110" y="90" width="91.8" height="18" fill="#f59e0b" opacity="0.85" rx="2"/>
+  <text x="206" y="103" font-size="9" fill="#92400e" font-family="system-ui,sans-serif">120 BPM</text>
+
+  <!-- Separator line -->
+  <line x1="108" y1="115" x2="530" y2="115" stroke="var(--color-border)" stroke-width="0.75" stroke-dasharray="3 3"/>
+  <text x="270" y="127" text-anchor="middle" font-size="9" fill="var(--color-text-subtle)" font-family="system-ui,sans-serif">unit-scale features below (all range ≤ 1 or 40)</text>
+
+  <!-- Feature: Loudness — range 40 dB -->
+  <text x="105" y="148" text-anchor="end" font-size="10" fill="var(--color-text)" font-family="system-ui,sans-serif">Loudness</text>
+  <rect x="110" y="133" width="30.6" height="18" fill="var(--color-text-subtle)" opacity="0.6" rx="2"/>
+  <text x="144" y="146" font-size="9" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">40 dB</text>
+
+  <!-- Feature: Energy — range 1 -->
+  <text x="105" y="175" text-anchor="end" font-size="10" fill="var(--color-text)" font-family="system-ui,sans-serif">Energy</text>
+  <rect x="110" y="160" width="0.76" height="18" fill="var(--color-text-subtle)" opacity="0.6" rx="1"/>
+  <text x="115" y="173" font-size="9" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">1</text>
+
+  <!-- Feature: Acousticness — range 1 -->
+  <text x="105" y="200" text-anchor="end" font-size="10" fill="var(--color-text)" font-family="system-ui,sans-serif">Acousticness</text>
+  <rect x="110" y="185" width="0.76" height="18" fill="var(--color-text-subtle)" opacity="0.6" rx="1"/>
+  <text x="115" y="198" font-size="9" fill="var(--color-text-muted)" font-family="system-ui,sans-serif">1</text>
+
+  <!-- Warning annotation -->
+  <text x="270" y="216" text-anchor="middle" font-size="9" fill="#b45309" font-weight="500" font-family="system-ui,sans-serif">After scaling, all features contribute equally — before scaling, duration dominates by 510×</text>
+</svg>

@@ -1,0 +1,111 @@
+{
+  "id": "gradient-descent",
+  "topicId": "deep-learning-foundations",
+  "domainId": "neural-networks-deep-learning",
+  "slug": "gradient-descent",
+  "title": "Gradient Descent, Learning Rate & Adam",
+  "shortTitle": "Gradient Descent & Adam",
+  "tagline": "Master the engine that trains every deep model: tune learning rates, race SGD vs. Momentum vs. Adam, pick mini-batches, and schedule cosine decay.",
+  "overview": "An interactive visual guide to Gradient Descent and modern Deep Learning optimisers. Slide the learning rate dial from crawling to diverging on a loss bowl, race Vanilla SGD against Momentum and Adam down a steep narrow ravine, compare full-batch vs. mini-batch noise, and explore Warmup + Cosine Decay schedules.",
+  "realWorldHook": "Imagine hiking down a fog-covered mountain in pitch darkness with only a spirit level under your boots. Take baby steps and you freeze before dawn; take giant leaps and you sail off a cliff. Gradient Descent + Adam is the smart guide that picks your exact stride.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "gd-obj-1",
+      "bloom": "understand",
+      "text": "Diagnose how the learning rate (eta) controls convergence speed vs. oscillation and divergence on a loss landscape."
+    },
+    {
+      "id": "gd-obj-2",
+      "bloom": "analyse",
+      "text": "Explain why vanilla SGD zig-zags down elongated ravines and how Momentum (first moment) and Adam (first + adaptive second moment) fix ill-conditioned slopes."
+    },
+    {
+      "id": "gd-obj-3",
+      "bloom": "apply",
+      "text": "Contrast Full-Batch, Mini-Batch, and Batch-1 SGD in terms of GPU parallelism, gradient noise, and escaping sharp local minima."
+    },
+    {
+      "id": "gd-obj-4",
+      "bloom": "evaluate",
+      "text": "Apply modern Warmup + Cosine Annealing learning rate schedules with AdamW to stabilise early updates and converge tightly late in training."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is Gradient Descent in simple terms?",
+      "answer": "Gradient Descent is an iterative algorithm that shrinks prediction error by repeatedly computing the slope (gradient) of the loss function and taking a small step in the opposite downhill direction: w_new = w_old - learning_rate * gradient."
+    },
+    {
+      "question": "Why does a learning rate that is too large make training explode?",
+      "answer": "When the learning rate exceeds twice the inverse curvature of the loss bowl, each step overshoots the bottom and lands even higher up the opposite wall than where it began, causing loss to bounce exponentially toward infinity (NaN)."
+    },
+    {
+      "question": "Why is Adam (or AdamW) the default optimiser in modern Deep Learning?",
+      "answer": "Adam combines two ideas at once: Momentum (smooths out noisy zig-zags using a moving average of past gradients) and adaptive per-weight scaling (divides steep directions by their running gradient magnitude while boosting gentle directions), converging rapidly out of the box with far less tuning than plain SGD."
+    },
+    {
+      "question": "Why do neural networks train on mini-batches (32 to 256) instead of the entire dataset at once?",
+      "answer": "Mini-batches fit cleanly inside GPU memory, saturate parallel matrix hardware, perform thousands of weight updates per epoch, and introduce gentle stochastic noise that helps escape sharp, poorly generalising local minima."
+    },
+    {
+      "question": "Why do modern LLMs and vision models use Learning Rate Warmup + Cosine Decay?",
+      "answer": "At step 0, weights are random and Adam's running variance estimates are still noisy, so starting at a high learning rate causes violent spikes; a brief linear Warmup stabilises early steps, and Cosine Decay gradually shrinks steps late in training so parameters settle cleanly into the valley floor."
+    }
+  ],
+  "sections": [
+    {
+      "id": "gd-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Gradient Descent & Optimisers Explained Visually"
+    },
+    {
+      "id": "gd-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 4,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": "backpropagation",
+  "nextChapterId": "dropout-batch-normalisation",
+  "seo": {
+    "title": "Gradient Descent, Learning Rate & Adam | SeeingML",
+    "description": "Learn Gradient Descent visually: test learning rates on a loss bowl, race SGD, Momentum, and Adam, explore mini-batches, and try cosine schedules.",
+    "keywords": [
+      "gradient descent explained visually",
+      "learning rate convergence divergence",
+      "SGD vs Momentum vs Adam optimizer",
+      "mini-batch stochastic gradient descent",
+      "learning rate warmup cosine annealing",
+      "AdamW deep learning optimizer"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/gradient-descent",
+    "ogTitle": "Gradient Descent, Learning Rate & Adam | SeeingML",
+    "ogDescription": "Slide the learning rate dial on a loss bowl, race SGD vs. Momentum vs. Adam down a steep ravine, compare mini-batch noise, and explore cosine warmup schedules in 4 labs.",
+    "ogImage": "https://seeingml.com/og/gradient-descent.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Gradient Descent, Learning Rate & Adam | SeeingML",
+    "twitterDescription": "Master Gradient Descent, Learning Rate, Momentum, Adam/AdamW, Mini-Batches, and Cosine Warmup in 9 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/gradient-descent.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

@@ -1,0 +1,61 @@
+{
+  "id": "pt-checkpoint",
+  "chapterId": "fine-tuning-lora-rlhf",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "pt-q1",
+      "type": "multiple-choice",
+      "question": "Why does a raw Pretrained Base Model often fail to act like a helpful assistant until Supervised Fine-Tuning (SFT) and RLHF/DPO are applied?",
+      "options": [
+        "Pretraining optimises raw internet document continuation (autocomplete), whereas SFT and RLHF/DPO explicitly teach conversational helpfulness, honesty, and instruction following",
+        "Pretrained base models have zero knowledge of English grammar",
+        "Base models do not use Self-Attention",
+        "Pretraining runs without Backpropagation"
+      ],
+      "correct": 0,
+      "explanation": "Pretraining packs vast knowledge into weights as raw text completion; post-training shapes that raw knowledge into an aligned assistant.",
+      "linkedObjective": "pt-obj-1"
+    },
+    {
+      "id": "pt-q2",
+      "type": "multiple-choice",
+      "question": "Why does a merged LoRA adapter add ZERO extra latency during production inference?",
+      "options": [
+        "Because B·A has the exact same shape as the frozen base matrix W₀, so you simply add W_final = W₀ + (α/r)·B·A once before deployment",
+        "Because LoRA deletes all attention heads",
+        "Because LoRA only runs on CPU",
+        "Because LoRA sets all outputs to zero"
+      ],
+      "correct": 0,
+      "explanation": "Merging the low-rank delta straight into W₀ produces a standard single weight matrix with zero extra multiplications at serve time.",
+      "linkedObjective": "pt-obj-2"
+    },
+    {
+      "id": "pt-q3",
+      "type": "multiple-choice",
+      "question": "Your startup's internal HR policies and pricing tables change every week, and your chatbot must quote exact current rules with source links. Should you fine-tune or build RAG?",
+      "options": [
+        "Use RAG (Retrieval-Augmented Generation) so fresh documents are retrieved live with citations without constantly retraining weights",
+        "Retrain a full 70B model from scratch every Monday",
+        "Raise Temperature to 1.8",
+        "Drop all Positional Encodings"
+      ],
+      "correct": 0,
+      "explanation": "RAG keeps volatile facts external, updatable in seconds, and verifiable with citations; reserve fine-tuning for consistent behaviour, tone, or schema style.",
+      "linkedObjective": "pt-obj-4"
+    },
+    {
+      "id": "pt-q4",
+      "type": "true-or-false",
+      "statement": "Direct Preference Optimisation (DPO) achieves preference alignment without training a separate Reward Model or running an online PPO loop.",
+      "correct": true,
+      "explanation": "True! DPO mathematically collapses the KL-constrained RLHF objective into a clean direct loss over Chosen vs. Rejected pairs using just the policy and a frozen reference model.",
+      "linkedObjective": "pt-obj-3"
+    }
+  ]
+}

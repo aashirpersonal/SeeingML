@@ -1,0 +1,61 @@
+{
+  "id": "dt-checkpoint",
+  "chapterId": "decision-trees",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "dt-q1",
+      "type": "multiple-choice",
+      "question": "A node contains 20 Approved loans and 0 Rejected loans. What are its Gini Impurity and Shannon Entropy?",
+      "options": [
+        "Both equal 0.00 (the node is completely pure, so no further split is needed)",
+        "Gini = 0.50 and Entropy = 1.00",
+        "Gini = 1.00 and Entropy = 0.00",
+        "Both equal 20.0"
+      ],
+      "correct": 0,
+      "explanation": "A pure bucket has zero uncertainty or class mixing, so both Gini Impurity and Shannon Entropy drop to exactly 0.",
+      "linkedObjective": "dt-obj-2"
+    },
+    {
+      "id": "dt-q2",
+      "type": "multiple-choice",
+      "question": "Your unconstrained Decision Tree hits 100% Training accuracy with 42 tiny leaves, yet drops to 76% on unseen Test data. Which action directly cures this?",
+      "options": [
+        "Prune complexity by limiting max_depth, raising min_samples_leaf, or tuning ccp_alpha via cross-validation",
+        "Apply StandardScaler before fitting the tree",
+        "Switch from Gini to Entropy with unlimited depth",
+        "Duplicate the training rows ten times"
+      ],
+      "correct": 0,
+      "explanation": "Unconstrained trees memorise noise into tiny overfitted leaf boxes. Bounding depth, minimum leaf size, or cost-complexity pruning (ccp_alpha) removes noisy branches.",
+      "linkedObjective": "dt-obj-3"
+    },
+    {
+      "id": "dt-q3",
+      "type": "true-or-false",
+      "statement": "Just like KNN and Ridge Regression, a Decision Tree breaks if you forget to scale Annual Salary (£) and Age (years) to the same range.",
+      "correct": false,
+      "explanation": "False! Decision Trees test single-column rank thresholds (e.g., Salary >= £45,000), making them completely invariant to monotonic feature scaling.",
+      "linkedObjective": "dt-obj-1"
+    },
+    {
+      "id": "dt-q4",
+      "type": "multiple-choice",
+      "question": "You tweak just 3% of your training rows and refit a single CART tree. The root feature changes completely and test predictions jump around. What fundamental weakness did you just witness?",
+      "options": [
+        "High variance (instability of greedy top-down splits), which ensemble methods like Random Forests solve by averaging many diverse trees",
+        "Underfitting due to linear assumptions",
+        "Data leakage from the validation split",
+        "Feature scaling distortion"
+      ],
+      "correct": 0,
+      "explanation": "Because every deeper branch inherits the root split, tiny data perturbations can restructure an entire tree, giving single trees high variance.",
+      "linkedObjective": "dt-obj-4"
+    }
+  ]
+}

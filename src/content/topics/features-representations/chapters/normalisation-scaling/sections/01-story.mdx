@@ -1,0 +1,102 @@
+---
+id: "ns-story"
+chapterId: "normalisation-scaling"
+type: "narrative"
+order: 1
+title: "Feature Scaling and Normalisation Explained Visually"
+estimatedMinutes: 7
+keyPoints:
+  - "Whenever one column is measured in tens (Age) and another in tens of thousands (Annual Salary), the big-unit column completely hijacks distance formulas and regularisation penalties."
+  - "Min-Max [0, 1] breaks badly if one outlier enters (crushing all normal rows into 0.00 to 0.08). StandardScaler (Z-Score) is a strong clean default, while RobustScaler (Median & IQR) shrugs off outliers."
+  - "Feature scaling turns stretched, narrow loss canyons into smooth circular bowls so gradient descent converges straight to the minimum in a fraction of the steps."
+  - "Distance, gradient, and variance models (KNN, Ridge/Lasso, SVM, Neural Nets, PCA) require scaling; tree models (Random Forests, XGBoost) are scale-invariant. Always fit scalers on Train only."
+---
+
+import { WhyScaleMattersLab } from '@components/labs/scaling/WhyScaleMattersLab';
+import { ThreeScalersLab } from '@components/labs/scaling/ThreeScalersLab';
+import { GradientBowlScalingLab } from '@components/labs/scaling/GradientBowlScalingLab';
+import { WhichModelsNeedScalingLab } from '@components/labs/scaling/WhichModelsNeedScalingLab';
+
+Suppose a bank recommends savings plans by finding the most similar customer to **you** (age **28**, earning **£52,000**). Two candidates sit in the database:
+
+- **Candidate B:** Age **62**, earning **£52,400** (nearly identical salary, 34 years older).
+- **Candidate C:** Age **29**, earning **£58,000** (same life stage, £6k higher salary).
+
+Clearly Candidate C is far closer to a 28-year-old. Toggle between **Unscaled** and **Scaled** below to see why raw math disagrees completely until both clues speak the same language.
+
+<div id="why-scale-matters" class="scroll-mt-24"></div>
+
+<WhyScaleMattersLab client:load />
+
+Because £6,000 numerically swamps 34 years by nearly 200-to-1, **unscaled distance effectively deletes Age from your dataset**. Rescaling every feature to a shared scale restores equal footing immediately.
+
+---
+
+## Choosing a scaler: Min-Max vs. Z-Score vs. RobustScaler
+
+Three scalers cover 95% of real machine learning workflows:
+- **Min-Max Normalisation:** Squeezes values tightly into `[0, 1]` (great for pixel brightness or bounded audio, fragile to outliers).
+- **Standardisation (Z-Score):** Centres at `0` with spread `1` standard deviation (the everyday default for clean data).
+- **RobustScaler (Median & IQR):** Uses Median and the middle 50% width so extreme outliers cannot crush ordinary rows.
+
+Toggle through all three scalers below with the **£520k CEO Outlier** turned on to see why blindly reaching for Min-Max on money columns can destroy your resolution.
+
+<div id="three-scalers" class="scroll-mt-24"></div>
+
+<ThreeScalersLab client:load />
+
+---
+
+## Why neural networks and linear models train dramatically faster after scaling
+
+Even when a model does not compute neighbour distances, mismatched scales wreck **gradient descent**. A tiny weight nudge on `Salary (£50,000)` causes a massive swing in predictions, while the exact same nudge on `Age (30)` barely moves anything.
+
+That stretches the Mistake Bowl into a razor-thin canyon. Toggle between **Unscaled (Steep Canyon)** and **Scaled (Smooth Bowl)** below to watch gradient descent stop bouncing off the walls and walk straight to the bottom.
+
+<div id="gradient-bowl" class="scroll-mt-24"></div>
+
+<GradientBowlScalingLab client:load />
+
+---
+
+## Which models need scaling (and which don't)?
+
+Not every algorithm cares about units. Filter the six everyday models below to build a crisp mental checklist.
+
+<div id="which-models" class="scroll-mt-24"></div>
+
+<WhichModelsNeedScalingLab client:load />
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See the three scaling formulas, condition numbers & L2 penalty bias" tag="Thesis / Reference">
+  **1. The Three Standard Transformations (all parameters estimated strictly on Training Set):**
+
+  <MathBlock latex="x_{\text{minmax}} = \frac{x - x_{\min}}{x_{\max} - x_{\min}}, \qquad x_{\text{z}} = \frac{x - \bar{x}}{s}, \qquad x_{\text{robust}} = \frac{x - \text{median}(x)}{Q_3 - Q_1}" />
+
+  **2. Optimisation Condition Number:** For quadratic loss <InlineMath latex="\frac{1}{2}\mathbf{w}^\top \mathbf{H} \mathbf{w}" />, gradient descent convergence rate depends on the **condition number** <InlineMath latex="\kappa(\mathbf{H}) = \lambda_{\max}/\lambda_{\min}" />. When feature scales differ by <InlineMath latex="10^3" />, <InlineMath latex="\kappa" /> grows by <InlineMath latex="10^6" />, requiring orders of magnitude more steps (or adaptive optimisers like Adam / L-BFGS). Standardising features drives <InlineMath latex="\kappa" /> close to 1.
+
+  **3. Why Ridge & Lasso Require Scaling:** Penalised regression adds <InlineMath latex="\lambda \sum w_j^2" /> (or <InlineMath latex="\lambda \sum |w_j|" />). If feature <InlineMath latex="x_1" /> is measured in kilometres and <InlineMath latex="x_2" /> in metres, equivalent effects require a 1,000× larger weight on kilometres, causing the penalty to crush the kilometre feature unfairly while leaving metres untouched.
+</DeepDive>
+
+<DeepDive title="See leak-free scaling inside a Pipeline in Python" tag="Optional Code">
+  <CodeBlock language="python">{`from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler, RobustScaler
+from sklearn.neighbors import KNeighborsClassifier
+
+# Standard default for clean numeric columns
+clean_pipe = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=5))
+
+# Outlier-safe default for skewed money/traffic columns
+robust_pipe = make_pipeline(RobustScaler(), KNeighborsClassifier(n_neighbors=5))
+
+# Fit strictly on X_train; transform X_test using frozen training stats
+robust_pipe.fit(X_train, y_train)
+print("Honest test score:", round(robust_pipe.score(X_test, y_test), 3))`}</CodeBlock>
+</DeepDive>
+
+---
+
+## Next step: how machines measure similarity and distance
+
+Now that every clue sits on an honest scale, how does a search engine, music recommender, or AI embedding actually judge whether two items are "similar"? Next up in [Distance Metrics & Cosine Similarity](/learn/similarity-distance), we compare straight-line distance, city-block distance, Cosine angle, and why high dimensions distort everyday geometry.

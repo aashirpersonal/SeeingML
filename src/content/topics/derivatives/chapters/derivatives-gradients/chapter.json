@@ -1,0 +1,107 @@
+{
+  "id": "derivatives-gradients",
+  "topicId": "derivatives",
+  "domainId": "math-toolkit",
+  "slug": "derivatives-gradients",
+  "title": "Derivatives, Slopes & the Gradient",
+  "shortTitle": "Derivatives & Gradients",
+  "tagline": "Zoom into a curve to turn a chord into a derivative, slice a 2D bowl into partial slopes, and follow the Gradient compass downhill.",
+  "overview": "An interactive visual guide to Derivatives, Critical Points, Partial Derivatives, and the Gradient Vector for Machine Learning. Shrink step size h to snap a secant onto a tangent, compare peaks, saddles, and valleys at slope zero, slice a 2D loss surface into 1D partial derivatives, and walk downhill with the Gradient compass.",
+  "realWorldHook": "Every neural network learns by asking one single calculus question millions of times per second: if I nudge this weight slightly up, does my error go up or down?",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "calc-obj-1",
+      "bloom": "understand",
+      "text": "Interpret a derivative f'(x) as instantaneous sensitivity (the limit of rise/run as step width h shrinks toward zero)."
+    },
+    {
+      "id": "calc-obj-2",
+      "bloom": "analyse",
+      "text": "Distinguish why slope = 0 alone can signal a Valley Minimum, a Hilltop Maximum, or a Flat Saddle Shelf that stalls naive optimisers."
+    },
+    {
+      "id": "calc-obj-3",
+      "bloom": "apply",
+      "text": "Visualise a Partial Derivative (dL/dw_i) as slicing a multidimensional loss surface along one axis while freezing every other parameter."
+    },
+    {
+      "id": "calc-obj-4",
+      "bloom": "evaluate",
+      "text": "Explain why the Gradient Vector (+grad L) always points steepest uphill perpendicular to contour lines, making -grad L the steepest downhill direction for Gradient Descent."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a derivative in plain English for Machine Learning?",
+      "answer": "A derivative measures sensitivity: if you nudge one model weight slightly upward, how fast and in which direction does the prediction error change? A positive derivative means nudging up increases error (so move left!); a negative derivative means nudging up lowers error (so move right!)."
+    },
+    {
+      "question": "Why isn't slope = 0 guaranteed to be the lowest error?",
+      "answer": "The tangent line goes completely flat (slope = 0) at three distinct places: a valley minimum (curved upward), a hilltop maximum (curved downward), and a flat saddle point (flat in the middle of a slope). Deep neural networks have far more saddle points than bad local minima."
+    },
+    {
+      "question": "What is the difference between a Derivative and a Partial Derivative?",
+      "answer": "A regular derivative measures slope for a function of a single variable f(x). A partial derivative measures slope for a multi-weight function L(w_1, w_2, ..., w_n) by holding every weight frozen except one and taking an ordinary 1D derivative along that single axis."
+    },
+    {
+      "question": "Why does the Gradient vector always point steepest uphill?",
+      "answer": "The directional slope along any unit direction u equals the dot product grad(L) · u = ||grad(L)|| cos(theta). By Cauchy-Schwarz, cos(theta) is maximised (+1) when u aligns with +grad(L) (steepest uphill) and minimised (-1) when u aligns with -grad(L) (steepest downhill)."
+    }
+  ],
+  "sections": [
+    {
+      "id": "calc-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Derivatives, Slopes & the Gradient Explained Visually"
+    },
+    {
+      "id": "calc-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "eigenvectors",
+  "nextChapterId": "the-chain-rule",
+  "seo": {
+    "title": "Derivatives, Partial Slopes & Gradients Guide | SeeingML",
+    "description": "Learn Derivatives, Partial Derivatives, and Gradients visually for ML: shrink secant steps, inspect saddle shelves, slice 2D loss bowls, and walk -grad L.",
+    "keywords": [
+      "derivatives and gradients explained visually",
+      "partial derivatives machine learning intuition",
+      "why gradient points steepest uphill",
+      "saddle points vs local minima calculus",
+      "secant vs tangent line limit visual",
+      "calculus for deep learning"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/derivatives-gradients",
+    "ogTitle": "Derivatives, Partial Slopes & Gradients Guide | SeeingML",
+    "ogDescription": "Shrink step width h onto the exact tangent slope, spot peaks and saddles at slope 0, slice 2D bowls into partial derivatives, and walk downhill in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/derivatives-gradients.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Derivatives, Partial Slopes & Gradients Guide | SeeingML",
+    "twitterDescription": "Master Derivatives, Partial Derivatives, Saddle Points, and the Gradient Compass for ML in 8 minutes through 4 interactive labs.",
+    "twitterImage": "https://seeingml.com/og/derivatives-gradients.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-12-01T00:00:00Z"
+}

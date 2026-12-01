@@ -1,0 +1,61 @@
+{
+  "id": "logr-checkpoint",
+  "chapterId": "logistic-regression",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "logr-q1",
+      "type": "multiple-choice",
+      "question": "Why does linear regression fail when you fit it directly to 0 (Safe) and 1 (Fraud) card outcomes?",
+      "options": [
+        "It can predict impossible probabilities below 0% or above 100%, and one extreme safe purchase can tilt the line away from real frauds",
+        "Linear regression cannot handle pound amounts larger than £100",
+        "Linear regression only works when there are at least 10 input features",
+        "Linear regression always outputs exactly 50% for every example"
+      ],
+      "correct": 0,
+      "explanation": "A straight line extends to infinity in both directions (violating 0% to 100% probability bounds) and gets pulled violently by extreme legitimate points. The sigmoid S-curve stays bounded between 0 and 1.",
+      "linkedObjective": "logr-obj-1"
+    },
+    {
+      "id": "logr-q2",
+      "type": "multiple-choice",
+      "question": "A hospital uses logistic regression to flag patients who need a follow-up scan. Missing a sick patient is far worse than doing an extra check. How should they adjust the decision threshold?",
+      "options": [
+        "Lower the threshold (for example, from 50% down to 20%) so borderline cases get checked",
+        "Raise the threshold to 95% so only near-certain cases get scanned",
+        "Remove the sigmoid function completely",
+        "Switch from Log-Loss back to Mean Squared Error"
+      ],
+      "correct": 0,
+      "explanation": "Lowering the threshold flags more potential cases, reducing dangerous missed detections (false negatives) at the acceptable cost of extra follow-up checks (false positives).",
+      "linkedObjective": "logr-obj-2"
+    },
+    {
+      "id": "logr-q3",
+      "type": "multiple-choice",
+      "question": "A fraud model predicts only a 1% chance of fraud on a transaction that turns out to be real fraud. Why does Log-Loss react so strongly?",
+      "options": [
+        "Log-Loss grows sharply toward infinity as a confident prediction gets closer to the wrong outcome, forcing well-calibrated probabilities",
+        "Log-Loss multiplies the transaction's pound amount by 100",
+        "Log-Loss deletes the example from the training set",
+        "Log-Loss ignores false negatives completely"
+      ],
+      "correct": 0,
+      "explanation": "Because Log-Loss equals -ln(p) when the true label is 1, predicting p = 0.01 creates a steep penalty of 4.61 (compared to 0.01 when p = 0.99), aggressively correcting overconfident mistakes.",
+      "linkedObjective": "logr-obj-3"
+    },
+    {
+      "id": "logr-q4",
+      "type": "true-or-false",
+      "statement": "If fraud occurs at both very tiny amounts (£5) and very large amounts (£900) while normal spending sits in the middle (£200), a plain logistic regression model using raw amount alone can separate all three regions cleanly.",
+      "correct": false,
+      "explanation": "False! On a single raw amount axis, plain logistic regression can only place one cutoff point. Separating both outer tails from the middle requires either engineering a feature like distance from usual spend or using a non-linear model.",
+      "linkedObjective": "logr-obj-4"
+    }
+  ]
+}

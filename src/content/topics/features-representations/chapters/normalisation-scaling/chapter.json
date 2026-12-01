@@ -1,0 +1,111 @@
+{
+  "id": "normalisation-scaling",
+  "topicId": "features-representations",
+  "domainId": "working-with-data",
+  "slug": "normalisation-scaling",
+  "title": "Feature Scaling and Normalisation",
+  "shortTitle": "Feature Scaling",
+  "tagline": "Why salary in pounds bullies age in years, how Min-Max, Standardisation, and RobustScaler compare under outliers, and which models actually care.",
+  "overview": "An interactive visual guide to feature scaling, normalisation, and standardisation in machine learning. Watch unscaled features hijack nearest neighbours, test Min-Max vs. Z-Score vs. RobustScaler against a £520k CEO outlier, watch gradient descent stop zigzagging on scaled bowls, and check which algorithms require scaling.",
+  "realWorldHook": "A 28-year-old earning £52,000 looks 15 times closer to a 62-year-old earning £52,400 than to a 29-year-old earning £58,000, simply because pounds have more zeros than years.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "interactiveCount": 4,
+  "learningObjectives": [
+    {
+      "id": "ns-obj-1",
+      "bloom": "understand",
+      "text": "Explain how features measured on large numerical ranges dominate Euclidean distances and regularisation penalties."
+    },
+    {
+      "id": "ns-obj-2",
+      "bloom": "apply",
+      "text": "Choose appropriately between Min-Max Normalisation, Standardisation (Z-Score), and RobustScaler (Median/IQR) when outliers are present."
+    },
+    {
+      "id": "ns-obj-3",
+      "bloom": "understand",
+      "text": "Visualise why feature scaling transforms elongated loss canyons into circular bowls so gradient descent converges dramatically faster."
+    },
+    {
+      "id": "ns-obj-4",
+      "bloom": "analyse",
+      "text": "Distinguish scale-sensitive algorithms (KNN, SVM, Ridge/Lasso, Neural Nets, PCA) from scale-invariant tree models (Random Forests, XGBoost)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is the difference between Normalisation (Min-Max) and Standardisation (Z-Score)?",
+      "answer": "Min-Max Normalisation rescales every value into a fixed bounded box, usually [0, 1]. Standardisation (Z-Score) shifts the mean to 0 and divides by Standard Deviation so values represent how many standard deviations they sit from average. Standardisation is far less fragile when extreme outliers appear."
+    },
+    {
+      "question": "When should I use RobustScaler instead of StandardScaler or MinMaxScaler?",
+      "answer": "Use RobustScaler whenever a feature contains extreme outliers or heavy skew (like incomes or transaction amounts). Because it subtracts the Median and divides by the Interquartile Range (IQR), outliers cannot squash all normal rows into a tiny sliver."
+    },
+    {
+      "question": "Do Decision Trees, Random Forests, or XGBoost need feature scaling?",
+      "answer": "No. Decision trees split one feature at a time using sorted thresholds (such as Salary > £50,000). Multiplying a column by 1,000 or subtracting 20 leaves the sorted order identical, so tree splits do not change."
+    },
+    {
+      "question": "Why does feature scaling make gradient descent train faster?",
+      "answer": "Mismatched feature scales stretch the loss surface into a steep, narrow elliptical canyon, forcing gradient descent to bounce back and forth across steep walls. Scaling turns the canyon into a round bowl so gradients point almost straight at the minimum."
+    },
+    {
+      "question": "Should I scale before or after splitting into train and test sets?",
+      "answer": "Always fit your scaler on the Training Set ONLY, then apply those frozen parameters (mean, SD, min, max) to Validation and Test. Fitting before splitting leaks test-set distribution statistics into training."
+    }
+  ],
+  "sections": [
+    {
+      "id": "ns-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 7,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Feature Scaling and Normalisation Explained Visually"
+    },
+    {
+      "id": "ns-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 2,
+  "estimatedMinutes": 8,
+  "difficulty": "foundational",
+  "previousChapterId": "categorical-encoding",
+  "nextChapterId": "similarity-distance",
+  "seo": {
+    "title": "Feature Scaling & Normalisation: Visual Guide | SeeingML",
+    "description": "Learn feature scaling visually: compare Min-Max, Standard (Z-score), and RobustScaler under outliers, see gradient descent speedup, and check model rules.",
+    "keywords": [
+      "feature scaling machine learning",
+      "normalization vs standardization",
+      "min max scaler vs standard scaler",
+      "robust scaler outliers",
+      "gradient descent feature scaling",
+      "which models need scaling"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/normalisation-scaling",
+    "ogTitle": "Feature Scaling & Normalisation: Visual Guide | SeeingML",
+    "ogDescription": "Watch unscaled pounds bully years, compare Min-Max vs. Z-Score vs. RobustScaler against a £520k outlier, and see gradient descent stop zigzagging in 4 interactive labs.",
+    "ogImage": "https://seeingml.com/og/normalisation-scaling.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Feature Scaling & Normalisation: Visual Guide | SeeingML",
+    "twitterDescription": "Master Min-Max, Standardisation, and RobustScaler in 8 minutes through 4 interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/normalisation-scaling.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-03-22T00:00:00Z",
+  "updatedAt": "2026-11-29T00:00:00Z"
+}

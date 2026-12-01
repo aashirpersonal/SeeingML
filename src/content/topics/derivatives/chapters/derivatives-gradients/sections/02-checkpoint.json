@@ -1,0 +1,61 @@
+{
+  "id": "calc-checkpoint",
+  "chapterId": "derivatives-gradients",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "calc-q1",
+      "type": "multiple-choice",
+      "question": "At weight w = 3.0, your loss derivative is dL/dw = +4.5. To push loss DOWNHILL, which way should Gradient Descent nudge w?",
+      "options": [
+        "Decrease w (move left, in the negative -dL/dw direction)",
+        "Increase w (move right, in the +dL/dw direction)",
+        "Keep w completely frozen because +4.5 is already at the bottom",
+        "Multiply w by +4.5"
+      ],
+      "correct": 0,
+      "explanation": "A positive slope (+4.5) means increasing w pushes loss UP. Therefore, Gradient Descent subtracts eta * (+4.5) to walk left and downhill.",
+      "linkedObjective": "calc-obj-1"
+    },
+    {
+      "id": "calc-q2",
+      "type": "multiple-choice",
+      "question": "Geometrically, what direction does the Gradient Vector (+grad L) always point on a 2D contour map?",
+      "options": [
+        "Steepest uphill, exactly 90 degrees perpendicular to the elevation contour rings",
+        "Steepest downhill straight into the minimum",
+        "Parallel along the contour ring at constant elevation",
+        "Always straight East along the w1 axis"
+      ],
+      "correct": 0,
+      "explanation": "Because directional slope is grad(L) · u = ||grad(L)|| cos(theta), +grad(L) points steepest uphill perpendicular to level curves; that is why Gradient Descent uses the minus sign (-grad L)!",
+      "linkedObjective": "calc-obj-4"
+    },
+    {
+      "id": "calc-q3",
+      "type": "true-or-false",
+      "statement": "Whenever every partial derivative equals zero (grad L = 0), you are guaranteed to have reached the lowest possible minimum of the loss landscape.",
+      "correct": false,
+      "explanation": "False! Zero gradient also occurs at local maxima (hilltops) and saddle points (flat shelves / ridges), which is why curvature (the Hessian) and optimisers with momentum matter.",
+      "linkedObjective": "calc-obj-2"
+    },
+    {
+      "id": "calc-q4",
+      "type": "multiple-choice",
+      "question": "For L(w1, w2) = 0.5 * w1^2 + 1.5 * w2^2, what is the partial derivative dL/dw2 at (w1 = 4, w2 = 2)?",
+      "options": [
+        "6.0 (holding w1 constant, d/dw2 of 1.5 * w2^2 is 3 * w2 = 3 * 2 = 6.0)",
+        "10.0 (adding w1 and 3 * w2 together)",
+        "4.0 (because w1 = 4)",
+        "0.0 (because partial derivatives ignore squared terms)"
+      ],
+      "correct": 0,
+      "explanation": "When computing dL/dw2, the term 0.5 * w1^2 is treated as a frozen constant (derivative 0), leaving only d/dw2(1.5 * w2^2) = 3 * w2 = 6.0.",
+      "linkedObjective": "calc-obj-3"
+    }
+  ]
+}
