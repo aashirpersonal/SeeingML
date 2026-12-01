@@ -535,7 +535,7 @@ export function HeroInteractivePreview() {
               className={`h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] ${
                 paintMode === 'drag' ? 'cursor-pointer' : 'cursor-crosshair'
               }`}
-              aria-label={`Interactive K-Nearest Neighbours decision map predicting ${starWinner} at ${starConfidence}% confidence. Drag the purple star or paint new points.`}
+              aria-label={`Interactive K-Nearest Neighbors decision map predicting ${starWinner} at ${starConfidence}% confidence. Drag the purple star or paint new points.`}
             >
               {/* Live 18x8 KNN decision boundary mosaic */}
               {Array.from({ length: KNN_ROWS }, (_, row) =>

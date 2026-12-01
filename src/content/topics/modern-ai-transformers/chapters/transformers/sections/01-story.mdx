@@ -53,7 +53,7 @@ Since 2017, the Transformer split into three distinct lineages depending on whet
 
 ---
 
-## Why 128K context windows eat GPU RAM: `O(N²)` & the KV Cache
+## What Is KV Cache? Fixing `O(N²)` Transformer Memory
 
 Have you ever wondered why pasting an entire codebase into an LLM feels slightly slower at the start ("Time to First Token"), then streams answers smoothly word by word?
 
@@ -73,7 +73,7 @@ Test context lengths from **1K** to **128K** and toggle **KV Cache ON / OFF** be
 
   <MathBlock latex="\mathbf{U}^{(\ell)} = \mathbf{X}^{(\ell)} + \operatorname{MHA}\!\big(\operatorname{RMSNorm}(\mathbf{X}^{(\ell)})\big), \qquad \mathbf{X}^{(\ell+1)} = \mathbf{U}^{(\ell)} + \operatorname{SwiGLU}\!\big(\operatorname{RMSNorm}(\mathbf{U}^{(\ell)})\big)" />
 
-  After <InlineMath latex="L" /> blocks, a final normalisation and unembedding projection <InlineMath latex="\mathbf{W}_{\text{lm}} \in \mathbb{R}^{d \times |V|}" /> produces next-token logits across the full vocabulary.
+  After <InlineMath latex="L" /> blocks, a final normalization and unembedding projection <InlineMath latex="\mathbf{W}_{\text{lm}} \in \mathbb{R}^{d \times |V|}" /> produces next-token logits across the full vocabulary.
 
   **2. Sinusoidal Positional Encoding (Vaswani et al., 2017) vs. RoPE (Su et al., 2021):** Vaswani et al. added multi-frequency waves <InlineMath latex="\text{PE}_{(p, 2i)} = \sin(p / 10000^{2i/d})" /> and <InlineMath latex="\text{PE}_{(p, 2i+1)} = \cos(p / 10000^{2i/d})" /> to input embeddings. Modern frontier LLMs instead apply **Rotary Position Embeddings (RoPE)**, rotating each 2D pair of Query/Key coordinates by angle <InlineMath latex="m\theta_i" /> so their inner product depends *exclusively* on relative token distance <InlineMath latex="m - n" />:
 
@@ -107,7 +107,9 @@ class TransformerBlock(nn.Module):
 
 ---
 
-## So the final Transformer layer spits out 100,000 scores: now what?
+---
+
+**So the final Transformer layer spits out 100,000 scores: now what?**
 
 You now understand the entire internal engine from raw string to final vocabulary logits! Yet ask the exact same prompt twice and an LLM writes two subtly different replies. How do **Temperature**, **Top-K**, and **Top-P** turn those final numbers into creative writing, crisp code, or accidental hallucinations?
 

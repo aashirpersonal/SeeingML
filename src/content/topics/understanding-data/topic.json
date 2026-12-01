@@ -25,13 +25,21 @@
   "estimatedMinutes": 25,
   "difficulty": "foundational",
   "prerequisites": [],
-  "relatedTopics": ["features-representations", "dimensionality"],
+  "relatedTopics": [
+    "features-representations",
+    "dimensionality"
+  ],
   "furtherReading": [],
   "seo": {
     "title": "Understanding & Cleaning Data | SeeingML",
     "description": "Visual guides to descriptive statistics, probability distributions, missing data imputation, and outlier detection for machine learning.",
-    "keywords": ["descriptive statistics", "probability distributions", "missing data", "outlier detection"],
-    "canonicalUrl": "https://seeingml.com/learn/descriptive-statistics",
+    "keywords": [
+      "descriptive statistics",
+      "probability distributions",
+      "missing data",
+      "outlier detection"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/descriptive-statistics/",
     "ogTitle": "Understanding & Cleaning Data | SeeingML",
     "ogDescription": "Read any dataset in minutes through interactive visual labs.",
     "ogImage": "https://seeingml.com/og/default.png",
@@ -39,7 +47,10 @@
     "twitterTitle": "Understanding & Cleaning Data | SeeingML",
     "twitterDescription": "Read any dataset in minutes through interactive visual labs.",
     "twitterImage": "https://seeingml.com/og/default.png",
-    "jsonLdTypes": ["Course", "LearningResource"],
+    "jsonLdTypes": [
+      "Course",
+      "LearningResource"
+    ],
     "noIndex": false
   },
   "status": "published",

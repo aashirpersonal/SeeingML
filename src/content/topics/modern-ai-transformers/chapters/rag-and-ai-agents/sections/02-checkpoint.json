@@ -29,7 +29,7 @@
         "The LLM outputs a structured JSON tool call, your host application safely runs the real function, and feeds the resulting JSON Observation back into the prompt",
         "The Transformer weights connect directly to your router",
         "The LLM modifies its own weights during inference",
-        "The tokeniser runs SQL queries automatically"
+        "The tokenizer runs SQL queries automatically"
       ],
       "correct": 0,
       "explanation": "The host runtime mediates every external tool invocation, enabling strict schema checks, permission boundaries, and human approvals.",

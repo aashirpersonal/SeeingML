@@ -6,7 +6,7 @@ order: 1
 title: "Train, Validation, and Test Splits Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "Training accuracy only measures memorisation. Split your data into three distinct piles before touching a model: Train to learn, Validation to tune, and a sealed Test Vault opened once at the end."
+  - "Training accuracy only measures memorization. Split your data into three distinct piles before touching a model: Train to learn, Validation to tune, and a sealed Test Vault opened once at the end."
   - "Absolute row count matters more than a magic ratio: starving the training pile hurts model quality, while shrinking the test pile makes your reported score swing wildly."
   - "Repeatedly tuning against the same test set triggers winner's curse, inflating your reported score well above real-world performance."
   - "Never let test rows leak into training. Fit scalers on Train only, split time-ordered records chronologically, and stratify splits whenever a class is rare."
@@ -17,9 +17,9 @@ import { TestSetPeekingLab } from '@components/labs/train-val-test/TestSetPeekin
 import { DataLeakageLab } from '@components/labs/train-val-test/DataLeakageLab';
 import { StratifiedSplitLab } from '@components/labs/train-val-test/StratifiedSplitLab';
 
-Imagine you are studying for your driving theory exam using a booklet of 50 practice questions. After reading them ten times, you score **100%**. Does that prove you are ready for unfamiliar questions on the real exam?
+Imagine you are studying for your driving theory exam using a booklet of 50 practice questions. After reading them ten times, you score **100%**. Does that prove you are ready for unfamiliar questions on the real exam? That is exactly why every reliable model starts with a clean **train test split** (and a separate validation set).
 
-Of course not. You might simply have memorised the answers in your booklet.
+Of course not. You might simply have memorized the answers in your booklet.
 
 Machine learning models have the exact same problem. If you train a model on historical bank loan records and grade it on those same records, it can score 99% while failing completely on tomorrow's real applicants. The cure is dividing your dataset into **three separate jobs** before you fit anything:
 
@@ -37,7 +37,7 @@ Notice the surprise when you switch from **Small (150 rows)** to **Large (10,000
 
 ---
 
-## Why two splits aren't enough: the test-set peeking mirage
+## Train Test Split vs. Train, Validation & Test Splits
 
 Beginners often ask: *"If I already have a Train set and a Test set, why bother with a third Validation set?"*
 
@@ -59,7 +59,7 @@ Even with three clean splits, subtle mistakes can quietly smuggle answers from t
 
 Test the two most common real-world leaks below:
 1. **Time-Travel Leak:** Shuffling monthly café revenue randomly lets the model peek at next month to guess this month.
-2. **Scaler-Before-Split Leak:** Normalising every row before splitting sneaks test-set averages into training features.
+2. **Scaler-Before-Split Leak:** Normalizing every row before splitting sneaks test-set averages into training features.
 
 <div id="data-leakage" class="scroll-mt-24"></div>
 
@@ -82,7 +82,7 @@ Suppose you have 40 card transactions and only **4 are fraud (10%)**. Hit **Resh
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the statistical theory, sample-size bounds & leakage taxonomy" tag="Thesis / Reference">
-  **1. Empirical risk vs true generalisation risk:** A model <InlineMath latex="h" /> is judged by its expected loss over the true unseen data distribution <InlineMath latex="\mathcal{D}" />:
+  **1. Empirical risk vs true generalization risk:** A model <InlineMath latex="h" /> is judged by its expected loss over the true unseen data distribution <InlineMath latex="\mathcal{D}" />:
 
   <MathBlock latex="R(h) = \mathbb{E}_{(x, y) \sim \mathcal{D}}\!\left[\,\ell(h(x), y)\,\right]" />
 
@@ -96,7 +96,7 @@ Suppose you have 40 card transactions and only **4 are fraud (10%)**. Hit **Resh
 
   **3. Adaptive holdout bias (winner's curse):** Selecting the best of <InlineMath latex="M" /> models on a single finite validation set introduces positive selection bias scaling roughly as <InlineMath latex="O\!\left(\sqrt{\frac{\ln M}{n_{\text{val}}}}\right)" /> (see Dwork et al., 2015, *The Reusable Holdout*). Separating validation from a single-use test vault eliminates this bias from final reporting.
 
-  **4. Three non-i.i.d. splitting rules (Kaufman et al., 2012):** (a) **Stratified splits** preserve minority class prevalence; (b) **Chronological / walk-forward splits** enforce <InlineMath latex="t_{\text{train}} < t_{\text{val}} < t_{\text{test}}" /> for temporal series; and (c) **Group splits** keep all rows from the same patient, user, or device in one split so the model cannot memorise individual identities.
+  **4. Three non-i.i.d. splitting rules (Kaufman et al., 2012):** (a) **Stratified splits** preserve minority class prevalence; (b) **Chronological / walk-forward splits** enforce <InlineMath latex="t_{\text{train}} < t_{\text{val}} < t_{\text{test}}" /> for temporal series; and (c) **Group splits** keep all rows from the same patient, user, or device in one split so the model cannot memorize individual identities.
 </DeepDive>
 
 <DeepDive title="See leak-free splitting in Python (scikit-learn)" tag="Optional Code">
@@ -129,4 +129,4 @@ print("Final Test accuracy:", round(pipe.score(X_test, y_test), 3))`}</CodeBlock
 1. **Split first, preprocess second:** Never scale, fill missing values, or oversample before separating Train, Validation, and Test.
 2. **Match split structure to real life:** Use chronological splits for time series, group splits when multiple rows belong to one person or hospital, and stratified splits for rare classes.
 3. **Never tune on the Test Vault:** Tune on Validation (or [Cross-Validation](/learn/cross-validation/) on smaller datasets), then unlock Test once.
-4. **Watch the Train vs Validation gap:** Next up in [Overfitting and Underfitting](/learn/overfitting-underfitting/), we see exactly what that gap reveals about whether your model actually learned the pattern or just memorised the noise.
+4. **Watch the Train vs Validation gap:** Next up in [Overfitting and Underfitting](/learn/overfitting-underfitting/), we see exactly what that gap reveals about whether your model actually learned the pattern or just memorized the noise.

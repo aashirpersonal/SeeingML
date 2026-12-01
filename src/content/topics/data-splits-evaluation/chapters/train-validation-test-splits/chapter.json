@@ -7,7 +7,7 @@
   "shortTitle": "Train Test Split",
   "tagline": "How to test a machine learning model honestly without letting it cheat, peek at the exam, or leak future data.",
   "overview": "An interactive visual guide to train, validation, and test splits. Explore split ratios and test-set confidence bands, see why peeking at the test set creates a mirage, catch time-travel and preprocessing data leaks, and compare random vs stratified splits.",
-  "realWorldHook": "If you memorise the exact 50 practice questions for your driving theory test and score 100% on them, does that prove you know how to drive on unfamiliar streets?",
+  "realWorldHook": "If you memorize the exact 50 practice questions for your driving theory test and score 100% on them, does that prove you know how to drive on unfamiliar streets?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "tvt-obj-1",
       "bloom": "understand",
-      "text": "Explain why training accuracy measures memorisation rather than real-world skill, and why a sealed test set is essential."
+      "text": "Explain why training accuracy measures memorization rather than real-world skill, and why a sealed test set is essential."
     },
     {
       "id": "tvt-obj-2",
@@ -36,7 +36,7 @@
   "faq": [
     {
       "question": "Why can't I evaluate my machine learning model on the training set?",
-      "answer": "Because the model adjusted its internal knobs directly on those examples. Scoring it on training data only measures how well it memorised past answers, not whether it can handle fresh unseen users in production."
+      "answer": "Because the model adjusted its internal knobs directly on those examples. Scoring it on training data only measures how well it memorized past answers, not whether it can handle fresh unseen users in production."
     },
     {
       "question": "What is the difference between a validation set and a test set?",

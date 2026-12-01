@@ -46,7 +46,7 @@
     {
       "id": "eig-q4",
       "type": "multiple-choice",
-      "question": "You repeatedly multiply a random starting vector by matrix A and re-normalise (Power Iteration). Which direction does the arrow converge toward?",
+      "question": "You repeatedly multiply a random starting vector by matrix A and re-normalize (Power Iteration). Which direction does the arrow converge toward?",
       "options": [
         "The eigenvector belonging to the eigenvalue with the largest absolute magnitude |lambda_1|",
         "Always the horizontal x-axis [1, 0]",

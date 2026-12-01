@@ -7,7 +7,7 @@
   "shortTitle": "Support Vector Machines",
   "tagline": "Carve the widest possible safety margin between classes, ignore interior clutter, and curve boundaries effortlessly using the Kernel Trick.",
   "overview": "An interactive visual guide to Support Vector Machines (SVM). Build the widest maximum-margin street and see why only Support Vectors matter, balance margin width against errors with C, lift concentric rings into higher space with the Kernel Trick, and tune RBF gamma.",
-  "realWorldHook": "Imagine painting a centre stripe down a road separating two rows of parked cars. You would never paint the line 2 inches from one bumper; you put it dead-centre down the widest clear street possible. That widest safe highway is an SVM.",
+  "realWorldHook": "Imagine painting a center stripe down a road separating two rows of parked cars. You would never paint the line 2 inches from one bumper; you put it dead-center down the widest clear street possible. That widest safe highway is an SVM.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -20,7 +20,7 @@
     {
       "id": "svm-obj-2",
       "bloom": "apply",
-      "text": "Tune soft-margin regularisation C to balance a wide, generalisable street against tolerance for noisy overlapping training rows."
+      "text": "Tune soft-margin regularization C to balance a wide, generalizable street against tolerance for noisy overlapping training rows."
     },
     {
       "id": "svm-obj-3",
@@ -40,7 +40,7 @@
     },
     {
       "question": "What does the C parameter do in an SVM?",
-      "answer": "C controls how harshly the SVM penalises margin violations. Small C prefers a wide, forgiving safety street that ignores a few noisy outliers (strong regularisation), whereas very large C acts like a strict perfectionist, narrowing and twisting the street to classify every single training point (high overfitting risk)."
+      "answer": "C controls how harshly the SVM penalizes margin violations. Small C prefers a wide, forgiving safety street that ignores a few noisy outliers (strong regularization), whereas very large C acts like a strict perfectionist, narrowing and twisting the street to classify every single training point (high overfitting risk)."
     },
     {
       "question": "What is the Kernel Trick in simple terms?",
@@ -48,7 +48,7 @@
     },
     {
       "question": "Do Support Vector Machines require feature scaling?",
-      "answer": "Yes, strictly! Because SVMs maximise geometric Euclidean margin width and RBF kernels compute squared Euclidean distances between points, unscaled large-unit columns distort the margin completely unless you run StandardScaler inside a Pipeline first."
+      "answer": "Yes, strictly! Because SVMs maximize geometric Euclidean margin width and RBF kernels compute squared Euclidean distances between points, unscaled large-unit columns distort the margin completely unless you run StandardScaler inside a Pipeline first."
     },
     {
       "question": "When should you use an SVM instead of Gradient Boosting or Logistic Regression?",

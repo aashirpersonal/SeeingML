@@ -40,7 +40,7 @@
       "type": "multiple-choice",
       "question": "In Target Encoding, why do we apply Empirical-Bayes smoothing toward the global average?",
       "options": [
-        "To stop rare categories seen only 1 or 2 times from memorising noisy 0% or 100% flukes while letting frequent categories keep their own true average",
+        "To stop rare categories seen only 1 or 2 times from memorizing noisy 0% or 100% flukes while letting frequent categories keep their own true average",
         "To convert every category into alphabetical order",
         "To force all categories to share the exact same number",
         "To delete unseen test categories automatically"

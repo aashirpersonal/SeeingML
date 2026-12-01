@@ -4,7 +4,7 @@ const SYMPTOMS = [
   {
     id: 'gap',
     title: '1. 99% Train / 71% Val Gap',
-    diagnosis: 'Classic Overfitting (Memorising Training Noise)',
+    diagnosis: 'Classic Overfitting (Memorizing Training Noise)',
     cure: 'Add Dropout (p = 0.2 to 0.5 on dense layers), AdamW Weight Decay (0.01), and Early Stopping restoring the best validation checkpoint.',
     why: 'Forces redundant pathways and keeps weight norms modest so the network learns general patterns instead of individual rows.',
   },
@@ -13,7 +13,7 @@ const SYMPTOMS = [
     title: '2. Wild Spiky Loss & Slow Start',
     diagnosis: 'Unstable Internal Layer Distributions',
     cure: 'Insert BatchNorm (after Conv layers in CNNs) or LayerNorm / RMSNorm (inside Transformer blocks), plus a short Linear Learning Rate Warmup.',
-    why: 'Re-centres activations cleanly to mean 0, std 1 at every depth so higher learning rates converge smoothly without exploding.',
+    why: 'Re-centers activations cleanly to mean 0, std 1 at every depth so higher learning rates converge smoothly without exploding.',
   },
   {
     id: 'tiny',
@@ -41,7 +41,7 @@ export function RegularisationToolkitLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[#d4904a]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 4: Deep Learning Regularisation Doctor (Pick the Symptom)
+            Interactive Lab 4: Deep Learning Regularization Doctor (Pick the Symptom)
           </span>
         </div>
       </div>

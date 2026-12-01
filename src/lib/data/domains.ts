@@ -31,7 +31,7 @@ export const DOMAINS: readonly Domain[] = [
     shortTitle: 'How ML Learns',
     tagline: 'Start here. See how a computer learns patterns from real examples, with no math degree needed.',
     description:
-      'Skip the intimidating textbook intro. Start by drawing prediction lines on real homes, classifying fraud alerts, watching models shrink mistakes step by step, and discovering how to tell real learning apart from memorisation.',
+      'Skip the intimidating textbook intro. Start by drawing prediction lines on real homes, classifying fraud alerts, watching models shrink mistakes step by step, and discovering how to tell real learning apart from memorization.',
     outcome:
       'Explain how a model predicts numbers and yes/no outcomes, measures mistakes, improves on its own, and proves it can handle unseen data.',
     category: 'path',
@@ -44,7 +44,7 @@ export const DOMAINS: readonly Domain[] = [
     prerequisiteDomains: [],
     seo: makeSeo(
       'How Machines Learn',
-      'Start learning machine learning visually: drag prediction lines, classify yes/no outcomes, and test whether models truly generalise.',
+      'Start learning machine learning visually: drag prediction lines, classify yes/no outcomes, and test whether models truly generalize.',
       'how-machines-learn',
     ),
     status: 'published',
@@ -82,9 +82,9 @@ export const DOMAINS: readonly Domain[] = [
     slug: 'core-ml-models',
     title: 'Core ML Models',
     shortTitle: 'Core Models',
-    tagline: 'The everyday workhorses: nearest neighbours, decision trees, random forests, gradient boosting, SVMs, and clustering.',
+    tagline: 'The everyday workhorses: nearest neighbors, decision trees, random forests, gradient boosting, SVMs, and clustering.',
     description:
-      'See how classic models carve up real-world problems, from flowchart-like decision trees, ensembles, and maximum-margin streets to grouping unlabelled customers with K-Means.',
+      'See how classic models carve up real-world problems, from flowchart-like decision trees, ensembles, and maximum-margin streets to grouping unlabeled customers with K-Means.',
     outcome:
       'Understand how KNN, decision trees, random forests, gradient boosting, SVMs, and K-Means work visually, and know when to pick each.',
     category: 'path',
@@ -109,9 +109,9 @@ export const DOMAINS: readonly Domain[] = [
     slug: 'neural-networks-deep-learning',
     title: 'Neural Networks & Deep Learning',
     shortTitle: 'Neural Nets',
-    tagline: 'How layers of simple switches learn to bend space, pass blame backward, optimise with Adam, and recognise images.',
+    tagline: 'How layers of simple switches learn to bend space, pass blame backward, optimize with Adam, and recognize images.',
     description:
-      'Build up from a single weighted neuron and activation functions to backpropagation, gradient descent with Adam, dropout, batch normalisation, and convolutional vision filters, seeing every number flow instead of treating networks like black boxes.',
+      'Build up from a single weighted neuron and activation functions to backpropagation, gradient descent with Adam, dropout, batch normalization, and convolutional vision filters, seeing every number flow instead of treating networks like black boxes.',
     outcome:
       'Explain perceptrons, ReLU/GELU activations, backpropagation, SGD vs. Adam, dropout and batch norm, and convolutional neural networks visually.',
     category: 'path',
@@ -124,7 +124,7 @@ export const DOMAINS: readonly Domain[] = [
     prerequisiteDomains: ['how-machines-learn'],
     seo: makeSeo(
       'Neural Networks & Deep Learning',
-      'From a single neuron and ReLU activations to backpropagation, Adam optimisation, dropout, and CNNs: understand deep learning visually.',
+      'From a single neuron and ReLU activations to backpropagation, Adam optimization, dropout, and CNNs: understand deep learning visually.',
       'neural-networks-deep-learning',
     ),
     status: 'published',
@@ -136,11 +136,11 @@ export const DOMAINS: readonly Domain[] = [
     slug: 'modern-ai-llms',
     title: 'Modern AI & LLMs',
     shortTitle: 'Modern AI',
-    tagline: 'Tokenisation, embeddings, self-attention, Transformers, text generation, LoRA/RLHF, and RAG + AI agents.',
+    tagline: 'Tokenization, embeddings, self-attention, Transformers, text generation, LoRA/RLHF, and RAG + AI agents.',
     description:
       'Demystify modern AI systems visually: how text becomes subword tokens and meaning coordinates, how self-attention links context inside Transformers, how temperature shapes generation, and how LoRA, RLHF, RAG, and AI agents work in production.',
     outcome:
-      'Explain BPE tokenisation, embeddings, Q/K/V self-attention, Transformer blocks, temperature/top-p sampling, LoRA, RLHF/DPO, RAG, and tool-using AI agents visually.',
+      'Explain BPE tokenization, embeddings, Q/K/V self-attention, Transformer blocks, temperature/top-p sampling, LoRA, RLHF/DPO, RAG, and tool-using AI agents visually.',
     category: 'path',
     flagshipHref: '/learn/tokenization-embeddings/',
     overviewMdx: '',

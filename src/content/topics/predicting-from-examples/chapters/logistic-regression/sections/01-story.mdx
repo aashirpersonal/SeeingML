@@ -91,13 +91,13 @@ Click anywhere on the map below to drop new Fraud or Safe transactions and watch
 
   Every 1-unit increase in feature <InlineMath latex="x_j" /> multiplies the **odds** <InlineMath latex="\frac{p}{1-p}" /> by <InlineMath latex="e^{w_j}" /> (the **odds ratio**, widely reported in medical and social science papers).
 
-  **3. Maximum Likelihood Estimation & Binary Cross-Entropy (Log-Loss):** Treating each label as <InlineMath latex="Y_i \sim \text{Bernoulli}(\hat{p}_i)" />, maximising the log-likelihood across independent examples is mathematically identical to minimising average Log-Loss:
+  **3. Maximum Likelihood Estimation & Binary Cross-Entropy (Log-Loss):** Treating each label as <InlineMath latex="Y_i \sim \text{Bernoulli}(\hat{p}_i)" />, maximizing the log-likelihood across independent examples is mathematically identical to minimizing average Log-Loss:
 
   <MathBlock latex="\mathcal{L}(\boldsymbol{\beta}) = -\frac{1}{n} \sum_{i=1}^{n} \left[\, y_i \ln \hat{p}_i + (1 - y_i) \ln(1 - \hat{p}_i) \,\right]" />
 
   **4. No closed-form solution, yet a single global bowl:** Setting the gradient <InlineMath latex="\nabla_{\boldsymbol{\beta}}\mathcal{L} = \frac{1}{n}\mathbf{X}^\top(\hat{\mathbf{p}} - \mathbf{y}) = \mathbf{0}" /> produces a non-linear system with no Normal Equation shortcut. However, the Hessian <InlineMath latex="\mathbf{H} = \frac{1}{n}\mathbf{X}^\top \mathbf{W} \mathbf{X}" /> (with diagonal weights <InlineMath latex="W_{ii} = \hat{p}_i(1-\hat{p}_i) > 0" />) is positive semi-definite everywhere, making <InlineMath latex="\mathcal{L}" /> **convex**. Gradient descent, L-BFGS, or Newton-Raphson (IRLS) reliably find the global optimum.
 
-  **5. Classical assumptions & complete separation:** Logistic regression does *not* require normally distributed features or equal variance across groups. It *does* assume (1) independent observations, (2) linearity in the **log-odds**, (3) absence of severe multicollinearity, and (4) sufficient sample size per predictor. Under **complete or quasi-complete separation** (Albert &amp; Anderson, 1984), where a plane separates the classes with zero overlap, unregularised weights diverge to <InlineMath latex="\pm\infty" />; adding **L2 regularisation** (<InlineMath latex="\lambda\|\mathbf{w}\|_2^2" />) keeps weights finite and probabilities calibrated.
+  **5. Classical assumptions & complete separation:** Logistic regression does *not* require normally distributed features or equal variance across groups. It *does* assume (1) independent observations, (2) linearity in the **log-odds**, (3) absence of severe multicollinearity, and (4) sufficient sample size per predictor. Under **complete or quasi-complete separation** (Albert &amp; Anderson, 1984), where a plane separates the classes with zero overlap, unregularized weights diverge to <InlineMath latex="\pm\infty" />; adding **L2 regularization** (<InlineMath latex="\lambda\|\mathbf{w}\|_2^2" />) keeps weights finite and probabilities calibrated.
 </DeepDive>
 
 <DeepDive title="See how clean this is in Python" tag="Optional Code">
@@ -140,4 +140,4 @@ Before deploying logistic regression on a real yes/no problem, run four practica
 1. **Can a straight boundary separate the classes?** If positive examples wrap around or sit on both sides of negative ones, either engineer a domain-smart clue (like distance from normal spend) or switch to decision trees, random forests, or neural networks.
 2. **Did you pick a real-world threshold?** Never blindly stick with 50% when false negatives and false positives carry wildly different costs.
 3. **Are the classes heavily imbalanced?** If 99% of events are Safe, plain accuracy can mislead you. Inspect Precision, Recall, and calibration curves (we explore this deeply in our [Imbalanced Data](/learn/imbalanced-data/) guide).
-4. **Is regularisation turned on?** If a clue separates your training labels too cleanly, L2 regularisation stops weights from blowing up and keeps predicted probabilities realistic on unseen data.
+4. **Is regularization turned on?** If a clue separates your training labels too cleanly, L2 regularization stops weights from blowing up and keeps predicted probabilities realistic on unseen data.

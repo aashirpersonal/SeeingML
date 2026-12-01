@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "When training a 5-class image classifier (Cat, Dog, Bird, Fish, Horse), putting Softmax on the final output layer ensures all 5 predicted probabilities lie between 0 and 1 and sum to 100%.",
       "correct": true,
-      "explanation": "True! Softmax exponentiates raw logits and normalises by their sum so mutually exclusive class probabilities cleanly sum to 1.0 (while PyTorch's CrossEntropyLoss fuses Log-Softmax for numerical stability).",
+      "explanation": "True! Softmax exponentiates raw logits and normalizes by their sum so mutually exclusive class probabilities cleanly sum to 1.0 (while PyTorch's CrossEntropyLoss fuses Log-Softmax for numerical stability).",
       "linkedObjective": "act-obj-2"
     }
   ]

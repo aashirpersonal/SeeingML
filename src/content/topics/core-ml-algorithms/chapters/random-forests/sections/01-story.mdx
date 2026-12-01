@@ -31,7 +31,7 @@ Notice a reassuring property: adding more trees (`n_estimators`) to a Random For
 
 ---
 
-## Trick #1: Bootstrap Bagging (and free Out-of-Bag validation)
+## How Random Forest Works: Bootstrap Bagging & Out-of-Bag Error
 
 If you feed the exact same table to 100 identical CART trees, you get 100 identical clones. So how does a Random Forest make every tree genuinely different?
 
@@ -107,7 +107,9 @@ for name, mean in sorted(zip(feature_names, perm.importances_mean), key=lambda x
 
 ---
 
-## Parallel voting vs. learning from your mistakes
+---
+
+**Parallel voting vs. learning from your mistakes**
 
 Random Forests train hundreds of independent trees **in parallel** to crush variance, without ever checking what previous trees got wrong.
 

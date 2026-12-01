@@ -44,7 +44,7 @@ export function InitTrapLab() {
           </span>
         </div>
 
-        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose initialisation strategy">
+        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose initialization strategy">
           <button
             type="button"
             aria-pressed={mode === 'random'}
@@ -107,7 +107,7 @@ export function InitTrapLab() {
       <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-3.5">
         <p aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
           {mode === 'random'
-            ? `Stuck in a bad local minimum (WCSS = ${res.wcss.toLocaleString()})! Because Hubs 1 and 2 happened to drop inside the top-left neighbourhood, they split ONE group needlessly in half while Hub 4 stays trapped straddling two distant right-side neighbourhoods forever.`
+            ? `Stuck in a bad local minimum (WCSS = ${res.wcss.toLocaleString()})! Because Hubs 1 and 2 happened to drop inside the top-left neighborhood, they split ONE group needlessly in half while Hub 4 stays trapped straddling two distant right-side neighborhoods forever.`
             : `Global optimum unlocked (WCSS = ${res.wcss.toLocaleString()}, Silhouette = ${res.silhouette.toFixed(2)})! K-Means++ picks the first hub randomly, then chooses every subsequent starting hub with probability proportional to squared distance D(x)² from existing hubs, spreading them cleanly apart.`}
         </p>
       </div>

@@ -17,7 +17,7 @@ const STAGES = [
     name: 'Supervised Fine-Tuning (SFT)',
     data: '10k to 500k curated Human/Synthetic (Prompt -> Ideal Answer) pairs',
     goal: 'Teach conversational turn-taking, helpful formatting, refusal boundaries, and instruction following.',
-    output: 'Gravity is a force of attraction between objects with mass. Earth has a very large mass, which pulls objects near its surface downward toward its centre.',
+    output: 'Gravity is a force of attraction between objects with mass. Earth has a very large mass, which pulls objects near its surface downward toward its center.',
     verdict: 'Helpful and on-topic! SFT unlocks assistant behaviour, yet answers can still feel stiff, overly verbose, or occasionally invent shaky facts.',
     color: '#4aadbd',
   },

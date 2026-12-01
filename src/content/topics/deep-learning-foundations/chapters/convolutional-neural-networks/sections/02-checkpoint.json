@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "In a modern CNN, engineers manually hard-code fixed numbers like [-1, 0, +1] inside every convolutional layer rather than learning the filter weights via Backpropagation.",
       "correct": false,
-      "explanation": "False! While hand-crafted edge kernels like [-1, 0, +1] help build visual intuition, real CNNs initialise filter weights randomly and learn task-optimal edge, texture, and object filters automatically via Backpropagation.",
+      "explanation": "False! While hand-crafted edge kernels like [-1, 0, +1] help build visual intuition, real CNNs initialize filter weights randomly and learn task-optimal edge, texture, and object filters automatically via Backpropagation.",
       "linkedObjective": "cnn-obj-1"
     }
   ]

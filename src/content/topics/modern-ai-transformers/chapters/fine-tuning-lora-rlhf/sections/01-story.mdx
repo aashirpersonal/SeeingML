@@ -17,7 +17,7 @@ import { LoraMatrixLab } from '@components/labs/post-training/LoraMatrixLab';
 import { RlhfVsDpoLab } from '@components/labs/post-training/RlhfVsDpoLab';
 import { PromptRagFinetuneLab } from '@components/labs/post-training/PromptRagFinetuneLab';
 
-Imagine hiring a brilliant scholar who has memorised every book in a national library, yet whenever you ask *"Explain gravity to a 10-year-old"*, they randomly start reciting question #2 from a physics worksheet!
+Imagine hiring a brilliant scholar who has memorized every book in a national library, yet whenever you ask *"Explain gravity to a 10-year-old"*, they randomly start reciting question #2 from a physics worksheet! Turning a raw base model into a helpful assistant takes post-training: **LoRA fine-tuning** to adapt weights cheaply, plus **RLHF** or **DPO** to align behavior.
 
 That is what a freshly **Pretrained Base LLM** looks like before **Post-Training**. Click through all three stages below to watch the exact same user prompt transform from raw internet autocomplete into a warm, crystal-clear assistant!
 
@@ -39,7 +39,7 @@ Toggle **Rank `r = 4, 8, 16, 64`** below to watch parameter count plummet by `64
 
 <LoraMatrixLab client:load />
 
-Pair LoRA with 4-bit base weight quantisation (**QLoRA**, Dettmers et al., 2023), and even a single workstation GPU can adapt massive open models overnight!
+Pair LoRA with 4-bit base weight quantization (**QLoRA**, Dettmers et al., 2023), and even a single workstation GPU can adapt massive open models overnight!
 
 ---
 
@@ -67,18 +67,18 @@ Click the 4 real product goals below to pick the cleanest architecture every tim
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See LoRA Decomposition, RLHF KL-Regularised Objective & DPO Loss" tag="Thesis / Reference">
-  **1. Low-Rank Adaptation (Hu et al., 2021):** For a frozen pretrained weight matrix <InlineMath latex="\mathbf{W}_0 \in \mathbb{R}^{d \times k}" /> and chosen rank <InlineMath latex="r \ll \min(d, k)" />, LoRA parameterises the weight delta as <InlineMath latex="\Delta \mathbf{W} = \mathbf{B}\mathbf{A}" /> with <InlineMath latex="\mathbf{B} \in \mathbb{R}^{d \times r}" /> (initialised to zero) and <InlineMath latex="\mathbf{A} \in \mathbb{R}^{r \times k}" /> (Gaussian init), scaled by <InlineMath latex="\alpha / r" />:
+<DeepDive title="See LoRA Decomposition, RLHF KL-Regularized Objective & DPO Loss" tag="Thesis / Reference">
+  **1. Low-Rank Adaptation (Hu et al., 2021):** For a frozen pretrained weight matrix <InlineMath latex="\mathbf{W}_0 \in \mathbb{R}^{d \times k}" /> and chosen rank <InlineMath latex="r \ll \min(d, k)" />, LoRA parameterizes the weight delta as <InlineMath latex="\Delta \mathbf{W} = \mathbf{B}\mathbf{A}" /> with <InlineMath latex="\mathbf{B} \in \mathbb{R}^{d \times r}" /> (initialized to zero) and <InlineMath latex="\mathbf{A} \in \mathbb{R}^{r \times k}" /> (Gaussian init), scaled by <InlineMath latex="\alpha / r" />:
 
   <MathBlock latex="\mathbf{h} = \mathbf{W}_0 \mathbf{x} + \frac{\alpha}{r}\,\mathbf{B}\mathbf{A}\mathbf{x} \quad \xrightarrow{\text{merge at deploy}} \quad \mathbf{W}_{\text{merged}} = \mathbf{W}_0 + \frac{\alpha}{r}\,\mathbf{B}\mathbf{A}" />
 
   Starting <InlineMath latex="\mathbf{B} = \mathbf{0}" /> guarantees <InlineMath latex="\Delta \mathbf{W} = \mathbf{0}" /> at step 0, preserving base capabilities cleanly.
 
-  **2. KL-Regularised RLHF vs. Direct Preference Optimisation (Rafailov et al., 2023):** Standard RLHF maximises expected reward while constraining policy <InlineMath latex="\pi_\theta" /> not to drift far from reference SFT model <InlineMath latex="\pi_{\text{ref}}" /> via KL divergence penalty <InlineMath latex="\beta\,D_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})" />. DPO eliminates the explicit reward model via a closed-form change of variables over preferred (<InlineMath latex="y_w" />) vs. rejected (<InlineMath latex="y_l" />) completions:
+  **2. KL-Regularized RLHF vs. Direct Preference Optimization (Rafailov et al., 2023):** Standard RLHF maximizes expected reward while constraining policy <InlineMath latex="\pi_\theta" /> not to drift far from reference SFT model <InlineMath latex="\pi_{\text{ref}}" /> via KL divergence penalty <InlineMath latex="\beta\,D_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})" />. DPO eliminates the explicit reward model via a closed-form change of variables over preferred (<InlineMath latex="y_w" />) vs. rejected (<InlineMath latex="y_l" />) completions:
 
   <MathBlock latex="\mathcal{L}_{\text{DPO}}(\theta) = -\,\mathbb{E}_{(x, y_w, y_l)}\!\left[\log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]" />
 
-  **3. Verifiable Reasoning RL (GRPO, Shao et al., 2024):** Group Relative Policy Optimisation drops the critic network too, sampling <InlineMath latex="G" /> rollouts per prompt, grading each with deterministic verifiers (<InlineMath latex="r_i \in \{0, 1\}" />), and computing normalised group advantages <InlineMath latex="A_i = (r_i - \bar{r}) / \sigma_r" /> to reinforce winning chain-of-thought strategies!
+  **3. Verifiable Reasoning RL (GRPO, Shao et al., 2024):** Group Relative Policy Optimization drops the critic network too, sampling <InlineMath latex="G" /> rollouts per prompt, grading each with deterministic verifiers (<InlineMath latex="r_i \in \{0, 1\}" />), and computing normalized group advantages <InlineMath latex="A_i = (r_i - \bar{r}) / \sigma_r" /> to reinforce winning chain-of-thought strategies!
 </DeepDive>
 
 <DeepDive title="See Clean LoRA Setup Using Hugging Face PEFT in Python" tag="Optional Code">
@@ -102,7 +102,9 @@ merged_model = model.merge_and_unload()`}</CodeBlock>
 
 ---
 
-## Giving an aligned LLM live knowledge and real-world hands!
+---
+
+**Giving an aligned LLM live knowledge and real-world hands!**
 
 Even after Pretraining, SFT, LoRA, and RLHF, a standalone LLM stays trapped inside a soundproof glass box: it cannot read your company's new Q4 PDFs, query your Postgres database, or check today's live weather!
 

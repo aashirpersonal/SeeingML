@@ -46,7 +46,7 @@
     {
       "id": "vs-q4",
       "type": "multiple-choice",
-      "question": "Why does pandas get_dummies(..., drop_first=True) drop one category column when fitting unregularised Linear Regression with an intercept?",
+      "question": "Why does pandas get_dummies(..., drop_first=True) drop one category column when fitting unregularized Linear Regression with an intercept?",
       "options": [
         "To avoid the Dummy Variable Trap: all one-hot columns sum to 1 (matching the bias column), causing linear dependence",
         "Because pandas can only store 2 columns at a time",

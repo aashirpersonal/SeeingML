@@ -5,8 +5,8 @@
   "slug": "overfitting-underfitting",
   "title": "Overfitting vs Underfitting & Bias-Variance",
   "shortTitle": "Overfitting vs Underfitting",
-  "tagline": "How to tell real learning apart from blind memorisation, understand the bias-variance tradeoff, and cure overfit models.",
-  "overview": "An interactive visual guide to overfitting, underfitting, and the bias-variance tradeoff. Drag polynomial curve flexibility on café iced-coffee sales, watch the U-shaped validation curve live, explore the bias-variance dartboard, cure overfitting with Ridge regularisation and more data, and diagnose learning curves.",
+  "tagline": "How to tell real learning apart from blind memorization, understand the bias-variance tradeoff, and cure overfit models.",
+  "overview": "An interactive visual guide to overfitting, underfitting, and the bias-variance tradeoff. Drag polynomial curve flexibility on café iced-coffee sales, watch the U-shaped validation curve live, explore the bias-variance dartboard, cure overfitting with Ridge regularization and more data, and diagnose learning curves.",
   "realWorldHook": "A tailor cuts a suit so tight to your exact standing posture that you cannot lift your arms. Another sells a shapeless tent. Machine learning models fall into the exact same two traps.",
   "layout": "visual-story",
   "isFlagship": true,
@@ -25,7 +25,7 @@
     {
       "id": "ovf-obj-3",
       "bloom": "apply",
-      "text": "Cure an overfit model using three levers: collecting more training data, adding regularisation (Ridge/Lasso), or reducing model flexibility."
+      "text": "Cure an overfit model using three levers: collecting more training data, adding regularization (Ridge/Lasso), or reducing model flexibility."
     },
     {
       "id": "ovf-obj-4",
@@ -36,7 +36,7 @@
   "faq": [
     {
       "question": "What is overfitting in machine learning in simple terms?",
-      "answer": "Overfitting happens when a model memorises random quirks and noise inside its training data instead of learning the true underlying pattern. It looks brilliant on training examples (near-zero error) but makes wild mistakes on fresh unseen data."
+      "answer": "Overfitting happens when a model memorizes random quirks and noise inside its training data instead of learning the true underlying pattern. It looks brilliant on training examples (near-zero error) but makes wild mistakes on fresh unseen data."
     },
     {
       "question": "What is the difference between overfitting and underfitting?",
@@ -44,11 +44,11 @@
     },
     {
       "question": "What is the bias-variance tradeoff?",
-      "answer": "Bias is systematic error from an overly simple model consistently missing the true curve. Variance is instability from an overly complex model changing wildly whenever the training sample changes. Lowering one tends to raise the other, so you tune model flexibility to minimise their sum."
+      "answer": "Bias is systematic error from an overly simple model consistently missing the true curve. Variance is instability from an overly complex model changing wildly whenever the training sample changes. Lowering one tends to raise the other, so you tune model flexibility to minimize their sum."
     },
     {
       "question": "How do you fix overfitting in practice?",
-      "answer": "The three most reliable fixes are: collecting more diverse training examples, adding regularisation (such as Ridge L2 or Lasso L1 penalties that discourage extreme weights), and simplifying the model or pruning excess features."
+      "answer": "The three most reliable fixes are: collecting more diverse training examples, adding regularization (such as Ridge L2 or Lasso L1 penalties that discourage extreme weights), and simplifying the model or pruning excess features."
     },
     {
       "question": "Will adding more training data always fix a bad model?",

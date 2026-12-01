@@ -18,7 +18,7 @@
         "Highest correlation with the target label y"
       ],
       "correct": 0,
-      "explanation": "By Pythagoras' theorem on centred data, total variance equals projected variance plus squared orthogonal reconstruction error, so maximising one automatically minimises the other.",
+      "explanation": "By Pythagoras' theorem on centered data, total variance equals projected variance plus squared orthogonal reconstruction error, so maximizing one automatically minimizes the other.",
       "linkedObjective": "pca-obj-1"
     },
     {
@@ -26,7 +26,7 @@
       "type": "multiple-choice",
       "question": "You run PCA on an unscaled housing table containing Annual Income (£20k to £150k) and Number of Bathrooms (1 to 4). PC1 explains 99.9% of variance. Why?",
       "options": [
-        "Because Income has vastly larger numerical scale, so its raw squared variance drowns out Bathrooms completely until you standardise first",
+        "Because Income has vastly larger numerical scale, so its raw squared variance drowns out Bathrooms completely until you standardize first",
         "Because Bathrooms are completely unrelated to housing",
         "Because PCA always sets PC1 to 99.9%",
         "Because Income is a categorical column"

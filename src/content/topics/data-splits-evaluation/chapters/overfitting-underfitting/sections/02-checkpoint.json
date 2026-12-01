@@ -12,7 +12,7 @@
       "type": "multiple-choice",
       "question": "Your house-price model gets £4k average error on the training set, but £58k average error on unseen test homes. What is happening?",
       "options": [
-        "Overfitting (high variance): the model memorised training quirks instead of learning the general market rule",
+        "Overfitting (high variance): the model memorized training quirks instead of learning the general market rule",
         "Underfitting (high bias): the model is too simple to fit the training homes",
         "Irreducible noise dropped to zero",
         "The test set was accidentally too large"
@@ -28,7 +28,7 @@
       "options": [
         "Give the model stronger features or more flexibility, because it is currently underfitting",
         "Keep collecting ten times more of the exact same rows",
-        "Increase the Ridge regularisation penalty tenfold",
+        "Increase the Ridge regularization penalty tenfold",
         "Drop half of your input features"
       ],
       "correct": 0,
@@ -38,7 +38,7 @@
     {
       "id": "ovf-q3",
       "type": "multiple-choice",
-      "question": "How does Ridge (L2) regularisation calm down an overly wiggly polynomial curve?",
+      "question": "How does Ridge (L2) regularization calm down an overly wiggly polynomial curve?",
       "options": [
         "It adds a penalty on large squared weights, pushing the model toward smoother, gentler curves unless data strongly justifies a bend",
         "It deletes all noisy rows from the test set automatically",
@@ -46,7 +46,7 @@
         "It multiplies all feature inputs by zero"
       ],
       "correct": 0,
-      "explanation": "Overfit polynomials rely on massive cancelling positive and negative weights to twist through noise. Penalising squared weight size shrinks those wild swings smoothly.",
+      "explanation": "Overfit polynomials rely on massive cancelling positive and negative weights to twist through noise. Penalizing squared weight size shrinks those wild swings smoothly.",
       "linkedObjective": "ovf-obj-3"
     },
     {

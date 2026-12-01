@@ -9,7 +9,7 @@ keyPoints:
   - "Blank spreadsheet cells are rarely harmless accidents. Dropping incomplete rows can silently erase entire high-risk groups; imputing with Train-only median plus a binary missingness flag preserves both rows and clue."
   - "Standard Z-score outlier fences suffer from masking: one giant typo inflates Standard Deviation so much that smaller outliers slip past unnoticed. Tukey's 1.5x IQR fence stays unbothered."
   - "Never delete outliers blindly. Fix physically impossible typos (like age 240), keep genuine rare signals (like card fraud), and clip (Winsorise) or log-transform heavy real tails."
-  - "Before modelling, audit for three silent killers: duplicate rows leaking across splits, mixed units inside one column, and disguised sentinel codes like -999."
+  - "Before modeling, audit for three silent killers: duplicate rows leaking across splits, mixed units inside one column, and disguised sentinel codes like -999."
 ---
 
 import { MissingDataStrategiesLab } from '@components/labs/data-quality/MissingDataStrategiesLab';
@@ -17,7 +17,7 @@ import { OutlierFenceLab } from '@components/labs/data-quality/OutlierFenceLab';
 import { TypoVsSignalLab } from '@components/labs/data-quality/TypoVsSignalLab';
 import { SilentBugsLab } from '@components/labs/data-quality/SilentBugsLab';
 
-Clean textbook CSV files barely exist outside university homework. Real datasets arrive with blank cells, broken sensors, duplicated exports, and impossible typos. Spending twenty minutes cleaning your table often boosts model performance more than switching algorithms ever could.
+Clean textbook CSV files barely exist outside university homework. Real datasets arrive with blank cells, broken sensors, duplicated exports, and impossible typos. Spending twenty minutes cleaning your table often boosts model performance more than switching algorithms ever could. Knowing how to diagnose **missing data** and **outliers** safely before modeling prevents silent errors downstream.
 
 Start with **missing values**. Suppose a clinic asks ten patients to report their household income, and the three highest-risk patients leave that optional box blank. Click through **Drop Rows**, **Fill With Mean**, and **Median + Missing Flag** below to see what each choice quietly does to your dataset.
 
@@ -101,6 +101,8 @@ pipe.fit(X_train, y_train)`}</CodeBlock>
 
 ---
 
-## Next step: turning text categories into safe numbers
+---
+
+**Next step: turning text categories into safe numbers**
 
 Your numeric columns are now clean, inspected, and leak-free. What about text columns like `"Hackney"`, `"Camden"`, `"Card"`, or `"Small / Medium / Large"`? Next up in [Categorical Encoding](/learn/one-hot-encoding/), we see how to turn text into numbers without tricking your model into fake math.

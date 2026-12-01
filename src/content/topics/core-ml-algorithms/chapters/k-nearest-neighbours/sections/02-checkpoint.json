@@ -12,13 +12,13 @@
       "type": "multiple-choice",
       "question": "Your KNN model achieves 100% accuracy on the Training Set, yet drops to 74% on unseen Test examples because noisy dots carve out jagged islands. What setting most likely caused this?",
       "options": [
-        "K = 1 (high variance, memorising every single training dot including outliers)",
+        "K = 1 (high variance, memorizing every single training dot including outliers)",
         "K = 25 (excessive smoothing)",
         "Using StandardScaler inside a Pipeline",
         "Using odd values of K"
       ],
       "correct": 0,
-      "explanation": "At K = 1, every training point is its own closest neighbour (0 distance), guaranteeing 100% training accuracy while memorising every mislabelled outlier.",
+      "explanation": "At K = 1, every training point is its own closest neighbor (0 distance), guaranteeing 100% training accuracy while memorizing every mislabelled outlier.",
       "linkedObjective": "knn-obj-2"
     },
     {
@@ -32,7 +32,7 @@
         "Distance weighting always sets Age weight to zero"
       ],
       "correct": 0,
-      "explanation": "Euclidean distance squares raw coordinate differences. A £10,000 salary gap contributes 100,000,000 while a 10-year age gap contributes only 100, drowning Age unless standardised.",
+      "explanation": "Euclidean distance squares raw coordinate differences. A £10,000 salary gap contributes 100,000,000 while a 10-year age gap contributes only 100, drowning Age unless standardized.",
       "linkedObjective": "knn-obj-4"
     },
     {
@@ -46,7 +46,7 @@
         "Deleting the closest point as an outlier"
       ],
       "correct": 0,
-      "explanation": "Inverse-distance weighting gives weight 1/2 = 0.50 to the immediate neighbour versus 1/45 + 1/48 ≈ 0.043 combined for the two distant points.",
+      "explanation": "Inverse-distance weighting gives weight 1/2 = 0.50 to the immediate neighbor versus 1/45 + 1/48 ≈ 0.043 combined for the two distant points.",
       "linkedObjective": "knn-obj-3"
     },
     {

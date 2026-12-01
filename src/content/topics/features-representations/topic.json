@@ -30,13 +30,21 @@
       "essential": false
     }
   ],
-  "relatedTopics": ["understanding-data", "dimensionality"],
+  "relatedTopics": [
+    "understanding-data",
+    "dimensionality"
+  ],
   "furtherReading": [],
   "seo": {
     "title": "Features & Representations | SeeingML",
     "description": "Interactive guides to categorical encoding, feature scaling, distance metrics, Cosine similarity, and feature engineering.",
-    "keywords": ["categorical encoding", "feature scaling", "cosine similarity", "feature engineering"],
-    "canonicalUrl": "https://seeingml.com/learn/categorical-encoding",
+    "keywords": [
+      "categorical encoding",
+      "feature scaling",
+      "cosine similarity",
+      "feature engineering"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/one-hot-encoding/",
     "ogTitle": "Features & Representations | SeeingML",
     "ogDescription": "Turn messy columns into clean numeric features through interactive visual labs.",
     "ogImage": "https://seeingml.com/og/default.png",
@@ -44,7 +52,10 @@
     "twitterTitle": "Features & Representations | SeeingML",
     "twitterDescription": "Turn messy columns into clean numeric features through interactive visual labs.",
     "twitterImage": "https://seeingml.com/og/default.png",
-    "jsonLdTypes": ["Course", "LearningResource"],
+    "jsonLdTypes": [
+      "Course",
+      "LearningResource"
+    ],
     "noIndex": false
   },
   "status": "published",

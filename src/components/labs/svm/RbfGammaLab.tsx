@@ -24,7 +24,7 @@ const GAMMA_MODES = {
   high: {
     label: 'Huge γ = 5.0 (Overfit Bubbles)',
     gammaScaled: 140,
-    note: 'Huge gamma shrinks each dot into a tiny needle-sharp island! Notice the green bubble wrapped tightly around the lone bottom-right outlier: 100% Training accuracy, terrible generalisation.',
+    note: 'Huge gamma shrinks each dot into a tiny needle-sharp island! Notice the green bubble wrapped tightly around the lone bottom-right outlier: 100% Training accuracy, terrible generalization.',
   },
 } as const;
 

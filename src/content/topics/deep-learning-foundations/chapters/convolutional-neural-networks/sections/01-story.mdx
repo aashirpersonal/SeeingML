@@ -27,11 +27,11 @@ Pick an image pattern and a 3×3 filter below, then **click any cell in the 4×4
 
 <ConvolutionFilterLab client:load />
 
-The magical part of Deep Learning is that **you never hand-design those 3×3 numbers**: [Backpropagation](/learn/backpropagation/) automatically *learns* the exact edge, corner, eye, and wheel filters needed from labelled images!
+The magical part of Deep Learning is that **you never hand-design those 3×3 numbers**: [Backpropagation](/learn/backpropagation/) automatically *learns* the exact edge, corner, eye, and wheel filters needed from labeled images!
 
 ---
 
-## Controlling output size: Stride & Zero Padding
+## How CNN Convolutions Work: Stride & Zero Padding
 
 Notice what happened above: sliding a `3×3` filter across a `6×6` image shrank the output to `4×4` because the filter cannot step off the edges! Stack 10 unpadded layers and your image vanishes to nothing.
 
@@ -49,7 +49,7 @@ Experiment with **Input Size**, **Kernel**, **Zero Padding**, and **Stride** bel
 
 ## Max Pooling: shrinking maps while ignoring tiny shifts
 
-Once a convolutional layer spots an edge or a cat ear, you usually do not care whether that ear sat at pixel `(14, 22)` or `(14, 23)`: you only care that an ear appeared in that neighbourhood!
+Once a convolutional layer spots an edge or a cat ear, you usually do not care whether that ear sat at pixel `(14, 22)` or `(14, 23)`: you only care that an ear appeared in that neighborhood!
 
 **2×2 Max Pooling** keeps just the single loudest number inside each 2×2 patch, cutting feature map area by `4×`. Click **Shift Peaks 1 Pixel Right** below to prove why Max Pooling keeps the output 100% identical!
 
@@ -108,8 +108,10 @@ cnn = nn.Sequential(
 
 ---
 
-## Congratulations: you just completed Path 04!
+---
 
-Across **Neural Networks & Deep Learning**, you went from a single weighted Perceptron and ReLU/GELU activations all the way through Backpropagation, Gradient Descent with AdamW & Cosine Warmup, Dropout & Batch/Layer Normalisation, and Convolutional Neural Networks!
+**Congratulations: you just completed Path 04!**
 
-Ready to see how Transformers, Self-Attention, LoRA, RAG, and AI Agents power modern LLMs? Continue straight into [Path 05: Modern AI & LLMs (Tokenisation & Word Embeddings)](/learn/tokenization-embeddings/) or browse the complete [Visual Library](/learn/).
+Across **Neural Networks & Deep Learning**, you went from a single weighted Perceptron and ReLU/GELU activations all the way through Backpropagation, Gradient Descent with AdamW & Cosine Warmup, Dropout & Batch/Layer Normalization, and Convolutional Neural Networks!
+
+Ready to see how Transformers, Self-Attention, LoRA, RAG, and AI Agents power modern LLMs? Continue straight into [Path 05: Modern AI & LLMs (Tokenization & Word Embeddings)](/learn/tokenization-embeddings/) or browse the complete [Visual Library](/learn/).

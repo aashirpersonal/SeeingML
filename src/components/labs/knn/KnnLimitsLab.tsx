@@ -5,8 +5,8 @@ const LIMITS = [
     id: 'lazy',
     title: '1. Slow at Prediction Time (Lazy Learner)',
     problem:
-      'KNN does zero training upfront: it memorises the entire training table and scans distances for EVERY new prediction. On 10 million rows, one query crawls.',
-    fix: 'Use approximate nearest-neighbour indexes like KD-Trees (low dimensions) or HNSW / FAISS vector databases (high-dimensional AI embeddings).',
+      'KNN does zero training upfront: it memorizes the entire training table and scans distances for EVERY new prediction. On 10 million rows, one query crawls.',
+    fix: 'Use approximate nearest-neighbor indexes like KD-Trees (low dimensions) or HNSW / FAISS vector databases (high-dimensional AI embeddings).',
     metricLabel: 'Queries per second on 1M rows (d = 64)',
     badLabel: 'Brute-force KNN scan',
     badPct: 12,
@@ -19,7 +19,7 @@ const LIMITS = [
     id: 'scale',
     title: '2. Breaks Instantly Without Feature Scaling',
     problem:
-      'Because KNN lives purely on distance, unscaled Salary (£50,000) completely swamps Age (30) unless both columns are standardised first.',
+      'Because KNN lives purely on distance, unscaled Salary (£50,000) completely swamps Age (30) unless both columns are standardized first.',
     fix: 'Always wrap StandardScaler or RobustScaler directly ahead of KNeighborsClassifier inside a Pipeline.',
     metricLabel: 'Share of Euclidean distance driven by Salary vs. Age',
     badLabel: 'Unscaled raw units',
@@ -33,7 +33,7 @@ const LIMITS = [
     id: 'curse',
     title: '3. Fails in High Dimensions (Curse of Dimensionality)',
     problem:
-      'When a dataset carries 100+ noisy columns, nearest and farthest neighbours look almost equally far away, turning KNN voting into noise.',
+      'When a dataset carries 100+ noisy columns, nearest and farthest neighbors look almost equally far away, turning KNN voting into noise.',
     fix: 'Prune junk columns with feature selection, compress correlated inputs with PCA, or switch to Random Forests / Gradient Boosting.',
     metricLabel: 'Distance contrast (Nearest / Farthest ratio: lower = clearer)',
     badLabel: '120 noisy raw columns',
@@ -41,7 +41,7 @@ const LIMITS = [
     badText: '0.92 (all points look far)',
     goodLabel: 'Top 8 PCA / selected features',
     goodPct: 28,
-    goodText: '0.28 (clear neighbourhood)',
+    goodText: '0.28 (clear neighborhood)',
   },
 ] as const;
 

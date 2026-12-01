@@ -17,7 +17,7 @@ import { DeterminantAreaLab } from '@components/labs/matrices/DeterminantAreaLab
 import { NonCommutativeCompLab } from '@components/labs/matrices/NonCommutativeCompLab';
 import { NeuralLayerMatmulLab } from '@components/labs/matrices/NeuralLayerMatmulLab';
 
-Most textbooks introduce a matrix as a lifeless rectangle of numbers and immediately force you to memorise a row-by-column arithmetic dance. No wonder beginners get lost!
+Most textbooks introduce a matrix as a lifeless rectangle of numbers and immediately force you to memorize a row-by-column arithmetic dance. No wonder beginners get lost! Visually, **matrix multiplication** is simply chaining geometric space warps together, one transformation after another.
 
 Instead, think of a matrix as a **space-warping machine**. Every 2×2 matrix simply picks up the two unit rulers **`î = [1, 0]`** and **`ĵ = [0, 1]`** and places them at **Column 1** and **Column 2**, smoothly pulling the entire grid along with them! Pick any transformation below and scrub the animation slider to watch!
 
@@ -93,7 +93,9 @@ print("det(S @ R) =", round(np.linalg.det(S @ R), 2))  # 1.0`}</CodeBlock>
 
 ---
 
-## Which special arrows refuse to spin when space warps?
+---
+
+**Which special arrows refuse to spin when space warps?**
 
 When a matrix bends, stretches, and shears a 2D plane, almost every arrow gets knocked sideways off its original line. Yet a few magical arrows stay glued to their exact own line, only stretching or shrinking!
 

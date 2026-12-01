@@ -13,7 +13,7 @@ const GOALS = [
     title: '2. Lock Strict Brand Tone & Tiny Fast Latency',
     winner: 'Use LoRA Fine-Tuning on a Compact Model',
     badgeColor: 'bg-[var(--color-accent)] text-white',
-    why: 'Fine-tuning shines at teaching BEHAVIOUR and FORMAT (not memorising changing facts): distilling a 5,000-example dataset into a small 8B LoRA model slashes prompt tokens, cuts latency, and nails exact JSON schema.',
+    why: 'Fine-tuning shines at teaching BEHAVIOUR and FORMAT (not memorizing changing facts): distilling a 5,000-example dataset into a small 8B LoRA model slashes prompt tokens, cuts latency, and nails exact JSON schema.',
   },
   {
     id: 'mvp',

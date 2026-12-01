@@ -5,9 +5,16 @@
   "title": "Core Machine Learning Algorithms",
   "shortTitle": "Core Algorithms",
   "tagline": "The six classical algorithms that power real-world tabular ML: KNN, Decision Trees, Random Forests, Gradient Boosting, SVMs, and K-Means.",
-  "description": "Master the everyday workhorses of applied machine learning through direct visual manipulation: nearest-neighbour voting, flowchart splits, random forest ensembles, residual gradient boosting, maximum-margin kernels, and unsupervised clustering.",
+  "description": "Master the everyday workhorses of applied machine learning through direct visual manipulation: nearest-neighbor voting, flowchart splits, random forest ensembles, residual gradient boosting, maximum-margin kernels, and unsupervised clustering.",
   "overviewMdx": "",
-  "glossaryTerms": ["knn", "decision-tree", "random-forest", "gradient-boosting", "svm", "k-means"],
+  "glossaryTerms": [
+    "knn",
+    "decision-tree",
+    "random-forest",
+    "gradient-boosting",
+    "svm",
+    "k-means"
+  ],
   "chapters": [
     "k-nearest-neighbours",
     "decision-trees",
@@ -26,13 +33,23 @@
       "essential": false
     }
   ],
-  "relatedTopics": ["predicting-from-examples", "data-splits-evaluation"],
+  "relatedTopics": [
+    "predicting-from-examples",
+    "data-splits-evaluation"
+  ],
   "furtherReading": [],
   "seo": {
     "title": "Core Machine Learning Algorithms | SeeingML",
     "description": "Interactive visual guides to KNN, Decision Trees, Random Forests, Gradient Boosting, SVMs, and K-Means clustering.",
-    "keywords": ["decision trees", "random forests", "gradient boosting", "support vector machines", "k-means clustering", "k-nearest neighbours"],
-    "canonicalUrl": "https://seeingml.com/learn/k-nearest-neighbours",
+    "keywords": [
+      "decision trees",
+      "random forests",
+      "gradient boosting",
+      "support vector machines",
+      "k-means clustering",
+      "k-nearest neighbors"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/k-nearest-neighbors/",
     "ogTitle": "Core Machine Learning Algorithms | SeeingML",
     "ogDescription": "Explore the six classical ML workhorses visually through direct-manipulation interactive labs.",
     "ogImage": "https://seeingml.com/og/default.png",
@@ -40,7 +57,10 @@
     "twitterTitle": "Core Machine Learning Algorithms | SeeingML",
     "twitterDescription": "Explore the six classical ML workhorses visually through direct-manipulation interactive labs.",
     "twitterImage": "https://seeingml.com/og/default.png",
-    "jsonLdTypes": ["Course", "LearningResource"],
+    "jsonLdTypes": [
+      "Course",
+      "LearningResource"
+    ],
     "noIndex": false
   },
   "status": "published",

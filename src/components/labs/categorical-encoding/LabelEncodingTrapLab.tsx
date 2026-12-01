@@ -49,7 +49,7 @@ export function LabelEncodingTrapLab() {
   const reaction =
     encoding === 'label'
       ? `Broken fake math! Turning borough names into Camden=1, Croydon=2, Hackney=3, Mayfair=4 forces a linear model to assume prices rise by a constant step alphabetically, creating a massive £${labelFit.mae}k average miss (predicting £${labelFit.preds[1]}k for £340k Croydon!).`
-      : `Fixed! One-Hot Encoding gives every borough its own independent 0/1 switch so the model learns each neighbourhood's exact price (£680k, £340k, £520k, £920k) with £0 encoding error!`;
+      : `Fixed! One-Hot Encoding gives every borough its own independent 0/1 switch so the model learns each neighborhood's exact price (£680k, £340k, £520k, £920k) with £0 encoding error!`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">

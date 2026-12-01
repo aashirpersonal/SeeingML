@@ -15,7 +15,7 @@ const PRESETS = {
     dnX1: 0, dnY1: 78, dnX2: 78, dnY2: 0,
     margin: '31.1 units (Wide)',
     violations: '2 tolerated',
-    testAcc: '93% (Calm & Generalisable)',
+    testAcc: '93% (Calm & Generalizable)',
     note: 'Small C prioritises keeping the safety street wide, happily paying a small penalty to ignore 1 noisy outlier rather than bending the entire boundary out of shape.',
   },
   mid: {
@@ -26,7 +26,7 @@ const PRESETS = {
     margin: '18.4 units (Moderate)',
     violations: '1 tolerated',
     testAcc: '91% (Balanced)',
-    note: 'Default C = 1.0 strikes a sensible middle ground between a generous safety margin and penalising misclassified training points.',
+    note: 'Default C = 1.0 strikes a sensible middle ground between a generous safety margin and penalizing misclassified training points.',
   },
   high: {
     label: 'C = 50 (Strict Hard Margin)',
@@ -61,7 +61,7 @@ export function SoftMarginCLab() {
           </span>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose C regularisation">
+        <div className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose C regularization">
           {(['low', 'mid', 'high'] as const).map((k) => (
             <button
               key={k}

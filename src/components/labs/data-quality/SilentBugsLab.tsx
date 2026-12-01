@@ -7,7 +7,7 @@ export function SilentBugsLab() {
     duplicates: {
       title: 'Duplicate Rows Leaking Across Train & Test',
       example: 'Same customer application exported twice: Row #142 (Train) & Row #891 (Test)',
-      damage: 'Model memorises exact duplicate rows and reports a fake 95% test score (+13% mirage) before dropping to 82% live.',
+      damage: 'Model memorizes exact duplicate rows and reports a fake 95% test score (+13% mirage) before dropping to 82% live.',
       fix: 'Deduplicate strictly on entity/transaction keys BEFORE splitting into Train, Validation, and Test.',
       fakeScore: '95% (Leakage!)',
       realScore: '82% (Honest)',

@@ -48,7 +48,7 @@ export function WisdomOfCrowdLab() {
     nTrees === 1
       ? '1 Single Tree: blocky, jittery rectangular islands chase the two noisy outliers, hurting unseen Test accuracy.'
       : nTrees === 5
-        ? '5 Trees Voting: already smoother! Noisy outlier pockets shrink as neighbouring trees disagree with them.'
+        ? '5 Trees Voting: already smoother! Noisy outlier pockets shrink as neighboring trees disagree with them.'
         : nTrees === 25
           ? '25 Trees Voting: notice the soft shaded confidence gradient along the diagonal! Averaging many straight boxes magically creates a smooth diagonal boundary.'
           : '100 Trees Voting: rock-solid stability. Adding even more trees never causes overfitting in a Random Forest: variance simply settles smoothly toward its floor!';

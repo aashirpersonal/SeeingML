@@ -21,7 +21,7 @@ const VIEWS: Record<'pca' | 'tsne' | 'umap', { label: string; note: string; best
   tsne: {
     label: 't-SNE (Local Clusters)',
     bestFor: 'One-off human 2D cluster exploration in notebooks & papers',
-    note: 't-SNE untangles curved local neighbourhoods into crisp islands! Caution: gap widths and island sizes on a t-SNE plot do NOT reflect true global distances, and you cannot easily transform new unseen rows.',
+    note: 't-SNE untangles curved local neighborhoods into crisp islands! Caution: gap widths and island sizes on a t-SNE plot do NOT reflect true global distances, and you cannot easily transform new unseen rows.',
     pts: [
       { x: 150, y: 78, genre: 'Classical' }, { x: 170, y: 66, genre: 'Classical' }, { x: 162, y: 94, genre: 'Classical' }, { x: 184, y: 82, genre: 'Classical' }, { x: 146, y: 102, genre: 'Classical' },
       { x: 345, y: 152, genre: 'Jazz' }, { x: 365, y: 140, genre: 'Jazz' }, { x: 355, y: 168, genre: 'Jazz' }, { x: 378, y: 158, genre: 'Jazz' }, { x: 334, y: 164, genre: 'Jazz' },
@@ -30,7 +30,7 @@ const VIEWS: Record<'pca' | 'tsne' | 'umap', { label: string; note: string; best
   },
   umap: {
     label: 'UMAP (Local + Global)',
-    bestFor: 'Modern large-scale 2D/3D visualisation of embeddings & single-cell data',
+    bestFor: 'Modern large-scale 2D/3D visualization of embeddings & single-cell data',
     note: 'UMAP runs much faster than t-SNE, separates local genres cleanly, keeps Jazz sensibly positioned between Classical and Electronic (better global structure), and supports projecting new test points.',
     pts: [
       { x: 165, y: 128, genre: 'Classical' }, { x: 185, y: 112, genre: 'Classical' }, { x: 196, y: 138, genre: 'Classical' }, { x: 172, y: 146, genre: 'Classical' }, { x: 204, y: 120, genre: 'Classical' },

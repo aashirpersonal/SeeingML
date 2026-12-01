@@ -88,7 +88,7 @@ export function ChainRuleMultiplierLab() {
         </div>
 
         <p aria-live="polite" className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          Because Backpropagation multiplies local derivatives across every layer, values below 1 shrink exponentially to 0 (Vanishing), while values above 1 snowball exponentially (Exploding). Proper initialisation (He/Xavier), Residual Skip Connections, and Gradient Clipping (`clip_grad_norm_`) keep deep networks stable!
+          Because Backpropagation multiplies local derivatives across every layer, values below 1 shrink exponentially to 0 (Vanishing), while values above 1 snowball exponentially (Exploding). Proper initialization (He/Xavier), Residual Skip Connections, and Gradient Clipping (`clip_grad_norm_`) keep deep networks stable!
         </p>
       </div>
     </div>

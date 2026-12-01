@@ -132,7 +132,7 @@ export function OneHotAndDummyTrapLab() {
             ? 'Cup sizes carry a real built-in order (Small < Medium < Large < X-Large), so mapping them cleanly to 1, 2, 3, 4 preserves real rank in a single column.'
             : dropFirst
               ? 'With drop_first=True, Camden is encoded cleanly as [0, 0] (the intercept baseline). Eliminating the redundant column prevents perfect multicollinearity in unregularised linear models!'
-              : 'Notice every row sums to exactly 1 (is_Camden + is_Hackney + is_Mayfair = 1). Unregularised linear regression hits the Dummy Variable Trap because the 3rd column is 100% predictable from the other two!'}
+              : 'Notice every row sums to exactly 1 (is_Camden + is_Hackney + is_Mayfair = 1). Unregularized linear regression hits the Dummy Variable Trap because the 3rd column is 100% predictable from the other two!'}
         </p>
       </div>
     </div>

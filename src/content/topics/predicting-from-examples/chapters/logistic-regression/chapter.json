@@ -25,12 +25,12 @@
     {
       "id": "logr-obj-3",
       "bloom": "understand",
-      "text": "See why logistic regression minimises log-loss (binary cross-entropy) instead of squared error."
+      "text": "See why logistic regression minimizes log-loss (binary cross-entropy) instead of squared error."
     },
     {
       "id": "logr-obj-4",
       "bloom": "analyse",
-      "text": "Recognise how linear decision boundaries work in multiple dimensions and when non-linear patterns require feature engineering or another model."
+      "text": "Recognize how linear decision boundaries work in multiple dimensions and when non-linear patterns require feature engineering or another model."
     }
   ],
   "faq": [
@@ -44,7 +44,7 @@
     },
     {
       "question": "Why does logistic regression use log-loss instead of Mean Squared Error?",
-      "answer": "Log-loss (binary cross-entropy) penalises confident wrong predictions exponentially and creates a smooth single-bowl (convex) loss surface with one global minimum. Mean Squared Error paired with a sigmoid produces flat plateaus and local valleys that stall learning."
+      "answer": "Log-loss (binary cross-entropy) penalizes confident wrong predictions exponentially and creates a smooth single-bowl (convex) loss surface with one global minimum. Mean Squared Error paired with a sigmoid produces flat plateaus and local valleys that stall learning."
     },
     {
       "question": "Should the decision threshold in logistic regression always be 0.5?",

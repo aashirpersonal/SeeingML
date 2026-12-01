@@ -32,7 +32,7 @@
         "Its length doubles to 10"
       ],
       "correct": 0,
-      "explanation": "Unit normalisation preserves direction while setting ||v||_2 = 1.0, turning dot products directly into Cosine Similarity.",
+      "explanation": "Unit normalization preserves direction while setting ||v||_2 = 1.0, turning dot products directly into Cosine Similarity.",
       "linkedObjective": "vec-obj-4"
     },
     {

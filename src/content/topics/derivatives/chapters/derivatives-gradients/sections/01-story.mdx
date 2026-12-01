@@ -17,7 +17,7 @@ import { ZeroSlopeMinMaxLab } from '@components/labs/calculus/ZeroSlopeMinMaxLab
 import { PartialDerivativeSliceLab } from '@components/labs/calculus/PartialDerivativeSliceLab';
 import { GradientCompassLab } from '@components/labs/calculus/GradientCompassLab';
 
-Forget intimidating calculus symbols for a moment. In machine learning, a **derivative** answers one practical question: *"If I nudge this weight slightly up, how fast does my prediction error go up or down?"*
+Forget intimidating calculus symbols for a moment. In machine learning, a **derivative** answers one practical question: *"If I nudge this weight slightly up, how fast does my prediction error go up or down?"* Stack those single-knob slopes together across every weight and you get the **gradient**, the compass behind **gradient descent**.
 
 On a straight ramp, slope is just `rise / run`. On a curved loss bowl like `f(x) = 0.5x²`, the slope changes at every single point! Shrink step width **`Δx`** toward `0.05` below to watch the coral secant line snap flush onto the exact green tangent slope!
 
@@ -37,7 +37,7 @@ Slide weight **`w`** across the wavy landscape below (or click all three station
 
 <ZeroSlopeMinMaxLab client:load />
 
-Notice **`w = 0.0` (the Saddle Shelf)**: the slope hits `0.00` even though a much lower valley sits right next door! In billion-parameter neural networks, saddle shelves are everywhere, which is why modern optimisers like [Adam & Momentum](/learn/gradient-descent/) carry velocity right past flat shelves.
+Notice **`w = 0.0` (the Saddle Shelf)**: the slope hits `0.00` even though a much lower valley sits right next door! In billion-parameter neural networks, saddle shelves are everywhere, which is why modern optimizers like [Adam & Momentum](/learn/gradient-descent/) carry velocity right past flat shelves.
 
 ---
 
@@ -72,7 +72,7 @@ Click **Take 1 Gradient Descent Step** repeatedly below to watch `-∇L` steer t
 
   <MathBlock latex="f'(x) = \lim_{h \to 0} \frac{f(x + h) - f(x)}{h}" />
 
-  **2. Why <InlineMath latex="+\nabla L" /> Points Steepest Uphill:** For any unit direction vector <InlineMath latex="\mathbf{u}" /> (<InlineMath latex="\|\mathbf{u}\|_2 = 1" />), the directional derivative along <InlineMath latex="\mathbf{u}" /> is the dot product <InlineMath latex="D_{\mathbf{u}} L(\mathbf{w}) = \nabla L(\mathbf{w})^\top \mathbf{u} = \|\nabla L(\mathbf{w})\|_2 \cos\theta" />. Since <InlineMath latex="\cos\theta \in [-1, +1]" />, ascent is maximised at <InlineMath latex="\theta = 0^\circ" /> (<InlineMath latex="\mathbf{u} \propto +\nabla L" />) and descent is maximised at <InlineMath latex="\theta = 180^\circ" /> (<InlineMath latex="\mathbf{u} \propto -\nabla L" />).
+  **2. Why <InlineMath latex="+\nabla L" /> Points Steepest Uphill:** For any unit direction vector <InlineMath latex="\mathbf{u}" /> (<InlineMath latex="\|\mathbf{u}\|_2 = 1" />), the directional derivative along <InlineMath latex="\mathbf{u}" /> is the dot product <InlineMath latex="D_{\mathbf{u}} L(\mathbf{w}) = \nabla L(\mathbf{w})^\top \mathbf{u} = \|\nabla L(\mathbf{w})\|_2 \cos\theta" />. Since <InlineMath latex="\cos\theta \in [-1, +1]" />, ascent is maximized at <InlineMath latex="\theta = 0^\circ" /> (<InlineMath latex="\mathbf{u} \propto +\nabla L" />) and descent is maximized at <InlineMath latex="\theta = 180^\circ" /> (<InlineMath latex="\mathbf{u} \propto -\nabla L" />).
 
   **3. Second-Order Curvature (The Hessian <InlineMath latex="\mathbf{H}" />):** At any stationary point where <InlineMath latex="\nabla L(\mathbf{w}^*) = \mathbf{0}" />, the eigenvalues of the symmetric Hessian matrix <InlineMath latex="H_{ij} = \frac{\partial^2 L}{\partial w_i \partial w_j}" /> classify the point: all <InlineMath latex="\lambda_i > 0" /> is a strict local minimum, all <InlineMath latex="\lambda_i < 0" /> is a local maximum, and mixed signs indicate a **saddle point**!
 </DeepDive>
@@ -91,7 +91,9 @@ with torch.no_grad():
 
 ---
 
-## One final math superpower: how gradients flow through stacked layers
+---
+
+**One final math superpower: how gradients flow through stacked layers**
 
 In a simple bowl `L(w₁, w₂)`, computing derivatives by hand is easy. Yet in a 100-layer neural network, weight `w₁` sits 100 nested functions deep (`L(f₁₀₀(...f₂(f₁(w₁))))`)! How on earth does PyTorch compute `∂L/∂w₁` in milliseconds?
 

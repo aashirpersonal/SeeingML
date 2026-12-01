@@ -3,11 +3,11 @@ id: "tok-story"
 chapterId: "tokenisation-embeddings"
 type: "narrative"
 order: 1
-title: "Tokenisation & Embeddings Explained Visually"
+title: "Tokenization & Embeddings Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "LLMs never read raw English characters directly: a BPE subword tokeniser slices text into integer token IDs (~3 to 4 characters per token on average in English)."
-  - "Tokenisation explains famous LLM quirks like the 'strawberry' letter-counting riddle, arbitrary multi-digit number splits, and higher token costs in non-English scripts."
+  - "LLMs never read raw English characters directly: a BPE subword tokenizer slices text into integer token IDs (~3 to 4 characters per token on average in English)."
+  - "Tokenization explains famous LLM quirks like the 'strawberry' letter-counting riddle, arbitrary multi-digit number splits, and higher token costs in non-English scripts."
   - "An Embedding converts each opaque token ID into a dense coordinate vector in meaning space where synonyms cluster closely under Cosine Similarity and relationships form parallel arrows."
   - "Unlike static Word2Vec dictionaries, Transformers pass embeddings through Self-Attention so ambiguous words like 'bank' dynamically move toward 'river' or 'money'."
 ---
@@ -19,7 +19,7 @@ import { ContextShiftLab } from '@components/labs/embeddings/ContextShiftLab';
 
 When you type `"Unbelievable coffee prices!"` into ChatGPT, Claude, or Gemini, the neural network inside cannot read letters, words, or emojis directly. Neural networks only multiply numbers!
 
-Step 1 of every Large Language Model is therefore **Subword Tokenisation** (usually **Byte-Pair Encoding / BPE**). Rather than memorising every word in human history (too huge) or feeding one letter at a time (too slow), BPE snaps text into a ~100,000-piece vocabulary of reusable word chunks and assigns each chunk an integer ID.
+Step 1 of every Large Language Model is therefore **Subword Tokenization** (usually **Byte-Pair Encoding / BPE**). Rather than memorizing every word in human history (too huge) or feeding one letter at a time (too slow), BPE snaps text into a ~100,000-piece vocabulary of reusable word chunks and assigns each chunk an integer ID.
 
 Click through the 4 text samples below to inspect exactly what the model sees, including the real secret behind the famous **"strawberry" riddle**!
 
@@ -29,13 +29,13 @@ Click through the 4 text samples below to inspect exactly what the model sees, i
 
 ---
 
-## Turning meaningless IDs into meaning: Embeddings
+## From BPE Tokenization to Word Embeddings
 
 Wait: token ID `6891` (`" coffee"`) and token ID `6892` might be totally unrelated words! Remember the [Categorical Encoding trap](/learn/one-hot-encoding/)? Plain integer IDs carry zero sense of similarity.
 
-Step 2 therefore looks up each token ID inside a giant learned table called an **Embedding Matrix**, mapping every token to a point in a rich multi-dimensional **meaning map** (often 1,536 to 12,288 coordinates wide!). During training on trillions of words, words appearing in similar contexts naturally migrate into tight neighbourhoods.
+Step 2 therefore looks up each token ID inside a giant learned table called an **Embedding Matrix**, mapping every token to a point in a rich multi-dimensional **meaning map** (often 1,536 to 12,288 coordinates wide!). During training on trillions of words, words appearing in similar contexts naturally migrate into tight neighborhoods.
 
-Click any word dot on the 2D semantic map below to highlight its 3 closest neighbours by [Cosine Similarity](/learn/similarity-distance/)!
+Click any word dot on the 2D semantic map below to highlight its 3 closest neighbors by [Cosine Similarity](/learn/similarity-distance/)!
 
 <div id="embedding-map" class="scroll-mt-24"></div>
 
@@ -78,10 +78,10 @@ Toggle between **Static (Word2Vec)** and **Contextual (Transformer)** below whil
 
   <MathBlock latex="\cos(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{u}\|_2\,\|\mathbf{v}\|_2} \in [-1, +1]" />
 
-  **3. Distributional Hypothesis (Firth, 1957; Mikolov et al., 2013):** *"You shall know a word by the company it keeps."* Optimising next-token cross-entropy (or Skip-Gram negative sampling) forces embeddings to factorise Pointwise Mutual Information (Levy &amp; Goldberg, 2014), naturally encoding semantic axes like gender, geography, and tense as linear directions.
+  **3. Distributional Hypothesis (Firth, 1957; Mikolov et al., 2013):** *"You shall know a word by the company it keeps."* Optimizing next-token cross-entropy (or Skip-Gram negative sampling) forces embeddings to factorize Pointwise Mutual Information (Levy &amp; Goldberg, 2014), naturally encoding semantic axes like gender, geography, and tense as linear directions.
 </DeepDive>
 
-<DeepDive title="See Tokenisation & nn.Embedding Lookup in Python" tag="Optional Code">
+<DeepDive title="See Tokenization & nn.Embedding Lookup in Python" tag="Optional Code">
   <CodeBlock language="python">{`import torch
 import torch.nn as nn
 
@@ -97,7 +97,9 @@ print("Embedding tensor shape:", vectors.shape)  # torch.Size([1, 6, 768])`}</Co
 
 ---
 
-## How did `"bank"` know to jump straight toward `"river"` or `"money"`?
+---
+
+**How did `"bank"` know to jump straight toward `"river"` or `"money"`?**
 
 The embedding table gave `"bank"` a neutral starting coordinate. What exact mathematical spotlight scanned the rest of the sentence, spotted `"river"` or `"cash"`, and pulled `"bank"` to the right meaning?
 

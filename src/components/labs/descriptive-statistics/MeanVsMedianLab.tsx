@@ -35,7 +35,7 @@ export function MeanVsMedianLab() {
 
   const reaction =
     tenthSalary <= 80
-      ? `When all 10 neighbours earn normal local salaries, Mean (£${stats.mean.toFixed(1)}k) and Median (£${stats.median.toFixed(1)}k) sit almost right on top of each other. Now grab the amber 10th dot and drag it right toward £450k!`
+      ? `When all 10 neighbors earn normal local salaries, Mean (£${stats.mean.toFixed(1)}k) and Median (£${stats.median.toFixed(1)}k) sit almost right on top of each other. Now grab the amber 10th dot and drag it right toward £450k!`
       : `Look at that gap (+£${gap}k)! One tech executive earning £${tenthSalary}k pulled the street's Mean all the way to £${stats.mean.toFixed(1)}k (higher than 9 out of 10 neighbours actually earn!), while the Median stayed calm at £${stats.median.toFixed(1)}k.`;
 
   return (
@@ -73,7 +73,7 @@ export function MeanVsMedianLab() {
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
-          aria-label="Number line of 10 neighbourhood salaries showing Mean moving dramatically while Median stays stable"
+          aria-label="Number line of 10 neighborhood salaries showing Mean moving dramatically while Median stays stable"
           onPointerMove={(e) => {
             if (dragging) updateFromPointer(e.clientX);
           }}
@@ -93,7 +93,7 @@ export function MeanVsMedianLab() {
             </g>
           ))}
           <text x={W / 2} y={H - 6} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Annual Salary of 10 Neighbours on One Street (£k)
+            Annual Salary of 10 Neighbors on One Street (£k)
           </text>
 
           {/* Median marker (Teal, calm!) */}
@@ -174,7 +174,7 @@ export function MeanVsMedianLab() {
       <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-4">
         <div className="mb-1 flex items-center justify-between text-xs">
           <label htmlFor={salId} className="font-medium text-[var(--color-text)]">
-            10th Neighbour&apos;s Salary
+            10th Neighbor&apos;s Salary
           </label>
           <span className="font-mono text-[#d4904a]">£{tenthSalary}k</span>
         </div>

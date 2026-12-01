@@ -6,7 +6,7 @@
   "title": "Decision Trees & Split Impurity",
   "shortTitle": "Decision Trees",
   "tagline": "Turn messy tables into crystal-clear flowcharts of yes/no questions, understand Gini Impurity vs. Entropy, and see why pruning stops overfitted boxes.",
-  "overview": "An interactive visual guide to Decision Trees (CART). Slide a split fence across loan applicants to maximise Gini Impurity reduction, grow tree depth from 1 to 6 to watch overfit sliver boxes form, compare Gini Impurity against Shannon Entropy curves, and diagnose single-tree instability and staircase boundaries.",
+  "overview": "An interactive visual guide to Decision Trees (CART). Slide a split fence across loan applicants to maximize Gini Impurity reduction, grow tree depth from 1 to 6 to watch overfit sliver boxes form, compare Gini Impurity against Shannon Entropy curves, and diagnose single-tree instability and staircase boundaries.",
   "realWorldHook": "Play a quick game of 20 Questions: 'Is it alive? Bigger than a toaster? Does it fly?' Every good question slices the remaining guesses cleanly in half. A Decision Tree plays 20 Questions automatically on your data.",
   "layout": "visual-story",
   "isFlagship": true,
@@ -15,7 +15,7 @@
     {
       "id": "dt-obj-1",
       "bloom": "understand",
-      "text": "Explain how CART Decision Trees recursively partition feature space using greedy axis-aligned threshold splits that maximise node purity."
+      "text": "Explain how CART Decision Trees recursively partition feature space using greedy axis-aligned threshold splits that maximize node purity."
     },
     {
       "id": "dt-obj-2",
@@ -30,7 +30,7 @@
     {
       "id": "dt-obj-4",
       "bloom": "evaluate",
-      "text": "Recognise single-tree weaknesses (high variance on small data perturbations and jagged staircases on diagonal boundaries) and explain why they motivate ensembles."
+      "text": "Recognize single-tree weaknesses (high variance on small data perturbations and jagged staircases on diagonal boundaries) and explain why they motivate ensembles."
     }
   ],
   "faq": [
@@ -60,7 +60,7 @@
     },
     {
       "question": "Can Decision Trees be used for Regression as well as Classification?",
-      "answer": "Yes. A Regression Tree uses the exact same top-down splitting logic, except instead of minimising Gini Impurity it chooses splits that minimise Variance (Mean Squared Error) inside each leaf, then predicts the mean target value of that leaf."
+      "answer": "Yes. A Regression Tree uses the exact same top-down splitting logic, except instead of minimizing Gini Impurity it chooses splits that minimize Variance (Mean Squared Error) inside each leaf, then predicts the mean target value of that leaf."
     }
   ],
   "sections": [

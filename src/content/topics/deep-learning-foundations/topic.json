@@ -4,10 +4,18 @@
   "slug": "deep-learning-foundations",
   "title": "Neural Networks & Deep Learning Foundations",
   "shortTitle": "Deep Learning",
-  "tagline": "Six visual-first guides demystifying how neural networks bend space, learn via backpropagation and Adam, stay regularised, and see images.",
-  "description": "Master the core building blocks of modern deep learning through interactive labs: perceptrons and hidden layers, activation functions, backpropagation, gradient descent and Adam, dropout and batch normalisation, and convolutional neural networks.",
+  "tagline": "Six visual-first guides demystifying how neural networks bend space, learn via backpropagation and Adam, stay regularized, and see images.",
+  "description": "Master the core building blocks of modern deep learning through interactive labs: perceptrons and hidden layers, activation functions, backpropagation, gradient descent and Adam, dropout and batch normalization, and convolutional neural networks.",
   "overviewMdx": "",
-  "glossaryTerms": ["neural-network", "activation-function", "backpropagation", "gradient-descent", "learning-rate", "dropout", "cnn"],
+  "glossaryTerms": [
+    "neural-network",
+    "activation-function",
+    "backpropagation",
+    "gradient-descent",
+    "learning-rate",
+    "dropout",
+    "cnn"
+  ],
   "chapters": [
     "neural-networks",
     "activation-functions",
@@ -26,13 +34,24 @@
       "essential": false
     }
   ],
-  "relatedTopics": ["predicting-from-examples", "core-ml-algorithms"],
+  "relatedTopics": [
+    "predicting-from-examples",
+    "core-ml-algorithms"
+  ],
   "furtherReading": [],
   "seo": {
     "title": "Neural Networks & Deep Learning | SeeingML",
     "description": "Interactive visual guides to Neural Networks, Activation Functions, Backpropagation, Gradient Descent and Adam, Dropout, Batch Norm, and CNNs.",
-    "keywords": ["neural networks", "activation functions", "backpropagation", "gradient descent", "adam optimizer", "dropout", "convolutional neural networks"],
-    "canonicalUrl": "https://seeingml.com/learn/neural-networks",
+    "keywords": [
+      "neural networks",
+      "activation functions",
+      "backpropagation",
+      "gradient descent",
+      "adam optimizer",
+      "dropout",
+      "convolutional neural networks"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/neural-networks/",
     "ogTitle": "Neural Networks & Deep Learning | SeeingML",
     "ogDescription": "Build deep learning intuition visually from a single perceptron to convolutional vision filters through 24 interactive labs.",
     "ogImage": "https://seeingml.com/og/default.png",
@@ -40,7 +59,10 @@
     "twitterTitle": "Neural Networks & Deep Learning | SeeingML",
     "twitterDescription": "Build deep learning intuition visually from a single perceptron to convolutional vision filters through 24 interactive labs.",
     "twitterImage": "https://seeingml.com/og/default.png",
-    "jsonLdTypes": ["Course", "LearningResource"],
+    "jsonLdTypes": [
+      "Course",
+      "LearningResource"
+    ],
     "noIndex": false
   },
   "status": "published",

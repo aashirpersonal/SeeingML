@@ -6,8 +6,8 @@
   "title": "K-Nearest Neighbors (KNN Algorithm)",
   "shortTitle": "K-Nearest Neighbors",
   "tagline": "Predict a new example simply by asking its K closest neighbors to vote, and see why choosing K and scaling features make or break the result.",
-  "overview": "An interactive visual guide to K-Nearest Neighbours (KNN) classification and regression. Drag a mystery coffee bean across 2D feature space to watch K neighbours vote, compare K=1 overfitting islands against K=5 and K=15 decision maps, test 1/d distance-weighted voting, and diagnose scaling, latency, and high-dimensional limits.",
-  "realWorldHook": "Walk into a new neighbourhood and wonder how much a house costs. Before writing any equation, you simply glance at the 5 closest houses on the same street and average their prices. That everyday instinct is K-Nearest Neighbours.",
+  "overview": "An interactive visual guide to K-Nearest Neighbors (KNN) classification and regression. Drag a mystery coffee bean across 2D feature space to watch K neighbors vote, compare K=1 overfitting islands against K=5 and K=15 decision maps, test 1/d distance-weighted voting, and diagnose scaling, latency, and high-dimensional limits.",
+  "realWorldHook": "Walk into a new neighborhood and wonder how much a house costs. Before writing any equation, you simply glance at the 5 closest houses on the same street and average their prices. That everyday instinct is K-Nearest Neighbors.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "knn-obj-1",
       "bloom": "understand",
-      "text": "Explain how K-Nearest Neighbours classifies or regresses a new point purely from the labels of its K closest training examples without fitting a global equation."
+      "text": "Explain how K-Nearest Neighbors classifies or regresses a new point purely from the labels of its K closest training examples without fitting a global equation."
     },
     {
       "id": "knn-obj-2",
@@ -35,12 +35,12 @@
   ],
   "faq": [
     {
-      "question": "How does K-Nearest Neighbours (KNN) work in simple terms?",
-      "answer": "KNN stores all labelled training examples and waits until a new query arrives. It measures the distance from the query to every stored point, grabs the K closest neighbours, and predicts the majority class (for classification) or average value (for regression)."
+      "question": "How does K-Nearest Neighbors (KNN) work in simple terms?",
+      "answer": "KNN stores all labeled training examples and waits until a new query arrives. It measures the distance from the query to every stored point, grabs the K closest neighbors, and predicts the majority class (for classification) or average value (for regression)."
     },
     {
       "question": "How do you choose the right value of K in KNN?",
-      "answer": "Use cross-validation on your training data to test several odd values of K (such as 3, 5, 7, 11, or near sqrt(N)). Too small (K = 1) memorises single noisy points; too large blurs real local clusters into one generic guess."
+      "answer": "Use cross-validation on your training data to test several odd values of K (such as 3, 5, 7, 11, or near sqrt(N)). Too small (K = 1) memorizes single noisy points; too large blurs real local clusters into one generic guess."
     },
     {
       "question": "Why is KNN called a lazy learner?",
@@ -52,7 +52,7 @@
     },
     {
       "question": "When should you use distance-weighted KNN instead of uniform voting?",
-      "answer": "Use distance weighting (weights='distance' in scikit-learn) when clusters vary in density or when a query sits right next to one very close neighbour while the remaining K-1 neighbours lie much farther away."
+      "answer": "Use distance weighting (weights='distance' in scikit-learn) when clusters vary in density or when a query sits right next to one very close neighbor while the remaining K-1 neighbors lie much farther away."
     }
   ],
   "sections": [
@@ -62,7 +62,7 @@
       "order": 1,
       "estimatedMinutes": 7,
       "contentPath": "sections/01-story.mdx",
-      "title": "K-Nearest Neighbours Explained Visually"
+      "title": "K-Nearest Neighbors Explained Visually"
     },
     {
       "id": "knn-checkpoint",
@@ -85,7 +85,7 @@
       "k nearest neighbors",
       "knn algorithm",
       "knn visualization",
-      "k nearest neighbours",
+      "k nearest neighbors",
       "distance weighted knn",
       "knn decision boundary"
     ],

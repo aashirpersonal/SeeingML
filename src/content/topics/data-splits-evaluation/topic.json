@@ -5,7 +5,7 @@
   "order": 2,
   "title": "Testing & Trusting Your Model",
   "shortTitle": "Evaluation",
-  "tagline": "How to know whether your model actually learned a real pattern or just memorised the noise.",
+  "tagline": "How to know whether your model actually learned a real pattern or just memorized the noise.",
   "description": "Learn how to split data cleanly without leaks, spot overfitting and underfitting visually, use cross-validation on small datasets, and judge rare-event models honestly when plain accuracy lies.",
   "overviewMdx": "topics/data-splits-evaluation/overview.mdx",
   "glossaryTerms": [
@@ -54,13 +54,13 @@
       "imbalanced data",
       "machine learning evaluation"
     ],
-    "canonicalUrl": "https://seeingml.com/learn/train-validation-test-splits",
+    "canonicalUrl": "https://seeingml.com/learn/train-validation-test-splits/",
     "ogTitle": "Testing & Trusting Your Model | SeeingML",
-    "ogDescription": "How to know whether your model actually learned a real pattern or just memorised the noise.",
+    "ogDescription": "How to know whether your model actually learned a real pattern or just memorized the noise.",
     "ogImage": "https://seeingml.com/og/default.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Testing & Trusting Your Model | SeeingML",
-    "twitterDescription": "How to know whether your model actually learned a real pattern or just memorised the noise.",
+    "twitterDescription": "How to know whether your model actually learned a real pattern or just memorized the noise.",
     "twitterImage": "https://seeingml.com/og/default.png",
     "jsonLdTypes": [
       "Course",

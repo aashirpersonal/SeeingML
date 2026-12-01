@@ -25,7 +25,7 @@
     {
       "id": "pt-obj-3",
       "bloom": "analyse",
-      "text": "Compare RLHF (Reward Model + PPO), Direct Preference Optimisation (DPO), and Verifiable Reasoning RL (GRPO / RLVR) in stability, memory, and reasoning power."
+      "text": "Compare RLHF (Reward Model + PPO), Direct Preference Optimization (DPO), and Verifiable Reasoning RL (GRPO / RLVR) in stability, memory, and reasoning power."
     },
     {
       "id": "pt-obj-4",
@@ -48,7 +48,7 @@
     },
     {
       "question": "What is the difference between RLHF (PPO) and DPO?",
-      "answer": "Classic RLHF trains a separate Reward Model on human preferences and runs online PPO reinforcement learning (holding up to 4 copies of the model in GPU RAM). DPO (Direct Preference Optimisation) eliminates the separate Reward Model and PPO loop, optimising preference pairs directly with a clean closed-form loss."
+      "answer": "Classic RLHF trains a separate Reward Model on human preferences and runs online PPO reinforcement learning (holding up to 4 copies of the model in GPU RAM). DPO (Direct Preference Optimization) eliminates the separate Reward Model and PPO loop, optimizing preference pairs directly with a clean closed-form loss."
     },
     {
       "question": "Should I fine-tune an LLM or use RAG for my company's private documents?",

@@ -8,18 +8,33 @@
   "tagline": "See lists of numbers as arrows in space, dot products as alignment shadows, and span as everywhere your basis can reach.",
   "description": "Visual foundations of vectors, norms, dot products, span, basis, and linear independence tailored directly for machine learning.",
   "overviewMdx": "",
-  "glossaryTerms": ["vector", "dot-product", "basis", "linear-independence"],
-  "chapters": ["vectors-dot-products", "vector-spaces-basis"],
+  "glossaryTerms": [
+    "vector",
+    "dot-product",
+    "basis",
+    "linear-independence"
+  ],
+  "chapters": [
+    "vectors-dot-products",
+    "vector-spaces-basis"
+  ],
   "estimatedMinutes": 16,
   "difficulty": "foundational",
   "prerequisites": [],
-  "relatedTopics": ["matrices", "features-representations"],
+  "relatedTopics": [
+    "matrices",
+    "features-representations"
+  ],
   "furtherReading": [],
   "seo": {
     "title": "Vectors & Vector Spaces | SeeingML",
     "description": "Interactive visual guides to vectors, norms, dot products, span, basis, and linear independence for machine learning.",
-    "keywords": ["vectors machine learning", "dot product intuition", "vector spaces span basis"],
-    "canonicalUrl": "https://seeingml.com/learn/vectors-dot-products",
+    "keywords": [
+      "vectors machine learning",
+      "dot product intuition",
+      "vector spaces span basis"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/vectors-dot-products/",
     "ogTitle": "Vectors & Vector Spaces | SeeingML",
     "ogDescription": "Interactive visual guides to vectors, dot products, span, and linear independence.",
     "ogImage": "https://seeingml.com/og/default.png",
@@ -27,7 +42,10 @@
     "twitterTitle": "Vectors & Vector Spaces | SeeingML",
     "twitterDescription": "Interactive visual guides to vectors, dot products, span, and linear independence.",
     "twitterImage": "https://seeingml.com/og/default.png",
-    "jsonLdTypes": ["Course", "LearningResource"],
+    "jsonLdTypes": [
+      "Course",
+      "LearningResource"
+    ],
     "noIndex": false
   },
   "status": "published",

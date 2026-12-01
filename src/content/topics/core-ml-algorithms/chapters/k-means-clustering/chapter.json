@@ -5,9 +5,9 @@
   "slug": "k-means-clustering",
   "title": "K-Means Clustering",
   "shortTitle": "K-Means Clustering",
-  "tagline": "Discover natural groups inside completely unlabelled data using Lloyd's two-step loop, the Elbow Method, Silhouette Score, and K-Means++.",
+  "tagline": "Discover natural groups inside completely unlabeled data using Lloyd's two-step loop, the Elbow Method, Silhouette Score, and K-Means++.",
   "overview": "An interactive visual guide to K-Means Unsupervised Clustering. Step through Lloyd's Assign-and-Move algorithm watching WCSS Inertia drop, pick the right K with a synced Elbow Curve and Silhouette Score, compare bad random starts against K-Means++, and see when to switch to DBSCAN or Gaussian Mixture Models.",
-  "realWorldHook": "You open a city grocery delivery startup with 5,000 customer addresses and budget for 4 dispatch hubs. Nobody hands you neighbourhood labels: K-Means automatically slides those 4 hubs straight into the natural centres of demand.",
+  "realWorldHook": "You open a city grocery delivery startup with 5,000 customer addresses and budget for 4 dispatch hubs. Nobody hands you neighborhood labels: K-Means automatically slides those 4 hubs straight into the natural centers of demand.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -20,12 +20,12 @@
     {
       "id": "km-obj-2",
       "bloom": "apply",
-      "text": "Combine an Elbow Curve (WCSS vs. K) with the Silhouette Score to select a meaningful cluster count K rather than blindly minimising inertia."
+      "text": "Combine an Elbow Curve (WCSS vs. K) with the Silhouette Score to select a meaningful cluster count K rather than blindly minimizing inertia."
     },
     {
       "id": "km-obj-3",
       "bloom": "analyse",
-      "text": "Diagnose why unlucky random centroid starts get stuck in poor local minima and explain how K-Means++ (D(x)^2 seeding) fixes initialisation reliably."
+      "text": "Diagnose why unlucky random centroid starts get stuck in poor local minima and explain how K-Means++ (D(x)^2 seeding) fixes initialization reliably."
     },
     {
       "id": "km-obj-4",
@@ -36,11 +36,11 @@
   "faq": [
     {
       "question": "How does K-Means clustering work step by step?",
-      "answer": "First, place K starting cluster centres (centroids) using K-Means++. Then repeat two steps until nothing changes: (1) assign every unlabelled data point to its closest centroid, and (2) move each centroid to the average coordinates (mean) of the points currently assigned to it."
+      "answer": "First, place K starting cluster centers (centroids) using K-Means++. Then repeat two steps until nothing changes: (1) assign every unlabeled data point to its closest centroid, and (2) move each centroid to the average coordinates (mean) of the points currently assigned to it."
     },
     {
       "question": "How do you choose the right number of clusters (K) in K-Means?",
-      "answer": "Run K-Means across several candidate values of K and inspect two diagnostics together: the Elbow Curve (look for the bend where WCSS Inertia stops dropping sharply) and the Silhouette Score (choose the K that maximises cohesion within clusters relative to separation from neighbouring clusters)."
+      "answer": "Run K-Means across several candidate values of K and inspect two diagnostics together: the Elbow Curve (look for the bend where WCSS Inertia stops dropping sharply) and the Silhouette Score (choose the K that maximizes cohesion within clusters relative to separation from neighboring clusters)."
     },
     {
       "question": "What is K-Means++ and why is it the default in scikit-learn?",

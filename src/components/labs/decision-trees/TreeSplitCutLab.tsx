@@ -47,7 +47,7 @@ export function TreeSplitCutLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Slide a Decision Fence &amp; Maximise Purity Gain
+            Interactive Lab 1: Slide a Decision Fence &amp; Maximize Purity Gain
           </span>
         </div>
 

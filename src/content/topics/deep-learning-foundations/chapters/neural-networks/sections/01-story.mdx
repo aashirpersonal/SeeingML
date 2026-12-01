@@ -29,7 +29,7 @@ That tiny calculator is an **Artificial Neuron** (and if you finished [Logistic 
 
 ---
 
-## Why one neuron is not enough: the Staircase Switch Puzzle (XOR)
+## From a Single Perceptron to Hidden Layers: Solving XOR
 
 If one neuron works so neatly, why do we ever connect thousands of them into a network?
 
@@ -70,7 +70,7 @@ Click through the 4 layers below to see how depth turns raw messy pixels into re
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Matrix Layer Formulation, Universal Approximation & Depth Efficiency" tag="Thesis / Reference">
-  **1. Vectorised Multi-Layer Perceptron (MLP):** Stacking <InlineMath latex="L" /> fully connected layers maps an input vector <InlineMath latex="\mathbf{x} = \mathbf{h}^{(0)} \in \mathbb{R}^{d_0}" /> forward via alternating affine transformations and element-wise non-linear activations <InlineMath latex="\phi(\cdot)" />:
+  **1. Vectorized Multi-Layer Perceptron (MLP):** Stacking <InlineMath latex="L" /> fully connected layers maps an input vector <InlineMath latex="\mathbf{x} = \mathbf{h}^{(0)} \in \mathbb{R}^{d_0}" /> forward via alternating affine transformations and element-wise non-linear activations <InlineMath latex="\phi(\cdot)" />:
 
   <MathBlock latex="\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\,\mathbf{h}^{(\ell-1)} + \mathbf{b}^{(\ell)}, \qquad \mathbf{h}^{(\ell)} = \phi\!\big(\mathbf{z}^{(\ell)}\big) \quad (\ell = 1, \dots, L)" />
 
@@ -101,7 +101,9 @@ print("Output shape:", logits.shape)  # torch.Size([16, 1])`}</CodeBlock>
 
 ---
 
-## Wait: why did we need that ReLU hinge between layers?
+---
+
+**Wait: why did we need that ReLU hinge between layers?**
 
 What happens if you build a 10-layer neural network and forget to put an **activation function** like ReLU, Sigmoid, or GELU between layers? Something shocking: the entire 10-layer network mathematically collapses back into ONE plain straight line!
 

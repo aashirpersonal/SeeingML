@@ -37,7 +37,7 @@ const BATCH_META: Record<
     stepCost: 'Noisy update after every single row',
     gpuFit: 'Wastes 99% of GPU parallel cores',
     color: '#d4904a',
-    note: 'Updating weights after EVERY individual row produces wild zig-zagging loss curves (one mislabelled row yanks the weights sideways!) and starves modern GPUs of vectorised work.',
+    note: 'Updating weights after EVERY individual row produces wild zig-zagging loss curves (one mislabelled row yanks the weights sideways!) and starves modern GPUs of vectorized work.',
   },
 };
 

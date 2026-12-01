@@ -4,7 +4,7 @@ const MODES = [
   {
     id: 'hallucination',
     title: '1. Confident Hallucination',
-    why: 'LLMs optimise next-token plausibility, NOT a fact-checked SQL database! When asked for a rare citation or private company figure, the model smoothly predicts the most plausible-sounding fake DOI or number.',
+    why: 'LLMs optimize next-token plausibility, NOT a fact-checked SQL database! When asked for a rare citation or private company figure, the model smoothly predicts the most plausible-sounding fake DOI or number.',
     fix: 'Ground replies in verified retrieved documents (RAG), allow explicit "I do not know" instructions, and verify facts with search or code tools.',
   },
   {

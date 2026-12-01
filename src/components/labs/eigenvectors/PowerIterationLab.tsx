@@ -75,7 +75,7 @@ export function PowerIterationLab() {
             disabled={step >= 6}
             className="rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-opacity disabled:opacity-45"
           >
-            Multiply by A &amp; Normalise (Step {step} → {Math.min(6, step + 1)})
+            Multiply by A &amp; Normalize (Step {step} → {Math.min(6, step + 1)})
           </button>
           <button
             type="button"

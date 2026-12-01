@@ -110,7 +110,7 @@ export function ContextShiftLab() {
 
           <text x={PAD.left + PW / 2} y={H - 8} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
             {contextual
-              ? 'Contextual Transformer: Self-Attention pulls "bank" straight into the matching neighbourhood!'
+              ? 'Contextual Transformer: Self-Attention pulls "bank" straight into the matching neighborhood!'
               : 'Static Word2Vec: "bank" is frozen forever at ONE blurry midpoint regardless of sentence!'}
           </text>
         </svg>

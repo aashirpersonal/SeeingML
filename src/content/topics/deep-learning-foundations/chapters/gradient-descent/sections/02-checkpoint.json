@@ -40,13 +40,13 @@
       "type": "multiple-choice",
       "question": "Why do almost all deep learning pipelines train on Mini-Batches (such as 32, 64, or 256 examples) instead of Full-Batch Gradient Descent?",
       "options": [
-        "Mini-batches fit GPU RAM, maximise parallel matrix throughput, update weights thousands of times per epoch, and add helpful noise that escapes sharp minima",
+        "Mini-batches fit GPU RAM, maximize parallel matrix throughput, update weights thousands of times per epoch, and add helpful noise that escapes sharp minima",
         "Because Full-Batch gradients are mathematically biased",
         "Because Mini-Batches guarantee 0.00 training loss in 1 step",
         "Because PyTorch does not support batches larger than 64"
       ],
       "correct": 0,
-      "explanation": "Mini-batches deliver the sweet spot between fast hardware vectorisation and gentle stochastic exploration.",
+      "explanation": "Mini-batches deliver the sweet spot between fast hardware vectorization and gentle stochastic exploration.",
       "linkedObjective": "gd-obj-3"
     },
     {
@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "Warmup + Cosine Decay starts with a gently rising learning rate to prevent early instability on random weights, then smoothly cools the step size toward zero late in training so parameters settle tightly.",
       "correct": true,
-      "explanation": "True! Warmup guards early updates while Adam's moment estimates stabilise, and cosine annealing lets weights land smoothly in flat minima without rattling.",
+      "explanation": "True! Warmup guards early updates while Adam's moment estimates stabilize, and cosine annealing lets weights land smoothly in flat minima without rattling.",
       "linkedObjective": "gd-obj-4"
     }
   ]

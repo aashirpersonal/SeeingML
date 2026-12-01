@@ -243,7 +243,7 @@ export function BiasVarianceLab() {
 
           <div className="w-full space-y-2 text-xs">
             <div className="flex items-center justify-between font-mono">
-              <span className="text-[var(--color-text-muted)]">Bias² (off-centre)</span>
+              <span className="text-[var(--color-text-muted)]">Bias² (off-center)</span>
               <strong className="text-[#d4904a]">{decomposition.biasSq}</strong>
             </div>
             <div className="flex items-center justify-between font-mono">

@@ -25,7 +25,7 @@ const ANALOGIES = [
     c: { word: 'Japan', x: 42, y: 22 },
     d: { word: 'Tokyo', x: 86, y: 64 },
     arrowLabel: 'Same "Capital City" Arrow (+44, +42)',
-    note: 'Nobody manually programmed a geography table: simply predicting neighbouring words on Wikipedia taught the embedding space a single reusable "Country -> Capital" direction!',
+    note: 'Nobody manually programmed a geography table: simply predicting neighboring words on Wikipedia taught the embedding space a single reusable "Country -> Capital" direction!',
   },
   {
     id: 'tense',

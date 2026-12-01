@@ -41,7 +41,7 @@ export function GiniVsEntropyLab() {
     pct === 0 || pct === 100
       ? 'Pure bucket (0% messiness)! Every row has the exact same class, so both Gini and Entropy equal 0 and the tree stops splitting here.'
       : pct >= 42 && pct <= 58
-        ? 'Maximum uncertainty (near 50/50 coin flip)! Both Gini (0.50) and Shannon Entropy (1.00 bit) peak right at the centre.'
+        ? 'Maximum uncertainty (near 50/50 coin flip)! Both Gini (0.50) and Shannon Entropy (1.00 bit) peak right at the center.'
         : 'Partially sorted bucket: notice how the dashed half-Entropy curve sits almost on top of Gini everywhere. That is why Gini and Entropy pick the exact same split roughly 98% of the time!';
 
   return (

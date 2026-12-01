@@ -27,7 +27,7 @@ export function KernelTrickLab() {
     view === 'flat-linear'
       ? 'Stuck in 2D with a straight line: try putting a ruler anywhere across concentric circles. Every straight cut slices straight through both groups, topping out near 58% accuracy!'
       : view === 'lifted-z'
-        ? 'The Aha! Moment: add ONE extra height dimension z = distance² from the centre. Instantly the outer coral ring floats high in the air while the inner green core stays near the floor, separated effortlessly by a flat horizontal sheet (100%)!'
+        ? 'The Aha! Moment: add ONE extra height dimension z = distance² from the center. Instantly the outer coral ring floats high in the air while the inner green core stays near the floor, separated effortlessly by a flat horizontal sheet (100%)!'
         : 'Back in 2D with the RBF Kernel Trick: projecting that flat elevated sheet back down onto the original 2D map yields a smooth circular boundary (100% accuracy), computed mathematically via K(x, z) without ever storing giant extra columns!';
 
   return (

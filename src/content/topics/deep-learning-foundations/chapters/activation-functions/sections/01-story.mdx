@@ -112,7 +112,9 @@ loss_fn = nn.CrossEntropyLoss()`}</CodeBlock>
 
 ---
 
-## Now the million-dollar question: how does the network adjust millions of weights?
+---
+
+**Now the million-dollar question: how does the network adjust millions of weights?**
 
 We can push inputs forward through weights, biases, and ReLU/GELU switches to make a prediction. When that prediction is wrong, how does every single hidden weight deep inside the network figure out whether to nudge up or down?
 

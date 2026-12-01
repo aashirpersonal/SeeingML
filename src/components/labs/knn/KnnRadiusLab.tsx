@@ -41,7 +41,7 @@ export function KnnRadiusLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Drag the Mystery Coffee Bean &amp; Watch K Neighbours Vote
+            Interactive Lab 1: Drag the Mystery Coffee Bean &amp; Watch K Neighbors Vote
           </span>
         </div>
 
@@ -61,7 +61,7 @@ export function KnnRadiusLab() {
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
-          aria-label="2D coffee roast scatter plot with draggable mystery bean and K nearest neighbour radius"
+          aria-label="2D coffee roast scatter plot with draggable mystery bean and K nearest neighbor radius"
           onPointerMove={(e) => {
             if (dragging) movePointer(e.clientX, e.clientY);
           }}
@@ -152,14 +152,14 @@ export function KnnRadiusLab() {
       <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-4">
         <div className="mb-1 flex items-center justify-between text-xs">
           <label htmlFor={kId} className="font-medium text-[var(--color-text)]">
-            Number of Neighbours Voting (K, odd values prevent ties)
+            Number of Neighbors Voting (K, odd values prevent ties)
           </label>
           <span className="font-mono text-[var(--color-accent-text)]">K = {k}</span>
         </div>
         <input id={kId} type="range" min={1} max={15} step={2} value={k} onChange={(e) => setK(Number(e.target.value))} className="w-full accent-[var(--color-accent)]" />
 
         <p aria-live="polite" className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          Try dragging the mystery dot right next to the single green dot sitting inside the orange top-left corner: at <strong>K = 1</strong>, that one noisy outlier hijacks the vote; bump up to <strong>K = 5</strong> and the neighbourhood majority corrects it immediately!
+          Try dragging the mystery dot right next to the single green dot sitting inside the orange top-left corner: at <strong>K = 1</strong>, that one noisy outlier hijacks the vote; bump up to <strong>K = 5</strong> and the neighborhood majority corrects it immediately!
         </p>
       </div>
     </div>

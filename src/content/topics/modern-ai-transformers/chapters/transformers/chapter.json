@@ -44,7 +44,7 @@
     },
     {
       "question": "How does a Transformer block work in simple terms?",
-      "answer": "Every Transformer block alternates two complementary steps wrapped in Residual Skip Connections and Layer/RMS Normalisation: (1) Multi-Head Self-Attention mixes context across different tokens, and (2) a Feed-Forward MLP processes each token individually to transform features and retrieve stored factual knowledge."
+      "answer": "Every Transformer block alternates two complementary steps wrapped in Residual Skip Connections and Layer/RMS Normalization: (1) Multi-Head Self-Attention mixes context across different tokens, and (2) a Feed-Forward MLP processes each token individually to transform features and retrieve stored factual knowledge."
     },
     {
       "question": "Why do Transformers need Positional Encoding or RoPE?",

@@ -64,7 +64,7 @@ export const KERNEL_PRESETS: Record<
   },
   blur: {
     label: 'Smooth / Blur Filter',
-    desc: 'Averages all 9 neighbouring pixels equally (1/9 each), smoothing sharp edges and suppressing pixel speckle noise.',
+    desc: 'Averages all 9 neighboring pixels equally (1/9 each), smoothing sharp edges and suppressing pixel speckle noise.',
     weights: [
       [0.11, 0.11, 0.11],
       [0.11, 0.11, 0.11],

@@ -31,7 +31,7 @@ export function LrScheduleLab() {
       : mode === 'step'
         ? 'Step Decay: drops the learning rate sharply at Epochs 40 and 75. Works well on classic CNNs, though you have to hand-pick the drop milestones.'
         : epoch <= 12
-          ? 'Warmup Phase (Epochs 0 to 12): starts gently while freshly initialised weights and Adam variance estimates stabilise, preventing violent early gradient spikes!'
+          ? 'Warmup Phase (Epochs 0 to 12): starts gently while freshly initialized weights and Adam variance estimates stabilize, preventing violent early gradient spikes!'
           : 'Cosine Decay Phase (Epochs 12 to 100): smoothly cools the learning rate down toward zero like a landing aircraft so weights glide into the deepest, flattest valley floor (the standard LLM schedule!).';
 
   return (

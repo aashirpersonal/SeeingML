@@ -65,7 +65,7 @@ export function RSquaredLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[#4aaa80]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: How Good Is the Fit? (R² Visualised)
+            Interactive Lab 3: How Good Is the Fit? (R² Visualized)
           </span>
         </div>
 

@@ -35,6 +35,10 @@
   ],
   "faq": [
     {
+      "question": "Is Random Forest supervised or unsupervised, and why is it good for classification?",
+      "answer": "Random Forest is a supervised learning algorithm trained on labeled examples. It excels at classification and tabular data because averaging dozens or hundreds of diverse decision trees (each built on a bootstrap sample and random feature subset) dramatically reduces overfitting compared to a single tree."
+    },
+    {
       "question": "What is the difference between Bagging and a Random Forest?",
       "answer": "Both train many Decision Trees on random bootstrap samples of rows. Plain Bagging lets every tree consider all features at every split (producing correlated look-alike trees), whereas a Random Forest randomly restricts each split to a subset of features (commonly sqrt(p)), decorrelating the trees for much stronger variance reduction."
     },
@@ -52,7 +56,7 @@
     },
     {
       "question": "When should you pick Random Forests vs. Gradient Boosting (XGBoost / LightGBM)?",
-      "answer": "Random Forests are a rock-solid, parallelisable, nearly tuning-free baseline that rarely blows up on noisy data. Gradient Boosting usually squeezes out higher accuracy on clean structured competitions, but requires careful tuning of learning rate, depth, and early stopping to prevent overfitting."
+      "answer": "Random Forests are a rock-solid, parallelizable, nearly tuning-free baseline that rarely blows up on noisy data. Gradient Boosting usually squeezes out higher accuracy on clean structured competitions, but requires careful tuning of learning rate, depth, and early stopping to prevent overfitting."
     }
   ],
   "sections": [

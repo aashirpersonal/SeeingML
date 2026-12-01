@@ -30,7 +30,7 @@
     {
       "id": "act-obj-4",
       "bloom": "evaluate",
-      "text": "Identify the Dying ReLU failure mode when large negative biases zero out all gradients, and resolve it using Leaky ReLU, GELU, or lower learning rates with He initialisation."
+      "text": "Identify the Dying ReLU failure mode when large negative biases zero out all gradients, and resolve it using Leaky ReLU, GELU, or lower learning rates with He initialization."
     }
   ],
   "faq": [
@@ -44,11 +44,11 @@
     },
     {
       "question": "What is the Dying ReLU problem and how do you fix it?",
-      "answer": "If a big gradient step pushes a neuron's bias deeply negative so every training input produces z < 0, ReLU outputs 0 with exact derivative 0 forever, permanently killing that neuron. Fixes include using a sane learning rate, He initialisation, or switching to Leaky ReLU, SiLU/Swish, or GELU."
+      "answer": "If a big gradient step pushes a neuron's bias deeply negative so every training input produces z < 0, ReLU outputs 0 with exact derivative 0 forever, permanently killing that neuron. Fixes include using a sane learning rate, He initialization, or switching to Leaky ReLU, SiLU/Swish, or GELU."
     },
     {
       "question": "Why do modern LLMs like GPT and Gemini use GELU or SwiGLU instead of plain ReLU?",
-      "answer": "GELU (Gaussian Error Linear Unit) behaves like a smooth, probabilistic version of ReLU without a sharp kink at zero, letting small negative signals carry slight gradients. Combined with gating (SwiGLU), it delivers noticeably smoother optimisation and lower perplexity in billion-parameter Transformers."
+      "answer": "GELU (Gaussian Error Linear Unit) behaves like a smooth, probabilistic version of ReLU without a sharp kink at zero, letting small negative signals carry slight gradients. Combined with gating (SwiGLU), it delivers noticeably smoother optimization and lower perplexity in billion-parameter Transformers."
     },
     {
       "question": "Which activation function should go on the FINAL output layer?",

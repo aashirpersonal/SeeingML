@@ -5,7 +5,7 @@ const BLOCKS = [
     id: 'norm',
     step: 'Step 1',
     name: 'Pre-Norm (RMSNorm)',
-    role: 'Stabilises Scale Before Attention',
+    role: 'Stabilizes Scale Before Attention',
     shape: '(Batch, SeqLen, d_model)',
     detail: 'Modern LLMs (Llama, Gemma, GPT) apply RMSNorm BEFORE Attention and BEFORE the MLP ("Pre-Norm") instead of after, keeping residual skip highways completely clean so 96-layer models train stably without diverging.',
   },

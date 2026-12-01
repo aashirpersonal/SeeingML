@@ -9,7 +9,7 @@ keyPoints:
   - "A Linear Combination (a·b₁ + b·b₂) mixes scaled copies of vectors; the Span is every point in space reachable by all possible mixes."
   - "Vectors are Linearly Independent when every new arrow unlocks a brand-new dimension; collinear copies collapse the span and cause multicollinearity in regression."
   - "A Basis is a minimal non-redundant ruler set; rotating to an orthonormal basis leaves data points untouched while concentrating signal onto fewer coordinates (as in PCA)."
-  - "Matrix Rank counts true independent dimensions: unintended rank drops break unregularised OLS (like the Dummy Variable Trap), while intentional low rank powers LoRA."
+  - "Matrix Rank counts true independent dimensions: unintended rank drops break unregularized OLS (like the Dummy Variable Trap), while intentional low rank powers LoRA."
 ---
 
 import { LinearCombinationLab } from '@components/labs/vector-spaces/LinearCombinationLab';
@@ -17,7 +17,7 @@ import { IndependenceCollapseLab } from '@components/labs/vector-spaces/Independ
 import { ChangeOfBasisLab } from '@components/labs/vector-spaces/ChangeOfBasisLab';
 import { RankAndDimensionsLab } from '@components/labs/vector-spaces/RankAndDimensionsLab';
 
-Suppose someone hands you two arrows: **`b₁ = [2, 1]`** and **`b₂ = [-1, 2]`**. You are allowed to stretch, shrink, flip, and add them in any recipe **`a · b₁ + b · b₂`**.
+Suppose someone hands you two arrows: **`b₁ = [2, 1]`** and **`b₂ = [-1, 2]`**. You are allowed to stretch, shrink, flip, and add them in any recipe **`a · b₁ + b · b₂`**. The set of all points those arrows can reach defines a **vector space** and its **span**, with the arrows themselves acting as a **basis**.
 
 That weighted recipe is called a **Linear Combination**, and the collection of every destination you can possibly reach is called their **Span**. Dial `a` and `b` below to hit all three target pins on the map!
 
@@ -96,7 +96,9 @@ print("Rotated coordinates z = Q.T @ p:", np.round(Q.T @ p, 2))   # [4.30, 0.04]
 
 ---
 
-## Next: how matrices bend entire spaces at once
+---
+
+**Next: how matrices bend entire spaces at once**
 
 Now that you know how two basis arrows define an entire grid, what happens when a **matrix** picks up both basis arrows and moves them to brand-new locations? The entire grid warps cleanly along with them!
 

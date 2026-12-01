@@ -35,12 +35,16 @@
   ],
   "faq": [
     {
+      "question": "What is self-attention in Transformers and LLMs?",
+      "answer": "Self-attention is the mechanism inside Transformers that lets every token in a sentence look directly at every other token, score their relevance via Query-Key dot products, and blend their Value vectors into a context-aware representation (so 'it' links to 'animal' or 'street' depending on context)."
+    },
+    {
       "question": "What are Query (Q), Key (K), and Value (V) in Self-Attention?",
       "answer": "Think of searching a library: Query (Q) represents what the current word is looking for, Key (K) represents the index label on every word's spine, and Value (V) holds the actual meaning content to pass along. Dot products between Q and K score relevance, Softmax turns those scores into weights, and the output blends the matching Values."
     },
     {
       "question": "Why does Scaled Dot-Product Attention divide by sqrt(d_k)?",
-      "answer": "When Q and K have dimension d_k (such as 64 or 128), their dot product sums d_k multiplications, causing its variance to grow proportionally to d_k. Huge raw scores push Softmax into flat 100%/0% saturation where gradients vanish; dividing by sqrt(d_k) normalises variance right back to 1."
+      "answer": "When Q and K have dimension d_k (such as 64 or 128), their dot product sums d_k multiplications, causing its variance to grow proportionally to d_k. Huge raw scores push Softmax into flat 100%/0% saturation where gradients vanish; dividing by sqrt(d_k) normalizes variance right back to 1."
     },
     {
       "question": "Why do Transformers use Multi-Head Attention instead of one giant head?",

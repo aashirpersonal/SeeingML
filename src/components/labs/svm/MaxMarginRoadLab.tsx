@@ -65,7 +65,7 @@ export function MaxMarginRoadLab() {
         ? 'SVM picks the single widest possible buffer street ("Maximum Margin") between Pass and Defect chips. Only the 4 ringed points sitting directly on the kerbs hold the highway in place: those are the Support Vectors!'
         : mode === 'nudge-interior'
           ? 'Look closely at the top-right interior dot we just moved: the highway did NOT budge by a single pixel! Far-away interior points have zero weight in an SVM.'
-          : 'Now look what happened when we nudged just ONE ringed Support Vector toward the middle: the entire decision boundary immediately shifted and narrowed to stay centred between the kerbs!';
+          : 'Now look what happened when we nudged just ONE ringed Support Vector toward the middle: the entire decision boundary immediately shifted and narrowed to stay centered between the kerbs!';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">

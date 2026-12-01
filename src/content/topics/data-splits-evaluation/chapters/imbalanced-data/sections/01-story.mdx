@@ -17,7 +17,7 @@ import { ConfusionThresholdLab } from '@components/labs/imbalanced-data/Confusio
 import { RocVsPrLab } from '@components/labs/imbalanced-data/RocVsPrLab';
 import { ImbalanceFixesLab } from '@components/labs/imbalanced-data/ImbalanceFixesLab';
 
-Suppose a hospital builds an AI tool to scan 1,000 routine checkups for a rare early-stage tumour. Out of every 1,000 patients, **990 are healthy** and **10 actually need urgent care (1%)**.
+Suppose a hospital builds an AI tool to scan 1,000 routine checkups for a rare early-stage tumor. Out of every 1,000 patients, **990 are healthy** and **10 actually need urgent care (1%)**. This is the classic **imbalanced data** trap, where plain accuracy fails and **precision vs. recall**, **F1 score**, and the **confusion matrix** reveal the truth.
 
 An engineer excitedly walks into the meeting and announces: *"Our model hit **99.0% accuracy**!"*
 
@@ -33,7 +33,7 @@ On imbalanced problems (cancer screening, credit card fraud, jet engine failure,
 
 ---
 
-## Precision, Recall, and F1: reading the confusion matrix
+## Precision vs. Recall, F1 Score & the Confusion Matrix
 
 Instead of mashing all four outcomes into one misleading accuracy percentage, break every decision into a **2×2 Confusion Matrix**:
 
@@ -92,11 +92,11 @@ Compare the three most widely used fixes below, and click **Broken: SMOTE Before
 
   Setting <InlineMath latex="\beta = 2" /> (<InlineMath latex="F_2" />) weights Recall twice as heavily as Precision (medical screening); setting <InlineMath latex="\beta = 0.5" /> weights Precision twice as heavily (spam / content moderation).
 
-  **2. Bayes-Optimal Cost-Sensitive Threshold (Elkan, 2001):** If a classifier outputs calibrated posterior probabilities <InlineMath latex="\hat{p} = P(Y=1 \mid \mathbf{x})" />, and a False Positive costs <InlineMath latex="C_{\text{FP}}" /> while a False Negative costs <InlineMath latex="C_{\text{FN}}" />, expected cost is minimised strictly at:
+  **2. Bayes-Optimal Cost-Sensitive Threshold (Elkan, 2001):** If a classifier outputs calibrated posterior probabilities <InlineMath latex="\hat{p} = P(Y=1 \mid \mathbf{x})" />, and a False Positive costs <InlineMath latex="C_{\text{FP}}" /> while a False Negative costs <InlineMath latex="C_{\text{FN}}" />, expected cost is minimized strictly at:
 
   <MathBlock latex="\tau^* = \frac{C_{\text{FP}}}{C_{\text{FP}} + C_{\text{FN}}}" />
 
-  For example, if missing a malignant tumour is 19× costlier than a follow-up biopsy, the optimal decision threshold is <InlineMath latex="\tau^* = \frac{1}{1+19} = 0.05" />, requiring **zero** distortion of training class priors!
+  For example, if missing a malignant tumor is 19× costlier than a follow-up biopsy, the optimal decision threshold is <InlineMath latex="\tau^* = \frac{1}{1+19} = 0.05" />, requiring **zero** distortion of training class priors!
 
   **3. ROC-AUC vs. PR-AUC & Matthews Correlation Coefficient (MCC):** As demonstrated by **Saito &amp; Rehmsmeier (2015, *PLOS ONE*)**, ROC-AUC is invariant to class prevalence whereas PR-AUC reflects the real-world precision drop under severe skew. When you need a single symmetric summary across all four confusion quadrants, **Matthews Correlation Coefficient (MCC)** (Chicco &amp; Jurman, 2020) remains strictly honest even at 99:1 skew:
 
@@ -117,7 +117,7 @@ probs = model.predict_proba(X_val)[:, 1]
 
 print("PR-AUC (Average Precision):", round(average_precision_score(y_val, probs), 3))
 
-# Pick the threshold that maximises F1 on validation
+# Pick the threshold that maximizes F1 on validation
 prec, rec, thresholds = precision_recall_curve(y_val, probs)
 f1_scores = 2 * prec[:-1] * rec[:-1] / np.maximum(prec[:-1] + rec[:-1], 1e-9)
 best_t = thresholds[np.argmax(f1_scores)]
@@ -129,7 +129,9 @@ print(classification_report(y_val, preds, digits=3))`}</CodeBlock>
 
 ---
 
-## Congratulations: you just completed Path 01!
+---
+
+**Congratulations: you just completed Path 01!**
 
 Across **How Machines Learn**, you went from drawing your first prediction line on London homes to classifying bank fraud with sigmoid probabilities, locking test vaults against leakage, diagnosing bias vs. variance, running K-fold cross-validation, and seeing right through the 99% Accuracy Paradox.
 

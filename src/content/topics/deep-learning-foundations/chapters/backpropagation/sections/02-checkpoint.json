@@ -10,7 +10,7 @@
     {
       "id": "bp-q1",
       "type": "multiple-choice",
-      "question": "If a neuron's gradient dLoss/dw₁ equals -12.75 (negative), which direction should the optimiser nudge w₁ to shrink the Loss?",
+      "question": "If a neuron's gradient dLoss/dw₁ equals -12.75 (negative), which direction should the optimizer nudge w₁ to shrink the Loss?",
       "options": [
         "Increase w₁ (because w ← w - lr * (-12.75) adds a positive nudge, moving downhill)",
         "Decrease w₁ by 12.75",
@@ -40,7 +40,7 @@
       "type": "multiple-choice",
       "question": "During deep training, your gradient norms spike past 500 and the loss suddenly prints NaN. Which standard technique immediately prevents single giant batches from blowing up weights?",
       "options": [
-        "Gradient Clipping (e.g., clip_grad_norm_), paired with sensible initialisation and learning rate warmup",
+        "Gradient Clipping (e.g., clip_grad_norm_), paired with sensible initialization and learning rate warmup",
         "Removing all activation functions",
         "Deleting optimizer.zero_grad()",
         "Doubling the learning rate"

@@ -79,7 +79,7 @@ export function ForestImportanceLab() {
 
         <p aria-live="polite" className="mt-4 text-xs leading-relaxed text-[var(--color-text-muted)]">
           {method === 'mdi'
-            ? 'Trap! Default feature_importances_ (Mean Decrease in Impurity) is computed purely on Training splits. Because a high-cardinality "Random Account ID" offers thousands of unique split cutpoints to memorise noise, MDI falsely ranks pure garbage at #2 (28%)!'
+            ? 'Trap! Default feature_importances_ (Mean Decrease in Impurity) is computed purely on Training splits. Because a high-cardinality "Random Account ID" offers thousands of unique split cutpoints to memorize noise, MDI falsely ranks pure garbage at #2 (28%)!'
             : 'Fixed! Permutation Importance randomly shuffles ONE column on the held-out Validation Set and measures how much accuracy actually drops. Shuffling "Random Account ID" hurts validation score by 0%, immediately exposing it as pure noise.'}
         </p>
       </div>

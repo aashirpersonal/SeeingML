@@ -25,7 +25,7 @@
     {
       "id": "nn-obj-3",
       "bloom": "apply",
-      "text": "Visualise the Universal Approximation Theorem by observing how summing ReLU hinge functions lets a hidden layer approximate arbitrary continuous curves."
+      "text": "Visualize the Universal Approximation Theorem by observing how summing ReLU hinge functions lets a hidden layer approximate arbitrary continuous curves."
     },
     {
       "id": "nn-obj-4",

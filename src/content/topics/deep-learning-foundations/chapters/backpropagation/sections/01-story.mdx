@@ -32,7 +32,7 @@ Drag **`w₁`** and **`w₂`** below and watch BOTH the green forward values AND
 
 ---
 
-## Putting blame to work: watching weights learn automatically
+## How Backpropagation Updates Neural Network Weights
 
 Notice a subtle distinction that trips up beginners: **Backpropagation** only *measures* the gradient (the blame). Once every weight knows its gradient, we nudge every weight slightly in the **opposite** direction (`w ← w - lr · grad`) to walk downhill!
 
@@ -68,8 +68,8 @@ Verify below that wiggling `w₁` gives the exact same `-12.7500` gradient as Ba
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See Vectorised Reverse-Mode Autograd, VJP & Residual Skip Highways" tag="Thesis / Reference">
-  **1. Vectorised Backpropagation (Reverse-Mode AD, Linnainmaa, 1970; Rumelhart et al., 1986):** For layer <InlineMath latex="\ell" /> with pre-activation <InlineMath latex="\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\mathbf{h}^{(\ell-1)} + \mathbf{b}^{(\ell)}" /> and activation <InlineMath latex="\mathbf{h}^{(\ell)} = \phi(\mathbf{z}^{(\ell)})" />, define the local error signal <InlineMath latex="\boldsymbol{\delta}^{(\ell)} = \frac{\partial \mathcal{L}}{\partial \mathbf{z}^{(\ell)}}" />. Walking backward from <InlineMath latex="\ell = L" /> down to <InlineMath latex="1" /> computes exact parameter gradients using cached forward activations:
+<DeepDive title="See Vectorized Reverse-Mode Autograd, VJP & Residual Skip Highways" tag="Thesis / Reference">
+  **1. Vectorized Backpropagation (Reverse-Mode AD, Linnainmaa, 1970; Rumelhart et al., 1986):** For layer <InlineMath latex="\ell" /> with pre-activation <InlineMath latex="\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\mathbf{h}^{(\ell-1)} + \mathbf{b}^{(\ell)}" /> and activation <InlineMath latex="\mathbf{h}^{(\ell)} = \phi(\mathbf{z}^{(\ell)})" />, define the local error signal <InlineMath latex="\boldsymbol{\delta}^{(\ell)} = \frac{\partial \mathcal{L}}{\partial \mathbf{z}^{(\ell)}}" />. Walking backward from <InlineMath latex="\ell = L" /> down to <InlineMath latex="1" /> computes exact parameter gradients using cached forward activations:
 
   <MathBlock latex="\boldsymbol{\delta}^{(\ell)} = \Big(\big(\mathbf{W}^{(\ell+1)}\big)^\top \boldsymbol{\delta}^{(\ell+1)}\Big) \odot \phi'\!\big(\mathbf{z}^{(\ell)}\big)" />
 
@@ -94,7 +94,9 @@ optimizer.step()                                  # 5. nudge weights downhill`}<
 
 ---
 
-## Now that every weight has its gradient: how big a step should we take?
+---
+
+**Now that every weight has its gradient: how big a step should we take?**
 
 Backpropagation hands you the compass pointing straight uphill (so moving opposite walks downhill). Yet walking downhill on a twisted million-dimensional mountain valley is trickier than it sounds: take too small a step and training takes weeks; take too big a step and you catapult off the cliff!
 

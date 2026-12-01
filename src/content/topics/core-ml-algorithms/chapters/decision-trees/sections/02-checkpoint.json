@@ -32,7 +32,7 @@
         "Duplicate the training rows ten times"
       ],
       "correct": 0,
-      "explanation": "Unconstrained trees memorise noise into tiny overfitted leaf boxes. Bounding depth, minimum leaf size, or cost-complexity pruning (ccp_alpha) removes noisy branches.",
+      "explanation": "Unconstrained trees memorize noise into tiny overfitted leaf boxes. Bounding depth, minimum leaf size, or cost-complexity pruning (ccp_alpha) removes noisy branches.",
       "linkedObjective": "dt-obj-3"
     },
     {

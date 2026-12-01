@@ -88,7 +88,7 @@ export function BpeTokenizerLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Inside a BPE Subword Tokeniser (Text → Integer IDs)
+            Interactive Lab 1: Inside a BPE Subword Tokenizer (Text → Integer IDs)
           </span>
         </div>
 

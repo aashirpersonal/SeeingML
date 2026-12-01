@@ -22,9 +22,9 @@ Suppose a grocery delivery startup hands you 32 customer addresses plotted on a 
 Notice there are **no right-answer labels** anywhere in the table (welcome to **Unsupervised Learning**!). **K-Means Clustering** solves this puzzle through an extraordinarily simple two-step dance called **Lloyd's Algorithm**:
 
 1. **Assign:** Every customer pin locks onto whichever hub is closest.
-2. **Move:** Each hub slides to the exact centre of gravity (average X, average Y) of its assigned customers.
+2. **Move:** Each hub slides to the exact center of gravity (average X, average Y) of its assigned customers.
 
-Click **Next Step** below to watch 4 hubs dropped near the middle of the city glide straight into the 4 real neighbourhoods while **WCSS Inertia** (total squared van distance) plummets!
+Click **Next Step** below to watch 4 hubs dropped near the middle of the city glide straight into the 4 real neighborhoods while **WCSS Inertia** (total squared van distance) plummets!
 
 <div id="lloyd-stepper" class="scroll-mt-24"></div>
 
@@ -52,7 +52,7 @@ Slide **K from 1 to 8** below to watch two diagnostics work together: the **Elbo
 
 Lloyd's algorithm always walks downhill, yet it is only guaranteed to reach a **local minimum**, not the global best clustering!
 
-If two randomly dropped hubs accidentally land inside the same top-left neighbourhood, they split one cluster needlessly in half while another hub stays stuck forever straddling two distant neighbourhoods. Toggle between **Unlucky Random Start** and **K-Means++** below to see why scikit-learn enables `init="k-means++"` by default!
+If two randomly dropped hubs accidentally land inside the same top-left neighborhood, they split one cluster needlessly in half while another hub stays stuck forever straddling two distant neighborhoods. Toggle between **Unlucky Random Start** and **K-Means++** below to see why scikit-learn enables `init="k-means++"` by default!
 
 <div id="kmeans-plusplus" class="scroll-mt-24"></div>
 
@@ -62,7 +62,7 @@ If two randomly dropped hubs accidentally land inside the same top-left neighbou
 
 ## When K-Means breaks (and what to pick instead)
 
-Because K-Means measures plain Euclidean distance to a single round centre point, it implicitly assumes every real group is a **compact, roughly spherical blob of similar size**.
+Because K-Means measures plain Euclidean distance to a single round center point, it implicitly assumes every real group is a **compact, roughly spherical blob of similar size**.
 
 Click through the three geometries below to see where K-Means shines and where you should immediately switch to **DBSCAN** or **Gaussian Mixture Models (GMM)**!
 
@@ -75,13 +75,13 @@ Just like [KNN](/learn/k-nearest-neighbors/) and [SVMs](/learn/support-vector-ma
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the WCSS Objective, K-Means++ D² Seeding & Silhouette Coefficient" tag="Thesis / Reference">
-  **1. Within-Cluster Sum of Squares (WCSS / Inertia):** Given unlabelled observations <InlineMath latex="\mathbf{x}_1, \dots, \mathbf{x}_n \in \mathbb{R}^d" />, K-Means partitions indices into <InlineMath latex="K" /> disjoint clusters <InlineMath latex="C_1, \dots, C_K" /> with centroids <InlineMath latex="\boldsymbol{\mu}_k" /> minimising total squared Euclidean distortion:
+  **1. Within-Cluster Sum of Squares (WCSS / Inertia):** Given unlabeled observations <InlineMath latex="\mathbf{x}_1, \dots, \mathbf{x}_n \in \mathbb{R}^d" />, K-Means partitions indices into <InlineMath latex="K" /> disjoint clusters <InlineMath latex="C_1, \dots, C_K" /> with centroids <InlineMath latex="\boldsymbol{\mu}_k" /> minimizing total squared Euclidean distortion:
 
   <MathBlock latex="\min_{\{C_k\}, \{\boldsymbol{\mu}_k\}} \sum_{k=1}^{K} \sum_{\mathbf{x}_i \in C_k} \|\mathbf{x}_i - \boldsymbol{\mu}_k\|_2^2" />
 
-  Finding the global optimum is NP-hard even for <InlineMath latex="K = 2" /> in general dimensions (Aloise et al., 2009). **Lloyd's algorithm** (Lloyd, 1982) performs alternating coordinate descent: fixing <InlineMath latex="\boldsymbol{\mu}_k" /> minimises the objective via nearest-centroid Voronoi cells, while fixing <InlineMath latex="C_k" /> minimises each quadratic sum uniquely at the sample mean <InlineMath latex="\boldsymbol{\mu}_k = \frac{1}{|C_k|}\sum_{\mathbf{x}_i \in C_k}\mathbf{x}_i" />.
+  Finding the global optimum is NP-hard even for <InlineMath latex="K = 2" /> in general dimensions (Aloise et al., 2009). **Lloyd's algorithm** (Lloyd, 1982) performs alternating coordinate descent: fixing <InlineMath latex="\boldsymbol{\mu}_k" /> minimizes the objective via nearest-centroid Voronoi cells, while fixing <InlineMath latex="C_k" /> minimizes each quadratic sum uniquely at the sample mean <InlineMath latex="\boldsymbol{\mu}_k = \frac{1}{|C_k|}\sum_{\mathbf{x}_i \in C_k}\mathbf{x}_i" />.
 
-  **2. K-Means++ Approximation Guarantee (Arthur &amp; Vassilvitskii, 2007):** Sampling the first seed uniformly and each subsequent seed <InlineMath latex="\mathbf{x}" /> with probability proportional to <InlineMath latex="D(\mathbf{x})^2 / \sum_{\mathbf{z}} D(\mathbf{z})^2" /> (where <InlineMath latex="D(\mathbf{x})" /> is the shortest distance to any already-chosen centre) guarantees an expected objective within <InlineMath latex="\mathcal{O}(\log K)" /> of the true global optimum before Lloyd's iterations even start!
+  **2. K-Means++ Approximation Guarantee (Arthur &amp; Vassilvitskii, 2007):** Sampling the first seed uniformly and each subsequent seed <InlineMath latex="\mathbf{x}" /> with probability proportional to <InlineMath latex="D(\mathbf{x})^2 / \sum_{\mathbf{z}} D(\mathbf{z})^2" /> (where <InlineMath latex="D(\mathbf{x})" /> is the shortest distance to any already-chosen center) guarantees an expected objective within <InlineMath latex="\mathcal{O}(\log K)" /> of the true global optimum before Lloyd's iterations even start!
 
   **3. Silhouette Coefficient (Rousseeuw, 1987):** For each observation <InlineMath latex="i" />, let <InlineMath latex="a(i)" /> be its mean distance to other points in its own cluster and <InlineMath latex="b(i)" /> be its smallest mean distance to any other cluster:
 
@@ -108,8 +108,10 @@ for k in range(2, 8):
 
 ---
 
-## Congratulations: you just completed Path 03!
+---
 
-Across **Core ML Models**, you mastered all six classical workhorses of applied machine learning: **K-Nearest Neighbours**, **Decision Trees**, **Random Forests**, **Gradient Boosting (XGBoost / LightGBM / CatBoost)**, **Support Vector Machines**, and **K-Means Clustering**.
+**Congratulations: you just completed Path 03!**
+
+Across **Core ML Models**, you mastered all six classical workhorses of applied machine learning: **K-Nearest Neighbors**, **Decision Trees**, **Random Forests**, **Gradient Boosting (XGBoost / LightGBM / CatBoost)**, **Support Vector Machines**, and **K-Means Clustering**.
 
 Ready to step from classical algorithms into Deep Learning? Continue straight into [Path 04: Neural Networks & the Perceptron](/learn/neural-networks/) or browse the complete [Visual Library](/learn/).

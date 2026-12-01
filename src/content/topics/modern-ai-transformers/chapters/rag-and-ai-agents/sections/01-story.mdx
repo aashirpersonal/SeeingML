@@ -65,8 +65,8 @@ Building a flashy 20-line agent prototype takes an afternoon. Making an agent su
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See Dense Retrieval, Reciprocal Rank Fusion (RRF) & ReAct Formalisation" tag="Thesis / Reference">
-  **1. Retrieval-Augmented Generation (Lewis et al., 2020):** Given user query <InlineMath latex="q" /> and external document corpus <InlineMath latex="\mathcal{D}" />, a retriever selects top-<InlineMath latex="k" /> passages <InlineMath latex="z_1, \dots, z_k \subset \mathcal{D}" /> maximising relevance score, and the generator conditions autoregressively on the concatenated context:
+<DeepDive title="See Dense Retrieval, Reciprocal Rank Fusion (RRF) & ReAct Formalization" tag="Thesis / Reference">
+  **1. Retrieval-Augmented Generation (Lewis et al., 2020):** Given user query <InlineMath latex="q" /> and external document corpus <InlineMath latex="\mathcal{D}" />, a retriever selects top-<InlineMath latex="k" /> passages <InlineMath latex="z_1, \dots, z_k \subset \mathcal{D}" /> maximizing relevance score, and the generator conditions autoregressively on the concatenated context:
 
   <MathBlock latex="P_{\text{RAG}}(y \mid q) = \prod_{t=1}^{T} P_\theta\!\big(y_t \mid q,\, z_1, \dots, z_k,\, y_{<t}\big)" />
 
@@ -101,8 +101,10 @@ for step in range(MAX_STEPS):
 
 ---
 
-## Congratulations: you just completed ALL FIVE Core Paths of SeeingML!
+---
+
+**Congratulations: you just completed ALL FIVE Core Paths of SeeingML!**
 
 From drawing your very first straight line in [Path 01: How Machines Learn](/learn/linear-regression/), cleaning real datasets in [Path 02: Working With Data](/learn/descriptive-statistics/), mastering classical workhorses in [Path 03: Core ML Models](/learn/k-nearest-neighbors/), building deep neural nets and CNNs in [Path 04: Neural Networks & Deep Learning](/learn/neural-networks/), all the way to Tokens, Self-Attention, Transformers, LoRA/RLHF, RAG, and AI Agents here in **Path 05**!
 
-Browse the complete [Visual Library](/learn/) anytime or dip into the optional [Visual Math Toolkit](/learn#math-toolkit) whenever geometric curiosity strikes.
+Browse the complete [Visual Library](/learn/) anytime or dip into the optional [Visual Math Toolkit](/learn/#math-toolkit) whenever geometric curiosity strikes.

@@ -3,7 +3,7 @@ id: "gd-story"
 chapterId: "gradient-descent"
 type: "narrative"
 order: 1
-title: "Gradient Descent & Optimisers Explained Visually"
+title: "Gradient Descent & Optimizers Explained Visually"
 estimatedMinutes: 8
 keyPoints:
   - "The Learning Rate (η) scales every downhill weight step: too small crawls forever, sweet spot glides cleanly to the bottom, and too large overshoots straight into NaN."
@@ -17,7 +17,7 @@ import { SgdMomentumAdamLab } from '@components/labs/gradient-descent/SgdMomentu
 import { MiniBatchNoiseLab } from '@components/labs/gradient-descent/MiniBatchNoiseLab';
 import { LrScheduleLab } from '@components/labs/gradient-descent/LrScheduleLab';
 
-Picture standing on a foggy hillside at night trying to reach the lowest valley floor. [Backpropagation](/learn/backpropagation/) hands you a compass pointing straight downhill. Now you face the single most important knob in Deep Learning: **how big a stride should you take?**
+Picture standing on a foggy hillside at night trying to reach the lowest valley floor. [Backpropagation](/learn/backpropagation/) hands you a compass pointing straight downhill. Now you face the single most important knob in Deep Learning: **how big a stride should you take?** Choosing how to walk downhill is **gradient descent**, powered in modern deep learning by learning rates and the **Adam optimizer**.
 
 That stride multiplier is the **Learning Rate (`η`)**. Take tiny shuffling steps and sunrise arrives before you move halfway down. Take giant leaps and you sail straight over the valley floor onto an even higher opposite cliff!
 
@@ -29,11 +29,11 @@ Slide the **Learning Rate (`η`)** dial below (or tap the 4 regime presets) to w
 
 ---
 
-## Racing the optimisers: Vanilla SGD vs. Momentum vs. Adam
+## Adam Optimizer vs. Vanilla SGD & Momentum
 
 Real neural networks do not sit inside neat round 1D bowls: their loss landscapes resemble **steep, skinny mountain canyons**, sloping 20 times steeper across the canyon walls than lengthwise down the valley floor!
 
-Watch what happens when we drop three classic optimisers onto the exact same canyon ridge below for 26 steps:
+Watch what happens when we drop three classic optimizers onto the exact same canyon ridge below for 26 steps:
 - **Vanilla SGD** slams back and forth across the steep walls while barely moving sideways.
 - **SGD + Momentum** rolls like a heavy bowling ball: up-down bounces cancel out while consistent forward pushes accelerate!
 - **Adam** (Adaptive Moment Estimation) tracks BOTH momentum AND each individual parameter's recent steepness, shrinking wild vertical bounces while amplifying gentle horizontal progress!
@@ -44,7 +44,7 @@ Watch what happens when we drop three classic optimisers onto the exact same can
 
 ---
 
-## Full-Batch vs. Mini-Batch vs. Pure SGD
+## Stochastic Gradient Descent (SGD) vs. Mini-Batch vs. Full-Batch
 
 Suppose your training dataset has 1 million images. Should you average the gradient over all 1 million images before taking one step (**Full-Batch GD**), update after every single image (**Pure SGD, Batch = 1**), or grab tidy chunks of 64 images at a time (**Mini-Batch**)?
 
@@ -79,7 +79,7 @@ Switch between **Constant**, **Step Decay**, and **Warmup + Cosine** below and d
 
   Standard defaults are <InlineMath latex="\beta_1 = 0.9" />, <InlineMath latex="\beta_2 = 0.999" /> (or <InlineMath latex="0.95" /> for LLMs), and <InlineMath latex="\varepsilon = 10^{-8}" />.
 
-  **3. Why Modern Practice Uses AdamW (Loshchilov &amp; Hutter, 2019):** Classic L2 regularisation adds <InlineMath latex="\lambda \boldsymbol{\theta}" /> inside <InlineMath latex="\mathbf{g}_t" />, which Adam mistakenly rescales by <InlineMath latex="1 / \sqrt{\hat{\mathbf{v}}_t}" />, weakening regularisation on large-gradient weights. **AdamW** decouples weight decay directly onto the parameter update: <InlineMath latex="\boldsymbol{\theta}_t \leftarrow (1 - \eta\lambda)\boldsymbol{\theta}_{t-1} - \eta\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{v}}_t} + \varepsilon)" />.
+  **3. Why Modern Practice Uses AdamW (Loshchilov &amp; Hutter, 2019):** Classic L2 regularization adds <InlineMath latex="\lambda \boldsymbol{\theta}" /> inside <InlineMath latex="\mathbf{g}_t" />, which Adam mistakenly rescales by <InlineMath latex="1 / \sqrt{\hat{\mathbf{v}}_t}" />, weakening regularization on large-gradient weights. **AdamW** decouples weight decay directly onto the parameter update: <InlineMath latex="\boldsymbol{\theta}_t \leftarrow (1 - \eta\lambda)\boldsymbol{\theta}_{t-1} - \eta\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{v}}_t} + \varepsilon)" />.
 </DeepDive>
 
 <DeepDive title="See AdamW + Cosine Annealing Schedule in PyTorch" tag="Optional Code">
@@ -104,10 +104,12 @@ for epoch in range(100):
 
 ---
 
-## Fast optimisation creates a new danger: memorising the training set!
+---
 
-With ReLU/GELU, Backpropagation, and AdamW working together, a deep neural network is so powerful that it can memorise every single training image or sentence cleanly in minutes.
+**Fast optimization creates a new danger: memorizing the training set!**
 
-How do deep learning engineers keep million-parameter networks stable AND force them to generalise to unseen data?
+With ReLU/GELU, Backpropagation, and AdamW working together, a deep neural network is so powerful that it can memorize every single training image or sentence cleanly in minutes.
+
+How do deep learning engineers keep million-parameter networks stable AND force them to generalize to unseen data?
 
 Next up: [Dropout, Batch Norm & Weight Decay](/learn/dropout-batch-normalization/).

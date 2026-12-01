@@ -20,12 +20,12 @@
     {
       "id": "bp-obj-2",
       "bloom": "apply",
-      "text": "Explain how Backpropagation hands exact gradients (dL/dw) to an optimiser so every weight moves downhill via w <- w - lr * grad."
+      "text": "Explain how Backpropagation hands exact gradients (dL/dw) to an optimizer so every weight moves downhill via w <- w - lr * grad."
     },
     {
       "id": "bp-obj-3",
       "bloom": "analyse",
-      "text": "Explain why repeatedly multiplying local derivatives causes Vanishing or Exploding Gradients and apply Gradient Clipping, Residual Skip Connections, and He/Xavier initialisation."
+      "text": "Explain why repeatedly multiplying local derivatives causes Vanishing or Exploding Gradients and apply Gradient Clipping, Residual Skip Connections, and He/Xavier initialization."
     },
     {
       "id": "bp-obj-4",
@@ -35,8 +35,12 @@
   ],
   "faq": [
     {
+      "question": "How does backpropagation work in a neural network?",
+      "answer": "Backpropagation runs in two passes. First, a forward pass computes each layer's activations and the final prediction loss. Second, a backward pass applies the chain rule from the output layer back to the input layer, computing the exact gradient (how much each weight contributed to the error) so an optimizer like SGD or Adam can update every weight."
+    },
+    {
       "question": "What does Backpropagation actually do in a neural network?",
-      "answer": "Backpropagation computes the exact gradient (dLoss/dw) of the loss function with respect to every weight and bias in the network by applying the Chain Rule backward from the final loss to the earliest layer. It tells the optimiser which direction to nudge each weight to shrink the mistake."
+      "answer": "Backpropagation computes the exact gradient (dLoss/dw) of the loss function with respect to every weight and bias in the network by applying the Chain Rule backward from the final loss to the earliest layer. It tells the optimizer which direction to nudge each weight to shrink the mistake."
     },
     {
       "question": "What is the difference between Backpropagation and Gradient Descent?",
@@ -48,7 +52,7 @@
     },
     {
       "question": "What causes Exploding Gradients and how do engineers stop them?",
-      "answer": "If layer derivatives repeatedly exceed 1.0 across a deep stack or long sequence, their product snowballs exponentially until weights overflow into NaN. Engineers stop exploding gradients with He/Xavier initialisation, Layer/Batch Normalisation, Residual Skip Connections, and Gradient Clipping (clip_grad_norm_)."
+      "answer": "If layer derivatives repeatedly exceed 1.0 across a deep stack or long sequence, their product snowballs exponentially until weights overflow into NaN. Engineers stop exploding gradients with He/Xavier initialization, Layer/Batch Normalization, Residual Skip Connections, and Gradient Clipping (clip_grad_norm_)."
     },
     {
       "question": "Why do you have to call optimizer.zero_grad() in PyTorch before loss.backward()?",

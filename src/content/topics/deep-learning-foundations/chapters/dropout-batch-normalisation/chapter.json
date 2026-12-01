@@ -5,8 +5,8 @@
   "slug": "dropout-batch-normalization",
   "title": "Batch Normalization, Dropout & Weight Decay",
   "shortTitle": "Batch Norm & Dropout",
-  "tagline": "Keep deep neural networks stable and prevent memorisation using Dropout, Batch/Layer Normalisation, Weight Decay, and Data Augmentation.",
-  "overview": "An interactive visual guide to Deep Learning regularisation and normalisation. Toggle Dropout neuron masks in train vs. model.eval() mode, re-centre drifting activations with BatchNorm and LayerNorm, shrink oversized weights via AdamW Weight Decay, and diagnose real training failure symptoms.",
+  "tagline": "Keep deep neural networks stable and prevent memorization using Dropout, Batch/Layer Normalization, Weight Decay, and Data Augmentation.",
+  "overview": "An interactive visual guide to Deep Learning regularization and normalization. Toggle Dropout neuron masks in train vs. model.eval() mode, re-center drifting activations with BatchNorm and LayerNorm, shrink oversized weights via AdamW Weight Decay, and diagnose real training failure symptoms.",
   "realWorldHook": "Bench half your basketball starters randomly during practice so every player learns to pass and score independently, then put the full rested squad on the court on game day. That is literally how Dropout strengthens a neural network.",
   "layout": "visual-story",
   "isFlagship": true,
@@ -20,7 +20,7 @@
     {
       "id": "reg-obj-2",
       "bloom": "analyse",
-      "text": "Contrast Batch Normalisation (normalising across the mini-batch in CNNs) against Layer Normalisation and RMSNorm (normalising inside each token in Transformers)."
+      "text": "Contrast Batch Normalization (normalizing across the mini-batch in CNNs) against Layer Normalization and RMSNorm (normalizing inside each token in Transformers)."
     },
     {
       "id": "reg-obj-3",
@@ -30,24 +30,32 @@
     {
       "id": "reg-obj-4",
       "bloom": "evaluate",
-      "text": "Select the right combination of Dropout, Normalisation, Data Augmentation, Early Stopping, and model.eval() to diagnose common deep learning bugs."
+      "text": "Select the right combination of Dropout, Normalization, Data Augmentation, Early Stopping, and model.eval() to diagnose common deep learning bugs."
     }
   ],
   "faq": [
     {
+      "question": "What is batch normalization in deep learning?",
+      "answer": "Batch normalization normalizes the activations inside each mini-batch to roughly zero mean and unit variance before passing them to the next layer. That keeps gradients stable across deep stacks of layers, allows higher learning rates, and speeds up convergence."
+    },
+    {
+      "question": "Does batch normalization have trainable parameters?",
+      "answer": "Yes. After normalizing activations to mean 0 and variance 1, batch normalization applies two learned parameters per channel: scale (gamma) and shift (beta). Those let the network recover any useful mean or spread it actually needs while keeping training numerically stable."
+    },
+    {
       "question": "How does Dropout prevent overfitting in neural networks?",
-      "answer": "During each training mini-batch, Dropout randomly zeroes out a fraction p (commonly 20% to 50%) of hidden neurons. Because no neuron can rely on one specific neighbour always being present, the network learns redundant, independent representations and behaves like an implicit ensemble of many sub-networks."
+      "answer": "During each training mini-batch, Dropout randomly zeroes out a fraction p (commonly 20% to 50%) of hidden neurons. Because no neuron can rely on one specific neighbor always being present, the network learns redundant, independent representations and behaves like an implicit ensemble of many sub-networks."
     },
     {
       "question": "Why must you call model.eval() before testing a PyTorch model?",
       "answer": "Two critical layers behave completely differently at test time: Dropout must turn OFF so all neurons participate deterministically, and BatchNorm must switch from noisy live mini-batch statistics to its saved running training mean and variance."
     },
     {
-      "question": "What is the difference between Batch Normalisation and Layer Normalisation?",
+      "question": "What is the difference between Batch Normalization and Layer Normalization?",
       "answer": "BatchNorm computes the mean and variance across all examples in a mini-batch for each channel, making it ideal for fixed-size image batches in CNNs. LayerNorm (and RMSNorm) computes statistics across the features of ONE single example/token independently, making it standard in Transformers and LLMs regardless of batch size or sentence length."
     },
     {
-      "question": "Why does Batch Normalisation include learnable gamma and beta parameters?",
+      "question": "Why does Batch Normalization include learnable gamma and beta parameters?",
       "answer": "Always forcing activations strictly to mean 0 and variance 1 might strip away helpful scale or shift information before a non-linearity. Including learnable scale (gamma) and shift (beta) lets gradient descent recover any optimal distribution whenever needed."
     },
     {

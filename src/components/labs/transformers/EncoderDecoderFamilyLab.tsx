@@ -15,7 +15,7 @@ const FAMILIES = [
     name: 'Encoder-Decoder',
     examples: 'Original 2017 Transformer, T5, Whisper (Audio → Text)',
     attention: 'Bidirectional Encoder + Cross-Attention + Causal Decoder',
-    bestFor: 'Language translation, speech-to-text transcription (Whisper), structured summarisation.',
+    bestFor: 'Language translation, speech-to-text transcription (Whisper), structured summarization.',
     why: 'First reads the entire input (like a 30-second audio clip) with full bidirectional attention, then streams out the target translation word by word using Cross-Attention.',
     accent: '#d4904a',
   },

@@ -32,7 +32,7 @@
         "Duplicate the summer months so train and test look identical"
       ],
       "correct": 0,
-      "explanation": "Shuffling time-ordered rows randomly lets the model peek at neighbouring future days to guess today. A chronological split mirrors real production forecasting.",
+      "explanation": "Shuffling time-ordered rows randomly lets the model peek at neighboring future days to guess today. A chronological split mirrors real production forecasting.",
       "linkedObjective": "tvt-obj-3"
     },
     {
@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "If a medical dataset has 10 X-ray scans per patient across 200 patients, randomly splitting individual scans 80/20 is safe.",
       "correct": false,
-      "explanation": "False! A random scan-level split puts the same patient's X-rays in both training and test sets, letting the model recognise the patient's anatomy rather than the disease. Always split by patient (group split).",
+      "explanation": "False! A random scan-level split puts the same patient's X-rays in both training and test sets, letting the model recognize the patient's anatomy rather than the disease. Always split by patient (group split).",
       "linkedObjective": "tvt-obj-4"
     }
   ]

@@ -17,7 +17,7 @@ import { VectorAddScaleLab } from '@components/labs/vectors/VectorAddScaleLab';
 import { DotProductAngleLab } from '@components/labs/vectors/DotProductAngleLab';
 import { VectorNormsMlLab } from '@components/labs/vectors/VectorNormsMlLab';
 
-Every single machine learning model speaks one native language: **vectors**. A house record (`[size, bedrooms]`), a neural network's weights (`[w₁, w₂]`), and a word embedding in an LLM are all vectors.
+Every single machine learning model speaks one native language: **vectors**. A house record (`[size, bedrooms]`), a neural network's weights (`[w₁, w₂]`), and a word embedding in an LLM are all vectors. Learning how vectors scale, measure length with L1/L2 norms, and multiply through the **dot product** unlocks almost every equation in ML.
 
 The secret superpower of linear algebra is seeing that a plain list of numbers `[4, 3]` is ALSO an **arrow** walking 4 steps East and 3 steps North! Slide `x` and `y` below to watch coordinates, arrow direction, and length `‖v‖` move together.
 
@@ -89,7 +89,9 @@ cos_sim = dot / (np.linalg.norm(u) * l2_v)     # 0.71 (cos 45 deg)`}</CodeBlock>
 
 ---
 
-## Where can two arrows take you?
+---
+
+**Where can two arrows take you?**
 
 Now that you know how to add and scale two arrows, ask a geometric question: if you combine `a · u + b · v` for every possible pair of numbers `a, b`, can you reach **every point on the 2D map**, or do two look-alike arrows trap you on a skinny 1D rail?
 

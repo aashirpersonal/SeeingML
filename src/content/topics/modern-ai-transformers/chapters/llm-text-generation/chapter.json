@@ -48,7 +48,7 @@
     },
     {
       "question": "Why do Large Language Models hallucinate false facts confidently?",
-      "answer": "Base next-token training optimises linguistic plausibility rather than looking up verified records in a database. When asked about obscure facts or private data outside its memory, the model smoothly outputs the highest-probability plausible-sounding continuation unless grounded by RAG or search tools."
+      "answer": "Base next-token training optimizes linguistic plausibility rather than looking up verified records in a database. When asked about obscure facts or private data outside its memory, the model smoothly outputs the highest-probability plausible-sounding continuation unless grounded by RAG or search tools."
     },
     {
       "question": "Should you change BOTH Temperature and Top-P at the same time?",

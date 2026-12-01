@@ -3,12 +3,12 @@ id: "knn-story"
 chapterId: "k-nearest-neighbours"
 type: "narrative"
 order: 1
-title: "K-Nearest Neighbours Explained Visually"
+title: "K-Nearest Neighbors Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "KNN makes predictions by measuring distance to stored training examples and letting the K closest neighbours vote (classification) or average (regression)."
-  - "K directly controls the bias-variance trade-off: K = 1 memorises noisy outlier islands, while excessively large K washes out real local patterns."
-  - "Inverse-distance (1/d) weighting gives nearby neighbours stronger say than distant ones, preventing far-away points from outvoting a next-door match."
+  - "KNN makes predictions by measuring distance to stored training examples and letting the K closest neighbors vote (classification) or average (regression)."
+  - "K directly controls the bias-variance trade-off: K = 1 memorizes noisy outlier islands, while excessively large K washes out real local patterns."
+  - "Inverse-distance (1/d) weighting gives nearby neighbors stronger say than distant ones, preventing far-away points from outvoting a next-door match."
   - "Because KNN is distance-driven and lazy at test time, always scale features inside a Pipeline and switch to KD-Trees, HNSW, or tree ensembles on huge high-dimensional tables."
 ---
 
@@ -17,21 +17,21 @@ import { KnnBoundaryLab } from '@components/labs/knn/KnnBoundaryLab';
 import { KnnDistanceWeightLab } from '@components/labs/knn/KnnDistanceWeightLab';
 import { KnnLimitsLab } from '@components/labs/knn/KnnLimitsLab';
 
-Suppose you move to a new town and spot an unlabelled bag of coffee beans at a local roaster. You taste a tiny sip, score its **Sweetness** and **Body Richness**, and glance at a wall chart of 22 coffees you already know. Without fitting a single equation, you simply ask: *what roast are the 5 closest coffees to this sip?*
+Suppose you move to a new town and spot an unlabeled bag of coffee beans at a local roaster. You taste a tiny sip, score its **Sweetness** and **Body Richness**, and glance at a wall chart of 22 coffees you already know. Without fitting a single equation, you simply ask: *what roast are the 5 closest coffees to this sip?*
 
-That intuitive rule is **K-Nearest Neighbours (KNN)**. Unlike Linear Regression or Logistic Regression, KNN never tries to draw one global straight line across the entire map. Instead, it keeps the labelled map in memory and draws a fresh local neighbourhood around every new question.
+That intuitive rule is **K-Nearest Neighbors (KNN)**. Unlike Linear Regression or Logistic Regression, KNN never tries to draw one global straight line across the entire map. Instead, it keeps the labeled map in memory and draws a fresh local neighborhood around every new question.
 
-Drag the purple **"?"** dot anywhere across the coffee map below, and adjust **K** to watch the neighbourhood search ring expand and count votes in real time!
+Drag the purple **"?"** dot anywhere across the coffee map below, and adjust **K** to watch the neighborhood search ring expand and count votes in real time!
 
 <div id="knn-voting" class="scroll-mt-24"></div>
 
 <KnnRadiusLab client:load />
 
-Notice why we slide across **odd** values of `K` (`1, 3, 5, 7, ...`) for a two-class problem: an odd headcount guarantees a clean majority with zero ties. (And for **KNN Regression**, such as predicting a house price, the exact same neighbourhood circle simply averages the numeric prices of those `K` neighbours.)
+Notice why we slide across **odd** values of `K` (`1, 3, 5, 7, ...`) for a two-class problem: an odd headcount guarantees a clean majority with zero ties. (And for **KNN Regression**, such as predicting a house price, the exact same neighborhood circle simply averages the numeric prices of those `K` neighbors.)
 
 ---
 
-## How K controls Overfitting vs. Underfitting
+## Choosing K in K-Nearest Neighbors (Overfitting vs. Underfitting)
 
 Choosing `K` is the single biggest lever in KNN. Set `K = 1` and every stray mislabelled coffee bean carves out its own tiny private territory around itself. Crank `K` up to `15` and the model polls almost the entire shop, smearing away subtle local pockets.
 
@@ -41,13 +41,13 @@ Flip between **K = 1**, **K = 5**, and **K = 15** below to watch the full decisi
 
 <KnnBoundaryLab client:load />
 
-In practice, never guess `K` by eye: let [Cross-Validation](/learn/cross-validation/) score candidate odd values (`3, 5, 7, 11, 15`) on held-out folds and pick the sweet spot that minimises validation error.
+In practice, never guess `K` by eye: let [Cross-Validation](/learn/cross-validation/) score candidate odd values (`3, 5, 7, 11, 15`) on held-out folds and pick the sweet spot that minimizes validation error.
 
 ---
 
-## Should a next-door neighbour count the same as someone miles away?
+## Distance-Weighted KNN: Why Closer Neighbors Count More
 
-Standard KNN uses **Uniform Voting**: every one of the `K` neighbours casts an identical vote of `1`, whether it sits 4 units away or 38 units across the map.
+Standard KNN uses **Uniform Voting**: every one of the `K` neighbors casts an identical vote of `1`, whether it sits 4 units away or 38 units across the map.
 
 What happens when your mystery point sits practically on top of one Dark Roast bean while two Light Roast beans sit far out on the edge of the search circle? Switch between **Uniform** and **Distance-Weighted (1/d)** voting below to see the verdict flip!
 
@@ -72,7 +72,7 @@ Interestingly, even in modern AI and LLM search systems, the exact core idea of 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the Minkowski Metric, Bayes Error Bound & Search Complexity" tag="Thesis / Reference">
-  **1. Generalised Minkowski Distance (<InlineMath latex="L_p" /> Norm):** Given a query vector <InlineMath latex="\mathbf{x}_q \in \mathbb{R}^d" /> and stored training vector <InlineMath latex="\mathbf{x}_i" />, KNN ranks neighbours using the Minkowski family:
+  **1. Generalized Minkowski Distance (<InlineMath latex="L_p" /> Norm):** Given a query vector <InlineMath latex="\mathbf{x}_q \in \mathbb{R}^d" /> and stored training vector <InlineMath latex="\mathbf{x}_i" />, KNN ranks neighbors using the Minkowski family:
 
   <MathBlock latex="d_p(\mathbf{x}_q, \mathbf{x}_i) = \left(\sum_{j=1}^{d} |x_{q,j} - x_{i,j}|^p\right)^{1/p}" />
 
@@ -84,7 +84,7 @@ Interestingly, even in modern AI and LLM search systems, the exact core idea of 
 
   **3. Cover &amp; Hart (1967) Asymptotic Theorem:** In their landmark IEEE paper, Cover and Hart proved that as training size <InlineMath latex="n \to \infty" />, even simple 1-NN achieves an asymptotic error rate <InlineMath latex="R_{\text{1-NN}}" /> strictly bounded by twice the theoretical optimal **Bayes error rate** <InlineMath latex="R^*" />: <InlineMath latex="R^* \le R_{\text{1-NN}} \le R^*(2 - \frac{C}{C-1} R^*) \le 2R^*" />. If <InlineMath latex="K \to \infty" /> while <InlineMath latex="K/n \to 0" />, KNN becomes universally consistent (<InlineMath latex="R_{\text{KNN}} \to R^*" />).
 
-  **4. Computational Complexity &amp; ANN Indexing:** Exact brute-force prediction costs <InlineMath latex="\mathcal{O}(nd)" /> per query with <InlineMath latex="\mathcal{O}(nd)" /> memory. Space-partitioning trees (**KD-Trees**, **Ball Trees**) accelerate exact search toward <InlineMath latex="\mathcal{O}(d \log n)" /> in low dimensions (<InlineMath latex="d \lesssim 20" />), but degrade toward brute force as dimensionality grows. Modern high-dimensional pipelines use Approximate Nearest Neighbour (ANN) graphs such as **HNSW** (Malkov &amp; Yashunin, 2018) or product quantisation (**FAISS**) for sub-millisecond recall.
+  **4. Computational Complexity &amp; ANN Indexing:** Exact brute-force prediction costs <InlineMath latex="\mathcal{O}(nd)" /> per query with <InlineMath latex="\mathcal{O}(nd)" /> memory. Space-partitioning trees (**KD-Trees**, **Ball Trees**) accelerate exact search toward <InlineMath latex="\mathcal{O}(d \log n)" /> in low dimensions (<InlineMath latex="d \lesssim 20" />), but degrade toward brute force as dimensionality grows. Modern high-dimensional pipelines use Approximate Nearest Neighbor (ANN) graphs such as **HNSW** (Malkov &amp; Yashunin, 2018) or product quantization (**FAISS**) for sub-millisecond recall.
 </DeepDive>
 
 <DeepDive title="See leak-free StandardScaler + KNN in Python" tag="Optional Code">
@@ -114,7 +114,9 @@ print("Best KNN settings:", grid.best_params_)`}</CodeBlock>
 
 ---
 
-## Where does this lead next?
+---
+
+**Where does this lead next?**
 
 KNN never compresses its knowledge into explicit rules: it lugs the entire training table around forever. What if a model could distil your data into a compact set of crisp, human-readable **if-then questions** that run in microseconds and ignore feature scaling altogether?
 

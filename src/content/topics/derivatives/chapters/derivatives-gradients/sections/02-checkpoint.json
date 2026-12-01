@@ -40,7 +40,7 @@
       "type": "true-or-false",
       "statement": "Whenever every partial derivative equals zero (grad L = 0), you are guaranteed to have reached the lowest possible minimum of the loss landscape.",
       "correct": false,
-      "explanation": "False! Zero gradient also occurs at local maxima (hilltops) and saddle points (flat shelves / ridges), which is why curvature (the Hessian) and optimisers with momentum matter.",
+      "explanation": "False! Zero gradient also occurs at local maxima (hilltops) and saddle points (flat shelves / ridges), which is why curvature (the Hessian) and optimizers with momentum matter.",
       "linkedObjective": "calc-obj-2"
     },
     {

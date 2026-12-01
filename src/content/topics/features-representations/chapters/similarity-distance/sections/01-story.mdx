@@ -17,7 +17,7 @@ import { EuclideanVsManhattanLab } from '@components/labs/similarity/EuclideanVs
 import { CosineSimilarityLab } from '@components/labs/similarity/CosineSimilarityLab';
 import { CurseOfDimensionalityLab } from '@components/labs/similarity/CurseOfDimensionalityLab';
 
-How does Spotify queue up the next track, or how does an AI search bar find the exact policy paragraph you meant? Both start by turning every item into a **feature vector**: a list of coordinates plotted in space so **"similar"** simply means **"nearby."**
+How does Spotify queue up the next track, or how does an AI search bar find the exact policy paragraph you meant? Both start by turning every item into a **feature vector**: a list of coordinates plotted in space so **"similar"** simply means **"nearby."** Once items live in vector space, **Euclidean distance** and **cosine similarity** measure how close two songs, users, or documents really are.
 
 Grab the glowing purple dot below and drag it across the song map (`Energy` vs. `Tempo`). Watch your coordinates `[energy, tempo]` update live while the recommender automatically locks onto the two nearest songs.
 
@@ -27,7 +27,7 @@ Grab the glowing purple dot below and drag it across the song map (`Energy` vs. 
 
 ---
 
-## Choosing a ruler: Euclidean (L2) vs. Manhattan (L1) vs. Chebyshev
+## Euclidean Distance (L2) vs. Manhattan Distance (L1)
 
 Even on a flat 2D map, "distance" is a choice, not a single law of nature:
 - **Euclidean (L2):** Straight ruler from A to B, as the crow flies.
@@ -56,9 +56,9 @@ Drag **Long Match Report Length** up to `4x` or `5x` below. Straight-line Euclid
 
 ## When too many columns break distance: the Curse of Dimensionality
 
-If 2 clues are good and 10 clues are better, why not feed 200 columns into a nearest-neighbour model?
+If 2 clues are good and 10 clues are better, why not feed 200 columns into a nearest-neighbor model?
 
-Slide **Number of Feature Columns (`d`)** from `2` up to `100` below to watch two eerie geometric failures unfold simultaneously: almost all volume gets pushed into the thin outer crust (`1 − 0.9ᵈ`), and the gap between your **nearest** and **farthest** neighbour collapses toward `1.0×`!
+Slide **Number of Feature Columns (`d`)** from `2` up to `100` below to watch two eerie geometric failures unfold simultaneously: almost all volume gets pushed into the thin outer crust (`1 − 0.9ᵈ`), and the gap between your **nearest** and **farthest** neighbor collapses toward `1.0×`!
 
 <div id="curse-of-dimensionality" class="scroll-mt-24"></div>
 
@@ -77,7 +77,7 @@ Slide **Number of Feature Columns (`d`)** from `2` up to `100` below to watch tw
 
   <MathBlock latex="\text{cosine}(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u} \cdot \mathbf{v}}{\|\mathbf{u}\|_2 \,\|\mathbf{v}\|_2} = \cos\theta \in [-1, 1]" />
 
-  When vectors are L2-normalised (<InlineMath latex="\|\hat{\mathbf{u}}\|_2 = \|\hat{\mathbf{v}}\|_2 = 1" />), squared Euclidean distance reduces identically to <InlineMath latex="\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2^2 = 2(1 - \cos\theta)" />, which is why vector databases (FAISS, pgvector) normalise embeddings once at indexing time.
+  When vectors are L2-normalized (<InlineMath latex="\|\hat{\mathbf{u}}\|_2 = \|\hat{\mathbf{v}}\|_2 = 1" />), squared Euclidean distance reduces identically to <InlineMath latex="\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2^2 = 2(1 - \cos\theta)" />, which is why vector databases (FAISS, pgvector) normalize embeddings once at indexing time.
 
   **3. High-Dimensional Distance Concentration (Beyer et al., 1999; Aggarwal et al., 2001):** Under broad i.i.d. coordinate distributions, as <InlineMath latex="d \to \infty" />:
 
@@ -102,6 +102,8 @@ print("Cosine    (tweet vs recipe):", round(cosine_similarity(tweet, recipe)[0, 
 
 ---
 
-## Next step: crafting smarter clues and trimming noisy ones
+---
+
+**Next step: crafting smarter clues and trimming noisy ones**
 
 Since adding noisy columns weakens geometry and invites overfitting, real machine learning wins by **building a handful of high-signal clues and cutting redundant junk**. Next up in [Feature Engineering & Selection](/learn/feature-engineering/), we build smarter clues visually and see how correlation and Lasso pick the winners.

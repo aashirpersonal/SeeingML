@@ -6,7 +6,7 @@
   "title": "Vectors, Norms & Dot Products",
   "shortTitle": "Vectors & Dot Products",
   "tagline": "See every ML data row and embedding as an arrow in space, add and scale vectors visually, and feel why Dot Products measure alignment.",
-  "overview": "An interactive visual guide to Vectors, Vector Norms (L1/L2), and the Dot Product for Machine Learning. Slide vector coordinates to connect geometry with feature arrays, test tip-to-tail addition and scalar flips, rotate arrows to see the Dot Product shadow projection, and compare L1, L2, and unit normalisation.",
+  "overview": "An interactive visual guide to Vectors, Vector Norms (L1/L2), and the Dot Product for Machine Learning. Slide vector coordinates to connect geometry with feature arrays, test tip-to-tail addition and scalar flips, rotate arrows to see the Dot Product shadow projection, and compare L1, L2, and unit normalization.",
   "realWorldHook": "Every customer profile, image pixel grid, and ChatGPT word embedding is just a list of numbers, and every list of numbers is an arrow pointing somewhere in space.",
   "layout": "visual-story",
   "isFlagship": true,
@@ -20,7 +20,7 @@
     {
       "id": "vec-obj-2",
       "bloom": "apply",
-      "text": "Visualise vector addition (tip-to-tail) and scalar multiplication (stretching, shrinking, and 180-degree flipping) as the engine of gradient updates and residual skips."
+      "text": "Visualize vector addition (tip-to-tail) and scalar multiplication (stretching, shrinking, and 180-degree flipping) as the engine of gradient updates and residual skips."
     },
     {
       "id": "vec-obj-3",
@@ -30,13 +30,13 @@
     {
       "id": "vec-obj-4",
       "bloom": "evaluate",
-      "text": "Compare L1 norm (Lasso sparsity), L2 norm (Euclidean length / weight decay), and unit normalisation (Cosine Similarity in LLMs)."
+      "text": "Compare L1 norm (Lasso sparsity), L2 norm (Euclidean length / weight decay), and unit normalization (Cosine Similarity in LLMs)."
     }
   ],
   "faq": [
     {
       "question": "What is a vector in machine learning?",
-      "answer": "In machine learning, a vector is simply an ordered list of numbers representing one data point, weight set, or word embedding (like [age, salary, clicks]), which we can visualise geometrically as an arrow from the origin to those coordinates."
+      "answer": "In machine learning, a vector is simply an ordered list of numbers representing one data point, weight set, or word embedding (like [age, salary, clicks]), which we can visualize geometrically as an arrow from the origin to those coordinates."
     },
     {
       "question": "What does the Dot Product measure intuitively?",
@@ -47,7 +47,7 @@
       "answer": "The L2 Norm measures straight-line Euclidean length sqrt(sum v_i^2) and is used in Ridge/AdamW weight decay and K-Means. The L1 Norm sums absolute city-block steps sum(|v_i|) and drives Lasso feature selection to zero out noisy weights."
     },
     {
-      "question": "What does normalising a vector to unit length mean?",
+      "question": "What does normalizing a vector to unit length mean?",
       "answer": "Dividing every coordinate of a vector v by its L2 length ||v||_2 keeps its exact direction while setting its length to 1.0. The dot product of two unit vectors equals their exact Cosine Similarity."
     }
   ],

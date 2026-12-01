@@ -22,7 +22,7 @@ const WD_PRESETS = {
   sweet: {
     label: 'λ = 0.01 (AdamW Sweet Spot)',
     weights: [1.4, -1.1, 0.9, -0.8],
-    valLoss: '4.1 (Smooth & Generalisable!)',
+    valLoss: '4.1 (Smooth & Generalizable!)',
     color: '#4aaa80',
     note: 'Gentle Weight Decay (λ = 0.01) nudges weights slightly toward zero at every step, keeping weights compact and smoothing the prediction curve cleanly across the true trend!',
   },

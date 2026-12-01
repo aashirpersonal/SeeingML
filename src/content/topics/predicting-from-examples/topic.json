@@ -8,18 +8,29 @@
   "description": "Start machine learning where it actually begins: real examples. Draw a prediction line on London home prices, watch a computer shrink its own mistakes step by step, and test what makes simple rules break.",
   "overviewMdx": "",
   "glossaryTerms": [],
-  "chapters": ["linear-regression", "logistic-regression"],
+  "chapters": [
+    "linear-regression",
+    "logistic-regression"
+  ],
   "order": 1,
   "estimatedMinutes": 17,
   "difficulty": "foundational",
   "prerequisites": [],
-  "relatedTopics": ["data-splits-evaluation", "understanding-data"],
+  "relatedTopics": [
+    "data-splits-evaluation",
+    "understanding-data"
+  ],
   "furtherReading": [],
   "seo": {
     "title": "Predicting From Examples | SeeingML",
     "description": "Learn how machine learning models make predictions from real examples through interactive visual labs: drag lines, watch mistakes shrink, and test outliers.",
-    "keywords": ["machine learning for beginners", "linear regression visual", "how machines learn", "interactive ML"],
-    "canonicalUrl": "https://seeingml.com/learn/linear-regression",
+    "keywords": [
+      "machine learning for beginners",
+      "linear regression visual",
+      "how machines learn",
+      "interactive ML"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/linear-regression/",
     "ogTitle": "Predicting From Examples | SeeingML",
     "ogDescription": "Learn how machine learning models make predictions from real examples through hands-on visual labs.",
     "ogImage": "https://seeingml.com/og/default.png",
@@ -27,7 +38,10 @@
     "twitterTitle": "Predicting From Examples | SeeingML",
     "twitterDescription": "Learn how machine learning models make predictions from real examples through hands-on visual labs.",
     "twitterImage": "https://seeingml.com/og/default.png",
-    "jsonLdTypes": ["Course", "BreadcrumbList"],
+    "jsonLdTypes": [
+      "Course",
+      "BreadcrumbList"
+    ],
     "noIndex": false
   },
   "status": "published",

@@ -89,7 +89,7 @@ export function KnnDistanceWeightLab() {
         <p aria-live="polite" className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
           {weighted
             ? 'With 1/d distance weighting, the immediate next-door Dark Bean (dist 4 → weight 0.250) easily outweighs two distant Light Beans (0.031 + 0.026 = 0.057)!'
-            : 'Under plain Uniform Voting (K = 3), two far-away Light Beans outvote one immediate next-door Dark Bean 2-to-1 simply because every neighbour gets an identical vote of 1.'}
+            : 'Under plain Uniform Voting (K = 3), two far-away Light Beans outvote one immediate next-door Dark Bean 2-to-1 simply because every neighbor gets an identical vote of 1.'}
         </p>
       </div>
     </div>

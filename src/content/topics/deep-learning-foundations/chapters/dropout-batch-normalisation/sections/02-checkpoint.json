@@ -26,10 +26,10 @@
       "type": "multiple-choice",
       "question": "Why do Transformers and Large Language Models (LLMs) use LayerNorm or RMSNorm instead of BatchNorm?",
       "options": [
-        "LayerNorm normalises across features inside each single token independently, so it works cleanly with variable sentence lengths and tiny batch sizes (even batch = 1)",
+        "LayerNorm normalizes across features inside each single token independently, so it works cleanly with variable sentence lengths and tiny batch sizes (even batch = 1)",
         "LayerNorm deletes half the weights at random",
         "BatchNorm cannot be computed on GPUs",
-        "LayerNorm requires labelled target y during forward pass"
+        "LayerNorm requires labeled target y during forward pass"
       ],
       "correct": 0,
       "explanation": "BatchNorm relies on noisy cross-batch statistics that degrade with tiny batches or padded variable-length token sequences, whereas LayerNorm/RMSNorm operate purely per token.",
@@ -49,12 +49,12 @@
       "question": "Your deep neural network has 99% Training accuracy, 68% Validation accuracy, and massive weights ranging from -15 to +18. Which combination directly targets this overfitting?",
       "options": [
         "Add AdamW Weight Decay, moderate Dropout, Early Stopping, and Data Augmentation",
-        "Remove all normalisation and double the number of layers",
+        "Remove all normalization and double the number of layers",
         "Set Weight Decay to 0 and turn off validation monitoring",
         "Increase training epochs from 50 to 500"
       ],
       "correct": 0,
-      "explanation": "Weight Decay tames huge weight norms, Dropout breaks co-adaptation, Data Augmentation expands effective variety, and Early Stopping saves the best generalising weights.",
+      "explanation": "Weight Decay tames huge weight norms, Dropout breaks co-adaptation, Data Augmentation expands effective variety, and Early Stopping saves the best generalizing weights.",
       "linkedObjective": "reg-obj-4"
     }
   ]

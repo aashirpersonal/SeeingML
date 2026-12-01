@@ -102,7 +102,7 @@ export function CuresForOverfittingLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
-          aria-label="Overfit degree-9 curve responding to more training data, Ridge regularisation, or simpler degree"
+          aria-label="Overfit degree-9 curve responding to more training data, Ridge regularization, or simpler degree"
         >
           <defs>
             <clipPath id="ovf-cure-clip">
@@ -232,7 +232,7 @@ export function CuresForOverfittingLab() {
           <div>
             <div className="mb-1 flex items-center justify-between text-xs">
               <label htmlFor={lamId} className="font-medium text-[var(--color-text)]">
-                Cure 2: Ridge Regularisation Penalty (λ)
+                Cure 2: Ridge Regularization Penalty (λ)
               </label>
               <span className="font-mono text-[#d4904a]">
                 {lambdaIdx === 0 ? '0 (Off)' : lambda.toString()}

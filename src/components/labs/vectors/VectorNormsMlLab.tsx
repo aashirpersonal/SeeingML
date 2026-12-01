@@ -7,7 +7,7 @@ const NORMS = [
     formula: '‖v‖₂ = √(3² + 4²) = 5.00',
     scaledFormula: '‖2v‖₂ = √(6² + 8²) = 10.00',
     where: 'KNN distance, K-Means Inertia, Ridge / AdamW Weight Decay',
-    why: 'Measures straight-line ruler length. Squaring components penalises huge outlier weights harshly while keeping smooth round gradients everywhere.',
+    why: 'Measures straight-line ruler length. Squaring components penalizes huge outlier weights harshly while keeping smooth round gradients everywhere.',
   },
   {
     id: 'l1',
@@ -15,11 +15,11 @@ const NORMS = [
     formula: '‖v‖₁ = |3| + |4| = 7.00',
     scaledFormula: '‖2v‖₁ = |6| + |8| = 14.00',
     where: 'Lasso Feature Selection, Robust MAE Loss',
-    why: 'Adds absolute city-block steps along each axis. Because its sharp diamond corners sit right on coordinate axes, L1 regularisation drives useless model weights to exact 0.0!',
+    why: 'Adds absolute city-block steps along each axis. Because its sharp diamond corners sit right on coordinate axes, L1 regularization drives useless model weights to exact 0.0!',
   },
   {
     id: 'cos',
-    name: 'Unit Normalisation (Cosine Direction)',
+    name: 'Unit Normalization (Cosine Direction)',
     formula: 'v / ‖v‖₂ = [0.60, 0.80] (length 1.0)',
     scaledFormula: '2v / ‖2v‖₂ = [0.60, 0.80] (IDENTICAL!)',
     where: 'Self-Attention, LLM Semantic Embeddings, RAG Vector Databases',

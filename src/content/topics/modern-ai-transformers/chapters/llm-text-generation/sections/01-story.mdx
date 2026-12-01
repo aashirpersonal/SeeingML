@@ -9,7 +9,7 @@ keyPoints:
   - "Every LLM reply is built autoregressively one token at a time: predict a probability chart across the whole vocabulary, sample 1 token, append it to the prompt, and repeat until <EOS> wins."
   - "Temperature (T) divides raw logits right before Softmax: T = 0 locks onto the single safest token (Greedy), T = 0.7 feels natural, and T > 1.5 flattens probabilities into chaos."
   - "Top-P (Nucleus Sampling) adapts dynamically to model confidence, shrinking to 1 word on factual certainty and expanding cleanly on open creative prompts where fixed Top-K struggles."
-  - "Because next-token decoding optimises plausibility rather than database lookup, production teams guard against hallucinations, Lost in the Middle, sycophancy, and prompt injection."
+  - "Because next-token decoding optimizes plausibility rather than database lookup, production teams guard against hallucinations, Lost in the Middle, sycophancy, and prompt injection."
 ---
 
 import { AutoregressiveLoopLab } from '@components/labs/llm-generation/AutoregressiveLoopLab';
@@ -17,7 +17,7 @@ import { TemperatureLab } from '@components/labs/llm-generation/TemperatureLab';
 import { TopKTopPLab } from '@components/labs/llm-generation/TopKTopPLab';
 import { HallucinationModesLab } from '@components/labs/llm-generation/HallucinationModesLab';
 
-When an AI assistant streams a crisp 40-line Python script or a heartfelt poem onto your screen, it does NOT plan the whole paragraph in advance like a human essayist.
+When an AI assistant streams a crisp 40-line Python script or a heartfelt poem onto your screen, it does NOT plan the whole paragraph in advance like a human essayist. Instead, an LLM predicts one token at a time using **temperature**, **Top-K**, and **Top-P sampling** to pick the next word from a live probability distribution.
 
 Instead, it runs ONE gloriously simple loop (**Autoregressive Next-Token Prediction**): feed the prompt through the [Transformer](/learn/transformers/), score every word in its ~100,000-word vocabulary for what comes **next**, pick one word, glue it onto the end of the prompt, and feed the slightly longer sentence straight back in!
 
@@ -64,13 +64,13 @@ Once you realise an LLM is sampling high-probability next tokens from one shared
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Temperature Softmax, Perplexity, Nucleus Sampling & Speculative Decoding" tag="Thesis / Reference">
-  **1. Temperature-Scaled Softmax &amp; Autoregressive Factorisation:** A causal language model factorises the joint probability of a token sequence <InlineMath latex="(x_1, \dots, x_n)" /> via the chain rule of probability, sampling each token from temperature-scaled logits <InlineMath latex="\mathbf{z}_t \in \mathbb{R}^{|V|}" />:
+  **1. Temperature-Scaled Softmax &amp; Autoregressive Factorization:** A causal language model factorizes the joint probability of a token sequence <InlineMath latex="(x_1, \dots, x_n)" /> via the chain rule of probability, sampling each token from temperature-scaled logits <InlineMath latex="\mathbf{z}_t \in \mathbb{R}^{|V|}" />:
 
   <MathBlock latex="P(x_1, \dots, x_n) = \prod_{t=1}^{n} P(x_t \mid x_{<t}), \qquad P_T(v \mid x_{<t}) = \frac{\exp(z_{t,v} / T)}{\sum_{j=1}^{|V|} \exp(z_{t,j} / T)}" />
 
   As <InlineMath latex="T \to 0^+" />, <InlineMath latex="P_T" /> converges to a Dirac delta at <InlineMath latex="\arg\max_v z_{t,v}" /> (Greedy Decoding); as <InlineMath latex="T \to \infty" />, <InlineMath latex="P_T" /> converges to the uniform distribution <InlineMath latex="1/|V|" />.
 
-  **2. Nucleus (Top-P) Sampling (Holtzman et al., 2020):** Rather than fixing cardinality <InlineMath latex="K" />, Nucleus Sampling selects the smallest vocabulary prefix <InlineMath latex="V^{(p)}" /> (sorted descending by probability) whose cumulative mass satisfies <InlineMath latex="\sum_{v \in V^{(p)}} P(v \mid x_{<t}) \ge p" />, then renormalises strictly over <InlineMath latex="V^{(p)}" />.
+  **2. Nucleus (Top-P) Sampling (Holtzman et al., 2020):** Rather than fixing cardinality <InlineMath latex="K" />, Nucleus Sampling selects the smallest vocabulary prefix <InlineMath latex="V^{(p)}" /> (sorted descending by probability) whose cumulative mass satisfies <InlineMath latex="\sum_{v \in V^{(p)}} P(v \mid x_{<t}) \ge p" />, then renormalizes strictly over <InlineMath latex="V^{(p)}" />.
 
   **3. Perplexity &amp; Speculative Decoding:** Language model quality is evaluated via **Perplexity** <InlineMath latex="\operatorname{PPL} = \exp\!\left(-\frac{1}{n}\sum_{t=1}^{n} \ln P(x_t \mid x_{<t})\right)" /> (interpretable as the model's average "effective branching factor" per token). In production serving, **Speculative Decoding** (Leviathan et al., 2023) lets a tiny draft model guess 4–6 tokens ahead while the giant target LLM verifies ALL of them in ONE parallel forward pass, yielding **2×–3× faster streaming with mathematically identical output distributions!**
 </DeepDive>
@@ -98,7 +98,9 @@ def sample_next_token(logits, temperature=0.7, top_p=0.90):
 
 ---
 
-## Wait: why does an LLM actually ANSWER your question instead of finishing it like a webpage?
+---
+
+**Wait: why does an LLM actually ANSWER your question instead of finishing it like a webpage?**
 
 A raw pretrained Transformer trained purely on internet next-token prediction is NOT a helpful assistant yet: type *"Explain gravity to a 10-year-old"* and a raw base model might just print *"Explain magnetism to a 10-year-old"* like a list of homework prompts!
 

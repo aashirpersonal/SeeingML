@@ -25,7 +25,7 @@
     {
       "id": "eig-obj-3",
       "bloom": "apply",
-      "text": "Trace how Power Iteration repeatedly multiplies by A and normalises to isolate the dominant eigenvector behind PageRank and large-scale PCA."
+      "text": "Trace how Power Iteration repeatedly multiplies by A and normalizes to isolate the dominant eigenvector behind PageRank and large-scale PCA."
     },
     {
       "id": "eig-obj-4",

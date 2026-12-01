@@ -125,7 +125,7 @@ export function PoolingInvarianceLab() {
           {poolMode === 'max'
             ? shifted
               ? 'Look at the 2×2 Max Pooled output on the right: even though both strong detections (9 and 7) shifted 1 pixel right inside the input map, the pooled output stays 100% IDENTICAL ([9, 2], [1, 7])! Max Pooling grants local shift invariance while shrinking spatial memory 4×.'
-              : 'Max Pooling keeps only the single loudest detection in each 2×2 patch, shouting "Yes, an edge appeared in this neighbourhood!" Click "Shift Peaks 1 Pixel Right" to see the pooled output stay completely unchanged!'
+              : 'Max Pooling keeps only the single loudest detection in each 2×2 patch, shouting "Yes, an edge appeared in this neighborhood!" Click "Shift Peaks 1 Pixel Right" to see the pooled output stay completely unchanged!'
             : 'Average Pooling blends all 4 pixels in each zone together. It softens sharp feature peaks (9 drops to 3.75!), which is why CNN hidden layers prefer Max Pooling while Global Average Pooling shines right before the final classifier.'}
         </p>
       </div>

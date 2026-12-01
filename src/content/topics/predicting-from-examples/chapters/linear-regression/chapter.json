@@ -30,7 +30,7 @@
     {
       "id": "lr-obj-4",
       "bloom": "analyse",
-      "text": "Recognise when linear regression breaks: extreme outliers, curved relationships, and extrapolating past seen data."
+      "text": "Recognize when linear regression breaks: extreme outliers, curved relationships, and extrapolating past seen data."
     }
   ],
   "faq": [
@@ -48,7 +48,7 @@
     },
     {
       "question": "Why do outliers affect linear regression so strongly?",
-      "answer": "Standard linear regression minimises squared errors, so a single extreme miss creates a massive square that dominates the score. The line tilts aggressively toward the outlier just to shrink that one square."
+      "answer": "Standard linear regression minimizes squared errors, so a single extreme miss creates a massive square that dominates the score. The line tilts aggressively toward the outlier just to shrink that one square."
     },
     {
       "question": "When should you not use linear regression?",

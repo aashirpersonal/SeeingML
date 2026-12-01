@@ -36,8 +36,8 @@ export function CurseOfDimensionalityLab() {
 
   const reaction =
     dims <= 5
-      ? `In ${dims}D space, your nearest neighbour is dramatically closer than the farthest point (${metrics.ratio}x ratio), and only ${metrics.shellPct}% of volume sits in the outer skin. Everyday intuition works cleanly here!`
-      : `Welcome to the Curse of Dimensionality (${dims} features)! Your farthest neighbour is now only ${metrics.ratio}x farther than your closest neighbour (everyone starts looking almost equally far away), and ${metrics.shellPct}% of the entire space gets pushed into the thin outer shell!`;
+      ? `In ${dims}D space, your nearest neighbor is dramatically closer than the farthest point (${metrics.ratio}x ratio), and only ${metrics.shellPct}% of volume sits in the outer skin. Everyday intuition works cleanly here!`
+      : `Welcome to the Curse of Dimensionality (${dims} features)! Your farthest neighbor is now only ${metrics.ratio}x farther than your closest neighbour (everyone starts looking almost equally far away), and ${metrics.shellPct}% of the entire space gets pushed into the thin outer shell!`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">

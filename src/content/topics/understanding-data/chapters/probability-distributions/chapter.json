@@ -30,7 +30,7 @@
     {
       "id": "pd-obj-4",
       "bloom": "apply",
-      "text": "Apply logarithmic transforms (log or log1p) to tame heavily right-skewed money and count features before modelling."
+      "text": "Apply logarithmic transforms (log or log1p) to tame heavily right-skewed money and count features before modeling."
     }
   ],
   "faq": [

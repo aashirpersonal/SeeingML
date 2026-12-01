@@ -20,7 +20,7 @@
     {
       "id": "gb-obj-2",
       "bloom": "apply",
-      "text": "Tune the interaction between learning rate (shrinkage), tree depth, and number of boosting rounds to minimise unseen validation error."
+      "text": "Tune the interaction between learning rate (shrinkage), tree depth, and number of boosting rounds to minimize unseen validation error."
     },
     {
       "id": "gb-obj-3",
@@ -30,10 +30,18 @@
     {
       "id": "gb-obj-4",
       "bloom": "evaluate",
-      "text": "Distinguish the architectural strengths of XGBoost (2nd-order regularised leaves), LightGBM (histogram leaf-wise speed), and CatBoost (ordered native categoricals)."
+      "text": "Distinguish the architectural strengths of XGBoost (2nd-order regularized leaves), LightGBM (histogram leaf-wise speed), and CatBoost (ordered native categoricals)."
     }
   ],
   "faq": [
+    {
+      "question": "What is XGBoost and how does it work?",
+      "answer": "XGBoost (Extreme Gradient Boosting) is a fast, regularized implementation of gradient boosted decision trees. It trains shallow trees sequentially, where each new tree learns to predict the residual errors left behind by the previous ensemble, scaled by a small learning rate and regularized by L1/L2 leaf penalties."
+    },
+    {
+      "question": "Is XGBoost deterministic?",
+      "answer": "XGBoost is deterministic on a single CPU thread when you fix random_state (seed) and keep hyperparameters identical. Small nondeterministic differences can appear if you use row/column subsampling without a fixed seed, change GPU floating-point reduction order, or alter thread counts across hardware."
+    },
     {
       "question": "How does Gradient Boosting work in simple terms?",
       "answer": "Gradient Boosting starts with a simple base prediction (like the average), computes the leftover errors (residuals), and trains a small shallow Decision Tree specifically to predict those errors. It adds a shrunken fraction of that tree's correction and repeats hundreds of times until residuals shrink close to zero."
@@ -48,11 +56,11 @@
     },
     {
       "question": "Should I use XGBoost, LightGBM, or CatBoost?",
-      "answer": "All three are elite tabular models. Pick LightGBM when speed on hundreds of thousands or millions of rows matters most, CatBoost when your table has many messy string categories and you want strong defaults, and XGBoost (or scikit-learn's HistGradientBoosting) as a rock-solid, finely regularised all-rounder."
+      "answer": "All three are elite tabular models. Pick LightGBM when speed on hundreds of thousands or millions of rows matters most, CatBoost when your table has many messy string categories and you want strong defaults, and XGBoost (or scikit-learn's HistGradientBoosting) as a rock-solid, finely regularized all-rounder."
     },
     {
       "question": "Why is it called 'Gradient' Boosting instead of just 'Residual' Boosting?",
-      "answer": "For Squared Error regression, the negative gradient of the loss function happens to equal the exact residual (y - y_hat). Framing each round as fitting negative gradients generalises the exact same algorithm smoothly to Log-Loss classification, Huber loss, Quantile regression, and Ranking losses."
+      "answer": "For Squared Error regression, the negative gradient of the loss function happens to equal the exact residual (y - y_hat). Framing each round as fitting negative gradients generalizes the exact same algorithm smoothly to Log-Loss classification, Huber loss, Quantile regression, and Ranking losses."
     }
   ],
   "sections": [

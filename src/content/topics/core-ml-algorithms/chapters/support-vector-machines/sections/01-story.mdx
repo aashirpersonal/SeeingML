@@ -8,7 +8,7 @@ estimatedMinutes: 8
 keyPoints:
   - "An SVM finds the single widest buffer highway (Maximum Margin) between classes, giving new noisy test points maximum breathing room."
   - "Only the boundary points sitting directly on or inside the margin kerbs (Support Vectors) determine the line; far-away interior points have zero effect."
-  - "Soft-Margin regularisation C balances margin width against training errors: small C ignores noisy outliers for a wide street, while huge C twists into narrow overfit lines."
+  - "Soft-Margin regularization C balances margin width against training errors: small C ignores noisy outliers for a wide street, while huge C twists into narrow overfit lines."
   - "The RBF Kernel Trick draws smooth curved boundaries (like rings) in 2D without building expensive extra columns, controlled by reach parameter gamma (and always paired with StandardScaler!)."
 ---
 
@@ -19,7 +19,7 @@ import { RbfGammaLab } from '@components/labs/svm/RbfGammaLab';
 
 Suppose two rows of microchip test readings sit cleanly apart: green **Pass** chips in the top-right, coral **Defect** chips in the bottom-left. You could draw a thousand different straight lines that achieve 100% Training accuracy. Which line will survive brand-new, slightly noisy chips tomorrow?
 
-A **Support Vector Machine (SVM)** answers with brilliant geometric simplicity: *build the widest possible empty highway between the two classes, and paint the decision boundary straight down the centre!*
+A **Support Vector Machine (SVM)** answers with brilliant geometric simplicity: *build the widest possible empty highway between the two classes, and paint the decision boundary straight down the center!*
 
 Click through the 4 experiments below: compare a risky thin line against the **Maximum-Margin Highway**, then watch what happens when you nudge a **far interior dot** versus a ringed **Support Vector**!
 
@@ -75,11 +75,11 @@ One golden rule before leaving this page: because both geometric margin width an
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the Primal Quadratic Program, Hinge Loss & Dual Mercer Kernels" tag="Thesis / Reference">
-  **1. Soft-Margin Primal Objective (Cortes &amp; Vapnik, 1995):** Given labelled pairs <InlineMath latex="(\mathbf{x}_i, y_i)" /> with <InlineMath latex="y_i \in \{-1, +1\}" />, maximising the geometric margin <InlineMath latex="2 / \|\mathbf{w}\|_2" /> while allowing slack violations <InlineMath latex="\xi_i \ge 0" /> is equivalent to the strictly convex quadratic program:
+  **1. Soft-Margin Primal Objective (Cortes &amp; Vapnik, 1995):** Given labeled pairs <InlineMath latex="(\mathbf{x}_i, y_i)" /> with <InlineMath latex="y_i \in \{-1, +1\}" />, maximizing the geometric margin <InlineMath latex="2 / \|\mathbf{w}\|_2" /> while allowing slack violations <InlineMath latex="\xi_i \ge 0" /> is equivalent to the strictly convex quadratic program:
 
   <MathBlock latex="\min_{\mathbf{w}, b, \boldsymbol{\xi}} \;\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_{i=1}^{n} \xi_i \qquad \text{subject to}\quad y_i(\mathbf{w}^\top \mathbf{x}_i + b) \ge 1 - \xi_i,\;\;\xi_i \ge 0" />
 
-  Eliminating <InlineMath latex="\xi_i" /> reveals the equivalent unconstrained **L2-Regularised Hinge Loss** formulation: <InlineMath latex="\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_{i=1}^{n} \max\!\big(0,\; 1 - y_i(\mathbf{w}^\top \mathbf{x}_i + b)\big)" />. Notice that any point strictly outside the margin (<InlineMath latex="y_i f(\mathbf{x}_i) > 1" />) incurs **exact zero loss and zero gradient**, proving why interior points never move the hyperplane!
+  Eliminating <InlineMath latex="\xi_i" /> reveals the equivalent unconstrained **L2-Regularized Hinge Loss** formulation: <InlineMath latex="\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_{i=1}^{n} \max\!\big(0,\; 1 - y_i(\mathbf{w}^\top \mathbf{x}_i + b)\big)" />. Notice that any point strictly outside the margin (<InlineMath latex="y_i f(\mathbf{x}_i) > 1" />) incurs **exact zero loss and zero gradient**, proving why interior points never move the hyperplane!
 
   **2. Lagrangian Dual &amp; Kernel Substitution:** Introducing Lagrange multipliers <InlineMath latex="0 \le \alpha_i \le C" />, the optimal weight vector satisfies <InlineMath latex="\mathbf{w}^* = \sum_{i=1}^{n} \alpha_i y_i \mathbf{x}_i" />, where <InlineMath latex="\alpha_i > 0" /> holds *exclusively* for **Support Vectors**. Because both training and prediction depend only on pairwise dot products <InlineMath latex="\mathbf{x}_i^\top \mathbf{x}_j" />, replacing them with any positive semi-definite **Mercer Kernel** <InlineMath latex="K(\mathbf{x}_i, \mathbf{x}_j) = \phi(\mathbf{x}_i)^\top \phi(\mathbf{x}_j)" /> implicitly operates in high (or infinite!) dimensional Hilbert space:
 
@@ -114,9 +114,11 @@ print("Support vectors used:", grid.best_estimator_.named_steps["svc"].n_support
 
 ---
 
-## What if your dataset has NO labels at all?
+---
 
-Every model so far (Linear Regression, Logistic Regression, KNN, Decision Trees, Random Forests, Gradient Boosting, and SVMs) trained on **labelled examples** (`Supervised Learning`).
+**What if your dataset has NO labels at all?**
+
+Every model so far (Linear Regression, Logistic Regression, KNN, Decision Trees, Random Forests, Gradient Boosting, and SVMs) trained on **labeled examples** (`Supervised Learning`).
 
 What happens when your company hands you 50,000 raw customer profiles or delivery addresses with **zero labels** and asks you to discover natural groups automatically?
 

@@ -5,9 +5,9 @@
   "slug": "convolutional-neural-networks",
   "title": "Convolutional Neural Networks (CNNs)",
   "shortTitle": "Convolutional Nets (CNNs)",
-  "tagline": "See how sliding 3x3 magnifying filters, stride, padding, and pooling let neural networks recognise visual patterns anywhere in an image.",
+  "tagline": "See how sliding 3x3 magnifying filters, stride, padding, and pooling let neural networks recognize visual patterns anywhere in an image.",
   "overview": "An interactive visual guide to Convolutional Neural Networks (CNNs) for computer vision. Slide 3x3 edge and blur filters across clickable pixel grids, calculate exact output shapes with stride and zero padding, test Max Pooling shift invariance, and compare CNN parameter sharing against dense MLPs.",
-  "realWorldHook": "You do not need separate brain cells to recognise a dog in the top-left corner of a photo versus the bottom-right corner. You scan the image with the same reusable edge and ear detectors everywhere. That shared sliding scanner is a CNN.",
+  "realWorldHook": "You do not need separate brain cells to recognize a dog in the top-left corner of a photo versus the bottom-right corner. You scan the image with the same reusable edge and ear detectors everywhere. That shared sliding scanner is a CNN.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -40,7 +40,7 @@
     },
     {
       "question": "Why are CNNs so much better than plain dense MLPs for images?",
-      "answer": "Flattening a 224x224 RGB image into a dense layer creates tens of millions of weights in a single layer and destroys 2D pixel neighbourhood geometry. A CNN shares the exact same compact 3x3 kernels across the whole image, using thousands of times fewer weights and recognising an object regardless of where it appears."
+      "answer": "Flattening a 224x224 RGB image into a dense layer creates tens of millions of weights in a single layer and destroys 2D pixel neighborhood geometry. A CNN shares the exact same compact 3x3 kernels across the whole image, using thousands of times fewer weights and recognizing an object regardless of where it appears."
     },
     {
       "question": "What is the CNN output size formula for Stride and Padding?",

@@ -38,7 +38,7 @@ Most machine learning resources sit at one of two extremes: dense academic walls
 
 - **Direct manipulation within seconds.** Every guide drops you straight into live, interactive visuals: drag data points to bend an OLS regression line, paint KNN decision boundaries, step gradients backward through neurons, slide 3x3 CNN kernels, and hover live Transformer self-attention beams.
 - **Grounded in real-world stories.** Instead of abstract `x` and `y`, every guide follows a concrete scenario (London flat prices, bank fraud alerts, coffee bean tasting, credit scoring, pronoun disambiguation).
-- **Intuition upfront, thesis-grade rigour optional.** Beginners are never blocked by formulas. Collapsible **Deep Dive** drawers unpack exact derivations, runnable Python / NumPy / PyTorch code, and 1-click BibTeX & APA citations whenever you want to go deeper.
+- **Intuition upfront, thesis-grade rigor optional.** Beginners are never blocked by formulas. Collapsible **Deep Dive** drawers unpack exact derivations, runnable Python / NumPy / PyTorch code, and 1-click BibTeX & APA citations whenever you want to go deeper.
 - **Zero friction.** Free, static, fast, warm dark and warm light themes, keyboard accessible, with zero accounts, zero paywalls, and zero LMS bloat.
 
 ---
@@ -84,7 +84,7 @@ Every guide lives at a clean canonical URL (`/learn/<slug>`) browsable in one cl
 | **[02 · Working With Data](https://seeingml.com/learn/#working-with-data)** | 8 | 32 | Descriptive stats, distributions, missing data & outliers, encoding, scaling, distance metrics, feature engineering, PCA |
 | **[03 · Core ML Models](https://seeingml.com/learn/#core-ml-models)** | 6 | 24 | KNN, Decision Trees, Random Forests, Gradient Boosting (XGBoost/LightGBM), SVMs, K-Means Clustering |
 | **[04 · Neural Networks & Deep Learning](https://seeingml.com/learn/#neural-networks-deep-learning)** | 6 | 24 | Perceptrons & XOR, ReLU/Sigmoid/GELU activations, Backpropagation, SGD & Adam, Dropout & Batch Norm, CNNs |
-| **[05 · Modern AI & LLMs](https://seeingml.com/learn/#modern-ai-llms)** | 6 | 24 | BPE tokenisation & embeddings, Self-Attention, Transformers, Temperature/Top-P decoding, LoRA & RLHF, RAG & AI Agents |
+| **[05 · Modern AI & LLMs](https://seeingml.com/learn/#modern-ai-llms)** | 6 | 24 | BPE tokenization & embeddings, Self-Attention, Transformers, Temperature/Top-P decoding, LoRA & RLHF, RAG & AI Agents |
 | **[Visual Math Toolkit](https://seeingml.com/learn/#math-toolkit)** *(Optional)* | 6 | 24 | Vectors & dot products, span & basis, matrix transformations, eigenvectors, gradients, the chain rule |
 
 <details>
@@ -153,7 +153,7 @@ SeeingML builds into pure static HTML, CSS, and selective React islands (`43` st
 | Framework | [Astro 5](https://astro.build) (`output: 'static'`) | Static site generation, MDX content layer, XML sitemap |
 | Language | TypeScript (`strict: true`) | End-to-end typed content schemas and math engines |
 | Interactivity | React 19 Islands | 154 focused direct-manipulation labs hydrated only where needed |
-| Visualisation | Declarative React SVG + D3 | Theme-aware CSS custom properties (`var(--color-*)`) with instant warm-dark/warm-light switching |
+| Visualization | Declarative React SVG + D3 | Theme-aware CSS custom properties (`var(--color-*)`) with instant warm-dark/warm-light switching |
 | Styling | [Tailwind CSS v4](https://tailwindcss.com) | `@theme` design tokens in `src/styles/global.css` |
 | Math Rendering | KaTeX (`htmlAndMathml`) | Server-rendered equations with accessible MathML and bundled CSS |
 | Social Cards | `@resvg/resvg-js` | Build-time script generating 42 bespoke `1200x630` PNG social cards directly from the site's rendered SVGs |

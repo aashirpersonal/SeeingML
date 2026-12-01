@@ -4,10 +4,10 @@ const ENGINES = [
   {
     id: 'xgboost',
     name: 'XGBoost',
-    tagline: 'The Regularised All-Rounder (Chen & Guestrin, 2016)',
+    tagline: 'The Regularized All-Rounder (Chen & Guestrin, 2016)',
     growth: 'Depth-wise (balanced levels) with optional histogram mode',
     superpower: 'Uses both 1st-order gradients (g) and 2nd-order curvature (h) plus explicit L1/L2 penalties on leaf weights, and learns optimal paths for missing NaN values automatically.',
-    bestFor: 'General tabular benchmarks, Kaggle competitions, finance & risk scoring where fine-grained regularisation shines.',
+    bestFor: 'General tabular benchmarks, Kaggle competitions, finance & risk scoring where fine-grained regularization shines.',
     speedPct: 74,
     catPct: 68,
     regPct: 96,
@@ -28,7 +28,7 @@ const ENGINES = [
     name: 'CatBoost',
     tagline: 'The Categorical & Low-Tuning Specialist (Yandex, 2018)',
     growth: 'Oblivious (symmetric) trees where every node at a depth shares one split rule',
-    superpower: 'Ordered Target Statistics encode raw string categories (city, merchant, postcode) with zero target leakage, and symmetric trees act like built-in regularisation with fast CPU inference.',
+    superpower: 'Ordered Target Statistics encode raw string categories (city, merchant, postcode) with zero target leakage, and symmetric trees act like built-in regularization with fast CPU inference.',
     bestFor: 'Category-heavy business tables (e-commerce, ad clicks, insurance) where you want top accuracy right out of the box with minimal tuning.',
     speedPct: 72,
     catPct: 98,
@@ -90,7 +90,7 @@ export function ModernGbdtsLab() {
             {[
               { label: 'Big-Data Speed', pct: active.speedPct },
               { label: 'Native Categoricals', pct: active.catPct },
-              { label: 'Out-of-Box Regularisation', pct: active.regPct },
+              { label: 'Out-of-Box Regularization', pct: active.regPct },
             ].map((bar) => (
               <div key={bar.label}>
                 <div className="mb-1 flex items-center justify-between text-[11px]">

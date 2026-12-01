@@ -18,7 +18,7 @@
         "It eliminates the need to clean bad features"
       ],
       "correct": 0,
-      "explanation": "On small datasets, one unlucky 12-patient validation draw can swing accuracy by 20 points. Rotating every slice through the validation role stabilises the estimate and reveals fold-to-fold spread.",
+      "explanation": "On small datasets, one unlucky 12-patient validation draw can swing accuracy by 20 points. Rotating every slice through the validation role stabilizes the estimate and reveals fold-to-fold spread.",
       "linkedObjective": "cv-obj-1"
     },
     {
@@ -32,7 +32,7 @@
         "Using the same single scan in every fold"
       ],
       "correct": 0,
-      "explanation": "Shuffling scans puts the same person in both train and validation, inflating accuracy by memorising anatomy. Group K-Fold guarantees every validation fold tests truly unseen patients.",
+      "explanation": "Shuffling scans puts the same person in both train and validation, inflating accuracy by memorizing anatomy. Group K-Fold guarantees every validation fold tests truly unseen patients.",
       "linkedObjective": "cv-obj-3"
     },
     {

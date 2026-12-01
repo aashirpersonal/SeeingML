@@ -44,7 +44,7 @@ const PRESETS: MatrixPreset[] = [
     status: 'deficient',
     badge: 'Rank 2 / 3 (Rank-Deficient!)',
     rule: 'Dist_mi = 0.621 × Dist_km (exact duplicate direction).',
-    mlLesson: '3 columns only span a 2D subspace! Drop one unit column or add Ridge L2 regularisation so weights do not explode.',
+    mlLesson: '3 columns only span a 2D subspace! Drop one unit column or add Ridge L2 regularization so weights do not explode.',
   },
   {
     id: 'onehot',

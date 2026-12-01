@@ -7,9 +7,9 @@ title: "Overfitting and Underfitting Explained Visually"
 estimatedMinutes: 8
 keyPoints:
   - "Underfitting means a model is too simple to capture the real pattern, leaving high error on both training and unseen test data."
-  - "Overfitting means a model bends wildly to memorise random noise in the training set, driving training error near zero while unseen test error explodes."
+  - "Overfitting means a model bends wildly to memorize random noise in the training set, driving training error near zero while unseen test error explodes."
   - "Bias measures systematic stubborn error; variance measures how wildly predictions wobble when trained on a different sample. The best model balances both."
-  - "Learning curves tell you what to spend time on next: a wide train-vs-validation gap calls for more data or regularisation, while two high flat curves call for a smarter model or better clues."
+  - "Learning curves tell you what to spend time on next: a wide train-vs-validation gap calls for more data or regularization, while two high flat curves call for a smarter model or better clues."
 ---
 
 import { ComplexityWiggleLab } from '@components/labs/overfitting/ComplexityWiggleLab';
@@ -17,7 +17,7 @@ import { BiasVarianceLab } from '@components/labs/overfitting/BiasVarianceLab';
 import { CuresForOverfittingLab } from '@components/labs/overfitting/CuresForOverfittingLab';
 import { LearningCurvesLab } from '@components/labs/overfitting/LearningCurvesLab';
 
-Picture a small neighbourhood café trying to predict daily **iced-coffee sales** from outside temperature. Sales climb quickly as mornings warm up from 8°C to 24°C, then level off above 30°C when people stay indoors.
+Picture a small neighborhood café trying to predict daily **iced-coffee sales** from outside temperature. Sales climb quickly as mornings warm up from 8°C to 24°C, then level off above 30°C when people stay indoors. Matching that curve without chasing random daily noise is the core tension of **overfitting vs. underfitting** and the **bias-variance tradeoff**.
 
 You only have **11 past days** of noisy sales logs (one sunny Tuesday happened to have a street fair; one warm Friday had a sudden shower). Now you pick how flexible your prediction curve should be:
 
@@ -31,12 +31,12 @@ Drag the **Model Flexibility** slider below from **Degree 1** up to **Degree 9**
 <ComplexityWiggleLab client:load />
 
 Notice the unmistakable fingerprint on the right chart:
-- **Training error** (purple) drops forever as you add flexibility. It can *always* look better by memorising harder.
+- **Training error** (purple) drops forever as you add flexibility. It can *always* look better by memorizing harder.
 - **Unseen test error** (red) drops into a sweet-spot valley around **Degree 2 to 3**, then climbs sharply back upward as the curve starts chasing random daily noise.
 
 ---
 
-## Why this happens: the bias-variance tradeoff
+## Overfitting vs. Underfitting and the Bias-Variance Tradeoff
 
 Every mistake a model makes on unseen data splits cleanly into two human behaviours:
 
@@ -59,10 +59,10 @@ Suppose you already have a wildly overfit **Degree-9** model with ugly rollercoa
 
 You have three reliable levers:
 1. **Collect more training examples:** Random blips average out when the model sees 35 days instead of 11.
-2. **Add regularisation (Ridge penalty):** Charge the model a tiny tax on huge weights so it prefers smooth, gentle curves unless the data genuinely demands a bend.
+2. **Add regularization (Ridge penalty):** Charge the model a tiny tax on huge weights so it prefers smooth, gentle curves unless the data genuinely demands a bend.
 3. **Simplify the model:** Lower its degree or drop noisy features.
 
-Start from the wild overfit state below and test each cure one by one. Watch the **Weight Magnitude** number shrink as Ridge regularisation tames the wild swings!
+Start from the wild overfit state below and test each cure one by one. Watch the **Weight Magnitude** number shrink as Ridge regularization tames the wild swings!
 
 <div id="cures" class="scroll-mt-24"></div>
 
@@ -82,28 +82,28 @@ You can tell in five minutes by plotting **Learning Curves** (Training Error vs.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See the Bias-Variance theorem, Ridge regularisation & modern double descent" tag="Thesis / Reference">
+<DeepDive title="See the Bias-Variance theorem, Ridge regularization & modern double descent" tag="Thesis / Reference">
   **1. Exact Bias-Variance Decomposition:** Suppose true outcomes follow <InlineMath latex="y = f(x) + \varepsilon" /> with <InlineMath latex="\mathbb{E}[\varepsilon]=0" /> and <InlineMath latex="\text{Var}(\varepsilon)=\sigma_\varepsilon^2" />. For any estimator <InlineMath latex="\hat{f}(x)" /> trained on random sample <InlineMath latex="S" />, the expected squared prediction error at an unseen test point <InlineMath latex="x" /> decomposes exactly into three non-negative terms:
 
   <MathBlock latex="\mathbb{E}_{S,\varepsilon}\!\left[(y - \hat{f}(x))^2\right] = \underbrace{\left(\mathbb{E}_S[\hat{f}(x)] - f(x)\right)^2}_{\text{Bias}^2} + \underbrace{\mathbb{E}_S\!\left[\left(\hat{f}(x) - \mathbb{E}_S[\hat{f}(x)]\right)^2\right]}_{\text{Variance}} + \underbrace{\sigma_\varepsilon^2}_{\text{Irreducible Noise}}" />
 
-  **2. Penalised Empirical Risk (Ridge L2 vs. Lasso L1):** Regularisation constrains effective hypothesis complexity by adding a norm penalty on the slope weights (leaving the intercept <InlineMath latex="b" /> unpenalised so baseline shifts remain free):
+  **2. Penalized Empirical Risk (Ridge L2 vs. Lasso L1):** Regularization constrains effective hypothesis complexity by adding a norm penalty on the slope weights (leaving the intercept <InlineMath latex="b" /> unpenalised so baseline shifts remain free):
 
   <MathBlock latex="\hat{\mathbf{w}}_{\text{Ridge}} = \arg\min_{\mathbf{w}} \left\{ \frac{1}{n}\sum_{i=1}^n \left(y_i - b - \mathbf{\phi}(x_i)^\top \mathbf{w}\right)^2 + \lambda \|\mathbf{w}\|_2^2 \right\}" />
 
   With Ridge (<InlineMath latex="\ell_2" />), the closed-form solution becomes <InlineMath latex="\hat{\mathbf{w}} = (\mathbf{\Phi}^\top\mathbf{\Phi} + n\lambda \mathbf{I})^{-1}\mathbf{\Phi}^\top\mathbf{y}" />, shrinking correlated weights smoothly toward zero. Replacing <InlineMath latex="\|\mathbf{w}\|_2^2" /> with **Lasso** (<InlineMath latex="\ell_1" />, <InlineMath latex="\|\mathbf{w}\|_1" />) drives irrelevant feature weights to *exact* zero, performing automatic feature selection.
 
-  **3. Modern Thesis Note (Double Descent):** In classical parametric models (linear models, fixed-basis polynomials, shallow trees), test error follows the U-shaped curve shown in Lab 1. In heavily overparameterised deep neural networks, Belkin et al. (2019, *PNAS*) documented **double descent**: test error peaks sharply at the interpolation threshold where parameters match sample count, then descends a second time as gradient descent selects minimum-norm interpolating solutions. Even there, validation curves and regularisation (weight decay, dropout, data augmentation) remain the primary guardrails.
+  **3. Modern Thesis Note (Double Descent):** In classical parametric models (linear models, fixed-basis polynomials, shallow trees), test error follows the U-shaped curve shown in Lab 1. In heavily overparameterised deep neural networks, Belkin et al. (2019, *PNAS*) documented **double descent**: test error peaks sharply at the interpolation threshold where parameters match sample count, then descends a second time as gradient descent selects minimum-norm interpolating solutions. Even there, validation curves and regularization (weight decay, dropout, data augmentation) remain the primary guardrails.
 </DeepDive>
 
-<DeepDive title="See Ridge regularisation & learning curves in Python" tag="Optional Code">
+<DeepDive title="See Ridge regularization & learning curves in Python" tag="Optional Code">
   <CodeBlock language="python">{`import numpy as np
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.linear_model import Ridge
 from sklearn.metrics import root_mean_squared_error
 
-# Compare unregularised degree-9 vs Ridge-regularised degree-9
+# Compare unregularized degree-9 vs Ridge-regularized degree-9
 raw_poly = make_pipeline(PolynomialFeatures(9), StandardScaler(), Ridge(alpha=1e-7))
 calm_poly = make_pipeline(PolynomialFeatures(9), StandardScaler(), Ridge(alpha=0.5))
 
@@ -118,6 +118,6 @@ print("Ridge   Test RMSE:", round(root_mean_squared_error(y_test, calm_poly.pred
 
 ## Quick diagnosis cheat sheet
 
-1. **Train error high AND Validation error high?** You are **underfitting**. Add richer features, reduce regularisation, or try a more expressive model. Don't waste budget collecting more of the same data yet.
-2. **Train error tiny AND Validation error much higher?** You are **overfitting**. Collect more training examples, dial up regularisation (L2 / dropout / tree depth limit), or simplify the model.
+1. **Train error high AND Validation error high?** You are **underfitting**. Add richer features, reduce regularization, or try a more expressive model. Don't waste budget collecting more of the same data yet.
+2. **Train error tiny AND Validation error much higher?** You are **overfitting**. Collect more training examples, dial up regularization (L2 / dropout / tree depth limit), or simplify the model.
 3. **Not enough rows for a trustworthy single validation curve?** Next up in [Cross-Validation](/learn/cross-validation/), you will learn how to rotate every slice of a small dataset through the exam seat for a rock-solid score.

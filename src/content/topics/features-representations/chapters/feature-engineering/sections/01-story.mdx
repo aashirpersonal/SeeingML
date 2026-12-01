@@ -57,7 +57,7 @@ Click **Retrain on Slightly Different Sample** below with both twins kept vs. dr
 
 ## Pruning junk columns automatically with Lasso (L1)
 
-Real tables often carry deadweight columns (internal IDs, random listing weekdays, noisy metadata) that encourage overfitting. One of the cleanest ways to prune junk automatically is **Lasso (L1) regularisation**, which shrinks weak weights all the way to **exact zero**.
+Real tables often carry deadweight columns (internal IDs, random listing weekdays, noisy metadata) that encourage overfitting. One of the cleanest ways to prune junk automatically is **Lasso (L1) regularization**, which shrinks weak weights all the way to **exact zero**.
 
 Slide the Lasso penalty `λ` upward below and watch the three random noise columns drop to `0.00 (Pruned!)` while the three real clues survive and unseen test error falls.
 
@@ -68,7 +68,7 @@ Slide the Lasso penalty `λ` upward below and watch the three random noise colum
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Pearson r, Variance Inflation Factor (VIF) & Lasso L1 Selection" tag="Thesis / Reference">
-  **1. Pearson Correlation Coefficient (<InlineMath latex="r" />):** Measures strictly *linear* covariance normalised by both standard deviations:
+  **1. Pearson Correlation Coefficient (<InlineMath latex="r" />):** Measures strictly *linear* covariance normalized by both standard deviations:
 
   <MathBlock latex="r_{xy} = \frac{\sum_{i=1}^{n}(x_i - \bar{x})(y_i - \bar{y})}{\sqrt{\sum_{i=1}^{n}(x_i - \bar{x})^2}\sqrt{\sum_{i=1}^{n}(y_i - \bar{y})^2}} \in [-1, 1]" />
 
@@ -106,6 +106,8 @@ print("Selected features:", kept)`}</CodeBlock>
 
 ---
 
-## Final step in Path 02: compressing dozens of correlated columns cleanly
+---
+
+**Final step in Path 02: compressing dozens of correlated columns cleanly**
 
 What if you have 30 correlated sensor or financial columns where *every* column carries a slice of truth, so you cannot simply drop 25 of them? Next up in [Principal Component Analysis (PCA)](/learn/principal-component-analysis/), you will rotate and compress high-dimensional clouds into a handful of super-features while keeping almost all the information.

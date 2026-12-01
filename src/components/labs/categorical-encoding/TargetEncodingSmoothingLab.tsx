@@ -21,7 +21,7 @@ export function TargetEncodingSmoothingLab() {
 
   const reaction =
     smoothingM === 0
-      ? `Zero smoothing (m = 0): the tiny street with just 1 observed flat gets encoded as 100% luxury! That memorises a single row and overfits badly on unseen flats. Slide Smoothing m up to 10!`
+      ? `Zero smoothing (m = 0): the tiny street with just 1 observed flat gets encoded as 100% luxury! That memorizes a single row and overfits badly on unseen flats. Slide Smoothing m up to 10!`
       : `With Smoothing m = ${smoothingM}, the 1-flat street gets pulled calmly toward the 30% city average (${rareEncoded}%), while the busy 150-flat street barely moves (${busyEncoded}%) because we have plenty of real evidence there.`;
 
   return (

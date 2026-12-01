@@ -76,7 +76,7 @@ export function WhyScaleMattersLab() {
 
       {/* SVG Map */}
       <div className="px-4 pb-2 pt-3">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" aria-label="Customer age versus salary comparing nearest neighbour before and after feature scaling">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" aria-label="Customer age versus salary comparing nearest neighbor before and after feature scaling">
           {[45000, 52000, 60000, 66000].map((s) => (
             <g key={s}>
               <line x1={PAD.left} x2={PAD.left + PW} y1={sy(s)} y2={sy(s)} stroke="var(--color-border-subtle)" />
@@ -136,7 +136,7 @@ export function WhyScaleMattersLab() {
       <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-3.5">
         <div className="mb-2 flex items-center justify-between font-mono text-xs">
           <span className="text-[var(--color-text-muted)]">
-            Model picks nearest neighbour:{' '}
+            Model picks nearest neighbor:{' '}
             <strong className={winner === 'C' ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}>
               {winner === 'C' ? 'Candidate C (29 yrs, £58k) ✓' : 'Candidate B (62 yrs, £52.4k) ✗'}
             </strong>

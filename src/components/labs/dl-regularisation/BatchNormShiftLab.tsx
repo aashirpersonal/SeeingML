@@ -32,11 +32,11 @@ export function BatchNormShiftLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[#4aaa80]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 2: Re-Centring Drifting Activations With BatchNorm &amp; LayerNorm
+            Interactive Lab 2: Re-Centering Drifting Activations With BatchNorm &amp; LayerNorm
           </span>
         </div>
 
-        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Toggle normalisation layer">
+        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Toggle normalization layer">
           <button
             type="button"
             aria-pressed={!normOn}
@@ -55,13 +55,13 @@ export function BatchNormShiftLab() {
               normOn ? 'bg-[#4aaa80] text-white' : 'text-[var(--color-text-muted)]'
             }`}
           >
-            Normalisation ON (μ=0, σ=1)
+            Normalization ON (μ=0, σ=1)
           </button>
         </div>
       </div>
 
       <div className="px-4 pb-2 pt-3">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]" aria-label="Histogram of hidden layer activations before and after normalisation">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]" aria-label="Histogram of hidden layer activations before and after normalization">
           {/* Sweet active zone around z = -2..+2 */}
           <rect x={sx(-2)} y={PAD.top} width={Number((sx(2) - sx(-2)).toFixed(1))} height={PH} fill="#4aaa80" fillOpacity={0.11} />
           <text x={sx(0)} y={PAD.top + 13} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#4aaa80">
@@ -131,10 +131,10 @@ export function BatchNormShiftLab() {
 
         <p aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
           {!normOn
-            ? 'Without normalisation, tiny weight shifts in Layer 1 snowball into massive skewed activations in Layer 5 (mean +4.4!), pushing signals into unstable or flat zones and forcing tiny learning rates.'
+            ? 'Without normalization, tiny weight shifts in Layer 1 snowball into massive skewed activations in Layer 5 (mean +4.4!), pushing signals into unstable or flat zones and forcing tiny learning rates.'
             : variant === 'bn'
-              ? 'BatchNorm re-centres each feature channel across the mini-batch to mean = 0, std = 1 (then applies learnable scale γ and shift β), letting CNNs train 5x faster with higher learning rates! At test time it uses saved running averages.'
-              : 'LayerNorm (and faster RMSNorm used in Llama & Gemma) normalises across features INSIDE each single token independently! Because it never depends on batch size, it works identically for batch size 1 and variable-length LLM sentences.'}
+              ? 'BatchNorm re-centers each feature channel across the mini-batch to mean = 0, std = 1 (then applies learnable scale γ and shift β), letting CNNs train 5x faster with higher learning rates! At test time it uses saved running averages.'
+              : 'LayerNorm (and faster RMSNorm used in Llama & Gemma) normalizes across features INSIDE each single token independently! Because it never depends on batch size, it works identically for batch size 1 and variable-length LLM sentences.'}
         </p>
       </div>
     </div>

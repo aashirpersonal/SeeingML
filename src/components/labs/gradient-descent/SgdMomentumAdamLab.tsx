@@ -37,8 +37,8 @@ export function SgdMomentumAdamLab() {
       : view === 'momentum'
         ? `SGD + Momentum (Final Loss ${paths.mom[paths.mom.length - 1].loss.toFixed(2)}): acting like a heavy bowling ball rolling downhill, opposite vertical zig-zags cancel out while consistent horizontal pushes build speed cleanly!`
         : view === 'adam'
-          ? `Adam Optimiser (Final Loss ${paths.adam[paths.adam.length - 1].loss.toFixed(2)}): combines Momentum with per-weight adaptive scaling (dividing steep axes by their gradient RMS and boosting gentle axes), cutting straight to the bullseye!`
-          : 'All 3 optimisers launched from the exact same ridge (-3.6, +1.15) for 26 steps: notice Coral SGD trapped bouncing up and down, Amber Momentum rolling smoothly through, and Green Adam steering right into the minimum!';
+          ? `Adam Optimizer (Final Loss ${paths.adam[paths.adam.length - 1].loss.toFixed(2)}): combines Momentum with per-weight adaptive scaling (dividing steep axes by their gradient RMS and boosting gentle axes), cutting straight to the bullseye!`
+          : 'All 3 optimizers launched from the exact same ridge (-3.6, +1.15) for 26 steps: notice Coral SGD trapped bouncing up and down, Amber Momentum rolling smoothly through, and Green Adam steering right into the minimum!';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -50,7 +50,7 @@ export function SgdMomentumAdamLab() {
           </span>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose optimiser to display">
+        <div className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose optimizer to display">
           {([
             { id: 'sgd' as const, label: 'Vanilla SGD' },
             { id: 'momentum' as const, label: 'Momentum' },
@@ -121,7 +121,7 @@ export function SgdMomentumAdamLab() {
           <text x={PAD.left + PW - 8} y={PAD.top + 28} textAnchor="end" fontSize="10" fontWeight="600" fill="#d4904a">● SGD + Momentum</text>
           <text x={PAD.left + PW - 8} y={PAD.top + 42} textAnchor="end" fontSize="10" fontWeight="600" fill="#4aaa80">● Adam</text>
           <text x={PAD.left + PW / 2} y={H - 8} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Top-Down Map of a Steep Narrow Ravine (26 Optimiser Steps Each)
+            Top-Down Map of a Steep Narrow Ravine (26 Optimizer Steps Each)
           </text>
         </svg>
       </div>

@@ -20,7 +20,7 @@
     {
       "id": "cv-obj-2",
       "bloom": "apply",
-      "text": "Trace how K-fold cross-validation rotates every example through validation once and summarises performance with mean and standard deviation."
+      "text": "Trace how K-fold cross-validation rotates every example through validation once and summarizes performance with mean and standard deviation."
     },
     {
       "id": "cv-obj-3",
@@ -52,7 +52,7 @@
     },
     {
       "question": "What is Group K-Fold and when do I need it?",
-      "answer": "Group K-Fold ensures that all records belonging to the same underlying entity (such as multiple MRI scans from one patient or multiple sessions from one user) stay together in either Train or Validation, preventing the model from memorising individual identities."
+      "answer": "Group K-Fold ensures that all records belonging to the same underlying entity (such as multiple MRI scans from one patient or multiple sessions from one user) stay together in either Train or Validation, preventing the model from memorizing individual identities."
     }
   ],
   "sections": [

@@ -26,13 +26,13 @@
       "type": "multiple-choice",
       "question": "Why did LLMs historically struggle to count how many times the letter 'r' appears in 'strawberry'?",
       "options": [
-        "The tokeniser converts 'strawberry' into opaque multi-letter integer IDs ('straw' + 'berry'), so the model never sees individual characters directly",
+        "The tokenizer converts 'strawberry' into opaque multi-letter integer IDs ('straw' + 'berry'), so the model never sees individual characters directly",
         "The model does not know the alphabet",
         "Cosine similarity cannot compare fruits",
         "Because 'r' is removed during embedding lookup"
       ],
       "correct": 0,
-      "explanation": "Subword tokenisation hides character-level spelling inside single integer IDs, making spelling and letter-counting puzzles surprisingly awkward without extra reasoning or code tools.",
+      "explanation": "Subword tokenization hides character-level spelling inside single integer IDs, making spelling and letter-counting puzzles surprisingly awkward without extra reasoning or code tools.",
       "linkedObjective": "tok-obj-1"
     },
     {
@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "Under the hood, a neural network's token embedding layer (nn.Embedding) is simply a learnable lookup matrix of shape (Vocab Size × d_model) updated via Backpropagation.",
       "correct": true,
-      "explanation": "True! Each token ID selects one row vector from that trainable table, and gradients during training gradually organise similar tokens into clean geometric clusters.",
+      "explanation": "True! Each token ID selects one row vector from that trainable table, and gradients during training gradually organize similar tokens into clean geometric clusters.",
       "linkedObjective": "tok-obj-2"
     }
   ]

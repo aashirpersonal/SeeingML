@@ -39,7 +39,7 @@ export function KnnBoundaryLab() {
 
   const reaction =
     k === 1
-      ? 'K = 1 (High Variance / Overfitting): notice the jagged little green island carved right inside the orange Dark Roast zone and the orange island inside Light Roast! It memorises every noisy bean with 100% training accuracy and pays for it on new beans.'
+      ? 'K = 1 (High Variance / Overfitting): notice the jagged little green island carved right inside the orange Dark Roast zone and the orange island inside Light Roast! It memorizes every noisy bean with 100% training accuracy and pays for it on new beans.'
       : k === 5
         ? 'K = 5 (Balanced Sweet Spot): those two noisy outlier islands vanish cleanly, leaving a smooth, trustworthy diagonal boundary between Light and Dark roasts.'
         : 'K = 15 (High Bias / Underfitting): averaging almost the entire dataset smears away real local nuance, letting the bigger group slowly swallow borderline regions.';

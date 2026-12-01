@@ -58,7 +58,7 @@ export function WhenKMeansBreaksLab() {
     blobs: {
       verdict: 'K-Means Shines!',
       color: 'text-[var(--color-domain-4)]',
-      text: 'Equal-sized, roughly spherical (round) clusters are K-Means heaven. Straight perpendicular Voronoi fences divide the two neighbourhoods cleanly and run fast even on millions of rows.',
+      text: 'Equal-sized, roughly spherical (round) clusters are K-Means heaven. Straight perpendicular Voronoi fences divide the two neighborhoods cleanly and run fast even on millions of rows.',
     },
     rings: {
       verdict: 'K-Means Fails! Switch to DBSCAN',

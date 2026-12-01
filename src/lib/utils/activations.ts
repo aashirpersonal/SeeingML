@@ -54,8 +54,8 @@ export const ACTIVATIONS: readonly ActivationSpec[] = [
     id: 'tanh',
     name: 'Tanh',
     range: '(-1, 1)',
-    whereUsed: 'Recurrent gates (LSTM/GRU) and centred hidden layers',
-    summary: 'Zero-centred version of Sigmoid ranging from -1 to +1 with stronger peak slope (1.0 at z = 0), yet still saturates flat to 0 slope in the tails.',
+    whereUsed: 'Recurrent gates (LSTM/GRU) and centered hidden layers',
+    summary: 'Zero-centered version of Sigmoid ranging from -1 to +1 with stronger peak slope (1.0 at z = 0), yet still saturates flat to 0 slope in the tails.',
     fn: (z) => round4(Math.tanh(z)),
     deriv: (z) => {
       const t = Math.tanh(z);

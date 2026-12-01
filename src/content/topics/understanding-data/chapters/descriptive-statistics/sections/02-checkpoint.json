@@ -52,7 +52,7 @@
     {
       "id": "ds-q4",
       "type": "true-or-false",
-      "statement": "If a dataset has a Mean of 50 and Standard Deviation of 15, the values are guaranteed to form a single symmetric bell curve centred at 50.",
+      "statement": "If a dataset has a Mean of 50 and Standard Deviation of 15, the values are guaranteed to form a single symmetric bell curve centered at 50.",
       "correct": false,
       "explanation": "False! A right-skewed distribution or a bimodal distribution with two separate peaks (and an empty trough at 50) can share the exact same Mean and Standard Deviation. Always plot a histogram.",
       "linkedObjective": "ds-obj-4"

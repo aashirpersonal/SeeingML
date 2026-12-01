@@ -12,7 +12,7 @@
       "type": "multiple-choice",
       "question": "Why does a raw Pretrained Base Model often fail to act like a helpful assistant until Supervised Fine-Tuning (SFT) and RLHF/DPO are applied?",
       "options": [
-        "Pretraining optimises raw internet document continuation (autocomplete), whereas SFT and RLHF/DPO explicitly teach conversational helpfulness, honesty, and instruction following",
+        "Pretraining optimizes raw internet document continuation (autocomplete), whereas SFT and RLHF/DPO explicitly teach conversational helpfulness, honesty, and instruction following",
         "Pretrained base models have zero knowledge of English grammar",
         "Base models do not use Self-Attention",
         "Pretraining runs without Backpropagation"
@@ -52,7 +52,7 @@
     {
       "id": "pt-q4",
       "type": "true-or-false",
-      "statement": "Direct Preference Optimisation (DPO) achieves preference alignment without training a separate Reward Model or running an online PPO loop.",
+      "statement": "Direct Preference Optimization (DPO) achieves preference alignment without training a separate Reward Model or running an online PPO loop.",
       "correct": true,
       "explanation": "True! DPO mathematically collapses the KL-constrained RLHF objective into a clean direct loss over Chosen vs. Rejected pairs using just the policy and a frozen reference model.",
       "linkedObjective": "pt-obj-3"

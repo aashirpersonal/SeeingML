@@ -1,10 +1,10 @@
 import { useState } from 'react';
 
 const MODELS = [
-  { name: 'K-Nearest Neighbours (KNN)', needs: true, why: 'Computes raw Euclidean distance between rows; large-unit columns drown out small ones.' },
+  { name: 'K-Nearest Neighbors (KNN)', needs: true, why: 'Computes raw Euclidean distance between rows; large-unit columns drown out small ones.' },
   { name: 'Linear / Logistic (Ridge & Lasso)', needs: true, why: 'L1/L2 penalties punish weight size. Unscaled features receive unfairly harsh or tiny penalties.' },
   { name: 'Neural Networks & Deep Learning', needs: true, why: 'Gradient descent zigzags on unscaled inputs and activation functions saturate immediately.' },
-  { name: 'PCA & K-Means Clustering', needs: true, why: 'Both maximise variance / shrink Euclidean distance; £500k house prices overwhelm 1–5 room counts.' },
+  { name: 'PCA & K-Means Clustering', needs: true, why: 'Both maximize variance / shrink Euclidean distance; £500k house prices overwhelm 1–5 room counts.' },
   { name: 'Decision Trees & Random Forests', needs: false, why: 'Trees split one column at a time using thresholds (Salary > £50k). Multiplying a column by 1,000 never changes the split!' },
   { name: 'Gradient Boosted Trees (XGBoost / LightGBM)', needs: false, why: 'Rank-based tree splits depend only on sorted order, making them naturally invariant to monotonic scaling.' },
 ] as const;

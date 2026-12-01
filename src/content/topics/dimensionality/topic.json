@@ -4,28 +4,42 @@
   "slug": "dimensionality",
   "title": "Dimensionality Reduction",
   "shortTitle": "Dimensionality",
-  "tagline": "Compress dozens of correlated columns cleanly with PCA, and visualise complex clusters with t-SNE and UMAP.",
-  "description": "Learn Principal Component Analysis (PCA) visually by rotating axes to maximise variance and minimise reconstruction error, read scree plots, avoid scaling traps, and compare PCA against t-SNE and UMAP.",
+  "tagline": "Compress dozens of correlated columns cleanly with PCA, and visualize complex clusters with t-SNE and UMAP.",
+  "description": "Learn Principal Component Analysis (PCA) visually by rotating axes to maximize variance and minimize reconstruction error, read scree plots, avoid scaling traps, and compare PCA against t-SNE and UMAP.",
   "overviewMdx": "topics/dimensionality/overview.mdx",
-  "glossaryTerms": ["pca", "explained-variance", "tsne", "umap"],
-  "chapters": ["principal-component-analysis"],
+  "glossaryTerms": [
+    "pca",
+    "explained-variance",
+    "tsne",
+    "umap"
+  ],
+  "chapters": [
+    "principal-component-analysis"
+  ],
   "order": 3,
   "estimatedMinutes": 8,
   "difficulty": "foundational",
   "prerequisites": [
     {
       "topicId": "features-representations",
-      "reason": "PCA relies directly on standardised features and geometric projections.",
+      "reason": "PCA relies directly on standardized features and geometric projections.",
       "essential": false
     }
   ],
-  "relatedTopics": ["features-representations"],
+  "relatedTopics": [
+    "features-representations"
+  ],
   "furtherReading": [],
   "seo": {
     "title": "Dimensionality Reduction & PCA | SeeingML",
     "description": "Interactive visual guide to Principal Component Analysis (PCA), scree plots, and t-SNE vs. UMAP.",
-    "keywords": ["principal component analysis", "dimensionality reduction", "scree plot", "t-SNE vs UMAP"],
-    "canonicalUrl": "https://seeingml.com/learn/principal-component-analysis",
+    "keywords": [
+      "principal component analysis",
+      "dimensionality reduction",
+      "scree plot",
+      "t-SNE vs UMAP"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/principal-component-analysis/",
     "ogTitle": "Dimensionality Reduction & PCA | SeeingML",
     "ogDescription": "Compress high-dimensional datasets visually with PCA, t-SNE, and UMAP.",
     "ogImage": "https://seeingml.com/og/default.png",
@@ -33,7 +47,10 @@
     "twitterTitle": "Dimensionality Reduction & PCA | SeeingML",
     "twitterDescription": "Compress high-dimensional datasets visually with PCA, t-SNE, and UMAP.",
     "twitterImage": "https://seeingml.com/og/default.png",
-    "jsonLdTypes": ["Course", "LearningResource"],
+    "jsonLdTypes": [
+      "Course",
+      "LearningResource"
+    ],
     "noIndex": false
   },
   "status": "published",

@@ -20,12 +20,12 @@
     {
       "id": "calc-obj-2",
       "bloom": "analyse",
-      "text": "Distinguish why slope = 0 alone can signal a Valley Minimum, a Hilltop Maximum, or a Flat Saddle Shelf that stalls naive optimisers."
+      "text": "Distinguish why slope = 0 alone can signal a Valley Minimum, a Hilltop Maximum, or a Flat Saddle Shelf that stalls naive optimizers."
     },
     {
       "id": "calc-obj-3",
       "bloom": "apply",
-      "text": "Visualise a Partial Derivative (dL/dw_i) as slicing a multidimensional loss surface along one axis while freezing every other parameter."
+      "text": "Visualize a Partial Derivative (dL/dw_i) as slicing a multidimensional loss surface along one axis while freezing every other parameter."
     },
     {
       "id": "calc-obj-4",
@@ -48,7 +48,7 @@
     },
     {
       "question": "Why does the Gradient vector always point steepest uphill?",
-      "answer": "The directional slope along any unit direction u equals the dot product grad(L) · u = ||grad(L)|| cos(theta). By Cauchy-Schwarz, cos(theta) is maximised (+1) when u aligns with +grad(L) (steepest uphill) and minimised (-1) when u aligns with -grad(L) (steepest downhill)."
+      "answer": "The directional slope along any unit direction u equals the dot product grad(L) · u = ||grad(L)|| cos(theta). By Cauchy-Schwarz, cos(theta) is maximized (+1) when u aligns with +grad(L) (steepest uphill) and minimized (-1) when u aligns with -grad(L) (steepest downhill)."
     }
   ],
   "sections": [

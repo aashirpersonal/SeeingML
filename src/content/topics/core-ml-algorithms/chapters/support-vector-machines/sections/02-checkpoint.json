@@ -26,13 +26,13 @@
       "type": "multiple-choice",
       "question": "Your noisy dataset has a few mislabelled outliers near the boundary. Setting C = 1,000 causes Training accuracy to jump while Validation accuracy drops sharply. Why?",
       "options": [
-        "Very large C heavily penalises every margin violation, forcing a razor-thin twisted street that overfits noisy outliers",
+        "Very large C heavily penalizes every margin violation, forcing a razor-thin twisted street that overfits noisy outliers",
         "Large C widens the margin too much and causes underfitting",
         "Large C deletes all Support Vectors",
         "Large C turns off feature scaling"
       ],
       "correct": 0,
-      "explanation": "Lowering C relaxes the penalty on slack violations, letting the SVM keep a wider, calmer safety margin that generalises far better on unseen data.",
+      "explanation": "Lowering C relaxes the penalty on slack violations, letting the SVM keep a wider, calmer safety margin that generalizes far better on unseen data.",
       "linkedObjective": "svm-obj-2"
     },
     {
@@ -43,7 +43,7 @@
         "Severe overfitting (high variance) because huge gamma shrinks each point's Gaussian influence radius into a sharp local island",
         "Severe underfitting (high bias) because huge gamma forces a flat straight line",
         "Data leakage from StandardScaler",
-        "Perfect generalisation"
+        "Perfect generalization"
       ],
       "correct": 0,
       "explanation": "In K(x, z) = exp(-gamma ||x - z||²), very large gamma makes similarity vanish rapidly with distance, turning each training point into its own tiny overfitted island.",

@@ -25,7 +25,7 @@
     {
       "id": "ce-obj-3",
       "bloom": "analyse",
-      "text": "Recognise when high-cardinality columns cause One-Hot matrix explosion and select Frequency, Target, or Embedding encodings instead."
+      "text": "Recognize when high-cardinality columns cause One-Hot matrix explosion and select Frequency, Target, or Embedding encodings instead."
     },
     {
       "id": "ce-obj-4",
@@ -52,7 +52,7 @@
     },
     {
       "question": "What is the Dummy Variable Trap (and when should I use drop_first)?",
-      "answer": "When you one-hot encode K categories into K columns, every row sums to 1, making the final column 100% redundant from the others. Unregularised OLS regression cannot invert the collinear matrix unless you drop one reference column (drop_first=True). Regularised models (Ridge, neural nets) and trees work fine with all K columns."
+      "answer": "When you one-hot encode K categories into K columns, every row sums to 1, making the final column 100% redundant from the others. Unregularized OLS regression cannot invert the collinear matrix unless you drop one reference column (drop_first=True). Regularized models (Ridge, neural nets) and trees work fine with all K columns."
     },
     {
       "question": "Why does One-Hot Encoding fail on postcodes or user IDs?",

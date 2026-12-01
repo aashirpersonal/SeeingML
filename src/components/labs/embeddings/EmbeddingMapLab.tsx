@@ -47,7 +47,7 @@ export function EmbeddingMapLab() {
       </div>
 
       <div className="px-4 pb-2 pt-3">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]" aria-label="2D word embedding semantic map showing nearest cosine neighbours">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]" aria-label="2D word embedding semantic map showing nearest cosine neighbors">
           <line x1={PAD.left} x2={PAD.left + PW} y1={sy(0)} y2={sy(0)} stroke="var(--color-border-subtle)" strokeDasharray="3 3" />
           <line x1={sx(0)} x2={sx(0)} y1={PAD.top} y2={PAD.top + PH} stroke="var(--color-border-subtle)" strokeDasharray="3 3" />
 
@@ -100,7 +100,7 @@ export function EmbeddingMapLab() {
           })}
 
           <text x={PAD.left + PW / 2} y={H - 8} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Click any word dot on the map (or buttons below) to inspect its nearest cosine neighbours
+            Click any word dot on the map (or buttons below) to inspect its nearest cosine neighbors
           </text>
         </svg>
       </div>

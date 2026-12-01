@@ -7,7 +7,7 @@
   "shortTitle": "PCA",
   "tagline": "How to rotate and compress dozens of correlated features into a few clean axes without throwing away the real story.",
   "overview": "An interactive visual guide to Principal Component Analysis (PCA) and dimensionality reduction. Rotate a projection line to discover PC1 as both maximum variance and minimum reconstruction error, inspect an interactive scree plot, see why unscaled units hijack PC1, and compare PCA against t-SNE and UMAP.",
-  "realWorldHook": "How do you photograph a 3D teapot from a single angle so everyone still recognises its spout and handle? PCA finds the exact camera angle that preserves the most spread.",
+  "realWorldHook": "How do you photograph a 3D teapot from a single angle so everyone still recognizes its spout and handle? PCA finds the exact camera angle that preserves the most spread.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "pca-obj-1",
       "bloom": "understand",
-      "text": "Explain geometrically why Principal Component 1 simultaneously maximises projected variance and minimises orthogonal reconstruction error."
+      "text": "Explain geometrically why Principal Component 1 simultaneously maximizes projected variance and minimizes orthogonal reconstruction error."
     },
     {
       "id": "pca-obj-2",
@@ -30,17 +30,21 @@
     {
       "id": "pca-obj-4",
       "bloom": "evaluate",
-      "text": "Choose appropriately between PCA (linear pipelines), t-SNE (local 2D exploration), and UMAP (scalable local + global visualisation)."
+      "text": "Choose appropriately between PCA (linear pipelines), t-SNE (local 2D exploration), and UMAP (scalable local + global visualization)."
     }
   ],
   "faq": [
+    {
+      "question": "What is Principal Component Analysis (PCA) and how does it work?",
+      "answer": "Principal Component Analysis (PCA) is a dimensionality reduction technique that rotates correlated features onto new perpendicular axes called principal components, ordered from highest variance (PC1) to lowest. Dropping the lowest-variance components compresses wide tables while preserving most of the underlying signal."
+    },
     {
       "question": "What does Principal Component Analysis (PCA) do in simple terms?",
       "answer": "PCA rotates your coordinate axes to line up with the directions where your data spreads out the most, then drops the flat, low-spread trailing directions. It compresses many correlated columns into fewer uncorrelated super-features while preserving most of the information."
     },
     {
-      "question": "Why must you standardise features before running PCA?",
-      "answer": "PCA searches for directions with the largest variance. If one column is in pounds (£25,000 to £120,000) and another is in bedrooms (1 to 4), pounds have a billion times larger squared variance and hijack 99.8% of PC1 unless you standardise first."
+      "question": "Why must you standardize features before running PCA?",
+      "answer": "PCA searches for directions with the largest variance. If one column is in pounds (£25,000 to £120,000) and another is in bedrooms (1 to 4), pounds have a billion times larger squared variance and hijack 99.8% of PC1 unless you standardize first."
     },
     {
       "question": "How do you choose how many PCA components (k) to keep?",
@@ -48,7 +52,7 @@
     },
     {
       "question": "What is the difference between PCA, t-SNE, and UMAP?",
-      "answer": "PCA is a fast linear projection ideal for ML preprocessing pipelines and transforming new unseen data. t-SNE and UMAP are non-linear methods built primarily for 2D/3D human visualisation of complex clusters, where UMAP runs faster and preserves fairer global layout than t-SNE."
+      "answer": "PCA is a fast linear projection ideal for ML preprocessing pipelines and transforming new unseen data. t-SNE and UMAP are non-linear methods built primarily for 2D/3D human visualization of complex clusters, where UMAP runs faster and preserves fairer global layout than t-SNE."
     },
     {
       "question": "Does PCA use the target label y when compressing features?",

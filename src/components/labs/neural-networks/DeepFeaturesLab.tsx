@@ -14,7 +14,7 @@ const LAYERS = [
     id: 'edges',
     step: 'Layer 1',
     title: 'Simple Edges & Slants',
-    what: 'First hidden neurons combine neighbouring pixels to detect horizontal lines, vertical stripes, and bright-to-dark corners.',
+    what: 'First hidden neurons combine neighboring pixels to detect horizontal lines, vertical stripes, and bright-to-dark corners.',
     analogy: 'Basic syllables ("wh-", "ee-", "l").',
     reuse: 'Shared across almost every object in the visual world!',
     widthPct: 45,

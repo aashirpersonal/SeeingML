@@ -17,7 +17,7 @@ import { KFoldStepperLab } from '@components/labs/cross-validation/KFoldStepperL
 import { GroupAndTimeCVLab } from '@components/labs/cross-validation/GroupAndTimeCVLab';
 import { ChoosingKTradeoffLab } from '@components/labs/cross-validation/ChoosingKTradeoffLab';
 
-Would you write a five-star restaurant review after tasting one lucky dish on a quiet Tuesday? Probably not. You would taste across several different evenings before trusting your verdict.
+Would you write a five-star restaurant review after tasting one lucky dish on a quiet Tuesday? Probably not. You would taste across several different evenings before trusting your verdict. In machine learning, **K-fold cross-validation** applies that exact habit so one lucky train-test split never fools you.
 
 Small machine learning datasets face the exact same luck problem. Suppose a clinic has **40 patients** for a new blood-test classifier. If you take a single 80/20 split, only **8 patients** land in the validation exam. If 2 tricky borderline patients happen to fall inside those 8, your score plunges; if all 8 happen to be easy cases, your score looks miraculous.
 
@@ -54,7 +54,7 @@ Averaging all K rounds gives you **two** valuable numbers instead of one fragile
 
 Standard K-fold assumes every row is an independent stranger. In real-world projects, rows frequently travel in clusters or move forward in time:
 
-1. **Multiple records per person:** A hospital dataset often has 4 MRI scans for each patient. Standard K-fold scatters the same patient's scans into both Train and Validation, letting the model cheat by recognising each person's anatomy instead of the illness. **Group K-Fold** locks entire patients together.
+1. **Multiple records per person:** A hospital dataset often has 4 MRI scans for each patient. Standard K-fold scatters the same patient's scans into both Train and Validation, letting the model cheat by recognizing each person's anatomy instead of the illness. **Group K-Fold** locks entire patients together.
 2. **Time-ordered records:** Shuffling quarterly sales lets future quarters train the model to guess earlier quarters. **Walk-Forward CV** keeps every training window strictly in the past and every validation window strictly in the future.
 
 Inspect both leaks below and toggle to the safe fix on each tab.

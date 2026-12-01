@@ -15,7 +15,7 @@
         "Self-Attention mixes information ACROSS different tokens in the sequence; the Feed-Forward MLP transforms features independently INSIDE each token",
         "Self-Attention runs only on the last token, while the MLP connects tokens across paragraphs",
         "Both perform identical dot products across words",
-        "The MLP handles tokenisation while Attention handles saving files"
+        "The MLP handles tokenization while Attention handles saving files"
       ],
       "correct": 0,
       "explanation": "Attention is the sole cross-token communication channel, whereas the wider MLP layers hold roughly two-thirds of the weights and process each token independently.",

@@ -25,7 +25,7 @@
     {
       "id": "mat-obj-3",
       "bloom": "apply",
-      "text": "Visualise Matrix Multiplication A*B as chaining two transformations right-to-left and prove why order matters (A*B != B*A)."
+      "text": "Visualize Matrix Multiplication A*B as chaining two transformations right-to-left and prove why order matters (A*B != B*A)."
     },
     {
       "id": "mat-obj-4",

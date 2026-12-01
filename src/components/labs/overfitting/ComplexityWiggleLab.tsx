@@ -82,7 +82,7 @@ export function ComplexityWiggleLab() {
         ? 'Sweet Spot (Just Right)'
         : degree <= 5
           ? 'Getting Wiggly'
-          : 'Overfitting (Memorising Noise)';
+          : 'Overfitting (Memorizing Noise)';
 
   const reaction =
     degree === 1

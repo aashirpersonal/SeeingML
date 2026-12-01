@@ -46,7 +46,7 @@ export function ThreeScalersLab() {
       : scaler === 'minmax'
         ? `Min-Max crush! One £520k CEO stretched the [0, 1] ruler so hard that all 10 normal salaries got squashed into just ${transformed.normalSpanPct}% of the range (0.00 to 0.08)!`
         : scaler === 'zscore'
-          ? `StandardScaler (Z-Score) centres at 0, yet the CEO still inflates Mean and SD so normal workers sit squeezed on the left (using ${transformed.normalSpanPct}% of total width).`
+          ? `StandardScaler (Z-Score) centers at 0, yet the CEO still inflates Mean and SD so normal workers sit squeezed on the left (using ${transformed.normalSpanPct}% of total width).`
           : `RobustScaler (Median & IQR) refuses to let the CEO move the centre or the middle-50% scale! Normal workers stay cleanly spread between -1.0 and +1.2 while the CEO sits far off to the right.`;
 
   return (

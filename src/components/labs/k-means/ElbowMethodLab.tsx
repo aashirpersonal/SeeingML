@@ -37,7 +37,7 @@ export function ElbowMethodLab() {
 
   const feedback =
     k < 4
-      ? `K = ${k} (Too Few Clusters): notice how one hub gets stretched awkwardly across two distinct neighbourhoods, leaving WCSS Inertia high (${active.wcss.toLocaleString()}).`
+      ? `K = ${k} (Too Few Clusters): notice how one hub gets stretched awkwardly across two distinct neighborhoods, leaving WCSS Inertia high (${active.wcss.toLocaleString()}).`
       : k === 4
         ? `K = 4 (Exact Elbow & Peak Silhouette = ${active.silhouette.toFixed(2)}!): adding a 4th hub slashes Inertia dramatically, while adding a 5th barely helps at all. Both the Elbow Curve and Silhouette Score agree cleanly!`
         : `K = ${k} (Over-Splitting): Inertia ALWAYS shrinks as K grows (reaching 0 at K = 32), yet Silhouette drops to ${active.silhouette.toFixed(2)} because you are slicing natural neighbourhoods arbitrarily in half!`;

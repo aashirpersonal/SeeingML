@@ -8,7 +8,7 @@ estimatedMinutes": 7
 keyPoints:
   - "When matrix A warps space, an Eigenvector v is a special non-zero arrow that refuses to spin off its own line (A·v = λ·v); its Eigenvalue λ is the pure stretch factor."
   - "Eigenvalue size governs repeated matrix steps: |λ| > 1 explodes, |λ| < 1 vanishes toward zero, λ < 0 flips 180°, λ = 0 collapses a dimension (singular), and pure rotations have no real eigenvectors."
-  - "Power Iteration repeatedly multiplies any starting vector by A and normalises it, causing the largest eigenvalue λ₁ to drown out smaller ones (the engine behind Google PageRank)."
+  - "Power Iteration repeatedly multiplies any starting vector by A and normalizes it, causing the largest eigenvalue λ₁ to drown out smaller ones (the engine behind Google PageRank)."
   - "Every real symmetric covariance matrix has guaranteed orthogonal eigenvectors pointing straight along PCA's Principal Components, with λ equal to each axis's variance."
 ---
 
@@ -17,7 +17,7 @@ import { EigenvalueSignLab } from '@components/labs/eigenvectors/EigenvalueSignL
 import { PowerIterationLab } from '@components/labs/eigenvectors/PowerIterationLab';
 import { CovariancePcaBridgeLab } from '@components/labs/eigenvectors/CovariancePcaBridgeLab';
 
-The scary German word *eigen* simply means **"own"** or **"characteristic"**. When a square matrix **`A`** bends and stretches the 2D plane, almost every arrow gets knocked sideways off its original line.
+The scary German word *eigen* simply means **"own"** or **"characteristic"**. When a square matrix **`A`** bends and stretches the 2D plane, almost every arrow gets knocked sideways off its original line. The rare arrows that stay on their exact span line are **eigenvectors**, and the factor by which they stretch or flip is their **eigenvalue**.
 
 Yet a few rare arrows stay **glued to their own line**, changing *only* in length (`A · v = λ · v`). Spin the purple unit arrow **`v`** below and watch the transformed arrow **`A · v`**: find the exact two angles where **`A · v`** locks cleanly onto `v`'s dashed line!
 
@@ -29,7 +29,7 @@ At **`45°`**, `A · v` stretches to **exact 3.0× length (`λ₁ = 3`)** withou
 
 ---
 
-## Reading Eigenvalues like an ML engineer
+## How to Interpret Eigenvalues and Eigenvectors Visually
 
 Once you know a matrix's eigenvalues, you immediately know what happens if a neural network or dynamical system applies that matrix 50 times in a row (`A⁵⁰ · v`). Click through all five geometric regimes below!
 
@@ -43,9 +43,9 @@ Look at **`λ = +2.4`** vs. **`λ = +0.4`**: that exact contrast explains why de
 
 ## Power Iteration: how Google PageRank finds the #1 Eigenvector
 
-On a billion-page web graph, you could never solve a billion-degree polynomial by hand. Instead, you pick almost *any* starting arrow and keep multiplying by `A` and normalising back to length 1!
+On a billion-page web graph, you could never solve a billion-degree polynomial by hand. Instead, you pick almost *any* starting arrow and keep multiplying by `A` and normalizing back to length 1!
 
-Click **Multiply by A & Normalise** six times below to watch an arrow starting way over at **`125°`** snap straight onto the dominant `45°` eigenvector automatically!
+Click **Multiply by A & Normalize** six times below to watch an arrow starting way over at **`125°`** snap straight onto the dominant `45°` eigenvector automatically!
 
 <div id="power-iteration" class="scroll-mt-24"></div>
 
@@ -72,7 +72,7 @@ By one of the most celebrated theorems in all of mathematics (**the Spectral The
 
   **2. Trace & Determinant Shortcuts:** For any <InlineMath latex="n \times n" /> matrix with eigenvalues <InlineMath latex="\lambda_1, \dots, \lambda_n" />, the sum equals the trace and the product equals the determinant: <InlineMath latex="\sum_i \lambda_i = \operatorname{tr}(\mathbf{A})" /> and <InlineMath latex="\prod_i \lambda_i = \det(\mathbf{A})" />.
 
-  **3. Spectral Decomposition (Symmetric Matrices):** Every real symmetric matrix <InlineMath latex="\mathbf{\Sigma} = \mathbf{\Sigma}^\top" /> factorises into an orthonormal eigenbasis <InlineMath latex="\mathbf{Q}" /> and diagonal eigenvalue matrix <InlineMath latex="\mathbf{\Lambda}" />:
+  **3. Spectral Decomposition (Symmetric Matrices):** Every real symmetric matrix <InlineMath latex="\mathbf{\Sigma} = \mathbf{\Sigma}^\top" /> factorizes into an orthonormal eigenbasis <InlineMath latex="\mathbf{Q}" /> and diagonal eigenvalue matrix <InlineMath latex="\mathbf{\Lambda}" />:
 
   <MathBlock latex="\mathbf{\Sigma} = \mathbf{Q}\,\mathbf{\Lambda}\,\mathbf{Q}^\top = \sum_{i=1}^{d} \lambda_i\,\mathbf{q}_i \mathbf{q}_i^\top" />
 </DeepDive>
@@ -93,7 +93,9 @@ print("PC1 eigenvector:", np.round(eigenvectors[:, idx[0]], 2))  # [0.71, 0.71]`
 
 ---
 
-## Shifting from Linear Algebra to Calculus: how models actually learn
+---
+
+**Shifting from Linear Algebra to Calculus: how models actually learn**
 
 Linear algebra (vectors, spaces, matrices, and eigenvectors) describes **what a model computes** during a forward pass. Now we need **calculus** to answer the second half of ML: *which direction should I nudge every weight to push loss downhill?*
 
