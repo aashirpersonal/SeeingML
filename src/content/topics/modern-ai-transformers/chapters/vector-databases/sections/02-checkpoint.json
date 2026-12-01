@@ -5,56 +5,56 @@
   "order": 2,
   "estimatedMinutes": 1,
   "title": "Quick Intuition Check",
-  "instructions": "Four quick vector-search scenarios. No grades, just lock in your spatial intuition.",
+  "instructions": "Four quick real-world scenarios to lock in what you just saw. No grades, just intuition.",
   "questions": [
     {
       "id": "vdb-q1",
       "type": "multiple-choice",
-      "question": "Why does HNSW stack sparse upper layers (Layer 2 and Layer 1) directly on top of the dense Layer 0 vector graph?",
+      "question": "Why does HNSW stack sparse upper floors (Floor 2 and Floor 1) above the ground-floor meaning map (Floor 0)?",
       "options": [
-        "Upper layers provide long-range express shortcuts across clusters in O(log N) hops before dropping down to local Layer 0 beam search",
-        "Upper layers compress every float32 number into a single sign bit",
-        "Layer 2 stores SQL tables while Layer 0 stores images",
-        "HNSW requires three GPU cards, one per layer"
+        "Upper floors act like express flights and highways that leap across unrelated topics in a few hops before dropping into the right neighborhood",
+        "Upper floors compress every decimal number into a single 0 or 1 bit",
+        "Floor 2 stores SQL tables while Floor 0 stores images",
+        "HNSW needs one GPU card per floor to run"
       ],
       "correct": 0,
-      "explanation": "Like a 3D skip list, sparse upper floors let queries leap across unrelated semantic regions in a few hops instead of walking step by step across millions of local neighbors.",
+      "explanation": "Like express flights above local streets, sparse upper floors let your question cross the entire map in O(log N) hops instead of stepping through millions of ground-floor neighbors.",
       "linkedObjective": "vdb-obj-2"
     },
     {
       "id": "vdb-q2",
       "type": "multiple-choice",
-      "question": "Your production HNSW index has fast latency (1.2 ms) but Recall@5 slipped to 84% on tricky queries. Which parameter can you tune immediately at query time WITHOUT rebuilding the index?",
+      "question": "Your HNSW search is super fast (1.2 ms), but top-5 accuracy slipped to 84% on tricky questions. Which dial can you turn up right now WITHOUT rebuilding the map?",
       "options": [
-        "Increase efSearch so Layer 0 widens its candidate beam queue and escapes local minima",
-        "Increase M, because M never requires rebuilding the graph",
-        "Lower efConstruction at query time",
-        "Switch from Cosine Similarity to SQL LIKE queries"
+        "Raise efSearch (search thoroughness) so Floor 0 checks more nearby streets before stopping",
+        "Raise M, because changing the number of links per article never requires rebuilding",
+        "Lower efConstruction while queries are running",
+        "Switch from semantic search back to exact keyword matching"
       ],
       "correct": 0,
-      "explanation": "efSearch is a live query-time throttle controlling Layer 0 beam width. M and efConstruction shape the graph structure at index build time.",
+      "explanation": "efSearch is your live query-time speed-vs-accuracy dial. M (links per article) and efConstruction (map-building effort) only take effect when building the index.",
       "linkedObjective": "vdb-obj-2"
     },
     {
       "id": "vdb-q3",
       "type": "multiple-choice",
-      "question": "You compressed 10 million 1,536-dim embeddings 64x with Product Quantization (PQ), dropping Recall@5 from 98% to 82%. What is the standard production fix that preserves almost all of your RAM savings?",
+      "question": "You shrank 10 million embeddings from 61 GB down to ~1 GB using Product Quantization swatch IDs, and accuracy dipped from 100% to 80%. How do production apps recover ~100% accuracy while keeping the RAM savings?",
       "options": [
-        "Oversample the top 3x to 5x PQ candidates in RAM, then fetch only those few full-precision float32 vectors from disk to rerank the final Top-5",
-        "Decompress all 10 million vectors back into RAM before every query",
-        "Delete half the subspaces permanently",
-        "Disable Asymmetric Distance Computation"
+        "Grab the top 20 compressed matches from RAM, load just those 20 full originals from disk, and re-sort them accurately (oversample + rerank)",
+        "Load all 10 million uncompressed vectors back into RAM before every query",
+        "Delete half the slices permanently",
+        "Turn off HNSW and brute-force scan all 10 million articles"
       ],
       "correct": 0,
-      "explanation": "Oversampling + exact reranking combines PQ's tiny memory footprint and fast ADC lookup tables with exact float32 precision on the final candidate shortlist.",
+      "explanation": "Oversampling + exact reranking keeps 98%+ of your RAM savings while restoring exact full-precision ranking on the final shortlist of 20 candidates.",
       "linkedObjective": "vdb-obj-3"
     },
     {
       "id": "vdb-q4",
       "type": "true-or-false",
-      "statement": "Naive post-filtering (running an unfiltered Top-5 HNSW search first and applying a selective WHERE tenant_id = 'acme' filter afterward) reliably returns 5 matching documents.",
+      "statement": "Searching for the 5 closest articles first and applying a strict filter afterward (post-filtering for 'verified 2026 articles') reliably returns 5 good results.",
       "correct": false,
-      "explanation": "False! When a metadata filter matches only a small fraction of the corpus, most or all of the unfiltered Top-5 vectors get discarded, leaving you with 0 to 1 results. Use filter-aware iterative HNSW traversal or pre-filtering instead.",
+      "explanation": "False! When only a small slice of articles matches your filter, most or all of the unfiltered top-5 get thrown away, leaving 0 or 1 result. Use filter-aware HNSW (or pre-filtering for tiny slices) instead.",
       "linkedObjective": "vdb-obj-4"
     }
   ]

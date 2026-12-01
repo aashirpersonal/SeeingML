@@ -4,14 +4,72 @@ import {
   buildPresetQueries,
   estimateProductionScale,
   runRecallLatencySweep,
+  type ParetoPoint,
 } from '@lib/utils/vectorDbEngine';
 
 const SCALE_PRESETS = [
-  { label: '100K', n: 100_000 },
-  { label: '1M', n: 1_000_000 },
-  { label: '10M', n: 10_000_000 },
-  { label: '100M', n: 100_000_000 },
+  { label: '100K', full: '100,000', n: 100_000 },
+  { label: '1M', full: '1 million', n: 1_000_000 },
+  { label: '10M', full: '10 million', n: 10_000_000 },
+  { label: '100M', full: '100 million', n: 100_000_000 },
 ] as const;
+
+type GuidedPromptId = 'sweet-spot' | 'scale-wall' | 'ram-cost';
+
+interface GuidedPrompt {
+  id: GuidedPromptId;
+  badge: string;
+  label: string;
+  headline: string;
+  explanation: string;
+  scaleIdx: number;
+  highlightMethod: 'hnsw' | 'flat' | 'ivf';
+  efSearch: number;
+  nprobe: number;
+  M: number;
+}
+
+const GUIDED_PROMPTS: readonly GuidedPrompt[] = [
+  {
+    id: 'sweet-spot',
+    badge: '1',
+    label: 'The Speed vs. Accuracy Sweet Spot',
+    headline: 'Skip 80%+ of articles and still find the top 5',
+    explanation:
+      'Click any dot on the chart below. Notice how HNSW (magenta) hugs the green top-left sweet spot: it checks a tiny fraction of articles while still hitting 95% to 100% accuracy.',
+    scaleIdx: 1,
+    highlightMethod: 'hnsw',
+    efSearch: 64,
+    nprobe: 16,
+    M: 16,
+  },
+  {
+    id: 'scale-wall',
+    badge: '2',
+    label: 'Watch 100M Vectors Break Brute Force',
+    headline: 'At 100 million articles, checking everyone stalls',
+    explanation:
+      'Brute-Force Flat Scan grows straight up with library size (O(N)), taking over a second per query at 100M vectors. HNSW grows logarithmically (O(log N)) and stays near 1 millisecond.',
+    scaleIdx: 3,
+    highlightMethod: 'flat',
+    efSearch: 64,
+    nprobe: 16,
+    M: 16,
+  },
+  {
+    id: 'ram-cost',
+    badge: '3',
+    label: 'The Catch: Memory (RAM) Bill',
+    headline: 'Fast HNSW highways cost extra RAM',
+    explanation:
+      'Look at the RAM bars on the right for 10M articles: raw vectors alone take 61 GB, and HNSW highway links push it to ~75 GB. That memory bill is why compression (next section!) matters.',
+    scaleIdx: 2,
+    highlightMethod: 'ivf',
+    efSearch: 64,
+    nprobe: 16,
+    M: 24,
+  },
+];
 
 function formatMs(ms: number): string {
   if (ms < 0.01) return '<0.01 ms';
@@ -33,22 +91,63 @@ function formatCount(n: number): string {
   return String(n);
 }
 
+function logBarPct(value: number, maxVal: number): number {
+  if (value <= 0 || maxVal <= 0) return 4;
+  const num = Math.log10(value * 100 + 1);
+  const den = Math.log10(maxVal * 100 + 1);
+  return Math.max(5, Math.min(100, (num / Math.max(0.001, den)) * 100));
+}
+
 export function RecallLatencyLab() {
-  const [scaleIdx, setScaleIdx] = useState(2); // Default: 10M vectors
+  const [activePromptId, setActivePromptId] = useState<GuidedPromptId>('sweet-spot');
+  const [scaleIdx, setScaleIdx] = useState(1); // Start friendly at 1M vectors
   const [efSearch, setEfSearch] = useState(64);
   const [nprobe, setNprobe] = useState(16);
   const [M, setM] = useState(16);
+  const [showSliders, setShowSliders] = useState(false);
 
-  // Real engine Pareto sweep averaged across all 6 preset queries on 240-doc corpus
+  // Real deterministic sweep averaged across all 6 preset queries on 240-doc corpus
   const pareto = useMemo(() => {
     const docs = buildCorpus(240);
     const queries = buildPresetQueries();
     return runRecallLatencySweep(docs, queries, 4, 20, 16, 5);
   }, []);
 
-  const hnswPoints = pareto.filter((p) => p.method === 'hnsw');
-  const ivfPoints = pareto.filter((p) => p.method === 'ivf');
-  const flatPoint = pareto.find((p) => p.method === 'flat')!;
+  const hnswPoints = useMemo(() => pareto.filter((p) => p.method === 'hnsw'), [pareto]);
+  const ivfPoints = useMemo(() => pareto.filter((p) => p.method === 'ivf'), [pareto]);
+  const flatPoint = useMemo(() => pareto.find((p) => p.method === 'flat')!, [pareto]);
+
+  // Default selected chart dot: middle HNSW sweet-spot point
+  const [selectedKey, setSelectedKey] = useState<string>(() => {
+    const mid = hnswPoints[Math.min(2, hnswPoints.length - 1)];
+    return mid ? `hnsw:${mid.paramLabel}` : 'flat:Exact';
+  });
+
+  const selectedPoint: ParetoPoint = useMemo(() => {
+    const found = pareto.find((p) => `${p.method}:${p.paramLabel}` === selectedKey);
+    return found ?? hnswPoints[Math.min(2, hnswPoints.length - 1)] ?? flatPoint;
+  }, [pareto, selectedKey, hnswPoints, flatPoint]);
+
+  const activePrompt =
+    GUIDED_PROMPTS.find((g) => g.id === activePromptId) ?? GUIDED_PROMPTS[0];
+
+  const applyGuidedPrompt = (prompt: GuidedPrompt) => {
+    setActivePromptId(prompt.id);
+    setScaleIdx(prompt.scaleIdx);
+    setEfSearch(prompt.efSearch);
+    setNprobe(prompt.nprobe);
+    setM(prompt.M);
+
+    if (prompt.highlightMethod === 'hnsw') {
+      const sweet = hnswPoints[Math.min(2, hnswPoints.length - 1)];
+      if (sweet) setSelectedKey(`hnsw:${sweet.paramLabel}`);
+    } else if (prompt.highlightMethod === 'flat') {
+      setSelectedKey(`flat:${flatPoint.paramLabel}`);
+    } else {
+      const midIvf = ivfPoints[Math.min(2, ivfPoints.length - 1)];
+      if (midIvf) setSelectedKey(`ivf:${midIvf.paramLabel}`);
+    }
+  };
 
   const scalePreset = SCALE_PRESETS[scaleIdx];
   const scaleEst = useMemo(
@@ -69,17 +168,68 @@ export function RecallLatencyLab() {
   const toPolyline = (pts: readonly { avgDistChecks: number; avgRecall: number }[]) =>
     pts.map((p) => `${sx(p.avgDistChecks).toFixed(1)},${sy(p.avgRecall).toFixed(1)}`).join(' ');
 
+  const rows = [
+    {
+      id: 'flat',
+      name: 'Brute-Force Flat',
+      subtitle: 'Checks every single article',
+      color: '#d96b57',
+      checks: scaleEst.flatChecks,
+      ms: scaleEst.flatMs,
+      ram: scaleEst.flatRamGB,
+    },
+    {
+      id: 'ivf',
+      name: `IVF Zones (open ${nprobe})`,
+      subtitle: 'Scans nearest topic rooms only',
+      color: '#4aadbd',
+      checks: scaleEst.ivfChecks,
+      ms: scaleEst.ivfMs,
+      ram: scaleEst.flatRamGB * 1.02,
+    },
+    {
+      id: 'hnsw',
+      name: `HNSW 3-Floor Map`,
+      subtitle: `M=${M} links, width=${efSearch}`,
+      color: '#c45c99',
+      checks: scaleEst.hnswChecks,
+      ms: scaleEst.hnswMs,
+      ram: scaleEst.hnswRamGB,
+    },
+    {
+      id: 'pq',
+      name: 'Compressed IVF-PQ (Preview)',
+      subtitle: 'Shrunk with next section trick',
+      color: '#4aaa80',
+      checks: scaleEst.ivfChecks,
+      ms: scaleEst.ivfMs * 0.25,
+      ram: scaleEst.ivfPqRamGB,
+    },
+  ];
+
+  const maxMs = Math.max(...rows.map((r) => r.ms), 1);
+  const maxRam = Math.max(...rows.map((r) => r.ram), 1);
+  const speedupVsFlat = Math.max(
+    1,
+    Math.round(scaleEst.flatChecks / Math.max(1, scaleEst.hnswChecks)),
+  );
+
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-domain-3)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 2: Recall@5 vs. Latency Pareto Frontier &amp; Scale Calculator
+            Interactive Lab 2: Speed vs. Accuracy &amp; Why Scale Breaks Brute Force
           </span>
         </div>
 
-        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Dataset scale">
+        <div
+          className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
+          role="group"
+          aria-label="Library size"
+        >
           {SCALE_PRESETS.map((sp, i) => (
             <button
               key={sp.label}
@@ -98,12 +248,40 @@ export function RecallLatencyLab() {
         </div>
       </div>
 
+      {/* 3-Step Guided Story Bar */}
+      <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-3">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Guided comparisons">
+          <span className="mr-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
+            Walk through:
+          </span>
+          {GUIDED_PROMPTS.map((gp) => (
+            <button
+              key={gp.id}
+              type="button"
+              aria-pressed={activePromptId === gp.id}
+              onClick={() => applyGuidedPrompt(gp)}
+              className={`min-h-[28px] cursor-pointer rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors ${
+                activePromptId === gp.id
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+              }`}
+            >
+              {gp.badge}. {gp.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-accent)]/25 bg-[var(--color-accent-subtle)]/30 px-3.5 py-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          <strong className="text-[var(--color-text)]">{activePrompt.headline}:</strong>{' '}
+          {activePrompt.explanation}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-12">
-        {/* Left: Real Measured Engine Pareto Curve */}
+        {/* Left: Interactive Clickable Speed-vs-Accuracy Chart */}
         <div className="lg:col-span-6">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-              Measured Live on 240-Doc Engine (Top-Left = Best)
+              Live 240-Article Test (Click Any Dot to Inspect)
             </span>
           </div>
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-2">
@@ -111,26 +289,26 @@ export function RecallLatencyLab() {
               viewBox={`0 0 ${W} ${H}`}
               className="h-auto w-full"
               role="img"
-              aria-label="Pareto curve comparing Recall@5 against average distance checks for HNSW, IVF, and Flat Scan"
+              aria-label="Interactive chart comparing top-5 accuracy against average articles checked for HNSW, IVF, and Brute-Force Flat Scan"
             >
               {/* Sweet spot shading in top-left */}
               <rect
                 x={PAD.left}
                 y={PAD.top}
-                width={innerW * 0.28}
+                width={innerW * 0.3}
                 height={innerH * 0.34}
                 fill="#4aaa80"
-                fillOpacity={0.09}
+                fillOpacity={0.1}
               />
               <text
                 x={PAD.left + 8}
-                y={PAD.top + 14}
+                y={PAD.top + 42}
                 fontSize="9.5"
                 fontFamily="var(--font-mono)"
                 fontWeight="700"
                 fill="var(--color-domain-4)"
               >
-                SWEET SPOT (FAST + HIGH RECALL)
+                BEST ZONE (FAST + ACCURATE)
               </text>
 
               {/* Grid lines */}
@@ -187,7 +365,7 @@ export function RecallLatencyLab() {
                 fontSize="10.5"
                 fill="var(--color-text-muted)"
               >
-                Avg. Distance Checks per Query (Lower = Faster)
+                Articles Checked per Query (Farther Left = Faster)
               </text>
               <text
                 x={14}
@@ -197,7 +375,7 @@ export function RecallLatencyLab() {
                 fill="var(--color-text-muted)"
                 transform={`rotate(-90 14 ${PAD.top + innerH / 2})`}
               >
-                Recall@5
+                Top-5 Accuracy
               </text>
 
               {/* IVF curve */}
@@ -208,19 +386,39 @@ export function RecallLatencyLab() {
                 strokeWidth="2.4"
                 strokeDasharray="5 3"
               />
-              {ivfPoints.map((p) => (
-                <circle
-                  key={p.paramLabel}
-                  cx={sx(p.avgDistChecks)}
-                  cy={sy(p.avgRecall)}
-                  r={4.2}
-                  fill="#4aadbd"
-                  stroke="var(--color-bg)"
-                  strokeWidth={1.4}
-                >
-                  <title>{`IVF ${p.paramLabel}: ${p.avgDistChecks} checks, ${p.avgRecall}% recall`}</title>
-                </circle>
-              ))}
+              {ivfPoints.map((p) => {
+                const key = `ivf:${p.paramLabel}`;
+                const isSel = selectedKey === key;
+                return (
+                  <g
+                    key={key}
+                    className="cursor-pointer"
+                    onClick={() => setSelectedKey(key)}
+                  >
+                    {isSel && (
+                      <circle
+                        cx={sx(p.avgDistChecks)}
+                        cy={sy(p.avgRecall)}
+                        r={10}
+                        fill="#4aadbd"
+                        fillOpacity={0.22}
+                        stroke="#4aadbd"
+                        strokeWidth={1.5}
+                      />
+                    )}
+                    <circle
+                      cx={sx(p.avgDistChecks)}
+                      cy={sy(p.avgRecall)}
+                      r={isSel ? 6 : 4.8}
+                      fill="#4aadbd"
+                      stroke="var(--color-bg)"
+                      strokeWidth={1.5}
+                    >
+                      <title>{`IVF ${p.paramLabel}: ${p.avgDistChecks} articles checked, ${p.avgRecall}% accuracy`}</title>
+                    </circle>
+                  </g>
+                );
+              })}
 
               {/* HNSW curve */}
               <polyline
@@ -229,50 +427,120 @@ export function RecallLatencyLab() {
                 stroke="#c45c99"
                 strokeWidth="2.8"
               />
-              {hnswPoints.map((p) => (
-                <circle
-                  key={p.paramLabel}
-                  cx={sx(p.avgDistChecks)}
-                  cy={sy(p.avgRecall)}
-                  r={4.8}
-                  fill="#c45c99"
-                  stroke="var(--color-bg)"
-                  strokeWidth={1.5}
-                >
-                  <title>{`HNSW ${p.paramLabel}: ${p.avgDistChecks} checks, ${p.avgRecall}% recall`}</title>
-                </circle>
-              ))}
+              {hnswPoints.map((p) => {
+                const key = `hnsw:${p.paramLabel}`;
+                const isSel = selectedKey === key;
+                return (
+                  <g
+                    key={key}
+                    className="cursor-pointer"
+                    onClick={() => setSelectedKey(key)}
+                  >
+                    {isSel && (
+                      <circle
+                        cx={sx(p.avgDistChecks)}
+                        cy={sy(p.avgRecall)}
+                        r={10.5}
+                        fill="#c45c99"
+                        fillOpacity={0.24}
+                        stroke="#c45c99"
+                        strokeWidth={1.6}
+                      />
+                    )}
+                    <circle
+                      cx={sx(p.avgDistChecks)}
+                      cy={sy(p.avgRecall)}
+                      r={isSel ? 6.4 : 5}
+                      fill="#c45c99"
+                      stroke="var(--color-bg)"
+                      strokeWidth={1.5}
+                    >
+                      <title>{`HNSW ${p.paramLabel}: ${p.avgDistChecks} articles checked, ${p.avgRecall}% accuracy`}</title>
+                    </circle>
+                  </g>
+                );
+              })}
 
               {/* Brute-Force Flat point */}
-              <rect
-                x={sx(flatPoint.avgDistChecks) - 5.5}
-                y={sy(flatPoint.avgRecall) - 5.5}
-                width={11}
-                height={11}
-                rx={2}
-                fill="#d96b57"
-                stroke="var(--color-bg)"
-                strokeWidth={1.5}
-              />
-              <text
-                x={sx(flatPoint.avgDistChecks) - 8}
-                y={sy(flatPoint.avgRecall) + 18}
-                textAnchor="end"
-                fontSize="9.5"
-                fontFamily="var(--font-mono)"
-                fontWeight="700"
-                fill="#d96b57"
+              <g
+                className="cursor-pointer"
+                onClick={() => setSelectedKey(`flat:${flatPoint.paramLabel}`)}
               >
-                Flat (240)
-              </text>
+                {selectedKey === `flat:${flatPoint.paramLabel}` && (
+                  <circle
+                    cx={sx(flatPoint.avgDistChecks)}
+                    cy={sy(flatPoint.avgRecall)}
+                    r={11}
+                    fill="#d96b57"
+                    fillOpacity={0.22}
+                    stroke="#d96b57"
+                    strokeWidth={1.5}
+                  />
+                )}
+                <rect
+                  x={sx(flatPoint.avgDistChecks) - 5.5}
+                  y={sy(flatPoint.avgRecall) - 5.5}
+                  width={11}
+                  height={11}
+                  rx={2}
+                  fill="#d96b57"
+                  stroke="var(--color-bg)"
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={sx(flatPoint.avgDistChecks) - 8}
+                  y={sy(flatPoint.avgRecall) + 19}
+                  textAnchor="end"
+                  fontSize="9.5"
+                  fontFamily="var(--font-mono)"
+                  fontWeight="700"
+                  fill="#d96b57"
+                >
+                  Flat (all 240)
+                </text>
+              </g>
             </svg>
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-4 text-[11px] text-[var(--color-text-muted)]">
+
+          {/* Plain-English Inspector Card for the Clicked Dot */}
+          <div className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--color-text)]">
+                Selected:{' '}
+                <span
+                  style={{
+                    color:
+                      selectedPoint.method === 'hnsw'
+                        ? '#c45c99'
+                        : selectedPoint.method === 'ivf'
+                          ? '#4aadbd'
+                          : '#d96b57',
+                  }}
+                >
+                  {selectedPoint.method === 'hnsw'
+                    ? `HNSW (${selectedPoint.paramLabel})`
+                    : selectedPoint.method === 'ivf'
+                      ? `IVF Zones (${selectedPoint.paramLabel})`
+                      : 'Brute-Force Flat Scan'}
+                </span>
+              </span>
+              <span className="font-mono text-[11px] font-bold text-[var(--color-domain-4)]">
+                {selectedPoint.avgRecall}% accuracy · {selectedPoint.avgDistChecks}/240 checked
+              </span>
+            </div>
+            <div className="mt-1 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+              {selectedPoint.method === 'flat'
+                ? 'Brute force checks every single article (240 of 240). Always 100% accurate, but slow when your library grows to millions.'
+                : `Skipped ${Math.max(0, Math.round(((240 - selectedPoint.avgDistChecks) / 240) * 100))}% of the library (${(240 / Math.max(1, selectedPoint.avgDistChecks)).toFixed(1)}x less work than brute force) while finding ${Math.round((selectedPoint.avgRecall / 100) * 5)} of 5 true winners on average.`}
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-[var(--color-text-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#c45c99]" /> HNSW (efSearch sweep)
+              <span className="h-2.5 w-2.5 rounded-full bg-[#c45c99]" /> HNSW (3-floor highway)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#4aadbd]" /> IVF (nprobe sweep)
+              <span className="h-2.5 w-2.5 rounded-full bg-[#4aadbd]" /> IVF (topic zones)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-xs bg-[#d96b57]" /> Brute-Force Flat
@@ -280,132 +548,167 @@ export function RecallLatencyLab() {
           </div>
         </div>
 
-        {/* Right: Production Scale Estimator (1,536-dim float32 embeddings) */}
-        <div className="flex flex-col justify-between gap-4 lg:col-span-6">
+        {/* Right: Visual Speed & RAM Bars at Real-World Scale */}
+        <div className="flex flex-col justify-between gap-3.5 lg:col-span-6">
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-              Production Extrapolation ({scalePreset.label} Vectors · 1,536 Dims · Float32)
-            </span>
-
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <div className="flex justify-between text-[11px]">
-                  <label htmlFor="scale-ef" className="text-[var(--color-text-muted)]">Thoroughness (efSearch)</label>
-                  <span className="font-mono font-bold text-[var(--color-text)]">{efSearch}</span>
-                </div>
-                <input
-                  id="scale-ef"
-                  type="range"
-                  min={16}
-                  max={256}
-                  step={16}
-                  value={efSearch}
-                  onChange={(e) => setEfSearch(Number(e.target.value))}
-                  className="vdb-range mt-1 w-full"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-[11px]">
-                  <label htmlFor="scale-m" className="text-[var(--color-text-muted)]">Links/Node (M)</label>
-                  <span className="font-mono font-bold text-[var(--color-text)]">{M}</span>
-                </div>
-                <input
-                  id="scale-m"
-                  type="range"
-                  min={8}
-                  max={48}
-                  step={4}
-                  value={M}
-                  onChange={(e) => setM(Number(e.target.value))}
-                  className="vdb-range mt-1 w-full"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-[11px]">
-                  <label htmlFor="scale-nprobe" className="text-[var(--color-text-muted)]">Zones Opened (nprobe)</label>
-                  <span className="font-mono font-bold text-[var(--color-text)]">{nprobe}</span>
-                </div>
-                <input
-                  id="scale-nprobe"
-                  type="range"
-                  min={1}
-                  max={64}
-                  step={1}
-                  value={nprobe}
-                  onChange={(e) => setNprobe(Number(e.target.value))}
-                  className="vdb-range mt-1 w-full"
-                />
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                Real-World Scale ({scalePreset.full} Articles · Standard AI Embeddings)
+              </span>
+              <button
+                type="button"
+                aria-expanded={showSliders}
+                onClick={() => setShowSliders((v) => !v)}
+                className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+              >
+                {showSliders ? 'Hide tuning sliders' : 'Tune knobs (optional)'}
+              </button>
             </div>
 
-            <div className="mt-4 flex flex-col gap-2">
-              {[
-                {
-                  name: 'Brute-Force Flat',
-                  color: '#d96b57',
-                  checks: scaleEst.flatChecks,
-                  ms: scaleEst.flatMs,
-                  ram: scaleEst.flatRamGB,
-                  note: '100% recall, O(N) latency wall',
-                },
-                {
-                  name: `IVF-Flat (nprobe=${nprobe})`,
-                  color: '#4aadbd',
-                  checks: scaleEst.ivfChecks,
-                  ms: scaleEst.ivfMs,
-                  ram: scaleEst.flatRamGB * 1.02,
-                  note: 'Fast build, lower RAM than HNSW',
-                },
-                {
-                  name: `HNSW (M=${M}, ef=${efSearch})`,
-                  color: '#c45c99',
-                  checks: scaleEst.hnswChecks,
-                  ms: scaleEst.hnswMs,
-                  ram: scaleEst.hnswRamGB,
-                  note: 'Sub-millisecond O(log N) queries, graph RAM overhead',
-                },
-                {
-                  name: 'IVF-PQ (48 subspaces)',
-                  color: '#4aaa80',
-                  checks: scaleEst.ivfChecks,
-                  ms: scaleEst.ivfMs * 0.25,
-                  ram: scaleEst.ivfPqRamGB,
-                  note: `${scaleEst.compressionRatioPq}x RAM compression via byte codes`,
-                },
-              ].map((row) => (
-                <div
-                  key={row.name}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full" style={{ background: row.color }} aria-hidden="true" />
-                      <strong className="text-[var(--color-text)]">{row.name}</strong>
-                    </div>
-                    <span className="mt-0.5 block text-[11px] text-[var(--color-text-subtle)]">
-                      {row.note}
-                    </span>
+            {showSliders && (
+              <div className="mt-2.5 grid grid-cols-1 gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 sm:grid-cols-3">
+                <div>
+                  <div className="flex justify-between text-[11px]">
+                    <label htmlFor="scale-ef" className="text-[var(--color-text-muted)]">
+                      Search width (ef)
+                    </label>
+                    <span className="font-mono font-bold text-[var(--color-text)]">{efSearch}</span>
                   </div>
-                  <div className="flex items-center gap-3 font-mono text-[11px]">
-                    <span className="text-[var(--color-text-muted)]" title="Distance checks per query">
-                      {formatCount(row.checks)} chk
-                    </span>
-                    <span className="font-bold text-[var(--color-text)]">{formatMs(row.ms)}</span>
-                    <span className="rounded bg-[var(--color-bg-elevated)] px-1.5 py-0.5 text-[var(--color-accent-text)]">
-                      {formatGb(row.ram)}
-                    </span>
-                  </div>
+                  <input
+                    id="scale-ef"
+                    type="range"
+                    min={16}
+                    max={256}
+                    step={16}
+                    value={efSearch}
+                    onChange={(e) => setEfSearch(Number(e.target.value))}
+                    className="vdb-range mt-1 w-full"
+                  />
                 </div>
-              ))}
+                <div>
+                  <div className="flex justify-between text-[11px]">
+                    <label htmlFor="scale-m" className="text-[var(--color-text-muted)]">
+                      Links/article (M)
+                    </label>
+                    <span className="font-mono font-bold text-[var(--color-text)]">{M}</span>
+                  </div>
+                  <input
+                    id="scale-m"
+                    type="range"
+                    min={8}
+                    max={48}
+                    step={4}
+                    value={M}
+                    onChange={(e) => setM(Number(e.target.value))}
+                    className="vdb-range mt-1 w-full"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px]">
+                    <label htmlFor="scale-nprobe" className="text-[var(--color-text-muted)]">
+                      Zones opened
+                    </label>
+                    <span className="font-mono font-bold text-[var(--color-text)]">{nprobe}</span>
+                  </div>
+                  <input
+                    id="scale-nprobe"
+                    type="range"
+                    min={1}
+                    max={64}
+                    step={1}
+                    value={nprobe}
+                    onChange={(e) => setNprobe(Number(e.target.value))}
+                    className="vdb-range mt-1 w-full"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Visual Speed + RAM Bars */}
+            <div className="mt-3 flex flex-col gap-2.5">
+              {rows.map((row) => {
+                const isFocused =
+                  (activePromptId === 'scale-wall' && row.id === 'flat') ||
+                  (activePromptId === 'sweet-spot' && row.id === 'hnsw') ||
+                  (activePromptId === 'ram-cost' && (row.id === 'hnsw' || row.id === 'pq'));
+                return (
+                  <div
+                    key={row.id}
+                    className={`rounded-[var(--radius-md)] border px-3 py-2.5 text-xs transition-colors ${
+                      isFocused
+                        ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
+                        : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ background: row.color }}
+                          aria-hidden="true"
+                        />
+                        <strong className="text-[var(--color-text)]">{row.name}</strong>
+                        <span className="text-[10px] text-[var(--color-text-subtle)]">
+                          ({row.subtitle})
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                        {formatCount(row.checks)} checks
+                      </span>
+                    </div>
+
+                    {/* Visual latency & RAM bars side by side */}
+                    <div className="mt-2 grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="mb-1 flex justify-between text-[10px]">
+                          <span className="text-[var(--color-text-subtle)]">Query wait</span>
+                          <span className="font-mono font-bold text-[var(--color-text)]">
+                            {formatMs(row.ms)}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-subtle)]">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${logBarPct(row.ms, maxMs)}%`,
+                              background: row.color,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex justify-between text-[10px]">
+                          <span className="text-[var(--color-text-subtle)]">RAM needed</span>
+                          <span className="font-mono font-bold text-[var(--color-accent-text)]">
+                            {formatGb(row.ram)}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-subtle)]">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${Math.max(4, (row.ram / maxRam) * 100)}%`,
+                              background: row.color,
+                              opacity: 0.78,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/30 bg-[var(--color-accent-subtle)]/40 px-3 py-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            At <strong>{scalePreset.label} vectors</strong>, HNSW cuts distance checks from{' '}
-            <strong className="font-mono text-[var(--color-text)]">{formatCount(scaleEst.flatChecks)}</strong> down to{' '}
-            <strong className="font-mono text-[var(--color-text)]">{formatCount(scaleEst.hnswChecks)}</strong>{' '}
-            (<strong>{Math.round(scaleEst.flatChecks / Math.max(1, scaleEst.hnswChecks)).toLocaleString()}x fewer dot products</strong>), yet keeping raw float32 vectors + HNSW edges in RAM still costs{' '}
-            <strong className="font-mono text-[var(--color-text)]">{formatGb(scaleEst.hnswRamGB)}</strong>.
+          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            <strong className="text-[var(--color-text)]">Bottom line at {scalePreset.label} articles:</strong>{' '}
+            HNSW does <strong className="font-mono text-[var(--color-text)]">{speedupVsFlat.toLocaleString()}x less work</strong> than Brute Force, cutting wait time from{' '}
+            <strong className="font-mono text-[#d96b57]">{formatMs(scaleEst.flatMs)}</strong> down to{' '}
+            <strong className="font-mono text-[var(--color-domain-4)]">{formatMs(scaleEst.hnswMs)}</strong>.
+            The catch: keeping full vectors plus highway links in RAM still costs{' '}
+            <strong className="font-mono text-[var(--color-text)]">{formatGb(scaleEst.hnswRamGB)}</strong>. Next, see how compression shrinks that bill 64x!
           </div>
         </div>
       </div>

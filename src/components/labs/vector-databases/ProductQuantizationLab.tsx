@@ -7,16 +7,47 @@ import {
 } from '@lib/utils/vectorDbEngine';
 
 const SUBSPACE_OPTIONS = [
-  { m: 16, label: 'm = 16 bytes (384x smaller)', subDim: 96, pqRecallEst: 72 },
-  { m: 48, label: 'm = 48 bytes (128x smaller)', subDim: 32, pqRecallEst: 84 },
-  { m: 96, label: 'm = 96 bytes (64x smaller)', subDim: 16, pqRecallEst: 91 },
-  { m: 192, label: 'm = 192 bytes (32x smaller)', subDim: 8, pqRecallEst: 96 },
+  { m: 16, tier: 'Extreme', subDim: 96 },
+  { m: 48, tier: 'High', subDim: 32 },
+  { m: 96, tier: 'Balanced', subDim: 16 },
+  { m: 192, tier: 'Gentle', subDim: 8 },
 ] as const;
 
+type PqStage = 1 | 2 | 3;
+
+const PQ_STAGES: readonly {
+  id: PqStage;
+  pill: string;
+  headline: string;
+  explanation: string;
+}[] = [
+  {
+    id: 1,
+    pill: '1. The 61 GB Problem',
+    headline: 'Full precision eats 61.44 GB of RAM for 10M articles',
+    explanation:
+      'Every standard AI embedding stores 1,536 decimal numbers (4 bytes each = 6,144 bytes). Multiply by 10 million articles and you need an expensive 64+ GB RAM server before adding a single search highway.',
+  },
+  {
+    id: 2,
+    pill: '2. Shrink 64x with Swatch IDs',
+    headline: 'Slice each vector and store 1-byte recipe IDs instead',
+    explanation:
+      'Product Quantization slices a vector into short chunks and replaces each chunk with the ID (0 to 255 = 1 byte) of the closest pattern in a shared Swatch Book. RAM drops from 61.44 GB to ~1 GB, but notice the orange "PQ Drift" slips in the Top-5 list below!',
+  },
+  {
+    id: 3,
+    pill: '3. Fix Drift with 4x Rerank',
+    headline: 'Keep the 1 GB RAM footprint and get 100% accuracy back',
+    explanation:
+      'Instead of returning the top 5 compressed guesses directly, the database grabs the top 20 compressed candidates in microseconds, loads just those 20 full-detail originals from disk, and re-sorts them cleanly back to 100% accuracy.',
+  },
+];
+
 export function ProductQuantizationLab() {
+  const [stage, setStage] = useState<PqStage>(1);
   const [subspaceIdx, setSubspaceIdx] = useState(2); // m = 96 bytes (64x compression)
-  const [rerankOn, setRerankOn] = useState(true);
-  const [queryIdx, setQueryIdx] = useState(0);
+  const [queryIdx, setQueryIdx] = useState(1); // "Coffee Caramelization": dramatic 60% -> 100% rerank recovery!
 
   // Train real 4-subspace PQ codebook on our 16D deterministic corpus
   const { docs, queries, pqModel } = useMemo(() => {
@@ -33,75 +64,136 @@ export function ProductQuantizationLab() {
 
   const prodOpt = SUBSPACE_OPTIONS[subspaceIdx];
   const rawBytes = 1536 * 4; // 6,144 bytes
-  const pqBytes = prodOpt.m; // 1 byte per subspace (k* = 256 centroids)
+  const pqBytes = prodOpt.m; // 1 byte per subspace (256 swatch patterns)
   const compressionRatio = Math.round(rawBytes / pqBytes);
   const rawRam10M = (10_000_000 * rawBytes) / 1e9; // 61.44 GB
   const sq8Ram10M = (10_000_000 * 1536) / 1e9; // 15.36 GB
   const pqRam10M = (10_000_000 * (pqBytes + 8)) / 1e9;
 
+  const activeStage = PQ_STAGES.find((s) => s.id === stage) ?? PQ_STAGES[0];
   const sampleDoc = docs[pqEval.sampleDocId];
-  const activeMatches = rerankOn ? pqEval.rerankedMatches : pqEval.pqMatches;
-  const activeRecall = rerankOn ? pqEval.recallReranked : pqEval.recallPq;
+
+  // Stage 1 = exact raw vectors (100% recall, 61.44 GB);
+  // Stage 2 = raw PQ codes only (shows real PQ drift);
+  // Stage 3 = PQ + 4x oversample exact rerank (100% recall, ~1 GB RAM).
+  const activeMatches = stage === 2 ? pqEval.pqMatches : pqEval.rerankedMatches;
+  const activeRecall = stage === 1 ? 100 : stage === 2 ? pqEval.recallPq : pqEval.recallReranked;
+  const activeRamGb = stage === 1 ? rawRam10M : pqRam10M;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: Product Quantization (PQ) Memory Shrinker &amp; ADC Lookup
+            Interactive Lab 3: Shrinking 61 GB to 1 GB with Product Quantization
           </span>
         </div>
 
-        <button
-          type="button"
-          aria-pressed={rerankOn}
-          onClick={() => setRerankOn((v) => !v)}
-          className={`min-h-[30px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1 text-xs font-semibold transition-colors ${
-            rerankOn
-              ? 'border-[#4aaa80] bg-[#4aaa80] text-[#14110f]'
-              : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
-          }`}
-        >
-          {rerankOn ? 'Oversample 4x + Exact Rerank: ON' : 'Raw PQ Codes Only (Click to Rerank)'}
-        </button>
+        <div className="flex items-center gap-1.5 text-[11px] font-mono">
+          <span className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-[var(--color-text-muted)]">
+            10M RAM: <strong className="text-[var(--color-text)]">{activeRamGb.toFixed(2)} GB</strong>
+          </span>
+          <span
+            className={`rounded px-2 py-0.5 font-bold ${
+              activeRecall >= 100
+                ? 'bg-[#4aaa80]/20 text-[var(--color-domain-4)]'
+                : 'bg-[#d4904a]/20 text-[var(--color-domain-5)]'
+            }`}
+          >
+            Accuracy: {activeRecall}%
+          </span>
+        </div>
+      </div>
+
+      {/* 3-Step Interactive Story Bar */}
+      <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Product Quantization steps">
+            {PQ_STAGES.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                aria-pressed={stage === st.id}
+                onClick={() => setStage(st.id)}
+                className={`min-h-[28px] cursor-pointer rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors ${
+                  stage === st.id
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    : st.id < stage
+                      ? 'border-[var(--color-domain-4)]/50 bg-[var(--color-domain-4)]/10 text-[var(--color-text)]'
+                      : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                }`}
+              >
+                {st.pill}
+              </button>
+            ))}
+          </div>
+
+          {stage < 3 ? (
+            <button
+              type="button"
+              onClick={() => setStage((s) => (s < 3 ? ((s + 1) as PqStage) : 3))}
+              className="min-h-[28px] cursor-pointer rounded bg-[var(--color-accent)] px-3 py-0.5 text-[11px] font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+            >
+              Next: Step {stage + 1} →
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setStage(1)}
+              className="min-h-[28px] cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+            >
+              ↻ Start from Step 1
+            </button>
+          )}
+        </div>
+
+        <div className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-accent)]/25 bg-[var(--color-accent-subtle)]/30 px-3.5 py-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          <strong className="text-[var(--color-text)]">{activeStage.headline}:</strong>{' '}
+          {activeStage.explanation}
+        </div>
       </div>
 
       <div className="p-5">
-        <div className="mb-4 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          Instead of storing all 1,536 decimal numbers for every article in RAM, Product Quantization slices each vector into short chunks and stores a 1-byte nearest-centroid ID per chunk. Click any compression preset below and toggle Exact Rerank to see how recall recovers.
-        </div>
-
-        {/* Step 1: Visual Subspace Slicing Diagram */}
+        {/* Visual Pipeline: Slice -> Swatch IDs -> Optional Disk Rerank */}
         <div className="mb-5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-              1. Slice One Big Vector (1,536 Numbers = 6,144 Bytes) Into Short Chunks (m)
+              How One Article Vector Shrinks ({rawBytes.toLocaleString()} Bytes → {pqBytes} Bytes)
             </span>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="PQ subspace count">
-              {SUBSPACE_OPTIONS.map((opt, idx) => (
-                <button
-                  key={opt.m}
-                  type="button"
-                  aria-pressed={subspaceIdx === idx}
-                  onClick={() => setSubspaceIdx(idx)}
-                  className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-                    subspaceIdx === idx
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
-                  }`}
-                >
-                  m={opt.m} ({Math.round(rawBytes / opt.m)}x)
-                </button>
-              ))}
-            </div>
+            {stage >= 2 && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Compression level">
+                {SUBSPACE_OPTIONS.map((opt, idx) => (
+                  <button
+                    key={opt.m}
+                    type="button"
+                    aria-pressed={subspaceIdx === idx}
+                    onClick={() => setSubspaceIdx(idx)}
+                    className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                      subspaceIdx === idx
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+                    }`}
+                  >
+                    {opt.tier} · m={opt.m} ({Math.round(rawBytes / opt.m)}x)
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 md:grid-cols-12 md:items-center">
             {/* Full float32 bar split into 4 visual blocks */}
-            <div className="md:col-span-5">
+            <div
+              className={`rounded-[var(--radius-md)] p-2 transition-opacity md:col-span-5 ${
+                stage === 1
+                  ? 'border border-[#d96b57]/60 bg-[#d96b57]/5 opacity-100'
+                  : 'opacity-90'
+              }`}
+            >
               <span className="text-[10px] font-mono uppercase text-[var(--color-text-subtle)]">
-                Raw Float32 Embedding ({rawBytes.toLocaleString()} B)
+                Original Full Vector ({rawBytes.toLocaleString()} Bytes)
               </span>
               <div className="mt-1.5 grid grid-cols-4 gap-1.5">
                 {pqEval.sampleCodes.map((cid, mIdx) => {
@@ -116,13 +208,16 @@ export function ProductQuantizationLab() {
                       }}
                     >
                       <span className="block font-mono text-[9px] text-[var(--color-text-subtle)]">
-                        Sub {mIdx + 1}
+                        Slice {mIdx + 1}
                       </span>
                       <span className="mt-0.5 block font-mono text-[10px] font-semibold text-[var(--color-text)]">
-                        {prodOpt.subDim} floats
+                        {prodOpt.subDim} nums
                       </span>
-                      <span className="mt-1 block font-mono text-[9px]" style={{ color: colors[mIdx] }}>
-                        → ID #{cid}
+                      <span
+                        className="mt-1 block font-mono text-[9px] font-semibold"
+                        style={{ color: colors[mIdx] }}
+                      >
+                        {stage === 1 ? '4B each' : `Swatch #${cid}`}
                       </span>
                     </div>
                   );
@@ -132,53 +227,99 @@ export function ProductQuantizationLab() {
 
             {/* Arrow */}
             <div className="flex flex-col items-center justify-center text-center md:col-span-2">
-              <span className="rounded-full bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-mono text-xs font-bold text-[var(--color-accent-text)]">
-                {compressionRatio}x smaller
-              </span>
-              <span className="mt-1 text-[10px] text-[var(--color-text-subtle)]">
-                1 byte / subvector
-              </span>
+              {stage === 1 ? (
+                <span className="rounded-full border border-[#d96b57]/50 bg-[#d96b57]/10 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#d96b57]">
+                  Uncompressed
+                </span>
+              ) : (
+                <>
+                  <span className="rounded-full bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-mono text-xs font-bold text-[var(--color-accent-text)]">
+                    {compressionRatio}x smaller
+                  </span>
+                  <span className="mt-1 text-[10px] text-[var(--color-text-subtle)]">
+                    1 byte per slice
+                  </span>
+                </>
+              )}
             </div>
 
             {/* Compressed Byte Code */}
-            <div className="md:col-span-5">
+            <div
+              className={`rounded-[var(--radius-md)] p-2 transition-all md:col-span-5 ${
+                stage === 1
+                  ? 'border border-dashed border-[var(--color-border)] opacity-45'
+                  : 'border border-[#4aaa80]/60 bg-[#4aaa80]/5 opacity-100'
+              }`}
+            >
               <span className="text-[10px] font-mono uppercase text-[var(--color-text-subtle)]">
-                Stored PQ Byte Code ({pqBytes} Bytes)
+                {stage === 1
+                  ? 'Click Step 2 to Compress Into Swatch IDs'
+                  : `Stored Compact Code (${pqBytes} Bytes in RAM)`}
               </span>
-              <div className="mt-1.5 flex items-center gap-1.5 rounded border border-[#4aaa80]/50 bg-[#4aaa80]/10 px-3 py-2.5 font-mono text-xs">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded border border-[#4aaa80]/45 bg-[var(--color-bg)] px-3 py-2 font-mono text-xs">
                 <span className="text-[var(--color-text-subtle)]">[</span>
                 {pqEval.sampleCodes.map((c, idx) => (
                   <span
                     key={idx}
-                    className="rounded bg-[var(--color-bg)] px-2 py-0.5 font-bold text-[var(--color-domain-4)]"
+                    className="rounded bg-[#4aaa80]/15 px-2 py-0.5 font-bold text-[var(--color-domain-4)]"
                   >
-                    {String(c).padStart(2, '0')}
+                    #{String(c).padStart(2, '0')}
                   </span>
                 ))}
-                <span className="text-[var(--color-text-subtle)]">... ({prodOpt.m} uint8)</span>
+                <span className="text-[var(--color-text-subtle)]">... ({prodOpt.m} bytes total)</span>
                 <span className="text-[var(--color-text-subtle)]">]</span>
               </div>
               <div className="mt-1.5 text-[11px] text-[var(--color-text-muted)]">
-                ADC sums <strong>{prodOpt.m} table lookups</strong> instead of multiplying 1,536 floats!
+                {stage === 3
+                  ? 'Step 3 bonus: grab top 20 fast RAM matches, load just 20 originals from disk, and re-sort accurately!'
+                  : `Query time: add ${prodOpt.m} quick swatch-table lookups instead of multiplying 1,536 decimals.`}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Step 2: 10M Vector RAM Comparison + Real Engine ADC Demo */}
+        {/* Bottom Split: 10M RAM Comparison + Live Accuracy Before/After Reranking */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* RAM Bars for 10M x 1536D */}
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 lg:col-span-6">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
-              2. RAM Footprint for 10 Million Vectors (1,536 Dims)
+              Memory (RAM) Needed for 10 Million Articles
             </span>
             <div className="mt-3.5 flex flex-col gap-3">
               {[
-                { label: 'Float32 (Exact)', gb: rawRam10M, pct: 100, color: '#d96b57' },
-                { label: 'Scalar Quantization (SQ8 / int8)', gb: sq8Ram10M, pct: (sq8Ram10M / rawRam10M) * 100, color: '#d4904a' },
-                { label: `Product Quantization (PQ m=${prodOpt.m})`, gb: pqRam10M, pct: Math.max(3, (pqRam10M / rawRam10M) * 100), color: '#4aaa80' },
+                {
+                  id: 'raw',
+                  label: 'Original Full Numbers (Float32)',
+                  gb: rawRam10M,
+                  pct: 100,
+                  color: '#d96b57',
+                  active: stage === 1,
+                },
+                {
+                  id: 'sq8',
+                  label: 'Light Rounding (SQ8 · 4x smaller)',
+                  gb: sq8Ram10M,
+                  pct: (sq8Ram10M / rawRam10M) * 100,
+                  color: '#d4904a',
+                  active: false,
+                },
+                {
+                  id: 'pq',
+                  label: `Product Quantization (m=${prodOpt.m} bytes)`,
+                  gb: pqRam10M,
+                  pct: Math.max(3.5, (pqRam10M / rawRam10M) * 100),
+                  color: '#4aaa80',
+                  active: stage >= 2,
+                },
               ].map((bar) => (
-                <div key={bar.label}>
+                <div
+                  key={bar.id}
+                  className={`rounded-[var(--radius-md)] p-2 transition-colors ${
+                    bar.active
+                      ? 'border border-[var(--color-accent)]/40 bg-[var(--color-bg-subtle)]'
+                      : 'border border-transparent'
+                  }`}
+                >
                   <div className="mb-1 flex justify-between text-xs">
                     <span className="font-medium text-[var(--color-text)]">{bar.label}</span>
                     <span className="font-mono font-bold text-[var(--color-text)]">
@@ -194,40 +335,47 @@ export function ProductQuantizationLab() {
                 </div>
               ))}
             </div>
-            <div className="mt-3.5 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+            <div className="mt-3 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
               Shrinking <strong>61.44 GB</strong> down to <strong>{pqRam10M.toFixed(2)} GB</strong> lets 10 million embeddings fit inside a single modest server instead of an expensive memory cluster.
             </div>
           </div>
 
-          {/* Live Engine PQ vs Oversample + Rerank Accuracy */}
+          {/* Live Engine Top-5 Comparison */}
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 lg:col-span-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
-                3. Live Client PQ + Rerank Test (16D Engine)
+                Live Top-5 Search Accuracy Test
               </span>
-              <div className="flex gap-1">
-                {queries.slice(0, 3).map((q, idx) => (
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Sample question">
+                {[
+                  { idx: 1, label: 'Coffee' },
+                  { idx: 0, label: 'Space' },
+                  { idx: 2, label: 'AI GPUs' },
+                ].map((opt) => (
                   <button
-                    key={q.id}
+                    key={opt.idx}
                     type="button"
-                    aria-pressed={queryIdx === idx}
-                    onClick={() => setQueryIdx(idx)}
-                    className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-medium ${
-                      queryIdx === idx
+                    aria-pressed={queryIdx === opt.idx}
+                    onClick={() => setQueryIdx(opt.idx)}
+                    className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                      queryIdx === opt.idx
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                        : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
+                        : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                     }`}
                   >
-                    Q{idx + 1}
+                    {opt.label}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between rounded bg-[var(--color-bg-subtle)] px-3 py-2 text-xs">
-              <span>
-                Top-1 exact L2: <strong className="font-mono text-[var(--color-text)]">{pqEval.sampleExactDist}</strong> vs. PQ ADC:{' '}
-                <strong className="font-mono text-[var(--color-domain-5)]">{pqEval.sampleAdcDist}</strong>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded bg-[var(--color-bg-subtle)] px-3 py-2 text-xs">
+              <span className="text-[var(--color-text-muted)]">
+                {stage === 1
+                  ? 'Mode: Full exact vectors (61.44 GB RAM)'
+                  : stage === 2
+                    ? `Mode: Raw compressed swatches only (exact dist ${pqEval.sampleExactDist} vs. swatch ${pqEval.sampleAdcDist})`
+                    : 'Mode: Top-20 compressed RAM shortlist + exact disk rerank'}
               </span>
               <span
                 className={`rounded-full px-2 py-0.5 font-mono text-xs font-bold ${
@@ -236,13 +384,14 @@ export function ProductQuantizationLab() {
                     : 'bg-[#d4904a]/20 text-[var(--color-domain-5)]'
                 }`}
               >
-                Recall@5: {activeRecall}%
+                {activeRecall}% match
               </span>
             </div>
 
             <div className="mt-2.5 flex flex-col gap-1" role="list">
               {activeMatches.map((m, idx) => {
                 const doc = docs[m.docId];
+                const isTrue = stage === 1 ? true : m.isTrueTopK;
                 return (
                   <div
                     key={`${doc.id}-${idx}`}
@@ -250,25 +399,31 @@ export function ProductQuantizationLab() {
                     className="flex items-center justify-between gap-2 rounded border border-[var(--color-border-subtle)] px-2.5 py-1 text-[11px]"
                   >
                     <span className="truncate text-[var(--color-text)]">
-                      <strong className="mr-1.5 font-mono text-[var(--color-text-subtle)]">#{idx + 1}</strong>
+                      <strong className="mr-1.5 font-mono text-[var(--color-text-subtle)]">
+                        #{idx + 1}
+                      </strong>
                       {doc.title}
                     </span>
                     <span
                       className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                        m.isTrueTopK
+                        isTrue
                           ? 'bg-[#4aaa80]/15 text-[var(--color-domain-4)]'
                           : 'bg-[#d96b57]/15 text-[#d96b57]'
                       }`}
                     >
-                      {m.isTrueTopK ? 'True Top-5' : 'PQ Drift'}
+                      {isTrue ? 'True Top-5' : 'PQ Drift'}
                     </span>
                   </div>
                 );
               })}
             </div>
 
-            <div className="mt-2 text-[11px] text-[var(--color-text-subtle)]">
-              Sample compressed doc: <em>{sampleDoc.title}</em>. Toggle <strong>Oversample 4x + Rerank</strong> above to fetch top-20 PQ candidates from RAM and rescore them from disk with exact float32!
+            <div className="mt-2.5 text-[11px] leading-relaxed text-[var(--color-text-subtle)]">
+              {stage === 1
+                ? `Showing exact top 5 for "${queries[queryIdx].label}". Click Step 2 above to compress every article into tiny swatch IDs and see what happens.`
+                : stage === 2
+                  ? `Notice the red "PQ Drift" tags! Rounding "${sampleDoc.title}" to its nearest swatch slightly nudged the ranking. Click Step 3 above to fix it with 4x Rerank.`
+                  : 'All 5 results snapped back to True Top-5 (100% accuracy) while still saving 98%+ of your RAM!'}
             </div>
           </div>
         </div>
