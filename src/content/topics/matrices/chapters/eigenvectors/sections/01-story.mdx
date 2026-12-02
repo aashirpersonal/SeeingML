@@ -4,12 +4,12 @@ chapterId: "eigenvectors"
 type: "narrative"
 order: 1
 title: "Eigenvectors & Eigenvalues Explained Visually"
-estimatedMinutes": 7
+estimatedMinutes: 7
 keyPoints:
-  - "When matrix A warps space, an Eigenvector v is a special non-zero arrow that refuses to spin off its own line (A·v = λ·v); its Eigenvalue λ is the pure stretch factor."
-  - "Eigenvalue size governs repeated matrix steps: |λ| > 1 explodes, |λ| < 1 vanishes toward zero, λ < 0 flips 180°, λ = 0 collapses a dimension (singular), and pure rotations have no real eigenvectors."
-  - "Power Iteration repeatedly multiplies any starting vector by A and normalizes it, causing the largest eigenvalue λ₁ to drown out smaller ones (the engine behind Google PageRank)."
-  - "Every real symmetric covariance matrix has guaranteed orthogonal eigenvectors pointing straight along PCA's Principal Components, with λ equal to each axis's variance."
+  - "When a square matrix A warps space, an eigenvector v is a rare non-zero arrow that stays on its own line (A · v = λ · v), and its eigenvalue λ is the stretch or flip factor along that line."
+  - "Eigenvalue size and sign predict repeated matrix steps: values above 1 grow rapidly, values between 0 and 1 fade toward zero, 1 stays steady, negative values flip 180 degrees, zero flattens a direction completely, and pure rotations have no real eigenvectors."
+  - "Power Iteration starts from almost any arrow, repeatedly multiplies by A, and rescales back to length 1 so the largest stretch factor wins out (the core engine behind Google PageRank)."
+  - "Every symmetric covariance table has guaranteed 90-degree perpendicular eigenvectors pointing straight along PCA's Principal Components, with each eigenvalue equal to the data spread (variance) along that axis."
 ---
 
 import { FindEigenvectorLab } from '@components/labs/eigenvectors/FindEigenvectorLab';
@@ -17,35 +17,52 @@ import { EigenvalueSignLab } from '@components/labs/eigenvectors/EigenvalueSignL
 import { PowerIterationLab } from '@components/labs/eigenvectors/PowerIterationLab';
 import { CovariancePcaBridgeLab } from '@components/labs/eigenvectors/CovariancePcaBridgeLab';
 
-The scary German word *eigen* simply means **"own"** or **"characteristic"**. When a square matrix **`A`** bends and stretches the 2D plane, almost every arrow gets knocked sideways off its original line. The rare arrows that stay on their exact span line are **eigenvectors**, and the factor by which they stretch or flip is their **eigenvalue**.
+Picture spinning a classroom globe on your desk. Every city on the surface sweeps around in a wide circle, changing direction every split second. Every spot moves, *except* the straight metal rod running from the North Pole to the South Pole: as the entire globe spins, that axis rod stays pointing along the exact same line.
 
-Yet a few rare arrows stay **glued to their own line**, changing *only* in length (`A · v = λ · v`). Spin the purple unit arrow **`v`** below and watch the transformed arrow **`A · v`**: find the exact two angles where **`A · v`** locks cleanly onto `v`'s dashed line!
+Matrix transformations work the same way. When a square matrix **`A`** stretches, squishes, or shears the 2D plane, almost every arrow gets knocked sideways off its starting line. Only a few rare directions behave like that globe rod: they stay **glued to their own rail**, changing *only* in length (or flipping straight backward along the same line).
+
+The German word *eigen* simply means **"own"** or **"characteristic"**. A special non-zero arrow **`v`** that refuses to tilt off its own line is called an **eigenvector**. The number telling you how much it stretches, shrinks, or flips is its **eigenvalue**, which we nickname with the Greek letter **`λ`** (pronounced **"lambda"**, just a handy label for the stretch multiplier). For these special arrows, applying the matrix to produce the transformed arrow **`A · v`** does the exact same thing as multiplying **`v`** by one plain number: **`A · v = λ · v`**.
+
+Spin your arrow **`v`** below and watch the transformed arrow **`A · v`**. Sweep the angle slider until **`A · v`** snaps cleanly onto **`v`**'s dashed rail to discover both hidden eigenvectors!
 
 <div id="hunt-eigenvectors" class="scroll-mt-24"></div>
 
 <FindEigenvectorLab client:load />
 
-At **`45°`**, `A · v` stretches to **exact 3.0× length (`λ₁ = 3`)** without tilting by even a fraction of a degree. At **`135°`**, `A · v` stays at **exact 1.0× length (`λ₂ = 1`)**. Those two invariant directions are the matrix's **Eigenvectors**, and `3` and `1` are its **Eigenvalues**!
+Once you sweep the full half-circle, two angles snap cleanly onto the rail: at **`45°`**, the transformed arrow **`A · v`** stretches to **exact 3.0× length (`λ₁ = 3`)** without tilting by even a fraction of a degree, and at **`135°`**, **`A · v`** stays at **exact 1.0× length (`λ₂ = 1`)**. Those two unchanged directions are this matrix's **eigenvectors**, and **`3`** and **`1`** are its **eigenvalues**.
 
 ---
 
 ## How to Interpret Eigenvalues and Eigenvectors Visually
 
-Once you know a matrix's eigenvalues, you immediately know what happens if a neural network or dynamical system applies that matrix 50 times in a row (`A⁵⁰ · v`). Click through all five geometric regimes below!
+Why do machine learning engineers care so much about a matrix's stretch factors? Because deep neural networks and real-world simulations often apply the same matrix transformation many times in a row (5 steps, 20 steps, or 50 steps).
+
+Whenever an arrow starts along an eigenvector, every single step simply multiplies its length by **`λ`** again. After **`k`** steps, the arrow scales by **`λ`** multiplied by itself **`k`** times (**`λᵏ`**). Click through all six behaviors below and step **`k`** from **`1`** to **`5`** to watch what repeated multiplication does in each case!
 
 <div id="eigenvalue-regimes" class="scroll-mt-24"></div>
 
 <EigenvalueSignLab client:load />
 
-Look at **`λ = +2.4`** vs. **`λ = +0.4`**: that exact contrast explains why deep networks suffer from **exploding gradients** (`|λ| > 1`) and **vanishing gradients** (`|λ| < 1`) during [Backpropagation](/learn/backpropagation/)!
+Look at how completely the stretch factor **`λ`** decides the arrow's fate over repeated steps:
+
+- **Stretch (`λ > 1`):** every step compounds outward (`1.5 → 2.25 → 3.38 → 5.06 → 7.59`). In deep networks, weights with stretch factors above 1 cause **exploding gradients** during [Backpropagation](/learn/backpropagation/).
+- **Shrink (`0 < λ < 1`):** every step cuts the arrow closer to zero (`0.50 → 0.25 → 0.13 → 0.06 → 0.03`), explaining **vanishing gradients**.
+- **Steady (`λ = 1`):** the arrow stays completely frozen at its exact starting length forever.
+- **Flip (`λ < 0`):** the minus sign reverses the arrow **180 degrees** straight backward along its own line, so repeated steps bounce back and forth across zero (negative, positive, negative, positive). For example, `λ = -2` flips the arrow backward along its own line and doubles its length.
+- **Collapse (`λ = 0`):** multiplying by zero crushes an entire direction onto the single point **`[0, 0]`**, flattening space so that lost dimension can never be recovered (the matrix has no inverse).
+- **Pure 90° Rotation (No Real `λ`):** turning the whole plane by 90 degrees knocks *every* non-zero arrow off its original line, leaving zero real eigenvectors on the 2D plane.
 
 ---
 
 ## Power Iteration: how Google PageRank finds the #1 Eigenvector
 
-On a billion-page web graph, you could never solve a billion-degree polynomial by hand. Instead, you pick almost *any* starting arrow and keep multiplying by `A` and normalizing back to length 1!
+Imagine a million bored web surfers clicking random links across the internet forever: eventually, the crowd settles into a steady share of visitors on every page, and that steady crowd distribution is the web's dominant eigenvector (Google's **PageRank**).
 
-Click **Multiply by A & Normalize** six times below to watch an arrow starting way over at **`125°`** snap straight onto the dominant `45°` eigenvector automatically!
+With billions of web pages in the graph, you could never solve for that eigenvector by hand with pen-and-paper algebra. Instead, computers use a surprisingly simple shortcut called **Power Iteration**: pick almost *any* starting arrow, multiply it by the matrix **`A`**, and rescale the result back to length 1 (**normalizing** it so the numbers stay tidy). Then repeat!
+
+Why does this work? Because every starting arrow is a blend of the matrix's eigenvector directions. Each round multiplies every piece by its own stretch factor, so the eigenvector with the **largest stretch magnitude (`|λ₁|`)** compounds much faster and drowns out all smaller directions.
+
+Click **Multiply by A & Normalize** six times below to watch an arrow starting way over at **`125°`** swing step by step until it locks onto the dominant **`45°`** eigenvector automatically!
 
 <div id="power-iteration" class="scroll-mt-24"></div>
 
@@ -55,9 +72,19 @@ Click **Multiply by A & Normalize** six times below to watch an arrow starting w
 
 ## The Spectral Theorem: why Eigenvectors literally ARE PCA
 
-In [Principal Component Analysis (PCA)](/learn/principal-component-analysis/), we compute the dataset's **covariance matrix `Σ`** (a square matrix that is always **symmetric**, meaning `Σ = Σᵀ`).
+Before connecting eigenvectors to [Principal Component Analysis (PCA)](/learn/principal-component-analysis/), let us unpack three everyday ideas in plain English:
 
-By one of the most celebrated theorems in all of mathematics (**the Spectral Theorem**), every real symmetric matrix has **purely real eigenvalues** and **90° orthogonal eigenvectors**! Slide feature correlation **`ρ`** below to watch the covariance eigenvectors align cleanly along **`PC1`** and **`PC2`**!
+- **Variance (spread):** how widely a single column of data spreads out around its average. Tightly bunched numbers have low variance; wide-ranging numbers have high variance.
+- **Covariance (moving together):** whether two columns tend to rise and fall together. Height and shoe size increase together (positive covariance), while unrelated measurements sit near zero.
+- **Symmetric grid (matching mirror entries):** when you place every feature pair's covariance into a square table, you get the dataset's **covariance matrix** (nicknamed with the capital Greek letter **`Σ`**, pronounced **"Sigma"**). Because "how Column 1 moves with Column 2" is identical to "how Column 2 moves with Column 1", the table always has matching mirror-image entries across its main diagonal!
+
+<Callout type="insight">
+<strong>Why symmetric tables are pure gold in ML:</strong> One of the most celebrated guarantees in mathematics, called the <strong>Spectral Theorem</strong>, proves that every real symmetric matrix has <strong>100% real eigenvalues</strong> and <strong>perfectly perpendicular (90-degree) eigenvectors</strong>. No weird missing axes, and no tilted grids!
+</Callout>
+
+That single guarantee is why eigenvectors *are* PCA. The perpendicular eigenvectors of a dataset's covariance matrix point straight along the data cloud's natural axes: **PC1** (the main spread direction) and **PC2** (the secondary perpendicular direction). Even better, each eigenvalue equals the exact variance (spread) along its axis. For example, if **`λ₁ = 1.8`** and **`λ₂ = 0.2`**, keeping only **PC1** preserves **`1.8 / (1.8 + 0.2) = 90%`** of the total spread!
+
+Slide feature correlation **`ρ`** (pronounced **"rho"**, measuring how tightly two features move together from **`0.00`** for an unrelated round cloud up to **`0.90`** for a stretched diagonal cloud) below to watch the covariance table, the perpendicular axes, and the variance split respond live!
 
 <div id="covariance-pca" class="scroll-mt-24"></div>
 
@@ -90,8 +117,6 @@ idx = eigenvalues.argsort()[::-1]
 print("Eigenvalues (PC1, PC2):", np.round(eigenvalues[idx], 2))  # [1.8, 0.2]
 print("PC1 eigenvector:", np.round(eigenvectors[:, idx[0]], 2))  # [0.71, 0.71]`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

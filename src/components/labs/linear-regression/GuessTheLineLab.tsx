@@ -87,11 +87,13 @@ export function GuessTheLineLab() {
   const reaction =
     gapToBest <= 3
       ? 'Spot on! Your eye practically matched the mathematical optimum.'
-      : gapToBest <= 12
-        ? 'Very close! Small tweaks now shave off just a few thousand pounds.'
-        : gapToBest <= 35
-          ? 'Getting warmer. Drag the glowing handles on the line to shrink those dashed miss lines.'
-          : 'Pretty far off right now. Grab either glowing circle on the line and pull it through the homes.';
+      : showOptimal && gapToBest > 12
+        ? 'Compare your purple line with the green dashed computer best line, then drag the rings closer to match.'
+        : gapToBest <= 12
+          ? 'Very close! Small tweaks now shave off just a few thousand pounds.'
+          : gapToBest <= 35
+            ? 'Getting warmer. Drag the glowing handles on the line to shrink those dashed miss lines.'
+            : 'Pretty far off right now. Grab either glowing circle on the line and pull it through the homes.';
 
   const lineX1 = X_MIN;
   const lineX2 = X_MAX;
@@ -109,12 +111,12 @@ export function GuessTheLineLab() {
       {/* Top lab bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 1: Drag the Line Yourself
           </span>
         </div>
-        <div className="flex items-center gap-4 text-xs">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
           <span className="text-[var(--color-text-muted)]">
             Your average miss:{' '}
             <strong className="font-mono text-sm text-[var(--color-text)]">
@@ -122,7 +124,7 @@ export function GuessTheLineLab() {
             </strong>
           </span>
           {showOptimal && (
-            <span className="text-[#4aaa80]">
+            <span className="text-[var(--color-domain-4)]">
               Best possible:{' '}
               <strong className="font-mono text-sm">£{Math.round(optimal.mae)}k</strong>
             </span>
@@ -132,11 +134,35 @@ export function GuessTheLineLab() {
 
       {/* Main wide canvas */}
       <div className="p-4 sm:p-5">
+        {/* Compact chart legend */}
+        <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[var(--color-text-muted)]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-4 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+            Your line
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--color-accent)] opacity-70" aria-hidden="true" />
+            Prediction misses
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-text)]" aria-hidden="true" />
+            Sold homes (tap or hover)
+          </span>
+          {showOptimal && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-domain-4)]">
+              <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--color-domain-4)]" aria-hidden="true" />
+              Computer best line
+            </span>
+          )}
+        </div>
+
         <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]">
           <svg
             ref={svgRef}
             viewBox={`0 0 ${VBW} ${VBH}`}
             className="block h-auto w-full select-none"
+            role="img"
+            aria-label="Interactive scatter plot of ten London homes where you adjust a straight line to predict sold price from floor area"
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
@@ -197,7 +223,7 @@ export function GuessTheLineLab() {
               fontWeight={500}
               fill="var(--color-text-muted)"
             >
-              Floor area (square metres)
+              Floor area (square meters)
             </text>
             <text
               transform={`translate(16, ${PAD.top + PLOT_H / 2}) rotate(-90)`}
@@ -228,7 +254,7 @@ export function GuessTheLineLab() {
                     y1={sy(home.priceK)}
                     x2={sx(home.sizeSqm)}
                     y2={sy(pred)}
-                    stroke={isHov ? '#d4904a' : 'var(--color-accent)'}
+                    stroke={isHov ? 'var(--color-domain-5)' : 'var(--color-accent)'}
                     strokeWidth={isHov ? 2.5 : 1.4}
                     strokeDasharray="4 3"
                     opacity={isHov ? 0.95 : 0.55}
@@ -243,7 +269,7 @@ export function GuessTheLineLab() {
                   y1={sy(optY1)}
                   x2={sx(lineX2)}
                   y2={sy(optY2)}
-                  stroke="#4aaa80"
+                  stroke="var(--color-domain-4)"
                   strokeWidth={2.5}
                   strokeDasharray="7 5"
                   strokeLinecap="round"
@@ -277,7 +303,7 @@ export function GuessTheLineLab() {
                       cx={sx(home.sizeSqm)}
                       cy={sy(home.priceK)}
                       r={isHov ? 7.5 : 5.5}
-                      fill={isHov ? '#d4904a' : 'var(--color-text)'}
+                      fill={isHov ? 'var(--color-domain-5)' : 'var(--color-text)'}
                       stroke="var(--color-bg)"
                       strokeWidth={2}
                     />
@@ -300,7 +326,7 @@ export function GuessTheLineLab() {
                       setDragging(side);
                     }}
                   >
-                    {/* Generous 24px invisible touch ring */}
+                    {/* Generous 20px invisible touch ring */}
                     <circle r={20} fill="transparent" />
                     <circle
                       r={isActive ? 11 : 9}
@@ -317,7 +343,7 @@ export function GuessTheLineLab() {
             {/* Hover card or drag hint in top-left of chart */}
             <g transform={`translate(${PAD.left + 12}, ${PAD.top + 8})`}>
               <rect
-                width={hoveredHome ? 320 : 210}
+                width={hoveredHome ? 320 : 216}
                 height={hoveredHome ? 40 : 26}
                 rx={6}
                 fill="var(--color-bg-elevated)"
@@ -354,7 +380,7 @@ export function GuessTheLineLab() {
             <div>
               <div className="mb-1 flex items-center justify-between text-xs">
                 <label htmlFor={slopeId} className="font-medium text-[var(--color-text-muted)]">
-                  Price per extra m²
+                  Price per extra m² (slope)
                 </label>
                 <span className="font-mono text-[var(--color-text)]">+£{slope.toFixed(1)}k / m²</span>
               </div>
@@ -373,7 +399,7 @@ export function GuessTheLineLab() {
             <div>
               <div className="mb-1 flex items-center justify-between text-xs">
                 <label htmlFor={baseId} className="font-medium text-[var(--color-text-muted)]">
-                  Starting baseline (at 0 m²)
+                  Starting baseline (intercept)
                 </label>
                 <span className="font-mono text-[var(--color-text)]">£{intercept}k</span>
               </div>
@@ -395,9 +421,14 @@ export function GuessTheLineLab() {
               type="button"
               onClick={() => setShowOptimal((v) => !v)}
               aria-pressed={showOptimal}
+              style={
+                showOptimal
+                  ? { backgroundColor: 'color-mix(in srgb, var(--color-domain-4) 15%, transparent)' }
+                  : undefined
+              }
               className={`min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                 showOptimal
-                  ? 'border-[#4aaa80] bg-[#4aaa80]/15 text-[#4aaa80]'
+                  ? 'border-[var(--color-domain-4)] text-[var(--color-domain-4)]'
                   : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)]'
               }`}
             >

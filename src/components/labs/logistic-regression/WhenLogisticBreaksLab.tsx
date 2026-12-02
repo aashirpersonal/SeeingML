@@ -7,8 +7,8 @@ import {
 } from '@lib/utils/logisticRegression';
 
 const W = 680;
-const H = 310;
-const PAD = { top: 26, right: 28, bottom: 48, left: 66 };
+const H = 316;
+const PAD = { top: 28, right: 28, bottom: 48, left: 82 };
 const PW = W - PAD.left - PAD.right;
 const PH = H - PAD.top - PAD.bottom;
 
@@ -16,9 +16,10 @@ const USUAL_SPEND = 240;
 
 export function WhenLogisticBreaksLab() {
   const [mode, setMode] = useState<'raw' | 'engineered'>('raw');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Map ring transactions into 2D coordinates either as raw (amount, lateNight)
-  // or engineered (|amount - £240|, lateNight)
+  // or engineered (distance from usual £240 spend, lateNight)
   const xMax = mode === 'raw' ? 1000 : 760;
   const yMax = 8;
 
@@ -36,12 +37,21 @@ export function WhenLogisticBreaksLab() {
 
   const fit = useMemo(() => fitLogistic2D(mapped, 0.5), [mapped]);
 
+  const mistakes = useMemo(() => {
+    let wrongCount = 0;
+    for (let i = 0; i < CARD_TEST_RING.length; i++) {
+      const m = mapped[i];
+      const pred = predictLogistic2D(m.amount, m.distanceKm, fit) >= 0.5 ? 1 : 0;
+      if (pred !== CARD_TEST_RING[i].fraud) wrongCount++;
+    }
+    return wrongCount;
+  }, [mapped, fit]);
+
   const sx = (val: number) => Number((PAD.left + (val / xMax) * PW).toFixed(1));
   const sy = (hrs: number) => Number((PAD.top + (1 - hrs / yMax) * PH).toFixed(1));
 
   // Boundary line where w1*(x/1000) + w2*(hrs/yMax) + b = 0
   const boundary = useMemo(() => {
-    // Prefer solving for x at y = 0 and y = yMax (vertical-ish boundary)
     if (Math.abs(fit.w1) >= Math.abs(fit.w2) && Math.abs(fit.w1) > 1e-4) {
       const xAt = (hrs: number) => ((-fit.b - fit.w2 * (hrs / yMax)) / fit.w1) * 1000;
       return {
@@ -69,7 +79,8 @@ export function WhenLogisticBreaksLab() {
     const rows = 10;
     const cw = PW / cols;
     const ch = PH / rows;
-    const out: Array<{ x: number; y: number; w: number; h: number; p: number; opacity: number }> = [];
+    const out: Array<{ x: number; y: number; w: number; h: number; p: number; opacity: number }> =
+      [];
     for (let r = 0; r < rows; r++) {
       const hrs = yMax - ((r + 0.5) / rows) * yMax;
       for (let c = 0; c < cols; c++) {
@@ -88,25 +99,35 @@ export function WhenLogisticBreaksLab() {
     return out;
   }, [fit, xMax]);
 
+  const activeTx = selectedId ? CARD_TEST_RING.find((tx) => tx.id === selectedId) ?? null : null;
+  const activeDist = activeTx ? Math.abs(activeTx.amount - USUAL_SPEND) : null;
+  const badgeText =
+    activeTx && activeDist !== null
+      ? mode === 'raw'
+        ? `${activeTx.label} | ${activeTx.fraud === 1 ? 'Fraud' : 'Safe'}`
+        : `${activeTx.label} | £${activeDist} away from £${USUAL_SPEND}`
+      : '';
+  const badgeWidth = Math.min(PW - 16, Math.max(240, Math.round(badgeText.length * 6.6 + 22)));
+
   const accPct = Math.round(fit.accuracy * 100);
   const reaction =
     mode === 'raw'
-      ? `Stuck at ${accPct}% accuracy! Real card fraud hides on BOTH ends (tiny £4 card-testing probes on the left AND huge £800 cash-outs on the right), with safe everyday spending sandwiched in the middle. No single straight line can slice out the middle.`
-      : `Jumped to ${accPct}% accuracy using the exact same logistic regression model! By feeding it one smarter clue (how far a purchase is from your £${USUAL_SPEND} normal spend), both tiny probes and huge spikes land on the right so a single straight cut separates them cleanly.`;
+      ? `Stuck at ${accPct}% accuracy (${mistakes} amber-ringed mistakes)! Fraud hides on BOTH ends (tiny £4 card-testing probes on the left AND huge £800 cash-outs on the right), with safe everyday spending sandwiched in the middle. No single straight fence can slice out the middle. Click "2. Distance From Usual Spend (Fixed!)" to see the feature transform.`
+      : `Jumped to ${accPct}% accuracy (${mistakes} mistake${mistakes !== 1 ? 's' : ''}) using the exact same straight-line logistic regression! Measuring how far each purchase strays from your usual £${USUAL_SPEND} spend moves both tiny probes and huge spikes to the right, making the classes linearly separable with one straight fence.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#c45c5c]" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 5: When a Straight Boundary Fails (and How One Clue Saves It)
           </span>
         </div>
 
         <div
-          className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
+          className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
           role="group"
           aria-label="Choose feature view"
         >
@@ -116,7 +137,7 @@ export function WhenLogisticBreaksLab() {
             onClick={() => setMode('raw')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               mode === 'raw'
-                ? 'bg-[#c45c5c] text-white'
+                ? 'bg-[var(--color-domain-6)] text-white'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -126,15 +147,56 @@ export function WhenLogisticBreaksLab() {
             type="button"
             aria-pressed={mode === 'engineered'}
             onClick={() => setMode('engineered')}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
+            className={`inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               mode === 'engineered'
-                ? 'bg-[#4aaa80] text-[#1c1714]'
+                ? 'border border-[var(--color-domain-4)] bg-[var(--color-tip-subtle)] text-[var(--color-text)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
+            <span
+              className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]"
+              aria-hidden="true"
+            />
             2. Distance From Usual Spend (Fixed!)
           </button>
         </div>
+      </div>
+
+      {/* Legend strip */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-2 text-[11px] text-[var(--color-text-muted)]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]"
+              aria-hidden="true"
+            />
+            Safe (0)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-6)]"
+              aria-hidden="true"
+            />
+            Fraud (1)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-3 w-3 rounded-full border-2 border-[var(--color-domain-5)]"
+              aria-hidden="true"
+            />
+            Amber ring = mistake
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[var(--color-accent)]"
+              aria-hidden="true"
+            />
+            Straight boundary
+          </span>
+        </div>
+        <span className="text-[var(--color-text-subtle)]">
+          Hover or click any dot to trace how it moves
+        </span>
       </div>
 
       {/* SVG */}
@@ -158,11 +220,23 @@ export function WhenLogisticBreaksLab() {
                 y={c.y}
                 width={c.w}
                 height={c.h}
-                fill={c.p >= 0.5 ? '#c45c5c' : '#4aaa80'}
+                fill={c.p >= 0.5 ? 'var(--color-domain-6)' : 'var(--color-domain-4)'}
                 fillOpacity={c.opacity}
               />
             ))}
           </g>
+
+          {/* Explicit Y-axis title */}
+          <text
+            x={16}
+            y={PAD.top + PH / 2}
+            textAnchor="middle"
+            fontSize="11"
+            fill="var(--color-text-muted)"
+            transform={`rotate(-90, 16, ${PAD.top + PH / 2})`}
+          >
+            Time of Purchase
+          </text>
 
           {/* Y axis */}
           {[0, 2, 4, 6, 8].map((h) => (
@@ -182,7 +256,13 @@ export function WhenLogisticBreaksLab() {
                 fontFamily="var(--font-mono)"
                 fill="var(--color-text-subtle)"
               >
-                {h === 0 ? '6 PM' : h === 4 ? '10 PM' : h === 8 ? '2 AM' : `${6 + h > 12 ? h - 6 : 6 + h} ${6 + h >= 12 ? 'AM' : 'PM'}`}
+                {h === 0
+                  ? '6 PM'
+                  : h === 4
+                    ? '10 PM'
+                    : h === 8
+                      ? '2 AM'
+                      : `${6 + h > 12 ? h - 6 : 6 + h} ${6 + h >= 12 ? 'AM' : 'PM'}`}
               </text>
             </g>
           ))}
@@ -221,20 +301,62 @@ export function WhenLogisticBreaksLab() {
           >
             {mode === 'raw'
               ? 'Raw Transaction Amount (£)'
-              : `Distance From Your Usual Spend: |Amount − £${USUAL_SPEND}|`}
+              : `Distance From Usual £${USUAL_SPEND} Spend (how far above or below £${USUAL_SPEND})`}
           </text>
 
-          {/* Annotations for raw mode */}
-          {mode === 'raw' && (
+          {/* Annotations */}
+          {mode === 'raw' ? (
             <>
-              <text x={PAD.left + 8} y={PAD.top + 16} fontSize="10" fontWeight="700" fill="#c45c5c">
-                Tiny card-test probes
+              <text
+                x={PAD.left + 4}
+                y={PAD.top - 9}
+                fontSize="10"
+                fontWeight="700"
+                fill="var(--color-domain-6)"
+              >
+                Tiny probes
               </text>
-              <text x={sx(250)} y={PAD.top + 16} textAnchor="middle" fontSize="10" fontWeight="700" fill="#4aaa80">
+              <text
+                x={sx(300)}
+                y={PAD.top - 9}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fill="var(--color-domain-4)"
+              >
                 Normal spending
               </text>
-              <text x={PAD.left + PW - 8} y={PAD.top + 16} textAnchor="end" fontSize="10" fontWeight="700" fill="#c45c5c">
+              <text
+                x={PAD.left + PW - 4}
+                y={PAD.top - 9}
+                textAnchor="end"
+                fontSize="10"
+                fontWeight="700"
+                fill="var(--color-domain-6)"
+              >
                 Huge cash-out spikes
+              </text>
+            </>
+          ) : (
+            <>
+              <text
+                x={PAD.left + 4}
+                y={PAD.top - 9}
+                fontSize="10"
+                fontWeight="700"
+                fill="var(--color-domain-4)"
+              >
+                Close to usual £{USUAL_SPEND} (Safe)
+              </text>
+              <text
+                x={PAD.left + PW - 4}
+                y={PAD.top - 9}
+                textAnchor="end"
+                fontSize="10"
+                fontWeight="700"
+                fill="var(--color-domain-6)"
+              >
+                Far from usual £{USUAL_SPEND} (Probes + Spikes)
               </text>
             </>
           )}
@@ -242,6 +364,15 @@ export function WhenLogisticBreaksLab() {
           {/* Decision boundary */}
           {boundary && (
             <g clipPath="url(#lr-ring-clip)">
+              <line
+                x1={boundary.x1}
+                y1={boundary.y1}
+                x2={boundary.x2}
+                y2={boundary.y2}
+                stroke="var(--color-bg)"
+                strokeWidth="5"
+                opacity="0.65"
+              />
               <line
                 x1={boundary.x1}
                 y1={boundary.y1}
@@ -261,22 +392,72 @@ export function WhenLogisticBreaksLab() {
             const cy = sy(tx.lateNight);
             const pred = predictLogistic2D(m.amount, m.distanceKm, fit) >= 0.5 ? 1 : 0;
             const wrong = pred !== tx.fraud;
+            const isSelected = tx.id === selectedId;
             return (
-              <g key={tx.id}>
+              <g
+                key={tx.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`${tx.label}. ${tx.fraud === 1 ? 'Fraud' : 'Safe'}.`}
+                onMouseEnter={() => setSelectedId(tx.id)}
+                onMouseLeave={() => setSelectedId((cur) => (cur === tx.id ? null : cur))}
+                onFocus={() => setSelectedId(tx.id)}
+                onBlur={() => setSelectedId((cur) => (cur === tx.id ? null : cur))}
+                onClick={() => setSelectedId((cur) => (cur === tx.id ? null : tx.id))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedId((cur) => (cur === tx.id ? null : tx.id));
+                  }
+                }}
+                className="cursor-pointer outline-none"
+              >
+                <circle cx={cx} cy={cy} r={13} fill="transparent" />
                 {wrong && (
-                  <circle cx={cx} cy={cy} r={10} fill="none" stroke="#d4904a" strokeWidth="2" />
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={10}
+                    fill="none"
+                    stroke="var(--color-domain-5)"
+                    strokeWidth="2"
+                  />
                 )}
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={5.8}
-                  fill={tx.fraud === 1 ? '#c45c5c' : '#4aaa80'}
+                  r={isSelected ? 7.5 : 5.8}
+                  fill={tx.fraud === 1 ? 'var(--color-domain-6)' : 'var(--color-domain-4)'}
                   stroke="var(--color-bg)"
                   strokeWidth="2"
                 />
               </g>
             );
           })}
+
+          {/* Inspect badge */}
+          {activeTx && (
+            <g>
+              <rect
+                x={PAD.left + 8}
+                y={PAD.top + PH - 38}
+                width={badgeWidth}
+                height={30}
+                rx={7}
+                fill="var(--color-bg-elevated)"
+                stroke="var(--color-border)"
+              />
+              <text
+                x={PAD.left + 18}
+                y={PAD.top + PH - 19}
+                fontSize="11"
+                fontFamily="var(--font-mono)"
+                fill="var(--color-text)"
+              >
+                {badgeText}
+              </text>
+            </g>
+          )}
         </svg>
       </div>
 
@@ -285,21 +466,33 @@ export function WhenLogisticBreaksLab() {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
           <span className="text-[var(--color-text-muted)]">
             Straight-boundary accuracy:{' '}
-            <strong className={accPct >= 90 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}>
+            <strong
+              className={
+                accPct >= 90 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'
+              }
+            >
               {accPct}%
             </strong>
           </span>
-          <span className="text-[var(--color-text-subtle)]">
-            Amber rings mark misclassified transactions
+          <span className="text-[var(--color-text-muted)]">
+            Mistakes:{' '}
+            <strong
+              className={
+                mistakes === 0 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-5)]'
+              }
+            >
+              {mistakes} of {CARD_TEST_RING.length}
+            </strong>
           </span>
         </div>
 
-        <p
+        <div
+          role="status"
           aria-live="polite"
           className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
           {reaction}
-        </p>
+        </div>
       </div>
     </div>
   );

@@ -8,14 +8,25 @@ import {
   stepLogistic1D,
 } from '@lib/utils/logisticRegression';
 
+const INITIAL_STEEPNESS = 0.3;
+const INITIAL_MIDPOINT = 600;
+
 export function LogLossExplorerLab() {
   const [actualY, setActualY] = useState<0 | 1>(1);
   const [predProb, setPredProb] = useState(0.85);
   const probId = useId();
 
-  // Interactive learning stepper on the 1D bank transactions
+  // Interactive learning stepper on the 14 bank transactions
   const optimal = useMemo(() => fitLogistic1D(CARD_TX_1D), []);
-  const [fitState, setFitState] = useState({ steepness: 0.3, midpoint: 600, steps: 0 });
+  const initialLoss = useMemo(
+    () => computeLogLoss1D(CARD_TX_1D, INITIAL_STEEPNESS, INITIAL_MIDPOINT),
+    [],
+  );
+  const [fitState, setFitState] = useState({
+    steepness: INITIAL_STEEPNESS,
+    midpoint: INITIAL_MIDPOINT,
+    steps: 0,
+  });
   const [playing, setPlaying] = useState(false);
 
   const curLoss = useMemo(
@@ -44,7 +55,7 @@ export function LogLossExplorerLab() {
       return;
     }
     if (settled) {
-      setFitState({ steepness: 0.3, midpoint: 600, steps: 0 });
+      setFitState({ steepness: INITIAL_STEEPNESS, midpoint: INITIAL_MIDPOINT, steps: 0 });
     }
     setPlaying(true);
   }
@@ -62,15 +73,16 @@ export function LogLossExplorerLab() {
   }, [playing, settled, fitState]);
 
   // Left chart: Log-Loss vs Squared Error curve (p from 0.02 to 0.98)
-  const LW = 330;
+  const LW = 340;
   const LH = 215;
-  const LP = { top: 20, right: 18, bottom: 38, left: 42 };
+  const LP = { top: 18, right: 16, bottom: 38, left: 54 };
   const LPW = LW - LP.left - LP.right;
   const LPH = LH - LP.top - LP.bottom;
   const MAX_LOSS = 4.2;
 
   const lsx = (p: number) => Number((LP.left + p * LPW).toFixed(1));
-  const lsy = (v: number) => Number((LP.top + (1 - Math.min(MAX_LOSS, v) / MAX_LOSS) * LPH).toFixed(1));
+  const lsy = (v: number) =>
+    Number((LP.top + (1 - Math.min(MAX_LOSS, v) / MAX_LOSS) * LPH).toFixed(1));
 
   const logLossCurve = useMemo(() => {
     const cmds: string[] = [];
@@ -97,9 +109,9 @@ export function LogLossExplorerLab() {
   const currentMse = (actualY - predProb) ** 2;
 
   // Right chart: Live S-curve training
-  const RW = 330;
+  const RW = 340;
   const RH = 215;
-  const RP = { top: 20, right: 16, bottom: 38, left: 38 };
+  const RP = { top: 18, right: 16, bottom: 38, left: 56 };
   const RPW = RW - RP.left - RP.right;
   const RPH = RH - RP.top - RP.bottom;
   const rsx = (amt: number) => Number((RP.left + (amt / 920) * RPW).toFixed(1));
@@ -117,69 +129,129 @@ export function LogLossExplorerLab() {
 
   const confidentWrong =
     (actualY === 1 && predProb <= 0.15) || (actualY === 0 && predProb >= 0.85);
+  const confidentRight =
+    (actualY === 1 && predProb >= 0.85) || (actualY === 0 && predProb <= 0.15);
 
-  const reaction = confidentWrong
-    ? `Ouch! Being this confident and dead wrong spikes Log-Loss to ${currentLogLoss.toFixed(2)}, while Squared Error barely budges (${currentMse.toFixed(2)}). That sharp penalty forces the model to stay honest about uncertainty.`
-    : `Predicted ${Math.round(predProb * 100)}% fraud when the transaction was actually ${actualY === 1 ? 'Fraud' : 'Safe'}. Log-Loss penalty: ${currentLogLoss.toFixed(2)} (Squared Error: ${currentMse.toFixed(2)}).`;
+  const leftReaction = confidentWrong
+    ? `Ouch! Being this confident and dead wrong spikes Log-Loss to ${currentLogLoss.toFixed(2)}, while Squared Error barely budges (${currentMse.toFixed(2)}). That steep cliff forces the model to stay honest about uncertainty.`
+    : confidentRight
+      ? `Confident and right! Predicted ${Math.round(predProb * 100)}% fraud when the transaction was ${actualY === 1 ? 'Fraud' : 'Safe'}, so Log-Loss stays tiny (${currentLogLoss.toFixed(2)}). Drag the slider toward ${actualY === 1 ? '5%' : '95%'} to feel the sharp penalty spike.`
+      : `Predicted ${Math.round(predProb * 100)}% fraud when the transaction was actually ${actualY === 1 ? 'Fraud' : 'Safe'}. Log-Loss penalty: ${currentLogLoss.toFixed(2)} (Squared Error: ${currentMse.toFixed(2)}).`;
+
+  const lossDropPct =
+    initialLoss > 0
+      ? Math.max(0, Math.round(((initialLoss - curLoss) / initialLoss) * 100))
+      : 0;
+
+  const rightReaction =
+    fitState.steps === 0
+      ? `Starting from a poor flat guess (average Log-Loss ${initialLoss.toFixed(2)}). Click "Take 1 Step" or "Let It Learn" to watch Log-Loss pull the S-curve into place.`
+      : playing
+        ? `Learning in progress (step ${fitState.steps})... Average Log-Loss has dropped from ${initialLoss.toFixed(2)} down to ${curLoss.toFixed(2)} (${lossDropPct}% lower) as the curve shifts toward the real boundary.`
+        : settled
+          ? `Settled cleanly in ${fitState.steps} steps! Average Log-Loss dropped by ${lossDropPct}% (from ${initialLoss.toFixed(2)} down to ${curLoss.toFixed(2)}), locking the S-curve neatly between Safe and Fraud spending.`
+          : `Step ${fitState.steps}: average Log-Loss fell from ${initialLoss.toFixed(2)} to ${curLoss.toFixed(2)} (${lossDropPct}% lower). Keep stepping or press "Let It Learn" to finish sliding down the loss bowl.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#d4904a]" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 3: Log-Loss Penalty &amp; Watching It Learn
           </span>
         </div>
-
-        <div
-          className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
-          role="group"
-          aria-label="Actual transaction outcome"
-        >
-          <button
-            type="button"
-            aria-pressed={actualY === 1}
-            onClick={() => setActualY(1)}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
-              actualY === 1
-                ? 'bg-[#c45c5c] text-white'
-                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-            }`}
-          >
-            Actual: Fraud (1)
-          </button>
-          <button
-            type="button"
-            aria-pressed={actualY === 0}
-            onClick={() => setActualY(0)}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
-              actualY === 0
-                ? 'bg-[#4aaa80] text-[#1c1714]'
-                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-            }`}
-          >
-            Actual: Safe (0)
-          </button>
-        </div>
+        <span className="text-[11px] text-[var(--color-text-subtle)]">
+          Left: inspect 1 mistake | Right: watch all 14 sales train
+        </span>
       </div>
 
       {/* Dual panels */}
       <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2">
         {/* Left: Log-Loss vs MSE */}
-        <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-          <div className="mb-1 flex items-center justify-between text-[11px]">
+        <div className="flex flex-col rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span className="font-semibold text-[var(--color-text)]">
-              Penalty for One Prediction
+              1. Penalty for One Prediction
             </span>
-            <span className="font-mono text-[#d4904a]">Log-Loss: {currentLogLoss.toFixed(2)}</span>
+            <span className="font-mono font-semibold text-[var(--color-domain-5)]">
+              Log-Loss: {currentLogLoss.toFixed(2)}
+            </span>
           </div>
+
+          {/* Toggle moved cleanly INSIDE the left card */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5 text-[11px]"
+              role="group"
+              aria-label="Actual transaction outcome for penalty curve"
+            >
+              <button
+                type="button"
+                aria-pressed={actualY === 1}
+                onClick={() => setActualY(1)}
+                className={`inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
+                  actualY === 1
+                    ? 'bg-[var(--color-domain-6)] text-white'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                }`}
+              >
+                Actual: Fraud (1)
+              </button>
+              <button
+                type="button"
+                aria-pressed={actualY === 0}
+                onClick={() => setActualY(0)}
+                className={`inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
+                  actualY === 0
+                    ? 'border border-[var(--color-domain-4)] bg-[var(--color-tip-subtle)] text-[var(--color-text)]'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                }`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]"
+                  aria-hidden="true"
+                />
+                Actual: Safe (0)
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-[10px]">
+              <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-domain-5)]">
+                <span
+                  className="inline-block h-0.5 w-3.5 bg-[var(--color-domain-5)]"
+                  aria-hidden="true"
+                />
+                Log-Loss
+              </span>
+              <span className="inline-flex items-center gap-1 text-[var(--color-text-subtle)]">
+                <span
+                  className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-[var(--color-text-subtle)]"
+                  aria-hidden="true"
+                />
+                Squared Error
+              </span>
+            </div>
+          </div>
+
           <svg
             viewBox={`0 0 ${LW} ${LH}`}
-            className="h-auto w-full select-none"
+            className="mt-1.5 h-auto w-full select-none"
             aria-label="Log-loss curve compared with squared error"
           >
+            {/* Left Y-axis title */}
+            <text
+              x={13}
+              y={LP.top + LPH / 2}
+              textAnchor="middle"
+              fontSize="10"
+              fill="var(--color-text-muted)"
+              transform={`rotate(-90, 13, ${LP.top + LPH / 2})`}
+            >
+              Penalty Score
+            </text>
+
             {[0, 1, 2, 3, 4].map((v) => (
               <g key={v}>
                 <line
@@ -234,7 +306,7 @@ export function LogLossExplorerLab() {
               strokeWidth="2"
             />
             {/* Log-loss curve */}
-            <path d={logLossCurve} fill="none" stroke="#d4904a" strokeWidth="2.8" />
+            <path d={logLossCurve} fill="none" stroke="var(--color-domain-5)" strokeWidth="2.8" />
 
             {/* Current dots */}
             <circle cx={lsx(predProb)} cy={lsy(currentMse)} r={4.5} fill="var(--color-text-subtle)" />
@@ -242,26 +314,18 @@ export function LogLossExplorerLab() {
               cx={lsx(predProb)}
               cy={lsy(currentLogLoss)}
               r={6}
-              fill="#d4904a"
+              fill="var(--color-domain-5)"
               stroke="var(--color-bg)"
               strokeWidth="2"
             />
-
-            {/* Legend */}
-            <text x={LP.left + LPW - 4} y={LP.top + 12} textAnchor="end" fontSize="10" fill="#d4904a" fontWeight="600">
-              Solid: Log-Loss
-            </text>
-            <text x={LP.left + LPW - 4} y={LP.top + 26} textAnchor="end" fontSize="10" fill="var(--color-text-subtle)">
-              Dashed: Squared Error
-            </text>
           </svg>
 
           <div className="mt-2">
             <div className="mb-1 flex items-center justify-between text-xs">
               <label htmlFor={probId} className="font-medium text-[var(--color-text)]">
-                Model predicts fraud probability:
+                Model predicts fraud chance:
               </label>
-              <span className="font-mono text-[var(--color-accent-text)]">
+              <span className="font-mono font-semibold text-[var(--color-accent-text)]">
                 {Math.round(predProb * 100)}%
               </span>
             </div>
@@ -273,26 +337,67 @@ export function LogLossExplorerLab() {
               step={1}
               value={Math.round(predProb * 100)}
               onChange={(e) => setPredProb(Number(e.target.value) / 100)}
-              className="w-full accent-[#d4904a]"
+              className="w-full cursor-pointer accent-[var(--color-domain-5)]"
             />
+          </div>
+
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-[11px] leading-relaxed text-[var(--color-text-muted)]"
+          >
+            {leftReaction}
           </div>
         </div>
 
         {/* Right: Watch S-Curve Learn via Log-Loss */}
-        <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-          <div className="mb-1 flex items-center justify-between text-[11px]">
+        <div className="flex flex-col rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span className="font-semibold text-[var(--color-text)]">
-              Shrinking Log-Loss on All 14 Sales
+              2. Shrinking Log-Loss on All 14 Sales
             </span>
-            <span className="font-mono text-[var(--color-accent-text)]">
-              Step {fitState.steps} · Loss {curLoss.toFixed(2)}
+            <span className="font-mono font-semibold text-[var(--color-accent-text)]">
+              Step {fitState.steps} | Loss {curLoss.toFixed(2)}
             </span>
           </div>
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--color-text-subtle)]">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]"
+                  aria-hidden="true"
+                />
+                Safe (0)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]"
+                  aria-hidden="true"
+                />
+                Fraud (1)
+              </span>
+            </div>
+            <span>Goal: lowest average Log-Loss</span>
+          </div>
+
           <svg
             viewBox={`0 0 ${RW} ${RH}`}
-            className="h-auto w-full select-none"
+            className="mt-1.5 h-auto w-full select-none"
             aria-label="Live gradient descent training of a 1D logistic regression curve"
           >
+            {/* Right Y-axis title */}
+            <text
+              x={13}
+              y={RP.top + RPH / 2}
+              textAnchor="middle"
+              fontSize="10"
+              fill="var(--color-text-muted)"
+              transform={`rotate(-90, 13, ${RP.top + RPH / 2})`}
+            >
+              Fraud Chance
+            </text>
+
             {[0, 0.5, 1].map((v) => (
               <g key={v}>
                 <line
@@ -346,7 +451,7 @@ export function LogLossExplorerLab() {
                 cx={rsx(pt.amount)}
                 cy={rsy(pt.fraud)}
                 r={4}
-                fill={pt.fraud === 1 ? '#c45c5c' : '#4aaa80'}
+                fill={pt.fraud === 1 ? 'var(--color-domain-6)' : 'var(--color-domain-4)'}
                 stroke="var(--color-bg)"
                 strokeWidth="1.5"
               />
@@ -373,24 +478,22 @@ export function LogLossExplorerLab() {
               type="button"
               onClick={() => {
                 setPlaying(false);
-                setFitState({ steepness: 0.3, midpoint: 600, steps: 0 });
+                setFitState({ steepness: INITIAL_STEEPNESS, midpoint: INITIAL_MIDPOINT, steps: 0 });
               }}
               className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
             >
               Reset
             </button>
           </div>
-        </div>
-      </div>
 
-      {/* Live reaction */}
-      <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-3.5">
-        <p
-          aria-live="polite"
-          className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
-        >
-          {reaction}
-        </p>
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-[11px] leading-relaxed text-[var(--color-text-muted)]"
+          >
+            {rightReaction}
+          </div>
+        </div>
       </div>
     </div>
   );

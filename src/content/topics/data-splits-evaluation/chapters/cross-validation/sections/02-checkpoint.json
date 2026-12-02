@@ -18,35 +18,35 @@
         "It eliminates the need to clean bad features"
       ],
       "correct": 0,
-      "explanation": "On small datasets, one unlucky 12-patient validation draw can swing accuracy by 20 points. Rotating every slice through the validation role stabilizes the estimate and reveals fold-to-fold spread.",
+      "explanation": "On small datasets, one unlucky 12-patient validation draw can swing accuracy by 20 points. Rotating every slice through the exam seat stabilizes the average score and shows how steady the model is from fold to fold.",
       "linkedObjective": "cv-obj-1"
     },
     {
       "id": "cv-q2",
       "type": "multiple-choice",
-      "question": "You have 1,200 chest X-rays taken from 300 patients (4 scans per patient). Which cross-validation scheme prevents patient-identity leakage?",
+      "question": "You have 1,200 chest X-rays taken from 300 patients (4 scans per patient). Which fold rule prevents patient-identity leakage?",
       "options": [
-        "Group K-Fold grouped by patient ID, so all 4 scans of any patient stay together in either train or validation",
-        "Standard randomly shuffled 10-Fold CV across all 1,200 scans",
-        "Leave-One-Out CV on individual X-rays",
+        "Patient-grouped folds, so all 4 scans of any patient stay together in either training or validation",
+        "Standard randomly shuffled 10-fold splits across all 1,200 scans",
+        "Leave-One-Out splits that hold out one single X-ray at a time",
         "Using the same single scan in every fold"
       ],
       "correct": 0,
-      "explanation": "Shuffling scans puts the same person in both train and validation, inflating accuracy by memorizing anatomy. Group K-Fold guarantees every validation fold tests truly unseen patients.",
+      "explanation": "Shuffling individual scans puts the same person in both training and validation, inflating accuracy because the model memorizes anatomy. Patient-grouped folds guarantee every validation round tests brand-new people the model has never seen.",
       "linkedObjective": "cv-obj-3"
     },
     {
       "id": "cv-q3",
       "type": "multiple-choice",
-      "question": "When running 5-fold cross-validation, where must StandardScaler (mean and standard deviation scaling) be fitted?",
+      "question": "When running 5-fold cross-validation, where should you calculate feature scaling stats (each column's average and spread)?",
       "options": [
-        "Separately inside each fold on that fold's 4 training slices only, then applied to the held-out 5th slice",
+        "Fresh inside each fold using only that fold's 4 training slices, then apply those same numbers to the held-out 5th slice",
         "Once on the entire dataset before creating the 5 folds",
-        "On the validation fold first, then copied to the training folds",
-        "Only on Fold 1, then turned off for Folds 2 through 5"
+        "On the validation slice first, then copy those numbers to the training slices",
+        "Only on Fold 1, then turn off scaling for Folds 2 through 5"
       ],
       "correct": 0,
-      "explanation": "Fitting a scaler before splitting leaks validation fold statistics into every training round. Wrapping preprocessing inside a scikit-learn Pipeline ensures clean per-fold fitting automatically.",
+      "explanation": "Calculating scaling stats before splitting leaks information from the held-out validation slice into training. Bundling your data-prep steps with the model inside every fold ensures each round learns its prep rules strictly from its own training slices.",
       "linkedObjective": "cv-obj-2"
     },
     {
@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "Because 2-fold cross-validation only trains each model on 50% of the available data, it tends to underestimate how well your final model will perform when retrained on 100% of the data.",
       "correct": true,
-      "explanation": "True! Training on only half the data starves the model compared to the full dataset, introducing pessimistic bias. That is why 5-fold (80% per fold) and 10-fold (90% per fold) are strongly preferred.",
+      "explanation": "True! Training on only half the data starves the model compared to the full dataset, introducing score-underestimation bias (the estimate looks slightly too harsh). That is why 5-fold (80% per fold) and 10-fold (90% per fold) are strongly preferred.",
       "linkedObjective": "cv-obj-4"
     }
   ]

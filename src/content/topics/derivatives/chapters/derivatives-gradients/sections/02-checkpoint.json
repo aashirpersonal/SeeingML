@@ -10,51 +10,51 @@
     {
       "id": "calc-q1",
       "type": "multiple-choice",
-      "question": "At weight w = 3.0, your loss derivative is dL/dw = +4.5. To push loss DOWNHILL, which way should Gradient Descent nudge w?",
+      "question": "At weight w = 3.0, the slope of your error curve is +4.5. To push the error DOWNHILL, which way should Gradient Descent nudge w?",
       "options": [
-        "Decrease w (move left, in the negative -dL/dw direction)",
-        "Increase w (move right, in the +dL/dw direction)",
-        "Keep w completely frozen because +4.5 is already at the bottom",
+        "Decrease w (move left, opposite to the positive slope)",
+        "Increase w (move right, in the same direction as the positive slope)",
+        "Keep w completely frozen because +4.5 means you are already at the bottom",
         "Multiply w by +4.5"
       ],
       "correct": 0,
-      "explanation": "A positive slope (+4.5) means increasing w pushes loss UP. Therefore, Gradient Descent subtracts eta * (+4.5) to walk left and downhill.",
+      "explanation": "A positive slope (+4.5) means nudging w upward makes the error climb uphill. To walk downhill instead, Gradient Descent steps in the opposite direction by nudging w slightly smaller (to the left).",
       "linkedObjective": "calc-obj-1"
     },
     {
       "id": "calc-q2",
       "type": "multiple-choice",
-      "question": "Geometrically, what direction does the Gradient Vector (+grad L) always point on a 2D contour map?",
+      "question": "On a 2D elevation contour map of a loss landscape, which direction does the Gradient compass (+∇L) always point?",
       "options": [
-        "Steepest uphill, exactly 90 degrees perpendicular to the elevation contour rings",
-        "Steepest downhill straight into the minimum",
-        "Parallel along the contour ring at constant elevation",
-        "Always straight East along the w1 axis"
+        "Steepest uphill, crossing the elevation contour rings at a 90-degree angle",
+        "Steepest downhill straight into the valley minimum",
+        "Flat along a single contour ring at constant elevation",
+        "Always straight East along the first weight axis"
       ],
       "correct": 0,
-      "explanation": "Because directional slope is grad(L) · u = ||grad(L)|| cos(theta), +grad(L) points steepest uphill perpendicular to level curves; that is why Gradient Descent uses the minus sign (-grad L)!",
+      "explanation": "Stacking every knob's slope creates a compass arrow (+∇L) that always points steepest uphill, straight across the elevation contour rings at 90 degrees. That is why Gradient Descent flips the sign (-∇L) to walk steepest downhill.",
       "linkedObjective": "calc-obj-4"
     },
     {
       "id": "calc-q3",
       "type": "true-or-false",
-      "statement": "Whenever every partial derivative equals zero (grad L = 0), you are guaranteed to have reached the lowest possible minimum of the loss landscape.",
+      "statement": "Whenever every knob's slope reaches zero (completely flat ground), you are guaranteed to be sitting at the lowest possible valley of the loss landscape.",
       "correct": false,
-      "explanation": "False! Zero gradient also occurs at local maxima (hilltops) and saddle points (flat shelves / ridges), which is why curvature (the Hessian) and optimizers with momentum matter.",
+      "explanation": "False! Flat ground (slope = 0) happens in three very different places: a U-shaped valley (minimum), an upside-down arch (hilltop maximum), and a flat saddle shelf in the middle of a slope. That is why the shape around a flat spot and optimizers with momentum matter.",
       "linkedObjective": "calc-obj-2"
     },
     {
       "id": "calc-q4",
       "type": "multiple-choice",
-      "question": "For L(w1, w2) = 0.5 * w1^2 + 1.5 * w2^2, what is the partial derivative dL/dw2 at (w1 = 4, w2 = 2)?",
+      "question": "A model's error depends on two weights, w1 and w2. To measure the partial derivative along w2, what do you do with w1?",
       "options": [
-        "6.0 (holding w1 constant, d/dw2 of 1.5 * w2^2 is 3 * w2 = 3 * 2 = 6.0)",
-        "10.0 (adding w1 and 3 * w2 together)",
-        "4.0 (because w1 = 4)",
-        "0.0 (because partial derivatives ignore squared terms)"
+        "Freeze w1 at its current value and measure only how fast error changes as you nudge w2",
+        "Change w1 and w2 at the exact same time and add both movements together",
+        "Reset w1 to zero before measuring any slope",
+        "Ignore the slope and simply read the current value of w1"
       ],
       "correct": 0,
-      "explanation": "When computing dL/dw2, the term 0.5 * w1^2 is treated as a frozen constant (derivative 0), leaving only d/dw2(1.5 * w2^2) = 3 * w2 = 6.0.",
+      "explanation": "A partial derivative turns a multi-weight mountain into an ordinary 1D slice by freezing every knob except one. Because w1 stays completely still, any part of the error that depends only on w1 stays constant and adds zero to the slope along w2.",
       "linkedObjective": "calc-obj-3"
     }
   ]

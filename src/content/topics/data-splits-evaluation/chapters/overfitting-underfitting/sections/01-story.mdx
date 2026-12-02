@@ -17,56 +17,62 @@ import { BiasVarianceLab } from '@components/labs/overfitting/BiasVarianceLab';
 import { CuresForOverfittingLab } from '@components/labs/overfitting/CuresForOverfittingLab';
 import { LearningCurvesLab } from '@components/labs/overfitting/LearningCurvesLab';
 
-Picture a small neighborhood café trying to predict daily **iced-coffee sales** from outside temperature. Sales climb quickly as mornings warm up from 8°C to 24°C, then level off above 30°C when people stay indoors. Matching that curve without chasing random daily noise is the core tension of **overfitting vs. underfitting** and the **bias-variance tradeoff**.
+Picture a small neighborhood cafe trying to predict daily **iced-coffee sales** from outside temperature. Sales climb quickly as mornings warm up from 8°C to 24°C, then level off above 30°C when people stay indoors. Matching that smooth curve without chasing random daily noise is the core tension of **overfitting vs. underfitting** and the **bias-variance tradeoff**.
 
-You only have **11 past days** of noisy sales logs (one sunny Tuesday happened to have a street fair; one warm Friday had a sudden shower). Now you pick how flexible your prediction curve should be:
+You only have **11 past days** of noisy sales logs (one sunny Tuesday happened to have a street fair; one warm Friday had a sudden shower). Imagine choosing how bendy a wire you use to trace those 11 days. In machine learning, this "allowed curve bends" dial is called the **polynomial degree**:
 
-- Too stiff (a straight ruler), and it **underfits**, missing the smooth summer curve completely.
-- Too bendy (a degree-9 rollercoaster), and it **overfits**, twisting wildly to hit every single noisy training day while producing absurd predictions for tomorrow.
+- **Degree 1 (Straight Line):** A stiff straight ruler with zero bends. It **underfits**, missing the smooth summer curve completely.
+- **Degree 3 (Smooth Curve):** A gentle bendy wire that follows the real rise and summer plateau while ignoring random daily bumps.
+- **Degree 9 (Rollercoaster):** A wild track allowed so many twists that it **overfits**, zigzagging through every noisy training dot while producing absurd predictions for tomorrow.
 
-Drag the **Model Flexibility** slider below from **Degree 1** up to **Degree 9**, and watch the **U-shaped Test Error curve** on the right reveal the sweet spot.
+Drag the **Allowed Curve Bends (Polynomial Degree)** slider below from **Degree 1 (Straight Line)** up to **Degree 9 (Rollercoaster)**, and watch the **U-shaped Test Error curve** on the right reveal the sweet spot.
 
 <div id="complexity-curve" class="scroll-mt-24"></div>
 
 <ComplexityWiggleLab client:load />
 
 Notice the unmistakable fingerprint on the right chart:
-- **Training error** (purple) drops forever as you add flexibility. It can *always* look better by memorizing harder.
+- **Training error** (purple) drops forever as you allow more bends. A model can *always* look better on past data by memorizing harder.
 - **Unseen test error** (red) drops into a sweet-spot valley around **Degree 2 to 3**, then climbs sharply back upward as the curve starts chasing random daily noise.
 
 ---
 
 ## Overfitting vs. Underfitting and the Bias-Variance Tradeoff
 
-Every mistake a model makes on unseen data splits cleanly into two human behaviours:
+Every mistake a model makes on unseen data splits cleanly into two everyday behaviors:
 
-1. **Bias (Stubbornness):** Even if you retrained the model on ten fresh sets of café days, a straight ruler *always* misses the curved peak in the same systematic way.
-2. **Variance (Nervousness):** A degree-8 rollercoaster reacts so dramatically to whichever 11 days you happened to collect that retraining on a different fortnight produces a totally different squiggle.
+1. **Bias (Stubborn miss):** Even if you retrained the model on ten fresh sets of cafe days, a stiff straight ruler *always* misses the curved summer peak in the same systematic way.
+2. **Variance (Jitters):** A wild degree-9 rollercoaster reacts so dramatically to whichever 11 days you happened to collect that retraining on a different two-week stretch produces a totally different squiggle.
 
-Switch between **High Bias (Deg 1)**, **Balanced (Deg 3)**, and **High Variance (Deg 8)** below and click **Show All 10 Samples** to watch both the overlaid curves and the classic dartboard react together.
+Switch between **Too Stiff (Deg 1)**, **Just Right (Deg 3)**, and **Too Jumpy (Deg 9)** below and click **Show All 10 Samples** to watch both the overlaid curves and the dartboard react together.
 
 <div id="bias-variance" class="scroll-mt-24"></div>
 
 <BiasVarianceLab client:load />
 
-You can never shrink the third piece (**Irreducible Noise**: random unrecorded events like a nearby bus breakdown) past zero. The whole craft of model tuning is finding the sweet spot where **Bias² + Variance** hits its minimum.
+Every prediction's expected mistake adds up as **Total Error = Bias² + Variance + Irreducible Noise**. You can never shrink that third piece (**Irreducible Noise**, random unrecorded events like a nearby bus breakdown or a pop-up street fair) down to zero. The whole craft of model tuning is finding the sweet spot where **Bias² + Variance** hits its minimum.
 
 ---
 
 ## Three real cures when your model is overfitting
 
-Suppose you already have a wildly overfit **Degree-9** model with ugly rollercoaster bends and huge Test Error. How do real machine learning teams calm it down?
+Suppose you already have a wildly overfit **Degree-9** rollercoaster with huge Unseen Test Error. Why does it spiral so violently between dots? To yank the line sharply up and down from one nearby dot to the next, the model attaches gigantic competing positive and negative multipliers (called **weights**) that nearly cancel on training days, yet explode everywhere in between.
 
-You have three reliable levers:
-1. **Collect more training examples:** Random blips average out when the model sees 35 days instead of 11.
-2. **Add regularization (Ridge penalty):** Charge the model a tiny tax on huge weights so it prefers smooth, gentle curves unless the data genuinely demands a bend.
-3. **Simplify the model:** Lower its degree or drop noisy features.
+How do real machine learning teams calm a wild model back down? You have three reliable levers:
 
-Start from the wild overfit state below and test each cure one by one. Watch the **Weight Magnitude** number shrink as Ridge regularization tames the wild swings!
+1. **Collect more training examples:** Random daily blips average out when the model sees 35 days instead of 11.
+2. **Shrink gigantic weights (Ridge / L2 regularization):** Charge the model a gentle penalty whenever its weights grow huge (officially called **Ridge** or **L2 regularization**). Because massive competing weights now cost extra, the rollercoaster relaxes into a smooth curve unless the data genuinely demands a bend.
+3. **Simplify the model:** Lower its allowed curve bends (degree) or drop noisy input clues.
+
+Start from the wild overfit state below and test each cure one by one. Watch **Weight Magnitude** shrink dramatically as the weight-shrinking penalty tames the wild swings!
 
 <div id="cures" class="scroll-mt-24"></div>
 
 <CuresForOverfittingLab client:load />
+
+<Callout type="tip">
+  <strong>Different model families, same calming idea:</strong> Keeping a model from memorizing noise is broadly called <strong>regularization</strong>. For curve and linear models, you shrink huge weights (<strong>L2 regularization</strong>). For neural networks, you can randomly switch off a fraction of neurons during each training step so no single pathway memorizes the data (<strong>dropout</strong>). For decision trees, you cap how many stacked yes/no questions a tree may ask so it cannot isolate single noisy rows (<strong>tree depth limit</strong>).
+</Callout>
 
 ---
 
@@ -87,13 +93,13 @@ You can tell in five minutes by plotting **Learning Curves** (Training Error vs.
 
   <MathBlock latex="\mathbb{E}_{S,\varepsilon}\!\left[(y - \hat{f}(x))^2\right] = \underbrace{\left(\mathbb{E}_S[\hat{f}(x)] - f(x)\right)^2}_{\text{Bias}^2} + \underbrace{\mathbb{E}_S\!\left[\left(\hat{f}(x) - \mathbb{E}_S[\hat{f}(x)]\right)^2\right]}_{\text{Variance}} + \underbrace{\sigma_\varepsilon^2}_{\text{Irreducible Noise}}" />
 
-  **2. Penalized Empirical Risk (Ridge L2 vs. Lasso L1):** Regularization constrains effective hypothesis complexity by adding a norm penalty on the slope weights (leaving the intercept <InlineMath latex="b" /> unpenalised so baseline shifts remain free):
+  **2. Penalized Empirical Risk (Ridge L2 vs. Lasso L1):** Regularization constrains effective hypothesis complexity by adding a norm penalty on the slope weights (leaving the intercept <InlineMath latex="b" /> unpenalized so baseline shifts remain free):
 
   <MathBlock latex="\hat{\mathbf{w}}_{\text{Ridge}} = \arg\min_{\mathbf{w}} \left\{ \frac{1}{n}\sum_{i=1}^n \left(y_i - b - \mathbf{\phi}(x_i)^\top \mathbf{w}\right)^2 + \lambda \|\mathbf{w}\|_2^2 \right\}" />
 
   With Ridge (<InlineMath latex="\ell_2" />), the closed-form solution becomes <InlineMath latex="\hat{\mathbf{w}} = (\mathbf{\Phi}^\top\mathbf{\Phi} + n\lambda \mathbf{I})^{-1}\mathbf{\Phi}^\top\mathbf{y}" />, shrinking correlated weights smoothly toward zero. Replacing <InlineMath latex="\|\mathbf{w}\|_2^2" /> with **Lasso** (<InlineMath latex="\ell_1" />, <InlineMath latex="\|\mathbf{w}\|_1" />) drives irrelevant feature weights to *exact* zero, performing automatic feature selection.
 
-  **3. Modern Thesis Note (Double Descent):** In classical parametric models (linear models, fixed-basis polynomials, shallow trees), test error follows the U-shaped curve shown in Lab 1. In heavily overparameterised deep neural networks, Belkin et al. (2019, *PNAS*) documented **double descent**: test error peaks sharply at the interpolation threshold where parameters match sample count, then descends a second time as gradient descent selects minimum-norm interpolating solutions. Even there, validation curves and regularization (weight decay, dropout, data augmentation) remain the primary guardrails.
+  **3. Modern Thesis Note (Double Descent):** In classical parametric models (linear models, fixed-basis polynomials, shallow trees), test error follows the U-shaped curve shown in Lab 1. In heavily overparameterized deep neural networks, Belkin et al. (2019, *PNAS*) documented **double descent**: test error peaks sharply at the interpolation threshold where parameters match sample count, then descends a second time as gradient descent selects minimum-norm interpolating solutions. Even there, validation curves and regularization (weight decay, dropout, data augmentation) remain the primary guardrails.
 </DeepDive>
 
 <DeepDive title="See Ridge regularization & learning curves in Python" tag="Optional Code">
@@ -118,6 +124,6 @@ print("Ridge   Test RMSE:", round(root_mean_squared_error(y_test, calm_poly.pred
 
 ## Quick diagnosis cheat sheet
 
-1. **Train error high AND Validation error high?** You are **underfitting**. Add richer features, reduce regularization, or try a more expressive model. Don't waste budget collecting more of the same data yet.
-2. **Train error tiny AND Validation error much higher?** You are **overfitting**. Collect more training examples, dial up regularization (L2 / dropout / tree depth limit), or simplify the model.
+1. **Train error high AND Validation error high?** You are **underfitting**. Add richer features, relax regularization, or try a more flexible model. Don't waste budget collecting more of the same data yet.
+2. **Train error tiny AND Validation error much higher?** You are **overfitting**. Collect more training examples, dial up regularization (weight-shrinking L2, neuron dropout, or a tree depth limit), or simplify the model.
 3. **Not enough rows for a trustworthy single validation curve?** Next up in [Cross-Validation](/learn/cross-validation/), you will learn how to rotate every slice of a small dataset through the exam seat for a rock-solid score.

@@ -9,7 +9,7 @@ keyPoints:
   - "When one class is rare (like 1% cancer or 0.5% bank fraud), a lazy model that always guesses the majority class can score 99% accuracy while catching zero real cases."
   - "Replace raw accuracy with the 2x2 confusion matrix: Precision tracks how trustworthy your alarms are, Recall tracks how many real cases you caught, and F1 balances both."
   - "On severely imbalanced data, ROC curves can stay deceptively rosy above 0.90 while Precision-Recall (PR) curves immediately expose a flood of false alarms."
-  - "Fix class imbalance in order: tune your decision threshold first, test class weights second, and if you ever use SMOTE, apply it strictly inside training folds so clones never leak into validation."
+  - "Fix class imbalance in order: tune your alarm cutoff first, test extra mistake penalties (class weights) second, and if you ever use SMOTE oversampling, apply it strictly inside training splits so synthetic clones never leak into validation."
 ---
 
 import { AccuracyParadoxLab } from '@components/labs/imbalanced-data/AccuracyParadoxLab';
@@ -17,13 +17,13 @@ import { ConfusionThresholdLab } from '@components/labs/imbalanced-data/Confusio
 import { RocVsPrLab } from '@components/labs/imbalanced-data/RocVsPrLab';
 import { ImbalanceFixesLab } from '@components/labs/imbalanced-data/ImbalanceFixesLab';
 
-Suppose a hospital builds an AI tool to scan 1,000 routine checkups for a rare early-stage tumor. Out of every 1,000 patients, **990 are healthy** and **10 actually need urgent care (1%)**. This is the classic **imbalanced data** trap, where plain accuracy fails and **precision vs. recall**, **F1 score**, and the **confusion matrix** reveal the truth.
+Suppose a hospital builds an AI tool to scan 1,000 routine checkups for a rare early-stage tumor. Out of every 1,000 patients, **990 are healthy** and only **10 actually need urgent care (1%)**.
 
 An engineer excitedly walks into the meeting and announces: *"Our model hit **99.0% accuracy**!"*
 
 Sounds incredible, until you peek inside the code and discover the model ignores the scan completely and outputs **"Healthy"** for every single person who walks through the door.
 
-Try toggling between **Lazy Model** and **Real Screening Model** across different rarity levels below to feel the **Accuracy Paradox** firsthand.
+When one outcome is much rarer than the other, you are dealing with **imbalanced data**, and plain accuracy can disguise total failure. Try toggling between **Lazy Model** and **Real Screening Model** across different rarity levels below to feel the **Accuracy Paradox** firsthand.
 
 <div id="accuracy-paradox" class="scroll-mt-24"></div>
 
@@ -35,19 +35,19 @@ On imbalanced problems (cancer screening, credit card fraud, jet engine failure,
 
 ## Precision vs. Recall, F1 Score & the Confusion Matrix
 
-Instead of mashing all four outcomes into one misleading accuracy percentage, break every decision into a **2×2 Confusion Matrix**:
+Instead of mashing every right and wrong guess into one misleading accuracy percentage, sort all four possible outcomes into a simple 2x2 table called a **Confusion Matrix**:
 
 - **True Positives (TP):** Sick patients we caught.
 - **False Negatives (FN):** Sick patients we missed (dangerous in medicine!).
-- **False Positives (FP):** Healthy patients we alarmed unnecessarily (annoying in spam filters!).
+- **False Positives (FP):** Healthy patients we alarmed unnecessarily (costly follow-ups, or important emails sent to spam!).
 - **True Negatives (TN):** Healthy patients we cleared cleanly.
 
 From those four boxes come the three metrics real ML teams actually monitor:
-1. **Precision:** Out of everyone we flagged, how many were truly positive?
-2. **Recall:** Out of all truly positive patients, how many did we actually catch?
-3. **F1-Score:** A single balance score that refuses to be fooled (if either Precision or Recall hits zero, F1 drops straight to zero).
+1. **Precision:** Out of everyone we flagged, how many were truly sick? (Measures how trustworthy your alarms are.)
+2. **Recall:** Out of all truly sick patients, how many did we actually catch? (Measures how few real cases slipped past.)
+3. **F1 Score:** A strict combined grade that crashes toward 0% if either Precision or Recall is awful (in math, this is called a **harmonic mean**). Unlike a regular average, it refuses to give a passing score to a lazy model that aces one number while failing the other.
 
-Grab the amber **Cut** handle below and slide it left and right, or click the clinic vs. spam presets, to watch Precision and Recall trade places in real time.
+Grab the amber **Cut** handle below and slide it left and right, or try the three clinic presets, to watch Precision and Recall trade places in real time.
 
 <div id="confusion-matrix" class="scroll-mt-24"></div>
 
@@ -57,9 +57,11 @@ Grab the amber **Cut** handle below and slide it left and right, or click the cl
 
 ## Why ROC curves can disguise rare-event failure (ROC vs. PR)
 
-When comparing classifiers across *all possible thresholds*, researchers often plot an **ROC curve** (True Positive Rate vs. False Positive Rate) and report **ROC-AUC**.
+So far, we inspected one alarm cutoff at a time. To compare models across *every possible cutoff* from `0%` to `100%` at once, teams sweep the alarm cutoff from one end to the other and trace a curve showing every trade-off the model can make.
 
-Here is the trap that catches even experienced practitioners: **False Positive Rate** divides false alarms by the total number of healthy negatives. When you have 990 healthy patients, creating **50 false alarms** only nudges FPR up by `50 / 990 = 0.05`, so the ROC curve barely flinches!
+The classic version is the **ROC curve** (*Receiver Operating Characteristic*), summarized by its **AUC** (*Area Under the Curve*), a single score from `0.50` (a random coin flip) up to `1.00` (perfect separation). Its vertical axis is **True Positive Rate**, which is simply **Recall** (the share of sick patients caught), while its horizontal axis is **False Positive Rate**, which divides false alarms by **all healthy patients**.
+
+Here is the trap that catches even experienced practitioners: when you have 990 healthy patients, creating **50 false alarms** only nudges False Positive Rate up by `50 / 990 = 0.05`, so the ROC curve barely flinches!
 
 Click **50% Balanced** and then **1% Rare** below to watch the exact same model's **ROC-AUC stay frozen** while its **Precision-Recall curve** drops sharply to tell the honest story.
 
@@ -73,9 +75,15 @@ That contrast explains why the **Precision-Recall curve (PR-AUC)** is the gold s
 
 ## Three real fixes for imbalanced data (and one sneaky leak)
 
-Once you are measuring the right metric, how do you actually improve rare-class detection without ruining your model's honesty?
+Once you are measuring the right metric, how do you actually improve rare-class detection without ruining your model's honesty? Most teams try three practical levers, in this order:
 
-Compare the three most widely used fixes below, and click **Broken: SMOTE Before Split** on tab 3 to see the exact oversampling leak that ruins countless notebooks and research papers.
+1. **Threshold Tuning (Move the Alarm Cutoff):** Leave training untouched so the model's risk percentages stay realistic, then slide the decision cutoff lower (for example, from `50%` down to `15%`) so doctors catch more rare cases.
+2. **Class Weights (Extra Mistake Penalties):** During training, tell the model that missing one rare sick patient counts as a much bigger mistake (such as 10x heavier) than a false alarm on a healthy patient. This nudges the model to pay close attention to rare patterns without inventing fake data.
+3. **Oversampling and SMOTE (Making Extra Rare Examples):** **Oversampling** adds extra copies of rare examples during training so the rare class is harder to ignore. The most famous method is **SMOTE** (*Synthetic Minority Oversampling*), which picks neighboring rare sick patients and creates blended synthetic copies in between them.
+
+Watch out for one sneaky trap with SMOTE: if you generate synthetic copies on your *entire dataset before splitting* into training and validation sets, near-identical clones of the same rare patient end up in both groups. Your model then scores a fake, sky-high validation grade because it is tested on clones of patients it already practiced on, only to fail on brand-new patients later. Always run SMOTE strictly *inside* your training split!
+
+Compare all three fixes below, and on Tab 3 toggle between **Broken: SMOTE Before Split** and **Safe: SMOTE Inside Training Only** to see that oversampling leak happen visually.
 
 <div id="imbalance-fixes" class="scroll-mt-24"></div>
 
@@ -126,8 +134,6 @@ preds = (probs >= best_t).astype(int)
 print(f"Best validation threshold: {best_t:.2f}")
 print(classification_report(y_val, preds, digits=3))`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

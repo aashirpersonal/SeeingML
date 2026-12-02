@@ -19,17 +19,41 @@ export function MultiFeaturePriceLab() {
   const total = BASE_K + sizePart + bedPart + tubePart;
 
   const segments = [
-    { label: 'Base', value: BASE_K, color: 'var(--color-text-subtle)' },
-    { label: `${sizeSqm} m²`, value: sizePart, color: 'var(--color-accent)' },
-    { label: `${bedrooms} bed`, value: bedPart, color: '#4aadbd' },
-    ...(nearTube ? [{ label: 'Near Tube', value: tubePart, color: '#4aaa80' }] : []),
+    {
+      label: 'Base',
+      value: BASE_K,
+      color: 'var(--color-bg-overlay)',
+      textColor: 'var(--color-text)',
+    },
+    {
+      label: `${sizeSqm} m²`,
+      value: sizePart,
+      color: 'var(--color-accent)',
+      textColor: '#ffffff',
+    },
+    {
+      label: `${bedrooms} bed`,
+      value: bedPart,
+      color: 'var(--color-domain-3)',
+      textColor: '#ffffff',
+    },
+    ...(nearTube
+      ? [
+          {
+            label: 'Near Tube',
+            value: tubePart,
+            color: 'var(--color-domain-4)',
+            textColor: '#ffffff',
+          },
+        ]
+      : []),
   ];
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#4aadbd]" aria-hidden="true" />
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-domain-3)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 4: Using Multiple Clues at Once
           </span>
@@ -39,7 +63,7 @@ export function MultiFeaturePriceLab() {
         </span>
       </div>
 
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         {/* Stacked visual price bar */}
         <div
           className="flex h-12 w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]"
@@ -51,8 +75,8 @@ export function MultiFeaturePriceLab() {
             return (
               <div
                 key={seg.label}
-                style={{ width: `${pct}%`, backgroundColor: seg.color }}
-                className="flex items-center justify-center overflow-hidden px-1.5 text-[11px] font-semibold text-white transition-all duration-200"
+                style={{ width: `${pct}%`, backgroundColor: seg.color, color: seg.textColor }}
+                className="flex items-center justify-center overflow-hidden px-1.5 text-[11px] font-semibold transition-all duration-200"
               >
                 {pct >= 14 && <span className="truncate">+£{seg.value}k</span>}
               </div>
@@ -63,34 +87,50 @@ export function MultiFeaturePriceLab() {
         {/* Equation breakdown tiles */}
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Starting base
-            </span>
-            <p className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">£{BASE_K}k</p>
-            <p className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">Fixed baseline</p>
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--color-bg-overlay)] ring-1 ring-[var(--color-border)]" aria-hidden="true" />
+              <span>Starting base</span>
+            </div>
+            <div className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">£{BASE_K}k</div>
+            <div className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">Fixed baseline</div>
           </div>
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/40 bg-[var(--color-bg)] p-3">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-              Floor area
-            </span>
-            <p className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">+£{sizePart}k</p>
-            <p className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">{sizeSqm} m² × £{PER_SQM_K}k</p>
+
+          <div
+            className="rounded-[var(--radius-md)] border bg-[var(--color-bg)] p-3"
+            style={{ borderColor: 'color-mix(in srgb, var(--color-accent) 42%, transparent)' }}
+          >
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+              <span>Floor area</span>
+            </div>
+            <div className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">+£{sizePart}k</div>
+            <div className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">{sizeSqm} m² × £{PER_SQM_K}k</div>
           </div>
-          <div className="rounded-[var(--radius-md)] border border-[#4aadbd]/40 bg-[var(--color-bg)] p-3">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4aadbd]">
-              Bedrooms
-            </span>
-            <p className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">+£{bedPart}k</p>
-            <p className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">{bedrooms} × £{PER_BED_K}k</p>
+
+          <div
+            className="rounded-[var(--radius-md)] border bg-[var(--color-bg)] p-3"
+            style={{ borderColor: 'color-mix(in srgb, var(--color-domain-3) 42%, transparent)' }}
+          >
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-domain-3)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--color-domain-3)]" aria-hidden="true" />
+              <span>Bedrooms</span>
+            </div>
+            <div className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">+£{bedPart}k</div>
+            <div className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">{bedrooms} × £{PER_BED_K}k</div>
           </div>
-          <div className="rounded-[var(--radius-md)] border border-[#4aaa80]/40 bg-[var(--color-bg)] p-3">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4aaa80]">
-              Near Tube
-            </span>
-            <p className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">+£{tubePart}k</p>
-            <p className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">
+
+          <div
+            className="rounded-[var(--radius-md)] border bg-[var(--color-bg)] p-3"
+            style={{ borderColor: 'color-mix(in srgb, var(--color-domain-4) 42%, transparent)' }}
+          >
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-domain-4)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
+              <span>Near Tube</span>
+            </div>
+            <div className="mt-1 font-mono text-sm font-bold text-[var(--color-text)]">+£{tubePart}k</div>
+            <div className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">
               {nearTube ? 'Under 5 min walk' : 'Further away'}
-            </p>
+            </div>
           </div>
         </div>
 
@@ -109,7 +149,7 @@ export function MultiFeaturePriceLab() {
               step={5}
               value={sizeSqm}
               onChange={(e) => setSizeSqm(e.target.valueAsNumber)}
-              className="w-full cursor-pointer accent-[var(--color-accent)]"
+              className="w-full cursor-pointer accent-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             />
           </div>
 
@@ -126,7 +166,7 @@ export function MultiFeaturePriceLab() {
               step={1}
               value={bedrooms}
               onChange={(e) => setBedrooms(e.target.valueAsNumber)}
-              className="w-full cursor-pointer accent-[#4aadbd]"
+              className="w-full cursor-pointer accent-[var(--color-domain-3)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             />
           </div>
 
@@ -140,7 +180,7 @@ export function MultiFeaturePriceLab() {
               onClick={() => setNearTube((v) => !v)}
               className={`min-h-[28px] w-11 cursor-pointer rounded-full border p-0.5 transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                 nearTube
-                  ? 'border-[#4aaa80] bg-[#4aaa80]'
+                  ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)]'
                   : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)]'
               }`}
             >
@@ -151,6 +191,14 @@ export function MultiFeaturePriceLab() {
               />
             </button>
           </div>
+        </div>
+
+        {/* 1-line reactive takeaway */}
+        <div
+          aria-live="polite"
+          className="mt-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-2.5 text-xs text-[var(--color-text-muted)]"
+        >
+          The learned weights stay fixed (£{PER_SQM_K}k per m², £{PER_BED_K}k per bedroom, +£{TUBE_BONUS_K}k near the Tube); your sliders simply plug this {sizeSqm} m², {bedrooms}-bedroom flat ({nearTube ? 'near Tube' : 'not near Tube'}) into the same recipe for <strong className="font-mono text-[var(--color-text)]">£{total}k</strong>.
         </div>
       </div>
     </div>

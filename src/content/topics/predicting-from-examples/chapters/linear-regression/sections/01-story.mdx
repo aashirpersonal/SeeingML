@@ -30,7 +30,7 @@ Before touching a single formula, **try fitting the line yourself.** Grab either
 
 Notice what you just did with nothing but your eyes: you balanced the line so it wasn't wildly too high for small flats or wildly too low for larger homes.
 
-That straight line **is a linear regression model**. It turns an input (floor area) into a price guess using just **two adjustable knobs**: a starting baseline (**intercept**) and how much each extra square metre adds (**slope**).
+That straight line **is a linear regression model**. It turns an input (floor area) into a price guess using just **two adjustable knobs**: a starting baseline (**intercept**) and how much each extra square meter adds (**slope**).
 
 ---
 
@@ -72,7 +72,7 @@ That is all **R²** means, with zero intimidation needed:
 
 In real life, nobody prices a London flat using floor area alone. Bedrooms and walking distance to the Tube matter hugely too.
 
-**Multiple linear regression** handles this with zero change to the core idea: instead of one slope knob, the computer learns **one weight knob per clue** and adds them up. Try building a flat below and watch each clue contribute its slice to the predicted price.
+**Multiple linear regression** handles multiple **clues (called features)** with zero change to the core idea: instead of one slope knob, the computer learns **one weight knob per feature** and adds them up. Try building a flat below and watch each clue contribute its slice to the predicted price.
 
 <div id="multiple-clues" class="scroll-mt-24"></div>
 
@@ -134,7 +134,7 @@ print(f"Predicted price for a 75 m² flat: £{b + m * 75:.0f}k")`}</CodeBlock>
 Linear regression is fast, transparent, and surprisingly powerful, **until you hand it data that breaks its assumptions.** Test the two biggest traps yourself below:
 
 1. **Extreme outliers:** Drop a tiny £910k Mayfair studio into normal neighborhood sales and watch the squared-error line panic and tilt upward (then compare with an outlier-calm rule).
-2. **Curved data & extrapolation:** Switch to **2. Curved Data & Extrapolation** to see a straight ruler try to predict used car resale value and crash below **£0** when asked about older cars!
+2. **Curved data & extrapolation:** Switch to **2. Curved Data & Extrapolation** to see a straight ruler try to predict used car resale value and crash below **£0** when asked about older cars. Below the main car chart, watch the **residual plot (a chart of leftover misses, actual minus predicted)**: when those leftover misses form a U-shape instead of random scatter around zero, it is a clear signal that a straight line is the wrong shape.
 
 <div id="when-it-breaks" class="scroll-mt-24"></div>
 
@@ -145,4 +145,4 @@ Knowing **when not to trust a straight line** is half of real-world machine lear
 1. **Is the pattern actually straight?** Check the residual plot. Random scatter around zero is healthy, while a clear U-shape or wave means you need curves, trees, or a non-linear model.
 2. **Are your examples independent?** Repeated measurements from the same person or consecutive stock prices aren't independent, and they can trick a model into overconfidence.
 3. **Is the scatter roughly even left-to-right?** If predictions are tight for small flats but wildly spread out for mansions (a "fan" shape), confidence ranges become unreliable.
-4. **Are extreme outliers or unseen ranges distorting the rule?** Use outlier-resistant rules (like Huber regression) when rare extremes skew the line, and never blindly trust predictions far outside the range your data actually covered.
+4. **Are extreme outliers or unseen ranges distorting the rule?** Use a gentler scorer (called **Huber regression**, which stops letting one giant outlier dominate the squaring penalty) when rare extremes skew the line, and never blindly trust predictions far outside the range your data actually covered.

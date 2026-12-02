@@ -10,15 +10,15 @@
     {
       "id": "tvt-q1",
       "type": "multiple-choice",
-      "question": "A data scientist scales all 5,000 customer rows using StandardScaler, then splits them 80/20 into train and test sets. What went wrong?",
+      "question": "A data scientist rescales all 5,000 customer incomes using the full dataset's average and spread first, then splits the rows 80/20 into train and test sets. What went wrong?",
       "options": [
-        "Preprocessing data leakage: test-set averages and spreads leaked into the training features before splitting",
-        "80/20 is always an illegal split ratio",
-        "StandardScaler only works on text data",
-        "Nothing went wrong as long as random_state=42 was set"
+        "Preprocessing data leakage: the test set's average and extreme values leaked into the training numbers before splitting",
+        "An 80/20 split is never allowed for customer datasets",
+        "Rescaling numbers only works on text columns, not incomes",
+        "Nothing went wrong as long as the rows were shuffled randomly first"
       ],
       "correct": 0,
-      "explanation": "Always split first, then fit scalers, imputers, and encoders on the Training Set only. Fitting on the full dataset leaks test-set statistics into training.",
+      "explanation": "Always split first, then compute rescaling averages, spreads, and missing-value rules on the Training Set only. Computing them on the full dataset leaks test-set information into training.",
       "linkedObjective": "tvt-obj-3"
     },
     {
@@ -38,23 +38,23 @@
     {
       "id": "tvt-q3",
       "type": "multiple-choice",
-      "question": "A team tests 30 different model configurations directly on their test set and reports the highest score (93%) to leadership. Why is 93% likely misleading?",
+      "question": "A team tests 30 different model setups directly on their test set and reports the highest score (93%) to leadership. Why is 93% likely misleading?",
       "options": [
-        "Repeatedly picking the top score on the same set exploits finite-sample luck (winner's curse), inflating the score above real unseen performance",
-        "Testing 30 models makes Python round numbers upward",
+        "Repeatedly picking the top score on the same reused exam rewards whichever lucky guess happened to match that exam's quirks, inflating the score above real unseen performance",
+        "Testing 30 models makes the computer round numbers upward",
         "A model can never score above 90% in real life",
-        "Because they didn't train on the test set directly, 93% is guaranteed to be exact"
+        "Because they did not train on the test set directly, 93% is guaranteed to be exact"
       ],
       "correct": 0,
-      "explanation": "Every peek at the test set to guide decisions contaminates its independence. Use a separate validation set for tuning and open the test vault once at the end.",
+      "explanation": "Every peek at the test set to pick a winner contaminates its independence and opens an illusion gap. Tune on a separate Validation Set and unlock the sealed Test Vault once at the end.",
       "linkedObjective": "tvt-obj-2"
     },
     {
       "id": "tvt-q4",
       "type": "true-or-false",
-      "statement": "If a medical dataset has 10 X-ray scans per patient across 200 patients, randomly splitting individual scans 80/20 is safe.",
+      "statement": "If a hospital dataset has 10 X-ray scans per patient across 200 patients, randomly splitting individual scans 80/20 is safe.",
       "correct": false,
-      "explanation": "False! A random scan-level split puts the same patient's X-rays in both training and test sets, letting the model recognize the patient's anatomy rather than the disease. Always split by patient (group split).",
+      "explanation": "False! A random scan-level split puts the same patient's X-rays into both Training and Test, letting the model recognize a patient's unique ribcage or scanner tag instead of diagnosing disease. Always use a Group Split so all 10 scans of each patient stay together in one pile.",
       "linkedObjective": "tvt-obj-4"
     }
   ]

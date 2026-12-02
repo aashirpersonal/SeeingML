@@ -10,7 +10,7 @@
     {
       "id": "imb-q1",
       "type": "multiple-choice",
-      "question": "Only 0.5% of transactions on a payment network are fraudulent. A new classifier reports 99.5% accuracy on the test set. What should you check first?",
+      "question": "Only 0.5% of transactions on a payment network are fraudulent. A new model reports 99.5% accuracy on the test set. What should you check first?",
       "options": [
         "Its Recall and Precision on the fraud class, because predicting 'Safe' on every transaction automatically scores 99.5% accuracy",
         "Whether 99.5% can be rounded up to 100%",
@@ -18,7 +18,7 @@
         "Nothing, 99.5% accuracy proves the fraud detector is ready to launch"
       ],
       "correct": 0,
-      "explanation": "On 0.5% fraud data, a completely broken classifier that catches zero frauds achieves 99.5% accuracy. Always inspect the confusion matrix, Recall, Precision, and PR-AUC.",
+      "explanation": "On 0.5% fraud data, a completely lazy model that catches zero frauds still achieves 99.5% accuracy. Always inspect the confusion matrix, Recall, Precision, and the Precision-Recall curve (PR-AUC).",
       "linkedObjective": "imb-obj-1"
     },
     {
@@ -32,29 +32,29 @@
         "True negatives are too high"
       ],
       "correct": 0,
-      "explanation": "Precision measures how many flagged items were genuinely positive. Dumping important emails into spam creates heavy false positives, lowering Precision.",
+      "explanation": "Precision measures how trustworthy your alarms are: out of everyone you flagged, how many were genuinely spam. Dumping important emails into spam creates heavy false positives, lowering Precision.",
       "linkedObjective": "imb-obj-2"
     },
     {
       "id": "imb-q3",
       "type": "multiple-choice",
-      "question": "Why is the Precision-Recall curve usually preferred over the ROC curve when only 1% of rows are positive?",
+      "question": "Why is the Precision-Recall curve usually preferred over the ROC curve when only 1% of cases are rare positives (like sick patients or fraud)?",
       "options": [
-        "ROC divides false alarms by the massive healthy majority (hiding noisy alerts), whereas Precision directly pits true catches against false alarms",
+        "ROC divides false alarms by the massive healthy or safe majority (hiding noisy alerts), whereas Precision directly compares true catches against false alarms",
         "ROC curves cannot be drawn when there are fewer than 10 features",
         "PR curves ignore Recall completely",
-        "ROC curves only work for linear regression"
+        "ROC curves only work when classes are 50/50 balanced"
       ],
       "correct": 0,
-      "explanation": "When negatives outnumber positives 99 to 1, dozens of false positives barely move False Positive Rate on an ROC plot, while Precision plunges immediately on a PR plot.",
+      "explanation": "When healthy or safe cases outnumber rare cases 99 to 1, dozens of false alarms barely move False Positive Rate on an ROC curve, while Precision plunges immediately on a Precision-Recall curve.",
       "linkedObjective": "imb-obj-3"
     },
     {
       "id": "imb-q4",
       "type": "true-or-false",
-      "statement": "Applying SMOTE oversampling to your entire dataset before splitting into train and validation sets is a safe way to boost rare-class F1 scores.",
+      "statement": "Applying SMOTE oversampling to your entire dataset before splitting into training and validation sets is a safe way to boost rare-class F1 scores.",
       "correct": false,
-      "explanation": "False! Generating synthetic minority clones before splitting places near-identical copies of the same rare records into both training and validation, producing artificially inflated validation scores that collapse on unseen live data.",
+      "explanation": "False! Generating synthetic clones before splitting puts near-identical copies of the same rare cases into both training and validation, creating fake sky-high validation grades that collapse on brand-new patients later. Always run SMOTE strictly inside your training split.",
       "linkedObjective": "imb-obj-4"
     }
   ]

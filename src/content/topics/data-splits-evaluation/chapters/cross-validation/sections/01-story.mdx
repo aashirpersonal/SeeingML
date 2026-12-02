@@ -7,9 +7,9 @@ title: "Cross-Validation Explained Visually"
 estimatedMinutes: 7
 keyPoints:
   - "On small or medium datasets, a single random split can swing wildly by 20+ points purely depending on which examples happen to land in the validation pile."
-  - "K-fold cross-validation rotates every chunk through the exam seat once, giving you both a reliable average score and a spread (± standard deviation) showing stability."
-  - "Always match the CV variant to your data structure: Stratified K-Fold for imbalanced classes, Group K-Fold when multiple rows share one patient or user, and Walk-Forward CV for time series."
-  - "5-fold and 10-fold CV hit the practical sweet spot between training-size accuracy and compute time. Preprocess inside every fold so zero validation stats leak into training."
+  - "K-fold cross-validation rotates every chunk through the exam seat once, giving you both a reliable average score and a spread (standard deviation) showing stability."
+  - "Always match the fold rule to your data structure: balanced folds (Stratified K-Fold) for rare classes, grouped folds (Group K-Fold) when multiple rows share one patient or user, and forward-in-time splits (Walk-Forward CV) for time series."
+  - "5-fold and 10-fold cross-validation hit the practical sweet spot between training-size accuracy and compute time. Preprocess fresh inside every fold so zero validation stats leak into training."
 ---
 
 import { SplitRouletteLab } from '@components/labs/cross-validation/SplitRouletteLab';
@@ -17,47 +17,51 @@ import { KFoldStepperLab } from '@components/labs/cross-validation/KFoldStepperL
 import { GroupAndTimeCVLab } from '@components/labs/cross-validation/GroupAndTimeCVLab';
 import { ChoosingKTradeoffLab } from '@components/labs/cross-validation/ChoosingKTradeoffLab';
 
-Would you write a five-star restaurant review after tasting one lucky dish on a quiet Tuesday? Probably not. You would taste across several different evenings before trusting your verdict. In machine learning, **K-fold cross-validation** applies that exact habit so one lucky train-test split never fools you.
+Would you write a five-star restaurant review after tasting one lucky dish on a quiet Tuesday? Probably not. You would taste across several different evenings before trusting your verdict.
 
-Small machine learning datasets face the exact same luck problem. Suppose a clinic has **40 patients** for a new blood-test classifier. If you take a single 80/20 split, only **8 patients** land in the validation exam. If 2 tricky borderline patients happen to fall inside those 8, your score plunges; if all 8 happen to be easy cases, your score looks miraculous.
+Small machine learning datasets face the exact same luck problem. Suppose a clinic has **40 patients** for a new blood-test classifier. If you take a single 80/20 split, 32 patients go into training and only **8 patients** land in the validation exam. If 2 tricky borderline patients happen to fall inside those 8, your score plunges; if all 8 happen to be clear-cut cases, your score looks miraculous.
 
-Click **Try Another Random 80/20 Split** below to watch the exact same model on the exact same 40 patients bounce wildly just from changing the random shuffle seed.
+Click **Try Another Random 80/20 Split** below to watch the exact same model on the exact same 40 patients bounce wildly just from changing which 8 patients happen to land in the exam.
 
 <div id="split-roulette" class="scroll-mt-24"></div>
 
 <SplitRouletteLab client:load />
 
-Notice how dangerous a single split is when rows are scarce: two engineers running the exact same code with different random seeds could report **63%** or **100%** and reach completely opposite conclusions.
+Notice how dangerous a single split is when rows are scarce: two engineers running the exact same code with different random shuffles could report **63%** or **100%** and walk away with completely opposite conclusions. We need a way to test the model across **all 40 patients** instead of gambling on one lucky draw.
 
 ---
 
 ## Rotating the exam seat: K-fold cross-validation
 
-**K-fold cross-validation** solves single-split roulette cleanly. Instead of trusting one lucky 20% slice, you divide your data into **K equal slices (folds)**, say 5.
+Instead of trusting one lucky 20% slice, chop your dataset into **K equal slices** (say, 5 slices of 8 patients each) and let every slice take a turn in the exam seat. In machine learning, each slice is called a **fold**, and this rotating-exam technique is called **K-fold cross-validation**.
 
-Then you run **5 rounds**:
-- In Round 1, Fold 1 is the validation exam while Folds 2 to 5 train the model.
-- In Round 2, Fold 2 takes the exam while Folds 1, 3, 4, and 5 train a fresh copy of the model.
-- Continue until **every single patient has been tested exactly once**.
+Here is how a 5-fold run works:
+- In Round 1, Fold 1 sits in the validation exam while Folds 2, 3, 4, and 5 train the model.
+- In Round 2, Fold 2 takes the exam while Folds 1, 3, 4, and 5 train a **fresh copy** of the model from scratch.
+- Keep rotating until **every single patient has been tested exactly once**, without ever letting the model peek at the exam answers during training.
 
-Switch between **3-Fold**, **5-Fold**, and **10-Fold** below and click **Run All Folds** to watch the exam seat slide cleanly across the dataset.
+Switch between **3-Fold**, **5-Fold**, and **10-Fold** below and click **Run All Folds** to watch the exam seat slide cleanly across all 40 patients.
 
 <div id="kfold-stepper" class="scroll-mt-24"></div>
 
 <KFoldStepperLab client:load />
 
-Averaging all K rounds gives you **two** valuable numbers instead of one fragile guess: the **mean score** (expected performance) and the **standard deviation** (how steady your model is across different slices).
+Averaging all K rounds gives you **two** valuable numbers instead of one fragile guess: the **mean score** (your expected average performance) and the **standard deviation** (the spread showing how steady your model stays from slice to slice).
+
+<Callout type="tip">
+  <strong>Bonus tip for uneven outcomes:</strong> If only 5% of patients have a rare illness, a plain shuffle might accidentally drop zero sick patients into one fold. Using <strong>balanced folds</strong> (officially called <strong>Stratified K-Fold</strong>) keeps the exact same healthy-to-sick ratio inside every slice.
+</Callout>
 
 ---
 
 ## When plain K-fold quietly leaks: groups and time series
 
-Standard K-fold assumes every row is an independent stranger. In real-world projects, rows frequently travel in clusters or move forward in time:
+Standard K-fold assumes every row is an independent stranger. In real-world projects, rows frequently travel in clusters or move forward along a calendar:
 
-1. **Multiple records per person:** A hospital dataset often has 4 MRI scans for each patient. Standard K-fold scatters the same patient's scans into both Train and Validation, letting the model cheat by recognizing each person's anatomy instead of the illness. **Group K-Fold** locks entire patients together.
-2. **Time-ordered records:** Shuffling quarterly sales lets future quarters train the model to guess earlier quarters. **Walk-Forward CV** keeps every training window strictly in the past and every validation window strictly in the future.
+1. **Multiple rows per person or group:** A hospital table often stores 4 MRI scans for each patient. Plain shuffled K-fold scatters the same patient's scans into both Train and Validation, letting the model cheat by memorizing each person's skull shape instead of learning the illness. **Patient-grouped folds** (officially **Group K-Fold**) lock all scans from the same person together on one side of the split.
+2. **Time-ordered records:** Shuffling quarterly sales lets future quarters sit in the training set while the model guesses earlier quarters. **Forward-in-time splits** (officially **Walk-Forward cross-validation**) keep every training window strictly in the past and every validation exam strictly in the future.
 
-Inspect both leaks below and toggle to the safe fix on each tab.
+Inspect both leaks below (each tab starts in the broken setup!) and toggle to the safe fix to watch an inflated fake score turn into an honest one.
 
 <div id="group-and-time" class="scroll-mt-24"></div>
 
@@ -67,9 +71,17 @@ Inspect both leaks below and toggle to the safe fix on each tab.
 
 ## Choosing K: why 5 and 10 rule in practice
 
-If rotating folds is good, should you set K = 2, K = 5, K = 10, or all the way to K = n (**Leave-One-Out CV**, where every single row gets its own round)?
+If rotating folds is helpful, how many folds should you pick? You could split your data into 2 big halves (**2-Fold**), 5 slices (**5-Fold**), 10 slices (**10-Fold**), or go all the way to **K = n**, where **n** simply means the **total number of rows in your table**. Setting K = n is called **Leave-One-Out cross-validation**: if your table has 1,000 rows, you run 1,000 rounds, holding out just 1 single row as the exam each time.
 
-Click each option below to compare how much training data each fold sees, how biased the estimate becomes, and how many full model trainings you have to pay for.
+Why not always pick the smallest K to save time, or the biggest K to train on more rows?
+- **Too few folds (like 2-Fold):** Each round trains on only **50%** of your rows. Because the model learns from half a textbook, its cross-validation score looks slightly harsher (lower) than the score your final model will earn when retrained on 100% of the data.
+- **Too many folds (like Leave-One-Out):** Training on every row except 1 removes that harshness, yet you pay for **n** full model trainings (painfully slow on large tables!) and the nearly identical training sets can actually make fold-to-fold scores noisier.
+
+<Callout type="insight">
+  <strong>Do not confuse two meanings of "bias":</strong> When people say 2-Fold has <em>score-underestimation bias</em> (pessimistic bias), they mean the <strong>validation score looks slightly weaker than the full model really is</strong> because each fold trained on fewer rows. That is completely separate from <em>model bias</em> (a stiff model, like forcing a straight line through curved data).
+</Callout>
+
+Click each option below to see how your data bar slices up, how harsh the score estimate becomes, and how many full model trainings you have to pay for.
 
 <div id="choosing-k" class="scroll-mt-24"></div>
 
@@ -112,6 +124,6 @@ print(f"5-Fold CV: {scores.mean():.3f} ± {scores.std():.3f}")
 
 ## Three rules to keep cross-validation honest
 
-1. **Preprocess inside every fold:** Wrap your scaler, imputer, encoder, and oversampler inside a `Pipeline` so each fold learns preprocessing rules strictly from its own training slice.
-2. **Pick the right flavour:** Use `StratifiedKFold` for classification, `GroupKFold` whenever rows share a patient/user/store ID, and `TimeSeriesSplit` for time-ordered series.
-3. **Watch out when classes are rare:** Even perfect 10-fold CV can still report a deceptive **99% accuracy** if 99% of your rows belong to one class. Next up in [Imbalanced Data](/learn/imbalanced-data/), we crack open the Accuracy Paradox, Precision, Recall, F1, and PR curves.
+1. **Preprocess fresh inside every fold:** Never compute feature scaling stats (each column's average and spread), missing-value fill-ins, or category encodings on the entire table before splitting, because that leaks information from the held-out validation slice into training. Bundle your data-prep steps with the model so each fold learns its scaling rules strictly from its own training slices, then applies those exact same numbers to its held-out validation slice.
+2. **Pick the right fold rule for your data:** Use **balanced folds** for classification when classes are uneven, **patient-grouped folds** whenever multiple rows share a person, customer, or store ID, and **forward-in-time splits** whenever rows follow a calendar timeline. (Open the optional code block above to see ready-to-run Python examples of all three.)
+3. **Watch out when classes are rare:** Even spotless 10-fold cross-validation can still report a deceptive **99% accuracy** if 99% of your rows belong to one class. Next up in [Imbalanced Data](/learn/imbalanced-data/), we unpack why plain accuracy misleads on rare events and how to measure rare-class predictions honestly.

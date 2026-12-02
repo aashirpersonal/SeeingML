@@ -6,10 +6,10 @@ order: 1
 title: "Vector Spaces, Span & Basis Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "A Linear Combination (a·b₁ + b·b₂) mixes scaled copies of vectors; the Span is every point in space reachable by all possible mixes."
-  - "Vectors are Linearly Independent when every new arrow unlocks a brand-new dimension; collinear copies collapse the span and cause multicollinearity in regression."
-  - "A Basis is a minimal non-redundant ruler set; rotating to an orthonormal basis leaves data points untouched while concentrating signal onto fewer coordinates (as in PCA)."
-  - "Matrix Rank counts true independent dimensions: unintended rank drops break unregularized OLS (like the Dummy Variable Trap), while intentional low rank powers LoRA."
+  - "Mixing scaled copies of arrows (a·b₁ + b·b₂) is a Linear Combination; every destination those moves can reach is their Span."
+  - "Arrows are Linearly Independent when every new arrow unlocks a fresh direction; twin or collinear columns collapse the span and confuse regression (multicollinearity)."
+  - "A Basis is a minimal set of non-redundant rulers; rotating perpendicular length-1 (orthonormal) rulers leaves points frozen in place while packing signal onto fewer coordinates (as in PCA)."
+  - "Matrix Rank counts true independent columns: accidental rank drops break standard linear models (like the Dummy Variable Trap), while intentional low rank powers LoRA."
 ---
 
 import { LinearCombinationLab } from '@components/labs/vector-spaces/LinearCombinationLab';
@@ -17,51 +17,64 @@ import { IndependenceCollapseLab } from '@components/labs/vector-spaces/Independ
 import { ChangeOfBasisLab } from '@components/labs/vector-spaces/ChangeOfBasisLab';
 import { RankAndDimensionsLab } from '@components/labs/vector-spaces/RankAndDimensionsLab';
 
-Suppose someone hands you two arrows: **`b₁ = [2, 1]`** and **`b₂ = [-1, 2]`**. You are allowed to stretch, shrink, flip, and add them in any recipe **`a · b₁ + b · b₂`**. The set of all points those arrows can reach defines a **vector space** and its **span**, with the arrows themselves acting as a **basis**.
+Imagine building a delivery-time predictor from a spreadsheet. You already have a **`Distance_km`** column, and a teammate helpfully adds **`Distance_miles`** right next to it. Your table just got wider, yet did you add a single drop of brand-new information? Not at all! Every mile number is simply `0.621` times the kilometer number. In machine learning, two columns that say the exact same thing do not help a model; they actually trip it up.
 
-That weighted recipe is called a **Linear Combination**, and the collection of every destination you can possibly reach is called their **Span**. Dial `a` and `b` below to hit all three target pins on the map!
+To see why, picture steering a cursor across a flat 2D map with two levers, like an Etch-a-Sketch or a game controller. Instead of moving strictly left-right and up-down, your two levers push along two tilted arrows: a teal arrow **`b₁ = [2, 1]`** and a green arrow **`b₂ = [-1, 2]`**. Turning dial **`a`** stretches, shrinks, or flips the teal arrow; turning dial **`b`** does the same to the green arrow; and your cursor lands where both moves add together (`a · b₁ + b · b₂`).
+
+Mixing scaled arrows together like **`a · b₁ + b · b₂`** is called a **Linear Combination**. The entire collection of every spot your two levers can reach is called their **Span**, and this flat playground where arrows can be stretched and added freely is a **Vector Space**. Dial `a` and `b` below to hit all three target pins on the map!
 
 <div id="linear-combinations" class="scroll-mt-24"></div>
 
 <LinearCombinationLab client:load />
 
-Because `b₁` and `b₂` do not point along the same line, their tilted lattice tiles **every single point on the 2D plane**. A clean, non-redundant set of arrows that spans the whole space is called a **Basis**.
+Notice the faint tilted grid behind the arrows. Because the teal arrow `b₁` and green arrow `b₂` point in genuinely different directions, those two levers tile **every single spot on the flat 2D sheet**, with one unique dial recipe for every destination. A clean, non-redundant starter set of arrows that can reach the entire space with zero wasted levers is called a **Basis**.
 
 ---
 
-## Linear Independence vs. Rank Collapse
+## Linear Independence vs. Redundant Arrows
 
-Now ask what happens if your second arrow is just a stretched copy of your first arrow (`b₂ = 2 · b₁ = [4, 2]`). Even though you *own* two vectors, you have lost an entire dimension!
+Now imagine someone breaks your controller so the green arrow points along the exact same line as the teal arrow, just twice as long (`b₂ = 2 · b₁ = [4, 2]`). Even though you still hold two levers in your hands, both levers push your cursor back and forth along the exact same diagonal track. You have lost an entire dimension!
 
-Switch between **Independent**, **Nearly Dependent**, and **Linearly Dependent** below, then try sliding `a` and `b` in Dependent mode to see if you can ever escape the red 1D rail!
+Arrows that each unlock a brand-new direction are **Linearly Independent**. When one arrow is just a stretched, flipped, or combined copy of the others, the group is **Linearly Dependent** (redundant).
+
+Lab 2 starts in that broken, trapped state. Try sliding `a` and `b` to escape the red track and reach `[-3, 3]`, then switch to **Almost Parallel** and **2 Fresh Directions** to watch the shaded parallelogram pop open!
 
 <div id="independence-collapse" class="scroll-mt-24"></div>
 
 <IndependenceCollapseLab client:load />
 
-That exact collapse is why **multicollinearity** hurts [Linear Regression](/learn/linear-regression/): when two columns say the exact same thing (like `Distance_km` and `Distance_mi`), your matrix loses a dimension and cannot uniquely decide how much weight to give each twin.
+That exact collapse is why **multicollinearity** (having duplicate or nearly duplicate feature columns) hurts [Linear Regression](/learn/linear-regression/). When a spreadsheet contains both `Distance_km` and `Distance_miles`, those two columns point along the same line. Your model cannot uniquely decide how much weight belongs to kilometers versus miles, because infinitely many weight splits give identical predictions (so standard fitting either crashes or swings wildly on tiny noise).
 
 ---
 
 ## Change of Basis: same point, smarter rulers
 
-By default, every spreadsheet measures data along standard horizontal (`[1, 0]`) and vertical (`[0, 1]`) axes. Yet nothing forces you to keep those axes!
+By default, every spreadsheet measures points along a standard horizontal ruler (`[1, 0]`) and a vertical ruler (`[0, 1]`). Notice two tidy properties of those standard rulers: they meet at a `90°` right angle (perpendicular), and each has length `1`. Any pair of perpendicular length-1 rulers like this is called an **orthonormal basis**.
 
-Rotate the green and teal **orthonormal basis rulers** below while keeping the purple data point **`P`** frozen in physical space. Watch what happens to `P`'s coordinates as you snap the ruler to `35°`!
+Here is the geometric superpower: nothing forces you to keep your rulers horizontal and vertical! You can spin that perpendicular pair to any angle you want while the data points stay frozen on the floor. Measuring the exact same fixed point with rotated rulers is called a **Change of Basis**.
+
+Drag the rotation slider below (or click **Tilted Cloud Rulers (35°)**) while keeping your eyes glued to the purple **Fixed Point `P`**. Watch what happens to `P`'s coordinates!
 
 <div id="change-of-basis" class="scroll-mt-24"></div>
 
 <ChangeOfBasisLab client:load />
 
-**Point `P` never moved.** Simply rotating to a smarter **orthonormal basis** (perpendicular unit arrows) compressed 100% of `P`'s story onto axis `u₁` (`4.30`) and dropped axis `u₂` to practically zero (`0.04`). That single geometric trick is the entire heart of [Principal Component Analysis (PCA)](/learn/principal-component-analysis/)!
+**Point `P` never moved a single pixel.** Rotating our orthonormal rulers (`u₁` and `u₂`) to line up with the diagonal data cloud packed nearly `100%` of `P`'s location onto Ruler 1 (`4.30`) and shrank Ruler 2 to almost zero (`0.04`). When an entire cloud hugs Ruler 1 like that, you can drop Ruler 2 and compress two features down to one with almost zero information loss. That single rotation trick is the geometric heart of [Principal Component Analysis (PCA)](/learn/principal-component-analysis/)!
 
 ---
 
 ## Matrix Rank in real ML tables (and LoRA!)
 
-In practice, your dataset is a matrix whose columns are feature vectors. The **Rank** of a matrix is simply the **true number of independent dimensions** spanned by its columns (not the raw column count!).
+In machine learning, a dataset is stored as a **matrix**: simply a spreadsheet grid of numbers where each row is one example (like a house) and each column is a feature vector. Counting total columns is easy, yet column count alone can fool you when redundant columns sneak in. The **Rank** of a matrix is the **true number of independent dimensions** inside that grid, ignoring duplicate or redundant columns.
 
-Inspect four real ML matrices below to see when low rank is a **bug** (Dummy Variable Trap, duplicate units) and when low rank is an intentional **superpower** ([LoRA fine-tuning](/learn/fine-tuning-lora-rlhf/))!
+Two classic bugs drop a table's rank below its column count:
+
+1. **Duplicate units:** Keeping both `Size (m²)` and `Size (sq ft)` grows your table by one column, yet `Size (sq ft)` is just `10.76 × Size (m²)`. Rank refuses to budge!
+2. **The Dummy Variable Trap (All category switches + Baseline `1`):** To feed a category like pet type (`Cat`, `Dog`, or `Bird`) into a linear model, we turn each choice into a `0` or `1` yes/no switch column: `Is_Cat`, `Is_Dog`, and `Is_Bird`. Meanwhile, standard linear regression also includes a constant **Baseline (`1`)** column (the intercept) that holds `1` on every single row. Look at what happens when every row belongs to one of those three categories: **`Is_Cat + Is_Dog + Is_Bird = 1` on every single row!** Because the three switches always add up to the constant `1` column, any one switch is already a hidden combination of the others (if `Is_Cat = 0` and `Is_Dog = 0`, you already know `Is_Bird` must be `1`). Dropping one switch removes the redundant copy and keeps every remaining column linearly independent.
+
+Wait: is low rank *always* a bug? Not at all! Large Language Models (LLMs) contain massive weight grids, such as `4,096 × 4,096` (over `16.7 million` numbers in a single layer). Instead of updating every single one of those numbers during fine-tuning, **[LoRA (Low-Rank Adaptation)](/learn/fine-tuning-lora-rlhf/)** intentionally routes the update through a tiny bottleneck of just a few independent directions (`4,096 -> 2 -> 4,096`), cutting trainable numbers by `99.9%`!
+
+Explore both sides of Rank in Lab 4 below: toggle redundant columns ON and OFF in the live spreadsheet to watch Rank stall, then switch to the **LoRA Bottleneck** tab to see intentional low rank in action!
 
 <div id="matrix-rank" class="scroll-mt-24"></div>
 
@@ -93,8 +106,6 @@ Q = np.array([[np.cos(theta), -np.sin(theta)],
 p = np.array([3.5, 2.5])
 print("Rotated coordinates z = Q.T @ p:", np.round(Q.T @ p, 2))   # [4.30, 0.04]`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

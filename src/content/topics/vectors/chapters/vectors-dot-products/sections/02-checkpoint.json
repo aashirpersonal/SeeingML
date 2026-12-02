@@ -10,7 +10,7 @@
     {
       "id": "vec-q1",
       "type": "multiple-choice",
-      "question": "Two non-zero embedding vectors u and v have a Dot Product of exactly 0.0. What does that tell you geometrically?",
+      "question": "Two non-zero vectors u and v have a Dot Product of exactly 0.0. What does that tell you geometrically?",
       "options": [
         "They are perpendicular (orthogonal at 90 degrees), sharing zero directional alignment",
         "They are exact copies pointing in the same direction",
@@ -18,13 +18,13 @@
         "One of them must contain negative infinity"
       ],
       "correct": 0,
-      "explanation": "Since u · v = ||u|| ||v|| cos(theta), a dot product of 0 for non-zero arrows means cos(theta) = 0, i.e., a clean 90-degree right angle.",
+      "explanation": "Because the Dot Product equals (length of u) * (length of v) * cos(angle), a dot product of 0 for two non-zero arrows means cos(angle) = 0, which is a clean 90-degree right angle.",
       "linkedObjective": "vec-obj-3"
     },
     {
       "id": "vec-q2",
       "type": "multiple-choice",
-      "question": "What happens to an arrow v = [3, 4] when you divide every coordinate by its L2 length (5.0)?",
+      "question": "What happens to an arrow v = [3, 4] when you divide every coordinate by its Straight-Line (L2) length of 5.0?",
       "options": [
         "It becomes a unit vector [0.6, 0.8] with length 1.0 pointing in the exact same direction",
         "It rotates 90 degrees clockwise",
@@ -32,21 +32,21 @@
         "Its length doubles to 10"
       ],
       "correct": 0,
-      "explanation": "Unit normalization preserves direction while setting ||v||_2 = 1.0, turning dot products directly into Cosine Similarity.",
+      "explanation": "Dividing every coordinate by the straight-line L2 length (5.0) keeps the exact same direction while shrinking the arrow to length 1.0. For two unit vectors, their dot product turns directly into Cosine Similarity.",
       "linkedObjective": "vec-obj-4"
     },
     {
       "id": "vec-q3",
       "type": "true-or-false",
-      "statement": "Multiplying a vector by a negative scalar (such as -0.1 * gradient in Gradient Descent) shrinks or stretches the arrow and flips it 180 degrees in the opposite direction.",
+      "statement": "Multiplying a vector by a negative scalar (such as -0.1 during Gradient Descent) shrinks or stretches the arrow and flips it 180 degrees in the opposite direction.",
       "correct": true,
-      "explanation": "True! The minus sign reverses direction cleanly (turning uphill into downhill) while the magnitude 0.1 scales the step size.",
+      "explanation": "True! The minus sign flips the arrow 180 degrees (turning an uphill direction into a downhill step) while the number 0.1 shrinks the step size.",
       "linkedObjective": "vec-obj-2"
     },
     {
       "id": "vec-q4",
       "type": "multiple-choice",
-      "question": "What are the L2 (Euclidean) and L1 (Manhattan) norms of the vector v = [3, -4]?",
+      "question": "What are the Straight-Line (L2 / Euclidean) and City-Block (L1 / Manhattan) norms of the vector v = [3, -4]?",
       "options": [
         "L2 = 5.0 and L1 = 7.0",
         "L2 = 7.0 and L1 = 5.0",
@@ -54,7 +54,7 @@
         "Both equal 12.0"
       ],
       "correct": 0,
-      "explanation": "L2 = sqrt(3^2 + (-4)^2) = sqrt(25) = 5.0, while L1 = |3| + |-4| = 7.0.",
+      "explanation": "Straight-line L2 = sqrt(3^2 + (-4)^2) = sqrt(25) = 5.0, while city-block L1 adds absolute steps: |3| + |-4| = 3 + 4 = 7.0.",
       "linkedObjective": "vec-obj-4"
     }
   ]

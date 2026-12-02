@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { runKFoldCV } from '@lib/utils/crossValidation';
 
+const TOTAL_PATIENTS = 40;
+
 export function KFoldStepperLab() {
   const [k, setK] = useState<3 | 5 | 10>(5);
   const [activeFold, setActiveFold] = useState(0);
@@ -48,19 +50,33 @@ export function KFoldStepperLab() {
   const finalMeanPct = (result.mean * 100).toFixed(1);
   const finalStdPct = (result.std * 100).toFixed(1);
 
+  const foldStart = Math.floor((activeFold * TOTAL_PATIENTS) / k);
+  const foldEnd = Math.floor(((activeFold + 1) * TOTAL_PATIENTS) / k);
+  const activeValPatients = foldEnd - foldStart;
+  const activeTrainPatients = TOTAL_PATIENTS - activeValPatients;
+  const testedSoFar = foldEnd;
+
+  const reaction =
+    activeFold === k - 1
+      ? `All ${k} rounds complete! All ${TOTAL_PATIENTS} patients took the exam exactly once, giving a reliable ${k}-fold average of ${finalMeanPct}% with a fold-to-fold spread of ±${finalStdPct}%.`
+      : `Round ${activeFold + 1} of ${k}: Fold ${activeFold + 1} (${activeValPatients} unseen patients) takes the exam and scores ${activeScorePct}%, while the other ${k - 1} folds (${activeTrainPatients} patients) train a fresh copy of the model. ${testedSoFar} of ${TOTAL_PATIENTS} patients tested so far.`;
+
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+          <span
+            className="h-2 w-2 rounded-full bg-[var(--color-accent)]"
+            aria-hidden="true"
+          />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 2: Step Through K-Fold Cross-Validation
           </span>
         </div>
 
         <div
-          className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
+          className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
           role="group"
           aria-label="Choose number of folds K"
         >
@@ -76,7 +92,7 @@ export function KFoldStepperLab() {
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
-              {nFolds}-Fold CV
+              {nFolds}-Fold
             </button>
           ))}
         </div>
@@ -85,20 +101,29 @@ export function KFoldStepperLab() {
       {/* Visual Fold Matrix */}
       <div className="space-y-2 p-5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
-          <span>Click any round below to inspect which patients sit in the exam seat:</span>
-          <div className="flex items-center gap-4">
+          <span>Click any round below to see which slice takes the exam:</span>
+          <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[var(--color-accent)]" />
-              Train ({Math.round(((k - 1) / k) * 100)}%)
+              <span
+                className="h-2.5 w-2.5 rounded-[2px] bg-[var(--color-accent)]"
+                aria-hidden="true"
+              />
+              <span>Train ({Math.round(((k - 1) / k) * 100)}%)</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#d4904a]" />
-              Validation Exam ({Math.round((1 / k) * 100)}%)
+              <span
+                className="h-2.5 w-2.5 rounded-[2px] border border-[var(--color-domain-5)]"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--color-domain-5) 32%, var(--color-bg))',
+                }}
+                aria-hidden="true"
+              />
+              <span>Validation Exam ({Math.round((1 / k) * 100)}%)</span>
             </span>
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1.5" role="group" aria-label={`${k}-fold cross-validation rounds`}>
           {Array.from({ length: k }, (_, roundIdx) => {
             const isActive = roundIdx === activeFold;
             const isScored = roundIdx <= activeFold;
@@ -107,17 +132,18 @@ export function KFoldStepperLab() {
               <button
                 key={roundIdx}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => {
                   setPlaying(false);
                   setActiveFold(roundIdx);
                 }}
-                className={`flex w-full cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border p-2 text-left transition-colors ${
+                className={`flex min-h-[38px] w-full cursor-pointer items-center gap-2 rounded-[var(--radius-md)] border p-1.5 text-left transition-colors sm:gap-3 sm:p-2 ${
                   isActive
                     ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
                     : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] hover:border-[var(--color-border)]'
                 }`}
               >
-                <span className="w-16 shrink-0 font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
+                <span className="w-14 shrink-0 font-mono text-[11px] font-semibold text-[var(--color-text-muted)] sm:w-16">
                   Round {roundIdx + 1}
                 </span>
 
@@ -129,18 +155,37 @@ export function KFoldStepperLab() {
                         key={sliceIdx}
                         className={`flex h-6 flex-1 items-center justify-center rounded-[3px] font-mono text-[10px] font-semibold transition-opacity ${
                           isVal
-                            ? 'bg-[#d4904a] text-[#1c1714]'
-                            : 'bg-[var(--color-accent)]/75 text-white'
-                        } ${isActive ? 'opacity-100' : 'opacity-65'}`}
+                            ? 'border border-[var(--color-domain-5)] text-[var(--color-text)]'
+                            : 'bg-[var(--color-accent)] text-white'
+                        } ${isActive ? 'opacity-100' : 'opacity-60'}`}
+                        style={
+                          isVal
+                            ? {
+                                backgroundColor:
+                                  'color-mix(in srgb, var(--color-domain-5) 30%, var(--color-bg))',
+                              }
+                            : undefined
+                        }
                       >
-                        {isVal ? 'Val' : k <= 5 ? 'Train' : ''}
+                        {isVal ? (
+                          k === 10 ? (
+                            <>
+                              <span className="sm:hidden">E</span>
+                              <span className="hidden sm:inline">Exam</span>
+                            </>
+                          ) : (
+                            'Exam'
+                          )
+                        ) : k <= 5 ? (
+                          <span className="hidden sm:inline">Train</span>
+                        ) : null}
                       </div>
                     );
                   })}
                 </div>
 
                 <span
-                  className={`w-14 shrink-0 text-right font-mono text-xs font-semibold ${
+                  className={`w-11 shrink-0 text-right font-mono text-xs font-semibold sm:w-14 ${
                     isScored ? 'text-[var(--color-text)]' : 'text-[var(--color-text-subtle)]'
                   }`}
                 >
@@ -162,42 +207,47 @@ export function KFoldStepperLab() {
                 setPlaying(false);
                 setActiveFold((f) => (f + 1) % k);
               }}
-              className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)]"
+              className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
             >
-              Next Fold ({activeFold + 1}/{k})
+              Next Round ({activeFold + 1}/{k})
             </button>
             <button
               type="button"
               onClick={handlePlay}
-              className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+              className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
             >
               {playing ? 'Pause' : activeFold >= k - 1 ? 'Replay All Folds' : 'Run All Folds'}
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
             <span className="text-[var(--color-text-muted)]">
-              Round {activeFold + 1}: <strong className="text-[#d4904a]">{activeScorePct}%</strong>
+              Tested:{' '}
+              <strong className="text-[var(--color-text)]">
+                {testedSoFar}/{TOTAL_PATIENTS}
+              </strong>
             </span>
             <span className="text-[var(--color-text-muted)]">
-              {activeFold === k - 1 ? `${k}-Fold Final:` : 'Running Avg:'}{' '}
+              Round {activeFold + 1}:{' '}
+              <strong className="text-[var(--color-domain-5)]">{activeScorePct}%</strong>
+            </span>
+            <span className="text-[var(--color-text-muted)]">
+              {activeFold === k - 1 ? `${k}-Fold Avg:` : 'Running Avg:'}{' '}
               <strong className="text-[var(--color-domain-4)]">
                 {activeFold === k - 1
-                  ? `${finalMeanPct}% ± ${finalStdPct}%`
+                  ? `${finalMeanPct}% (±${finalStdPct}%)`
                   : `${(runningMean * 100).toFixed(1)}%`}
               </strong>
             </span>
           </div>
         </div>
 
-        <p
+        <div
           aria-live="polite"
           className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
-          {activeFold === k - 1
-            ? `All ${k} folds complete! Every single patient was tested exactly once, giving a trustworthy ${k}-fold estimate of ${finalMeanPct}% (± ${finalStdPct}% across folds).`
-            : `In Round ${activeFold + 1}, Fold ${activeFold + 1} acts as the fresh exam (${activeScorePct}%) while the other ${k - 1} folds train the model. Notice how averaging across folds cancels out single-split luck.`}
-        </p>
+          {reaction}
+        </div>
       </div>
     </div>
   );

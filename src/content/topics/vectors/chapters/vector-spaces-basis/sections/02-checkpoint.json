@@ -14,19 +14,19 @@
       "options": [
         "It stays 3 because Distance_miles is linearly dependent on Distance_km and adds zero new dimensions",
         "It increases to 4 because the table now has 4 columns",
-        "It drops to 1 because kilometres and miles cancel out",
+        "It drops to 1 because kilometers and miles cancel out",
         "It becomes infinite"
       ],
       "correct": 0,
-      "explanation": "Matrix Rank counts independent directions, not raw columns. A rescaled copy lies strictly inside the existing span and leaves the rank unchanged (creating rank deficiency).",
+      "explanation": "Matrix Rank counts true independent directions, not raw columns. A rescaled copy lies strictly inside the existing span and leaves the rank unchanged (leaving one redundant column).",
       "linkedObjective": "vs-obj-4"
     },
     {
       "id": "vs-q2",
       "type": "true-or-false",
-      "statement": "When you perform an orthonormal Change of Basis (like rotating axes in PCA), the underlying data points physically shift to brand-new locations in space.",
+      "statement": "When you perform an orthonormal Change of Basis (rotating perpendicular length-1 rulers, as in PCA), the underlying data points physically shift to brand-new locations in space.",
       "correct": false,
-      "explanation": "False! The data points stay completely fixed in physical space. Only the coordinate rulers rotate so the points can be described more compactly.",
+      "explanation": "False! The data points stay completely fixed in physical space. Only the perpendicular rulers rotate so the points can be described more compactly.",
       "linkedObjective": "vs-obj-3"
     },
     {
@@ -46,15 +46,15 @@
     {
       "id": "vs-q4",
       "type": "multiple-choice",
-      "question": "Why does pandas get_dummies(..., drop_first=True) drop one category column when fitting unregularized Linear Regression with an intercept?",
+      "question": "A linear model already includes a constant Baseline (1) column. You turn a pet's type into three yes/no switch columns (Is_Cat, Is_Dog, Is_Bird) where every row has exactly one 1. Why should you drop one of those three switch columns?",
       "options": [
-        "To avoid the Dummy Variable Trap: all one-hot columns sum to 1 (matching the bias column), causing linear dependence",
-        "Because pandas can only store 2 columns at a time",
-        "To randomly remove outliers from the dataset",
-        "Because the first category always has a weight of zero in tree models"
+        "Because Is_Cat + Is_Dog + Is_Bird = 1 on every row, matching the Baseline (1) column and making one switch linearly dependent (the Dummy Variable Trap)",
+        "Because linear models can only accept at most two yes/no columns at a time",
+        "To randomly remove outliers from the spreadsheet",
+        "Because the third category always has zero weight in any machine learning model"
       ],
       "correct": 0,
-      "explanation": "When every row has exactly one 1 across the categories, their sum equals the constant intercept column of all 1s, making the feature matrix rank-deficient.",
+      "explanation": "When every row has exactly one 1 across the three pet switches, their sum always equals the constant Baseline (1) column. Knowing any two switches automatically tells you the third, so dropping one removes the redundant copy and keeps the columns linearly independent.",
       "linkedObjective": "vs-obj-4"
     }
   ]

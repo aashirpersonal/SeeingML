@@ -3,7 +3,7 @@ import { LONDON_HOMES, fitOLS, predictPrice, type HomePoint } from '@lib/utils/l
 
 const VBW = 640;
 const VBH = 330;
-const PAD = { top: 24, right: 24, bottom: 44, left: 58 } as const;
+const PAD = { top: 24, right: 24, bottom: 44, left: 64 } as const;
 const PLOT_W = VBW - PAD.left - PAD.right;
 const PLOT_H = VBH - PAD.top - PAD.bottom;
 
@@ -21,7 +21,8 @@ const NOISE_SIGNS = [-1, 0.8, 1.1, -0.9, 1.25, -1.15, 0.95, -1.2, 0.85, -0.7];
 
 export function RSquaredLab() {
   const [messiness, setMessiness] = useState(0.2); // 0 = super clean, 1 = very noisy
-  const [viewMode, setViewMode] = useState<'line' | 'average'>('line');
+  // Start on the lazy average baseline so switching to Linear Regression triggers an immediate visual shrink.
+  const [viewMode, setViewMode] = useState<'line' | 'average'>('average');
 
   const sliderId = useId();
   const clipId = useId();
@@ -52,32 +53,34 @@ export function RSquaredLab() {
 
   const pctExplained = Math.round(stats.r2 * 100);
   const verdict =
-    pctExplained >= 85
-      ? `Strong fit (R² = ${stats.r2.toFixed(2)}): floor area alone erases ${pctExplained}% of the mistake area compared to just guessing the average price.`
-      : pctExplained >= 55
-        ? `Moderate fit (R² = ${stats.r2.toFixed(2)}): floor area explains ${pctExplained}% of price variation, while other hidden factors drive the remaining ${100 - pctExplained}%.`
-        : `Weak fit (R² = ${stats.r2.toFixed(2)}): prices are so scattered that the line only erases ${pctExplained}% of the mistake area. Size alone isn't enough here.`;
+    viewMode === 'average'
+      ? `Viewing the lazy baseline: blindly guessing £${Math.round(stats.meanY)}k for every home creates large amber mistake squares. Click "Use Linear Regression" to see ${pctExplained}% of that mistake area disappear (R² = ${stats.r2.toFixed(2)}).`
+      : pctExplained >= 85
+        ? `Strong fit (R² = ${stats.r2.toFixed(2)}): floor area alone erases ${pctExplained}% of the squared mistake area compared to guessing the £${Math.round(stats.meanY)}k average.`
+        : pctExplained >= 55
+          ? `Moderate fit (R² = ${stats.r2.toFixed(2)}): floor area erases ${pctExplained}% of the mistake area, while hidden clues drive the remaining ${100 - pctExplained}%.`
+          : `Weak fit (R² = ${stats.r2.toFixed(2)}): prices are so scattered that the line only erases ${pctExplained}% of the mistake area. Floor area alone is not enough here.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#4aaa80]" aria-hidden="true" />
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 3: How Good Is the Fit? (R² Visualized)
           </span>
         </div>
 
         {/* Toggle: Average Guess vs Linear Regression Line */}
-        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs">
+        <div className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setViewMode('average')}
             aria-pressed={viewMode === 'average'}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
+            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
               viewMode === 'average'
-                ? 'bg-[#d4904a] text-[#1c1714]'
+                ? 'bg-[var(--color-domain-5)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -87,7 +90,7 @@ export function RSquaredLab() {
             type="button"
             onClick={() => setViewMode('line')}
             aria-pressed={viewMode === 'line'}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
+            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
               viewMode === 'line'
                 ? 'bg-[var(--color-accent)] text-white'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
@@ -105,16 +108,42 @@ export function RSquaredLab() {
             <span className="font-medium text-[var(--color-text-muted)]">
               Mistake area erased by using floor area instead of the plain average:
             </span>
-            <span className="font-mono text-sm font-bold text-[#4aaa80]">
+            <span className="font-mono text-sm font-bold text-[var(--color-domain-4)]">
               R² = {stats.r2.toFixed(2)} ({pctExplained}%)
             </span>
           </div>
           <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
             <div
-              className="h-full rounded-full bg-[#4aaa80] transition-all duration-200"
+              className="h-full rounded-full bg-[var(--color-domain-4)] transition-all duration-200"
               style={{ width: `${pctExplained}%` }}
             />
           </div>
+        </div>
+
+        {/* Chart legend */}
+        <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[var(--color-text-muted)]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-4 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
+            Flat average guess (£{Math.round(stats.meanY)}k)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-4 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+            Linear regression line
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-[2px] border"
+              style={{
+                borderColor: viewMode === 'average' ? 'var(--color-domain-5)' : 'var(--color-accent)',
+                backgroundColor:
+                  viewMode === 'average'
+                    ? 'color-mix(in srgb, var(--color-domain-5) 22%, transparent)'
+                    : 'color-mix(in srgb, var(--color-accent) 22%, transparent)',
+              }}
+              aria-hidden="true"
+            />
+            {viewMode === 'average' ? 'Average-guess mistake squares' : 'Regression mistake squares'}
+          </span>
         </div>
 
         {/* Chart */}
@@ -134,8 +163,17 @@ export function RSquaredLab() {
             {[40, 60, 80, 100, 120, 140].map((t) => (
               <text key={t} x={sx(t)} y={VBH - PAD.bottom + 18} textAnchor="middle" fontSize={11} fill="var(--color-text-subtle)">{t} m²</text>
             ))}
-            <text x={PAD.left + PLOT_W / 2} y={VBH - 8} textAnchor="middle" fontSize={11} fill="var(--color-text-muted)">
+            <text x={PAD.left + PLOT_W / 2} y={VBH - 8} textAnchor="middle" fontSize={11} fontWeight={500} fill="var(--color-text-muted)">
               Floor area (m²)
+            </text>
+            <text
+              transform={`translate(16, ${PAD.top + PLOT_H / 2}) rotate(-90)`}
+              textAnchor="middle"
+              fontSize={11}
+              fontWeight={500}
+              fill="var(--color-text-muted)"
+            >
+              Sold price (£ thousands)
             </text>
 
             <defs>
@@ -157,7 +195,7 @@ export function RSquaredLab() {
                 const side = Math.abs(refY - py);
                 const topY = Math.min(py, refY);
                 const boxLeft = home.sizeSqm > 102 ? px - side : px;
-                const sqColor = viewMode === 'average' ? '#d4904a' : 'var(--color-accent)';
+                const sqColor = viewMode === 'average' ? 'var(--color-domain-5)' : 'var(--color-accent)';
 
                 return (
                   <g key={home.id}>
@@ -185,7 +223,7 @@ export function RSquaredLab() {
                 y1={sy(stats.meanY)}
                 x2={sx(X_MAX)}
                 y2={sy(stats.meanY)}
-                stroke="#d4904a"
+                stroke="var(--color-domain-5)"
                 strokeWidth={viewMode === 'average' ? 3 : 1.5}
                 strokeDasharray={viewMode === 'average' ? undefined : '5 4'}
                 opacity={viewMode === 'average' ? 1 : 0.5}
@@ -221,7 +259,7 @@ export function RSquaredLab() {
 
         {/* Noise slider */}
         <div className="mt-4">
-          <div className="mb-1 flex items-center justify-between text-xs">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
             <label htmlFor={sliderId} className="font-medium text-[var(--color-text-muted)]">
               How messy / unpredictable is the housing market?
             </label>

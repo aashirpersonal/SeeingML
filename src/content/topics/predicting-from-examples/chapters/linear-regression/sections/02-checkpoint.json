@@ -46,7 +46,7 @@
         "Switch the axes on the chart"
       ],
       "correct": 0,
-      "explanation": "An oversized learning rate overshoots the bottom of the bowl and climbs the opposite wall. Lowering the step size brings convergence back under control.",
+      "explanation": "An oversized learning rate overshoots the bottom of the bowl and climbs the opposite wall. Lowering the step size gets the model back to settling smoothly onto the best line.",
       "linkedObjective": "lr-obj-2"
     },
     {

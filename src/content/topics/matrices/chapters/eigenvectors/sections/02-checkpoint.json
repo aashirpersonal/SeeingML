@@ -10,29 +10,29 @@
     {
       "id": "eig-q1",
       "type": "multiple-choice",
-      "question": "If v is an eigenvector of matrix A with eigenvalue lambda = -2, what happens when you compute A * v?",
+      "question": "If arrow v is an eigenvector of matrix A with stretch factor (eigenvalue) λ = -2, what happens when you apply matrix A to v?",
       "options": [
         "v flips 180 degrees to point the opposite way along its own line and doubles in length",
-        "v rotates 90 degrees counter-clockwise",
-        "v shrinks to the zero vector [0, 0]",
+        "v rotates 90 degrees counterclockwise",
+        "v shrinks to the zero point [0, 0]",
         "v stays completely unchanged"
       ],
       "correct": 0,
-      "explanation": "By definition A*v = lambda*v = -2*v. The minus sign reverses direction 180 degrees along the exact same span line while the 2 doubles its magnitude.",
+      "explanation": "For an eigenvector, applying the matrix simply multiplies the arrow by its eigenvalue: A · v = -2 · v. The minus sign flips the arrow 180 degrees backward along its exact same line, and the 2 doubles its length.",
       "linkedObjective": "eig-obj-2"
     },
     {
       "id": "eig-q2",
       "type": "multiple-choice",
-      "question": "A 2D data covariance matrix Sigma has eigenvalues lambda_1 = 1.8 and lambda_2 = 0.2. What fraction of the total data variance is captured by keeping only PC1?",
+      "question": "A 2D covariance matrix has eigenvalues λ₁ = 1.8 (along PC1) and λ₂ = 0.2 (along PC2). What share of the total data spread (variance) do you keep if you keep only PC1?",
       "options": [
-        "90% (1.8 / (1.8 + 0.2))",
-        "50% because there are two axes",
-        "18% because lambda_1 is 1.8",
-        "0.2% because lambda_2 is dropped"
+        "90% because 1.8 / (1.8 + 0.2) = 0.90",
+        "50% because there are two directions",
+        "18% because λ₁ is 1.8",
+        "20% because λ₂ is 0.2"
       ],
       "correct": 0,
-      "explanation": "For a covariance matrix, each eigenvalue equals the exact variance along its principal eigenvector, so PC1 explains 1.8 / 2.0 = 90% of total variance.",
+      "explanation": "For a symmetric covariance matrix, each eigenvalue equals the exact spread (variance) along its principal axis. Total variance is 1.8 + 0.2 = 2.0, so keeping PC1 captures 1.8 / 2.0 = 90% of the total spread.",
       "linkedObjective": "eig-obj-4"
     },
     {
@@ -40,21 +40,21 @@
       "type": "true-or-false",
       "statement": "A pure 90-degree rotation matrix in 2D has two real perpendicular eigenvectors.",
       "correct": false,
-      "explanation": "False! A 90-degree rotation turns every non-zero arrow off its original line, so it has zero real eigenvectors (only complex eigenvalues +i and -i).",
+      "explanation": "False! A 90-degree rotation turns every non-zero arrow off its starting line, so no real arrow on the 2D plane stays on its own line. That means it has zero real eigenvectors.",
       "linkedObjective": "eig-obj-2"
     },
     {
       "id": "eig-q4",
       "type": "multiple-choice",
-      "question": "You repeatedly multiply a random starting vector by matrix A and re-normalize (Power Iteration). Which direction does the arrow converge toward?",
+      "question": "In Power Iteration, you start with almost any arrow, multiply by matrix A, and rescale back to length 1 over and over. Which direction does the arrow lock onto?",
       "options": [
-        "The eigenvector belonging to the eigenvalue with the largest absolute magnitude |lambda_1|",
+        "The eigenvector with the largest stretch magnitude (largest |λ|)",
         "Always the horizontal x-axis [1, 0]",
-        "The eigenvector with eigenvalue closest to 0",
-        "A completely random angle every step"
+        "The eigenvector with stretch factor closest to 0",
+        "A different random angle on every single step"
       ],
       "correct": 0,
-      "explanation": "Each multiplication amplifies every eigenvector component by its own lambda^k, so the largest |lambda_1|^k exponentially outgrows all smaller components.",
+      "explanation": "Each step scales every eigenvector component by its own stretch factor. Because the largest stretch magnitude compounds fastest over repeated steps, its direction quickly outgrows and drowns out all smaller directions.",
       "linkedObjective": "eig-obj-3"
     }
   ]
