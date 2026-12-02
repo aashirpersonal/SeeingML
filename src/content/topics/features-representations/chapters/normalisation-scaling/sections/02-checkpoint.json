@@ -12,13 +12,13 @@
       "type": "multiple-choice",
       "question": "Your salary column has 999 normal staff earning £30k to £70k plus 1 billionaire founder earning £12M. Which scaler keeps normal staff cleanly separated?",
       "options": [
-        "RobustScaler (Median and IQR), because Min-Max would crush all 999 staff between 0.000 and 0.005",
-        "MinMaxScaler [0, 1]",
+        "Robust Scaling (Median and middle half / IQR), because Min-Max would crush all 999 staff between 0.000 and 0.005",
+        "Min-Max Normalization (0 to 1)",
         "Dividing every value by £12M",
         "Multiplying every value by 100"
       ],
       "correct": 0,
-      "explanation": "MinMaxScaler stretches [0, 1] to the single £12M maximum, squashing ordinary workers together. RobustScaler centers on the Median and scales by the middle 50% (IQR).",
+      "explanation": "Min-Max stretches 0 to 1 all the way to the single £12M maximum, squashing ordinary workers together. Robust Scaling centers on the median and scales by only the middle 50% of rows (IQR), so the billionaire cannot crush normal staff.",
       "linkedObjective": "ns-obj-2"
     },
     {
@@ -28,33 +28,33 @@
       "options": [
         "Random Forest / Decision Trees",
         "K-Nearest Neighbors (KNN)",
-        "Ridge Regression (L2 regularized)",
+        "Ridge Regression (linear model with weight penalties)",
         "Principal Component Analysis (PCA)"
       ],
       "correct": 0,
-      "explanation": "Decision trees evaluate threshold splits on one column at a time based only on sorted order, making them naturally invariant to monotonic scaling.",
+      "explanation": "Decision trees evaluate simple cutoff splits on one column at a time based only on sorted order, so stretching or shrinking a column's units never changes which rows go left or right.",
       "linkedObjective": "ns-obj-4"
     },
     {
       "id": "ns-q3",
       "type": "multiple-choice",
-      "question": "Why does standardizing features speed up gradient descent in logistic regression and neural networks?",
+      "question": "Why does scaling features speed up gradient descent in linear models and neural networks?",
       "options": [
-        "It turns narrow, stretched loss canyons into rounder bowls so steps move directly toward the minimum instead of zigzagging",
+        "It turns narrow, stretched mistake canyons into smooth circular bowls so steps move directly toward the lowest error instead of zigzagging",
         "It deletes half the rows from memory",
         "It converts classification into regression",
         "It automatically sets the learning rate to 100"
       ],
       "correct": 0,
-      "explanation": "Equalising feature scales lowers the Hessian condition number, preventing gradients from oscillating wildly across steep canyon walls.",
+      "explanation": "Putting every column on a fair scale reshapes a narrow, stretched canyon into a smooth circular bowl, so each downhill step glides straight toward the lowest error instead of bouncing wildly side to side.",
       "linkedObjective": "ns-obj-3"
     },
     {
       "id": "ns-q4",
       "type": "true-or-false",
-      "statement": "To save time, it is fine to call StandardScaler().fit_transform(X_all) on your whole dataset before splitting into train and test sets.",
+      "statement": "To save time, it is fine to compute your scaling average, minimum, and maximum across the entire dataset before splitting into Practice (Training) and Unseen Test rows.",
       "correct": false,
-      "explanation": "False! Fitting a scaler on X_all leaks test-set means and standard deviations into training. Always split first and wrap StandardScaler inside a scikit-learn Pipeline.",
+      "explanation": "False! Computing scaling averages, minimums, or maximums on the whole dataset lets information from the Unseen Test rows leak into training. Always compute your scaling ruler on Practice (Training) rows only, then apply that frozen ruler to the Unseen Test rows.",
       "linkedObjective": "ns-obj-1"
     }
   ]

@@ -9,49 +9,49 @@ const COL_META: Record<
     label: string;
     kind: string;
     role: string;
-    badgeColor: string;
+    colorVar: string;
     summary: string;
   }
 > = {
   monthlyRent: {
     label: 'Monthly Rent (£)',
     kind: 'Continuous Numerical (Target)',
-    role: 'Target y (what we predict)',
-    badgeColor: '#4aaa80',
+    role: 'Answer to Predict',
+    colorVar: 'var(--color-domain-4)',
     summary:
-      'Continuous numbers can take any value along a scale (£1,480, £1,650.50). Here it is the target label our model learns to predict.',
+      'Continuous numbers can take any value along a smooth scale (£1,480, £1,650.50). Here it is the answer to predict (the target) that our model learns from the four clues.',
   },
   rooms: {
     label: 'Bedrooms',
     kind: 'Discrete Numerical',
-    role: 'Feature x₁',
-    badgeColor: 'var(--color-accent)',
+    role: 'Clue 1',
+    colorVar: 'var(--color-accent)',
     summary:
-      'Discrete counts jump in whole steps (1, 2, 3 bedrooms). Half-steps like 1.37 bedrooms do not exist in real listings.',
+      'Discrete counts jump in whole steps (1, 2, 3 bedrooms). Half-steps like 1.37 bedrooms do not exist in real flat listings.',
   },
   walkMins: {
     label: 'Walk to Tube (min)',
     kind: 'Continuous Numerical',
-    role: 'Feature x₂',
-    badgeColor: 'var(--color-accent)',
+    role: 'Clue 2',
+    colorVar: 'var(--color-accent)',
     summary:
-      'Continuous measurements can be sliced as finely as your stopwatch allows (3.1 min, 6.4 min). Models use them directly after scaling.',
+      'Continuous measurements can be sliced as finely as your stopwatch allows (3.1 min, 6.4 min). Closer walks to a station generally push rent higher.',
   },
   epcRating: {
     label: 'Energy Rating',
     kind: 'Ordinal Categorical',
-    role: 'Feature x₃',
-    badgeColor: '#d4904a',
+    role: 'Clue 3',
+    colorVar: 'var(--color-domain-5)',
     summary:
-      'Categories with a meaningful built-in order (A is strictly more efficient than B, which beats C and D). Safe to map to ranked numbers.',
+      'Categories with a meaningful built-in order (Rating A is strictly more energy-efficient than B, which beats C and D). Safe to keep in ranked order.',
   },
   borough: {
     label: 'London Borough',
     kind: 'Nominal Categorical',
-    role: 'Feature x₄',
-    badgeColor: '#c45c5c',
+    role: 'Clue 4',
+    colorVar: 'var(--color-domain-6)',
     summary:
-      'Named labels with NO natural order (Hackney is not "greater than" Camden). Must be one-hot encoded instead of assigned 1, 2, 3, 4.',
+      'Named labels with NO natural order (Hackney is not "greater than" Camden). Never replace unordered names with raw numbers like 1, 2, 3, 4, or a model will invent a fake ranking.',
   },
 };
 
@@ -61,29 +61,47 @@ export function DatasetAnatomyLab() {
 
   const info = COL_META[selectedCol];
   const row = SAMPLE_FLATS_TABLE[selectedRowIdx];
+  const bedLabel = row.rooms === 1 ? '1 bed' : `${row.rooms} beds`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: info.colorVar }}
+            aria-hidden="true"
+          />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Click Any Column to Inspect Its Data Type
+            Interactive Lab 1: Inspect Columns &amp; Rows
           </span>
         </div>
 
         <span
-          className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white"
-          style={{ backgroundColor: info.badgeColor }}
+          className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-text)]"
+          style={{
+            borderColor: info.colorVar,
+            backgroundColor: `color-mix(in srgb, ${info.colorVar} 16%, var(--color-bg))`,
+          }}
         >
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: info.colorVar }}
+            aria-hidden="true"
+          />
           {info.kind}
         </span>
       </div>
 
+      {/* Guided prompt */}
+      <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-2 text-[11px] text-[var(--color-text-muted)]">
+        <strong className="text-[var(--color-text)]">Try this:</strong> Click any column header to inspect its data type, or click any flat row to see how one complete training example is put together.
+      </div>
+
       {/* Interactive table */}
       <div className="overflow-x-auto p-4">
-        <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[560px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--color-border)]">
               <th className="px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
@@ -91,19 +109,27 @@ export function DatasetAnatomyLab() {
               </th>
               {(Object.keys(COL_META) as ColKey[]).map((key) => {
                 const active = key === selectedCol;
+                const col = COL_META[key];
                 return (
-                  <th key={key} className="p-1.5">
+                  <th key={key} className="p-1.5 align-top">
                     <button
                       type="button"
                       aria-pressed={active}
                       onClick={() => setSelectedCol(key)}
-                      className={`w-full cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors ${
+                      className={`min-h-[42px] w-full cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-left transition-colors ${
                         active
                           ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
                           : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
                       }`}
                     >
-                      {COL_META[key].label}
+                      <span className="block text-[11px] font-semibold leading-tight">{col.label}</span>
+                      <span
+                        className={`mt-0.5 block text-[10px] font-normal leading-tight ${
+                          active ? 'text-white/85' : 'text-[var(--color-text-subtle)]'
+                        }`}
+                      >
+                        {col.role}
+                      </span>
                     </button>
                   </th>
                 );
@@ -113,18 +139,40 @@ export function DatasetAnatomyLab() {
           <tbody>
             {SAMPLE_FLATS_TABLE.map((item, idx) => {
               const rowActive = idx === selectedRowIdx;
+              const colCellStyle = (col: ColKey) =>
+                selectedCol === col
+                  ? {
+                      backgroundColor: `color-mix(in srgb, ${COL_META[col].colorVar} 12%, transparent)`,
+                    }
+                  : undefined;
+
               return (
                 <tr
                   key={item.id}
                   onClick={() => setSelectedRowIdx(idx)}
                   className={`cursor-pointer border-b border-[var(--color-border-subtle)] transition-colors ${
-                    rowActive ? 'bg-[var(--color-accent-subtle)]/40' : 'hover:bg-[var(--color-bg)]/60'
+                    rowActive ? 'bg-[var(--color-accent-subtle)]/45' : 'hover:bg-[var(--color-bg)]/60'
                   }`}
                 >
-                  <td className="px-3 py-2 font-mono font-semibold text-[var(--color-text-muted)]">
-                    {item.name}
+                  <td className="px-2 py-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={rowActive}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedRowIdx(idx);
+                      }}
+                      className={`min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] px-2 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                        rowActive
+                          ? 'bg-[var(--color-accent)] text-white'
+                          : 'text-[var(--color-text-muted)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]'
+                      }`}
+                    >
+                      {item.name}
+                    </button>
                   </td>
                   <td
+                    style={colCellStyle('monthlyRent')}
                     className={`px-3 py-2 font-mono ${
                       selectedCol === 'monthlyRent'
                         ? 'font-bold text-[var(--color-domain-4)]'
@@ -134,6 +182,7 @@ export function DatasetAnatomyLab() {
                     £{item.monthlyRent.toLocaleString()}
                   </td>
                   <td
+                    style={colCellStyle('rooms')}
                     className={`px-3 py-2 font-mono ${
                       selectedCol === 'rooms'
                         ? 'font-bold text-[var(--color-accent-text)]'
@@ -143,6 +192,7 @@ export function DatasetAnatomyLab() {
                     {item.rooms}
                   </td>
                   <td
+                    style={colCellStyle('walkMins')}
                     className={`px-3 py-2 font-mono ${
                       selectedCol === 'walkMins'
                         ? 'font-bold text-[var(--color-accent-text)]'
@@ -152,15 +202,17 @@ export function DatasetAnatomyLab() {
                     {item.walkMins.toFixed(1)}
                   </td>
                   <td
+                    style={colCellStyle('epcRating')}
                     className={`px-3 py-2 font-mono ${
                       selectedCol === 'epcRating'
-                        ? 'font-bold text-[#d4904a]'
+                        ? 'font-bold text-[var(--color-domain-5)]'
                         : 'text-[var(--color-text)]'
                     }`}
                   >
-                    {item.epcRating}
+                    Rating {item.epcRating}
                   </td>
                   <td
+                    style={colCellStyle('borough')}
                     className={`px-3 py-2 ${
                       selectedCol === 'borough'
                         ? 'font-bold text-[var(--color-domain-6)]'
@@ -176,23 +228,37 @@ export function DatasetAnatomyLab() {
         </table>
       </div>
 
-      {/* Selected Row Feature Vector & Column Explanation */}
-      <div className="space-y-3 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2 font-mono text-[11px]">
-          <span className="text-[var(--color-text-subtle)]">
-            Selected row as ML input ({row.name}):
-          </span>
-          <span className="text-[var(--color-text)]">
-            x = [{row.rooms} bed, {row.walkMins}m, EPC {row.epcRating}, {row.borough}] → y = £{row.monthlyRent}
-          </span>
+      {/* Selected Row Summary & Column Explanation */}
+      <div
+        aria-live="polite"
+        className="space-y-3 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-4"
+      >
+        <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono font-semibold text-[var(--color-accent-text)]">
+              {row.name}:
+            </span>
+            <span className="text-[var(--color-text)]">
+              {bedLabel}, {row.walkMins.toFixed(1)} min walk, Energy Rating {row.epcRating}, {row.borough}
+            </span>
+            <span className="font-mono text-[var(--color-text-subtle)]" aria-hidden="true">
+              -&gt;
+            </span>
+            <span className="font-semibold text-[var(--color-domain-4)]">
+              Rent £{row.monthlyRent.toLocaleString()}/month
+            </span>
+          </div>
+          <div className="mt-1 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+            Each row is one complete training example: these 4 clues describe the flat, paired with its actual rent so a model can learn what drives the price.
+          </div>
         </div>
 
-        <p aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
+        <div className="text-xs leading-relaxed text-[var(--color-text-muted)]">
           <strong className="text-[var(--color-text)]">
-            {info.label} ({info.role}):
+            {info.label} ({info.role}, {info.kind}):
           </strong>{' '}
           {info.summary}
-        </p>
+        </div>
       </div>
     </div>
   );

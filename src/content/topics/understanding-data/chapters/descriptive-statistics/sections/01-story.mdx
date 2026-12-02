@@ -6,7 +6,7 @@ order: 1
 title: "Descriptive Statistics Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "Every tabular dataset turns each real-world record into a row of typed clues (continuous numbers, discrete counts, ordinal ranks, or nominal categories) paired with a target."
+  - "Every spreadsheet-style dataset turns each real-world record into a row of typed clues (continuous numbers, discrete counts, ordinal ranks, or nominal categories) paired with an answer to predict (the target)."
   - "Mean adds every value equally, so a single extreme billionaire can pull it far away from normal life. Median finds the exact middle person and barely budges."
   - "An average alone hides reliability. Standard Deviation and Interquartile Range (IQR) tell you how tightly or wildly examples scatter around the center."
   - "Always plot a histogram before trusting summary numbers. Skewed and two-peak (bimodal) data can share the exact same Mean and Standard Deviation as a tidy bell curve."
@@ -17,15 +17,15 @@ import { MeanVsMedianLab } from '@components/labs/descriptive-statistics/MeanVsM
 import { SpreadAndIqrLab } from '@components/labs/descriptive-statistics/SpreadAndIqrLab';
 import { SkewnessAndSummaryTrapLab } from '@components/labs/descriptive-statistics/SkewnessAndSummaryTrapLab';
 
-Before you train any machine learning model, you have to actually **understand the table sitting in front of you**. Good models are rarely rescued by fancy algorithms if nobody noticed skewed columns, mixed categories, or hidden outliers first. That first pass of **descriptive statistics** (mean vs. median, standard deviation, IQR, and shape) catches broken columns before a single model trains.
+Before you train any machine learning model, you have to actually **understand the table sitting in front of you**. Even the cleverest algorithm can be tripped up by a single bizarre value, a lopsided column, or categories mixed up with numbers. **Descriptive statistics** is the first quick checkup you run on a dataset: finding what is typical, how spread out the values are, and what shape they form before a single model trains.
 
-In tabular machine learning, every **row** is one real-world example (one flat, one customer, one patient) and every **column** is a clue (**feature**) or the answer you want to predict (**target**). Click any column header or row in the London flat listings below to inspect how ML classifies each kind of data.
+In spreadsheet-style machine learning, every **row** is one real-world example (one flat, one customer, one patient) and every **column** is either a clue (**feature**) or the answer you want to predict (**target**). Text columns also split into two kinds: **Nominal** categories are unordered names (like a London Borough), while **Ordinal** categories are ranked labels with a real order (like Energy Rating A to G). Click any column header or row in the London flat listings below to inspect how each kind of column works.
 
 <div id="data-types" class="scroll-mt-24"></div>
 
 <DatasetAnatomyLab client:load />
 
-Spot that crucial distinction early: **Nominal categories** like London boroughs have *no* built-in order, while **Ordinal categories** like Energy Ratings (`A > B > C > D`) do. Treating nominal names as raw numbers (`1, 2, 3`) is one of the fastest ways to corrupt a model.
+Spot that crucial distinction early: **Nominal categories** like London boroughs have *no* built-in order, while **Ordinal categories** like Energy Ratings (`A > B > C > D`) do. Treating unordered names as raw numbers (`1, 2, 3`) is one of the fastest ways to confuse a model.
 
 ---
 
@@ -41,7 +41,7 @@ Grab the glowing amber dot below representing the 10th neighbor on a normal stre
 
 <MeanVsMedianLab client:load />
 
-That is why economists report **Median household income** and estate agents report **Median house price**. When one extreme outlier enters the room, the Mean leaps upward so high that almost nobody on the street actually earns the "average."
+That is why economists report **Median household income** and housing reports quote **Median home price**. When one extreme value (an **outlier**) enters the room, the Mean leaps upward so high that almost nobody on the street actually earns the "average."
 
 ---
 
@@ -53,10 +53,11 @@ Knowing the center is only half the story. Imagine choosing between two takeaway
 - **App B** arrives in 8 minutes once, then makes you wait 50 minutes the next time.
 
 To measure spread, statisticians pair each center with a matching ruler:
-- **Standard Deviation (SD)** pairs with the Mean, measuring typical distance from the average in the exact same units (minutes).
-- **Interquartile Range (IQR)** pairs with the Median, marking the width of the **middle 50%** of orders (the shaded box on a box plot, immune to outliers).
 
-Slide App B's unpredictability below and watch its box plot stretch while its 25-minute Mean stays completely frozen.
+- **Standard Deviation (SD)** pairs with the Mean, measuring the typical distance from the average in the exact same units (minutes).
+- **Interquartile Range (IQR)** pairs with the Median. Line all deliveries up from fastest to slowest: **Q1 (the 25% mark)** is the cutoff where one-quarter of orders are faster, and **Q3 (the 75% mark)** is where three-quarters of orders are faster. The distance from **Q1 to Q3** is the **IQR**, marking the width of the **middle 50%** of orders (the shaded box on a box plot, immune to rare extreme delays).
+
+Slide App B's unpredictability below and watch its box plot stretch from Q1 to Q3 while its 25-minute Mean stays completely frozen.
 
 <div id="spread-iqr" class="scroll-mt-24"></div>
 
@@ -66,13 +67,13 @@ Slide App B's unpredictability below and watch its box plot stretch while its 25
 
 ## The summary trap: same Mean, totally different worlds
 
-Even Mean and Standard Deviation *together* can fool you if you never glance at a chart. Switch through the three real-world datasets below, all hovering near the same ~50 average, to see why plotting the distribution shape is non-negotiable.
+Even Mean and Standard Deviation *together* can fool you if you never glance at a chart. The fastest way to inspect a column's true shape is a **histogram**: a bar chart showing how often values fall in each bucket (taller bars mean more examples landed in that range). Switch through the three real-world datasets below, all hovering near the same ~50 average, to see why plotting the distribution shape is non-negotiable.
 
 <div id="shape-trap" class="scroll-mt-24"></div>
 
 <SkewnessAndSummaryTrapLab client:load />
 
-Notice the **Bimodal (Two Peaks)** restaurant rush: almost nobody arrives at 50 minutes, yet the average lands dead-center in the empty valley between lunch and dinner!
+Notice both traps in action: in the **Right-Skewed** cafe orders (a lopsided curve with a long upper tail), a handful of big catering orders pulls the Mean well above what a typical customer spends. And in the **Bimodal (Two Peaks)** restaurant rush, almost nobody waits 50 minutes, yet the average lands dead-center in the empty valley between the quick lunch crowd and the slower dinner rush!
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 

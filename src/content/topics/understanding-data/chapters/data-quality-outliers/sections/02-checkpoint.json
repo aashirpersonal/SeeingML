@@ -10,15 +10,15 @@
     {
       "id": "dq-q1",
       "type": "multiple-choice",
-      "question": "In a loan application dataset, 25% of applicants left the 'previous bankruptcy year' column blank (mostly people who never went bankrupt). What is the safest preprocessing move?",
+      "question": "In a loan application dataset, 25% of applicants left the 'previous bankruptcy year' column blank (mostly people who never went bankrupt). What is the safest way to handle those blanks?",
       "options": [
-        "Impute on the Training Set AND add a binary indicator column recording whether the field was missing",
-        "Delete all rows that have a blank entry",
-        "Replace every blank with 0 and tell nobody",
-        "Compute the median across train + test combined before splitting"
+        "Fill blanks (impute) using the Practice (Training) rows only, AND add a 0/1 flag column recording whether the field was blank",
+        "Delete every row that has a blank entry",
+        "Replace every blank with 0 and add no flag",
+        "Compute the fill-in median across Practice and Test rows combined before splitting"
       ],
       "correct": 0,
-      "explanation": "Deleting 25% of rows would wipe out healthy borrowers, and the fact that the field is blank carries huge signal. Imputing strictly on Train plus a missingness flag preserves both rows and meaning.",
+      "explanation": "Deleting 25% of rows would wipe out healthy borrowers, and the fact that the box was left blank carries huge signal. Filling blanks (imputation) strictly from the Practice (Training) set plus adding a 0/1 'was missing' flag preserves both the rows and the clue without leaking Test answers.",
       "linkedObjective": "dq-obj-1"
     },
     {
@@ -26,13 +26,13 @@
       "type": "multiple-choice",
       "question": "A single £50,000 scanner typo enters a column of £300 daily sales. Why might a standard Z-score detector suddenly fail to flag a genuine £900 anomaly?",
       "options": [
-        "The £50,000 typo inflates the Mean and Standard Deviation so massively that £900 falls well inside ±3σ (the masking trap)",
+        "The £50,000 typo inflates the average (mean) and standard deviation (σ) so much that £900 falls inside the normal ±3σ fence (the masking trap)",
         "Z-score cannot work on currency values",
-        "£900 becomes negative after subtracting the mean",
+        "£900 becomes negative after subtracting the average",
         "Z-score only checks the first 10 rows of a table"
       ],
       "correct": 0,
-      "explanation": "Because Mean and SD have a 0% breakdown point, one extreme error inflates the ruler itself and hides moderate outliers. Tukey's IQR fence or MAD-based Modified Z-Score avoids this trap.",
+      "explanation": "Because the average (mean) and standard deviation (σ) pull violently toward any single extreme number, one giant typo stretches the Z-score ruler so wide that it masks moderate outliers sitting beside it. The middle-half fence (1.5x IQR) uses only Q1 and Q3, ignoring the outer tails and catching both.",
       "linkedObjective": "dq-obj-2"
     },
     {
@@ -46,15 +46,15 @@
         "Duplicate them into the test set"
       ],
       "correct": 0,
-      "explanation": "Outliers are not automatically errors. In fraud, anomaly, and medical risk tasks, rare extreme values are often the core signal.",
+      "explanation": "Outliers are not automatically errors. Just like genuine VIP orders, rare high-value transactions in fraud and medical risk tasks are often the exact signal your model needs to catch. Keep genuine rare signals (and use a log scale if values span huge ranges).",
       "linkedObjective": "dq-obj-3"
     },
     {
       "id": "dq-q4",
       "type": "true-or-false",
-      "statement": "If a legacy database stores unknown patient ages as -999, scikit-learn's SimpleImputer automatically detects -999 as missing data without being told.",
+      "statement": "If an old hospital database records unknown patient ages as -999 instead of leaving the cell blank, standard machine learning tools automatically recognize -999 as missing data without being told.",
       "correct": false,
-      "explanation": "False! By default SimpleImputer only looks for NaN. Unless you inspect column minimums and explicitly convert sentinel codes like -999 to NaN first, models will treat -999 as a real age.",
+      "explanation": "False! Machine learning tools only treat genuine blank cells (marked as NaN) as missing data. Unless you inspect each column's smallest and largest values and convert fake missing codes like -999 into NaN first, your model will treat -999 as a real age and wreck both averages and predictions.",
       "linkedObjective": "dq-obj-4"
     }
   ]

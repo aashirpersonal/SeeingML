@@ -15,10 +15,10 @@
         "The Median (£45k), because the Mean (£135.5k) is pulled wildly upward by the founder's outlier pay",
         "The Mean (£135.5k), because it includes every pound paid",
         "The Maximum (£950k)",
-        "The Variance in pounds squared"
+        "The Standard Deviation, because it measures the typical employee's pay"
       ],
       "correct": 0,
-      "explanation": "A single extreme salary drags the Mean above what 90% of employees actually earn. Median stays anchored at the true middle worker.",
+      "explanation": "A single extreme salary drags the Mean above what 90% of employees actually earn, and Standard Deviation measures spread rather than center. Median stays anchored at the true middle worker.",
       "linkedObjective": "ds-obj-2"
     },
     {
@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "If a dataset has a Mean of 50 and Standard Deviation of 15, the values are guaranteed to form a single symmetric bell curve centered at 50.",
       "correct": false,
-      "explanation": "False! A right-skewed distribution or a bimodal distribution with two separate peaks (and an empty trough at 50) can share the exact same Mean and Standard Deviation. Always plot a histogram.",
+      "explanation": "False! A right-skewed distribution or a bimodal distribution with two separate peaks (and an empty valley at 50) can share the exact same Mean and Standard Deviation. Always plot a histogram.",
       "linkedObjective": "ds-obj-4"
     }
   ]

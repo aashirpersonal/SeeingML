@@ -3,8 +3,8 @@ import { useId, useMemo, useRef, useState } from 'react';
 interface Track {
   readonly id: string;
   readonly name: string;
-  readonly energy: number; // 0..100
-  readonly tempo: number; // 60..160 BPM
+  readonly energy: number; // 0 to 100
+  readonly tempo: number; // 60 to 160 BPM
 }
 
 const TRACKS: readonly Track[] = [
@@ -19,8 +19,8 @@ const TRACKS: readonly Track[] = [
 ];
 
 const W = 680;
-const H = 265;
-const PAD = { top: 24, right: 28, bottom: 44, left: 60 };
+const H = 268;
+const PAD = { top: 24, right: 28, bottom: 44, left: 66 };
 const PW = W - PAD.left - PAD.right;
 const PH = H - PAD.top - PAD.bottom;
 
@@ -35,7 +35,7 @@ export function FeatureVectorSpaceLab() {
   const sx = (e: number) => Number((PAD.left + (e / 100) * PW).toFixed(1));
   const sy = (bpm: number) => Number((PAD.top + ((160 - bpm) / 100) * PH).toFixed(1));
 
-  // Rank tracks by scaled Euclidean distance (both axes 0..100 span!)
+  // Rank tracks by scaled Euclidean distance (both axes span 100 units)
   const ranked = useMemo(() => {
     return TRACKS.map((tr) => ({
       ...tr,
@@ -44,6 +44,15 @@ export function FeatureVectorSpaceLab() {
   }, [energy, tempo]);
 
   const topTwoIds = new Set([ranked[0].id, ranked[1].id]);
+
+  const moodLabel =
+    energy >= 72 && tempo >= 122
+      ? 'high-energy upbeat zone'
+      : energy <= 35 && tempo <= 96
+        ? 'chill slow-tempo zone'
+        : energy <= 35
+          ? 'low-energy steady-beat zone'
+          : 'mid-energy groove zone';
 
   function updateFromPointer(clientX: number, clientY: number) {
     const svg = svgRef.current;
@@ -77,7 +86,7 @@ export function FeatureVectorSpaceLab() {
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
-          aria-label="2D song map plotting energy against tempo with draggable user mood point"
+          aria-label="2D song map plotting energy against tempo with draggable user mood point and lines to the two nearest neighbor songs"
           onPointerMove={(e) => {
             if (dragging) updateFromPointer(e.clientX, e.clientY);
           }}
@@ -101,11 +110,21 @@ export function FeatureVectorSpaceLab() {
               </text>
             </g>
           ))}
+          <text
+            x={16}
+            y={PAD.top + PH / 2}
+            textAnchor="middle"
+            fontSize="10.5"
+            fill="var(--color-text-muted)"
+            transform={`rotate(-90 16 ${PAD.top + PH / 2})`}
+          >
+            Tempo (BPM)
+          </text>
           <text x={PAD.left + PW / 2} y={H - 4} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Song Energy (0 to 100) · Vertical Axis: Tempo (BPM)
+            Song Energy (0 to 100)
           </text>
 
-          {/* Dashed lines to top 2 nearest tracks */}
+          {/* Dashed lines to top 2 nearest neighbor tracks */}
           {ranked.slice(0, 2).map((tr) => (
             <line
               key={`l-${tr.id}`}
@@ -113,7 +132,7 @@ export function FeatureVectorSpaceLab() {
               y1={sy(tempo)}
               x2={sx(tr.energy)}
               y2={sy(tr.tempo)}
-              stroke="#4aaa80"
+              stroke="var(--color-domain-4)"
               strokeWidth="2.2"
               strokeDasharray="5 4"
             />
@@ -128,7 +147,7 @@ export function FeatureVectorSpaceLab() {
                   cx={sx(tr.energy)}
                   cy={sy(tr.tempo)}
                   r={isClose ? 7 : 5.2}
-                  fill={isClose ? '#4aaa80' : 'var(--color-text-subtle)'}
+                  fill={isClose ? 'var(--color-domain-4)' : 'var(--color-text-subtle)'}
                   stroke="var(--color-bg)"
                   strokeWidth="1.8"
                 />
@@ -138,7 +157,7 @@ export function FeatureVectorSpaceLab() {
                   textAnchor={tr.energy > 80 ? 'end' : 'start'}
                   fontSize="10"
                   fontWeight={isClose ? '700' : '500'}
-                  fill={isClose ? '#4aaa80' : 'var(--color-text-muted)'}
+                  fill={isClose ? 'var(--color-domain-4)' : 'var(--color-text-muted)'}
                 >
                   {tr.name}
                 </text>
@@ -166,25 +185,47 @@ export function FeatureVectorSpaceLab() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <div className="mb-1 flex items-center justify-between text-xs">
-              <label htmlFor={eId} className="font-medium text-[var(--color-text)]">Energy</label>
-              <span className="font-mono text-[var(--color-accent-text)]">{energy}</span>
+              <label htmlFor={eId} className="font-medium text-[var(--color-text)]">Song Energy</label>
+              <span className="font-mono text-[var(--color-accent-text)]">{energy} / 100</span>
             </div>
-            <input id={eId} type="range" min={5} max={95} step={1} value={energy} onChange={(e) => setEnergy(Number(e.target.value))} className="w-full accent-[var(--color-accent)]" />
+            <input
+              id={eId}
+              type="range"
+              min={5}
+              max={95}
+              step={1}
+              value={energy}
+              onChange={(e) => setEnergy(Number(e.target.value))}
+              className="w-full accent-[var(--color-accent)]"
+            />
           </div>
           <div>
             <div className="mb-1 flex items-center justify-between text-xs">
               <label htmlFor={tId} className="font-medium text-[var(--color-text)]">Tempo (BPM)</label>
               <span className="font-mono text-[var(--color-accent-text)]">{tempo} BPM</span>
             </div>
-            <input id={tId} type="range" min={65} max={155} step={1} value={tempo} onChange={(e) => setTempo(Number(e.target.value))} className="w-full accent-[var(--color-accent)]" />
+            <input
+              id={tId}
+              type="range"
+              min={65}
+              max={155}
+              step={1}
+              value={tempo}
+              onChange={(e) => setTempo(Number(e.target.value))}
+              className="w-full accent-[var(--color-accent)]"
+            />
           </div>
         </div>
 
-        <p aria-live="polite" className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          Closest recommendations to <strong className="text-[var(--color-text)]">[{energy}, {tempo}]</strong>:{' '}
-          <strong className="text-[var(--color-domain-4)]">{ranked[0].name}</strong> (dist {ranked[0].dist}) and{' '}
-          <strong className="text-[var(--color-domain-4)]">{ranked[1].name}</strong> (dist {ranked[1].dist}). Every row in a dataset is simply a coordinate in space!
-        </p>
+        <div
+          aria-live="polite"
+          className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
+        >
+          Your mood vector <strong className="text-[var(--color-text)]">[{energy}, {tempo}]</strong> sits in the{' '}
+          <strong className="text-[var(--color-text)]">{moodLabel}</strong>. Its two nearest neighbors are{' '}
+          <strong className="text-[var(--color-domain-4)]">{ranked[0].name}</strong> (distance {ranked[0].dist}) and{' '}
+          <strong className="text-[var(--color-domain-4)]">{ranked[1].name}</strong> (distance {ranked[1].dist}). Every row in a dataset is simply a coordinate in space!
+        </div>
       </div>
     </div>
   );

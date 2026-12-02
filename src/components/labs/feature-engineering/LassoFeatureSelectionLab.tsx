@@ -10,10 +10,10 @@ const FEATURES = [
 ] as const;
 
 export function LassoFeatureSelectionLab() {
-  const [penalty, setPenalty] = useState(0); // 0..30 soft-thresholding shrinkage
+  const [penalty, setPenalty] = useState(0); // 0..32 soft-thresholding shrinkage
   const penId = useId();
 
-  // Soft-thresholding effect of Lasso L1 penalty: max(0, |w| - penalty)
+  // Soft-thresholding effect of Lasso (L1) shrinkage: max(0, |w| - penalty)
   const weights = FEATURES.map((f) => ({
     ...f,
     weight: Math.max(0, f.baseWeight - penalty),
@@ -25,26 +25,33 @@ export function LassoFeatureSelectionLab() {
   const testErrorK =
     penalty === 0
       ? 29
-      : penalty <= 15
-        ? 23
-        : penalty <= 26
-          ? 16
-          : 22;
+      : penalty <= 12
+        ? 25
+        : penalty <= 20
+          ? 20
+          : penalty <= 26
+            ? 16
+            : 22;
 
+  const isSweetSpot = penalty <= 26 && junkAlive === 0 && realAlive === 3;
+  const isTooStrict = penalty > 26;
+
+  // Check penalty > 26 BEFORE junkAlive === 0 && realAlive === 3 so high penalties
+  // accurately warn that real clues are getting over-squeezed as test error climbs back up!
   const reaction =
     penalty === 0
-      ? 'At Lasso penalty λ = 0, all 3 pure-noise junk columns keep noisy non-zero weights, hurting unseen test error (£29k). Slide λ up to 22 to watch Lasso zero them out automatically!'
-      : junkAlive === 0 && realAlive === 3
-        ? `Clean automatic feature selection! Lasso shrank all 3 junk columns to EXACT ZERO while keeping all 3 genuine clues alive, cutting unseen test error down to £${testErrorK}k!`
-        : penalty > 26
-          ? 'Careful! Cranking Lasso too high starts starving real clues too, nudging test error back up.'
-          : `Shrinking away noise (${junkAlive} junk clue${junkAlive > 1 ? 's' : ''} left). Push λ slightly further to prune the last noise column to exact zero.`;
+      ? 'At Shrinkage Penalty (λ) = 0, all 3 random junk columns keep noisy weights, hurting unseen test error (£29k). Slide the penalty up toward 22 to watch Lasso squeeze them to exact zero!'
+      : isTooStrict
+        ? `Too strict! At Shrinkage Penalty (λ) = ${penalty}, all junk is gone, yet the heavy weight tax is now squeezing real clues (like Bedrooms) too hard, pushing unseen test error back up to £${testErrorK}k. Dial it back into the 22 to 26 sweet spot!`
+        : isSweetSpot
+          ? `Sweet spot! At Shrinkage Penalty (λ) = ${penalty}, Lasso squeezed all 3 junk columns to EXACT ZERO while keeping all 3 genuine clues alive, cutting unseen test error down to £${testErrorK}k. Try dragging past 26 to see what happens when the tax gets too strict!`
+          : `Shrinking away noise (${junkAlive} junk clue${junkAlive === 1 ? '' : 's'} left, test error £${testErrorK}k). Push Shrinkage Penalty (λ) up to 22 to prune the remaining noise down to exact zero.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#4aaa80]" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 4: Pruning Junk Columns to Exact Zero With Lasso (L1)
           </span>
@@ -52,59 +59,113 @@ export function LassoFeatureSelectionLab() {
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
           Unseen Test Error:{' '}
-          <strong className={testErrorK <= 18 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}>
+          <strong className={isSweetSpot ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}>
             £{testErrorK}k
           </strong>
         </span>
       </div>
 
-      <div className="space-y-2.5 p-5">
-        {weights.map((f) => {
-          const pruned = f.weight === 0;
-          return (
-            <div key={f.name} className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <span className={pruned ? 'text-[var(--color-text-subtle)] line-through' : 'font-medium text-[var(--color-text)]'}>
-                  {f.name}
-                </span>
-                <span
-                  className={`font-mono font-semibold ${
-                    pruned
-                      ? 'text-[var(--color-text-subtle)]'
-                      : f.real
-                        ? 'text-[var(--color-domain-4)]'
-                        : 'text-[var(--color-domain-6)]'
-                  }`}
-                >
-                  {pruned ? '0.00 (Pruned!)' : f.weight.toFixed(0)}
-                </span>
+      <div className="p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-text-subtle)]">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
+              Real Clues ({realAlive}/3 active)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
+              Random Junk Columns ({junkAlive}/3 active)
+            </span>
+          </div>
+          <span
+            className={`font-mono font-semibold ${
+              isSweetSpot
+                ? 'text-[var(--color-domain-4)]'
+                : isTooStrict
+                  ? 'text-[var(--color-domain-6)]'
+                  : 'text-[var(--color-domain-5)]'
+            }`}
+          >
+            {penalty === 0
+              ? 'No Pruning'
+              : isTooStrict
+                ? 'Over-Squeezing Real Clues!'
+                : isSweetSpot
+                  ? 'Sweet Spot (Clean Model!)'
+                  : 'Pruning Noise...'}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {weights.map((f) => {
+            const pruned = f.weight === 0;
+            return (
+              <div
+                key={f.name}
+                className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5"
+              >
+                <div className="mb-1 flex items-center justify-between text-xs">
+                  <span className={pruned ? 'text-[var(--color-text-subtle)] line-through' : 'font-medium text-[var(--color-text)]'}>
+                    {f.name}
+                  </span>
+                  <span
+                    className={`font-mono font-semibold ${
+                      pruned
+                        ? 'text-[var(--color-text-subtle)]'
+                        : f.real
+                          ? 'text-[var(--color-domain-4)]'
+                          : 'text-[var(--color-domain-6)]'
+                    }`}
+                  >
+                    {pruned ? '0.00 (Pruned!)' : f.weight.toFixed(0)}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
+                  <div
+                    className="h-full rounded-full transition-all duration-150"
+                    style={{
+                      width: `${f.weight}%`,
+                      backgroundColor: f.real ? 'var(--color-domain-4)' : 'var(--color-domain-6)',
+                    }}
+                  />
+                </div>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                <div
-                  className="h-full rounded-full transition-all duration-150"
-                  style={{
-                    width: `${f.weight}%`,
-                    backgroundColor: f.real ? '#4aaa80' : '#c45c5c',
-                  }}
-                />
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
       <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-4">
         <div className="mb-1 flex items-center justify-between text-xs">
           <label htmlFor={penId} className="font-medium text-[var(--color-text)]">
-            Lasso L1 Penalty Strength (λ)
+            Shrinkage Penalty (λ)
           </label>
-          <span className="font-mono text-[var(--color-accent-text)]">λ = {penalty}</span>
+          <span className="font-mono font-semibold text-[var(--color-accent-text)]">
+            Shrinkage Penalty (λ) = {penalty}
+          </span>
         </div>
-        <input id={penId} type="range" min={0} max={32} step={2} value={penalty} onChange={(e) => setPenalty(Number(e.target.value))} className="w-full accent-[var(--color-accent)]" />
+        <input
+          id={penId}
+          type="range"
+          min={0}
+          max={32}
+          step={2}
+          value={penalty}
+          onChange={(e) => setPenalty(Number(e.target.value))}
+          className="w-full accent-[var(--color-accent)]"
+        />
+        <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--color-text-subtle)]">
+          <span>0 (No Tax)</span>
+          <span className="text-[var(--color-domain-4)]">22 to 26 (Sweet Spot)</span>
+          <span className="text-[var(--color-domain-6)]">32 (Too Strict)</span>
+        </div>
 
-        <p aria-live="polite" className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+        <div
+          aria-live="polite"
+          className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
+        >
           {reaction}
-        </p>
+        </div>
       </div>
     </div>
   );

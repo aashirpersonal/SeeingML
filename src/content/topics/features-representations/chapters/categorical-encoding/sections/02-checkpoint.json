@@ -10,15 +10,15 @@
     {
       "id": "ce-q1",
       "type": "multiple-choice",
-      "question": "You encode Car Brand as Audi=1, BMW=2, Ford=3, Toyota=4 and feed it into Linear Regression to predict resale price. What is the main flaw?",
+      "question": "You encode Car Brand as Audi = 1, BMW = 2, Ford = 3, Toyota = 4 and feed it into Linear Regression to predict resale price. What is the main flaw?",
       "options": [
-        "Linear regression assumes Toyota is mathematically 4x Audi and forces prices to rise or fall by one fixed step alphabetically",
-        "Linear regression cannot handle the number 4",
-        "It creates too many columns for RAM to store",
-        "There is no flaw because brand names are alphabetically sorted"
+        "Linear Regression assumes prices step up or down by one fixed amount alphabetically, inventing a fake ranking between brands",
+        "Linear Regression cannot handle the number 4",
+        "It creates too many columns for memory to store",
+        "There is no flaw because brand names are sorted alphabetically"
       ],
       "correct": 0,
-      "explanation": "Unordered nominal categories should never be given arbitrary integers in linear or distance models. One-Hot Encoding gives each car brand its own independent weight.",
+      "explanation": "Unordered categories have no natural numeric ladder. Assigning 1, 2, 3, 4 tricks straight-line models into inventing fake spacing. One-Hot Encoding gives each car brand its own independent 0/1 switch instead.",
       "linkedObjective": "ce-obj-1"
     },
     {
@@ -29,32 +29,32 @@
         "Hotel Star Rating (1-Star, 2-Star, 3-Star, 4-Star, 5-Star)",
         "Payment Method (Visa, Mastercard, PayPal, Apple Pay)",
         "Country of Birth (UK, India, Brazil, Japan)",
-        "Favourite Colour (Red, Blue, Green)"
+        "Favorite Color (Red, Blue, Green)"
       ],
       "correct": 0,
-      "explanation": "Hotel star ratings carry a genuine built-in progression from lowest to highest, making Ordinal Encoding natural and compact.",
+      "explanation": "Hotel star ratings carry a genuine built-in progression from lowest to highest, making Ordinal Encoding natural and compact in a single column.",
       "linkedObjective": "ce-obj-2"
     },
     {
       "id": "ce-q3",
       "type": "multiple-choice",
-      "question": "In Target Encoding, why do we apply Empirical-Bayes smoothing toward the global average?",
+      "question": "In Target Encoding, why do we apply Smoothing to blend rare categories toward the citywide average?",
       "options": [
-        "To stop rare categories seen only 1 or 2 times from memorizing noisy 0% or 100% flukes while letting frequent categories keep their own true average",
+        "To stop rare categories seen only 1 or 2 times from overfitting to noisy 0% or 100% flukes while letting busy categories keep their own true average",
         "To convert every category into alphabetical order",
         "To force all categories to share the exact same number",
-        "To delete unseen test categories automatically"
+        "To delete rare categories automatically"
       ],
       "correct": 0,
-      "explanation": "Smoothing blends a category's observed average with the global training prior based on sample count n_c, shrinking tiny noisy categories safely toward the mean.",
+      "explanation": "Smoothing blends each category's raw average back toward the citywide average based on sample size, calming down tiny 1-home flukes while letting busy streets keep their real evidence.",
       "linkedObjective": "ce-obj-4"
     },
     {
       "id": "ce-q4",
       "type": "true-or-false",
-      "statement": "One-Hot Encoding a column with 50,000 unique customer postcodes is a great default choice for a small tabular dataset.",
+      "statement": "One-Hot Encoding a column with 50,000 unique customer ZIP codes is a great default choice for a small tabular dataset.",
       "correct": false,
-      "explanation": "False! Creating 50,000 binary columns that are 99.998% zeros causes severe sparsity, memory bloat, and overfitting. Use out-of-fold Smoothed Target Encoding, Frequency Encoding, or embeddings instead.",
+      "explanation": "False! Creating 50,000 binary columns that are 99.998% empty zeros bloats memory and causes overfitting. High-cardinality columns work far better with Smoothed Target Encoding (computed on practice training rows only) or Learned Embeddings.",
       "linkedObjective": "ce-obj-3"
     }
   ]

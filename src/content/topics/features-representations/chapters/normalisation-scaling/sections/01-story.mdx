@@ -6,10 +6,10 @@ order: 1
 title: "Feature Scaling and Normalization Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "Whenever one column is measured in tens (Age) and another in tens of thousands (Annual Salary), the big-unit column completely hijacks distance formulas and regularization penalties."
-  - "Min-Max [0, 1] breaks badly if one outlier enters (crushing all normal rows into 0.00 to 0.08). StandardScaler (Z-Score) is a strong clean default, while RobustScaler (Median & IQR) shrugs off outliers."
-  - "Feature scaling turns stretched, narrow loss canyons into smooth circular bowls so gradient descent converges straight to the minimum in a fraction of the steps."
-  - "Distance, gradient, and variance models (KNN, Ridge/Lasso, SVM, Neural Nets, PCA) require scaling; tree models (Random Forests, XGBoost) are scale-invariant. Always fit scalers on Train only."
+  - "Whenever one column is measured in tens (Age) and another in tens of thousands (Annual Salary), the big-unit column completely hijacks distance formulas and weight penalties."
+  - "Min-Max (0 to 1) breaks badly if one outlier enters, crushing all normal rows into 0.00 to 0.08. Standard (Z-Score) is a strong clean default, while Robust Scaling (Median and middle half) shrugs off outliers."
+  - "Feature scaling turns stretched, narrow mistake canyons into smooth circular bowls so gradient descent walks straight to the lowest error in a fraction of the steps."
+  - "Distance, gradient, and spread models (KNN, Ridge/Lasso, Neural Nets, PCA) need scaling; decision tree models (Random Forests, XGBoost) do not. Always compute scaling rulers on Practice (Training) rows only."
 ---
 
 import { WhyScaleMattersLab } from '@components/labs/scaling/WhyScaleMattersLab';
@@ -22,9 +22,9 @@ Suppose a bank recommends savings plans by finding the most similar customer to 
 - **Candidate B:** Age **62**, earning **£52,400** (nearly identical salary, 34 years older).
 - **Candidate C:** Age **29**, earning **£58,000** (same life stage, £6k higher salary).
 
-Fixing that unit mismatch with **feature scaling** (**normalization vs. standardization**) prevents huge numbers from overpowering every distance and gradient step.
+Putting every column onto a fair, shared scale, known as **feature scaling** (**normalization** and **standardization**), stops giant numbers from overpowering smaller clues when a model measures similarity or adjusts its weights.
 
-Clearly Candidate C is far closer to a 28-year-old. Toggle between **Unscaled** and **Scaled** below to see why raw math disagrees completely until both clues speak the same language.
+Clearly Candidate C is far closer to a 28-year-old. Toggle between **Unscaled** and **Scaled** below to watch the geometry snap into proportion and see why raw math disagrees until both clues speak the same language.
 
 <div id="why-scale-matters" class="scroll-mt-24"></div>
 
@@ -37,23 +37,27 @@ Because £6,000 numerically swamps 34 years by nearly 200-to-1, **unscaled dista
 ## Normalization vs. Standardization: Min-Max, Z-Score & RobustScaler
 
 Three scalers cover 95% of real machine learning workflows:
-- **Min-Max Normalization:** Squeezes values tightly into `[0, 1]` (great for pixel brightness or bounded audio, fragile to outliers).
-- **Standardization (Z-Score):** Centers at `0` with spread `1` standard deviation (the everyday default for clean data).
-- **RobustScaler (Median & IQR):** Uses Median and the middle 50% width so extreme outliers cannot crush ordinary rows.
+- **Min-Max Normalization (0 to 1):** Squishes the smallest value to `0` and the largest value to `1`. Great for fixed-range clues like pixel brightness or bounded audio, yet fragile if even one extreme outlier appears.
+- **Standardization (Z-Score):** Centers the typical average at `0` and measures how many typical spread steps (standard deviations) each value sits above or below average. A reliable everyday default for clean data.
+- **Robust Scaling (Median & Middle Half, or IQR):** Centers on the middle value (median) and measures spread using only the middle 50% of rows (called the interquartile range, or **IQR**), so extreme outliers cannot crush ordinary rows.
 
-Toggle through all three scalers below with the **£520k CEO Outlier** turned on to see why blindly reaching for Min-Max on money columns can destroy your resolution.
+Toggle through all three scalers below with the **£520k CEO Outlier** turned on to see how the 10 ordinary workers bunch up or spread cleanly across the model's working window.
 
 <div id="three-scalers" class="scroll-mt-24"></div>
 
 <ThreeScalersLab client:load />
 
+<Callout type="warning">
+  <strong>Always fit your scaler on Practice (Training) rows only.</strong> Compute your scaling minimums, maximums, averages, or medians strictly on the Training rows, then freeze those numbers and reuse that exact ruler on your Unseen Test rows. Scaling the entire dataset before splitting lets future exam clues leak into training and makes your test score look artificially rosy.
+</Callout>
+
 ---
 
 ## Why neural networks and linear models train dramatically faster after scaling
 
-Even when a model does not compute neighbor distances, mismatched scales wreck **gradient descent**. A tiny weight nudge on `Salary (£50,000)` causes a massive swing in predictions, while the exact same nudge on `Age (30)` barely moves anything.
+Many models learn by rolling downhill inside a mistake bowl, taking small adjustment steps called **gradient descent** until they reach the lowest error at the bottom. If one column is 1,000× bigger than another, a tiny weight tweak on `Salary (£50,000)` causes a massive swing in predictions while the same tweak on `Age (30)` barely moves anything, stretching the bowl into a narrow canyon where the ball bounces wildly side to side!
 
-That stretches the Mistake Bowl into a razor-thin canyon. Toggle between **Unscaled (Steep Canyon)** and **Scaled (Smooth Bowl)** below to watch gradient descent stop bouncing off the walls and walk straight to the bottom.
+Toggle between **Unscaled (Steep Canyon)** and **Scaled (Smooth Bowl)** below, then step forward to watch the ball stop bouncing off the walls and walk straight to the lowest error.
 
 <div id="gradient-bowl" class="scroll-mt-24"></div>
 
@@ -63,7 +67,9 @@ That stretches the Mistake Bowl into a razor-thin canyon. Toggle between **Unsca
 
 ## Which models need scaling (and which don't)?
 
-Not every algorithm cares about units. Filter the six everyday models below to build a crisp mental checklist.
+Not every algorithm cares about units. Models that measure **straight-line distances**, **roll downhill** to tune weights, or **penalize large weights** (like K-Nearest Neighbors, Ridge and Lasso regression, Neural Networks, and PCA) all rely on fair feature scales. Meanwhile, **decision tree models** (like Decision Trees, Random Forests, and XGBoost) only check one column at a time using sorted threshold cutoffs, so stretching a column by 1,000× never changes which rows go left or right.
+
+Try multiplying Salary by 1,000 in the quick comparison below, then filter the six everyday models to build a crisp mental checklist.
 
 <div id="which-models" class="scroll-mt-24"></div>
 
@@ -96,8 +102,6 @@ robust_pipe = make_pipeline(RobustScaler(), KNeighborsClassifier(n_neighbors=5))
 robust_pipe.fit(X_train, y_train)
 print("Honest test score:", round(robust_pipe.score(X_test, y_test), 3))`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

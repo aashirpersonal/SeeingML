@@ -44,7 +44,7 @@
     },
     {
       "question": "Why must you standardize features before running PCA?",
-      "answer": "PCA searches for directions with the largest variance. If one column is in pounds (£25,000 to £120,000) and another is in bedrooms (1 to 4), pounds have a billion times larger squared variance and hijack 99.8% of PC1 unless you standardize first."
+      "answer": "PCA searches for directions with the largest variance. If one column is in pounds (£25,000 to £120,000) and another is in bedrooms (1 to 4), pounds have a billion times larger variance (squared spread) and hijack 99.8% of PC1 unless you standardize first."
     },
     {
       "question": "How do you choose how many PCA components (k) to keep?",

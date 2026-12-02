@@ -10,29 +10,29 @@
     {
       "id": "fe-q1",
       "type": "multiple-choice",
-      "question": "Why is mapping 'Month of Year (1 to 12)' into sin(2πm/12) and cos(2πm/12) better than leaving it as raw integers for a weather model?",
+      "question": "Why is wrapping 'Month of Year (1 to 12)' onto two clock-rim coordinates (sin and cos) better than leaving it as plain numbers 1 to 12 for a weather model?",
       "options": [
         "It places December (12) right next to January (1) smoothly instead of pretending they sit 11 months apart",
         "It deletes summer months automatically",
-        "It converts regression into binary classification",
-        "Raw integers cannot be stored in NumPy arrays"
+        "It turns every month into a yes-or-no flag",
+        "Plain numbers cannot be stored in a spreadsheet"
       ],
       "correct": 0,
-      "explanation": "Cyclical sine/cosine coordinates preserve wrap-around continuity so December and January sit immediately adjacent on the unit circle.",
+      "explanation": "Clock-rim coordinates (sin and cos) wrap the calendar smoothly around a circle, so December (12) and January (1) sit immediately next to each other instead of at opposite ends of a number line.",
       "linkedObjective": "fe-obj-1"
     },
     {
       "id": "fe-q2",
       "type": "multiple-choice",
-      "question": "A sensor feature shows Pearson correlation r = 0.01 with machine failure, yet plotting it shows failures spike steeply whenever temperature is EITHER too cold OR too hot. Why did r miss it?",
+      "question": "A room temperature sensor shows Pearson correlation r = 0.01 with machine failure, yet plotting it shows failures spike steeply whenever the room is EITHER too cold OR too hot. Why did r miss it?",
       "options": [
         "Pearson r only detects straight-line relationships, so symmetric U-shaped curves cancel out near zero",
         "Pearson r cannot be computed on temperature values",
         "The sensor is guaranteed to be pure noise",
-        "Only features with r > 0.90 are useful in ML"
+        "Only clues with r above 0.90 are useful in machine learning"
       ],
       "correct": 0,
-      "explanation": "Left-side negative slope and right-side positive slope cancel out in Pearson covariance. Always plot or check Mutual Information before dropping low-r features.",
+      "explanation": "Because Pearson r only checks for a straight-line trend, the downward slope on the cold side and the upward slope on the hot side cancel each other out near zero. Always plot a clue before dropping it just because r looks small.",
       "linkedObjective": "fe-obj-2"
     },
     {
@@ -40,21 +40,21 @@
       "type": "multiple-choice",
       "question": "When predicting hospital bills, you accidentally include both patient weight in kilograms AND patient weight in pounds (r = 1.00). What breaks in plain linear regression?",
       "options": [
-        "Perfect multicollinearity makes the individual weights on kg and lbs unstable and unidentifiable",
-        "The training set shrinks by 50%",
-        "Both columns turn into zeros automatically",
-        "Nothing changes at all for coefficient interpretation"
+        "The two duplicate clues trigger multicollinearity, making the individual weights on kg and lbs swing wildly and cancel each other out",
+        "The practice dataset shrinks by 50%",
+        "Both columns automatically turn into exact zeros",
+        "Nothing changes at all when interpreting each column's weight"
       ],
       "correct": 0,
-      "explanation": "Redundant collinear twins cause huge Variance Inflation Factors (VIF), letting opposing massive weights cancel out and scrambling feature interpretation.",
+      "explanation": "Redundant twin columns cause multicollinearity: the model can assign a giant positive weight to kilograms and a giant negative weight to pounds that cancel each other out, scrambling what each individual weight means.",
       "linkedObjective": "fe-obj-3"
     },
     {
       "id": "fe-q4",
       "type": "true-or-false",
-      "statement": "Selecting the top 10 features using correlations computed across the ENTIRE dataset (before cross-validation splitting) gives an honest cross-validation score.",
+      "statement": "Checking correlations across the ENTIRE spreadsheet (including your unseen test rows) to pick the top 10 columns gives you an honest test score.",
       "correct": false,
-      "explanation": "False! Filtering features using labels from validation/test rows leaks target information across splits and produces heavily inflated CV scores. Always run feature selection strictly inside each training fold.",
+      "explanation": "False! Picking winning columns using unseen test rows peeks at the test answers ahead of time, leaking information and faking an unrealistically high score. Always choose and filter features using your practice (training) rows only.",
       "linkedObjective": "fe-obj-4"
     }
   ]

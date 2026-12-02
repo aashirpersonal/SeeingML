@@ -6,10 +6,10 @@ order: 1
 title: "Feature Engineering and Selection Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "Better clues usually beat bigger algorithms. Wrapping cyclical hours onto a sin/cos clock and building ratios or interactions (Width x Length) lets simple models shine."
+  - "Better clues usually beat bigger algorithms. Wrapping cyclical hours onto clock-rim coordinates (sin and cos) and combining clues (Width x Length) lets simple models shine."
   - "Pearson correlation r only spots straight-line relationships. A crisp curved U-shape can score r = 0.00 while still being 100% predictive."
   - "Redundant twin columns (like Area in m² alongside Area in sq ft) trigger multicollinearity, making linear weights swing wildly on tiny sample shifts."
-  - "Prune irrelevant noise columns inside your training folds using Lasso (L1) shrinkage, Mutual Information, or permutation importance."
+  - "Prune noisy junk columns using only your practice (training) rows, for example with Lasso (L1) shrinkage, so weak clues drop to exact zero without leaking test answers."
 ---
 
 import { CyclicalTimeLab } from '@components/labs/feature-engineering/CyclicalTimeLab';
@@ -17,11 +17,11 @@ import { CorrelationExplorerLab } from '@components/labs/feature-engineering/Cor
 import { CollinearityTwinLab } from '@components/labs/feature-engineering/CollinearityTwinLab';
 import { LassoFeatureSelectionLab } from '@components/labs/feature-engineering/LassoFeatureSelectionLab';
 
-Ask any Kaggle Grandmaster what separates a mediocre tabular model from a winning one, and almost all of them give the same answer: **feature engineering**. Giving a simple model clean, domain-smart clues routinely beats throwing a giant neural network at raw columns.
+The biggest accuracy jumps on real-world spreadsheets rarely come from a fancier algorithm: they come from giving your model clearer clues! Turning raw spreadsheet columns into smarter, easier-to-read clues is called **feature engineering**, and it routinely beats throwing a massive model at raw numbers.
 
 Consider two everyday examples:
-1. **Midnight on a clock:** On a raw `0 to 23` number line, `23:00` (11 PM) and `01:00` (1 AM) look 22 hours apart! Wrapping hour onto a 24-hour `sin/cos` circle puts them right next door.
-2. **Interactions:** A straight linear model given `Width` and `Length` separately struggles to price rooms, until you add `Area = Width × Length`.
+1. **Wrapping a clock around midnight:** On a plain `0 to 23` number line, `23:00` (11 PM) and `01:00` (1 AM) look 22 hours apart, even though they are only 2 hours apart! Placing each hour around a 24-hour clock rim turns time into two simple coordinates: **Horizontal Left/Right (`sin`)** and **Vertical Top/Bottom (`cos`)**. Now `23:00` and `01:00` sit right next to each other across the top of the clock, just like December and January on a 12-month calendar!
+2. **Combining clues (Interactions):** Sometimes two clues only unlock the real answer when multiplied together. A straight-line model given `Width` and `Length` separately struggles to price rooms accurately, until you add one combined clue: `Area = Width × Length`.
 
 Try both transformations below.
 
@@ -33,9 +33,11 @@ Try both transformations below.
 
 ## Measuring linear links (and avoiding the r = 0.00 trap)
 
-Before keeping or cutting columns, teams often check **Pearson correlation (`r`)**, running from `-1.0` (perfect downward slope) through `0.0` (no straight-line trend) to `+1.0` (perfect upward slope).
+When a spreadsheet holds dozens of columns, you want to see which clues move together with the answer you are trying to predict. One fast check is **Pearson correlation (`r`)**, a straight-line score running from `-1.0` (perfect downward slope) through `0.0` (no straight-line trend) to `+1.0` (perfect upward slope).
 
-Drag the correlation slider below to calibrate your eye, then click **Show r = 0.00 Curved Trap!** to see why blindly deleting columns with `r ≈ 0` can throw away golden non-linear clues.
+Watch out for a classic catch: because `r` only looks for a *straight line*, a strong curved pattern can fool it completely! For instance, if a factory machine breaks down whenever the room is *too cold* OR *too hot*, the downward left slope and upward right slope cancel out to `r = 0.00`.
+
+Drag the correlation slider below to calibrate your eye, then click **Show r = 0.00 Curved Trap!** to see why you should always look at a plot before deleting a low-`r` column.
 
 <div id="correlation" class="scroll-mt-24"></div>
 
@@ -45,9 +47,9 @@ Drag the correlation slider below to calibrate your eye, then click **Show r = 0
 
 ## Why twin columns scramble model weights (Multicollinearity)
 
-What happens if a spreadsheet accidentally carries **two columns saying the exact same thing**, like `Floor Area (m²)` and `Floor Area (sq ft)` (`r = 0.998`)?
+What happens if a spreadsheet accidentally carries **two columns saying the exact same thing**, like `Floor Area (m²)` and `Floor Area (sq ft)` (`r = 0.998`)? Because both columns carry nearly identical information, a straight-line model cannot tell how to divide credit between them, a trap called **multicollinearity**.
 
-Click **Retrain on Slightly Different Sample** below with both twins kept vs. dropping the redundant twin. When two clues are near-clones, Linear Regression can add `+£200k` to one and `-£196k` to the other for nearly the exact same prediction, destroying interpretability!
+Click **Retrain on Slightly Different Sample** below with both twins kept versus dropping the redundant `sq ft` twin. With both twins kept, tiny nudges in the training data send the `m²` weight swinging wildly from `-£164k` to `+£218k` per `m²` while the `sq ft` weight swings in the opposite direction to cancel it out. Even though the predicted price for a 50 m² flat barely changes (staying near `£200k`), the individual weights become total nonsense!
 
 <div id="multicollinearity" class="scroll-mt-24"></div>
 
@@ -57,13 +59,17 @@ Click **Retrain on Slightly Different Sample** below with both twins kept vs. dr
 
 ## Pruning junk columns automatically with Lasso (L1)
 
-Real tables often carry deadweight columns (internal IDs, random listing weekdays, noisy metadata) that encourage overfitting. One of the cleanest ways to prune junk automatically is **Lasso (L1) regularization**, which shrinks weak weights all the way to **exact zero**.
+Real spreadsheets often carry deadweight columns (house numbers, seller birth months, random listing weekdays) that trick a model into memorizing noise. To clear them out automatically, we can add a **weight budget**, like a tiny tax on every clue the model wants to use. Weak, noisy clues cannot justify paying the tax, so their weights get squeezed all the way to **exact zero** and automatically dropped! This automatic pruning trick is called **Lasso (L1) regularization**, and its strictness dial is written as the shrinkage penalty `λ` (lambda).
 
-Slide the Lasso penalty `λ` upward below and watch the three random noise columns drop to `0.00 (Pruned!)` while the three real clues survive and unseen test error falls.
+Slide the shrinkage penalty `λ` upward below and watch the three random noise columns drop to `0.00 (Pruned!)` while the three real clues survive and unseen test error falls. Then keep sliding past `26` to see what happens when the tax gets too strict.
 
 <div id="lasso-selection" class="scroll-mt-24"></div>
 
 <LassoFeatureSelectionLab client:load />
+
+<Callout type="warning">
+  <strong>Golden rule: pick your clues using practice (training) rows only!</strong> Never compute correlations or filter columns across the entire spreadsheet before setting aside your unseen test rows. Peeking at unseen test rows to choose winning columns leaks the answers ahead of time and fakes an unrealistically high test score.
+</Callout>
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -103,8 +109,6 @@ lasso.fit(X_train, y_train)
 kept = [name for name, w in zip(feature_names, lasso[-1].coef_) if abs(w) > 1e-4]
 print("Selected features:", kept)`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

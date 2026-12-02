@@ -6,10 +6,10 @@ order: 1
 title: "Missing Data and Outliers Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "Blank spreadsheet cells are rarely harmless accidents. Dropping incomplete rows can silently erase entire high-risk groups; imputing with Train-only median plus a binary missingness flag preserves both rows and clue."
-  - "Standard Z-score outlier fences suffer from masking: one giant typo inflates Standard Deviation so much that smaller outliers slip past unnoticed. Tukey's 1.5x IQR fence stays unbothered."
-  - "Never delete outliers blindly. Fix physically impossible typos (like age 240), keep genuine rare signals (like card fraud), and clip (Winsorise) or log-transform heavy real tails."
-  - "Before modeling, audit for three silent killers: duplicate rows leaking across splits, mixed units inside one column, and disguised sentinel codes like -999."
+  - "Blank spreadsheet cells (marked as NaN) are rarely harmless accidents. Dropping incomplete rows can silently erase entire high-risk groups; filling blanks (imputation) with the Practice-only median plus a 0/1 'was missing' flag preserves both the rows and the clue."
+  - "Standard average-and-spread fences (Z-score) suffer from masking: one giant typo inflates the average spread so much that smaller outliers slip past unnoticed. The middle-half fence (1.5x IQR) ignores outer extremes and stays unbothered."
+  - "Never delete outliers blindly. Fix physically impossible typos (like age 240), keep genuine rare signals (like a real VIP order or card fraud), and cap extreme spikes or log-scale heavy real tails."
+  - "Before modeling, check for three silent data bugs: fake missing-value codes like -999, mixed units inside one column (like lbs and kg), and duplicate rows leaking into your Test set."
 ---
 
 import { MissingDataStrategiesLab } from '@components/labs/data-quality/MissingDataStrategiesLab';
@@ -19,36 +19,44 @@ import { SilentBugsLab } from '@components/labs/data-quality/SilentBugsLab';
 
 Clean textbook CSV files barely exist outside university homework. Real datasets arrive with blank cells, broken sensors, duplicated exports, and impossible typos. Spending twenty minutes cleaning your table often boosts model performance more than switching algorithms ever could. Knowing how to diagnose **missing data** and **outliers** safely before modeling prevents silent errors downstream.
 
-Start with **missing values**. Suppose a clinic asks ten patients to report their household income, and the three highest-risk patients leave that optional box blank. Click through **Drop Rows**, **Fill With Mean**, and **Median + Missing Flag** below to see what each choice quietly does to your dataset.
+Start with **blank cells** (missing values). Spreadsheets and machine learning tools mark an empty numeric cell as **`NaN`** (short for **Not a Number**). Most models cannot run math on a `NaN`, so you either drop that row or use **imputation**: filling each blank cell with a sensible stand-in number, such as the column's **median** (the middle value when sorted).
+
+Suppose a clinic asks ten patients to report their household income, and the three highest-risk patients leave that optional box blank. Click through **Drop Rows**, **Fill With Mean**, and **Median + Missing Flag** below to see what each choice quietly does to your dataset.
 
 <div id="missing-data" class="scroll-mt-24"></div>
 
 <MissingDataStrategiesLab client:load />
 
-Notice the power of adding one extra 0/1 column (`income_was_missing`): instead of pretending those three blanks never happened, your model gets to learn *from* the missingness itself. (And remember: always compute your median strictly inside the Training Set so test values never leak!)
+Notice the power of adding one extra 0/1 column (**Income Missing? Flag**): instead of pretending those three blanks never happened, your model gets to learn *from* the missingness itself. Always compute your fill-in median strictly from your **Practice (Training) rows only**, then reuse that same number on unseen Test rows so future test answers never leak in.
 
 ---
 
 ## Catching outliers: why Z-score gets tricked (the masking trap)
 
-Now look at extreme numbers in a shop's daily checkout log. Two classic detectors compete in almost every data science pipeline:
+Now look at extreme numbers (**outliers**) sitting far outside the pack in a bakery's daily checkout log. Two classic rulers compete in almost every data workflow:
 
-- **Z-Score (±2.5σ or ±3σ):** Flags anything far from the Mean in Standard Deviation units.
-- **Tukey IQR Fence (`Q3 + 1.5 × IQR`):** Flags anything far outside the middle 50% box.
+- **The Average-and-Spread Ruler (Z-Score):** First compute the column's **average (mean)** and its **standard deviation**, written with the Greek letter **`σ`** (the typical distance points sit from the average). Any day sitting more than `2.5` or `3` steps of `σ` past the average (`±2.5σ` or `±3σ`) gets flagged.
+- **The Middle-Half Ruler (Tukey IQR Fence):** Line up all days from lowest to highest. Find the **25% mark (`Q1`)** and the **75% mark (`Q3`)**. The width of that middle half, **`Q3 - Q1`**, is the **`IQR`** (middle-half spread). Anything sitting more than `1.5 × IQR` past `Q3` (or below `Q1`) gets flagged.
 
-Click **+ £760 Spike & £2,900 Typo** below, then toggle between **IQR Fence** and **Z-Score** to watch the giant £2,900 typo blind the Z-Score detector completely!
+Follow the two steps inside the lab below: first inject the giant **£2,900 scanner typo**, then flip between **Average ± 2.5 SD Fence** and **Middle-Half Fence (1.5× IQR)** to watch the giant typo blind the Z-Score ruler completely.
 
 <div id="outlier-fences" class="scroll-mt-24"></div>
 
 <OutlierFenceLab client:load />
 
-Because Mean and SD break as soon as one extreme value enters, a massive typo stretches the Z-Score ruler so wide that it **masks** moderate outliers sitting right beside it. Quartiles (Q1 and Q3) ignore the outer tails, keeping the IQR fence honest.
+Because the average (mean) and standard deviation (`σ`) pull violently toward any single extreme number, one massive typo stretches the Z-Score fence so wide that it **masks** (hides) the suspicious £760 day sitting right beside it. Because `Q1` and `Q3` look only at the middle half of the sorted list and ignore the outer ends, the middle-half (`IQR`) fence stays calm and catches both extremes.
 
 ---
 
 ## Should you delete an outlier? Ask where it came from
 
-Flagging an extreme point only starts the conversation. Deleting every flagged point automatically is one of the worst habits in applied ML. Inspect the three real-world cases below to see why the right action depends completely on the physical origin of the number.
+Flagging an extreme number only starts the conversation. Automatically deleting every flagged row is one of the worst habits in applied machine learning, because an extreme value can mean three completely different things:
+
+- **An impossible data-entry typo** (like a patient listed as 240 years old), which should be marked blank (`NaN`) and filled cleanly with the median.
+- **A real rare signal** (like a genuine $250k VIP order or a high-value credit card fraud alert), which you must **keep** (and put on a **log scale** if numbers span orders of 10) because those rare spikes are often the exact event you care about predicting.
+- **A true one-off disruption** (like a 180-minute blizzard delay), where **capping** extreme spikes at a sensible ceiling (like the 99th percentile) or training with an outlier-resistant error rule keeps one freak day from ruining everyday estimates.
+
+Test all three real-world cases below and toggle between the broken move and the right fix to watch the chart react live.
 
 <div id="typo-vs-signal" class="scroll-mt-24"></div>
 
@@ -58,7 +66,9 @@ Flagging an extreme point only starts the conversation. Deleting every flagged p
 
 ## Three silent bugs that never throw a Python error
 
-Your code can run cleanly with zero warnings while silently training on garbage. Click through the three real-world pipeline bugs below that every seasoned ML engineer checks on day one.
+Your code can run cleanly with zero warnings while silently training on garbage. Machine learning tools only recognize true blank cells (`NaN`) as missing data: they never guess that `-999` means blank, they never notice that two branches logged pounds and kilograms in the same column, and they never warn you if duplicate customer rows leaked into your Test set.
+
+Inspect the three live 5-row spreadsheets below, starting in their broken raw state, then click **Apply Cleanup Fix** to see how each silent bug distorts your averages and test scores.
 
 <div id="silent-bugs" class="scroll-mt-24"></div>
 
@@ -98,8 +108,6 @@ pipe = make_pipeline(
 )
 pipe.fit(X_train, y_train)`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

@@ -18,7 +18,7 @@
         "0 hours and 14 hours"
       ],
       "correct": 0,
-      "explanation": "By the 68-95-99.7 rule, about 95% of a Normal distribution sits within ±2σ: 14 - 2(1.5) = 11 hours up to 14 + 2(1.5) = 17 hours.",
+      "explanation": "By the 68-95-99.7 rule, about 95% of a Normal distribution sits within ±2 standard deviations (±2σ): 14 - 2(1.5) = 11 hours up to 14 + 2(1.5) = 17 hours.",
       "linkedObjective": "pd-obj-1"
     },
     {
@@ -27,12 +27,12 @@
       "question": "A café wants to model how many customers walk through the door each hour (average 9/hour, no fixed ceiling). Which distribution fits naturally?",
       "options": [
         "Poisson distribution (counts of independent events per time window)",
-        "Binomial distribution with n = 2",
+        "Binomial distribution with 2 tries",
         "Uniform flat distribution",
         "Log-Normal distribution"
       ],
       "correct": 0,
-      "explanation": "Poisson models random event counts occurring inside a fixed interval of time or space with a known average rate lambda.",
+      "explanation": "The Poisson distribution models counts of independent random events arriving in a fixed window of time or space when you know the average arrival rate (here, 9 customers per hour).",
       "linkedObjective": "pd-obj-2"
     },
     {
@@ -46,15 +46,15 @@
         "Two completely separate peaks"
       ],
       "correct": 0,
-      "explanation": "The Central Limit Theorem ensures that sample averages of enough independent draws converge toward a Normal bell curve even when individual records are skewed.",
+      "explanation": "The Central Limit Theorem shows that taking the average of enough independent draws produces a Normal bell curve even when individual records are heavily skewed.",
       "linkedObjective": "pd-obj-3"
     },
     {
       "id": "pd-q4",
       "type": "true-or-false",
-      "statement": "Applying np.log1p(x) to a heavily right-skewed revenue column compresses extreme high spikes and spreads out the crowded small values into a more balanced scale.",
+      "statement": "When using a logarithm to compress a heavily right-skewed revenue column that includes £0 rows, you should add 1 before taking the logarithm so zero-value rows do not crash.",
       "correct": true,
-      "explanation": "True! Logarithms turn multiplicative spacing (10, 100, 1000) into equal additive steps (1, 2, 3), taming extreme right tails cleanly while safely handling zeros via +1.",
+      "explanation": "True! A logarithm turns huge 10x jumps (£10, £100, £1,000) into equal steps (1, 2, 3), and adding 1 first (log(1 + x)) turns £0 rows cleanly into 0 instead of an undefined error.",
       "linkedObjective": "pd-obj-4"
     }
   ]

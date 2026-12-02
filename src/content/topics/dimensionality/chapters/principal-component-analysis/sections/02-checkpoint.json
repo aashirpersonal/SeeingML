@@ -12,13 +12,13 @@
       "type": "multiple-choice",
       "question": "Geometrically, what two properties hold simultaneously along Principal Component 1 (PC1)?",
       "options": [
-        "Maximum projected spread (variance) AND minimum orthogonal reconstruction error",
+        "Maximum projected spread (variance) AND minimum perpendicular drop-line miss (reconstruction error)",
         "Zero variance and maximum vertical error",
         "Exact alignment with the first column of the CSV",
         "Highest correlation with the target label y"
       ],
       "correct": 0,
-      "explanation": "By Pythagoras' theorem on centered data, total variance equals projected variance plus squared orthogonal reconstruction error, so maximizing one automatically minimizes the other.",
+      "explanation": "By Pythagoras' theorem on centered data, total variance equals captured variance along the line plus squared perpendicular reconstruction error, so maximizing one automatically minimizes the other.",
       "linkedObjective": "pca-obj-1"
     },
     {
@@ -26,27 +26,27 @@
       "type": "multiple-choice",
       "question": "You run PCA on an unscaled housing table containing Annual Income (£20k to £150k) and Number of Bathrooms (1 to 4). PC1 explains 99.9% of variance. Why?",
       "options": [
-        "Because Income has vastly larger numerical scale, so its raw squared variance drowns out Bathrooms completely until you standardize first",
+        "Because Income has vastly larger numerical scale, so its raw variance (squared spread) drowns out Bathrooms completely until you rescale every column first",
         "Because Bathrooms are completely unrelated to housing",
         "Because PCA always sets PC1 to 99.9%",
         "Because Income is a categorical column"
       ],
       "correct": 0,
-      "explanation": "Always run StandardScaler before PCA whenever columns use different measurement units so every feature starts with equal unit variance.",
+      "explanation": "Always rescale every column to mean 0 and equal spread (SD = 1) using training data before running PCA whenever columns use different measurement units.",
       "linkedObjective": "pca-obj-3"
     },
     {
       "id": "pca-q3",
       "type": "multiple-choice",
-      "question": "You want a fast dimensionality reducer inside a production pipeline that must transform brand-new unseen customer records every millisecond. Which method fits best?",
+      "question": "You want a fast dimensionality reducer inside a production workflow that must transform brand-new unseen customer records every millisecond. Which method fits best?",
       "options": [
-        "PCA (clean linear matrix multiplication that projects new test rows instantaneously without refitting)",
-        "Standard t-SNE (which requires refitting the whole embedding and distorts global geometry)",
+        "PCA (a fast straight-line rotation that projects new test rows instantaneously without refitting)",
+        "Standard t-SNE (which requires refitting the whole map and distorts how far apart separate islands sit)",
         "Manually deleting random columns",
         "Increasing the number of columns with random noise"
       ],
       "correct": 0,
-      "explanation": "PCA learns a compact linear projection matrix during training and transforms unseen production rows in microseconds, whereas t-SNE is built for static 2D visual exploration.",
+      "explanation": "PCA learns fixed rotated axes during training and transforms unseen records in microseconds, whereas t-SNE is built for static 2D visual exploration and requires refitting for new rows.",
       "linkedObjective": "pca-obj-4"
     },
     {
@@ -54,7 +54,7 @@
       "type": "true-or-false",
       "statement": "Because PCA keeps the directions with the largest variance, it is guaranteed to keep the single best feature for separating two classification labels.",
       "correct": false,
-      "explanation": "False! PCA is completely unsupervised and never looks at class labels y. If two classes differ primarily along a small-variance direction, PCA may drop that exact signal.",
+      "explanation": "False! PCA is completely unsupervised and ignores answer labels y. If two classes differ mostly along a tiny-spread direction, blind PCA may throw that exact signal away.",
       "linkedObjective": "pca-obj-2"
     }
   ]

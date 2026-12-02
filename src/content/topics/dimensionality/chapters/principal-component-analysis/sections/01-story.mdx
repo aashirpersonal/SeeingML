@@ -6,10 +6,10 @@ order: 1
 title: "Principal Component Analysis Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "PCA rotates your coordinate axes to align with the direction of widest spread (PC1), simultaneously maximizing captured variance and minimizing projection reconstruction error."
-  - "Read a scree plot to choose k: keep just enough leading components to retain 85% to 95% of variance while discarding noisy trailing axes."
-  - "Always standardize features inside your Training Pipeline before PCA so large-unit columns like salary in pounds never swallow 99.8% of PC1."
-  - "Use PCA inside fast, repeatable ML pipelines; switch to UMAP or t-SNE when you want to visualize tangled non-linear clusters in 2D."
+  - "PCA rotates your coordinate axes to align with the direction of widest spread (PC1), simultaneously maximizing captured variance and minimizing perpendicular drop-line miss (reconstruction error)."
+  - "Read a scree plot like a mountain cliff flattening into gravel: keep just enough leading components to retain 85% to 95% of variance while dropping tiny noise axes."
+  - "Always rescale every column to mean 0 and equal spread (SD = 1) using training data before PCA so large-unit columns like income in pounds never swallow 99.8% of PC1."
+  - "Use PCA inside fast, repeatable ML workflows (it ignores labels y, so check whether tiny-spread features carry target signal); switch to t-SNE or UMAP to untangle curved 2D clusters visually."
 ---
 
 import { FindPC1DirectionLab } from '@components/labs/pca/FindPC1DirectionLab';
@@ -19,23 +19,29 @@ import { PcaVsTsneUmapLab } from '@components/labs/pca/PcaVsTsneUmapLab';
 
 Imagine holding a 3D teapot in front of a lamp and casting its shadow onto a flat 2D wall. If you point the spout straight toward the wall, the shadow collapses into an unrecognizable blob. Turn the teapot sideways, and suddenly the shadow captures the handle, body, and spout clearly.
 
-**Principal Component Analysis (PCA)** does that exact camera rotation for high-dimensional tables. When dozens of columns move together (floor area, rooms, garden size, council tax), PCA finds the best **new rotated axes** so the first few capture almost all the real variation.
+**Principal Component Analysis (PCA)** does that exact camera rotation for wide tables of numbers. When dozens of columns move together (such as floor area, rooms, garden size, and property price), PCA finds the best **new rotated axes** so just the first few capture almost all of the real variation.
 
-Drag the **Projection Axis Angle** slider below and watch two things happen at the exact same angle: the green projected shadows stretch to their widest spread, AND the amber dashed miss lines shrink to their shortest possible length!
+To score any candidate camera angle, PCA measures **variance**: the total spread of the data cloud, calculated as squared distance from the center. When you project each point straight onto a candidate line, the cloud's total variance splits cleanly into two parts: the **captured variance** (how wide the green projected shadows spread along the line) plus the **reconstruction error** (the total squared length of the perpendicular amber drop lines from each dot to its shadow). By Pythagoras' theorem on centered data, those two parts always sum to the exact same fixed total, so rotating the line to maximize spread automatically shrinks the drop-line miss to its smallest possible value.
+
+Drag the **Projection Axis Angle** slider below and watch both effects lock in at the exact same angle: the green projected shadows stretch to their widest spread, AND the amber dashed drop lines shrink to their shortest possible length.
 
 <div id="find-pc1" class="scroll-mt-24"></div>
 
 <FindPC1DirectionLab client:load />
 
-Notice the subtle difference from Linear Regression: Linear Regression minimizes **vertical** miss lines to predict a target `y`; PCA minimizes **perpendicular (orthogonal)** drop lines with zero target labels, treating all input features symmetrically.
+Notice the subtle difference from Linear Regression: Linear Regression minimizes **vertical** miss lines to predict a target `y`, while PCA minimizes **perpendicular (orthogonal)** drop lines, treating all input features symmetrically.
+
+Just remember one crucial caveat: PCA is completely **unsupervised**, meaning it ignores answer labels `y` and ONLY chases wide spread across the input columns. If a subtle, tiny-spread measurement happens to be the exact clue that separates Healthy patients from Sick patients, blind PCA may throw that signal away.
 
 ---
 
 ## How many components should you keep? (The Scree Plot)
 
-Once PCA rotates an 8-column housing dataset into 8 perpendicular components (`PC1` through `PC8`), each component comes ranked from most informative (`46%`) down to near-noise (`1%`).
+Once PCA rotates an 8-column housing dataset into 8 perpendicular components (`PC1` through `PC8`), each axis comes ranked from most informative (`46%` of total variance) down to near-noise (`1%`).
 
-Click any bar on the **Scree Plot** below to decide where to slice off trailing noise while tracking how much total information survives.
+To pick how many components to keep, analysts look at a **Scree Plot**, named after a mountain gravel slope where a steep rocky cliff drops abruptly into a flat apron of tiny pebbles (called *scree*). In the same way, the first few components form a steep cliff of real signal before bending at an "elbow" into flat pebbles of noise. Most workflows keep enough leading components to hold **85% to 95%** of total variance.
+
+Click any bar on the **Scree Plot** below to test different cutoffs and watch how much total information survives.
 
 <div id="scree-plot" class="scroll-mt-24"></div>
 
@@ -45,7 +51,9 @@ Click any bar on the **Scree Plot** below to decide where to slice off trailing 
 
 ## Why Principal Component Analysis (PCA) Requires Feature Scaling First
 
-Because PCA hunts purely for large variance, raw units can hijack it instantly. Toggle between **Raw Unscaled Units** and **StandardScaler Before PCA** below to see why fitting `StandardScaler` right before `PCA` inside your pipeline is non-negotiable.
+Because PCA hunts purely for large variance (squared spread), raw measurement units can hijack it instantly. Always rescale every column to mean 0 and equal spread (standard deviation = 1) using only your training data before running PCA, then apply that same rescaling to unseen test rows.
+
+Start on the broken **Raw Unscaled Units** view below, then switch to **Rescaled to Equal Spread (SD = 1)** to watch a single large-unit column lose its monopoly over PC1.
 
 <div id="pca-scaling" class="scroll-mt-24"></div>
 
@@ -55,7 +63,11 @@ Because PCA hunts purely for large variance, raw units can hijack it instantly. 
 
 ## Beyond straight projections: PCA vs. t-SNE vs. UMAP
 
-PCA can only rotate and flatten space linearly. When a music catalogue or image embedding lives on curved, tangled shapes, human analysts often turn to **t-SNE** or **UMAP** for 2D charts. Switch between all three below to know when to pick each tool.
+PCA can only rotate and flatten space along straight lines. Because it learns fixed rotated axes during training, it projects brand-new unseen customer or song records instantaneously without refitting, making it the go-to compressor inside fast production workflows.
+
+When a music catalog or complex collection of measurements lives on curved, folded shapes that a flat shadow squashes together, analysts turn to **t-SNE** or **UMAP**: curved neighborhood mapmakers that unroll folded clusters into 2D while keeping local neighbors close. Standard **t-SNE** builds crisp local islands for one-off 2D exploration, yet it distorts how far apart separate islands sit and requires refitting the whole map for new points; **UMAP** runs faster, keeps a fairer global layout of separate islands, and supports mapping new points.
+
+Start on **PCA** below to see straight-line flattening tangle curved music genres in the middle, then switch to **t-SNE** and **UMAP** to see when each tool shines.
 
 <div id="pca-tsne-umap" class="scroll-mt-24"></div>
 
@@ -94,8 +106,6 @@ pca = pipe.named_steps["pca"]
 print("Components kept:", pca.n_components_)
 print("Explained variance ratios:", pca.explained_variance_ratio_.round(3))`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

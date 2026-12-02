@@ -9,7 +9,7 @@ keyPoints:
   - "A probability distribution maps how likely every outcome is. The Normal bell curve captures additive noise, with 68%, 95%, and 99.7% of values inside 1, 2, and 3 standard deviations."
   - "Real life is not always a bell curve: use Binomial for clicks out of fixed trials, Poisson for random arrivals per hour, and Exponential for waiting times between events."
   - "The Central Limit Theorem explains why the bell curve is everywhere: averaging enough independent draws produces a bell-shaped distribution of averages even if single observations are flat or wildly skewed."
-  - "When money or traffic features are heavily right-skewed (Log-Normal), taking log(x) or log1p(x) compresses extreme tails into a clean, model-friendly scale."
+  - "When money or traffic features are heavily right-skewed (Log-Normal), taking a logarithm (adding 1 first if zeros exist) compresses extreme tails into a clean, model-friendly scale."
 ---
 
 import { NormalBellLab } from '@components/labs/probability-distributions/NormalBellLab';
@@ -21,13 +21,15 @@ Every time you step onto a London train platform, check website clicks, or look 
 
 Think of your morning commute. Most days take right around 32 minutes. A few lucky days with green lights take 24 minutes; a few rough rainy days stretch past 44 minutes. Because dozens of tiny independent delays add together, your commute naturally forms the famous **Normal (Gaussian) bell curve**.
 
-Adjust the average commute time, spread, and late-meeting cutoff below, and toggle the **68-95-99.7 bands** to read exact tail probabilities right off the curve.
+Every Normal bell curve is defined by just two everyday numbers: its **center** (the **average**, or **mean**, written with the Greek letter **μ**) and its **spread** (the **standard deviation**, shortened to **SD** and written with the Greek letter **σ**, which measures how far a typical day wanders from the average). Once you know those two numbers, the famous **68-95-99.7 rule** gives you an instant mental map of the whole curve: **68%** of values fall within **±1 standard deviation** (`±1σ`), **95%** fall within **±2 standard deviations** (`±2σ`), and **99.7%** fall within **±3 standard deviations** (`±3σ`). Anything beyond 3 standard deviations is a rare 1-in-370 surprise.
+
+Adjust the average commute time, spread, and late-meeting cutoff below, and click the **68-95-99.7 bands** to read exact late-arrival probabilities right off the curve.
 
 <div id="normal-bell" class="scroll-mt-24"></div>
 
 <NormalBellLab client:load />
 
-Notice the clean mental shortcut every scientist carries in their head: **68% of values sit within ±1σ, 95% within ±2σ, and 99.7% within ±3σ**. Anything more than 3 standard deviations away is a roughly 1-in-370 surprise.
+Notice how widening the spread flattens the peak and pushes more area into the red late-arrival tail, even when your average commute does not change by a single minute. That is why knowing only the average can fool you: two routes with the same 32-minute average behave very differently if one has a 3-minute spread and the other has a 10-minute spread.
 
 ---
 
@@ -35,11 +37,11 @@ Notice the clean mental shortcut every scientist carries in their head: **68% of
 
 A common rookie mistake in machine learning is assuming every column is a symmetric bell curve. In reality, three other classic families govern huge parts of business and science:
 
-- **Binomial:** Counting *yes/no wins* out of a fixed number of tries (how many of 20 subscribers click your email).
-- **Poisson:** Counting *independent events* arriving in an hour or square kilometre (helpline calls per hour).
-- **Exponential:** Measuring *waiting time* until the next random arrival (minutes waiting for a randomly spaced bus).
+- **Binomial (fixed tries, yes/no outcomes):** Counting how many *yes/no wins* happen out of a fixed number of tries (for example, how many of 20 subscribers click your email).
+- **Poisson (event counts in a window):** Counting *independent events* arriving in a fixed hour or square kilometer with no strict ceiling (such as helpline calls arriving per hour).
+- **Exponential (waiting time between events):** Measuring *waiting time* until the next random arrival (minutes waiting for a randomly spaced bus).
 
-Switch between all three below and slide their knobs to feel how each real-world process shapes its probability curve.
+Switch between all three below and slide their controls to feel how each real-world process shapes its probability curve.
 
 <div id="distribution-gallery" class="scroll-mt-24"></div>
 
@@ -51,23 +53,25 @@ Switch between all three below and slide their knobs to feel how each real-world
 
 Wait: if dice rolls are completely flat and online shop orders are wildly lopsided, why do statisticians keep drawing bell curves?
 
-Because of the **Central Limit Theorem (CLT)**: even when *individual* measurements look nothing like a bell curve, the **average of a batch of them** rapidly turns into a tight Normal bell curve as batch size grows!
+Because of the **Central Limit Theorem (CLT)**: even when *individual* measurements look flat or wildly lopsided, taking the **average of a batch** lets lucky highs cancel out unlucky lows. As your batch gets bigger, the distribution of those batch averages rapidly turns into a tight Normal bell curve. Better still, the wobble shrinks at a clean pace: **averaging 4x as many samples cuts your wobble in half** (and 16x as many cuts it to a quarter).
 
-Pick **Lopsided Skewed World** or **Flat 6-Sided Die** below, then step batch size from **n = 1** up to **n = 30** and watch the bell curve assemble itself out of pure asymmetry.
+Pick **Lopsided Skewed World** or **Flat 6-Sided Die** below, then step from **1 draw** up to **30 draws** and watch the bell curve assemble itself out of pure asymmetry.
 
 <div id="central-limit" class="scroll-mt-24"></div>
 
 <CentralLimitLab client:load />
 
-That is why A/B tests, election polls, and model accuracy confidence intervals work so reliably: even if individual customer spends are wildly skewed, the *average spend across 500 visitors* behaves cleanly like a Normal bell curve whose wobble shrinks proportionally to <InlineMath latex="1/\sqrt{n}" />.
+In math shorthand, that "4x more samples cuts wobble in half" pattern is written as <InlineMath latex="1/\sqrt{n}" />, where <InlineMath latex="n" /> is the number of draws in each batch. That is why A/B tests, election polls, and ranges of plausible accuracy (called **confidence intervals**) work so reliably: even if individual customer spends are wildly skewed, the *average spend across 500 visitors* behaves cleanly like a Normal bell curve.
 
 ---
 
 ## Fixing heavy right skew with a single Log Transform
 
-Money, social media likes, and city populations rarely add small increments. They grow by *multipliers* (10% raises, viral reposts), creating **Log-Normal** right-skewed shapes where 90% of rows pile up on the left while a handful of huge spikes stretch the scale tenfold.
+Money, social media likes, and city populations rarely add small equal increments. They grow by *multipliers* (10% raises, viral reposts), creating **Log-Normal** right-skewed shapes where 90% of rows pile up on the left while a handful of huge spikes stretch the scale tenfold.
 
-Toggle between **Raw Order Spend (£)** and **Log-Transformed (log₁₀ £)** below to see why applying `np.log1p(x)` is one of the highest-impact preprocessing tricks in tabular ML.
+A **base-10 logarithm** simply counts how many times you multiply by 10 (`£10` becomes `1`, `£100` becomes `2`, `£1,000` becomes `3`), turning huge 10x jumps into equal calm steps! And because the logarithm of zero is undefined, adding `1` first (`log(1 + x)`) handles zero-value (`£0`) rows safely without crashing.
+
+Switch between **Raw £ Spend (Right-Skewed)** and **After Log Scale (Symmetric Bell)** below to see why applying a logarithm is one of the highest-impact data-prep moves in tabular machine learning.
 
 <div id="log-transform" class="scroll-mt-24"></div>
 
@@ -111,6 +115,6 @@ print("Raw skew:", round(stats.skew(orders), 2), "| Log skew:", round(stats.skew
 ## What to carry into real datasets
 
 1. **Match the distribution to the story:** Continuous symmetric noise looks Normal; fixed-trial counts are Binomial; arrival counts per hour are Poisson; waiting times are Exponential.
-2. **Remember `1/√n`:** Cutting uncertainty in half requires four times as many samples.
-3. **Log-transform heavy right tails before linear or distance models:** Check `log1p` whenever a money or traffic column spans multiple orders of magnitude.
+2. **Four times the samples cuts wobble in half:** Because the spread of sample averages shrinks at `1/√n`, halving your uncertainty takes 4x as many samples.
+3. **Log-transform heavy right tails before linear or distance models:** Whenever a money or traffic column spans huge multiples (like £10 to £1,000), apply a logarithm, adding 1 first if zeros exist.
 4. **Watch for corrupted values hiding in the tails:** Next up in [Missing Data & Outliers](/learn/data-quality-outliers/), we tackle blank spreadsheet cells, entry typos, and real extreme signals.
