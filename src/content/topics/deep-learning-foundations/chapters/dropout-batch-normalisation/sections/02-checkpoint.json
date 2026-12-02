@@ -10,51 +10,51 @@
     {
       "id": "reg-q1",
       "type": "multiple-choice",
-      "question": "You deploy a PyTorch model with Dropout and BatchNorm to production, yet sending the exact same image twice gives slightly different predictions every time. What classic bug happened?",
+      "question": "You finish training a neural network that uses Dropout and Batch Normalization, yet sending the exact same photo twice gives slightly different predictions every time. What classic mistake happened?",
       "options": [
-        "You forgot to call model.eval(), leaving Dropout randomly silencing neurons during inference",
-        "Weight Decay was set to 0.01",
-        "You used GELU instead of ReLU",
-        "The learning rate was too small"
+        "The network was left in practice mode instead of real test mode, so Dropout is still randomly benching neurons",
+        "Weight Decay was set to a gentle value of 0.01",
+        "Data Augmentation flipped some training photos earlier",
+        "Early Stopping saved the best validation snapshot"
       ],
       "correct": 0,
-      "explanation": "In model.train() mode, Dropout randomly zeroes different neurons on every forward call. Calling model.eval() disables Dropout and locks BatchNorm to running averages.",
+      "explanation": "In training practice mode, Dropout randomly silences different hidden neurons on every pass. Switching into real test mode turns Dropout off so the full team plays steadily, and locks Batch Normalization to its saved running averages.",
       "linkedObjective": "reg-obj-1"
     },
     {
       "id": "reg-q2",
       "type": "multiple-choice",
-      "question": "Why do Transformers and Large Language Models (LLMs) use LayerNorm or RMSNorm instead of BatchNorm?",
+      "question": "Why do Transformers and Large Language Models (LLMs) use Layer Normalization or RMSNorm instead of Batch Normalization?",
       "options": [
-        "LayerNorm normalizes across features inside each single token independently, so it works cleanly with variable sentence lengths and tiny batch sizes (even batch = 1)",
-        "LayerNorm deletes half the weights at random",
-        "BatchNorm cannot be computed on GPUs",
-        "LayerNorm requires labeled target y during forward pass"
+        "Layer Normalization levels the features inside each single word or token on its own, so it works cleanly with varying sentence lengths and even 1 token at a time",
+        "Layer Normalization randomly benches half the neurons during training",
+        "Batch Normalization shrinks every weight to zero on every step",
+        "Layer Normalization creates extra training photos by flipping and cropping inputs"
       ],
       "correct": 0,
-      "explanation": "BatchNorm relies on noisy cross-batch statistics that degrade with tiny batches or padded variable-length token sequences, whereas LayerNorm/RMSNorm operate purely per token.",
+      "explanation": "Batch Normalization averages each feature across a whole batch of examples, which breaks down with tiny batch sizes or varying sentence lengths. Layer Normalization and RMSNorm level each single token independently.",
       "linkedObjective": "reg-obj-2"
     },
     {
       "id": "reg-q3",
       "type": "true-or-false",
-      "statement": "Under Inverted Dropout (p = 0.5), surviving neuron activations are scaled up by 2x during training so that turning all neurons back on during model.eval() needs zero extra rescaling.",
+      "statement": "Under Inverted Dropout at a 50% drop rate, active neurons boost their volume to 2x during practice so that bringing all neurons back in real test mode matches the same loudness with zero extra rescaling.",
       "correct": true,
-      "explanation": "True! Scaling by 1 / (1 - p) during training preserves the exact expected sum of activations between training and full-network evaluation.",
+      "explanation": "True! Boosting the active half of the team to 2x during practice keeps the average signal loudness identical when 100% of the squad steps onto the field together in real test mode.",
       "linkedObjective": "reg-obj-1"
     },
     {
       "id": "reg-q4",
       "type": "multiple-choice",
-      "question": "Your deep neural network has 99% Training accuracy, 68% Validation accuracy, and massive weights ranging from -15 to +18. Which combination directly targets this overfitting?",
+      "question": "Your deep neural network gets 99% accuracy on training examples, only 68% on the held-out validation exam, and has huge weights ranging from -15 to +18. Which combination directly fixes this overfitting?",
       "options": [
-        "Add AdamW Weight Decay, moderate Dropout, Early Stopping, and Data Augmentation",
-        "Remove all normalization and double the number of layers",
-        "Set Weight Decay to 0 and turn off validation monitoring",
-        "Increase training epochs from 50 to 500"
+        "Add Weight Decay, moderate Dropout, Early Stopping, and Data Augmentation",
+        "Remove all normalization layers and double the number of layers",
+        "Set Weight Decay to 0 and stop checking validation scores",
+        "Keep training for ten times as many rounds until training error hits zero"
       ],
       "correct": 0,
-      "explanation": "Weight Decay tames huge weight norms, Dropout breaks co-adaptation, Data Augmentation expands effective variety, and Early Stopping saves the best generalizing weights.",
+      "explanation": "Weight Decay acts like a gentle brake on oversized weights, Dropout stops neurons from relying on fragile shortcuts, Data Augmentation adds free training variety, and Early Stopping saves the best generalizing snapshot.",
       "linkedObjective": "reg-obj-4"
     }
   ]

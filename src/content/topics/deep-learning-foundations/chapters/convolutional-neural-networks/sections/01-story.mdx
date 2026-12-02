@@ -6,10 +6,10 @@ order: 1
 title: "Convolutional Neural Networks Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "A CNN slides compact 3×3 learnable filters (kernels) across a 2D pixel grid, multiplying overlapping entries to create feature maps highlighting edges, textures, and parts."
-  - "Zero Padding preserves image size across deep layers (K=3, P=1, S=1 = Same Padding), while Stride = 2 cleanly halves spatial dimensions via floor((N + 2P - K)/S) + 1."
-  - "Max Pooling compresses spatial feature maps 4× while keeping strong detections intact even when objects shift by a pixel (local translation invariance)."
-  - "Parameter sharing lets a 32-filter 3×3 CNN layer use just 896 total weights at ANY photo resolution, versus hundreds of millions for a flattened dense MLP."
+  - "A CNN slides tiny 3×3 pattern-spotting templates (filters or kernels) across a 2D pixel grid, multiplying overlapping numbers to build a feature map showing where edges, textures, and shapes lit up."
+  - "Zero Padding adds a 1-pixel border of zeros to keep grid size identical across deep layers (Same Padding: 3×3 filter, padding 1, step 1), while Stride 2 hops two pixels at a time to cleanly shrink the grid in half."
+  - "2×2 Max Pooling keeps only the loudest detection inside each 2×2 patch, shrinking feature map area 4× while staying steady when an object shifts by a pixel."
+  - "Parameter sharing lets a 32-filter 3×3 CNN layer use just 896 total weights at ANY photo resolution, compared with hundreds of millions of weights in a flattened dense MLP."
 ---
 
 import { ConvolutionFilterLab } from '@components/labs/cnn/ConvolutionFilterLab';
@@ -17,11 +17,13 @@ import { StridePaddingLab } from '@components/labs/cnn/StridePaddingLab';
 import { PoolingInvarianceLab } from '@components/labs/cnn/PoolingInvarianceLab';
 import { MlpVsCnnParamsLab } from '@components/labs/cnn/MlpVsCnnParamsLab';
 
-To your eyes, a photograph of a coffee mug is made of edges, curves, and handles. To a computer, it is a giant spreadsheet of pixel brightness numbers (`0` = black, `8` = bright white).
+To your eyes, a photograph of a coffee mug is made of edges, curves, and handles. To a computer, it is a giant spreadsheet of pixel brightness numbers (`1` = dark, `8` = bright white).
 
-Instead of connecting every single pixel directly to every neuron, a **Convolutional Neural Network (CNN)** slides a tiny **3×3 magnifying filter (kernel)** step by step across the image. At every position, it multiplies the 9 overlapping pixels by the 9 kernel weights and adds them up into one output score!
+Instead of connecting every single pixel directly to every neuron, a **Convolutional Neural Network (CNN)** slides a tiny **3×3 magnifying glass** step by step across the image. Inside that window sits a **3×3 pattern-spotting template** of numbers called a **filter** (or **kernel**). At every stop, the CNN multiplies the 9 overlapping pixels by the 9 filter numbers and adds them up into a single score.
 
-Pick an image pattern and a 3×3 filter below, then **click any cell in the 4×4 Output Feature Map** to slide the glowing purple 3×3 window across the input grid!
+Collecting all of those scores into a new grid produces a **feature map**: the score grid showing exactly where that pattern (such as a vertical edge or a bright bar) lit up!
+
+Pick an image pattern and a 3×3 filter below, then **click any cell in the 4×4 Feature Map** to slide the glowing purple 3×3 window across the input grid and watch the 9-pair arithmetic update live!
 
 <div id="conv-filter" class="scroll-mt-24"></div>
 
@@ -35,11 +37,11 @@ The magical part of Deep Learning is that **you never hand-design those 3×3 num
 
 Notice what happened above: sliding a `3×3` filter across a `6×6` image shrank the output to `4×4` because the filter cannot step off the edges! Stack 10 unpadded layers and your image vanishes to nothing.
 
-Two simple knobs control spatial geometry cleanly:
-- **Zero Padding (`P = 1`)** wraps a 1-pixel frame of zeros around the border so `3×3` filters inspect corner pixels fairly and preserve exact image size (`Same Padding`).
-- **Stride (`S = 2`)** makes the filter hop 2 pixels per step, neatly downsampling resolution in half!
+Two simple knobs control the output grid size cleanly:
+- **Zero Padding (`P = 1`)** wraps a 1-pixel frame of zeros around the border so `3×3` filters inspect corner and edge pixels fairly. Because adding `1` cell on each side (`+2` total) cancels the `2` border cells a `3×3` filter normally trims off, your output stays the exact same width and height (**Same Padding**), whether the input is `6×6` or `16×16`.
+- **Stride (`S = 2`)** makes the filter hop 2 pixels per step instead of 1, neatly **shrinking the grid** in half!
 
-Experiment with **Input Size**, **Kernel**, **Zero Padding**, and **Stride** below to watch the exact grid dimensions recalculate live!
+Try the quick presets below or toggle **Stride 1** versus **Stride 2** to watch the dashed teal second filter step slide or jump across the grid while the output shape recalculates live!
 
 <div id="stride-padding" class="scroll-mt-24"></div>
 
@@ -51,7 +53,7 @@ Experiment with **Input Size**, **Kernel**, **Zero Padding**, and **Stride** bel
 
 Once a convolutional layer spots an edge or a cat ear, you usually do not care whether that ear sat at pixel `(14, 22)` or `(14, 23)`: you only care that an ear appeared in that neighborhood!
 
-**2×2 Max Pooling** keeps just the single loudest number inside each 2×2 patch, cutting feature map area by `4×`. Click **Shift Peaks 1 Pixel Right** below to prove why Max Pooling keeps the output 100% identical!
+**2×2 Max Pooling** divides the feature map into non-overlapping `2×2` patches and keeps just the single loudest number inside each patch, shrinking the grid area by `4×` (half as wide and half as tall). Click **Shift Peaks 1 Pixel Right** below to see why Max Pooling keeps the output 100% identical, and compare it with **Average Pooling**, which blends all 4 numbers together and softens sharp peaks!
 
 <div id="max-pooling" class="scroll-mt-24"></div>
 
@@ -61,9 +63,14 @@ Once a convolutional layer spots an edge or a cat ear, you usually do not care w
 
 ## Why CNNs crushed dense MLPs on vision: Parameter Sharing
 
-Still wondering why we cannot just flatten a photo into a giant 1D vector and hand it to a plain Multi-Layer Perceptron?
+Still wondering why we cannot just flatten a photo into one giant 1D list of pixels and hand it to a plain Multi-Layer Perceptron (MLP)?
 
-Click through photo resolutions from tiny `28×28` handwritten digits up to a `512×512` HD image below to watch a single dense MLP layer explode past **200 Million weights**, while a 32-filter `3×3` CNN stays frozen at **896 shared weights**!
+Because a CNN uses **parameter sharing**: it slides the exact same compact `3×3` templates across every part of the image instead of wiring a brand-new weight to every pixel location. Look at the exact weight count for a 32-filter `3×3` CNN layer reading a color (Red, Green, Blue) photo:
+
+- Each `3×3` filter looks at 9 pixels across all 3 RGB color channels plus 1 baseline offset: `(3×3 grid × 3 RGB colors) + 1 baseline = 28 weights`.
+- Multiply by 32 filters: **`32 filters × (3×3 grid × 3 RGB colors + 1 baseline) = 896 shared weights`**!
+
+Whether the photo is a tiny `28×28` color icon or a `512×512` HD photo, doubling the width and height adds **zero** extra weights to that CNN layer (the computer simply slides the same 32 templates across more spots). Click through the photo resolutions below to watch a single dense MLP layer explode past **200 Million weights**, while our 32-filter `3×3` CNN stays frozen at **896 shared weights**!
 
 <div id="cnn-vs-mlp" class="scroll-mt-24"></div>
 
@@ -105,8 +112,6 @@ cnn = nn.Sequential(
     nn.Linear(64, 10),                    # 10 class logits
 )`}</CodeBlock>
 </DeepDive>
-
----
 
 ---
 

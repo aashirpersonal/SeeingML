@@ -65,6 +65,19 @@ export function runBackpropTrajectory(steps = 10, lr = 0.04): BackpropTrace[] {
   return history;
 }
 
+export function lossAtW1(
+  x: number,
+  w1: number,
+  b1: number,
+  w2: number,
+  target: number,
+): number {
+  const z = w1 * x + b1;
+  const h = z > 0 ? z : 0;
+  const err = w2 * h - target;
+  return 0.5 * err * err;
+}
+
 export function numericalGradW1(
   x: number,
   w1: number,
@@ -73,11 +86,7 @@ export function numericalGradW1(
   target: number,
   eps: number,
 ): number {
-  const rawLoss = (w: number) => {
-    const z = w * x + b1;
-    const h = z > 0 ? z : 0;
-    const err = w2 * h - target;
-    return 0.5 * err * err;
-  };
-  return Number(((rawLoss(w1 + eps) - rawLoss(w1 - eps)) / (2 * eps)).toFixed(4));
+  const baseLoss = lossAtW1(x, w1, b1, w2, target);
+  const nudgedLoss = lossAtW1(x, w1 + eps, b1, w2, target);
+  return Number(((nudgedLoss - baseLoss) / eps).toFixed(4));
 }

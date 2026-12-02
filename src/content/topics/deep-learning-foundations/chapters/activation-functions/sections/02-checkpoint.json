@@ -10,51 +10,51 @@
     {
       "id": "act-q1",
       "type": "multiple-choice",
-      "question": "You build a 12-layer neural network using only nn.Linear layers with NO activation functions in between. What kinds of patterns can it learn?",
+      "question": "You build a 12-layer neural network that only multiplies inputs by weights and adds biases, with NO activation functions in between. What kinds of patterns can it learn?",
       "options": [
-        "Only straight linear hyperplanes, because stacking linear layers collapses algebraically into a single linear layer",
-        "Arbitrary wavy curves as long as you train for 1,000 epochs",
-        "Circles and concentric rings automatically",
-        "Decision-tree staircase boxes"
+        "Only straight flat lines, because stacking straight-line layers always collapses into a single straight-line layer",
+        "Wavy curves and V-shapes as long as you train it for 1,000 rounds",
+        "Circles and rings automatically because it has 12 layers",
+        "Sharp staircase boxes like a decision tree"
       ],
       "correct": 0,
-      "explanation": "Multiplying affine matrices sequentially always simplifies to one single matrix multiplication W_total * x + b_total. Non-linear activations are strictly required to bend space.",
+      "explanation": "Just like stacking ten magnifying glasses still keeps a ruler straight, plugging one straight-line rule into another always simplifies into one combined straight line (Linear Collapse). You need a non-linear activation hinge like ReLU to bend it.",
       "linkedObjective": "act-obj-1"
     },
     {
       "id": "act-q2",
       "type": "multiple-choice",
-      "question": "Why do deep 10-layer networks using Sigmoid hidden activations suffer severely from Vanishing Gradients?",
+      "question": "Why do deep 10-layer networks using Sigmoid inside every hidden layer suffer from Vanishing Gradients?",
       "options": [
-        "Sigmoid's derivative is at most 0.25 (and ~0 in the tails), so multiplying slopes across 10 layers shrinks early-layer gradients exponentially toward zero",
-        "Sigmoid outputs negative infinity",
-        "Sigmoid has an undefined slope at z = 0",
-        "Sigmoid forces every weight to become an integer"
+        "Sigmoid's learning slope is at most 0.25 (and nearly 0 at its flat outer ends), so multiplying those small slopes across 10 layers shrinks early-layer feedback almost to zero",
+        "Sigmoid outputs negative infinity on large inputs",
+        "Sigmoid has a sharp corner at zero and cannot draw a smooth curve",
+        "Sigmoid forces every weight in the network to become a whole number"
       ],
       "correct": 0,
-      "explanation": "0.25^10 is less than one-millionth (0.00000095), starving early layers of learning signal. ReLU maintains derivative 1.0 on active inputs so gradients flow cleanly backward.",
+      "explanation": "Like a game of telephone where every layer whispers at a quarter volume, multiplying 0.25 ten times shrinks the learning signal below one-millionth (0.000001), starving early layers. ReLU keeps a steady 1.0 learning slope on active inputs so feedback flows cleanly backward.",
       "linkedObjective": "act-obj-3"
     },
     {
       "id": "act-q3",
       "type": "multiple-choice",
-      "question": "During training with Standard ReLU, you inspect Layer 2 and find 40% of neurons outputting exact 0.0 on EVERY sample with 0.0 gradient. What happened, and what fixes it?",
+      "question": "During training with Standard ReLU, you notice that 40% of neurons in a hidden layer output 0.00 on every single training example and stop updating completely. What happened, and how can you fix it?",
       "options": [
-        "Dying ReLU: large negative updates pushed inputs into z < 0 permanently; switch to Leaky ReLU/GELU or lower the learning rate",
-        "Exploding gradients caused by Softmax",
-        "Linear collapse from missing weights",
-        "Data leakage from the test set"
+        "Dying ReLU: a big negative update pushed those neurons' scores below zero for every example; switch to Leaky ReLU or GELU, or lower the learning rate",
+        "Vanishing gradients caused by Softmax on the output layer",
+        "Linear collapse from stacking too many hidden layers",
+        "The neuron outputs grew too large and overflowed"
       ],
       "correct": 0,
-      "explanation": "Once a Standard ReLU neuron always receives z < 0, its gradient is 0 and Backpropagation can never move it again. Leaky ReLU and GELU keep small negative slopes alive.",
+      "explanation": "Once a Standard ReLU neuron lands below zero on every training example, both its output and its learning slope stay frozen at 0.00 forever. Leaky ReLU and GELU keep a small learning slope alive for negative scores, and a lower learning rate helps prevent giant negative bias jumps.",
       "linkedObjective": "act-obj-4"
     },
     {
       "id": "act-q4",
       "type": "true-or-false",
-      "statement": "When training a 5-class image classifier (Cat, Dog, Bird, Fish, Horse), putting Softmax on the final output layer ensures all 5 predicted probabilities lie between 0 and 1 and sum to 100%.",
+      "statement": "When training a 5-class image classifier (Cat, Dog, Bird, Fish, or Horse), putting Softmax on the final output layer ensures all 5 predicted probabilities lie between 0% and 100% and add up to 100%.",
       "correct": true,
-      "explanation": "True! Softmax exponentiates raw logits and normalizes by their sum so mutually exclusive class probabilities cleanly sum to 1.0 (while PyTorch's CrossEntropyLoss fuses Log-Softmax for numerical stability).",
+      "explanation": "True! Softmax is built for picking one winner out of 3 or more mutually exclusive categories: it converts the final layer's scores into clean probabilities between 0% and 100% that always add up to 100%.",
       "linkedObjective": "act-obj-2"
     }
   ]

@@ -40,6 +40,8 @@ export const IMAGE_PRESETS: Record<ImagePresetKey, { label: string; grid: readon
   },
 };
 
+const ONE_NINTH = 1 / 9;
+
 export const KERNEL_PRESETS: Record<
   KernelPresetKey,
   { label: string; desc: string; weights: readonly (readonly number[])[] }
@@ -66,12 +68,63 @@ export const KERNEL_PRESETS: Record<
     label: 'Smooth / Blur Filter',
     desc: 'Averages all 9 neighboring pixels equally (1/9 each), smoothing sharp edges and suppressing pixel speckle noise.',
     weights: [
-      [0.11, 0.11, 0.11],
-      [0.11, 0.11, 0.11],
-      [0.11, 0.11, 0.11],
+      [ONE_NINTH, ONE_NINTH, ONE_NINTH],
+      [ONE_NINTH, ONE_NINTH, ONE_NINTH],
+      [ONE_NINTH, ONE_NINTH, ONE_NINTH],
     ],
   },
 };
+
+export function formatKernelWeight(w: number): string {
+  if (Math.abs(w - ONE_NINTH) < 1e-6) return '1/9';
+  if (w === 1) return '+1';
+  if (w === -1) return '-1';
+  if (w === 0) return '0';
+  return w > 0 ? `+${w}` : String(w);
+}
+
+export interface ConvolutionPair {
+  row: number;
+  col: number;
+  pixel: number;
+  weight: number;
+  weightLabel: string;
+  product: number;
+}
+
+export function getConvolutionBreakdown(
+  img: readonly (readonly number[])[],
+  kernel: readonly (readonly number[])[],
+  row: number,
+  col: number,
+): { pairs: ConvolutionPair[]; sum: number; pixelSum: number } {
+  const pairs: ConvolutionPair[] = [];
+  let rawSum = 0;
+  let pixelSum = 0;
+  for (let kr = 0; kr < kernel.length; kr++) {
+    for (let kc = 0; kc < kernel[0].length; kc++) {
+      const pixel = img[row + kr][col + kc];
+      const weight = kernel[kr][kc];
+      const product = pixel * weight;
+      rawSum += product;
+      pixelSum += pixel;
+      pairs.push({
+        row: kr,
+        col: kc,
+        pixel,
+        weight,
+        weightLabel: formatKernelWeight(weight),
+        product,
+      });
+    }
+  }
+  const rounded = Number(rawSum.toFixed(1));
+  return {
+    pairs,
+    sum: Math.abs(rounded) < 1e-9 ? 0 : rounded,
+    pixelSum,
+  };
+}
 
 export function convolveValid(
   img: readonly (readonly number[])[],
@@ -89,7 +142,8 @@ export function convolveValid(
           sum += img[r + kr][c + kc] * kernel[kr][kc];
         }
       }
-      row.push(Number(sum.toFixed(1)));
+      const rounded = Number(sum.toFixed(1));
+      row.push(Math.abs(rounded) < 1e-9 ? 0 : rounded);
     }
     out.push(row);
   }
@@ -109,7 +163,7 @@ export function pool2x2(grid: readonly (readonly number[])[], mode: 'max' | 'avg
       if (mode === 'max') {
         row.push(Math.max(...vals));
       } else {
-        row.push(Number((vals.reduce((a, b) => a + b, 0) / 4).toFixed(1)));
+        row.push(Number((vals.reduce((a, b) => a + b, 0) / 4).toFixed(2)));
       }
     }
     out.push(row);

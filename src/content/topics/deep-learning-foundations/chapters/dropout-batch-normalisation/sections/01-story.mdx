@@ -6,10 +6,10 @@ order: 1
 title: "Dropout, Batch Norm & Weight Decay Explained Visually"
 estimatedMinutes: 7
 keyPoints:
-  - "Dropout randomly silences hidden neurons on every training batch to break fragile co-adaptation, then turns 100% back ON during model.eval() inference."
-  - "BatchNorm (CNNs) and LayerNorm / RMSNorm (Transformers) keep hidden activations neatly centered around mean 0, std 1 so deeper networks converge fast and cleanly."
-  - "AdamW Weight Decay gently shrinks large weights toward zero on every step, smoothing noisy overfit wiggles without starving useful features."
-  - "Never forget model.eval() and torch.no_grad() at test time so Dropout shuts off and BatchNorm uses frozen running averages."
+  - "Dropout randomly benches hidden neurons during training practice so no small clique can hog the work, then brings the full team back in real test mode."
+  - "Batch Normalization (across image batches) and Layer Normalization / RMSNorm (inside each single token) act like volume levelers that keep hidden signals centered around 0 with steady spread."
+  - "Weight Decay acts like a gentle brake on every training step, shrinking oversized weights toward zero so the network learns smooth trends instead of memorizing noise."
+  - "Always switch a trained network into real test mode before deployment so Dropout shuts off and Batch Normalization uses its saved running averages."
 ---
 
 import { DropoutMaskLab } from '@components/labs/dl-regularisation/DropoutMaskLab';
@@ -17,11 +17,11 @@ import { BatchNormShiftLab } from '@components/labs/dl-regularisation/BatchNormS
 import { WeightDecayLab } from '@components/labs/dl-regularisation/WeightDecayLab';
 import { RegularisationToolkitLab } from '@components/labs/dl-regularisation/RegularisationToolkitLab';
 
-Suppose a football coach trains an 11-player squad where two star strikers score every goal while everyone else coasts. Everything looks rosy in practice until one striker twists an ankle on match day and the whole offence collapses! Deep neural networks suffer from the same fragility, which is why engineers rely on **Dropout**, **Batch Normalization**, and **L2 regularization** (weight decay).
+Suppose a football coach trains an 11-player squad where two star strikers score every goal while everyone else coasts. Everything looks rosy in practice until one striker twists an ankle on match day and the whole offense collapses! Deep neural networks suffer from the exact same fragility, which is why engineers rely on **Dropout**, **Batch Normalization**, and **L2 regularization** (also called **Weight Decay**).
 
-Deep neural networks fall into the exact same trap (called **co-adaptation**): a few oversized weights memorize training shortcuts while neighboring neurons lazily piggyback on them. **Dropout** (Srivastava et al., 2014) fixes this brilliantly: during *every training batch*, randomly bench `25%` to `50%` of hidden neurons so every surviving neuron must learn solid, independent features! Then on match day (`model.eval()`), put the entire full squad back on the pitch together.
+Left unchecked, a few oversized neurons memorize training shortcuts while neighboring neurons lazily piggyback on them, a fragile habit called **co-adaptation**. **Dropout** (Srivastava et al., 2014) breaks that habit brilliantly: during *every training practice batch*, it randomly benches `25%` to `50%` of hidden neurons so every surviving neuron must learn solid, independent clues. To keep the overall signal just as strong while players sit out, **Inverted Dropout** boosts the active neurons' volume during practice (for example, `2x` louder when half the squad is benched), so when the entire team reunites in **real test mode**, the network plays at the exact same loudness with zero extra rescaling!
 
-Click **Draw Next Training Batch** below to watch random hidden pathways turn off, then switch to **Test Time (`model.eval`)** to see the full team reunite!
+Click **Draw Next Batch** below to watch different hidden pathways sit out, test **Drop 25%** vs. **Drop 50%**, then switch to **Real Match (Test Mode)** to see the full squad step back onto the field together!
 
 <div id="dropout-masks" class="scroll-mt-24"></div>
 
@@ -31,11 +31,14 @@ Click **Draw Next Training Batch** below to watch random hidden pathways turn of
 
 ## Batch Normalization vs. Layer Normalization: Keeping Signals Centered
 
-Remember how [Feature Scaling](/learn/feature-scaling-normalization/) standardized your raw inputs before Layer 1? As signals travel through 10 or 50 hidden layers, matrix multiplications push distributions wildly off-center again, slamming activations into flat or exploding zones!
+Imagine running a guitar through 20 audio effects pedals in a row where each pedal accidentally bumps the volume up or nudges the sound off balance. By pedal 10, the audio blasts into clipping distortion and later pedals get completely deafened! Even when you use [Feature Scaling](/learn/feature-scaling-normalization/) on your raw inputs before Layer 1, multiplying numbers through 10 or 50 hidden layers pushes signals wildly off-center again, slamming activations into flat or exploding zones.
 
-**Batch Normalization** (Ioffe &amp; Szegedy, 2015) fixes this right inside the network: after every layer, it re-centers activations back to `mean = 0, std = 1`, then lets two tiny learnable dials (`γ` scale and `β` shift) adjust the sweet spot automatically.
+The fix works just like an automatic **volume leveler** placed after every layer: it pulls drifting signals back to a tidy center of `0` with a steady spread of `1` (`mean = 0`, `std = 1`), then lets two tiny learnable dials, a stretch dial (`γ`) and a shift dial (`β`), fine-tune the exact loudness and offset the layer needs. In deep learning, this idea comes in two main flavors:
 
-Toggle **Normalization ON** below and compare **BatchNorm** (vision CNNs) against **LayerNorm / RMSNorm** (modern Transformers and LLMs)!
+- **Batch Normalization (BatchNorm)** (Ioffe &amp; Szegedy, 2015) levels each feature *across a batch of images together*, which works great for image networks (and switches to saved running averages in real test mode so a single test photo stays consistent).
+- **Layer Normalization (LayerNorm)** and its faster cousin **RMSNorm** level all features *inside each single word or token on its own*, which is why modern Transformers and language models use them for varying sentence lengths and even 1 token at a time!
+
+Start with the drifting red signals below, click **Level Signals (Centered)**, and toggle **BatchNorm (Across Images)** vs. **LayerNorm (Across 1 Token)** to watch which direction each one averages across the mini data grid!
 
 <div id="batch-layer-norm" class="scroll-mt-24"></div>
 
@@ -45,9 +48,9 @@ Toggle **Normalization ON** below and compare **BatchNorm** (vision CNNs) agains
 
 ## L2 Regularization & Weight Decay: Calming Oversized Weights
 
-Deep networks memorize random noise by growing huge opposing weights (`+8.4` and `-7.2`) that cancel out everywhere except right on top of a noisy outlier.
+Deep networks memorize random noise by growing huge opposing weights (`+8.4` and `-7.2`) that cancel out almost everywhere except right on top of one stray bump.
 
-**Weight Decay** (built cleanly into **AdamW**) multiplies every weight by `(1 - ηλ)` on every step, gently pulling runaway parameters back toward modest sizes. Compare `λ = 0`, `λ = 0.01`, and `λ = 0.50` below!
+An easy cure is to place a **gentle brake** (or tiny "weight tax") on the network during every training step: nudge every weight slightly closer to zero so only genuinely useful patterns earn larger numbers, while noise-chasing spikes calm down. In classic machine learning this penalty is called **L2 regularization**, and in modern deep learning optimizers like **AdamW** it is built in cleanly as **Weight Decay**, controlled by a brake strength dial called lambda (`λ`). Compare **Off (λ = 0)**, **Gentle Brake (λ = 0.01)**, and **Too Heavy (λ = 0.50)** below!
 
 <div id="weight-decay" class="scroll-mt-24"></div>
 
@@ -57,7 +60,9 @@ Deep networks memorize random noise by growing huge opposing weights (`+8.4` and
 
 ## Putting the toolkit together: Deep Learning Diagnostic Doctor
 
-When a real PyTorch training run misbehaves at 2am, how do you know whether to reach for Dropout, LayerNorm, Data Augmentation, or `model.eval()`? Click each symptom card below for the exact first-line fix!
+Alongside Dropout, Normalization, and Weight Decay, practitioners rely on two simple everyday habits to keep networks from memorizing. **Early Stopping** checks how the network scores on a held-out validation exam after each round of training and stops practice (saving the best snapshot) as soon as that exam score quits improving. **Data Augmentation** creates free extra variety from a small photo set by lightly flipping, cropping, or shifting colors on training images so the network cannot memorize one exact pixel layout.
+
+When a training run misbehaves, how do you pick the right first-line fix? Click each symptom below to inspect the warning curve, then apply the prescription to watch it recover!
 
 <div id="regularisation-doctor" class="scroll-mt-24"></div>
 
@@ -98,10 +103,8 @@ with torch.no_grad():    # skips building autograd graph -> faster & less RAM
 
 ---
 
----
-
 **Why flat dense layers choke on photos (and how CNNs see!)**
 
-So far every layer we built connected *every* input directly to *every* hidden neuron. That works nicely for a 20-column spreadsheet, yet try feeding a `256 × 256` colour photograph (`196,608` pixels!) into a plain dense layer: a single layer explodes past **200 Million weights** and forgets which pixels sit next to each other!
+So far every layer we built connected *every* input directly to *every* hidden neuron. That works nicely for a 20-column spreadsheet, yet try feeding a `256 × 256` color photograph (`196,608` pixels!) into a plain dense layer: a single layer explodes past **200 Million weights** and forgets which pixels sit next to each other!
 
 Let's finish Path 04 by discovering how sliding `3 × 3` visual magnifying glasses gave machines sight: [Convolutional Neural Networks (CNNs)](/learn/convolutional-neural-networks/).

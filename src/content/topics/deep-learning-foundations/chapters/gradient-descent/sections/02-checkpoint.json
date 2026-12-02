@@ -10,51 +10,51 @@
     {
       "id": "gd-q1",
       "type": "multiple-choice",
-      "question": "You launch training and notice the loss jumps from 2.4 -> 18.7 -> 410.5 -> NaN within 5 steps. What is the very first lever you should check?",
+      "question": "You launch training and notice the error jumps from 2.4 -> 18.7 -> 410.5 -> NaN within 5 steps. What is the very first lever you should check?",
       "options": [
-        "Lower the learning rate (e.g., cut it by 10x) and consider adding brief warmup + gradient clipping, because steps are overshooting the bowl curvature",
+        "Lower the learning rate (step size) and consider adding brief warmup, because each stride is leaping past the bowl's safe speed limit",
         "Increase the learning rate by 5x",
-        "Switch from Mini-Batch to Batch Size = 1",
+        "Switch from Mini-Batch to Single Example (Batch = 1)",
         "Remove all hidden layers"
       ],
       "correct": 0,
-      "explanation": "Exponentially blowing-up loss on early iterations is the textbook signature of a learning rate exceeding the curvature stability limit.",
+      "explanation": "Error exploding rapidly toward NaN on the very first steps is the classic sign of a learning rate past the bowl's safe speed limit, where every jump lands higher up the opposite cliff than where it started.",
       "linkedObjective": "gd-obj-1"
     },
     {
       "id": "gd-q2",
       "type": "multiple-choice",
-      "question": "Why does Adam navigate elongated, steep-walled ravines dramatically faster than plain Vanilla SGD?",
+      "question": "Why does Adam navigate steep, narrow canyons dramatically faster than plain Vanilla SGD?",
       "options": [
-        "Adam combines Momentum (smoothing bounces) with per-parameter adaptive step scaling (shrinking steep walls and boosting flat directions)",
+        "Adam combines Momentum (rolling memory that smooths opposite bounces) with automatic per-knob braking (slowing down steep walls while speeding up flat directions)",
         "Adam skips Backpropagation completely",
         "Adam uses a batch size of 1",
         "Adam always freezes half the weights at zero"
       ],
       "correct": 0,
-      "explanation": "By dividing each coordinate's momentum estimate by the root-mean-square of its own recent gradients, Adam equalises steep and gentle axes automatically.",
+      "explanation": "Adam keeps a rolling memory of past steps to cancel out zig-zagging bounces, while tracking how steep each individual weight has been recently so it automatically brakes on steep walls and speeds up along flat stretches.",
       "linkedObjective": "gd-obj-2"
     },
     {
       "id": "gd-q3",
       "type": "multiple-choice",
-      "question": "Why do almost all deep learning pipelines train on Mini-Batches (such as 32, 64, or 256 examples) instead of Full-Batch Gradient Descent?",
+      "question": "Why do almost all deep learning models train on Mini-Batches (such as 32, 64, or 256 examples) instead of Full-Batch Gradient Descent?",
       "options": [
-        "Mini-batches fit GPU RAM, maximize parallel matrix throughput, update weights thousands of times per epoch, and add helpful noise that escapes sharp minima",
-        "Because Full-Batch gradients are mathematically biased",
-        "Because Mini-Batches guarantee 0.00 training loss in 1 step",
-        "Because PyTorch does not support batches larger than 64"
+        "Mini-batches fit inside GPU memory, keep parallel GPU math running at full speed, update weights thousands of times per epoch, and add gentle random wobble that shakes loose from narrow dead-end traps",
+        "Because Full-Batch always points uphill instead of downhill",
+        "Because Mini-Batches guarantee zero training error in 1 step",
+        "Because neural networks cannot train on batches larger than 64"
       ],
       "correct": 0,
-      "explanation": "Mini-batches deliver the sweet spot between fast hardware vectorization and gentle stochastic exploration.",
+      "explanation": "Mini-batches hit the sweet spot: they keep parallel GPU math running at full speed while adding just enough gentle random wobble to bounce out of narrow dead-end traps.",
       "linkedObjective": "gd-obj-3"
     },
     {
       "id": "gd-q4",
       "type": "true-or-false",
-      "statement": "Warmup + Cosine Decay starts with a gently rising learning rate to prevent early instability on random weights, then smoothly cools the step size toward zero late in training so parameters settle tightly.",
+      "statement": "Warmup + Cosine Decay starts with a gently rising learning rate to prevent wild early jumps on fresh random weights, then smoothly lowers the step size toward zero late in training so weights settle softly at the bottom.",
       "correct": true,
-      "explanation": "True! Warmup guards early updates while Adam's moment estimates stabilize, and cosine annealing lets weights land smoothly in flat minima without rattling.",
+      "explanation": "True! Warmup keeps early steps gentle while freshly randomized weights and Adam's first few speed estimates settle down, and Cosine Decay eases the step size down like a landing aircraft so weights touch down softly at the lowest floor without rattling off the valley walls.",
       "linkedObjective": "gd-obj-4"
     }
   ]

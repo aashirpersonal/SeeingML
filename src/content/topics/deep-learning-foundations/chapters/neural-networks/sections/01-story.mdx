@@ -6,10 +6,10 @@ order: 1
 title: "Neural Networks Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "A single artificial neuron (Perceptron) simply multiplies inputs by weights, adds a bias threshold, and applies an activation switch, slicing space with one straight line."
-  - "Weights rotate the decision line by deciding which clues count most; Bias slides the line back and forth to make the neuron more or less picky."
-  - "A single straight line can never solve non-linear patterns like XOR; adding a Hidden Layer combines multiple cuts into bands, pockets, and arbitrary curved shapes."
-  - "By the Universal Approximation Theorem, summing ReLU hinges can trace any continuous curve, while stacking layers deep learns reusable hierarchies (edges -> parts -> objects) far more efficiently."
+  - "A single artificial neuron (Perceptron) multiplies inputs by weights, adds a bias baseline, and slices space with one straight line."
+  - "Weights tilt the decision line by deciding which clues count most; Bias slides the line back and forth to make the neuron more or less picky."
+  - "A single straight line can never solve opposite-corner puzzles like XOR; adding a Hidden Layer combines two straight fences into a green diagonal ribbon."
+  - "Connecting enough hinged ReLU sticks can trace practically any smooth curve (Universal Approximation Theorem), while stacking layers deep learns reusable building blocks (pixels -> edges -> parts -> full objects) with far fewer weights."
 ---
 
 import { SingleNeuronLab } from '@components/labs/neural-networks/SingleNeuronLab';
@@ -17,11 +17,16 @@ import { XorHiddenLayerLab } from '@components/labs/neural-networks/XorHiddenLay
 import { ReluHingeApproximatorLab } from '@components/labs/neural-networks/ReluHingeApproximatorLab';
 import { DeepFeaturesLab } from '@components/labs/neural-networks/DeepFeaturesLab';
 
-Every headline about AI makes neural networks sound like glowing digital brains. Open the hood, though, and the core Lego brick is disarmingly familiar!
+Every headline about AI makes neural networks sound like glowing digital brains. Open the hood, though, and the core building block is a tiny everyday scorecard!
 
-Suppose you want a tiny switch to decide whether today is a **Great Beach Day** using just two clues: **Temperature (`x₁`)** and **Sunshine (`x₂`)**. You give each clue an importance **weight (`w₁`, `w₂`)**, add a personal strictness threshold called **bias (`b`)**, and check if the total score `z = w₁x₁ + w₂x₂ + b` crosses zero.
+Suppose you want a simple switch to decide whether today is a **Great Beach Day** using just two clues rated from `0` to `10`: **Temperature** and **Sunshine**. You give warmth an importance weight of `1.2`, sunshine a weight of `1.0`, and add a picky starting baseline of `-12` so chilly, cloudy days fail automatically:
 
-That tiny calculator is an **Artificial Neuron** (and if you finished [Logistic Regression](/learn/logistic-regression/), you already know its exact formula!). Slide **`w₁`**, **`w₂`**, and **Bias (`b`)** below to see weights tilt the decision line and bias slide it across 12 real weather days!
+- **Warm, sunny day** (Temperature = `8`, Sunshine = `9`): `(8 × 1.2) + (9 × 1.0) - 12 = +6.6` -> Above zero, so **Go to Beach!**
+- **Cold, cloudy day** (Temperature = `2`, Sunshine = `3`): `(2 × 1.2) + (3 × 1.0) - 12 = -6.6` -> Below zero, so **Stay Home.**
+
+In machine learning, this weighted decision switch is called an **Artificial Neuron**, and its classic single-layer form is called a **Perceptron**. Scientists write that exact Beach Score recipe in compact shorthand as `z = w₁x₁ + w₂x₂ + b`: multiply each clue (`x₁`, `x₂`) by its importance **weight** (`w₁`, `w₂`), add your strictness baseline called the **bias** (`b`), and check if the total score `z` crosses zero.
+
+The single neuron below starts off-target at **8/12** with dashed amber rings around the missed days. Slide **Temp Weight (`w₁`)** and **Sun Weight (`w₂`)** to rotate the angle of the straight decision line, and adjust **Bias (`b`)** to slide the line across the chart until all 12 weather days are cleanly separated!
 
 <div id="single-neuron" class="scroll-mt-24"></div>
 
@@ -31,25 +36,29 @@ That tiny calculator is an **Artificial Neuron** (and if you finished [Logistic 
 
 ## From a Single Perceptron to Hidden Layers: Solving XOR
 
-If one neuron works so neatly, why do we ever connect thousands of them into a network?
+If a single **Perceptron** works so neatly, why do we ever connect thousands of neurons into a network?
 
-Picture a two-way staircase hallway light controlled by an **Upstairs Switch (`X`)** and a **Downstairs Switch (`Y`)**. When both switches are down `(0, 0)` or both are up `(1, 1)`, the light is **OFF**. Flip *either one* switch (`(0, 1)` or `(1, 0)`), and the light turns **ON**.
+Picture a two-way staircase hallway light controlled by a **Bottom Switch (`X`)** and a **Top Switch (`Y`)**. When both switches are OFF `(0, 0)` or both are ON `(1, 1)`, the light is **OFF**. Flip *either one* switch by itself (`(0, 1)` or `(1, 0)`), and the light turns **ON**.
 
-In computer science this everyday rule is called **XOR** (Exclusive OR). Try separating the two green **ON** corners from the two coral **OFF** corners with a single straight line below, then click **+2 Hidden Neurons** to watch a **Hidden Layer** solve it effortlessly!
+In computer science, this "one or the other, but not both" rule is called **XOR** (Exclusive OR). Inspect the chart below to see why 1 straight line is mathematically stuck at **3 out of 4 (75%)**, leaving **Both ON `(1, 1)`** trapped on the wrong side. Then click **Add Hidden Layer (2 Neurons)** to watch two straight cuts fold into a green diagonal ribbon that solves all 4 corners!
 
 <div id="xor-hidden-layer" class="scroll-mt-24"></div>
 
 <XorHiddenLayerLab client:load />
 
-Notice the trick: Hidden Neuron 1 asks *"Is at least one switch up?"* (bottom-left fence), Hidden Neuron 2 asks *"Are both switches up?"* (top-right fence), and the Output Neuron simply subtracts the second answer from the first! Combining two simple straight cuts builds a brand-new shape that neither neuron could draw alone.
+Notice the trick: **Neuron 1** draws the bottom-left fence (*"Is at least one switch ON?"*), **Neuron 2** draws the top-right fence (*"Are both switches ON?"*), and the output neuron keeps only the green ribbon in between! Combining two simple straight cuts builds a brand-new shape that no single Perceptron could draw alone.
 
 ---
 
 ## Bending hinges onto any curve: the Universal Approximation Theorem
 
-What happens when you place `4` or `8` neurons side by side in a hidden layer, each using a simple bendy hinge switch called **ReLU** (flat zero on the left, straight ramp on the right)?
+Now suppose you want to predict how much electricity a rooftop solar panel produces from **6 AM to 6 PM**. Power climbs quickly in the sunny morning, dips when afternoon clouds roll in, and rises slightly again before sunset. One rigid straight stick can never hug a bumpy curve like that.
 
-Every single hidden neuron inserts one adjustable joint into the wire! Click from **1 Neuron** up to **8 Hidden Neurons** below to see straight pieces fold neatly over a smooth curved wave.
+Imagine instead connecting several straight sticks end to end with bendable hinges. One hinge bends a stick into a roof shape; three hinges fold around both the morning peak and the cloudy afternoon valley; seven hinges let eight short straight sticks follow the smooth curve almost seamlessly!
+
+In neural networks, each hidden neuron inserts one of those bendable joints using a simple hinge switch called **ReLU** (Rectified Linear Unit, which stays flat at zero on one side and rises in a straight ramp on the other). Because connecting enough of these **ReLU** hinges side by side can approximate practically any smooth curve, mathematicians gave this superpower a famous name: the **Universal Approximation Theorem**.
+
+Click from **1 Neuron (Straight)** up to **8 Hidden Neurons** below to watch purple hinge-joint dots appear along the line and shrink the **Avg Error**!
 
 <div id="universal-approximation" class="scroll-mt-24"></div>
 
@@ -59,9 +68,13 @@ Every single hidden neuron inserts one adjustable joint into the wire! Click fro
 
 ## Why "Deep" beats "Wide": building reusable hierarchies
 
-Wait: if a single wide hidden layer can approximate any curve, why do modern vision and language models stack **dozens or hundreds of layers deep**?
+Wait: if a single wide hidden layer packed with enough hinges can trace any curve, why do modern vision and language models stack **dozens or hundreds of layers deep**?
 
-Click through the 4 layers below to see how depth turns raw messy pixels into reusable building blocks (**edges -> parts -> whole concepts**), avoiding the need to re-learn what a "wheel" looks like separately for bicycles, scooters, and buses!
+Think about spotting a bicycle in a photograph. Trying to jump straight from raw camera brightness squares to "bicycle" in one giant flat layer would force the network to re-learn every lighting change, color, and angle from scratch, and then start all over again to recognize a scooter or a bus!
+
+Stacking layers **deep** solves this by stacking simple shapes into reusable building blocks step by step: **pixels -> edges -> parts -> full objects**. Early layers spot short curves and slanted lines from raw pixels, middle layers assemble those strokes into circular wheels, a triangular frame, and handlebars, and the final layer simply checks which parts lit up together. Because the exact same "wheel" detector works for bicycles, scooters, cars, and buses, deep networks solve hard real-world problems with far fewer total weights!
+
+Click through **Layer 1** to **Layer 4** below to watch raw messy pixels transform step by step into a recognized bicycle.
 
 <div id="deep-hierarchies" class="scroll-mt-24"></div>
 
@@ -101,10 +114,8 @@ print("Output shape:", logits.shape)  # torch.Size([16, 1])`}</CodeBlock>
 
 ---
 
----
-
 **Wait: why did we need that ReLU hinge between layers?**
 
-What happens if you build a 10-layer neural network and forget to put an **activation function** like ReLU, Sigmoid, or GELU between layers? Something shocking: the entire 10-layer network mathematically collapses back into ONE plain straight line!
+What happens if you build a 10-layer neural network and forget to put an **activation function** like ReLU or Sigmoid between layers? Something shocking: the entire 10-layer network mathematically collapses back into ONE plain straight line!
 
 Let's see why right now in [Activation Functions](/learn/activation-functions/).

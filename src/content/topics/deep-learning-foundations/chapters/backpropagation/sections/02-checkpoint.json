@@ -10,51 +10,51 @@
     {
       "id": "bp-q1",
       "type": "multiple-choice",
-      "question": "If a neuron's gradient dLoss/dw₁ equals -12.75 (negative), which direction should the optimizer nudge w₁ to shrink the Loss?",
+      "question": "During a backward pass, weight w1 receives a negative blame score (gradient) of -12.75. Which direction should the update rule nudge w1 to shrink the Error?",
       "options": [
-        "Increase w₁ (because w ← w - lr * (-12.75) adds a positive nudge, moving downhill)",
-        "Decrease w₁ by 12.75",
-        "Set w₁ to exactly 0",
-        "Leave w₁ frozen permanently"
+        "Increase w1, because subtracting a negative blame (old weight - step size × (-12.75)) adds a positive nudge",
+        "Decrease w1 by 12.75 immediately",
+        "Set w1 to exactly 0",
+        "Leave w1 frozen permanently"
       ],
       "correct": 0,
-      "explanation": "A negative gradient means increasing w₁ makes Loss go DOWN. Subtracting a negative gradient (w - lr * grad) automatically increases w₁.",
+      "explanation": "A negative blame score means increasing w1 pushes the Error down. Subtracting a negative blame in (new weight = old weight - step size × blame) automatically lifts w1 upward.",
       "linkedObjective": "bp-obj-2"
     },
     {
       "id": "bp-q2",
       "type": "multiple-choice",
-      "question": "Why does Reverse-Mode Backpropagation power modern AI instead of estimating each weight's slope via finite-difference wiggling?",
+      "question": "Why do modern AI models use Backpropagation instead of measuring every weight's slope with a Numerical Gradient Check (wiggling one weight at a time)?",
       "options": [
-        "Backprop reuses cached forward activations to compute exact gradients for ALL billions of weights in one single backward sweep, whereas wiggling requires 2 forward passes per weight",
-        "Finite differences cannot estimate slopes on smooth curves",
-        "Backprop does not need a loss function",
-        "Backprop only updates the final output layer"
+        "Backpropagation reuses saved Forward Pass values to compute exact blame for all billions of weights together in one single backward sweep, whereas wiggling requires separate extra forward runs for every single weight",
+        "Wiggling a weight cannot approximate slopes on smooth Error curves",
+        "Backpropagation works without ever measuring a prediction Error",
+        "Backpropagation only calculates blame for the final output layer"
       ],
       "correct": 0,
-      "explanation": "Reverse-mode automatic differentiation costs O(1) backward pass regardless of parameter count, making training billion-parameter networks computationally feasible.",
+      "explanation": "Wiggling 1 billion weights individually would require over 1 billion extra forward runs per training step. Backpropagation (Reverse-Mode Automatic Differentiation) scores every weight together in one backward sweep.",
       "linkedObjective": "bp-obj-4"
     },
     {
       "id": "bp-q3",
       "type": "multiple-choice",
-      "question": "During deep training, your gradient norms spike past 500 and the loss suddenly prints NaN. Which standard technique immediately prevents single giant batches from blowing up weights?",
+      "question": "While training a deep network, the blame signal snowballs across layers until numbers overflow into NaN ('Not a Number'). Which safeguard directly caps runaway blame before it wrecks the weights?",
       "options": [
-        "Gradient Clipping (e.g., clip_grad_norm_), paired with sensible initialization and learning rate warmup",
-        "Removing all activation functions",
-        "Deleting optimizer.zero_grad()",
-        "Doubling the learning rate"
+        "Gradient Clipping, paired with balanced starting weights (He / Xavier initialization) and Skip Connections",
+        "Removing every ReLU gate from the network",
+        "Doubling the step size (learning rate) after each step",
+        "Skipping the Forward Pass every other step"
       ],
       "correct": 0,
-      "explanation": "Gradient clipping rescales overly large gradient vectors down to a safe ceiling (such as max_norm = 1.0) while preserving their exact descent direction.",
+      "explanation": "Gradient Clipping puts a safe ceiling on overly large blame scores while preserving their exact downhill direction, stopping Exploding Gradients from turning into NaN.",
       "linkedObjective": "bp-obj-3"
     },
     {
       "id": "bp-q4",
       "type": "true-or-false",
-      "statement": "In PyTorch, calling loss.backward() automatically updates all model weights without needing optimizer.step().",
+      "statement": "Backpropagation changes the network's weights automatically during the backward sweep, so no separate weight-update step is needed.",
       "correct": false,
-      "explanation": "False! loss.backward() ONLY computes and stores gradients inside param.grad. Calling optimizer.step() is what actually changes the weights.",
+      "explanation": "False! Backpropagation only measures and assigns each weight's blame score (gradient) by walking backward from the Error. A separate update step then uses those blame scores and a step size (learning rate) to nudge every weight downhill.",
       "linkedObjective": "bp-obj-1"
     }
   ]
