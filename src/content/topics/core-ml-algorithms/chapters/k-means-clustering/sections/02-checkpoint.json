@@ -10,51 +10,51 @@
     {
       "id": "km-q1",
       "type": "multiple-choice",
-      "question": "Why can you NOT choose the best number of clusters K simply by picking whichever K produces the lowest WCSS Inertia?",
+      "question": "Why can you NOT choose the best number of clusters K simply by picking whichever K produces the lowest WCSS (total squared distance)?",
       "options": [
-        "Because WCSS Inertia always drops monotonically toward 0 as K increases (reaching 0 when every single point is its own cluster)",
-        "Because WCSS Inertia always increases with larger K",
+        "Because WCSS always shrinks toward 0 as you add more hubs (reaching 0 when every single home has its own hub)",
+        "Because WCSS always gets larger as you add more hubs",
         "Because K-Means only works for K = 2",
-        "Because Inertia requires supervised ground-truth labels y"
+        "Because WCSS requires labeled training answers first"
       ],
       "correct": 0,
-      "explanation": "Adding more centroids always shrinks distances to the nearest center. Instead of minimizing raw Inertia, look for the diminishing-returns Elbow bend and verify with peak Silhouette Score.",
+      "explanation": "Adding more hubs (centroids) always shrinks the distance from homes to their nearest hub. Instead of chasing the lowest raw WCSS, look for the sharp Elbow Curve bend and confirm with the highest Silhouette Score.",
       "linkedObjective": "km-obj-2"
     },
     {
       "id": "km-q2",
       "type": "multiple-choice",
-      "question": "How does K-Means++ improve over plain random centroid initialization?",
+      "question": "How does K-Means++ improve over dropping starting hubs completely at random?",
       "options": [
-        "It chooses each new initial centroid with probability proportional to squared distance D(x)² from existing seeds, spreading them across separate clusters",
-        "It automatically chooses the optimal value of K without user input",
-        "It eliminates the need for feature scaling",
-        "It turns K-Means into a supervised classifier"
+        "It spreads starting hubs far apart by strongly preferring empty areas far away from hubs already placed",
+        "It automatically picks the best value of K without you choosing K",
+        "It removes the need to put features on the same scale",
+        "It turns K-Means into a supervised algorithm that uses labels"
       ],
       "correct": 0,
-      "explanation": "Spreading initial seeds far apart via D(x)² probability avoids dropping multiple seeds into the same cluster and prevents Lloyd's loop from getting trapped in high-Inertia local minima.",
+      "explanation": "Spreading starting hubs far apart avoids crowding two hubs into the same neighborhood and keeps Lloyd's loop from getting stuck in a weak layout.",
       "linkedObjective": "km-obj-3"
     },
     {
       "id": "km-q3",
       "type": "multiple-choice",
-      "question": "Your unlabeled sensor points form two clean concentric rings (an inner circle surrounded by an outer halo). K-Means slices straight down the middle of both rings. Which clustering algorithm fits this geometry naturally?",
+      "question": "Your unlabeled sensor dots form two clean concentric rings (an inner circle surrounded by an outer halo). K-Means slices straight down the middle of both rings. Which clustering algorithm fits this shape naturally?",
       "options": [
-        "DBSCAN (density-based clustering that follows arbitrary curved shapes and rings without assuming round centroids)",
-        "K-Means with 500 more Lloyd iterations",
+        "DBSCAN, which follows dense connected chains of neighboring dots around rings and curves",
+        "K-Means run for 500 more rounds",
         "Plain Linear Regression",
-        "Increasing K to 20"
+        "Increasing K from 2 to 20"
       ],
       "correct": 0,
-      "explanation": "K-Means always divides space with straight Euclidean Voronoi boundaries between centroids. DBSCAN connects dense neighboring regions, tracing rings and crescents effortlessly.",
+      "explanation": "K-Means only divides space with straight halfway fences between hubs, so it slices concentric rings like a pizza. DBSCAN follows dense connected chains of neighboring dots, tracing rings and curves cleanly.",
       "linkedObjective": "km-obj-4"
     },
     {
       "id": "km-q4",
       "type": "true-or-false",
-      "statement": "Because K-Means measures Euclidean distance from every point to each centroid, forgetting to run StandardScaler on mixed-unit columns (like Annual Spend in £ vs. Visits per Month) lets the larger-unit column dominate clustering.",
+      "statement": "Because K-Means measures straight-line distance from every point to each hub (centroid), skipping feature scaling on mixed-unit columns (like Annual Spend in dollars vs. Visits per Month) lets the larger-number column dominate the clusters.",
       "correct": true,
-      "explanation": "True! Just like KNN and SVM, always standardize features before K-Means so every column contributes fairly to cluster distances.",
+      "explanation": "True! Just like KNN and SVMs, always put your columns on the same scale before running K-Means so every feature contributes fairly to straight-line distances.",
       "linkedObjective": "km-obj-4"
     }
   ]

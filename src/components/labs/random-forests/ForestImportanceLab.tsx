@@ -19,47 +19,89 @@ export function ForestImportanceLab() {
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#c45c5c]" aria-hidden="true" />
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 4: Impurity Importance (MDI) vs. Permutation Importance
+            Interactive Lab 4: Default Split Score (MDI) vs. Shuffle Test (Permutation Importance)
           </span>
         </div>
 
-        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose importance metric">
+        <div
+          className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
+          role="group"
+          aria-label="Choose importance method"
+        >
           <button
             type="button"
             aria-pressed={method === 'mdi'}
             onClick={() => setMethod('mdi')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
-              method === 'mdi' ? 'bg-[#c45c5c] text-white' : 'text-[var(--color-text-muted)]'
+              method === 'mdi'
+                ? 'bg-[var(--color-domain-6)] font-semibold text-white'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
-            Built-in Impurity (MDI)
+            Default Split Score (MDI)
           </button>
           <button
             type="button"
             aria-pressed={method === 'perm'}
             onClick={() => setMethod('perm')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
-              method === 'perm' ? 'bg-[#4aaa80] text-white' : 'text-[var(--color-text-muted)]'
+              method === 'perm'
+                ? 'bg-[var(--color-accent)] font-semibold text-white'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
-            Permutation Importance (Honest)
+            Shuffle Test (Permutation Importance)
           </button>
         </div>
       </div>
 
       <div className="p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
+          <span>
+            Watch where <strong>Random Account ID</strong> ranks when you switch from Default Split Score to the Shuffle Test.
+          </span>
+          <span className="font-mono text-[11px] text-[var(--color-text-subtle)]">
+            {method === 'mdi' ? 'Training Split Score Share' : 'Unseen Shuffle Drop Share'}
+          </span>
+        </div>
+
         <div className="flex flex-col gap-3">
-          {sorted.map((f) => {
+          {sorted.map((f, index) => {
             const val = method === 'mdi' ? f.mdi : f.perm;
-            const barWidth = Number(Math.min(100, Math.max(2, val * 1.9)).toFixed(1));
+            const barWidth = val === 0 ? 0 : Number(Math.min(100, Math.max(4, val * 1.9)).toFixed(1));
             return (
-              <div key={f.name} className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
-                <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className={`font-medium ${f.isNoise ? 'text-[#c45c5c]' : 'text-[var(--color-text)]'}`}>
-                    {f.name}
-                  </span>
+              <div
+                key={f.name}
+                className={`rounded-[var(--radius-md)] border bg-[var(--color-bg)] px-3.5 py-2.5 transition-colors ${
+                  f.isNoise && method === 'mdi'
+                    ? 'border-[var(--color-domain-6)]/50'
+                    : f.isNoise && method === 'perm'
+                      ? 'border-[var(--color-domain-4)]/45'
+                      : 'border-[var(--color-border-subtle)]'
+                }`}
+              >
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex h-5 w-6 items-center justify-center rounded bg-[var(--color-bg-elevated)] font-mono text-[10px] font-bold text-[var(--color-text-subtle)]">
+                      #{index + 1}
+                    </span>
+                    <span className={`font-medium ${f.isNoise ? 'text-[var(--color-domain-6)]' : 'text-[var(--color-text)]'}`}>
+                      {f.name}
+                    </span>
+                    {f.isNoise && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          method === 'mdi'
+                            ? 'bg-[var(--color-domain-6)]/15 text-[var(--color-domain-6)]'
+                            : 'bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]'
+                        }`}
+                      >
+                        {method === 'mdi' ? 'Fooled by Unique IDs!' : 'Exposed: 0% Drop!'}
+                      </span>
+                    )}
+                  </div>
                   <span className="font-mono font-semibold text-[var(--color-text-muted)]">
                     {val}%
                   </span>
@@ -67,7 +109,7 @@ export function ForestImportanceLab() {
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${
-                      f.isNoise ? 'bg-[#c45c5c]' : 'bg-[var(--color-accent)]'
+                      f.isNoise ? 'bg-[var(--color-domain-6)]' : 'bg-[var(--color-accent)]'
                     }`}
                     style={{ width: `${barWidth}%` }}
                   />
@@ -77,11 +119,11 @@ export function ForestImportanceLab() {
           })}
         </div>
 
-        <p aria-live="polite" className="mt-4 text-xs leading-relaxed text-[var(--color-text-muted)]">
+        <div aria-live="polite" className="mt-4 text-xs leading-relaxed text-[var(--color-text-muted)]">
           {method === 'mdi'
-            ? 'Trap! Default feature_importances_ (Mean Decrease in Impurity) is computed purely on Training splits. Because a high-cardinality "Random Account ID" offers thousands of unique split cutpoints to memorize noise, MDI falsely ranks pure garbage at #2 (28%)!'
-            : 'Fixed! Permutation Importance randomly shuffles ONE column on the held-out Validation Set and measures how much accuracy actually drops. Shuffling "Random Account ID" hurts validation score by 0%, immediately exposing it as pure noise.'}
-        </p>
+            ? 'Trap! The Default Split Score (MDI) is calculated purely on training splits. Because a Random Account ID has thousands of unique ID values, it gives the tree endless lucky ways to memorize rows, falsely ranking pure noise at #2 (28%)!'
+            : 'Fixed! The Shuffle Test (Permutation Importance) shuffles ONE column like a deck of cards on unseen validation data and checks how much accuracy drops. Shuffling Random Account ID hurts validation accuracy by 0%, exposing it immediately as pure noise.'}
+        </div>
       </div>
     </div>
   );

@@ -6,10 +6,10 @@ order: 1
 title: "Support Vector Machines Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "An SVM finds the single widest buffer highway (Maximum Margin) between classes, giving new noisy test points maximum breathing room."
-  - "Only the boundary points sitting directly on or inside the margin kerbs (Support Vectors) determine the line; far-away interior points have zero effect."
-  - "Soft-Margin regularization C balances margin width against training errors: small C ignores noisy outliers for a wide street, while huge C twists into narrow overfit lines."
-  - "The RBF Kernel Trick draws smooth curved boundaries (like rings) in 2D without building expensive extra columns, controlled by reach parameter gamma (and always paired with StandardScaler!)."
+  - "An SVM finds the single widest empty buffer highway (Maximum Margin) between classes, giving new noisy test points maximum breathing room."
+  - "Only the boundary dots sitting directly on or inside the highway curbs (Support Vectors) determine the line; far-away interior dots have zero effect."
+  - "The Soft-Margin strictness dial C balances highway width against training errors: forgiving small C ignores noisy outliers for a wide street, while strict huge C twists into narrow overfit lines."
+  - "The RBF Kernel Trick draws smooth curved boundaries (like rings) in 2D without building expensive extra columns, tuned by bell-hill width gamma (and always rescale columns to the same range first!)."
 ---
 
 import { MaxMarginRoadLab } from '@components/labs/svm/MaxMarginRoadLab';
@@ -17,25 +17,25 @@ import { SoftMarginCLab } from '@components/labs/svm/SoftMarginCLab';
 import { KernelTrickLab } from '@components/labs/svm/KernelTrickLab';
 import { RbfGammaLab } from '@components/labs/svm/RbfGammaLab';
 
-Suppose two rows of microchip test readings sit cleanly apart: green **Pass** chips in the top-right, coral **Defect** chips in the bottom-left. You could draw a thousand different straight lines that achieve 100% Training accuracy. Which line will survive brand-new, slightly noisy chips tomorrow?
+Suppose two rows of microchip test readings sit cleanly apart: green **Pass** chips in the top-right, coral **Defect** chips in the bottom-left. You could draw a thousand different straight lines that achieve 100% training accuracy. Which line will survive brand-new, slightly noisy chips tomorrow?
 
 A **Support Vector Machine (SVM)** answers with brilliant geometric simplicity: *build the widest possible empty highway between the two classes, and paint the decision boundary straight down the center!*
 
-Click through the 4 experiments below: compare a risky thin line against the **Maximum-Margin Highway**, then watch what happens when you nudge a **far interior dot** versus a ringed **Support Vector**!
+Click through the 4 experiments below, starting from **1. Risky Thin Line**: compare a tight, risky cut against the **Maximum-Margin Highway**, then watch what happens when you nudge a **far-away interior dot** versus one of the ringed dots touching the road curbs!
 
 <div id="max-margin" class="scroll-mt-24"></div>
 
 <MaxMarginRoadLab client:load />
 
-Look at Experiment 3 vs. Experiment 4: you could move every far-away interior point across the room and the highway would stay frozen to the decimal. Only those few boundary points touching the kerbs support the entire structure, which is literally why they are called **Support Vectors**.
+Look at Experiment 3 vs. Experiment 4: you could move every far-away interior dot across the room and the highway would stay frozen to the decimal. Only those few boundary dots sitting directly on the two road curbs hold the entire highway in place, which is literally why they are called **Support Vectors**.
 
 ---
 
 ## Real data is messy: the Soft-Margin C dial
 
-Real-world factories and hospitals rarely give you perfectly separated dots. Often one stray Defect chip lands inside Pass territory. If you force a **Hard Margin** with zero mistakes, either no straight line exists or the highway twists into a razor-thin sliver.
+Real-world factories and hospitals rarely give you perfectly separated dots. Often one stray Defect chip lands inside Pass territory. If you demand a strict **Hard Margin** with zero mistakes, either no straight line exists or the highway twists into a razor-thin sliver.
 
-Modern SVMs therefore use a **Soft Margin** tuned by **`C`**, which acts like a strictness penalty for letting points step inside the buffer street. Switch between **`C = 0.1`**, **`C = 1.0`**, and **`C = 50`** below!
+Modern SVMs therefore use a **Soft Margin** tuned by a strictness dial called **`C`**. Think of **`C`** as the fine for letting dots step inside the buffer street: small **`C`** is forgiving and keeps the highway wide, while huge **`C`** is strict and bends the road to avoid every mistake. Switch between **`C = 0.1 (Forgiving)`**, **`C = 1.0 (Balanced)`**, and **`C = 50 (Strict)`** below!
 
 <div id="soft-margin-c" class="scroll-mt-24"></div>
 
@@ -45,32 +45,33 @@ Modern SVMs therefore use a **Soft Margin** tuned by **`C`**, which acts like a 
 
 ## The Kernel Trick: separating concentric circles with a flat cut
 
-Wait: what if safe Pass microchips cluster inside a tight central temperature-voltage ring while overheating or undervolted Defect chips surround them in an outer halo? No straight 2D line can ever separate an inner circle from an outer ring!
+Wait: what if safe Pass microchips cluster inside a tight central voltage-temperature circle while overheating or undervolted Defect chips surround them in an outer ring? No straight 2D line can ever separate an inner circle from an outer ring!
 
-Watch the famous **Kernel Trick** solve this in three clicks below: lifting the flat 2D chart upward by radial height `z = r²` separates the two rings cleanly with one flat sheet, and projecting that sheet back down into 2D gives a crisp closed loop!
+Watch the famous **Kernel Trick** solve this in three clicks below: lift the outer dots upward by how far they sit from the center, like raising a trampoline rim while the center stays low (giving each dot a vertical height `z`). Instantly one flat horizontal sheet slices cleanly between the lifted outer ring and the low inner core, and projecting that flat cut back down onto the 2D chart gives a crisp closed loop!
 
 <div id="kernel-trick" class="scroll-mt-24"></div>
 
 <KernelTrickLab client:load />
 
-The mathematical magic of the **Kernel Trick** is that an SVM never actually constructs giant high-dimensional coordinates in RAM: it simply plugs two 2D points into a compact similarity shortcut called a **Kernel Function** (most famously the **RBF / Gaussian Kernel**), achieving curved non-linear boundaries at low cost!
+The real magic of the **Kernel Trick** is that an SVM never actually builds and stores giant extra height columns in memory. Instead, it plugs any pair of 2D dots into a compact closeness shortcut called a **Kernel Function**. The most popular choice is the **RBF (Radial Basis Function) Kernel**, which imagines a smooth bell-shaped hill around every training dot and checks how close two dots sit on those hills, achieving smooth curved boundaries at low cost!
 
 ---
 
 ## Tuning RBF Gamma (γ): smooth hills vs. sharp overfit bubbles
 
-When you turn on `kernel="rbf"`, every training point radiates a smooth bell-shaped hill of influence around itself. The **`gamma` (`γ`)** dial controls how wide or narrow those hills reach:
+With an **RBF (Radial Basis Function)** kernel, every training dot radiates a smooth bell-shaped hill of influence around itself: nearby spots feel that dot's pull strongly, while distant spots feel almost nothing. The **`gamma` (`γ`)** dial controls how wide or narrow each bell hill is:
 
-- **Small `γ`**: wide, overlapping hills create gentle, almost flat boundaries (risk of underfitting).
-- **Huge `γ`**: narrow, needle-sharp hills wrap tiny private bubbles around every single outlier dot (classic overfitting!).
+- **Small `γ` (wide hills)**: broad, overlapping hills blend together into gentle, almost flat boundaries (risk of underfitting curved groups).
+- **Balanced `γ` (medium hills)**: smooth hills trace the natural curve between classes while ignoring stray noisy dots.
+- **Huge `γ` (narrow hills)**: needle-sharp hills wrap tiny private bubbles around every single training dot, including outliers (classic overfitting!).
 
-Flip through all three **`γ`** presets below and watch the lone green outlier in the bottom-right corner!
+Start on **Small `γ` (Too Broad)** below, then step through Balanced and Huge **`γ`** while watching the ringed green outlier in the bottom-right corner!
 
 <div id="rbf-gamma" class="scroll-mt-24"></div>
 
 <RbfGammaLab client:load />
 
-One golden rule before leaving this page: because both geometric margin width and RBF squared distances depend directly on feature units, **always put `StandardScaler()` immediately before `SVC()` inside a Pipeline**!
+One golden rule before leaving this page: because an SVM measures highway widths and bell-hill distances directly across your chart axes, **always rescale every feature column to the same range before training**. Otherwise, a column with huge numbers (like salary in thousands) will completely dominate a small-number column (like voltage in single digits) and warp the highway!
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -114,11 +115,9 @@ print("Support vectors used:", grid.best_estimator_.named_steps["svc"].n_support
 
 ---
 
----
-
 **What if your dataset has NO labels at all?**
 
-Every model so far (Linear Regression, Logistic Regression, KNN, Decision Trees, Random Forests, Gradient Boosting, and SVMs) trained on **labeled examples** (`Supervised Learning`).
+Every model so far (Linear Regression, Logistic Regression, KNN, Decision Trees, Random Forests, Gradient Boosting, and SVMs) trained on **labeled examples** (Supervised Learning).
 
 What happens when your company hands you 50,000 raw customer profiles or delivery addresses with **zero labels** and asks you to discover natural groups automatically?
 

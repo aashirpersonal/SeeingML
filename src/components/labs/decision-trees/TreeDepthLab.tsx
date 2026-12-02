@@ -9,8 +9,8 @@ import {
 } from '@lib/utils/decisionTree';
 
 const W = 680;
-const H = 264;
-const PAD = { top: 20, right: 24, bottom: 40, left: 56 };
+const H = 290;
+const PAD = { top: 20, right: 24, bottom: 48, left: 66 };
 const PW = W - PAD.left - PAD.right;
 const PH = H - PAD.top - PAD.bottom;
 
@@ -21,15 +21,28 @@ export function TreeDepthLab() {
     const tree = trainCartTree(LOAN_TRAIN, depth);
     const rects = collectPartitions(tree);
     const leaves = countLeaves(tree);
-    const trainOk = LOAN_TRAIN.filter((r) => predictCartTree(tree, r.credit, r.income) === r.approved).length;
-    const testOk = LOAN_TEST.filter((r) => predictCartTree(tree, r.credit, r.income) === r.approved).length;
+    const trainOk = LOAN_TRAIN.filter(
+      (r) => predictCartTree(tree, r.credit, r.income) === r.approved,
+    ).length;
+    const testResults = LOAN_TEST.map((r) => {
+      const predicted = predictCartTree(tree, r.credit, r.income);
+      return {
+        ...r,
+        predicted,
+        correct: predicted === r.approved,
+      };
+    });
+    const testOk = testResults.filter((r) => r.correct).length;
+    const testMissed = testResults.length - testOk;
     return {
       rects,
       leaves,
+      testResults,
       trainAcc: Math.round((trainOk / LOAN_TRAIN.length) * 100),
       testAcc: Math.round((testOk / LOAN_TEST.length) * 100),
       trainOk,
       testOk,
+      testMissed,
     };
   }, [depth]);
 
@@ -38,12 +51,12 @@ export function TreeDepthLab() {
 
   const insight =
     depth === 1
-      ? 'Depth 1 (Decision Stump): only 1 straight question ("Annual Income >= £46k?"). Too blunt: it approves high-income applicants with poor credit who actually default (Underfitting).'
+      ? `Depth 1 (Decision Stump): asks only 1 straight question ("Annual Income >= £46k?"). Too blunt: ${model.testMissed} unseen test diamonds fail (ringed in coral) because high-income applicants with poor credit get approved by mistake (Underfitting).`
       : depth === 2
-        ? 'Depth 2 (Sweet Spot!): adds ONE Credit Score check on the upper half ("Credit Score >= 635?"). Unseen Test accuracy jumps to 100% (12/12) with just 3 clean rules and zero outlier chasing!'
+        ? `Depth 2 (Sweet Spot!): adds 1 Credit Score check on the upper half ("Credit Score >= 635?"). Unseen Test accuracy hits ${model.testAcc}% (${model.testOk}/12) with just ${model.leaves} clean leaf boxes and zero outlier chasing!`
         : depth === 3
-          ? 'Depth 3 (Starting to Chase Noise): begins carving an extra slice around a single stray outlier dot, causing unseen Test accuracy to dip slightly.'
-          : 'Depth 6 (Overfitted Slivers): reaches 100% Training accuracy (24/24) by wrapping tiny trap boxes around both noisy outlier dots, pulling unseen Test accuracy down to 83%!';
+          ? `Depth 3 (Starting to Chase Noise): begins carving an extra slice around a single stray training outlier, causing ${model.testMissed} unseen test diamond${model.testMissed === 1 ? '' : 's'} (ringed in coral) to fail.`
+          : `Depth 6 (Overfitted Slivers): reaches ${model.trainAcc}% Training accuracy (${model.trainOk}/24) by wrapping tiny trap boxes around noisy outlier dots, causing ${model.testMissed} unseen test diamonds sitting nearby (ringed in coral) to fail and pulling unseen accuracy down to ${model.testAcc}%!`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -55,7 +68,11 @@ export function TreeDepthLab() {
           </span>
         </div>
 
-        <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs" role="group" aria-label="Choose max tree depth">
+        <div
+          className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
+          role="group"
+          aria-label="Choose max tree depth"
+        >
           {([1, 2, 3, 6] as const).map((d) => (
             <button
               key={d}
@@ -77,7 +94,47 @@ export function TreeDepthLab() {
       </div>
 
       <div className="px-4 pb-2 pt-3">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]" aria-label={`Decision tree rectangular partitions at depth ${depth}`}>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[var(--color-text-muted)]">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#4aaa80]" aria-hidden="true" />
+              Filled = Practice
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block h-2.5 w-2.5 rotate-45 border-2 border-[#4aaa80] bg-[var(--color-bg)]"
+                aria-hidden="true"
+              />
+              Hollow = Unseen Test
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[#c45c5c] bg-[#c45c5c]/20"
+                aria-hidden="true"
+              />
+              Coral Ring = Missed Test
+            </span>
+          </div>
+
+          <span
+            className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
+              model.testMissed === 0
+                ? 'border-[#4aaa80]/40 bg-[#4aaa80]/10 text-[#4aaa80]'
+                : 'border-[#c45c5c]/50 bg-[#c45c5c]/15 text-[#c45c5c]'
+            }`}
+          >
+            {model.testMissed === 0
+              ? '0 unseen test errors'
+              : `${model.testMissed} unseen test ${model.testMissed === 1 ? 'error' : 'errors'} ringed`}
+          </span>
+        </div>
+
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
+          aria-label={`Decision tree rectangular partitions at depth ${depth}`}
+        >
+          {/* Partition boxes */}
           {model.rects.map((r, idx) => {
             const x = sx(r.xMin);
             const y = sy(r.yMax);
@@ -99,35 +156,108 @@ export function TreeDepthLab() {
             );
           })}
 
+          {/* Axis ticks */}
+          {[500, 575, 650, 725, 800].map((c) => (
+            <text
+              key={c}
+              x={sx(c)}
+              y={PAD.top + PH + 16}
+              textAnchor="middle"
+              fontSize="10"
+              fontFamily="var(--font-mono)"
+              fill="var(--color-text-subtle)"
+            >
+              {c}
+            </text>
+          ))}
+          {[20, 40, 60, 80, 100].map((inc) => (
+            <text
+              key={inc}
+              x={PAD.left - 8}
+              y={sy(inc) + 4}
+              textAnchor="end"
+              fontSize="10"
+              fontFamily="var(--font-mono)"
+              fill="var(--color-text-subtle)"
+            >
+              £{inc}k
+            </text>
+          ))}
+
+          {/* Plot frame */}
+          <rect
+            x={PAD.left}
+            y={PAD.top}
+            width={PW}
+            height={PH}
+            fill="none"
+            stroke="var(--color-border)"
+            strokeWidth="1"
+          />
+
+          {/* Practice (training) filled circles */}
           {LOAN_TRAIN.map((p) => (
             <circle
               key={p.id}
               cx={sx(p.credit)}
               cy={sy(p.income)}
-              r={5}
+              r={4.8}
               fill={p.approved ? '#4aaa80' : '#c45c5c'}
               stroke="var(--color-bg)"
-              strokeWidth="1.6"
+              strokeWidth="1.5"
             />
           ))}
 
-          {/* Unseen Test diamonds */}
-          {LOAN_TEST.map((p) => {
+          {/* Unseen Test hollow diamonds, with coral ring whenever misclassified */}
+          {model.testResults.map((p) => {
             const cx = sx(p.credit);
             const cy = sy(p.income);
             return (
-              <polygon
-                key={p.id}
-                points={`${cx},${Number((cy - 5).toFixed(1))} ${Number((cx + 5).toFixed(1))},${cy} ${cx},${Number((cy + 5).toFixed(1))} ${Number((cx - 5).toFixed(1))},${cy}`}
-                fill="none"
-                stroke={p.approved ? '#4aaa80' : '#c45c5c'}
-                strokeWidth="2"
-              />
+              <g key={p.id}>
+                {!p.correct && (
+                  <>
+                    <circle cx={cx} cy={cy} r={11.5} fill="#c45c5c" fillOpacity={0.22} />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={10.5}
+                      fill="none"
+                      stroke="#c45c5c"
+                      strokeWidth="2.2"
+                    />
+                  </>
+                )}
+                <polygon
+                  points={`${cx},${Number((cy - 5.2).toFixed(1))} ${Number((cx + 5.2).toFixed(1))},${cy} ${cx},${Number((cy + 5.2).toFixed(1))} ${Number((cx - 5.2).toFixed(1))},${cy}`}
+                  fill="var(--color-bg)"
+                  stroke={p.approved ? '#4aaa80' : '#c45c5c'}
+                  strokeWidth="2.2"
+                />
+              </g>
             );
           })}
 
-          <text x={PAD.left + PW / 2} y={H - 8} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Filled circles = Training Loans · Hollow diamonds = Unseen Test Loans · Dashed lines = Tree Cuts
+          {/* Crisp X/Y axis labels */}
+          <text
+            x={PAD.left + PW / 2}
+            y={H - 8}
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="600"
+            fill="var(--color-text-muted)"
+          >
+            Credit Score
+          </text>
+          <text
+            x={16}
+            y={PAD.top + PH / 2}
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="600"
+            fill="var(--color-text-muted)"
+            transform={`rotate(-90 16 ${PAD.top + PH / 2})`}
+          >
+            Annual Income
           </text>
         </svg>
       </div>
@@ -136,25 +266,29 @@ export function TreeDepthLab() {
         <div className="grid grid-cols-3 gap-2.5 text-xs">
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 text-center">
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">Leaf Boxes</span>
-            <p className="mt-0.5 font-mono text-base font-bold text-[var(--color-text)]">{model.leaves}</p>
+            <div className="mt-0.5 font-mono text-base font-bold text-[var(--color-text)]">{model.leaves}</div>
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 text-center">
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">Train Accuracy</span>
-            <p className="mt-0.5 font-mono text-base font-bold text-[var(--color-text)]">
+            <div className="mt-0.5 font-mono text-base font-bold text-[var(--color-text)]">
               {model.trainAcc}% ({model.trainOk}/24)
-            </p>
+            </div>
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 text-center">
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">Unseen Test</span>
-            <p className={`mt-0.5 font-mono text-base font-bold ${model.testAcc >= 90 ? 'text-[var(--color-domain-4)]' : 'text-[#d4904a]'}`}>
+            <div
+              className={`mt-0.5 font-mono text-base font-bold ${
+                model.testAcc >= 90 ? 'text-[var(--color-domain-4)]' : 'text-[#c45c5c]'
+              }`}
+            >
               {model.testAcc}% ({model.testOk}/12)
-            </p>
+            </div>
           </div>
         </div>
 
-        <p aria-live="polite" className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+        <div aria-live="polite" className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
           {insight}
-        </p>
+        </div>
       </div>
     </div>
   );

@@ -10,51 +10,51 @@
     {
       "id": "svm-q1",
       "type": "multiple-choice",
-      "question": "You delete 10 training dots that sit far away from the decision boundary (deep inside their own class territories) and retrain a hard-margin linear SVM. What happens to the decision boundary?",
+      "question": "You delete 10 training dots that sit far away from the decision boundary (deep inside their own class territories) and retrain a linear SVM. What happens to the decision boundary?",
       "options": [
-        "Nothing changes at all, because only Support Vectors sitting on the margin kerbs determine the hyperplane",
-        "The margin collapses to zero",
-        "The line flips 90 degrees immediately",
-        "The model switches automatically to an RBF kernel"
+        "Nothing changes at all, because only the Support Vectors sitting on the highway curbs hold the boundary in place",
+        "The safety street collapses to zero width",
+        "The boundary flips 90 degrees immediately",
+        "The model switches automatically to a curved RBF kernel"
       ],
       "correct": 0,
-      "explanation": "Far-away interior points have zero Lagrange multiplier (alpha = 0) and zero hinge loss. Removing or nudging them leaves the optimal SVM hyperplane completely unchanged.",
+      "explanation": "Far-away interior dots have zero effect on an SVM's highway. Only the boundary dots touching the two curbs (the Support Vectors) determine where the center line sits, so deleting or nudging distant dots leaves the boundary completely unchanged.",
       "linkedObjective": "svm-obj-1"
     },
     {
       "id": "svm-q2",
       "type": "multiple-choice",
-      "question": "Your noisy dataset has a few mislabelled outliers near the boundary. Setting C = 1,000 causes Training accuracy to jump while Validation accuracy drops sharply. Why?",
+      "question": "Your noisy dataset has a few mislabeled outliers near the boundary. Setting strictness C = 1,000 causes training accuracy to jump while unseen test accuracy drops sharply. Why?",
       "options": [
-        "Very large C heavily penalizes every margin violation, forcing a razor-thin twisted street that overfits noisy outliers",
-        "Large C widens the margin too much and causes underfitting",
+        "Very large C heavily punishes every dot inside the street, twisting the highway into a razor-thin line that overfits noisy outliers",
+        "Large C widens the safety street too much and causes underfitting",
         "Large C deletes all Support Vectors",
-        "Large C turns off feature scaling"
+        "Large C turns off feature rescaling"
       ],
       "correct": 0,
-      "explanation": "Lowering C relaxes the penalty on slack violations, letting the SVM keep a wider, calmer safety margin that generalizes far better on unseen data.",
+      "explanation": "Think of C as a strictness dial. Lowering C makes the SVM more forgiving, letting a few noisy dots step into the buffer street so it can keep a wide, calm highway that generalizes far better on unseen data.",
       "linkedObjective": "svm-obj-2"
     },
     {
       "id": "svm-q3",
       "type": "multiple-choice",
-      "question": "You fit an RBF Kernel SVM with gamma = 100 and see tiny circular bubbles tightly hugging every single training point (including outliers). What is happening?",
+      "question": "You fit an RBF Kernel SVM with a huge gamma value and see tiny circular bubbles tightly hugging every single training dot (including a lone outlier). What is happening?",
       "options": [
-        "Severe overfitting (high variance) because huge gamma shrinks each point's Gaussian influence radius into a sharp local island",
-        "Severe underfitting (high bias) because huge gamma forces a flat straight line",
-        "Data leakage from StandardScaler",
-        "Perfect generalization"
+        "Overfitting, because huge gamma shrinks each dot's bell-shaped hill into a tiny needle-sharp private island",
+        "Underfitting, because huge gamma forces an almost flat straight line",
+        "The Kernel Trick failed to separate the classes",
+        "The model found the widest possible straight highway"
       ],
       "correct": 0,
-      "explanation": "In K(x, z) = exp(-gamma ||x - z||²), very large gamma makes similarity vanish rapidly with distance, turning each training point into its own tiny overfitted island.",
+      "explanation": "Gamma controls how wide or narrow each dot's bell-shaped hill of influence is. Huge gamma makes every hill razor-narrow, wrapping private bubbles around individual training dots and noisy outliers instead of tracing the smooth boundary between classes.",
       "linkedObjective": "svm-obj-4"
     },
     {
       "id": "svm-q4",
       "type": "true-or-false",
-      "statement": "Because SVMs rely on geometric margin width and pairwise Euclidean distances, skipping StandardScaler on mixed-unit columns can distort the boundary severely.",
+      "statement": "Because SVMs measure highway widths and bell-hill distances directly across your chart axes, skipping feature rescaling on mixed-unit columns (like salary in thousands vs. voltage in single digits) can distort the boundary severely.",
       "correct": true,
-      "explanation": "True! Always wrap StandardScaler immediately ahead of SVC inside a scikit-learn Pipeline so every column contributes fairly to margins and kernel distances.",
+      "explanation": "True! Always rescale every feature column to the same range before training an SVM so large-number columns do not dominate distance calculations and warp the highway or curved RBF boundaries.",
       "linkedObjective": "svm-obj-4"
     }
   ]

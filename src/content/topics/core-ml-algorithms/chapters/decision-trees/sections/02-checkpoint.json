@@ -10,51 +10,51 @@
     {
       "id": "dt-q1",
       "type": "multiple-choice",
-      "question": "A node contains 20 Approved loans and 0 Rejected loans. What are its Gini Impurity and Shannon Entropy?",
+      "question": "A leaf box contains 20 Approved loans and 0 Rejected loans. What are its Gini Impurity and Shannon Entropy?",
       "options": [
-        "Both equal 0.00 (the node is completely pure, so no further split is needed)",
+        "Both equal 0.00 (the bucket is completely pure, so no further split is needed)",
         "Gini = 0.50 and Entropy = 1.00",
         "Gini = 1.00 and Entropy = 0.00",
         "Both equal 20.0"
       ],
       "correct": 0,
-      "explanation": "A pure bucket has zero uncertainty or class mixing, so both Gini Impurity and Shannon Entropy drop to exactly 0.",
+      "explanation": "A pure single-color bucket has zero mixing, so both Gini Impurity and Shannon Entropy drop to 0.00 and the tree stops splitting.",
       "linkedObjective": "dt-obj-2"
     },
     {
       "id": "dt-q2",
       "type": "multiple-choice",
-      "question": "Your unconstrained Decision Tree hits 100% Training accuracy with 42 tiny leaves, yet drops to 76% on unseen Test data. Which action directly cures this?",
+      "question": "Your unlimited Decision Tree hits 100% Training accuracy with 42 tiny leaves, yet drops to 76% on unseen Test data. Which action directly cures this?",
       "options": [
-        "Prune complexity by limiting max_depth, raising min_samples_leaf, or tuning ccp_alpha via cross-validation",
-        "Apply StandardScaler before fitting the tree",
-        "Switch from Gini to Entropy with unlimited depth",
+        "Apply depth brakes: cap Max Depth, raise Minimum Rows per Box, or prune weak branches",
+        "Rescale every column to the exact same range before fitting the tree",
+        "Switch from Gini Impurity to Shannon Entropy while keeping unlimited depth",
         "Duplicate the training rows ten times"
       ],
       "correct": 0,
-      "explanation": "Unconstrained trees memorize noise into tiny overfitted leaf boxes. Bounding depth, minimum leaf size, or cost-complexity pruning (ccp_alpha) removes noisy branches.",
+      "explanation": "An unconstrained tree memorizes noisy outliers into tiny overfitted leaf boxes. Capping Max Depth, requiring a Minimum Rows per Box, or pruning weak branches (cost-complexity pruning) removes noisy splits so unseen accuracy recovers.",
       "linkedObjective": "dt-obj-3"
     },
     {
       "id": "dt-q3",
       "type": "true-or-false",
-      "statement": "Just like KNN and Ridge Regression, a Decision Tree breaks if you forget to scale Annual Salary (£) and Age (years) to the same range.",
+      "statement": "A Decision Tree breaks if you multiply Annual Income by 1,000 (turning £45k into 45,000) without rescaling it to match Credit Score.",
       "correct": false,
-      "explanation": "False! Decision Trees test single-column rank thresholds (e.g., Salary >= £45,000), making them completely invariant to monotonic feature scaling.",
+      "explanation": "False! Decision Trees test one column at a time with a simple cutoff fence. Multiplying Income by 1,000 just shifts the cutoff number along with the units while separating the exact same borrowers.",
       "linkedObjective": "dt-obj-1"
     },
     {
       "id": "dt-q4",
       "type": "multiple-choice",
-      "question": "You tweak just 3% of your training rows and refit a single CART tree. The root feature changes completely and test predictions jump around. What fundamental weakness did you just witness?",
+      "question": "You tweak just 3% of your training rows and refit a single Decision Tree. The very first root question changes completely and predictions shift across the whole map. What weakness did you just witness?",
       "options": [
-        "High variance (instability of greedy top-down splits), which ensemble methods like Random Forests solve by averaging many diverse trees",
-        "Underfitting due to linear assumptions",
-        "Data leakage from the validation split",
-        "Feature scaling distortion"
+        "Instability (high variance): every deeper branch depends on the top cut, which is why Random Forests average many trees together",
+        "Underfitting because the tree only draws smooth diagonal lines",
+        "Feature scaling distortion from mixed units",
+        "Choosing Gini Impurity instead of Shannon Entropy"
       ],
       "correct": 0,
-      "explanation": "Because every deeper branch inherits the root split, tiny data perturbations can restructure an entire tree, giving single trees high variance.",
+      "explanation": "Because every deeper branch inherits the first split, small changes to a few borderline rows can flip the root cut and redraw the whole tree. That extreme sensitivity is called high variance.",
       "linkedObjective": "dt-obj-4"
     }
   ]

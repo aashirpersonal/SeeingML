@@ -6,10 +6,10 @@ order: 1
 title: "Decision Trees Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "A Decision Tree learns a flowchart of simple yes/no threshold fences, greedily picking whichever cut makes the two child buckets purest."
-  - "Gini Impurity and Shannon Entropy measure node messiness identically in practice (0 = pure, peak at 50/50); CART prefers Gini purely because it avoids logarithms."
-  - "Left unconstrained, a deep tree memorizes every single noisy outlier into surgical sliver boxes; restrict max_depth, min_samples_leaf, or ccp_alpha pruning to generalize."
-  - "Single trees need zero feature scaling and are effortless to explain to regulators, yet suffer from high variance and jagged staircases on diagonal patterns."
+  - "A Decision Tree learns a flowchart of simple yes/no threshold fences, picking whichever straight cut makes the two resulting buckets purest."
+  - "Gini Impurity and Shannon Entropy score bucket messiness in almost the exact same shape (0.00 = completely pure, peaking at a 50/50 mix), so standard trees use Gini simply because it is faster to compute."
+  - "Left unconstrained, a deep tree memorizes noisy outliers into tiny boxes; stopping early with Max Depth, Minimum Rows per Box, or Pruning weak branches keeps it accurate on unseen data."
+  - "Single trees need zero feature scaling and are easy to explain, yet they suffer from instability (high variance) when tiny tweaks hit the data and from jagged staircases on diagonal patterns."
 ---
 
 import { TreeSplitCutLab } from '@components/labs/decision-trees/TreeSplitCutLab';
@@ -17,53 +17,62 @@ import { TreeDepthLab } from '@components/labs/decision-trees/TreeDepthLab';
 import { GiniVsEntropyLab } from '@components/labs/decision-trees/GiniVsEntropyLab';
 import { TreeInstabilityLab } from '@components/labs/decision-trees/TreeInstabilityLab';
 
-Think of how a veteran bank officer reviews small-business loan applications. They do not multiply weights by a sigmoid curve in their head. They follow a crisp mental checklist: *First, is the Credit Score at least 635? If yes, is Annual Income above £45k?*
+Think of how a veteran bank officer reviews small-business loan applications. They do not calculate a complicated weighted formula in their head. They follow a crisp mental checklist: *First, is the Credit Score at least 635? If yes, is Annual Income above £45k?*
 
-A **Decision Tree** discovers that exact checklist automatically from past data. At every step, it draws one straight vertical or horizontal fence through your scatter plot, trying to separate Approved loans cleanly from Rejected loans so each new bucket is as **pure** (single-colour) as possible.
+A **Decision Tree** discovers that exact checklist automatically from past data. At every step, it draws one straight vertical or horizontal fence through your scatter plot, trying to separate Approved loans cleanly from Rejected loans so each new bucket is as **pure** (single-color) as possible.
 
-Switch between **Credit Score** and **Annual Income** below, slide the decision fence, and watch **Gini Impurity Reduction** climb to its exact mathematical peak!
+To measure how mixed a bucket is, the tree scores **Bucket Messiness (Gini Impurity)**: **`0.00`** means a completely pure bucket where every borrower belongs to the same class, while **`0.50`** is the messiest possible 50/50 split. At every step, the tree checks every candidate fence and picks whichever cut drops messiness the most!
+
+Switch between **Credit Score** and **Annual Income** below, slide the decision fence, and watch **Purity Gain (Gini Impurity Reduction)** climb to its peak!
 
 <div id="split-fences" class="scroll-mt-24"></div>
 
 <TreeSplitCutLab client:load />
 
-Notice a massive everyday superpower of Decision Trees: **they do not care about feature scaling!** Whether Annual Income is written in pounds (`£45,000`) or thousands (`45`), the exact same rank-order fence separates the exact same applicants.
+Notice a massive everyday superpower of Decision Trees: **they do not care about feature scaling!** Whether Annual Income is written in pounds (`£46,000`) or thousands (`46`), multiplying Income by 1,000 simply shifts the cutoff number along with the units while separating the exact same borrowers.
 
 ---
 
 ## How a Decision Tree Grows: Splits, Depth & Overfitting
 
-Once the root question splits the room in two, the tree repeats the exact same trick inside each child bucket (called **recursive binary splitting**).
+Once the first question splits the room in two, the tree repeats the exact same trick inside each new bucket (called **recursive binary splitting**). When a bucket stops splitting, it becomes a **leaf**: a final answer box at the bottom of the tree that votes Approved or Rejected for every borrower who lands inside it.
 
-One question gives a blunt **Decision Stump** (`Depth 1`). Two or three levels carve sensible approval rules. What happens if you let the tree keep growing to `Depth 6`? Click through the depths below and watch both **Training Accuracy** and **Unseen Test Accuracy** (the hollow diamonds)!
+One question gives a blunt **Decision Stump** (`Depth 1`, just 2 leaves). Two levels carve clean, sensible approval rules. What happens if you let the tree keep growing to `Depth 6`? Click through the depths below and watch both **Training Accuracy** (filled circles) and **Unseen Test Accuracy** (hollow diamonds)!
 
 <div id="tree-depth" class="scroll-mt-24"></div>
 
 <TreeDepthLab client:load />
 
-Look closely at **Depth 6**: it hits `100%` on the Training circles by carving tiny surgical trap boxes around the two noisy outlier applicants, immediately misclassifying unseen Test diamonds sitting nearby! That is why production trees ALWAYS use regularization controls like `max_depth`, `min_samples_leaf`, or **cost-complexity pruning** (`ccp_alpha`).
+Look closely at **Depth 6**: it hits `100%` on the Training circles by carving tiny surgical trap boxes around the two noisy outlier applicants, immediately misclassifying unseen Test diamonds sitting nearby (ringed in coral). That is why production trees always use simple depth brakes to stop overfitting:
+
+- **Max Depth:** Cap how many follow-up questions the flowchart is allowed to ask from top to bottom.
+- **Minimum Rows per Box:** Refuse to create a final leaf unless it holds enough borrowers to represent a real pattern rather than a single noisy outlier.
+- **Pruning weak branches:** Grow the tree first, then trim back extra branches whose tiny purity gain does not justify the added complexity (formally called **cost-complexity pruning**).
 
 ---
 
 ## Gini Impurity vs. Shannon Entropy: does it matter?
 
-Open scikit-learn's `DecisionTreeClassifier` and you immediately meet a choice: `criterion="gini"` (default) or `criterion="entropy"`. Both formulas score how mixed a bucket is (`0` when completely pure, maximum when split 50/50).
+Picture a bucket of loan applicants as a **jar of green (Approved) and coral (Rejected) marbles**. Standard decision trees offer two classic ways to score how mixed that jar is, and both give **`0.00`** when every marble is the same color and hit their peak at an even 50/50 mix:
 
-Drag the bucket mix slider below to see both curves side by side, along with half-Entropy drawn as a dashed line.
+- **Gini Impurity** asks: *If you grab two marbles at random, how likely are they to be different colors?*
+- **Shannon Entropy** asks: *How many yes/no guesses would it take to figure out the color of a marble you pull blindly from the jar?*
+
+Drag the bucket mix slider below to see the marble jar shift from pure to 50/50 and watch both curves side by side, along with half-Entropy drawn as a dashed line.
 
 <div id="gini-vs-entropy" class="scroll-mt-24"></div>
 
 <GiniVsEntropyLab client:load />
 
-Because their curves share practically the identical bowl shape, **Gini and Entropy choose the exact same split roughly 98% of the time**. Standard CART implementations default to Gini simply because squaring numbers (`p²`) runs faster than computing logarithms (`log₂ p`).
+Because their curves share practically the identical arch shape, **Gini Impurity and Shannon Entropy choose the exact same split roughly 98% of the time**. Standard decision trees default to Gini simply because squaring simple fractions runs faster than calculating Entropy's curved surprise scores, so switching between them rarely moves your accuracy.
 
 ---
 
 ## The two blind spots of a single Decision Tree
 
-If Decision Trees are fast, scale-free, and readable by non-technical stakeholders, why do Kaggle winners and production teams almost never ship a **single** tree?
+Decision Trees are fast, readable by non-technical stakeholders, and completely unfazed by feature units: multiply Annual Income by 1,000 and the cutoff simply shifts along with the units without changing a single split. So why do Kaggle winners and production teams almost never ship a **single** tree?
 
-Explore both weaknesses below: extreme **Instability (High Variance)** when just a few rows change, and clunky **Staircase Boundaries** whenever a real-world rule tilts diagonally.
+Explore both weaknesses below. First is **Instability** (high sensitivity to tiny data tweaks, which ML practitioners call **high variance**): because every deeper branch depends on the very first question, changing just a few borderline rows can flip the whole tree from the root down. Second is the **Staircase Trap**: whenever a real-world rule tilts diagonally, straight horizontal and vertical fences force clunky jagged steps.
 
 <div id="tree-limits" class="scroll-mt-24"></div>
 
@@ -109,10 +118,8 @@ print(export_text(tree, feature_names=["credit_score", "annual_income"]))`}</Cod
 
 ---
 
----
-
 **How do we cure a single tree's jitteriness?**
 
-You just saw a single tree swing wildly when 4 borderline rows changed. Imagine instead growing **100 slightly different trees** on random slices of your data and features, and letting the whole forest vote together.
+You just saw a single tree swing wildly when 3 borderline rows changed. Imagine instead growing **100 slightly different trees** on random slices of your data and features, and letting the whole forest vote together.
 
 Next up: [Random Forests](/learn/random-forests/).

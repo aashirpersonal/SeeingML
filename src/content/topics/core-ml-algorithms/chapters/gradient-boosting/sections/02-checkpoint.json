@@ -10,29 +10,29 @@
     {
       "id": "gb-q1",
       "type": "multiple-choice",
-      "question": "In Squared-Error Gradient Boosting, what target values does Tree #2 actually train on?",
+      "question": "In Gradient Boosting for predicting numbers (like hourly bike rentals), what target values does Tree #2 actually train on?",
       "options": [
-        "The leftover residuals (Actual minus Prediction) that Tree #1 failed to explain",
-        "A completely independent bootstrap sample of the raw target y",
-        "The exact same raw target y with double the depth",
-        "Only the held-out test set rows"
+        "The leftover errors (Actual minus Predicted) that Tree #1 failed to explain",
+        "A completely separate random sample of the original bike counts",
+        "The exact same original bike counts, just using a much deeper tree",
+        "Only the held-out unseen test rows"
       ],
       "correct": 0,
-      "explanation": "Gradient Boosting works like a sequential relay: each new shallow tree fits the negative gradients (which equal raw residuals y - y_hat for MSE) left behind by the existing ensemble.",
+      "explanation": "Gradient Boosting works like a sequential relay: each new shallow tree trains strictly on the leftover errors (Actual minus Predicted, also called residuals) left behind by the earlier trees.",
       "linkedObjective": "gb-obj-1"
     },
     {
       "id": "gb-q2",
       "type": "multiple-choice",
-      "question": "You train Gradient Boosting with learning_rate = 0.80 and 500 trees. Training RMSE hits 0.1, yet Validation RMSE rises sharply after round 25. What is the cleanest fix?",
+      "question": "You train Gradient Boosting with a large step size (learning rate = 0.80) and 500 trees. Practice Miss (Train RMSE) hits 0.1 bikes, yet Unseen Test Miss (Validation RMSE) rises sharply after round 25. What is the cleanest fix?",
       "options": [
-        "Lower learning_rate (e.g., 0.05) and enable early_stopping on a validation split so training halts at the sweet spot",
-        "Increase learning_rate to 1.5 so it converges faster",
-        "Increase max_depth to 30",
-        "Apply StandardScaler before boosting"
+        "Lower the learning rate (for example, to 0.05) and turn on Early Stopping on a validation split so training pauses at the sweet spot",
+        "Raise the learning rate to 1.5 so the trees learn even faster",
+        "Make every single tree 30 levels deep",
+        "Remove the validation split so the model can train on every row"
       ],
       "correct": 0,
-      "explanation": "A high learning rate leaps aggressively onto noisy residuals and overfits rapidly. Smaller shrinkage steps paired with early stopping yield far better validation generalization.",
+      "explanation": "A large learning rate leaps aggressively onto noisy training blips and overfits quickly. Smaller shrinkage steps paired with Early Stopping yield far lower unseen test error.",
       "linkedObjective": "gb-obj-2"
     },
     {
@@ -40,7 +40,7 @@
       "type": "true-or-false",
       "statement": "Just like Random Forests, you can always safely increase the number of trees in Gradient Boosting to 10,000 without any risk of overfitting.",
       "correct": false,
-      "explanation": "False! Because each new boosted tree chases remaining training residuals, running too many rounds eventually memorizes noise and hurts validation performance unless guarded by early stopping and regularization.",
+      "explanation": "False! Random Forests average independent trees and plateau safely, whereas each new boosted tree chases leftover training errors. Running too many rounds without Early Stopping eventually memorizes noise and makes unseen test error climb back up.",
       "linkedObjective": "gb-obj-3"
     },
     {
@@ -48,13 +48,13 @@
       "type": "multiple-choice",
       "question": "You have a 5-million-row e-commerce table with 40 numeric columns and need rapid training iterations. Which Gradient Boosting innovation makes LightGBM dramatically faster than classic exact trees?",
       "options": [
-        "Histogram binning (bucketing continuous values into ~256 discrete bins) combined with leaf-wise growth",
+        "Histogram binning (grouping numbers into roughly 256 tidy buckets) combined with leaf-wise growth (splitting the biggest-error box first)",
         "Removing all decision trees and fitting a single straight line",
-        "Running brute-force K-Nearest Neighbors on every row",
-        "Training only 1 tree of depth 1"
+        "Measuring the distance between every single pair of rows one by one",
+        "Training only 1 tiny tree with a single split"
       ],
       "correct": 0,
-      "explanation": "Histogram binning avoids sorting millions of exact floating-point thresholds at every split, speeding up tree construction by an order of magnitude with near-identical accuracy.",
+      "explanation": "Histogram binning avoids checking millions of exact decimal cutoffs at every split, and leaf-wise growth focuses work on whichever single box fixes the biggest error next, speeding up training dramatically with near-identical accuracy.",
       "linkedObjective": "gb-obj-4"
     }
   ]

@@ -14,9 +14,9 @@ export interface Centroid {
 
 export const CLUSTER_COLORS = ['#4aaa80', '#d4904a', '#4aadbd', '#9b7be6', '#c45c5c', '#c9a227', '#5e8fd4', '#d46ea2'] as const;
 
-// 32 unlabelled delivery addresses clustered naturally into 4 city neighbourhoods
+// 32 unlabeled delivery addresses clustered naturally into 4 city neighborhoods
 export const CITY_PINS: readonly CityPin[] = [
-  // NW neighbourhood (~22, 78)
+  // NW neighborhood (~22, 78)
   { id: 'nw1', x: 14, y: 84 },
   { id: 'nw2', x: 20, y: 88 },
   { id: 'nw3', x: 27, y: 82 },
@@ -25,7 +25,7 @@ export const CITY_PINS: readonly CityPin[] = [
   { id: 'nw6', x: 30, y: 72 },
   { id: 'nw7', x: 18, y: 67 },
   { id: 'nw8', x: 25, y: 89 },
-  // NE neighbourhood (~78, 76)
+  // NE neighborhood (~78, 76)
   { id: 'ne1', x: 70, y: 82 },
   { id: 'ne2', x: 76, y: 86 },
   { id: 'ne3', x: 84, y: 80 },
@@ -34,7 +34,7 @@ export const CITY_PINS: readonly CityPin[] = [
   { id: 'ne6', x: 88, y: 70 },
   { id: 'ne7', x: 75, y: 66 },
   { id: 'ne8', x: 82, y: 88 },
-  // SW neighbourhood (~24, 24)
+  // SW neighborhood (~24, 24)
   { id: 'sw1', x: 15, y: 30 },
   { id: 'sw2', x: 22, y: 34 },
   { id: 'sw3', x: 29, y: 27 },
@@ -43,7 +43,7 @@ export const CITY_PINS: readonly CityPin[] = [
   { id: 'sw6', x: 32, y: 18 },
   { id: 'sw7', x: 20, y: 14 },
   { id: 'sw8', x: 14, y: 24 },
-  // SE neighbourhood (~76, 24)
+  // SE neighborhood (~76, 24)
   { id: 'se1', x: 68, y: 30 },
   { id: 'se2', x: 75, y: 33 },
   { id: 'se3', x: 83, y: 28 },
@@ -153,7 +153,9 @@ export interface LloydFrame {
   readonly title: string;
   readonly phase: 'init' | 'assign' | 'update' | 'converged';
   readonly centroids: readonly Centroid[];
+  readonly prevCentroids?: readonly Centroid[];
   readonly assignments: readonly number[] | null;
+  readonly switchedIndices?: readonly number[];
   readonly wcss: number | null;
   readonly note: string;
 }
@@ -164,12 +166,12 @@ export function buildLloydFrames(
 ): LloydFrame[] {
   const frames: LloydFrame[] = [
     {
-      title: 'Step 0: Drop Random Hubs',
+      title: 'Step 0: Drop Starting Hubs',
       phase: 'init',
       centroids: startCentroids,
       assignments: null,
       wcss: null,
-      note: 'Zero labels exist! We drop 4 starting delivery hub pins near the middle of the city. Every customer address is still unassigned grey.',
+      note: 'Zero neighborhood labels exist! We drop 4 starting hubs (centroids) near the middle of the city. Every home pin starts gray and unassigned. Click Next Step to assign each home to its closest hub.',
     },
   ];
 
@@ -179,17 +181,32 @@ export function buildLloydFrames(
   for (let iter = 1; iter <= 5; iter++) {
     const assignments = assignPoints(points, centroids);
     const wcssAssign = computeWcss(points, assignments, centroids);
-    const changed = !prevAssignments || assignments.some((a, idx) => a !== prevAssignments![idx]);
+    const switchedIndices: number[] = prevAssignments
+      ? assignments.reduce<number[]>((acc, a, idx) => {
+          if (a !== prevAssignments![idx]) acc.push(idx);
+          return acc;
+        }, [])
+      : [];
+    const changed = !prevAssignments || switchedIndices.length > 0;
+
+    let assignNote: string;
+    if (!changed) {
+      assignNote = `Converged (stopped moving)! Zero homes switched hubs, so the loop finishes cleanly at a Total Distance Score (WCSS) of ${wcssAssign.toLocaleString()}.`;
+    } else if (!prevAssignments) {
+      assignNote = `Every home locks onto whichever hub (centroid) is closest in straight-line distance. Total Distance Score (WCSS) = ${wcssAssign.toLocaleString()}. Click Next Step to slide each hub to its group center.`;
+    } else {
+      const noun = switchedIndices.length === 1 ? 'home switched' : 'homes switched';
+      assignNote = `${switchedIndices.length} border ${noun} to a closer hub (highlighted with rings) in straight-line distance, dropping Total Distance Score (WCSS) to ${wcssAssign.toLocaleString()}.`;
+    }
 
     frames.push({
-      title: `Round ${iter}A: Assign Nearest Hub`,
+      title: changed ? `Round ${iter}A: Assign Nearest Hub` : `Round ${iter}A: Converged (Stopped Moving)`,
       phase: changed ? 'assign' : 'converged',
       centroids,
       assignments,
+      switchedIndices: prevAssignments ? switchedIndices : undefined,
       wcss: wcssAssign,
-      note: changed
-        ? `Every customer address locks onto whichever hub is physically closest (Euclidean distance). WCSS Inertia = ${wcssAssign}.`
-        : `Converged! Zero customers switched hubs, so Lloyd's Algorithm halts cleanly at WCSS = ${wcssAssign}!`,
+      note: assignNote,
     });
 
     if (!changed) break;
@@ -197,12 +214,13 @@ export function buildLloydFrames(
     const nextCentroids = recomputeCentroids(points, assignments, centroids);
     const wcssMove = computeWcss(points, assignments, nextCentroids);
     frames.push({
-      title: `Round ${iter}B: Move Hubs to Mean`,
+      title: `Round ${iter}B: Move Hubs to Center`,
       phase: 'update',
       centroids: nextCentroids,
+      prevCentroids: centroids,
       assignments,
       wcss: wcssMove,
-      note: `Each hub glides to the exact centre of gravity (average X, average Y) of its assigned customers, slashing WCSS Inertia down to ${wcssMove}!`,
+      note: `Each hub (centroid) glides from its faded ghost ring to the exact center of gravity (average X, average Y) of its assigned homes, cutting Total Distance Score (WCSS) down to ${wcssMove.toLocaleString()}!`,
     });
 
     centroids = nextCentroids;
