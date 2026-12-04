@@ -78,6 +78,25 @@ const citationOnlineDate = updatedAt ? updatedAt.slice(0, 10).replace(/-/g, '/')
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#7c6fcd" />
 
+    {import.meta.env.PROD && (
+      <>
+        <!-- Google Analytics (Google tag) -->
+        <script
+          is:inline
+          async
+          fetchpriority="low"
+          src="https://www.googletagmanager.com/gtm.js?id=GTM-P9TPSQHW"
+        ></script>
+        <script is:inline>
+          window.dataLayer = window.dataLayer || [];
+          function gtag() {
+            dataLayer.push(arguments);
+          }
+          gtag('js', new Date());
+        </script>
+      </>
+    )}
+
     <!-- Primary meta -->
     <meta name="description" content={description} />
     {keywords.length > 0 && <meta name="keywords" content={keywords.join(', ')} />}
