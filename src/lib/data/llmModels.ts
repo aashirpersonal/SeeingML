@@ -28,9 +28,20 @@ export interface ModelPreset {
   readonly mlaLatentDim?: number;
   // Fraction of layers with growing Transformer KV cache (e.g. 0.25 for 3:1 DeltaNet/KDA, 0.12 for 9:1 Mamba-2)
   readonly attentionLayerRatio?: number;
+  // Cross-layer sparse/pooled global KV effective layer count (e.g. DeepSeek V4.1 CSA2: 4 sources w/ 2x pooling = 2.5)
+  readonly kvEffectiveLayers?: number;
+  // Native compressed KV cache bytes per element (e.g. CSA2 MXFP4 global KV ~0.618 B/elem -> ~890 B/tok)
+  readonly kvNativeBytesPerElem?: number;
   // Sliding Window Attention (e.g. Gemma 3/4 5:1 local-to-global ratio at 1024 window)
   readonly swaLocalRatio?: number;
   readonly swaWindow?: number;
+  // Native mixed-precision checkpoint specs (e.g. DeepSeek-V4.1-Flash MXFP4 experts + MXFP8 Engram = 5.35 bpw)
+  readonly nativeQuantLabel?: string;
+  readonly nativeWeightsBpw?: number;
+  readonly nativeActiveBpw?: number;
+  // Non-uniform host-RAM offloadable lookup tables (e.g. DeepSeek-V4.1 196.6B FP8 Engram tables = 183.1 GiB)
+  readonly offloadableTableGB?: number;
+  readonly offloadableTableLabel?: string;
   readonly defaultContext: number;
   readonly maxContext: number;
   readonly defaultQuantId?: QuantId;
@@ -61,8 +72,15 @@ interface CompactModelInput {
   attn: AttentionType;
   mlaDim?: number;
   attnRatio?: number;
+  kvEffLayers?: number;
+  kvNativeBytes?: number;
   swaRatio?: number;
   swaWin?: number;
+  nativeQuantLabel?: string;
+  nativeWeightsBpw?: number;
+  nativeActiveBpw?: number;
+  offloadableTableGB?: number;
+  offloadableTableLabel?: string;
   maxCtx?: number;
   defCtx?: number;
   defQuant?: QuantId;
@@ -136,8 +154,15 @@ function m(x: CompactModelInput): ModelPreset {
     attentionType: x.attn,
     mlaLatentDim: x.mlaDim,
     attentionLayerRatio: x.attnRatio,
+    kvEffectiveLayers: x.kvEffLayers,
+    kvNativeBytesPerElem: x.kvNativeBytes,
     swaLocalRatio: x.swaRatio,
     swaWindow: x.swaWin,
+    nativeQuantLabel: x.nativeQuantLabel,
+    nativeWeightsBpw: x.nativeWeightsBpw,
+    nativeActiveBpw: x.nativeActiveBpw,
+    offloadableTableGB: x.offloadableTableGB,
+    offloadableTableLabel: x.offloadableTableLabel,
     defaultContext: x.defCtx ?? Math.min(16384, maxCtx),
     maxContext: maxCtx,
     defaultQuantId: x.defQuant,
@@ -923,24 +948,37 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
   }),
   m({
     id: 'deepseek-v4.1-flash',
-    name: 'DeepSeek V4.1 Flash (552B)',
+    name: 'DeepSeek V4.1 Flash (763B-A16B)',
     family: 'DeepSeek',
-    aliases: 'DeepSeek V4.1 Flash 1017 Max',
-    hf: 'deepseek-ai/DeepSeek-V4.1-Flash',
-    totalB: 552,
-    activeB: 28,
+    aliases: 'DeepSeek V4.1 Flash 1017 Max DeepSeek-V4.1-Flash-1017',
+    hf: 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+    totalB: 763.21,
+    activeB: 16,
+    vision: true,
     featured: true,
-    layers: 64,
-    hidden: 7168,
-    heads: 128,
-    kvHeads: 128,
-    headDim: 128,
+    layers: 40,
+    hidden: 5120,
+    heads: 64,
+    kvHeads: 1,
+    headDim: 512,
+    vocab: 129280,
+    ffn: 2304,
+    tied: false,
     attn: 'mla',
     mlaDim: 576,
+    attnRatio: 0.1,
+    kvEffLayers: 2.5,
+    kvNativeBytes: 0.618,
+    swaWin: 128,
+    nativeQuantLabel: 'MXFP4 + FP8',
+    nativeWeightsBpw: 5.35,
+    nativeActiveBpw: 5.4,
+    offloadableTableGB: 183.1,
+    offloadableTableLabel: 'Engram n-gram tables (layers 1, 14)',
     maxCtx: 1048576,
     defCtx: 65536,
-    defQuant: 'fp8',
-    note: 'MoE 552B / ~28B active · CSA/HCA compressed MLA · 1M ctx',
+    defQuant: 'native',
+    note: 'MoE 763B (552B + 197B Engram) / 16B decode · MXFP4+FP8 · CSA2 4-layer KV',
   }),
   m({
     id: 'deepseek-v4-pro',

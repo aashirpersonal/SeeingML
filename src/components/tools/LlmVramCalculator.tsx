@@ -12,6 +12,7 @@ import {
   calculateVramBreakdown,
   evaluateHardwareMatrix,
   formatContextLabel,
+  getGpuClusterSpec,
   getQuantFormat,
   parseStateFromSearch,
   round1,
@@ -318,7 +319,11 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
       label: state.mode === 'inference' ? 'ATTENTION / KV RATE' : 'SHARDING & CHECKPOINT',
       value:
         state.mode === 'inference'
-          ? `${breakdown.resolvedModel.attentionType.toUpperCase()} · ${breakdown.kvPer1kTokensGB} GB/1K`
+          ? `${breakdown.resolvedModel.attentionType.toUpperCase()} · ${
+              breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.01
+                ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB/1K`
+                : `${breakdown.kvPer1kTokensGB} GB/1K`
+            }`
           : `${state.sharding.toUpperCase()} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
     },
   ];
@@ -398,6 +403,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const [showRunCommand, setShowRunCommand] = useState(false);
   const [showAllHardware, setShowAllHardware] = useState(false);
   const [showAttentionComparison, setShowAttentionComparison] = useState(true);
+  const [kvDeltaOnly, setKvDeltaOnly] = useState(false);
   const [matrixFilter, setMatrixFilter] = useState<'All' | GpuCategory>('All');
   const [matrixSort, setMatrixSort] = useState<MatrixSort>('vram');
 
@@ -731,36 +737,63 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const plotH = svgH - padT - padB;
   const minCtx = 2048;
   const maxCtx = cliffSeries.maxChartContext;
+  const isDeltaChart = kvDeltaOnly && state.mode === 'inference';
+
+  const deltaMaxYGB = useMemo(() => {
+    if (!isDeltaChart) return cliffSeries.maxYGB;
+    let peak = 0.05;
+    for (const p of cliffSeries.points) {
+      const vals = showAttentionComparison
+        ? [p.activeTotalGB - p.weightsFloorGB, p.gqaTotalGB - p.weightsFloorGB, p.mlaTotalGB - p.weightsFloorGB]
+        : [p.activeTotalGB - p.weightsFloorGB];
+      for (const v of vals) {
+        if (v > peak) peak = v;
+      }
+    }
+    const raw = peak * 1.15;
+    if (raw <= 1) return Math.max(0.1, Number((Math.ceil(raw * 10) / 10).toFixed(2)));
+    if (raw <= 10) return Math.ceil(raw);
+    return Math.ceil(raw / 5) * 5;
+  }, [isDeltaChart, cliffSeries, showAttentionComparison]);
+
+  const effectiveMaxYGB = isDeltaChart ? deltaMaxYGB : cliffSeries.maxYGB;
 
   const xScale = (ctx: number) =>
     Number((padL + ((Math.max(minCtx, Math.min(maxCtx, ctx)) - minCtx) / (maxCtx - minCtx)) * plotW).toFixed(2));
   const yScale = (gb: number) =>
-    Number((padT + plotH - (Math.max(0, Math.min(cliffSeries.maxYGB, gb)) / cliffSeries.maxYGB) * plotH).toFixed(2));
+    Number((padT + plotH - (Math.max(0, Math.min(effectiveMaxYGB, gb)) / effectiveMaxYGB) * plotH).toFixed(2));
 
   const buildPath = (getter: (p: (typeof cliffSeries.points)[number]) => number) =>
     cliffSeries.points
       .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${xScale(p.contextTokens)} ${yScale(getter(p))}`)
       .join(' ');
 
-  const activeLinePath = buildPath((p) => p.activeTotalGB);
-  const mhaLinePath = buildPath((p) => p.mhaTotalGB);
-  const gqaLinePath = buildPath((p) => p.gqaTotalGB);
-  const mlaLinePath = buildPath((p) => p.mlaTotalGB);
+  const activeLinePath = buildPath((p) => (isDeltaChart ? Math.max(0, p.activeTotalGB - p.weightsFloorGB) : p.activeTotalGB));
+  const mhaLinePath = buildPath((p) => (isDeltaChart ? Math.max(0, p.mhaTotalGB - p.weightsFloorGB) : p.mhaTotalGB));
+  const gqaLinePath = buildPath((p) => (isDeltaChart ? Math.max(0, p.gqaTotalGB - p.weightsFloorGB) : p.gqaTotalGB));
+  const mlaLinePath = buildPath((p) => (isDeltaChart ? Math.max(0, p.mlaTotalGB - p.weightsFloorGB) : p.mlaTotalGB));
 
-  const weightsFloorY = yScale(cliffSeries.points[0]?.weightsFloorGB ?? 0);
+  const weightsFloorY = isDeltaChart ? yScale(0) : yScale(cliffSeries.points[0]?.weightsFloorGB ?? 0);
   const activeAreaPath = `${activeLinePath} L ${xScale(maxCtx)} ${weightsFloorY} L ${xScale(minCtx)} ${weightsFloorY} Z`;
   const gpuLimitY = yScale(cliffSeries.gpuLimitGB);
   const currentCtxX = xScale(state.contextLength);
-  const currentTotalY = yScale(breakdown.totalVramGB);
+  const currentTotalY = yScale(
+    isDeltaChart ? breakdown.kvCacheGB + breakdown.runtimeOverheadGB : breakdown.totalVramGB,
+  );
 
   const activeCliffInChart =
-    cliffSeries.activeCliffTokens >= minCtx && cliffSeries.activeCliffTokens <= maxCtx;
+    !isDeltaChart &&
+    cliffSeries.activeCliffTokens >= minCtx &&
+    cliffSeries.activeCliffTokens <= maxCtx;
   const activeCliffX = activeCliffInChart ? xScale(cliffSeries.activeCliffTokens) : null;
 
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((frac) => ({
-    gb: round1(cliffSeries.maxYGB * frac),
-    y: yScale(cliffSeries.maxYGB * frac),
-  }));
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+    const val = effectiveMaxYGB * frac;
+    return {
+      gb: effectiveMaxYGB <= 2 ? round2(val) : round1(val),
+      y: yScale(val),
+    };
+  });
   const xTicks =
     maxCtx === 1048576
       ? [2048, 262144, 524288, 786432, 1048576]
@@ -770,7 +803,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           ? [2048, 65536, 131072, 196608, 262144]
           : [2048, 16384, 32768, 65536, 98304, 131072];
 
-  // Hardware Matrix: curated 9 key tiers by default; show all 45 when expanded, filtered, or sorted
+  // Hardware Matrix: curated 9 key tiers by default; fitting configs ALWAYS rank above OOM configs!
   const filteredHardware = useMemo(() => {
     const isFilteringOrSorting = matrixFilter !== 'All' || matrixSort !== 'vram';
     const base =
@@ -780,10 +813,21 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           : hardwareRows.filter((r) => FEATURED_GPU_IDS.has(r.gpu.id) || r.gpu.id === state.gpuId)
         : hardwareRows.filter((row) => row.gpu.category === matrixFilter);
 
+    const fitRank = (r: (typeof hardwareRows)[number]) =>
+      r.status !== 'oom' ? 2 : r.isClusterFeasible ? 1 : 0;
+
     if (matrixSort === 'speed') {
-      base.sort((a, b) => (b.estimatedTokPerSec ?? -1) - (a.estimatedTokPerSec ?? -1));
+      base.sort((a, b) => {
+        const rankDiff = fitRank(b) - fitRank(a);
+        if (rankDiff !== 0) return rankDiff;
+        return (b.estimatedTokPerSec ?? -1) - (a.estimatedTokPerSec ?? -1);
+      });
     } else if (matrixSort === 'value') {
-      base.sort((a, b) => (b.tokPerSecPer1kUsd ?? -1) - (a.tokPerSecPer1kUsd ?? -1));
+      base.sort((a, b) => {
+        const rankDiff = fitRank(b) - fitRank(a);
+        if (rankDiff !== 0) return rankDiff;
+        return (b.tokPerSecPer1kUsd ?? -1) - (a.tokPerSecPer1kUsd ?? -1);
+      });
     }
     return base;
   }, [hardwareRows, matrixFilter, matrixSort, showAllHardware, state.gpuId]);
@@ -806,8 +850,16 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const isServingRuntime =
     state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm';
 
-  const activeQuantFormat = getQuantFormat(state.quantId);
+  const activeQuantFormat =
+    state.quantId === 'native' && breakdown.resolvedModel.nativeWeightsBpw
+      ? {
+          ...getQuantFormat('native'),
+          shortLabel: breakdown.resolvedModel.nativeQuantLabel ?? 'Native',
+          bpw: breakdown.resolvedModel.nativeWeightsBpw,
+        }
+      : getQuantFormat(state.quantId === 'native' ? 'fp16' : state.quantId);
   const isCustomQuantSelected = !PRIMARY_QUANT_IDS.includes(state.quantId);
+  const activeGpuClusterMax = getGpuClusterSpec(activeGpu).maxNodes;
 
   return (
     <div className={`flex flex-col ${embedMode ? 'gap-4' : 'gap-5'}`}>
@@ -969,19 +1021,31 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               updateState({
                 modelId: preset.id,
                 offloadLayers: 0,
-                ...(preset.defaultQuantId && state.mode === 'inference'
-                  ? { quantId: preset.defaultQuantId }
+                offloadTables: false,
+                ...(state.mode === 'inference'
+                  ? preset.defaultQuantId
+                    ? { quantId: preset.defaultQuantId }
+                    : state.quantId === 'native'
+                      ? { quantId: 'fp16' }
+                      : {}
                   : {}),
                 contextLength: Math.min(state.contextLength, preset.maxContext),
               })
             }
-            onSelectCustom={() => updateState({ modelId: 'custom', offloadLayers: 0 })}
+            onSelectCustom={() => updateState({ modelId: 'custom', offloadLayers: 0, offloadTables: false })}
             onImportHfModel={(spec, maxContext, detectedQuantId) =>
               updateState({
                 modelId: 'custom',
                 customModel: spec,
                 offloadLayers: 0,
-                ...(detectedQuantId && state.mode === 'inference' ? { quantId: detectedQuantId } : {}),
+                offloadTables: false,
+                ...(state.mode === 'inference'
+                  ? detectedQuantId
+                    ? { quantId: detectedQuantId }
+                    : state.quantId === 'native'
+                      ? { quantId: 'fp16' }
+                      : {}
+                  : {}),
                 ...(maxContext
                   ? { contextLength: Math.min(state.contextLength, Math.max(2048, maxContext)) }
                   : {}),
@@ -1194,7 +1258,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     }
                     className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
                   >
-                    {GPU_COUNTS.filter((c) => (!activeGpu.isAppleSilicon ? true : c <= 4)).map((cnt) => (
+                    {GPU_COUNTS.filter((c) => c <= activeGpuClusterMax).map((cnt) => (
                       <option key={cnt} value={cnt}>
                         {cnt}x{activeGpu.isAppleSilicon && cnt > 1 ? ' (RDMA)' : ''}
                       </option>
@@ -1208,13 +1272,14 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               selectedGpuId={state.gpuId}
               resolvedGpu={activeGpu}
               customGpu={state.customGpu}
-              onSelectPreset={(gpu) =>
+              onSelectPreset={(gpu) => {
+                const maxForGpu = getGpuClusterSpec(gpu).maxNodes;
                 updateState({
                   gpuId: gpu.id,
-                  ...(gpu.isAppleSilicon || gpu.isCpuOnly ? { gpuCount: 1 } : {}),
-                  ...(gpu.isCpuOnly ? { offloadLayers: 0 } : {}),
-                })
-              }
+                  gpuCount: (state.gpuCount > maxForGpu ? 1 : state.gpuCount) as CalculatorState['gpuCount'],
+                  ...(gpu.isCpuOnly ? { offloadLayers: 0, offloadTables: false } : {}),
+                });
+              }}
               onSelectCustom={() => updateState({ gpuId: 'custom', gpuCount: 1 })}
             />
 
@@ -1331,7 +1396,17 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 </div>
               ) : (
                 <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="All weight quantization formats">
-                  {QUANT_FORMATS.map((q) => {
+                  {(breakdown.resolvedModel.nativeWeightsBpw
+                    ? [
+                        {
+                          ...getQuantFormat('native'),
+                          shortLabel: breakdown.resolvedModel.nativeQuantLabel ?? 'Native',
+                          bpw: breakdown.resolvedModel.nativeWeightsBpw,
+                        },
+                        ...QUANT_FORMATS,
+                      ]
+                    : QUANT_FORMATS
+                  ).map((q) => {
                     const active = state.quantId === q.id;
                     return (
                       <button
@@ -1980,7 +2055,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     aria-hidden="true"
                   />
                   <span className="text-[var(--color-text-muted)]">{layer.label}:</span>
-                  <strong className="font-mono text-[var(--color-text)]">{round1(layer.gb)} GB</strong>
+                  <strong className="font-mono text-[var(--color-text)]">
+                    {layer.gb > 0 && layer.gb < 0.095
+                      ? `~${Math.round(layer.gb * 1024)} MB`
+                      : `${round1(layer.gb)} GB`}
+                  </strong>
                   <span className="font-mono text-[var(--color-text-subtle)]">({Math.round(layer.pctOfTotal)}%)</span>
                 </div>
               ))}
@@ -1993,8 +2072,35 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </p>
             )}
 
+            {/* Contextual External Table Host-RAM Offload Toggle (ONLY for Engram / external hash table models) */}
+            {state.mode === 'inference' &&
+              breakdown.resolvedModel.offloadableTableGB &&
+              !activeGpu.isCpuOnly && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
+                  <div className="min-w-0 flex-1 text-[var(--color-text-muted)]">
+                    <strong className="text-[var(--color-text)]">
+                      {breakdown.resolvedModel.offloadableTableLabel ?? 'Lookup tables'}:
+                    </strong>{' '}
+                    ~{breakdown.resolvedModel.offloadableTableGB} GB{' '}
+                    {state.offloadTables ? '(offloaded to Host RAM)' : '(loaded in GPU VRAM)'}
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={state.offloadTables}
+                    onClick={() => updateState({ offloadTables: !state.offloadTables })}
+                    className={`min-h-[28px] shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                      state.offloadTables
+                        ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
+                        : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {state.offloadTables ? 'In Host RAM' : `Offload (-${round1(breakdown.resolvedModel.offloadableTableGB)} GB)`}
+                  </button>
+                </div>
+              )}
+
             {/* Contextual System RAM Offload Strip (ONLY when layers are offloaded) */}
-            {breakdown.ramOffloadGB > 0 && state.mode === 'inference' && (
+            {breakdown.ramOffloadGB > 0 && state.offloadLayers > 0 && state.mode === 'inference' && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
                 <span className="text-[var(--color-text)]">
                   System RAM Offload: <strong>{round1(breakdown.ramOffloadGB)} GB</strong> ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers)
@@ -2165,7 +2271,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </div>
               <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
                 {state.mode === 'inference'
-                  ? `${breakdown.kvPer1kTokensGB} GB`
+                  ? breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.01
+                    ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB`
+                    : `${breakdown.kvPer1kTokensGB} GB`
                   : state.sharding === 'zero3'
                     ? 'ZeRO-3'
                     : state.sharding === 'zero2'
@@ -2250,24 +2358,40 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             </h2>
           </div>
 
-          <button
-            type="button"
-            aria-pressed={showAttentionComparison}
-            onClick={() => setShowAttentionComparison((v) => !v)}
-            className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-              showAttentionComparison
-                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-            }`}
-          >
-            {state.mode === 'inference'
-              ? showAttentionComparison
-                ? 'Showing MHA / GQA / MLA'
-                : 'Compare MHA / GQA / MLA'
-              : showAttentionComparison
-                ? 'Showing Checkpointing'
-                : 'Compare Checkpointing'}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {state.mode === 'inference' && (
+              <button
+                type="button"
+                aria-pressed={kvDeltaOnly}
+                onClick={() => setKvDeltaOnly((v) => !v)}
+                className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                  kvDeltaOnly
+                    ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-white'
+                    : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-3)]'
+                }`}
+              >
+                {kvDeltaOnly ? 'KV Growth Only' : 'Zoom KV Growth'}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={showAttentionComparison}
+              onClick={() => setShowAttentionComparison((v) => !v)}
+              className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                showAttentionComparison
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                  : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+              }`}
+            >
+              {state.mode === 'inference'
+                ? showAttentionComparison
+                  ? 'Showing MHA / GQA / MLA'
+                  : 'Compare MHA / GQA / MLA'
+                : showAttentionComparison
+                  ? 'Showing Checkpointing'
+                  : 'Compare Checkpointing'}
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-2">
@@ -2330,14 +2454,18 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               <circle cx={currentCtxX} cy={currentTotalY} r="5" fill="var(--color-accent)" stroke="var(--color-bg)" strokeWidth="2" />
             </g>
 
-            <line x1={padL} y1={gpuLimitY} x2={padL + plotW} y2={gpuLimitY} stroke="var(--color-domain-6)" strokeWidth="1.8" strokeDasharray="6 4" />
+            {!isDeltaChart && (
+              <>
+                <line x1={padL} y1={gpuLimitY} x2={padL + plotW} y2={gpuLimitY} stroke="var(--color-domain-6)" strokeWidth="1.8" strokeDasharray="6 4" />
 
-            <g transform={`translate(${padL + plotW - 156}, ${Math.max(padT + 2, gpuLimitY - 22)})`}>
-              <rect width="152" height="18" rx="9" fill="var(--color-bg-elevated)" stroke="var(--color-domain-6)" strokeWidth="1" />
-              <text x="76" y="12.5" textAnchor="middle" fill="var(--color-domain-6)" fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                USABLE LIMIT: {cliffSeries.gpuLimitGB} GB
-              </text>
-            </g>
+                <g transform={`translate(${padL + plotW - 156}, ${Math.max(padT + 2, Math.min(padT + plotH - 22, gpuLimitY - 22))})`}>
+                  <rect width="152" height="18" rx="9" fill="var(--color-bg-elevated)" stroke="var(--color-domain-6)" strokeWidth="1" />
+                  <text x="76" y="12.5" textAnchor="middle" fill="var(--color-domain-6)" fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                    USABLE LIMIT: {cliffSeries.gpuLimitGB} GB
+                  </text>
+                </g>
+              </>
+            )}
 
             {activeCliffX !== null && (
               <g>
@@ -2492,14 +2620,22 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     ? 'Tight'
                     : row.gpu.isCpuOnly
                       ? 'Too big'
-                      : `OOM · ${row.minGpusNeeded}x`;
+                      : !row.isClusterFeasible
+                        ? 'Needs cluster'
+                        : `OOM · ${row.minGpusNeeded}x`;
 
               return (
                 <button
                   key={row.gpu.id}
                   type="button"
                   onClick={() => {
-                    updateState({ gpuId: row.gpu.id, gpuCount: 1, offloadLayers: 0 });
+                    const maxNodes = getGpuClusterSpec(row.gpu).maxNodes;
+                    const validCounts = [1, 2, 4, 8, 16, 32, 64] as const;
+                    const targetCount =
+                      row.status === 'oom' && row.isClusterFeasible && row.minGpusNeeded > 1
+                        ? (validCounts.find((n) => n >= row.minGpusNeeded && n <= maxNodes) ?? 1)
+                        : 1;
+                    updateState({ gpuId: row.gpu.id, gpuCount: targetCount, offloadLayers: 0 });
                   }}
                   className={`flex cursor-pointer flex-col gap-2 rounded-[var(--radius-lg)] border p-3.5 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                     isSelected
@@ -2537,11 +2673,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     <span>
                       {row.gpu.isCpuOnly && row.status === 'oom'
                         ? 'Needs more RAM'
-                        : row.estimatedTokPerSec !== null
-                          ? `~${row.estimatedTokPerSec} tok/s${row.status === 'oom' ? ` (${row.minGpusNeeded}x)` : ''}`
-                          : row.maxSafeContextTokens > 0
-                            ? `Max ${formatContextLabel(row.maxSafeContextTokens)}`
-                            : 'Needs cluster'}
+                        : !row.isClusterFeasible
+                          ? 'Exceeds single node'
+                          : row.estimatedTokPerSec !== null
+                            ? `~${row.estimatedTokPerSec} tok/s${row.status === 'oom' ? ` (${row.minGpusNeeded}x)` : ''}`
+                            : row.maxSafeContextTokens > 0
+                              ? `Max ${formatContextLabel(row.maxSafeContextTokens)}`
+                              : 'Needs cluster'}
                     </span>
                   </div>
 
@@ -2549,14 +2687,20 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-1.5 font-mono text-[11px] text-[var(--color-text-muted)]">
                       <span>
                         {row.gpu.priceUsd
-                          ? `~$${row.gpu.priceUsd.toLocaleString()}`
-                          : `~$${row.gpu.cloudUsdPerHr?.toFixed(2)}/hr cloud`}
+                          ? row.status === 'oom' && row.isClusterFeasible && row.minGpusNeeded > 1
+                            ? `~$${(row.gpu.priceUsd * row.minGpusNeeded).toLocaleString()} (${row.minGpusNeeded}x)`
+                            : `~$${row.gpu.priceUsd.toLocaleString()}`
+                          : row.status === 'oom' && row.isClusterFeasible && row.minGpusNeeded > 1
+                            ? `~$${((row.gpu.cloudUsdPerHr ?? 0) * row.minGpusNeeded).toFixed(2)}/hr (${row.minGpusNeeded}x)`
+                            : `~$${row.gpu.cloudUsdPerHr?.toFixed(2)}/hr cloud`}
                       </span>
-                      {row.tokPerSecPer1kUsd !== null && (
+                      {row.tokPerSecPer1kUsd !== null ? (
                         <span className="text-[var(--color-accent-text)]">
                           {row.tokPerSecPer1kUsd} tok/s per $1K
                         </span>
-                      )}
+                      ) : row.gpu.priceUsd && !row.isClusterFeasible ? (
+                        <span className="text-[var(--color-text-subtle)]">N/A (OOM)</span>
+                      ) : null}
                     </div>
                   )}
                 </button>
