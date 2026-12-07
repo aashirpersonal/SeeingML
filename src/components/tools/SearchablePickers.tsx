@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   GPU_PRESETS,
+  MODEL_FAMILY_TABS,
   MODEL_PRESETS,
   formatContextLabel,
   type CustomGpuSpec,
@@ -8,6 +9,7 @@ import {
   type GpuCategory,
   type GpuPreset,
   type ModelPreset,
+  type QuantId,
 } from '@lib/utils/llmVramEngine';
 import {
   fetchHuggingFaceConfig,
@@ -22,19 +24,37 @@ interface ModelPickerProps {
   resetSignal?: number;
   onSelectPreset: (preset: ModelPreset) => void;
   onSelectCustom: () => void;
-  onImportHfModel: (spec: CustomModelSpec, maxContext?: number) => void;
+  onImportHfModel: (spec: CustomModelSpec, maxContext?: number, detectedQuantId?: QuantId) => void;
 }
 
-const MODEL_FAMILIES = [
-  'All',
-  'Meta Llama',
-  'OpenAI Open',
-  'Alibaba Qwen',
-  'DeepSeek',
-  'Google Gemma',
-  'Phi & Mistral',
-  'Frontier MoE',
-] as const;
+function shortFamilyLabel(fam: string): string {
+  switch (fam) {
+    case 'All':
+      return `All (${MODEL_PRESETS.length})`;
+    case 'Meta Llama':
+      return 'Llama';
+    case 'Alibaba Qwen':
+      return 'Qwen';
+    case 'Google Gemma':
+      return 'Gemma';
+    case 'NVIDIA Nemotron':
+      return 'Nemotron';
+    case 'Mistral AI':
+      return 'Mistral';
+    case 'Kimi & Frontier CN':
+      return 'Kimi / CN';
+    case 'Frontier MoE':
+      return 'Frontier';
+    case 'OpenAI & Phi':
+      return 'OpenAI / Phi';
+    case 'Edge & Hybrid SSM':
+      return 'Edge / SSM';
+    case 'Global Open-Weight':
+      return 'Global';
+    default:
+      return fam;
+  }
+}
 
 export function ModelPicker({
   selectedModelId,
@@ -46,7 +66,7 @@ export function ModelPicker({
 }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [familyFilter, setFamilyFilter] = useState<string>('All');
+  const [familyFilter, setFamilyFilter] = useState<string>('Popular');
   const [showHfPanel, setShowHfPanel] = useState(false);
   const [hfRepoInput, setHfRepoInput] = useState('');
   const [showPasteBox, setShowPasteBox] = useState(false);
@@ -91,15 +111,19 @@ export function ModelPicker({
 
   const filteredModels = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const tokens = q ? q.split(/[\s/_,-]+/).filter(Boolean) : [];
     return MODEL_PRESETS.filter((m) => {
-      const famOk = familyFilter === 'All' || m.family === familyFilter;
-      if (!famOk) return false;
-      if (!q) return true;
-      return `${m.name} ${m.family} ${m.architectureNote} ${m.hfRepoId ?? ''}`
-        .toLowerCase()
-        .includes(q);
+      // Typing any search query searches across ALL 145+ models regardless of active family tab
+      if (tokens.length > 0) {
+        const haystack =
+          `${m.name} ${m.shortName} ${m.aliases ?? ''} ${m.family} ${m.architectureNote} ${m.hfRepoId ?? ''} ${m.id}`.toLowerCase();
+        return tokens.every((tok) => haystack.includes(tok));
+      }
+      if (familyFilter === 'Popular') return Boolean(m.isFeatured) || m.id === selectedModelId;
+      if (familyFilter === 'All') return true;
+      return m.family === familyFilter;
     });
-  }, [query, familyFilter]);
+  }, [query, familyFilter, selectedModelId]);
 
   async function handleHfFetch() {
     setHfError('');
@@ -107,7 +131,7 @@ export function ModelPicker({
     setHfLoading(true);
     try {
       const res = await fetchHuggingFaceConfig(hfRepoInput);
-      onImportHfModel(res.spec, res.maxContext);
+      onImportHfModel(res.spec, res.maxContext, res.detectedQuantId);
       setHfSuccess(
         `Loaded ${res.spec.name} (${res.spec.totalParamsB}B): ${res.detectedNotes.join(' · ')}`,
       );
@@ -125,7 +149,7 @@ export function ModelPicker({
     try {
       const parsed = JSON.parse(pasteJson);
       const res = parseHuggingFaceConfigJson(parsed, hfRepoInput || undefined);
-      onImportHfModel(res.spec, res.maxContext);
+      onImportHfModel(res.spec, res.maxContext, res.detectedQuantId);
       setHfSuccess(
         `Parsed ${res.spec.name} (${res.spec.totalParamsB}B): ${res.detectedNotes.join(' · ')}`,
       );
@@ -183,9 +207,19 @@ export function ModelPicker({
                 MLA
               </span>
             )}
+            {resolvedModel.attentionLayerRatio && resolvedModel.attentionLayerRatio < 1 && (
+              <span className="rounded bg-[var(--color-domain-2)]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--color-domain-2)]">
+                Hybrid
+              </span>
+            )}
             {resolvedModel.swaLocalRatio && (
               <span className="rounded bg-[var(--color-domain-3)]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--color-domain-3)]">
                 SWA
+              </span>
+            )}
+            {resolvedModel.isVision && (
+              <span className="rounded bg-[var(--color-domain-5)]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--color-domain-5)]">
+                VL
               </span>
             )}
           </div>
@@ -218,24 +252,27 @@ export function ModelPicker({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search Llama 4, gpt-oss, Qwen 3, Gemma 4, DeepSeek..."
+              placeholder={`Search ${MODEL_PRESETS.length} models: Kimi K3.1, Qwen 4, Gemma 4, Nemotron 3, Granite, Unlimited-SVG...`}
               className="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap gap-1">
-              {MODEL_FAMILIES.map((fam) => {
-                const active = familyFilter === fam;
+              {MODEL_FAMILY_TABS.map((fam) => {
+                const active = !query.trim() && familyFilter === fam;
                 return (
                   <button
                     key={fam}
                     type="button"
-                    onClick={() => setFamilyFilter(fam)}
+                    onClick={() => {
+                      setFamilyFilter(fam);
+                      setQuery('');
+                    }}
                     className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
                       active
                         ? 'bg-[var(--color-accent)] text-white'
                         : 'bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                     }`}
                   >
-                    {fam === 'Alibaba Qwen' ? 'Qwen' : fam === 'Google Gemma' ? 'Gemma' : fam === 'Meta Llama' ? 'Llama' : fam}
+                    {shortFamilyLabel(fam)}
                   </button>
                 );
               })}
@@ -295,6 +332,7 @@ export function ModelPicker({
                       >
                         {m.totalParamsB}B{m.isMoE ? ` (${m.activeParamsB}B active)` : ''} · {m.layers}L ·{' '}
                         {m.attentionType.toUpperCase()}
+                        {m.attentionLayerRatio && m.attentionLayerRatio < 1 ? ' + Hybrid' : ''}
                         {m.swaLocalRatio ? ' + SWA' : ''} · {formatContextLabel(m.maxContext)}
                       </span>
                     </div>
@@ -331,7 +369,7 @@ export function ModelPicker({
             </button>
           </div>
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-            Fetches architecture dimensions directly from Hugging Face (layers, hidden size, Q/KV heads, MoE experts, MLA, sliding window).
+            Fetches exact safetensors parameter counts and config.json dimensions directly from Hugging Face (MoE, MLA, Hybrid SSM, SWA, Vision).
           </p>
 
           <div className="mt-2.5 flex gap-2">
@@ -346,7 +384,7 @@ export function ModelPicker({
                   handleHfFetch();
                 }
               }}
-              placeholder="e.g. Qwen/Qwen3-30B-A3B or openai/gpt-oss-20b"
+              placeholder="e.g. baidu/Unlimited-SVG or Qwen/Qwen3-30B-A3B"
               className="min-h-[38px] flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
             />
             <button
@@ -412,6 +450,7 @@ const GPU_TABS: readonly ('All' | GpuCategory)[] = [
   'All',
   'Consumer GPU',
   'Unified Memory',
+  'CPU / System RAM',
   'Workstation',
   'Data Center',
 ];
@@ -450,13 +489,13 @@ export function GpuPicker({
 
   const filteredGpus = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const tokens = q ? q.split(/[\s/_,-]+/).filter(Boolean) : [];
     return GPU_PRESETS.filter((g) => {
-      const catOk = catFilter === 'All' || g.category === catFilter;
-      if (!catOk) return false;
-      if (!q) return true;
-      return `${g.name} ${g.category} ${g.vramGB}gb ${g.extraNote ?? ''}`
-        .toLowerCase()
-        .includes(q);
+      if (tokens.length > 0) {
+        const hay = `${g.name} ${g.shortName} ${g.category} ${g.vramGB}gb ${g.extraNote ?? ''}`.toLowerCase();
+        return tokens.every((tok) => hay.includes(tok));
+      }
+      return catFilter === 'All' || g.category === catFilter;
     });
   }, [query, catFilter]);
 
@@ -475,7 +514,7 @@ export function GpuPicker({
           </span>
           <span className="block truncate font-mono text-xs text-[var(--color-text-muted)]">
             {resolvedGpu.vramGB} GB · {resolvedGpu.bandwidthGBs.toLocaleString()} GB/s
-            {resolvedGpu.isUnified ? ' · Unified Memory' : ''}
+            {resolvedGpu.isCpuOnly ? ' · Pure CPU RAM' : resolvedGpu.isUnified ? ' · Unified Memory' : ''}
             {resolvedGpu.cloudUsdPerHr ? ` · ~$${resolvedGpu.cloudUsdPerHr.toFixed(2)}/hr` : ''}
           </span>
         </div>
@@ -503,24 +542,33 @@ export function GpuPicker({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search RTX 5090, 3090, DGX Spark, Strix Halo, M3 Ultra, H200..."
+              placeholder="Search RTX 5090, 3090, CPU 16 GB RAM, DGX Spark, M3 Ultra, H200..."
               className="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap gap-1">
               {GPU_TABS.map((cat) => {
-                const active = catFilter === cat;
+                const active = !query.trim() && catFilter === cat;
                 return (
                   <button
                     key={cat}
                     type="button"
-                    onClick={() => setCatFilter(cat)}
+                    onClick={() => {
+                      setCatFilter(cat);
+                      setQuery('');
+                    }}
                     className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
                       active
                         ? 'bg-[var(--color-accent)] text-white'
                         : 'bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                     }`}
                   >
-                    {cat === 'Consumer GPU' ? 'Consumer' : cat === 'Unified Memory' ? 'Unified / Mac' : cat}
+                    {cat === 'Consumer GPU'
+                      ? 'Consumer'
+                      : cat === 'Unified Memory'
+                        ? 'Unified / Mac'
+                        : cat === 'CPU / System RAM'
+                          ? 'CPU RAM'
+                          : cat}
                   </button>
                 );
               })}
@@ -574,8 +622,8 @@ export function GpuPicker({
                       }`}
                     >
                       {g.bandwidthGBs.toLocaleString()} GB/s
-                      {g.isUnified && g.defaultUsableRatio
-                        ? ` · ~${Math.round(g.vramGB * g.defaultUsableRatio)} GB usable default`
+                      {(g.isUnified || g.isCpuOnly) && g.defaultUsableRatio
+                        ? ` · ~${Math.round(g.vramGB * g.defaultUsableRatio)} GB ${g.isCpuOnly ? 'free RAM' : 'usable'}`
                         : ''}
                       {g.priceUsd ? ` · ~$${g.priceUsd.toLocaleString()}` : ''}
                       {g.cloudUsdPerHr ? ` · ~$${g.cloudUsdPerHr.toFixed(2)}/hr` : ''}

@@ -15,6 +15,7 @@ import {
   getQuantFormat,
   parseStateFromSearch,
   round1,
+  round2,
   serializeStateToQuery,
   type AttentionType,
   type CalculatorMode,
@@ -45,9 +46,9 @@ const PRIMARY_QUANT_IDS: readonly QuantId[] = ['fp16', 'fp8', 'q8_0', 'q4_k_m'];
 const FEATURED_GPU_IDS: ReadonlySet<string> = new Set([
   'rtx-4060-8',
   'rtx-5070-ti-16',
-  'rtx-3090-24',
   'rtx-4090-24',
   'rtx-5090-32',
+  'cpu-ram-32',
   'm4-max-128',
   'dgx-spark-128',
   'rtx-pro-6000-96',
@@ -57,6 +58,7 @@ const GPU_FILTER_CATS: readonly ('All' | GpuCategory)[] = [
   'All',
   'Consumer GPU',
   'Unified Memory',
+  'CPU / System RAM',
   'Workstation',
   'Data Center',
 ];
@@ -187,7 +189,8 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
 
   ctx.font = '500 19px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.muted;
-  const hwLine = `${state.gpuCount}x ${gpu.shortName} (${breakdown.usableGpuCapacityGB} GB usable) · ${formatContextLabel(state.contextLength)} ctx · Batch ${state.batchSize}`;
+  const hwPrefix = gpu.isCpuOnly ? gpu.shortName : `${state.gpuCount}x ${gpu.shortName}`;
+  const hwLine = `${hwPrefix} (${breakdown.usableGpuCapacityGB} GB usable) · ${formatContextLabel(state.contextLength)} ctx · Batch ${state.batchSize}`;
   ctx.fillText(hwLine, 56, 184);
 
   const statusColor =
@@ -220,7 +223,11 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
 
   ctx.font = '600 14px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.subtle;
-  ctx.fillText('GPU VRAM BREAKDOWN (BINARY GIB)', 84, 252);
+  ctx.fillText(
+    breakdown.isCpuOnlySystem ? 'SYSTEM RAM BREAKDOWN (BINARY GIB)' : 'GPU VRAM BREAKDOWN (BINARY GIB)',
+    84,
+    252,
+  );
   const totalStr = `${round1(breakdown.totalVramGB)} GB / ${breakdown.usableGpuCapacityGB} GB`;
   ctx.font = '700 18px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.text;
@@ -240,12 +247,16 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   const segments = [
     { label: 'Weights', gb: breakdown.gpuWeightsGB, color: palette.accent },
     ...(state.mode === 'inference'
-      ? [{ label: 'KV Cache', gb: breakdown.kvCacheGB, color: palette.kv }]
+      ? [
+          { label: 'KV Cache', gb: breakdown.kvCacheGB, color: palette.kv },
+          { label: 'Runtime', gb: breakdown.runtimeOverheadGB, color: palette.runtime },
+        ]
       : [
           { label: 'Gradients', gb: breakdown.gradientsGB, color: palette.lora },
           { label: 'Optimizer', gb: breakdown.optimizerGB, color: palette.optim },
+          { label: 'Activations', gb: breakdown.activationsGB, color: palette.runtime },
+          { label: 'CUDA / Overhead', gb: breakdown.runtimeOverheadGB, color: palette.kv },
         ]),
-    { label: 'Activations', gb: breakdown.activationsAndRuntimeGB, color: palette.runtime },
   ];
 
   let curX = barX;
@@ -550,6 +561,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       if (state.mode !== 'full_ft' && state.loraTargets === 'attention_only') {
         parts.push('Attn-only');
       }
+      if (!state.flashAttnChunkedCe) parts.push('Eager SDPA');
       if (state.batchSize > 1) parts.push(`Batch ${state.batchSize}`);
     }
     return parts;
@@ -687,12 +699,23 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
         color: 'var(--color-domain-2)',
       },
       {
-        id: 'runtime',
+        id: 'activations',
         label: 'Activations',
-        gb: breakdown.activationsAndRuntimeGB,
-        pctOfTank: (breakdown.activationsAndRuntimeGB / tankMaxGB) * 100,
-        pctOfTotal: (breakdown.activationsAndRuntimeGB / denom) * 100,
+        gb: breakdown.activationsGB,
+        pctOfTank: (breakdown.activationsGB / tankMaxGB) * 100,
+        pctOfTotal: (breakdown.activationsGB / denom) * 100,
         color: 'var(--color-domain-5)',
+      },
+      {
+        id: 'runtime',
+        label:
+          breakdown.isCpuOnlySystem || breakdown.isUnifiedSystem
+            ? 'Runtime / Overhead'
+            : 'CUDA / Overhead',
+        gb: breakdown.runtimeOverheadGB,
+        pctOfTank: (breakdown.runtimeOverheadGB / tankMaxGB) * 100,
+        pctOfTotal: (breakdown.runtimeOverheadGB / denom) * 100,
+        color: 'var(--color-domain-3)',
       },
     ];
   }, [breakdown, state, tankMaxGB]);
@@ -953,11 +976,12 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               })
             }
             onSelectCustom={() => updateState({ modelId: 'custom', offloadLayers: 0 })}
-            onImportHfModel={(spec, maxContext) =>
+            onImportHfModel={(spec, maxContext, detectedQuantId) =>
               updateState({
                 modelId: 'custom',
                 customModel: spec,
                 offloadLayers: 0,
+                ...(detectedQuantId && state.mode === 'inference' ? { quantId: detectedQuantId } : {}),
                 ...(maxContext
                   ? { contextLength: Math.min(state.contextLength, Math.max(2048, maxContext)) }
                   : {}),
@@ -978,12 +1002,12 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       id={customParamsId}
                       type="number"
                       min={0.1}
-                      max={2000}
+                      max={3000}
                       step={0.1}
                       value={state.customModel.totalParamsB}
                       onChange={(e) => {
                         const v = Number(e.target.value);
-                        if (Number.isFinite(v) && v >= 0.1 && v <= 2000) {
+                        if (Number.isFinite(v) && v >= 0.1 && v <= 3000) {
                           updateCustomModel({
                             totalParamsB: v,
                             activeParamsB: Math.min(state.customModel.activeParamsB, v),
@@ -1151,27 +1175,33 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                2. Your GPU / Mac
+                2. GPU / Mac / CPU
               </span>
-              <div className="flex items-center gap-1.5">
-                <label htmlFor={gpuCountSelectId} className="text-xs text-[var(--color-text-muted)]">
-                  Qty
-                </label>
-                <select
-                  id={gpuCountSelectId}
-                  value={state.gpuCount}
-                  onChange={(e) =>
-                    updateState({ gpuCount: Number(e.target.value) as CalculatorState['gpuCount'] })
-                  }
-                  className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                >
-                  {GPU_COUNTS.filter((c) => (!activeGpu.isAppleSilicon ? true : c <= 4)).map((cnt) => (
-                    <option key={cnt} value={cnt}>
-                      {cnt}x{activeGpu.isAppleSilicon && cnt > 1 ? ' (RDMA)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {activeGpu.isCpuOnly ? (
+                <span className="rounded-full border border-[var(--color-domain-4)]/40 bg-[var(--color-domain-4)]/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-domain-4)]">
+                  Pure CPU RAM
+                </span>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor={gpuCountSelectId} className="text-xs text-[var(--color-text-muted)]">
+                    Qty
+                  </label>
+                  <select
+                    id={gpuCountSelectId}
+                    value={state.gpuCount}
+                    onChange={(e) =>
+                      updateState({ gpuCount: Number(e.target.value) as CalculatorState['gpuCount'] })
+                    }
+                    className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                  >
+                    {GPU_COUNTS.filter((c) => (!activeGpu.isAppleSilicon ? true : c <= 4)).map((cnt) => (
+                      <option key={cnt} value={cnt}>
+                        {cnt}x{activeGpu.isAppleSilicon && cnt > 1 ? ' (RDMA)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             <GpuPicker
@@ -1181,7 +1211,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               onSelectPreset={(gpu) =>
                 updateState({
                   gpuId: gpu.id,
-                  ...(gpu.isAppleSilicon ? { gpuCount: 1 } : {}),
+                  ...(gpu.isAppleSilicon || gpu.isCpuOnly ? { gpuCount: 1 } : {}),
+                  ...(gpu.isCpuOnly ? { offloadLayers: 0 } : {}),
                 })
               }
               onSelectCustom={() => updateState({ gpuId: 'custom', gpuCount: 1 })}
@@ -1356,7 +1387,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
               <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2">
                 <span className="text-xs font-semibold text-[var(--color-text)]">
-                  Gradient Checkpointing <span className="font-normal text-[var(--color-text-muted)]">(~6x less activation VRAM)</span>
+                  Gradient Checkpointing{' '}
+                  <span className="font-normal text-[var(--color-text-muted)]">
+                    (recomputes layers, keeps logits)
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -1532,7 +1566,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     </div>
 
                     {/* Engine-Specific Controls */}
-                    {!isServingRuntime ? (
+                    {activeGpu.isCpuOnly ? (
+                      <p className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                        Pure CPU mode runs all {breakdown.resolvedModel.layers} layers in system RAM (<code className="font-mono text-[var(--color-accent-text)]">-ngl 0</code>).
+                      </p>
+                    ) : !isServingRuntime ? (
                       <div>
                         <div className="flex items-center justify-between text-xs">
                           <label htmlFor={offloadSliderId} className="font-medium text-[var(--color-text-muted)]">
@@ -1698,6 +1736,32 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       </div>
                     </div>
 
+                    <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-[var(--color-text)]">
+                          FlashAttn + Chunked CE
+                        </span>
+                        <InfoTip
+                          label="FlashAttention-2 + Chunked Cross-Entropy"
+                          body="ON models modern FlashAttention-2 (linear O(S) attention) plus Liger/Unsloth chunked cross-entropy (caps FP32 logits peak). Turn OFF to inspect eager O(S^2) SDPA and unchunked [B, S, Vocab] FP32 logits spikes."
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        aria-pressed={state.flashAttnChunkedCe}
+                        onClick={() =>
+                          updateState({ flashAttnChunkedCe: !state.flashAttnChunkedCe })
+                        }
+                        className={`min-h-[28px] min-w-[52px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
+                          state.flashAttnChunkedCe
+                            ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
+                            : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
+                        }`}
+                      >
+                        {state.flashAttnChunkedCe ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+
                     <div>
                       <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
                         Micro-Batch per GPU
@@ -1771,8 +1835,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                  {state.gpuCount}x {activeGpu.shortName}
+                  {breakdown.isCpuOnlySystem ? activeGpu.shortName : `${state.gpuCount}x ${activeGpu.shortName}`}
                 </span>
+                {breakdown.isCpuOnlySystem && (
+                  <span className="rounded-full border border-[var(--color-domain-4)]/45 bg-[var(--color-domain-4)]/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-domain-4)]">
+                    No GPU Required
+                  </span>
+                )}
                 {breakdown.cloudCostPerHr !== null && (
                   <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-0.5 font-mono text-xs text-[var(--color-domain-5)]">
                     ~${breakdown.cloudCostPerHr.toFixed(2)}/hr
@@ -1787,11 +1856,15 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 <span className="inline-flex items-center gap-1.5 font-mono text-sm text-[var(--color-text-muted)]">
                   <span>
                     / {breakdown.usableGpuCapacityGB} GB{' '}
-                    {breakdown.isUnifiedSystem ? `usable (${breakdown.rawGpuCapacityGB} GB unified)` : 'VRAM'}
+                    {breakdown.isCpuOnlySystem
+                      ? `free (${breakdown.rawGpuCapacityGB} GB RAM)`
+                      : breakdown.isUnifiedSystem
+                        ? `usable (${breakdown.rawGpuCapacityGB} GB unified)`
+                        : 'VRAM'}
                   </span>
                   <InfoTip
                     label="Binary GiB & Usable Pool"
-                    body="GPU VRAM uses binary gibibytes (1 GiB = 1024^3 bytes), while Hugging Face file downloads often display decimal GB. Unified memory systems reserve ~15% to 25% for the OS by default."
+                    body="Memory uses binary gibibytes (1 GiB = 1024^3 bytes), while Hugging Face file sizes often display decimal GB. Unified and CPU RAM systems reserve part of memory for the OS by default."
                   />
                 </span>
               </div>
@@ -1810,17 +1883,19 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             </span>
           </div>
 
-          {/* Contextual Unified Memory Pool Toggle (ONLY when Unified Memory chip selected) */}
-          {breakdown.isUnifiedSystem && (
+          {/* Contextual Unified / CPU System RAM Pool Toggle (ONLY when Unified or CPU RAM selected) */}
+          {(breakdown.isUnifiedSystem || breakdown.isCpuOnlySystem) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
               <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                <strong className="text-[var(--color-text)]">Unified GPU Pool:</strong>
+                <strong className="text-[var(--color-text)]">
+                  {breakdown.isCpuOnlySystem ? 'Available System RAM:' : 'Unified GPU Pool:'}
+                </strong>
                 <span>
                   {Math.round(breakdown.unifiedUsableRatio * 100)}% ({breakdown.usableGpuCapacityGB} /{' '}
                   {breakdown.rawGpuCapacityGB} GB)
                 </span>
                 <InfoTip
-                  label="Unified Memory GPU Limit"
+                  label={breakdown.isCpuOnlySystem ? 'System RAM OS Reserve' : 'Unified Memory GPU Limit'}
                   body={
                     activeGpu.unifiedOsNote ??
                     'macOS caps Metal wired GPU memory at ~75% by default. Power users can raise it to ~88% via sysctl iogpu.wired_limit_mb.'
@@ -1838,7 +1913,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 }`}
               >
                 {state.unifiedOverride
-                  ? `Tuned (${Math.round((activeGpu.maxUsableRatio ?? 0.88) * 100)}%)`
+                  ? `Max (${Math.round((activeGpu.maxUsableRatio ?? 0.88) * 100)}%)`
                   : `Raise to ${Math.round((activeGpu.maxUsableRatio ?? 0.88) * 100)}%`}
               </button>
             </div>
@@ -1877,9 +1952,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ) : null,
                 )}
 
-                {breakdown.status !== 'oom' && breakdown.headroomGB > 0.2 && (
-                  <div className="flex flex-1 items-center justify-end pr-2.5">
-                    <span className="hidden font-mono text-xs text-[var(--color-text-muted)] sm:inline">
+                {breakdown.status !== 'oom' && breakdown.utilizationPct <= 88 && breakdown.headroomGB > 0.2 && (
+                  <div className="flex flex-1 items-center justify-end overflow-hidden pr-2.5">
+                    <span className="hidden whitespace-nowrap font-mono text-xs text-[var(--color-text-muted)] sm:inline">
                       {round1(breakdown.headroomGB)} GB free
                     </span>
                   </div>
@@ -1911,6 +1986,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               ))}
             </div>
 
+            {/* Contextual QLoRA Unquantized Embeddings Breakdown (ONLY in QLoRA) */}
+            {state.mode === 'qlora' && breakdown.unquantizedEmbedGB >= 0.3 && (
+              <p className="mt-2 font-mono text-[11px] text-[var(--color-text-muted)]">
+                Base Weights include {round1(breakdown.unquantizedEmbedGB)} GB unquantized BF16 embeddings/lm_head + norms (bitsandbytes NF4 quantizes transformer linear layers only).
+              </p>
+            )}
+
             {/* Contextual System RAM Offload Strip (ONLY when layers are offloaded) */}
             {breakdown.ramOffloadGB > 0 && state.mode === 'inference' && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
@@ -1923,6 +2005,59 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </div>
             )}
           </div>
+
+          {/* Contextual CPU-Only Friendly Hint (ONLY shown for edge / sparse MoE models that run smoothly GPU-free) */}
+          {breakdown.cpuFriendlyHint && (
+            <div className="rounded-[var(--radius-lg)] border border-[var(--color-domain-4)]/45 bg-[var(--color-bg)] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                  <strong className="text-[var(--color-domain-4)]">Runs GPU-free on CPU RAM:</strong>{' '}
+                  {breakdown.cpuFriendlyHint.fitsAtCurrentQuant ? (
+                    <>
+                      Needs ~{breakdown.cpuFriendlyHint.currentRamGB} GB in {breakdown.effectiveQuantLabel} (~
+                      {breakdown.cpuFriendlyHint.currentCpuTokPerSec} tok/s on {breakdown.cpuFriendlyHint.targetCpuShortName})
+                      {breakdown.cpuFriendlyHint.suggestQuantSwitch
+                        ? `, or ~${breakdown.cpuFriendlyHint.q4RamGB} GB (~${breakdown.cpuFriendlyHint.q4CpuTokPerSec} tok/s) in Q4_K_M.`
+                        : '.'}
+                    </>
+                  ) : (
+                    <>
+                      In Q4_K_M, needs ~{breakdown.cpuFriendlyHint.q4RamGB} GB RAM (~
+                      {breakdown.cpuFriendlyHint.q4CpuTokPerSec} tok/s on {breakdown.cpuFriendlyHint.targetCpuShortName}).
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hint = breakdown.cpuFriendlyHint;
+                      if (!hint) return;
+                      updateState({
+                        gpuId: hint.targetCpuId,
+                        gpuCount: 1,
+                        offloadLayers: 0,
+                        runtime: 'llamacpp',
+                        ...(hint.fitsAtCurrentQuant ? {} : { quantId: 'q4_k_m' }),
+                      });
+                    }}
+                    className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-domain-4)]/60 bg-[var(--color-domain-4)]/15 px-3 py-0.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  >
+                    Test on {breakdown.cpuFriendlyHint.targetCpuShortName}
+                  </button>
+                  {breakdown.cpuFriendlyHint.suggestQuantSwitch && (
+                    <button
+                      type="button"
+                      onClick={() => updateState({ quantId: 'q4_k_m' })}
+                      className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      Try Q4_K_M ({breakdown.cpuFriendlyHint.q4RamGB} GB)
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Contextual 1-Click "Make It Fit" Smart Fix Pills (ONLY on OOM) */}
           {breakdown.status === 'oom' && breakdown.smartFixes.length > 0 && (
@@ -1950,10 +2085,21 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             </div>
           )}
 
-          {/* Contextual Apple Silicon Multi-Chip Warning (ONLY when Mac + >1x) */}
+          {/* Contextual Hardware / Sharding Notes (ONLY rendered when triggered) */}
           {breakdown.appleMultiChipNote && (
             <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
               <strong className="text-[var(--color-text)]">Clustered Macs ({state.gpuCount}x):</strong> Runs over Thunderbolt / RDMA (MLX / Exo), scaling below NVLink.
+            </div>
+          )}
+          {breakdown.tpKvReplicationFactor > 1 && (
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+              <strong className="text-[var(--color-text)]">KV Replication ({breakdown.tpKvReplicationFactor}x):</strong>{' '}
+              {state.gpuCount} GPUs exceed this model's {breakdown.resolvedModel.numKvHeads} KV heads, forcing KV replication across TP ranks.
+            </div>
+          )}
+          {breakdown.pcieZero3Warning && (
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+              <strong className="text-[var(--color-text)]">PCIe Bottleneck (ZeRO-3):</strong> Consumer GPUs lack NVLink, so ZeRO-3 weight all-gather across {state.gpuCount}x PCIe cards lowers training MFU significantly.
             </div>
           )}
 
@@ -1970,6 +2116,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     ? `~${formatContextLabel(breakdown.maxSafeContextTokens)}`
                     : '0 (OOM)'}
               </span>
+              {breakdown.isContextArchCapped && (
+                <span className="block text-[11px] font-medium text-[var(--color-domain-5)]">
+                  Model cap (VRAM ~{formatContextLabel(breakdown.maxVramContextTokens)})
+                </span>
+              )}
             </div>
 
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
@@ -1981,7 +2132,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   <InfoTip
                     align="right"
                     label="Decode Speed Estimate"
-                    body="Streams active weights plus KV cache across GPU memory bandwidth, plus a realistic per-layer kernel launch and MoE router dispatch floor."
+                    body="Converts decimal GB/s specs into binary GiB/s, streams active weights plus KV cache, and includes per-layer kernel launch and MoE router overhead."
                   />
                 )}
               </div>
@@ -1989,7 +2140,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 {state.mode === 'inference'
                   ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
                   : breakdown.trainableParamsM >= 1000
-                    ? `${round1(breakdown.trainableParamsM / 1000)}B`
+                    ? `${round2(breakdown.trainableParamsM / 1000)}B`
                     : `${breakdown.trainableParamsM}M`}
               </span>
               {state.mode === 'inference' && breakdown.denseComparisonTokPerSec !== null && (
@@ -2021,9 +2172,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       ? 'ZeRO-2'
                       : 'DDP'}
               </span>
-              {state.mode === 'inference' && breakdown.swaSavedPct > 0 && (
+              {state.mode === 'inference' && (breakdown.hybridSavedPct > 0 || breakdown.swaSavedPct > 0) && (
                 <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">
-                  SWA saves {breakdown.swaSavedPct}%
+                  {breakdown.hybridSavedPct > 0 && breakdown.swaSavedPct > 0
+                    ? `Hybrid + SWA`
+                    : breakdown.hybridSavedPct > 0
+                      ? `Hybrid saves ${breakdown.hybridSavedPct}%`
+                      : `SWA saves ${breakdown.swaSavedPct}%`}
                 </span>
               )}
             </div>
@@ -2088,7 +2243,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             </span>
             <h2 id={cliffHeadingId} className="mt-0.5 text-base font-bold text-[var(--color-text)] sm:text-lg">
               {state.mode === 'inference'
-                ? 'Where Long Context Hits Your GPU Wall (MHA vs GQA vs MLA)'
+                ? breakdown.isCpuOnlySystem
+                  ? 'Where Long Context Hits Your System RAM Wall (MHA vs GQA vs MLA)'
+                  : 'Where Long Context Hits Your GPU Wall (MHA vs GQA vs MLA)'
                 : 'Sequence Length Cliff: Gradient Checkpointing Savings'}
             </h2>
           </div>
@@ -2208,6 +2365,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             <span className="h-0.5 w-4 bg-[var(--color-domain-3)]" aria-hidden="true" />
             <span>
               Active ({state.mode === 'inference' ? breakdown.resolvedModel.attentionType.toUpperCase() : state.mode.toUpperCase()}
+              {breakdown.hybridSavedPct > 0 ? ' + Hybrid SSM' : ''}
               {breakdown.swaSavedPct > 0 ? ' + SWA' : ''})
             </span>
           </span>
@@ -2259,7 +2417,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 Hardware Comparison ({filteredHardware.length} of {hardwareRows.length} shown)
               </span>
               <h2 id={matrixHeadingId} className="mt-0.5 text-base font-bold text-[var(--color-text)] sm:text-lg">
-                Can Other GPUs &amp; Macs Run {breakdown.resolvedModel.shortName}?
+                Can Other GPUs, Macs &amp; CPUs Run {breakdown.resolvedModel.shortName}?
               </h2>
             </div>
 
@@ -2332,7 +2490,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ? 'Fits'
                   : row.status === 'tight'
                     ? 'Tight'
-                    : `OOM · ${row.minGpusNeeded}x`;
+                    : row.gpu.isCpuOnly
+                      ? 'Too big'
+                      : `OOM · ${row.minGpusNeeded}x`;
 
               return (
                 <button
@@ -2353,9 +2513,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                         {row.gpu.shortName}
                       </span>
                       <span className="block font-mono text-xs text-[var(--color-text-muted)]">
-                        {row.gpu.isUnified
-                          ? `${row.usableVramGB} GB usable · ${row.gpu.bandwidthGBs} GB/s`
-                          : `${row.gpu.vramGB} GB · ${row.gpu.bandwidthGBs.toLocaleString()} GB/s`}
+                        {row.gpu.isCpuOnly
+                          ? `${row.usableVramGB} GB free RAM · ${row.gpu.bandwidthGBs} GB/s`
+                          : row.gpu.isUnified
+                            ? `${row.usableVramGB} GB usable · ${row.gpu.bandwidthGBs} GB/s`
+                            : `${row.gpu.vramGB} GB · ${row.gpu.bandwidthGBs.toLocaleString()} GB/s`}
                       </span>
                     </div>
                     <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${pillClass}`}>
@@ -2373,11 +2535,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-[var(--color-text-muted)]">
                     <span>{row.utilizationPct}% used</span>
                     <span>
-                      {row.estimatedTokPerSec !== null
-                        ? `~${row.estimatedTokPerSec} tok/s${row.status === 'oom' ? ` (${row.minGpusNeeded}x)` : ''}`
-                        : row.maxSafeContextTokens > 0
-                          ? `Max ${formatContextLabel(row.maxSafeContextTokens)}`
-                          : 'Needs cluster'}
+                      {row.gpu.isCpuOnly && row.status === 'oom'
+                        ? 'Needs more RAM'
+                        : row.estimatedTokPerSec !== null
+                          ? `~${row.estimatedTokPerSec} tok/s${row.status === 'oom' ? ` (${row.minGpusNeeded}x)` : ''}`
+                          : row.maxSafeContextTokens > 0
+                            ? `Max ${formatContextLabel(row.maxSafeContextTokens)}`
+                            : 'Needs cluster'}
                     </span>
                   </div>
 
@@ -2410,8 +2574,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 className="min-h-[38px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               >
                 {showAllHardware
-                  ? 'Show top 9 benchmark GPUs'
-                  : `Compare all ${hardwareRows.length} GPUs & Macs (+${hardwareRows.length - filteredHardware.length} more)`}
+                  ? 'Show top 9 benchmark tiers'
+                  : `Compare all ${hardwareRows.length} GPUs, Macs & CPUs (+${hardwareRows.length - filteredHardware.length} more)`}
               </button>
             </div>
           )}

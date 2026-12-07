@@ -13,8 +13,15 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
 
 const GPU_TIERS = [
   {
+    tier: 'CPU-Only RAM (16 to 32 GB DDR5)',
+    model: 'Gemma 4 E2B/E4B / Unlimited-SVG / Qwen 3.5 4B / Qwen 3 30B-A3B',
+    format: 'Q4_K_M (-ngl 0)',
+    vram: '~2.8 to 18 GB RAM',
+    bestFor: 'GPU-free edge models & sparse MoEs at 15 to 60+ tok/s',
+  },
+  {
     tier: '8 GB (RTX 4060)',
-    model: 'Llama 3.1 8B / Qwen 3 8B / Gemma 3 4B',
+    model: 'Llama 3.1 8B / Qwen 3.5 9B / Gemma 4 E4B',
     format: 'Q4_K_M + FP8 KV',
     vram: '~5.8 GB',
     bestFor: 'Fast local chat and coding at 8K to 16K context',
@@ -72,7 +79,7 @@ const GPU_TIERS = [
     <header class="mb-4 max-w-3xl">
       <h1 class="text-[var(--color-text)]">LLM VRAM, KV Cache &amp; GPU Planner</h1>
       <p class="mt-1 text-sm leading-relaxed text-[var(--color-text-muted)]">
-        Pick your model and GPU to see exact weights, context cliffs, and speed, or import any Hugging Face model.
+        Pick from 145+ 2026 models (or import any Hugging Face repo) and size exact VRAM, CPU system RAM, context cliffs, and speed.
       </p>
     </header>
 
@@ -110,10 +117,10 @@ const GPU_TIERS = [
         <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
           <div class="flex items-center gap-2">
             <span class="h-3 w-3 rounded-[3px] bg-[var(--color-domain-3)]" aria-hidden="true"></span>
-            <h3 class="text-sm font-bold text-[var(--color-text)]">2. KV Cache Calculator: GQA vs MHA, SWA &amp; MLA</h3>
+            <h3 class="text-sm font-bold text-[var(--color-text)]">2. KV Cache: GQA, Hybrid SSM / DeltaNet, SWA &amp; MLA</h3>
           </div>
           <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            As conversations stretch from 4K to 1M tokens, the KV cache grows with context length and concurrent users. Toggle the Context Cliff curve above to compare <strong>GQA vs MHA</strong> (4x to 8x smaller), <strong>Sliding Window Attention (SWA)</strong> on Gemma 3/4 and Llama 4 (capping local layers at a fixed window), and DeepSeek <strong>MLA</strong> (576-dim latent cache for 50x+ savings).
+            As conversations stretch from 4K to 1M tokens, the KV cache grows with context length and batch size. Compare <strong>GQA vs MHA</strong> (4x to 8x smaller), <strong>Hybrid SSM / Linear Attention</strong> (Nemotron 3, Granite 4 H, Qwen 3.5/4, Kimi Linear replace 75% to 90% of KV layers with constant O(1) recurrent state), <strong>SWA</strong> (Gemma 4, Llama 4), and DeepSeek <strong>MLA</strong> (576-dim latent cache).
           </p>
         </article>
 
@@ -188,13 +195,13 @@ const GPU_TIERS = [
           />
 
           <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
-            2. KV Cache for MHA, GQA, Sliding Window Attention (SWA), and DeepSeek MLA
+            2. KV Cache for MHA, GQA, Hybrid SSM/Linear, SWA, and DeepSeek MLA
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            For sequence length <InlineMath latex={String.raw`S`} />, concurrent batch size <InlineMath latex={String.raw`B`} />, <InlineMath latex={String.raw`L_{\text{global}}`} /> full-attention layers, <InlineMath latex={String.raw`L_{\text{local}}`} /> sliding-window layers capped at window <InlineMath latex={String.raw`W`} /> (e.g. Gemma 3/4 5:1 ratio at <InlineMath latex={String.raw`W = 1024`} />), <InlineMath latex={String.raw`n_{\text{kv}}`} /> Key/Value heads of width <InlineMath latex={String.raw`d_{\text{head}}`} />, and KV element width <InlineMath latex={String.raw`b_{\text{kv}}`} /> bytes:
+            For sequence length <InlineMath latex={String.raw`S`} />, concurrent batch size <InlineMath latex={String.raw`B`} />, <InlineMath latex={String.raw`L_{\text{global}}`} /> full-attention layers, <InlineMath latex={String.raw`L_{\text{local}}`} /> sliding-window layers capped at window <InlineMath latex={String.raw`W`} /> (e.g. Gemma 3/4 5:1 ratio at <InlineMath latex={String.raw`W = 1024`} />), <InlineMath latex={String.raw`L_{\text{ssm}}`} /> hybrid Mamba-2/DeltaNet/KDA recurrent layers with constant O(1) state <InlineMath latex={String.raw`c_{\text{ssm}}`} />, <InlineMath latex={String.raw`n_{\text{kv}}`} /> Key/Value heads of width <InlineMath latex={String.raw`d_{\text{head}}`} />, and KV element width <InlineMath latex={String.raw`b_{\text{kv}}`} /> bytes:
           </p>
           <MathBlock
-            latex={String.raw`\text{VRAM}_{\text{KV}} = \frac{2 \cdot \big(L_{\text{global}} S + L_{\text{local}} \min(S, W)\big) \cdot n_{\text{kv}} \cdot d_{\text{head}} \cdot B \cdot b_{\text{kv}}}{2^{30}}`}
+            latex={String.raw`\text{VRAM}_{\text{KV}} = \frac{2 \cdot \big(L_{\text{global}} S + L_{\text{local}} \min(S, W)\big) \cdot n_{\text{kv}} \cdot d_{\text{head}} \cdot B \cdot b_{\text{kv}}}{2^{30}} + L_{\text{ssm}} \cdot c_{\text{ssm}} \cdot B`}
             label="(2)"
           />
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
@@ -220,10 +227,10 @@ const GPU_TIERS = [
             4. LoRA, QLoRA &amp; Full Fine-Tuning with ZeRO-2 / ZeRO-3 Sharding
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            Across <InlineMath latex={String.raw`N`} /> GPUs, ZeRO-2 shards gradients and optimizer states by <InlineMath latex={String.raw`N`} />, while ZeRO-3 / FSDP shards base weights by <InlineMath latex={String.raw`N`} /> too. Gradient checkpointing shrinks stored activation layers from <InlineMath latex={String.raw`L`} /> down to <InlineMath latex={String.raw`\mathcal{O}(\sqrt{L})`} />:
+            QLoRA keeps <InlineMath latex={String.raw`\text{embed\_tokens}`} />, <InlineMath latex={String.raw`\text{lm\_head}`} />, and norms in BF16 while quantizing transformer linear layers to NF4. Across <InlineMath latex={String.raw`N`} /> GPUs, ZeRO-2 shards gradients and optimizer states by <InlineMath latex={String.raw`N`} />, ZeRO-3 / FSDP shards base weights by <InlineMath latex={String.raw`N`} /> (adding an all-gather prefetch buffer), and activations remain unsharded per GPU alongside CUDA/NCCL overhead:
           </p>
           <MathBlock
-            latex={String.raw`\text{VRAM}_{\text{train/GPU}} = \frac{\text{VRAM}_{\text{base}}}{s_w} + \frac{\text{VRAM}_{\text{grads}} + \text{VRAM}_{\text{optim}}}{s_g} + \text{VRAM}_{\text{activations}}(L_{\text{eff}}, B, S, d_{\text{model}})`}
+            latex={String.raw`\text{VRAM}_{\text{train/GPU}} = \frac{\text{VRAM}_{\text{base}}}{s_w} + \frac{\text{VRAM}_{\text{grads}} + \text{VRAM}_{\text{optim}}}{s_g} + \text{VRAM}_{\text{act}}(L, B, S, H, V) + \text{VRAM}_{\text{CUDA/NCCL/all-gather}}`}
             label="(5)"
           />
         </DeepDive>

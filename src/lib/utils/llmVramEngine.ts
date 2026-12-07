@@ -1,5 +1,13 @@
-// Pure deterministic LLM VRAM, KV Cache, SWA/MLA, Speed, Training & Run Command Engine.
+// Pure deterministic LLM VRAM, KV Cache, SWA/MLA/Hybrid SSM, CPU RAM, Speed, Training & Run Command Engine.
 // Zero React or DOM imports so Node SSR and browser hydration stay identical.
+
+import {
+  MODEL_FAMILY_TABS,
+  MODEL_PRESETS,
+  type ModelPreset,
+} from '../data/llmModels';
+
+export { MODEL_FAMILY_TABS, MODEL_PRESETS, type ModelPreset };
 
 export type AttentionType = 'mha' | 'gqa' | 'mqa' | 'mla';
 export type CalculatorMode = 'inference' | 'lora' | 'qlora' | 'full_ft';
@@ -20,34 +28,13 @@ export type QuantId =
   | 'q3_k_m'
   | 'q2_k';
 export type KvPrecisionId = 'fp16' | 'fp8' | 'q8' | 'q4';
-export type GpuCategory = 'Consumer GPU' | 'Unified Memory' | 'Workstation' | 'Data Center';
+export type GpuCategory =
+  | 'Consumer GPU'
+  | 'Unified Memory'
+  | 'CPU / System RAM'
+  | 'Workstation'
+  | 'Data Center';
 export type FitStatus = 'fit' | 'tight' | 'oom';
-
-export interface ModelPreset {
-  readonly id: string;
-  readonly name: string;
-  readonly shortName: string;
-  readonly family: string;
-  readonly hfRepoId?: string;
-  readonly ollamaTag?: string;
-  readonly totalParamsB: number;
-  readonly activeParamsB: number;
-  readonly isMoE: boolean;
-  readonly layers: number;
-  readonly hiddenDim: number;
-  readonly numHeads: number;
-  readonly numKvHeads: number;
-  readonly headDim: number;
-  readonly attentionType: AttentionType;
-  readonly mlaLatentDim?: number;
-  // Sliding Window Attention (e.g. Gemma 3/4 5:1 local-to-global ratio at 1024 window)
-  readonly swaLocalRatio?: number;
-  readonly swaWindow?: number;
-  readonly defaultContext: number;
-  readonly maxContext: number;
-  readonly defaultQuantId?: QuantId;
-  readonly architectureNote: string;
-}
 
 export interface CustomModelSpec {
   readonly name: string;
@@ -59,8 +46,13 @@ export interface CustomModelSpec {
   readonly numHeads: number;
   readonly numKvHeads: number;
   readonly headDim: number;
+  readonly vocabSize?: number;
+  readonly intermediateSize?: number;
+  readonly tieWordEmbeddings?: boolean;
+  readonly maxContext?: number;
   readonly attentionType: AttentionType;
   readonly mlaLatentDim?: number;
+  readonly attentionLayerRatio?: number;
   readonly swaLocalRatio?: number;
   readonly swaWindow?: number;
 }
@@ -96,6 +88,7 @@ export interface GpuPreset {
   readonly bandwidthGBs: number;
   readonly category: GpuCategory;
   readonly isUnified?: boolean;
+  readonly isCpuOnly?: boolean;
   readonly isAppleSilicon?: boolean;
   readonly defaultUsableRatio?: number;
   readonly maxUsableRatio?: number;
@@ -122,6 +115,7 @@ export interface CalculatorState {
   readonly optimizer: OptimizerType;
   readonly sharding: ShardingStrategy;
   readonly gradCheckpointing: boolean;
+  readonly flashAttnChunkedCe: boolean;
   readonly gpuId: string; // preset id or 'custom'
   readonly customGpu: CustomGpuSpec;
   readonly gpuCount: 1 | 2 | 4 | 8 | 16 | 32 | 64;
@@ -137,6 +131,17 @@ export interface SmartFixAction {
   readonly patch: Partial<CalculatorState>;
 }
 
+export interface CpuFriendlyHint {
+  readonly targetCpuId: string;
+  readonly targetCpuShortName: string;
+  readonly currentRamGB: number;
+  readonly currentCpuTokPerSec: number;
+  readonly q4RamGB: number;
+  readonly q4CpuTokPerSec: number;
+  readonly fitsAtCurrentQuant: boolean;
+  readonly suggestQuantSwitch: boolean;
+}
+
 export interface VramBreakdown {
   readonly resolvedModel: ModelPreset;
   readonly resolvedGpu: GpuPreset;
@@ -148,7 +153,10 @@ export interface VramBreakdown {
   readonly kvCacheGB: number;
   readonly gradientsGB: number;
   readonly optimizerGB: number;
+  readonly activationsGB: number;
+  readonly runtimeOverheadGB: number;
   readonly activationsAndRuntimeGB: number;
+  readonly unquantizedEmbedGB: number;
   readonly trainableParamsM: number;
   readonly totalVramGB: number;
   readonly rawGpuCapacityGB: number;
@@ -159,16 +167,23 @@ export interface VramBreakdown {
   readonly headroomGB: number;
   readonly status: FitStatus;
   readonly isUnifiedSystem: boolean;
+  readonly isCpuOnlySystem: boolean;
   readonly unifiedUsableRatio: number;
   readonly appleMultiChipNote: boolean;
+  readonly pcieZero3Warning: boolean;
+  readonly tpKvReplicationFactor: number;
   readonly estimatedTokPerSec: number | null;
   readonly denseComparisonTokPerSec: number | null;
   readonly moeOverheadNote: boolean;
   readonly maxSafeContextTokens: number;
+  readonly maxVramContextTokens: number;
+  readonly isContextArchCapped: boolean;
   readonly kvPer1kTokensGB: number;
   readonly swaSavedPct: number;
+  readonly hybridSavedPct: number;
   readonly weightPerLayerGB: number;
   readonly cloudCostPerHr: number | null;
+  readonly cpuFriendlyHint: CpuFriendlyHint | null;
   readonly smartFixes: readonly SmartFixAction[];
   readonly verdict: string;
   readonly runCommandLabel: string;
@@ -208,6 +223,8 @@ export interface HardwareMatrixRow {
 }
 
 const GIB = 1024 ** 3;
+// Converts decimal hardware bandwidth specs (GB/s = 10^9 B/s) into binary GiB/s so GiB / (GiB/s) stays unit-consistent
+const GB_TO_GIB = 1e9 / GIB;
 const CPU_DDR_BANDWIDTH_GBS = 55;
 
 export function round1(v: number): number {
@@ -221,622 +238,6 @@ export function round2(v: number): number {
 export function round3(v: number): number {
   return Number(v.toFixed(3));
 }
-
-export const MODEL_PRESETS: readonly ModelPreset[] = [
-  // Meta Llama
-  {
-    id: 'llama-3.2-3b',
-    name: 'Llama 3.2 3B',
-    shortName: 'Llama 3.2 3B',
-    family: 'Meta Llama',
-    hfRepoId: 'meta-llama/Llama-3.2-3B-Instruct',
-    ollamaTag: 'llama3.2:3b',
-    totalParamsB: 3.21,
-    activeParamsB: 3.21,
-    isMoE: false,
-    layers: 28,
-    hiddenDim: 3072,
-    numHeads: 24,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 8192,
-    maxContext: 131072,
-    architectureNote: 'Dense 3.2B · 3x GQA (24 Q / 8 KV heads) · Edge friendly',
-  },
-  {
-    id: 'llama-3.1-8b',
-    name: 'Llama 3.1 8B',
-    shortName: 'Llama 3.1 8B',
-    family: 'Meta Llama',
-    hfRepoId: 'meta-llama/Llama-3.1-8B-Instruct',
-    ollamaTag: 'llama3.1:8b',
-    totalParamsB: 8.03,
-    activeParamsB: 8.03,
-    isMoE: false,
-    layers: 32,
-    hiddenDim: 4096,
-    numHeads: 32,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 8.0B · 4x GQA (32 Q / 8 KV heads)',
-  },
-  {
-    id: 'llama-3.3-70b',
-    name: 'Llama 3.3 70B',
-    shortName: 'Llama 3.3 70B',
-    family: 'Meta Llama',
-    hfRepoId: 'meta-llama/Llama-3.3-70B-Instruct',
-    ollamaTag: 'llama3.3:70b',
-    totalParamsB: 70.55,
-    activeParamsB: 70.55,
-    isMoE: false,
-    layers: 80,
-    hiddenDim: 8192,
-    numHeads: 64,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 70.6B · 8x GQA (64 Q / 8 KV heads)',
-  },
-  {
-    id: 'llama-4-scout-109b',
-    name: 'Llama 4 Scout 109B-A17B (MoE)',
-    shortName: 'Llama 4 Scout 109B',
-    family: 'Meta Llama',
-    hfRepoId: 'meta-llama/Llama-4-Scout-17B-16E-Instruct',
-    ollamaTag: 'llama4:scout',
-    totalParamsB: 109,
-    activeParamsB: 17,
-    isMoE: true,
-    layers: 48,
-    hiddenDim: 5120,
-    numHeads: 40,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    swaLocalRatio: 0.75,
-    swaWindow: 8192,
-    defaultContext: 32768,
-    maxContext: 1048576,
-    architectureNote: 'MoE 109B / 17B active · 16 experts · 3:1 chunked 8K attention',
-  },
-  {
-    id: 'llama-4-maverick-400b',
-    name: 'Llama 4 Maverick 400B-A17B (MoE)',
-    shortName: 'Llama 4 Maverick 400B',
-    family: 'Meta Llama',
-    hfRepoId: 'meta-llama/Llama-4-Maverick-17B-128E-Instruct',
-    ollamaTag: 'llama4:maverick',
-    totalParamsB: 400,
-    activeParamsB: 17,
-    isMoE: true,
-    layers: 48,
-    hiddenDim: 5120,
-    numHeads: 40,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    swaLocalRatio: 0.75,
-    swaWindow: 8192,
-    defaultContext: 32768,
-    maxContext: 1048576,
-    architectureNote: 'MoE 400B / 17B active · 128 experts · 3:1 chunked 8K attention',
-  },
-
-  // OpenAI Open-Weight
-  {
-    id: 'gpt-oss-20b',
-    name: 'OpenAI gpt-oss-20b (MoE)',
-    shortName: 'gpt-oss-20b',
-    family: 'OpenAI Open',
-    hfRepoId: 'openai/gpt-oss-20b',
-    ollamaTag: 'gpt-oss:20b',
-    totalParamsB: 21,
-    activeParamsB: 3.6,
-    isMoE: true,
-    layers: 24,
-    hiddenDim: 2880,
-    numHeads: 64,
-    numKvHeads: 8,
-    headDim: 64,
-    attentionType: 'gqa',
-    swaLocalRatio: 0.5,
-    swaWindow: 128,
-    defaultContext: 16384,
-    maxContext: 131072,
-    defaultQuantId: 'nvfp4',
-    architectureNote: 'MoE 21B / 3.6B active · Native MXFP4 · 1:1 alternating SWA',
-  },
-  {
-    id: 'gpt-oss-120b',
-    name: 'OpenAI gpt-oss-120b (MoE)',
-    shortName: 'gpt-oss-120b',
-    family: 'OpenAI Open',
-    hfRepoId: 'openai/gpt-oss-120b',
-    ollamaTag: 'gpt-oss:120b',
-    totalParamsB: 117,
-    activeParamsB: 5.1,
-    isMoE: true,
-    layers: 36,
-    hiddenDim: 2880,
-    numHeads: 64,
-    numKvHeads: 8,
-    headDim: 64,
-    attentionType: 'gqa',
-    swaLocalRatio: 0.5,
-    swaWindow: 128,
-    defaultContext: 32768,
-    maxContext: 131072,
-    defaultQuantId: 'nvfp4',
-    architectureNote: 'MoE 117B / 5.1B active · Native MXFP4 · Fits single 80 GB GPU',
-  },
-
-  // Alibaba Qwen
-  {
-    id: 'qwen-3-4b',
-    name: 'Qwen 3 4B',
-    shortName: 'Qwen 3 4B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen3-4B',
-    ollamaTag: 'qwen3:4b',
-    totalParamsB: 4.0,
-    activeParamsB: 4.0,
-    isMoE: false,
-    layers: 36,
-    hiddenDim: 2560,
-    numHeads: 32,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 4.0B · 4x GQA · Fits easily on 8 GB GPUs & laptops',
-  },
-  {
-    id: 'qwen-2.5-7b',
-    name: 'Qwen 2.5 7B',
-    shortName: 'Qwen 2.5 7B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen2.5-7B-Instruct',
-    ollamaTag: 'qwen2.5:7b',
-    totalParamsB: 7.62,
-    activeParamsB: 7.62,
-    isMoE: false,
-    layers: 28,
-    hiddenDim: 3584,
-    numHeads: 28,
-    numKvHeads: 4,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 7.6B · 7x GQA (28 Q / 4 KV heads)',
-  },
-  {
-    id: 'qwen-3-8b',
-    name: 'Qwen 3 8B',
-    shortName: 'Qwen 3 8B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen3-8B',
-    ollamaTag: 'qwen3:8b',
-    totalParamsB: 8.2,
-    activeParamsB: 8.2,
-    isMoE: false,
-    layers: 36,
-    hiddenDim: 4096,
-    numHeads: 32,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 8.2B · Hybrid thinking · 4x GQA (32 Q / 8 KV heads)',
-  },
-  {
-    id: 'qwen-3-14b',
-    name: 'Qwen 3 14B',
-    shortName: 'Qwen 3 14B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen3-14B',
-    ollamaTag: 'qwen3:14b',
-    totalParamsB: 14.8,
-    activeParamsB: 14.8,
-    isMoE: false,
-    layers: 40,
-    hiddenDim: 5120,
-    numHeads: 40,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 14.8B · 5x GQA · Sweet spot for 16 GB GPUs',
-  },
-  {
-    id: 'qwen-3-32b',
-    name: 'Qwen 3 32B',
-    shortName: 'Qwen 3 32B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen3-32B',
-    ollamaTag: 'qwen3:32b',
-    totalParamsB: 32.8,
-    activeParamsB: 32.8,
-    isMoE: false,
-    layers: 64,
-    hiddenDim: 5120,
-    numHeads: 64,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 32.8B · 8x GQA · Flagship 24 to 32 GB dense reasoning',
-  },
-  {
-    id: 'qwen-3-30b-a3b',
-    name: 'Qwen 3 30B-A3B (MoE)',
-    shortName: 'Qwen 3 30B-A3B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen3-30B-A3B',
-    ollamaTag: 'qwen3:30b',
-    totalParamsB: 30.5,
-    activeParamsB: 3.3,
-    isMoE: true,
-    layers: 48,
-    hiddenDim: 2048,
-    numHeads: 32,
-    numKvHeads: 4,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'MoE 30.5B total / 3.3B active · 8x GQA · Ultra-fast local MoE',
-  },
-  {
-    id: 'qwen-3.5-122b-a10b',
-    name: 'Qwen 3.5 122B-A10B (MoE)',
-    shortName: 'Qwen 3.5 122B-A10B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen3.5-122B-A10B',
-    ollamaTag: 'qwen3.5:122b',
-    totalParamsB: 122,
-    activeParamsB: 10,
-    isMoE: true,
-    layers: 64,
-    hiddenDim: 4096,
-    numHeads: 32,
-    numKvHeads: 4,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 32768,
-    maxContext: 262144,
-    architectureNote: 'MoE 122B / 10B active · Fits 96 GB workstation or 128 GB unified',
-  },
-  {
-    id: 'qwen-3-235b-a22b',
-    name: 'Qwen 3 235B-A22B (MoE)',
-    shortName: 'Qwen 3 235B-A22B',
-    family: 'Alibaba Qwen',
-    hfRepoId: 'Qwen/Qwen3-235B-A22B',
-    ollamaTag: 'qwen3:235b',
-    totalParamsB: 235,
-    activeParamsB: 22,
-    isMoE: true,
-    layers: 94,
-    hiddenDim: 4096,
-    numHeads: 64,
-    numKvHeads: 4,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 32768,
-    maxContext: 262144,
-    architectureNote: 'MoE 235B / 22B active · 16x GQA compression (64 Q / 4 KV)',
-  },
-
-  // DeepSeek
-  {
-    id: 'deepseek-r1-distill-7b',
-    name: 'DeepSeek R1 Distill 7B',
-    shortName: 'DeepSeek R1 7B',
-    family: 'DeepSeek',
-    hfRepoId: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-7B',
-    ollamaTag: 'deepseek-r1:7b',
-    totalParamsB: 7.62,
-    activeParamsB: 7.62,
-    isMoE: false,
-    layers: 28,
-    hiddenDim: 3584,
-    numHeads: 28,
-    numKvHeads: 4,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 7.6B reasoning distill · 7x GQA',
-  },
-  {
-    id: 'deepseek-r1-distill-14b',
-    name: 'DeepSeek R1 Distill 14B',
-    shortName: 'DeepSeek R1 14B',
-    family: 'DeepSeek',
-    hfRepoId: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-14B',
-    ollamaTag: 'deepseek-r1:14b',
-    totalParamsB: 14.8,
-    activeParamsB: 14.8,
-    isMoE: false,
-    layers: 48,
-    hiddenDim: 5120,
-    numHeads: 40,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 14.8B reasoning distill · 5x GQA',
-  },
-  {
-    id: 'deepseek-r1-distill-32b',
-    name: 'DeepSeek R1 Distill 32B',
-    shortName: 'DeepSeek R1 32B',
-    family: 'DeepSeek',
-    hfRepoId: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
-    ollamaTag: 'deepseek-r1:32b',
-    totalParamsB: 32.8,
-    activeParamsB: 32.8,
-    isMoE: false,
-    layers: 64,
-    hiddenDim: 5120,
-    numHeads: 40,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 32.8B reasoning distill · 5x GQA',
-  },
-  {
-    id: 'deepseek-r1-distill-70b',
-    name: 'DeepSeek R1 Distill 70B',
-    shortName: 'DeepSeek R1 70B',
-    family: 'DeepSeek',
-    hfRepoId: 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
-    ollamaTag: 'deepseek-r1:70b',
-    totalParamsB: 70.55,
-    activeParamsB: 70.55,
-    isMoE: false,
-    layers: 80,
-    hiddenDim: 8192,
-    numHeads: 64,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 70.6B reasoning distill · 8x GQA',
-  },
-  {
-    id: 'deepseek-r1-671b',
-    name: 'DeepSeek R1 / V3 671B (MoE + MLA)',
-    shortName: 'DeepSeek R1 671B',
-    family: 'DeepSeek',
-    hfRepoId: 'deepseek-ai/DeepSeek-R1',
-    ollamaTag: 'deepseek-r1:671b',
-    totalParamsB: 671,
-    activeParamsB: 37,
-    isMoE: true,
-    layers: 61,
-    hiddenDim: 7168,
-    numHeads: 128,
-    numKvHeads: 128,
-    headDim: 128,
-    attentionType: 'mla',
-    mlaLatentDim: 576,
-    defaultContext: 32768,
-    maxContext: 131072,
-    architectureNote: 'MoE 671B / 37B active · MLA 576-dim latent KV cache',
-  },
-  {
-    id: 'deepseek-v4-1t',
-    name: 'DeepSeek V4 1T (MoE + MLA)',
-    shortName: 'DeepSeek V4 1T',
-    family: 'DeepSeek',
-    hfRepoId: 'deepseek-ai/DeepSeek-V4',
-    ollamaTag: 'deepseek-v4',
-    totalParamsB: 1000,
-    activeParamsB: 45,
-    isMoE: true,
-    layers: 76,
-    hiddenDim: 8192,
-    numHeads: 128,
-    numKvHeads: 128,
-    headDim: 128,
-    attentionType: 'mla',
-    mlaLatentDim: 576,
-    defaultContext: 65536,
-    maxContext: 1048576,
-    architectureNote: 'Frontier MoE 1T / 45B active · MLA 576-dim · 1M context',
-  },
-
-  // Google Gemma (with accurate 5:1 Sliding Window Attention!)
-  {
-    id: 'gemma-3-4b',
-    name: 'Gemma 3 4B (SWA)',
-    shortName: 'Gemma 3 4B',
-    family: 'Google Gemma',
-    hfRepoId: 'google/gemma-3-4b-it',
-    ollamaTag: 'gemma3:4b',
-    totalParamsB: 4.3,
-    activeParamsB: 4.3,
-    isMoE: false,
-    layers: 34,
-    hiddenDim: 2560,
-    numHeads: 8,
-    numKvHeads: 4,
-    headDim: 256,
-    attentionType: 'gqa',
-    swaLocalRatio: 5 / 6,
-    swaWindow: 1024,
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 4.3B · 5:1 SWA (1024-tok local window cuts long KV ~5.5x)',
-  },
-  {
-    id: 'gemma-3-12b',
-    name: 'Gemma 3 12B (SWA)',
-    shortName: 'Gemma 3 12B',
-    family: 'Google Gemma',
-    hfRepoId: 'google/gemma-3-12b-it',
-    ollamaTag: 'gemma3:12b',
-    totalParamsB: 12.2,
-    activeParamsB: 12.2,
-    isMoE: false,
-    layers: 48,
-    hiddenDim: 3840,
-    numHeads: 16,
-    numKvHeads: 8,
-    headDim: 256,
-    attentionType: 'gqa',
-    swaLocalRatio: 5 / 6,
-    swaWindow: 1024,
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 12.2B · 5:1 SWA (40 local 1K + 8 global layers)',
-  },
-  {
-    id: 'gemma-3-27b',
-    name: 'Gemma 3 27B (SWA)',
-    shortName: 'Gemma 3 27B',
-    family: 'Google Gemma',
-    hfRepoId: 'google/gemma-3-27b-it',
-    ollamaTag: 'gemma3:27b',
-    totalParamsB: 27.4,
-    activeParamsB: 27.4,
-    isMoE: false,
-    layers: 62,
-    hiddenDim: 5376,
-    numHeads: 32,
-    numKvHeads: 16,
-    headDim: 128,
-    attentionType: 'gqa',
-    swaLocalRatio: 5 / 6,
-    swaWindow: 1024,
-    defaultContext: 16384,
-    maxContext: 131072,
-    architectureNote: 'Dense 27.4B · 5:1 SWA (52 local 1K + 10 global layers)',
-  },
-  {
-    id: 'gemma-4-31b',
-    name: 'Gemma 4 31B (SWA)',
-    shortName: 'Gemma 4 31B',
-    family: 'Google Gemma',
-    hfRepoId: 'google/gemma-4-31b-it',
-    ollamaTag: 'gemma4:31b',
-    totalParamsB: 31.2,
-    activeParamsB: 31.2,
-    isMoE: false,
-    layers: 60,
-    hiddenDim: 5376,
-    numHeads: 32,
-    numKvHeads: 8,
-    headDim: 256,
-    attentionType: 'gqa',
-    swaLocalRatio: 5 / 6,
-    swaWindow: 1024,
-    defaultContext: 32768,
-    maxContext: 262144,
-    architectureNote: 'Dense 31.2B · 5:1 SWA + 4x GQA · 256K native context',
-  },
-
-  // Microsoft, Mistral, Moonshot, Zhipu
-  {
-    id: 'phi-4-14b',
-    name: 'Microsoft Phi-4 14B',
-    shortName: 'Phi-4 14B',
-    family: 'Phi & Mistral',
-    hfRepoId: 'microsoft/phi-4',
-    ollamaTag: 'phi4:14b',
-    totalParamsB: 14.7,
-    activeParamsB: 14.7,
-    isMoE: false,
-    layers: 40,
-    hiddenDim: 5120,
-    numHeads: 40,
-    numKvHeads: 10,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 16384,
-    architectureNote: 'Dense 14.7B · 4x GQA (40 Q / 10 KV heads)',
-  },
-  {
-    id: 'mistral-small-24b',
-    name: 'Mistral Small 24B',
-    shortName: 'Mistral Small 24B',
-    family: 'Phi & Mistral',
-    hfRepoId: 'mistralai/Mistral-Small-24B-Instruct-2501',
-    ollamaTag: 'mistral-small:24b',
-    totalParamsB: 23.6,
-    activeParamsB: 23.6,
-    isMoE: false,
-    layers: 40,
-    hiddenDim: 5120,
-    numHeads: 32,
-    numKvHeads: 8,
-    headDim: 128,
-    attentionType: 'gqa',
-    defaultContext: 16384,
-    maxContext: 32768,
-    architectureNote: 'Dense 23.6B · 4x GQA · Fast 24B workhorse',
-  },
-  {
-    id: 'glm-5-355b',
-    name: 'GLM-5 355B-A32B (MoE + MLA)',
-    shortName: 'GLM-5 355B',
-    family: 'Frontier MoE',
-    hfRepoId: 'zai-org/GLM-5',
-    ollamaTag: 'glm5',
-    totalParamsB: 355,
-    activeParamsB: 32,
-    isMoE: true,
-    layers: 92,
-    hiddenDim: 5120,
-    numHeads: 96,
-    numKvHeads: 96,
-    headDim: 128,
-    attentionType: 'mla',
-    mlaLatentDim: 576,
-    defaultContext: 32768,
-    maxContext: 262144,
-    architectureNote: 'MoE 355B / 32B active · MLA 576-dim latent cache',
-  },
-  {
-    id: 'kimi-k2-1t',
-    name: 'Kimi K2 1T (MoE + MLA)',
-    shortName: 'Kimi K2 1T',
-    family: 'Frontier MoE',
-    hfRepoId: 'moonshotai/Kimi-K2-Instruct',
-    ollamaTag: 'kimi-k2',
-    totalParamsB: 1000,
-    activeParamsB: 32,
-    isMoE: true,
-    layers: 61,
-    hiddenDim: 7168,
-    numHeads: 64,
-    numKvHeads: 64,
-    headDim: 128,
-    attentionType: 'mla',
-    mlaLatentDim: 576,
-    defaultContext: 32768,
-    maxContext: 262144,
-    architectureNote: 'MoE 1T total / 32B active · MLA 576-dim · 384 experts',
-  },
-] as const;
 
 export const QUANT_FORMATS: readonly QuantFormat[] = [
   {
@@ -981,6 +382,15 @@ export const GPU_PRESETS: readonly GpuPreset[] = [
   { id: 'strix-halo-128', name: 'AMD Ryzen AI Max+ 395 Strix Halo (128 GB)', shortName: 'Strix Halo (128 GB)', vramGB: 128, bandwidthGBs: 256, category: 'Unified Memory', isUnified: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.875, unifiedOsNote: 'BIOS / GTT GPU memory split (~96 GB default, up to 112 GB tuned)', priceUsd: 2199, clusterLinkLabel: 'LAN Cluster' },
   { id: 'dgx-spark-128', name: 'NVIDIA DGX Spark GB10 (128 GB)', shortName: 'DGX Spark (128 GB)', vramGB: 128, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, defaultUsableRatio: 0.85, maxUsableRatio: 0.90, unifiedOsNote: 'DGX OS reserves ~12 to 19 GB of unified LPDDR5X; link 2x via ConnectX-7', priceUsd: 3999, clusterLinkLabel: 'ConnectX-7 200GbE' },
 
+  // CPU / System RAM (Pure CPU Inference via llama.cpp -ngl 0 / Ollama CPU)
+  { id: 'cpu-ram-16', name: 'CPU + 16 GB RAM (Laptop DDR5)', shortName: 'CPU 16 GB RAM', vramGB: 16, bandwidthGBs: 55, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.85, unifiedOsNote: 'OS & browser reserve ~4 GB of 16 GB system RAM by default (~12 GB free for CPU inference).', priceUsd: 700, extraNote: 'Edge models (0.3B to 4B) & sparse VLMs GPU-free' },
+  { id: 'cpu-ram-32', name: 'CPU + 32 GB RAM (Desktop DDR5)', shortName: 'CPU 32 GB RAM', vramGB: 32, bandwidthGBs: 75, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.80, maxUsableRatio: 0.90, unifiedOsNote: 'OS & background apps reserve ~6.4 GB of 32 GB RAM by default (~25.6 GB free).', priceUsd: 1100, extraNote: 'Runs 30B-A3B MoE & 8B to 14B Q4 models GPU-free' },
+  { id: 'cpu-ram-64', name: 'CPU + 64 GB RAM (Dual-Ch DDR5)', shortName: 'CPU 64 GB RAM', vramGB: 64, bandwidthGBs: 90, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.85, maxUsableRatio: 0.92, unifiedOsNote: 'OS reserves ~9.6 GB of 64 GB system RAM by default (~54.4 GB free).', priceUsd: 1500, extraNote: 'Runs 30B to 80B MoE models purely on CPU' },
+  { id: 'cpu-ram-128', name: 'CPU + 128 GB RAM (Quad-Ch DDR5)', shortName: 'CPU 128 GB RAM', vramGB: 128, bandwidthGBs: 220, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.88, maxUsableRatio: 0.94, unifiedOsNote: 'OS reserves ~15 GB of 128 GB system RAM by default (~112.6 GB free).', priceUsd: 3200, extraNote: 'Threadripper / Xeon 4-channel DDR5 workstation' },
+  { id: 'cpu-ram-256', name: 'CPU + 256 GB RAM (8-Ch EPYC DDR5)', shortName: 'CPU 256 GB RAM', vramGB: 256, bandwidthGBs: 380, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.90, maxUsableRatio: 0.95, unifiedOsNote: 'OS reserves ~25 GB of 256 GB server RAM (~230 GB usable).', priceUsd: 6500, extraNote: 'Runs 300B to 400B sparse MoEs without GPUs' },
+  { id: 'cpu-ram-512', name: 'CPU + 512 GB RAM (12-Ch EPYC DDR5)', shortName: 'CPU 512 GB RAM', vramGB: 512, bandwidthGBs: 520, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.92, maxUsableRatio: 0.96, unifiedOsNote: 'OS reserves ~41 GB of 512 GB server RAM (~471 GB usable).', priceUsd: 11000, extraNote: 'Runs DeepSeek R1 671B Q4 CPU-only (~15 tok/s)' },
+  { id: 'cpu-ram-1024', name: 'CPU + 1 TB RAM (Dual EPYC DDR5)', shortName: 'CPU 1 TB RAM', vramGB: 1024, bandwidthGBs: 920, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.94, maxUsableRatio: 0.97, unifiedOsNote: 'OS reserves ~61 GB of 1 TB server RAM (~962 GB usable).', priceUsd: 19500, extraNote: 'Runs 1T to 2.8T frontier MoEs purely in RAM' },
+
   // Workstation GPUs
   { id: 'arc-pro-b60-24', name: 'Intel Arc Pro B60 (24 GB)', shortName: 'Arc Pro B60 (24 GB)', vramGB: 24, bandwidthGBs: 456, category: 'Workstation', priceUsd: 599 },
   { id: 'arc-pro-b60-dual-48', name: 'Intel Arc Pro B60 Dual (48 GB)', shortName: 'Arc Pro B60 Dual (48 GB)', vramGB: 48, bandwidthGBs: 912, category: 'Workstation', priceUsd: 1199 },
@@ -1047,6 +457,7 @@ export const DEFAULT_CALCULATOR_STATE: CalculatorState = {
   optimizer: 'adamw_fp32',
   sharding: 'zero2',
   gradCheckpointing: true,
+  flashAttnChunkedCe: true,
   gpuId: 'rtx-4090-24',
   customGpu: DEFAULT_CUSTOM_GPU,
   gpuCount: 1,
@@ -1190,7 +601,7 @@ export function getGpuPreset(id: string, customGpu?: CustomGpuSpec): GpuPreset {
       maxUsableRatio: customGpu.isUnified ? 0.88 : 1,
     };
   }
-  return GPU_PRESETS.find((g) => g.id === id) ?? GPU_PRESETS[11];
+  return GPU_PRESETS.find((g) => g.id === id) ?? GPU_PRESETS.find((g) => g.id === 'rtx-4090-24') ?? GPU_PRESETS[0];
 }
 
 export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPreset {
@@ -1199,7 +610,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     if (found) return found;
   }
 
-  const totalParamsB = Math.max(0.1, Math.min(2000, custom.totalParamsB));
+  const totalParamsB = Math.max(0.1, Math.min(3000, custom.totalParamsB));
   const activeParamsB = Math.max(0.1, Math.min(totalParamsB, custom.activeParamsB));
   const layers = Math.max(4, Math.min(256, Math.round(custom.layers)));
   const hiddenDim = Math.max(512, Math.min(32768, Math.round(custom.hiddenDim)));
@@ -1215,7 +626,34 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
       ? custom.mlaLatentDim ?? Math.max(256, Math.min(768, Math.round((hiddenDim * 0.08) / 64) * 64 + 64))
       : undefined;
 
+  const attentionLayerRatio =
+    custom.attentionLayerRatio && custom.attentionLayerRatio > 0 && custom.attentionLayerRatio < 1
+      ? custom.attentionLayerRatio
+      : undefined;
+
   const isMoE = activeParamsB < totalParamsB * 0.95;
+  const vocabSize =
+    custom.vocabSize && custom.vocabSize >= 1000 ? Math.round(custom.vocabSize) : 128000;
+  const tieWordEmbeddings = custom.tieWordEmbeddings ?? totalParamsB <= 3.5;
+  let intermediateSize = custom.intermediateSize;
+  if (!intermediateSize || intermediateSize < 512) {
+    if (!isMoE) {
+      const embedParams = vocabSize * hiddenDim * (tieWordEmbeddings ? 1 : 2);
+      const attnPerLayer = 2 * hiddenDim * (numHeads * headDim) + 2 * hiddenDim * (numKvHeads * headDim);
+      const rawInter = (totalParamsB * 1e9 - embedParams - layers * attnPerLayer) / Math.max(1, layers * 3 * hiddenDim);
+      intermediateSize = Math.max(
+        1024,
+        Math.round(Math.max(hiddenDim * 2, Math.min(hiddenDim * 5.5, rawInter)) / 128) * 128,
+      );
+    } else {
+      intermediateSize = Math.max(1024, Math.round((hiddenDim * 3.5) / 128) * 128);
+    }
+  }
+  const maxContext = custom.maxContext && custom.maxContext >= 2048 ? Math.round(custom.maxContext) : 1048576;
+
+  const hybridPart = attentionLayerRatio
+    ? ` · Hybrid ${Math.round(attentionLayerRatio * 100)}% Attn`
+    : '';
   const swaPart =
     custom.swaLocalRatio && custom.swaWindow
       ? ` · SWA ${Math.round(custom.swaLocalRatio * 100)}% @ ${formatContextLabel(custom.swaWindow)}`
@@ -1237,13 +675,17 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     numHeads,
     numKvHeads,
     headDim,
+    vocabSize,
+    intermediateSize,
+    tieWordEmbeddings,
     attentionType: custom.attentionType,
     mlaLatentDim,
+    attentionLayerRatio,
     swaLocalRatio: custom.swaLocalRatio,
     swaWindow: custom.swaWindow,
-    defaultContext: 16384,
-    maxContext: 1048576,
-    architectureNote: `${isMoE ? `MoE ${round1(activeParamsB)}B active` : 'Dense'} · ${layers}L · ${numHeads}Q/${numKvHeads}KV (d=${headDim}) · ${custom.attentionType.toUpperCase()}${swaPart}`,
+    defaultContext: Math.min(16384, maxContext),
+    maxContext,
+    architectureNote: `${isMoE ? `MoE ${round1(activeParamsB)}B active` : 'Dense'} · ${layers}L · ${numHeads}Q/${numKvHeads}KV (d=${headDim}) · ${custom.attentionType.toUpperCase()}${hybridPart}${swaPart}`,
   };
 }
 
@@ -1271,6 +713,7 @@ export function kvElementsPerTokenPerLayer(
 /**
  * Computes KV cache in GiB, accounting for:
  * - Attention compression (MHA / GQA / MQA / MLA)
+ * - Hybrid SSM / Mamba-2 / Gated DeltaNet / KDA / ShortConv (fixed O(1) recurrent state on non-attention layers)
  * - Sliding Window Attention (Gemma 3/4, Llama 4, gpt-oss local layers capped at swaWindow)
  * - Prefix caching share across concurrent requests (vLLM / SGLang when batch > 1)
  */
@@ -1282,6 +725,7 @@ export function computeKvCacheGB(
   overrideAttention?: AttentionType,
   prefixCacheShare = 0,
   ignoreSwa = false,
+  ignoreHybrid = false,
 ): number {
   const kvFormat = getKvPrecision(kvPrecisionId);
   const elemsPerTokLayer = kvElementsPerTokenPerLayer(model, overrideAttention);
@@ -1292,16 +736,29 @@ export function computeKvCacheGB(
       ? 1 + (batchSize - 1) * (1 - Math.max(0, Math.min(0.85, prefixCacheShare)))
       : batchSize;
 
-  let totalLayerTokens = model.layers * contextLength;
+  const isHybrid =
+    !ignoreHybrid &&
+    Boolean(model.attentionLayerRatio) &&
+    (model.attentionLayerRatio ?? 1) > 0 &&
+    (model.attentionLayerRatio ?? 1) < 1;
+
+  const attnLayers = isHybrid
+    ? Math.max(1, Math.round(model.layers * (model.attentionLayerRatio as number)))
+    : model.layers;
+  const recurrentLayers = Math.max(0, model.layers - attnLayers);
+
+  let totalLayerTokens = attnLayers * contextLength;
   if (!ignoreSwa && model.swaLocalRatio && model.swaWindow && model.swaLocalRatio > 0) {
-    const localLayers = Math.round(model.layers * model.swaLocalRatio);
-    const globalLayers = Math.max(1, model.layers - localLayers);
+    const localLayers = Math.round(attnLayers * model.swaLocalRatio);
+    const globalLayers = model.swaLocalRatio >= 0.99 ? 0 : Math.max(1, attnLayers - localLayers);
     const cappedLocalCtx = Math.min(contextLength, model.swaWindow);
     totalLayerTokens = globalLayers * contextLength + localLayers * cappedLocalCtx;
   }
 
-  const bytes = totalLayerTokens * elemsPerTokLayer * kvFormat.bytesPerElement * effectiveBatch;
-  return bytes / GIB;
+  const kvBytes = totalLayerTokens * elemsPerTokLayer * kvFormat.bytesPerElement * effectiveBatch;
+  // Recurrent SSM / DeltaNet / KDA layers store a tiny fixed-size state (~2 MB/layer/sequence) independent of context length
+  const recurrentStateGB = recurrentLayers * 0.002 * effectiveBatch;
+  return kvBytes / GIB + recurrentStateGB;
 }
 
 function estimateInferenceRuntimeGB(
@@ -1311,17 +768,86 @@ function estimateInferenceRuntimeGB(
   gpuCount: number,
   runtime: RuntimeEngine,
   isUnified: boolean,
+  isCpuOnly = false,
 ): number {
-  const isServing = runtime === 'vllm' || runtime === 'sglang' || runtime === 'trtllm';
-  // Serving engines reserve extra CUDA graph + paged attention metadata buffers
-  const baseContextPerGpu = isUnified ? 0.35 : isServing ? 0.85 : 0.45;
-  const baseContextGB = baseContextPerGpu * Math.min(gpuCount, 4);
+  const isServing =
+    !isCpuOnly && (runtime === 'vllm' || runtime === 'sglang' || runtime === 'trtllm');
+  // CPU-only llama.cpp has no CUDA context; serving engines reserve extra CUDA graph + paged attention buffers
+  const baseContextPerGpu = isCpuOnly ? 0.25 : isUnified ? 0.35 : isServing ? 0.85 : 0.45;
+  const baseContextGB = baseContextPerGpu * Math.min(isCpuOnly ? 1 : gpuCount, 4);
   const effectiveChunk = Math.min(contextLength, 8192);
   const effectiveBatchForScratch = Math.min(batchSize, 16);
   const computeScratchGB =
     ((effectiveBatchForScratch * effectiveChunk * model.hiddenDim * 4 * 2) / GIB) * 0.32 +
     model.layers * (isServing ? 0.012 : 0.008);
   return baseContextGB + computeScratchGB;
+}
+
+/**
+ * Inference weight size in GiB with per-tensor GGUF awareness:
+ * Low-bit GGUFs (Q4_K_M / Q3_K_M / Q2_K) keep token_embd & output.weight in Q6_K (~6.6 bpw),
+ * which noticeably raises effective bpw on small, huge-vocab models (e.g. Gemma 256K 1B-4B).
+ */
+function computeInferenceWeightsGB(model: ModelPreset, quant: QuantFormat): number {
+  const totalParams = model.totalParamsB * 1e9;
+  const isLowBitGguf =
+    quant.id === 'q4_k_m' || quant.id === 'q3_k_m' || quant.id === 'q2_k';
+  if (isLowBitGguf) {
+    const embedParams = Math.min(
+      totalParams * 0.5,
+      model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2),
+    );
+    const embedFraction = embedParams / Math.max(1, totalParams);
+    if (embedFraction > 0.14) {
+      const nonEmbedParams = Math.max(0, totalParams - embedParams);
+      const embedBytes = embedParams * (6.6 / 8);
+      const bodyBytes = nonEmbedParams * (quant.bpw / 8);
+      return (embedBytes + bodyBytes) / GIB;
+    }
+  }
+  return (totalParams * (quant.bpw / 8)) / GIB;
+}
+
+/**
+ * Exact per-projection LoRA parameter count (handles GQA/MHA/MQA, MLA latent projections, and MoE).
+ * On Llama 3.1 8B (32L, H=4096, 32Q/8KV, d=128, FFN=14336, r=16) all-linear:
+ * 32 * 16 * [(4096+4096) + 2*(4096+1024) + (4096+4096) + 3*(4096+14336)] = 41,943,040 (41.94M exact).
+ */
+function computeExactLoraTrainableParams(
+  model: ModelPreset,
+  loraRank: number,
+  loraTargets: LoraTargets,
+): number {
+  const H = model.hiddenDim;
+  const qDim = model.numHeads * model.headDim;
+  const kvDim = model.numKvHeads * model.headDim;
+
+  let attnParamsPerLayer = 0;
+  if (model.attentionType === 'mla') {
+    const kvRank = model.mlaLatentDim ?? 576;
+    const qRank = Math.min(1536, Math.round(H * 0.25));
+    // q_a_proj + q_b_proj + kv_a_proj_with_mqa + kv_b_proj + o_proj
+    attnParamsPerLayer =
+      ((H + qRank) + (qRank + qDim) + (H + kvRank) + (kvRank + 2 * qDim) + (qDim + H)) * loraRank;
+  } else {
+    // q_proj + k_proj + v_proj + o_proj
+    attnParamsPerLayer = ((H + qDim) + 2 * (H + kvDim) + (qDim + H)) * loraRank;
+  }
+
+  // Hybrid SSM models have fewer pure-attention layers, though SSM in_proj/out_proj are also adapted in all_linear
+  const attnLayerFrac = model.attentionLayerRatio ?? 1;
+  const totalAttnParams = model.layers * attnLayerFrac * attnParamsPerLayer;
+
+  if (loraTargets === 'attention_only') {
+    return totalAttnParams;
+  }
+
+  // SwiGLU gate_proj + up_proj + down_proj per layer (for MoE, adapts shared/active FFN paths rather than all 128+ routed experts by default)
+  const moeFfnScale = model.isMoE ? 1.5 : 1;
+  const mlpParamsPerLayer = 3 * (H + model.intermediateSize) * loraRank * moeFfnScale;
+  const ssmProjFallback = (1 - attnLayerFrac) * model.layers * (2 * (H + 2 * H) * loraRank);
+
+  return totalAttnParams + ssmProjFallback + model.layers * mlpParamsPerLayer;
 }
 
 function estimateTrainingMemory(
@@ -1335,81 +861,182 @@ function estimateTrainingMemory(
   batchSize: number,
   gpuCount: number,
   gradCheckpointing: boolean,
+  flashAttnChunkedCe: boolean,
   isUnified: boolean,
+  isCpuOnly = false,
 ): {
   baseWeightsGB: number;
+  unquantizedEmbedGB: number;
   effectiveBpw: number;
   effectiveLabel: string;
   gradientsGB: number;
   optimizerGB: number;
+  activationsGB: number;
+  runtimeOverheadGB: number;
   activationsAndRuntimeGB: number;
   trainableParamsM: number;
 } {
-  const effectiveBpw = mode === 'qlora' ? 4.5 : 16.0;
-  const effectiveLabel =
-    mode === 'qlora'
-      ? 'NF4 4-bit (~4.5 bpw)'
-      : mode === 'full_ft'
-        ? 'BF16 Mixed Precision'
-        : 'BF16 (16-bit Base)';
+  const totalParams = model.totalParamsB * 1e9;
+  const embedParams = Math.min(
+    totalParams * 0.65,
+    model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2),
+  );
+  const normAndRouterParams =
+    model.layers * (model.hiddenDim * 2 + (model.isMoE ? model.hiddenDim * 64 : 0));
 
-  const rawBaseWeightsGB = (model.totalParamsB * 1e9 * (effectiveBpw / 8)) / GIB;
+  let rawBaseWeightsGB = 0;
+  let unquantizedEmbedGB = 0;
+  let effectiveBpw = 16.0;
+  let effectiveLabel = 'BF16 (16-bit Base)';
 
-  // Trainable parameter count
-  let trainableParams = 0;
-  if (mode === 'full_ft') {
-    trainableParams = model.totalParamsB * 1e9;
+  if (mode === 'qlora') {
+    // bitsandbytes NF4 keeps embed_tokens, lm_head, RMSNorms & MoE routers in BF16 (2 B/param)
+    // and quantizes transformer linear layers to NF4 + double quant (~4.25 bpw incl. metadata)
+    const unquantizedParams = Math.min(totalParams * 0.65, embedParams + normAndRouterParams);
+    const quantizedParams = Math.max(0, totalParams - unquantizedParams);
+    unquantizedEmbedGB = (unquantizedParams * 2) / GIB;
+    const nf4BodyGB = (quantizedParams * (4.25 / 8)) / GIB;
+    rawBaseWeightsGB = unquantizedEmbedGB + nf4BodyGB;
+    effectiveBpw = round2((rawBaseWeightsGB * GIB * 8) / Math.max(1, totalParams));
+    effectiveLabel = `NF4 + BF16 Embeds (~${effectiveBpw} bpw)`;
   } else {
-    // Attention-only (Q/K/V/O) vs All-Linear (Q/K/V/O + Gate/Up/Down MLP)
-    const projMultiplier = loraTargets === 'attention_only' ? 4.0 : 10.15;
-    trainableParams = model.layers * projMultiplier * 2 * loraRank * model.hiddenDim;
+    rawBaseWeightsGB = (totalParams * 2) / GIB;
+    effectiveBpw = 16.0;
+    effectiveLabel = mode === 'full_ft' ? 'BF16 Mixed Precision' : 'BF16 (16-bit Base)';
   }
+
+  // Exact trainable parameter count
+  const trainableParams =
+    mode === 'full_ft'
+      ? totalParams
+      : computeExactLoraTrainableParams(model, loraRank, loraTargets);
   const trainableParamsM = trainableParams / 1e6;
 
-  // Gradient bytes per trainable param (BF16 = 2 bytes) + LoRA adapter weights
-  const rawGradsGB =
-    ((trainableParams * (mode === 'full_ft' ? 2 : 4)) / GIB); // includes BF16 LoRA adapter copy for LoRA/QLoRA
+  // Gradients + LoRA adapter weights:
+  // - Full FT: 2 B/param (BF16 gradients)
+  // - BF16 LoRA: 2 B BF16 adapter + 2 B BF16 grad = 4 B/trainable param
+  // - QLoRA (PEFT): 4 B FP32 adapter + 2 B BF16 grad = 6 B/trainable param
+  const gradBytesPerParam = mode === 'full_ft' ? 2 : mode === 'qlora' ? 6 : 4;
+  const rawGradsGB = (trainableParams * gradBytesPerParam) / GIB;
 
   // Optimizer states bytes per trainable param:
-  // AdamW FP32 (master FP32 + m + v) = 12 bytes; 8-bit AdamW = 6 bytes; SGD+Momentum = 4 bytes
+  // - Full FT / BF16 LoRA (AMP mixed precision): AdamW FP32 = 12 B (4 master + 4 m + 4 v); 8-bit AdamW = 6 B (4 master + 1 m + 1 v); SGD = 4 B
+  // - QLoRA: adapters are already stored in FP32 above, so no duplicate 4 B master copy -> AdamW FP32 = 8 B (m+v); 8-bit AdamW = 2 B (8-bit m+v); SGD = 4 B
   const optBytesPerParam =
-    optimizer === 'adamw_fp32' ? 12 : optimizer === 'adamw_8bit' ? 6 : 4;
+    mode === 'qlora'
+      ? optimizer === 'adamw_fp32'
+        ? 8
+        : optimizer === 'adamw_8bit'
+          ? 2
+          : 4
+      : optimizer === 'adamw_fp32'
+        ? 12
+        : optimizer === 'adamw_8bit'
+          ? 6
+          : 4;
   const rawOptGB = (trainableParams * optBytesPerParam) / GIB;
 
   // ZeRO / FSDP sharding across gpuCount:
-  // Note: total cluster VRAM capacity = gpuCount * singleGpuVram, so non-sharded items replicate
-  // across every GPU (x gpuCount), while sharded items stay 1x total across the cluster!
-  const weightReplication = sharding === 'zero3' ? 1 : gpuCount;
-  const gradOptReplication = sharding === 'none' ? gpuCount : 1;
+  // Total cluster tank = gpuCount * singleGpuVram, so non-sharded items replicate (x gpuCount)
+  // while sharded items remain 1x across the cluster. Activations are NEVER sharded across ZeRO-1/2/3.
+  const effectiveSharding = gpuCount === 1 ? 'none' : sharding;
+  const weightReplication = effectiveSharding === 'zero3' ? 1 : gpuCount;
+  const gradOptReplication = effectiveSharding === 'none' ? gpuCount : 1;
 
   const baseWeightsGB = rawBaseWeightsGB * weightReplication;
   const gradientsGB = rawGradsGB * gradOptReplication;
   const optimizerGB = rawOptGB * gradOptReplication;
 
-  // Forward activations per GPU (scaled by gpuCount for total cluster tank, assuming micro-batch per GPU)
-  const baseCudaGB = (isUnified ? 0.45 : 0.8) * gpuCount;
-  const layerFactor = gradCheckpointing ? Math.sqrt(model.layers) * 1.15 : model.layers;
+  // Analytical per-GPU forward/backward activations (distinct across Full FT vs LoRA/QLoRA, GC ON vs OFF, FlashAttn+ChunkedCE vs Eager):
+  const H = model.hiddenDim;
+  const S = contextLength;
+  const B = batchSize;
+  const L = model.layers;
+
+  // Megatron-LM FlashAttention per-layer activation multiplier: ~34 bytes/token/hidden for Full FT vs ~20 for frozen-base LoRA/QLoRA
+  const perLayerBytesPerTokH = mode === 'full_ft' ? 34 : 20;
+  // MoE capacity factor (~1.2x active routing imbalance)
+  const moeActScale = model.isMoE ? 1.2 : 1.0;
+
+  let transformerActBytes = 0;
+  if (gradCheckpointing) {
+    // Checkpoint inputs saved at each layer boundary (2 B * L * B * S * H) + 1 active layer recomputed at a time
+    transformerActBytes = 2 * L * B * S * H + perLayerBytesPerTokH * B * S * H * moeActScale;
+    if (!flashAttnChunkedCe) {
+      // Eager SDPA materializes O(S^2) attention scores for the active recomputed layer
+      transformerActBytes += 2 * B * model.numHeads * S * S * 2;
+    }
+  } else {
+    // All L layers keep full activations simultaneously
+    transformerActBytes = L * perLayerBytesPerTokH * B * S * H * moeActScale;
+    if (!flashAttnChunkedCe) {
+      // Eager SDPA stores O(S^2) attention scores across all L layers
+      transformerActBytes += L * 2 * B * model.numHeads * S * S * 2;
+    }
+  }
+
+  // LoRA intermediate projection activations (B * S * r * adaptedModules * 2 bytes, scales cleanly with rank r=8..64)
+  const loraIntermediateBytes =
+    mode === 'full_ft'
+      ? 0
+      : (gradCheckpointing ? 1 : L) *
+        (loraTargets === 'all_linear' ? 7 : 4) *
+        B *
+        S *
+        loraRank *
+        2;
+
+  // Cross-entropy lm_head logits [B, S, V] in FP32 (4 bytes):
+  // Chunked/fused CE (Liger/Unsloth) chunks logits at 2048 tokens; unchunked PyTorch materializes full [B, S, V]
+  const ceTokenChunk = flashAttnChunkedCe ? Math.min(B * S, 2048) : B * S;
+  const logitsCeBytes = ceTokenChunk * model.vocabSize * 4;
+
   const perGpuActivationsGB =
-    (layerFactor * batchSize * contextLength * model.hiddenDim * 10 * 2) / GIB;
-  const activationsAndRuntimeGB = baseCudaGB + perGpuActivationsGB * gpuCount;
+    (transformerActBytes + loraIntermediateBytes + logitsCeBytes) / GIB;
+
+  // Real PyTorch training runtime overhead per GPU:
+  // CUDA context + cuBLAS/FlashAttention workspace + caching allocator fragmentation buffer
+  const baseCudaPerGpuGB = isCpuOnly || isUnified ? 0.5 : 1.25;
+  // Multi-GPU NCCL communication ring/bucket buffers
+  const ncclPerGpuGB = gpuCount > 1 && !isCpuOnly && !isUnified ? 0.55 : 0;
+  // ZeRO-3 / FSDP all-gather prefetch buffer: max(largest single tensor [lm_head/embed], 2x single transformer block BF16)
+  const singleBlockBf16GB =
+    ((model.totalParamsB * 1e9 - embedParams) / Math.max(1, L) * 2) / GIB;
+  const singleEmbedBf16GB = (model.vocabSize * H * 2) / GIB;
+  const zero3AllGatherPerGpuGB =
+    effectiveSharding === 'zero3' && gpuCount > 1
+      ? Math.min(4.0, Math.max(singleEmbedBf16GB, singleBlockBf16GB * 2))
+      : 0;
+  // QLoRA peak on-the-fly BF16 dequantization scratch buffer (1 transformer MLP block materialized in BF16)
+  const qloraDequantPerGpuGB =
+    mode === 'qlora' ? Math.min(2.0, (3 * H * model.intermediateSize * 2) / GIB) : 0;
+
+  const perGpuRuntimeGB =
+    baseCudaPerGpuGB + ncclPerGpuGB + zero3AllGatherPerGpuGB + qloraDequantPerGpuGB;
+
+  const activationsGB = perGpuActivationsGB * gpuCount;
+  const runtimeOverheadGB = perGpuRuntimeGB * gpuCount;
 
   return {
     baseWeightsGB,
+    unquantizedEmbedGB: unquantizedEmbedGB * weightReplication,
     effectiveBpw,
     effectiveLabel,
     gradientsGB,
     optimizerGB,
-    activationsAndRuntimeGB,
+    activationsGB,
+    runtimeOverheadGB,
+    activationsAndRuntimeGB: activationsGB + runtimeOverheadGB,
     trainableParamsM,
   };
 }
 
 /**
  * Estimates single-stream autoregressive decode speed (tok/s):
- * - Memory-bandwidth bound read of active weights + KV cache
- * - Realistic per-layer kernel launch & MoE router dispatch overhead floor so tiny-active
- *   MoE models don't show inflated 300+ tok/s numbers on consumer cards
- * - Appropriate multi-chip interconnect scaling (NVLink/PCIe vs Apple Thunderbolt/RDMA)
+ * - Strictly unit-consistent binary GiB / (GiB/s) using GB_TO_GIB conversion on decimal hardware specs
+ * - Reads active weights + KV cache across effective memory bandwidth
+ * - Realistic per-layer kernel launch & MoE router dispatch overhead floor
+ * - Mild compute-bound roofline dampening at high concurrent batch sizes (>= 16)
  */
 export function estimateDecodeTokPerSec(
   model: ModelPreset,
@@ -1419,9 +1046,20 @@ export function estimateDecodeTokPerSec(
   gpuCount: number,
   offloadLayers: number,
   useDenseActive = false,
+  batchSize = 1,
 ): number {
   const activeParamsB = useDenseActive ? model.totalParamsB : model.activeParamsB;
   const activeWeightsGB = (activeParamsB * 1e9 * (bpw / 8)) / GIB;
+
+  if (gpu.isCpuOnly) {
+    // Pure CPU + System RAM inference (llama.cpp -ngl 0): convert decimal GB/s to binary GiB/s * 0.72 stream eff
+    const effectiveCpuBWGiBs = gpu.bandwidthGBs * GB_TO_GIB * 0.72;
+    const readSeconds = (activeWeightsGB + kvCacheGB) / effectiveCpuBWGiBs;
+    const perLayerOverheadMs = model.isMoE && !useDenseActive ? 0.095 : 0.065;
+    const overheadSeconds = (model.layers * perLayerOverheadMs) / 1000;
+    return 1 / Math.max(0.002, readSeconds + overheadSeconds);
+  }
+
   const clampedOffload = Math.max(0, Math.min(model.layers, offloadLayers));
   const offloadRatio = clampedOffload / model.layers;
 
@@ -1431,17 +1069,24 @@ export function estimateDecodeTokPerSec(
   // Apple Silicon / LAN clusters over Thunderbolt/RDMA scale far below NVLink tensor parallelism
   const perExtraGpuScale = gpu.isAppleSilicon ? 0.35 : gpu.isUnified ? 0.48 : 0.72;
   const multiGpuFactor = gpuCount === 1 ? 1 : 1 + (gpuCount - 1) * perExtraGpuScale;
-  const effectiveGpuBW = gpu.bandwidthGBs * 0.78 * multiGpuFactor;
+  const effectiveGpuBWGiBs = gpu.bandwidthGBs * GB_TO_GIB * 0.78 * multiGpuFactor;
 
-  const gpuReadSeconds = (gpuActiveGB + kvCacheGB) / effectiveGpuBW;
-  const cpuReadSeconds = cpuActiveGB > 0 ? cpuActiveGB / CPU_DDR_BANDWIDTH_GBS : 0;
+  const gpuReadSeconds = (gpuActiveGB + kvCacheGB) / effectiveGpuBWGiBs;
+  const cpuReadSeconds = cpuActiveGB > 0 ? cpuActiveGB / (CPU_DDR_BANDWIDTH_GBS * GB_TO_GIB) : 0;
+
+  // Arithmetic intensity compute-roofline dampening for large serving batches (>= 16)
+  const batchComputeSeconds =
+    batchSize >= 16 ? (batchSize * activeParamsB * 0.00012) / Math.max(1, multiGpuFactor) : 0;
 
   // Kernel launch + MoE router dispatch latency floor per token
   const perLayerOverheadMs = model.isMoE && !useDenseActive ? 0.042 : 0.016;
   const syncOverheadMs = gpuCount > 1 ? (gpu.isAppleSilicon ? 3.5 : 0.35) * Math.log2(gpuCount) : 0;
   const overheadSeconds = (model.layers * perLayerOverheadMs + syncOverheadMs) / 1000;
 
-  const totalSecondsPerTok = Math.max(0.001, gpuReadSeconds + cpuReadSeconds + overheadSeconds);
+  const totalSecondsPerTok = Math.max(
+    0.001,
+    gpuReadSeconds + cpuReadSeconds + batchComputeSeconds + overheadSeconds,
+  );
   return 1 / totalSecondsPerTok;
 }
 
@@ -1453,9 +1098,10 @@ function getUsableGpuCapacityGB(
   runtime: RuntimeEngine,
   gpuMemUtil: number,
 ): { rawGB: number; usableGB: number; ratio: number } {
-  const rawGB = gpu.vramGB * gpuCount;
+  const effectiveCount = gpu.isCpuOnly ? 1 : gpuCount;
+  const rawGB = gpu.vramGB * effectiveCount;
   let ratio = 1;
-  if (gpu.isUnified) {
+  if (gpu.isUnified || gpu.isCpuOnly) {
     ratio = unifiedOverride
       ? (gpu.maxUsableRatio ?? 0.88)
       : (gpu.defaultUsableRatio ?? 0.75);
@@ -1470,31 +1116,41 @@ function getUsableGpuCapacityGB(
 }
 
 function solveMaxContextForCapacity(
+  state: CalculatorState,
   model: ModelPreset,
+  gpu: GpuPreset,
   gpuCapacityGB: number,
-  fixedMemoryGB: number,
-  batchSize: number,
-  kvPrecisionId: KvPrecisionId,
-  mode: CalculatorMode,
-  gradCheckpointing: boolean,
-  gpuCount: number,
+  fixedInferenceMemoryGB: number,
+  effectiveGpuCount: number,
   prefixCacheShare: number,
+  kvMultiplier: number,
   overrideAttention?: AttentionType,
+  overrideGradCheckpointing?: boolean,
 ): number {
-  const availableGB = gpuCapacityGB - fixedMemoryGB;
-  if (availableGB <= 0.05) return 0;
+  if (state.mode === 'inference') {
+    const availableGB = gpuCapacityGB - fixedInferenceMemoryGB;
+    if (availableGB <= 0.05) return 0;
 
-  if (mode === 'inference') {
-    // Binary search smoothly handles non-linear SWA curves (flat local layers + linear global layers)
+    const ignoreArchOptim = Boolean(overrideAttention);
     let lo = 0;
     let hi = 1048576;
-    const atMax = computeKvCacheGB(model, hi, batchSize, kvPrecisionId, overrideAttention, prefixCacheShare);
-    if (atMax <= availableGB) return hi;
+    const kvAt = (ctx: number) =>
+      computeKvCacheGB(
+        model,
+        ctx,
+        state.batchSize,
+        state.kvPrecisionId,
+        overrideAttention,
+        prefixCacheShare,
+        ignoreArchOptim,
+        ignoreArchOptim,
+      ) * kvMultiplier;
+
+    if (kvAt(hi) <= availableGB) return hi;
 
     for (let i = 0; i < 22; i++) {
       const mid = Math.floor((lo + hi) / 2);
-      const kv = computeKvCacheGB(model, mid, batchSize, kvPrecisionId, overrideAttention, prefixCacheShare);
-      if (kv <= availableGB) {
+      if (kvAt(mid) <= availableGB) {
         lo = mid;
       } else {
         hi = mid;
@@ -1503,36 +1159,121 @@ function solveMaxContextForCapacity(
     return lo;
   }
 
-  const layerFactor = gradCheckpointing ? Math.sqrt(model.layers) * 1.15 : model.layers;
-  const actPerTokenGB = (layerFactor * batchSize * model.hiddenDim * 10 * 2 * gpuCount) / GIB;
-  if (actPerTokenGB <= 0) return 0;
-  return Math.min(262144, Math.max(0, Math.floor(availableGB / actPerTokenGB)));
+  // Exact binary search on estimateTrainingMemory -> zero algebraic drift between tank and MAX CONTEXT!
+  const gc = overrideGradCheckpointing ?? state.gradCheckpointing;
+  const totalAt = (ctx: number) => {
+    const t = estimateTrainingMemory(
+      model,
+      state.mode as 'lora' | 'qlora' | 'full_ft',
+      state.loraRank,
+      state.loraTargets,
+      state.optimizer,
+      state.sharding,
+      ctx,
+      state.batchSize,
+      effectiveGpuCount,
+      gc,
+      state.flashAttnChunkedCe,
+      Boolean(gpu.isUnified),
+      Boolean(gpu.isCpuOnly),
+    );
+    return t.baseWeightsGB + t.gradientsGB + t.optimizerGB + t.activationsAndRuntimeGB;
+  };
+
+  if (totalAt(128) > gpuCapacityGB) return 0;
+  let lo = 128;
+  let hi = 262144;
+  if (totalAt(hi) <= gpuCapacityGB) return hi;
+
+  for (let i = 0; i < 20; i++) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (totalAt(mid) <= gpuCapacityGB) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
 }
 
 function buildRunCommand(
   state: CalculatorState,
   model: ModelPreset,
+  gpu: GpuPreset,
   offloadLayers: number,
 ): { label: string; command: string } {
   const repo = model.hfRepoId ?? `<org/${model.id}>`;
   const ollamaTag = model.ollamaTag ?? model.id;
 
   if (state.mode !== 'inference') {
+    // Apple Silicon uses MLX (bitsandbytes NF4 and DeepSpeed/NCCL are CUDA-only)
+    if (gpu.isAppleSilicon && state.mode !== 'full_ft') {
+      const quantNote = state.mode === 'qlora' ? ' --load-in-4bit' : '';
+      const ckptFlag = state.gradCheckpointing ? ' --grad-checkpoint' : '';
+      return {
+        label: `MLX ${state.mode.toUpperCase()} Command (macOS)`,
+        command: `python -m mlx_lm.lora --model ${repo} --train --fine-tune-type lora --lora-rank ${state.loraRank} --max-seq-length ${state.contextLength} --batch-size ${state.batchSize}${quantNote}${ckptFlag}`,
+      };
+    }
+
     const method = state.mode === 'full_ft' ? 'full' : state.mode;
+    const isTuringFp16 = gpu.id === 't4-16';
+    const dtypeFlag = isTuringFp16 ? ' --fp16' : ' --bf16';
+    const optimFlag =
+      state.optimizer === 'adamw_8bit'
+        ? state.mode === 'qlora'
+          ? 'paged_adamw_8bit'
+          : 'adamw_bnb_8bit'
+        : state.optimizer === 'sgd'
+          ? 'sgd'
+          : 'adamw_torch_fused';
     const dsFlag =
-      state.sharding === 'zero3'
-        ? ' --deepspeed ds_z3_config.json'
-        : state.sharding === 'zero2'
-          ? ' --deepspeed ds_z2_config.json'
-          : '';
+      !gpu.isCpuOnly && state.gpuCount > 1
+        ? state.sharding === 'zero3'
+          ? ' --deepspeed ds_z3_config.json'
+          : state.sharding === 'zero2'
+            ? ' --deepspeed ds_z2_config.json'
+            : ''
+        : '';
     const ckptFlag = state.gradCheckpointing ? ' --gradient_checkpointing' : '';
+    const qloraFlag =
+      state.mode === 'qlora'
+        ? ' --load_in_4bit --bnb_4bit_quant_type nf4 --bnb_4bit_use_double_quant --bnb_4bit_compute_dtype bfloat16'
+        : '';
     const loraFlag =
       state.mode !== 'full_ft'
         ? ` --lora_r ${state.loraRank} --lora_target ${state.loraTargets === 'all_linear' ? 'all-linear' : 'q_proj,k_proj,v_proj,o_proj'}`
         : '';
+    const ceFlag = state.flashAttnChunkedCe ? ' --attn_implementation flash_attention_2 --use_liger_kernel' : '';
     return {
       label: `Training CLI (${method.toUpperCase()})`,
-      command: `accelerate launch --num_processes ${state.gpuCount} train.py --model ${repo} --mode ${method} --seq_len ${state.contextLength} --batch_size ${state.batchSize} --optim ${state.optimizer}${loraFlag}${ckptFlag}${dsFlag}`,
+      command: `accelerate launch --num_processes ${gpu.isCpuOnly ? 1 : state.gpuCount} train.py --model ${repo}${dtypeFlag}${qloraFlag}${loraFlag} --seq_len ${state.contextLength} --per_device_train_batch_size ${state.batchSize} --optim ${optimFlag}${ckptFlag}${ceFlag}${dsFlag}`,
+    };
+  }
+
+  const kvMap: Record<KvPrecisionId, string> = {
+    fp16: 'f16',
+    fp8: 'q8_0',
+    q8: 'q8_0',
+    q4: 'q4_0',
+  };
+  const kvFlag =
+    state.kvPrecisionId !== 'fp16'
+      ? ` -ctk ${kvMap[state.kvPrecisionId]} -ctv ${kvMap[state.kvPrecisionId]}`
+      : '';
+  const quantTag = state.quantId.toUpperCase();
+
+  // Pure CPU + System RAM inference (no GPU required)
+  if (gpu.isCpuOnly) {
+    if (state.runtime === 'ollama') {
+      return {
+        label: 'Ollama CPU-Only Command',
+        command: `OLLAMA_NUM_GPU=0 OLLAMA_NUM_CTX=${state.contextLength} ollama run ${ollamaTag}`,
+      };
+    }
+    return {
+      label: 'llama.cpp CPU-Only Command',
+      command: `llama-cli -hf ${repo}:${quantTag} -ngl 0 -t $(nproc) -c ${state.contextLength}${kvFlag} -fa on`,
     };
   }
 
@@ -1552,11 +1293,11 @@ function buildRunCommand(
           : state.quantId === 'nvfp4'
             ? ' --quantization fp4'
             : '';
-    const kvFlag = state.kvPrecisionId === 'fp8' ? ' --kv-cache-dtype fp8' : '';
+    const kvVllmFlag = state.kvPrecisionId === 'fp8' ? ' --kv-cache-dtype fp8' : '';
     const prefixFlag = state.prefixCacheShare > 0 ? ' --enable-prefix-caching' : '';
     return {
       label: 'vLLM Serve Command',
-      command: `vllm serve ${repo} --tensor-parallel-size ${state.gpuCount} --max-model-len ${state.contextLength} --gpu-memory-utilization ${state.gpuMemUtil.toFixed(2)}${quantFlag}${kvFlag}${prefixFlag}`,
+      command: `vllm serve ${repo} --tensor-parallel-size ${state.gpuCount} --max-model-len ${state.contextLength} --gpu-memory-utilization ${state.gpuMemUtil.toFixed(2)}${quantFlag}${kvVllmFlag}${prefixFlag}`,
     };
   }
 
@@ -1575,23 +1316,84 @@ function buildRunCommand(
     };
   }
 
-  // Default: llama.cpp
+  // Default: llama.cpp on GPU
   const gpuLayers = Math.max(0, model.layers - offloadLayers);
   const nglFlag = offloadLayers === 0 ? '999' : String(gpuLayers);
-  const kvMap: Record<KvPrecisionId, string> = {
-    fp16: 'f16',
-    fp8: 'q8_0',
-    q8: 'q8_0',
-    q4: 'q4_0',
-  };
-  const kvFlag =
-    state.kvPrecisionId !== 'fp16'
-      ? ` -ctk ${kvMap[state.kvPrecisionId]} -ctv ${kvMap[state.kvPrecisionId]}`
-      : '';
-  const quantTag = state.quantId.toUpperCase();
   return {
     label: 'llama.cpp CLI Command',
     command: `llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag} -c ${state.contextLength}${kvFlag} -fa on`,
+  };
+}
+
+function computeCpuFriendlyHint(
+  state: CalculatorState,
+  model: ModelPreset,
+  gpu: GpuPreset,
+  currentBpw: number,
+  kvCacheGB: number,
+): CpuFriendlyHint | null {
+  // Show contextually ONLY in Inference mode when testing on a discrete GPU (not already CPU or Unified)
+  if (state.mode !== 'inference' || gpu.isCpuOnly || gpu.isUnified) return null;
+
+  const cpuRuntimeGB = estimateInferenceRuntimeGB(
+    model,
+    state.contextLength,
+    state.batchSize,
+    1,
+    'llamacpp',
+    false,
+    true,
+  );
+  const currentWeightsGB = (model.totalParamsB * 1e9 * (currentBpw / 8)) / GIB;
+  const q4Bpw = getQuantFormat('q4_k_m').bpw;
+  const q4WeightsGB = (model.totalParamsB * 1e9 * (q4Bpw / 8)) / GIB;
+
+  const currentRamGB = currentWeightsGB + kvCacheGB + cpuRuntimeGB;
+  const q4RamGB = q4WeightsGB + kvCacheGB + cpuRuntimeGB;
+
+  const cpu16 = getGpuPreset('cpu-ram-16');
+  const cpu32 = getGpuPreset('cpu-ram-32');
+  const usable16 = cpu16.vramGB * (cpu16.defaultUsableRatio ?? 0.75); // 12 GB
+  const usable32 = cpu32.vramGB * (cpu32.defaultUsableRatio ?? 0.8); // 25.6 GB
+
+  const lightestGB = Math.min(currentRamGB, q4RamGB);
+  let targetCpu: GpuPreset | null = null;
+  let targetUsable = 0;
+
+  if (lightestGB <= usable16 * 0.94) {
+    targetCpu = cpu16;
+    targetUsable = usable16;
+  } else if (lightestGB <= usable32 * 0.94) {
+    targetCpu = cpu32;
+    targetUsable = usable32;
+  } else {
+    return null;
+  }
+
+  const currentCpuTokPerSec = round1(
+    estimateDecodeTokPerSec(model, currentBpw, kvCacheGB, targetCpu, 1, 0, false),
+  );
+  const q4CpuTokPerSec = round1(
+    estimateDecodeTokPerSec(model, q4Bpw, kvCacheGB, targetCpu, 1, 0, false),
+  );
+
+  const fitsAtCurrentQuant = currentRamGB <= targetUsable;
+  const fastAtCurrent = fitsAtCurrentQuant && currentCpuTokPerSec >= 12;
+  const fastAtQ4 =
+    q4RamGB <= targetUsable && (q4CpuTokPerSec >= 14 || (q4RamGB <= 9.5 && q4CpuTokPerSec >= 10));
+
+  // Keep everyday 8B+ dense models silent unless genuinely snappy on consumer CPU RAM
+  if (!fastAtCurrent && !fastAtQ4) return null;
+
+  return {
+    targetCpuId: targetCpu.id,
+    targetCpuShortName: targetCpu.shortName,
+    currentRamGB: round1(currentRamGB),
+    currentCpuTokPerSec,
+    q4RamGB: round1(q4RamGB),
+    q4CpuTokPerSec,
+    fitsAtCurrentQuant,
+    suggestQuantSwitch: currentBpw > 8.1 && q4RamGB < currentRamGB * 0.72,
   };
 }
 
@@ -1603,295 +1405,352 @@ function buildSmartFixes(
     totalWeightsGB: number;
     gpuWeightsGB: number;
     kvCacheGB: number;
+    activationsGB: number;
     activationsAndRuntimeGB: number;
     totalVramGB: number;
     usableGpuCapacityGB: number;
     overflowGB: number;
-    maxSafeContextTokens: number;
+    maxVramContextTokens: number;
   },
+  cpuFriendlyHint: CpuFriendlyHint | null,
 ): SmartFixAction[] {
   if (breakdown.overflowGB <= 0) return [];
 
-  const fixes: SmartFixAction[] = [];
+  interface CandidateFix extends SmartFixAction {
+    readonly fitsNow: boolean;
+    readonly reliefRatio: number;
+  }
 
-  // Unified memory override fix if applicable
-  if (gpu.isUnified && !state.unifiedOverride && gpu.maxUsableRatio && gpu.defaultUsableRatio) {
-    const extraGB = gpu.vramGB * state.gpuCount * (gpu.maxUsableRatio - gpu.defaultUsableRatio);
-    if (extraGB >= 1) {
-      fixes.push({
-        id: 'unified-override',
-        label: `Raise unified GPU pool (+${round1(extraGB)} GB)`,
-        savingsGB: round1(extraGB),
-        detail: gpu.isAppleSilicon
+  const candidates: CandidateFix[] = [];
+
+  // Helper that simulates EVERY candidate fix through the exact engine so we never emit bogus or trivial fixes
+  const considerFix = (
+    id: string,
+    labelBuilder: (sim: VramBreakdown, memSavedGB: number, capGainGB: number) => string,
+    detail: string,
+    patch: Partial<CalculatorState>,
+    requireSignificant = true,
+  ) => {
+    const sim = calculateVramBreakdownInternal({ ...state, ...patch }, true);
+    const memSavedGB = Math.max(0, breakdown.totalVramGB - sim.totalVramGB);
+    const capGainGB = Math.max(0, sim.usableGpuCapacityGB - breakdown.usableGpuCapacityGB);
+    const totalReliefGB = Math.max(0, breakdown.overflowGB - sim.overflowGB);
+    const fitsNow = sim.status !== 'oom';
+    const reliefRatio = breakdown.overflowGB > 0 ? totalReliefGB / breakdown.overflowGB : 0;
+
+    if (requireSignificant && !fitsNow && (reliefRatio < 0.25 || totalReliefGB < 0.5)) {
+      return;
+    }
+    if (totalReliefGB < 0.3 && !fitsNow) return;
+
+    candidates.push({
+      id,
+      label: labelBuilder(sim, memSavedGB, capGainGB),
+      savingsGB: round1(Math.max(memSavedGB, capGainGB, totalReliefGB)),
+      detail,
+      patch,
+      fitsNow,
+      reliefRatio,
+    });
+  };
+
+  // Unified memory / CPU RAM override fix if applicable
+  if ((gpu.isUnified || gpu.isCpuOnly) && !state.unifiedOverride && gpu.maxUsableRatio && gpu.defaultUsableRatio) {
+    considerFix(
+      'unified-override',
+      (_sim, _saved, capGain) =>
+        gpu.isCpuOnly ? `Free extra RAM (+${round1(capGain)} GB)` : `Raise unified GPU pool (+${round1(capGain)} GB)`,
+      gpu.isCpuOnly
+        ? 'Close background apps to free more system RAM'
+        : gpu.isAppleSilicon
           ? 'Raises macOS wired GPU limit via sysctl iogpu.wired_limit_mb'
           : 'Allocates higher GPU memory share in BIOS / OS settings',
-        patch: { unifiedOverride: true },
-      });
-    }
+      { unifiedOverride: true },
+    );
   }
 
   if (state.mode === 'inference') {
     const quantOrder: QuantId[] = ['fp8', 'q8_0', 'q6_k', 'q5_k_m', 'q4_k_m', 'nvfp4', 'q3_k_m', 'q2_k'];
     const currentBpw = getQuantFormat(state.quantId).bpw;
-    let bestFittingQuant: { q: QuantFormat; savedGB: number } | null = null;
-    let q4Fallback: { q: QuantFormat; savedGB: number } | null = null;
+    let pickedQuant: QuantFormat | null = null;
+    let q4Fallback: QuantFormat | null = null;
 
     for (const qId of quantOrder) {
       const q = getQuantFormat(qId);
       if (q.bpw >= currentBpw - 0.1) continue;
-      const newWeightsGB =
-        ((model.totalParamsB * 1e9 * (q.bpw / 8)) / GIB) *
-        (1 - Math.min(model.layers, state.offloadLayers) / model.layers);
-      const savedGB = breakdown.gpuWeightsGB - newWeightsGB;
-      if (qId === 'q4_k_m' && savedGB > 0.5) q4Fallback = { q, savedGB };
-      if (breakdown.totalVramGB - savedGB <= breakdown.usableGpuCapacityGB && !bestFittingQuant) {
-        bestFittingQuant = { q, savedGB };
+      if (qId === 'q4_k_m') q4Fallback = q;
+      const sim = calculateVramBreakdownInternal({ ...state, quantId: qId }, true);
+      if (sim.status !== 'oom') {
+        pickedQuant = q;
+        break;
       }
     }
 
-    const chosenQuant = bestFittingQuant ?? q4Fallback;
+    const chosenQuant = pickedQuant ?? q4Fallback;
     if (chosenQuant) {
-      fixes.push({
-        id: `quant-${chosenQuant.q.id}`,
-        label: `Switch to ${chosenQuant.q.shortLabel} (-${round1(chosenQuant.savedGB)} GB)`,
-        savingsGB: round1(chosenQuant.savedGB),
-        detail: bestFittingQuant ? 'Fits cleanly in VRAM' : 'Cuts weight footprint sharply',
-        patch: { quantId: chosenQuant.q.id },
-      });
+      considerFix(
+        `quant-${chosenQuant.id}`,
+        (_sim, saved) => `Switch to ${chosenQuant.shortLabel} (-${round1(saved)} GB)`,
+        pickedQuant ? 'Fits cleanly in memory' : 'Cuts weight footprint sharply',
+        { quantId: chosenQuant.id },
+      );
+    }
+
+    if (!gpu.isCpuOnly && cpuFriendlyHint) {
+      considerFix(
+        `cpu-${cpuFriendlyHint.targetCpuId}`,
+        () => `Run on ${cpuFriendlyHint.targetCpuShortName} (No GPU)`,
+        `Runs in system RAM at ~${cpuFriendlyHint.fitsAtCurrentQuant ? cpuFriendlyHint.currentCpuTokPerSec : cpuFriendlyHint.q4CpuTokPerSec} tok/s`,
+        {
+          gpuId: cpuFriendlyHint.targetCpuId,
+          gpuCount: 1,
+          offloadLayers: 0,
+          runtime: 'llamacpp',
+          ...(cpuFriendlyHint.fitsAtCurrentQuant ? {} : { quantId: 'q4_k_m' }),
+        },
+      );
     }
 
     if (state.kvPrecisionId === 'fp16' && breakdown.kvCacheGB >= 0.8) {
       const targetKv: KvPrecisionId =
         breakdown.kvCacheGB * 0.5 >= breakdown.overflowGB ? 'fp8' : 'q4';
-      const newKvGB = computeKvCacheGB(
-        model,
-        state.contextLength,
-        state.batchSize,
-        targetKv,
-        undefined,
-        state.prefixCacheShare,
+      considerFix(
+        `kv-${targetKv}`,
+        (_sim, saved) => `Quantize KV to ${targetKv.toUpperCase()} (-${round1(saved)} GB)`,
+        'Compresses cached attention Keys & Values',
+        { kvPrecisionId: targetKv },
       );
-      const savedGB = breakdown.kvCacheGB - newKvGB;
-      if (savedGB >= 0.4) {
-        fixes.push({
-          id: `kv-${targetKv}`,
-          label: `Quantize KV to ${targetKv.toUpperCase()} (-${round1(savedGB)} GB)`,
-          savingsGB: round1(savedGB),
-          detail: 'Compresses cached attention Keys & Values',
-          patch: { kvPrecisionId: targetKv },
-        });
-      }
     }
 
     if (
-      breakdown.maxSafeContextTokens >= 1024 &&
-      breakdown.maxSafeContextTokens < state.contextLength
+      breakdown.maxVramContextTokens >= 1024 &&
+      breakdown.maxVramContextTokens < state.contextLength
     ) {
       const safeStep =
-        [...CONTEXT_STEPS].reverse().find((c) => c <= breakdown.maxSafeContextTokens) ??
-        Math.floor(breakdown.maxSafeContextTokens / 512) * 512;
+        [...CONTEXT_STEPS].reverse().find((c) => c <= breakdown.maxVramContextTokens) ??
+        Math.floor(breakdown.maxVramContextTokens / 512) * 512;
       if (safeStep >= 512 && safeStep < state.contextLength) {
-        const newKvGB = computeKvCacheGB(
-          model,
-          safeStep,
-          state.batchSize,
-          state.kvPrecisionId,
-          undefined,
-          state.prefixCacheShare,
+        considerFix(
+          `ctx-${safeStep}`,
+          (_sim, saved) => `Trim context to ${formatContextLabel(safeStep)} (-${round1(saved)} GB)`,
+          'Stays right below the OOM context cliff',
+          { contextLength: safeStep },
         );
-        const savedGB = breakdown.kvCacheGB - newKvGB;
-        fixes.push({
-          id: `ctx-${safeStep}`,
-          label: `Trim context to ${formatContextLabel(safeStep)} (-${round1(savedGB)} GB)`,
-          savingsGB: round1(savedGB),
-          detail: 'Stays right below the OOM context cliff',
-          patch: { contextLength: safeStep },
-        });
       }
     }
 
-    const nextCount = GPU_COUNTS.find(
-      (n) =>
-        n > state.gpuCount &&
-        (!gpu.isAppleSilicon || n <= 4) &&
-        getUsableGpuCapacityGB(gpu, n, state.unifiedOverride, state.mode, state.runtime, state.gpuMemUtil).usableGB >=
-          breakdown.totalVramGB + 0.5,
-    );
-    if (nextCount) {
-      const nextCap = getUsableGpuCapacityGB(
-        gpu,
-        nextCount,
-        state.unifiedOverride,
-        state.mode,
-        state.runtime,
-        state.gpuMemUtil,
-      ).usableGB;
-      fixes.push({
-        id: `gpus-${nextCount}`,
-        label: `Use ${nextCount}x ${gpu.shortName} (${nextCap} GB)`,
-        savingsGB: round1(nextCap - breakdown.usableGpuCapacityGB),
-        detail: gpu.isAppleSilicon
-          ? 'RDMA / Thunderbolt cluster'
-          : 'Tensor-parallel split across multiple GPUs',
-        patch: { gpuCount: nextCount, offloadLayers: 0 },
+    if (gpu.isCpuOnly) {
+      const nextCpu = GPU_PRESETS.find((g) => {
+        if (!g.isCpuOnly || g.vramGB <= gpu.vramGB) return false;
+        return calculateVramBreakdownInternal({ ...state, gpuId: g.id, gpuCount: 1, offloadLayers: 0 }, true).status !== 'oom';
       });
-    }
+      if (nextCpu) {
+        considerFix(
+          `upgrade-${nextCpu.id}`,
+          (sim) => `Use ${nextCpu.shortName} (${sim.usableGpuCapacityGB} GB free)`,
+          'More system RAM for pure CPU execution',
+          { gpuId: nextCpu.id, gpuCount: 1, offloadLayers: 0 },
+        );
+      }
+    } else {
+      const nextCount = GPU_COUNTS.find((n) => {
+        if (n <= state.gpuCount || (gpu.isAppleSilicon && n > 4)) return false;
+        return calculateVramBreakdownInternal({ ...state, gpuCount: n, offloadLayers: 0 }, true).status !== 'oom';
+      });
+      if (nextCount) {
+        considerFix(
+          `gpus-${nextCount}`,
+          (sim) => `Use ${nextCount}x ${gpu.shortName} (${sim.usableGpuCapacityGB} GB)`,
+          gpu.isAppleSilicon ? 'RDMA / Thunderbolt cluster' : 'Tensor-parallel split across multiple GPUs',
+          { gpuCount: nextCount, offloadLayers: 0 },
+        );
+      }
 
-    const weightPerLayerGB = breakdown.totalWeightsGB / model.layers;
-    if (weightPerLayerGB > 0.01 && (state.runtime === 'llamacpp' || state.runtime === 'ollama')) {
-      const extraLayersNeeded = Math.ceil((breakdown.overflowGB + 0.25) / weightPerLayerGB);
-      const targetOffload = state.offloadLayers + extraLayersNeeded;
-      if (targetOffload > state.offloadLayers && targetOffload < model.layers) {
-        const savedGB = extraLayersNeeded * weightPerLayerGB;
-        fixes.push({
-          id: `offload-${targetOffload}`,
-          label: `Offload ${targetOffload} layers to RAM (-${round1(savedGB)} GB)`,
-          savingsGB: round1(savedGB),
-          detail: `Keep ${model.layers - targetOffload}/${model.layers} layers on GPU (-ngl ${model.layers - targetOffload})`,
-          patch: { offloadLayers: targetOffload },
-        });
+      const weightPerLayerGB = breakdown.totalWeightsGB / model.layers;
+      if (weightPerLayerGB > 0.01 && (state.runtime === 'llamacpp' || state.runtime === 'ollama')) {
+        const extraLayersNeeded = Math.ceil((breakdown.overflowGB + 0.25) / weightPerLayerGB);
+        const targetOffload = state.offloadLayers + extraLayersNeeded;
+        if (targetOffload > state.offloadLayers && targetOffload < model.layers) {
+          considerFix(
+            `offload-${targetOffload}`,
+            (_sim, saved) => `Offload ${targetOffload} layers to RAM (-${round1(saved)} GB)`,
+            `Keep ${model.layers - targetOffload}/${model.layers} layers on GPU (-ngl ${model.layers - targetOffload})`,
+            { offloadLayers: targetOffload },
+          );
+        }
       }
     }
   } else {
-    // Training modes (LoRA / QLoRA / Full FT)
+    // Training modes (LoRA / QLoRA / Full FT): every suggestion verified through exact simulation!
     if (state.mode === 'full_ft') {
-      fixes.push({
-        id: 'switch-qlora-from-full',
-        label: 'Switch to QLoRA 4-bit',
-        savingsGB: round1(breakdown.totalVramGB * 0.7),
-        detail: 'Freezes base model in 4-bit NF4 and trains tiny adapters',
-        patch: { mode: 'qlora', optimizer: 'adamw_8bit' },
-      });
+      considerFix(
+        'switch-qlora-from-full',
+        (_sim, saved) => `Switch to QLoRA 4-bit (-${round1(saved)} GB)`,
+        'Freezes base model in NF4 + BF16 embeds and trains small adapters',
+        { mode: 'qlora', optimizer: 'adamw_8bit' },
+      );
+      considerFix(
+        'switch-lora-from-full',
+        (_sim, saved) => `Switch to BF16 LoRA (-${round1(saved)} GB)`,
+        'Freezes BF16 base weights and trains low-rank adapters only',
+        { mode: 'lora', optimizer: 'adamw_8bit' },
+      );
     } else if (state.mode === 'lora') {
-      const nf4WeightsGB = (model.totalParamsB * 1e9 * (4.5 / 8)) / GIB;
-      const savedGB = Math.max(1, breakdown.totalWeightsGB - nf4WeightsGB);
-      fixes.push({
-        id: 'switch-qlora',
-        label: `Switch to QLoRA 4-bit (-${round1(savedGB)} GB)`,
-        savingsGB: round1(savedGB),
-        detail: 'Quantizes frozen base weights to 4-bit NF4',
-        patch: { mode: 'qlora', optimizer: 'adamw_8bit' },
-      });
+      considerFix(
+        'switch-qlora',
+        (_sim, saved) => `Switch to QLoRA 4-bit (-${round1(saved)} GB)`,
+        'Quantizes frozen transformer linear layers to 4-bit NF4',
+        { mode: 'qlora', optimizer: 'adamw_8bit' },
+      );
     }
 
     if (!state.gradCheckpointing) {
-      const withCkpt = estimateTrainingMemory(
-        model,
-        state.mode,
-        state.loraRank,
-        state.loraTargets,
-        state.optimizer,
-        state.sharding,
-        state.contextLength,
-        state.batchSize,
-        state.gpuCount,
-        true,
-        Boolean(gpu.isUnified),
+      considerFix(
+        'enable-ckpt',
+        (_sim, saved) => `Enable Grad Checkpointing (-${round1(saved)} GB)`,
+        'Recomputes forward transformer activations on backward pass',
+        { gradCheckpointing: true },
       );
-      const savedGB = breakdown.activationsAndRuntimeGB - withCkpt.activationsAndRuntimeGB;
-      if (savedGB > 0.5) {
-        fixes.push({
-          id: 'enable-ckpt',
-          label: `Enable Grad Checkpointing (-${round1(savedGB)} GB)`,
-          savingsGB: round1(savedGB),
-          detail: 'Recomputes forward activations on backward pass',
-          patch: { gradCheckpointing: true },
-        });
-      }
+    }
+
+    if (!state.flashAttnChunkedCe) {
+      considerFix(
+        'enable-flash-ce',
+        (_sim, saved) => `Enable FlashAttn + Chunked CE (-${round1(saved)} GB)`,
+        'Replaces O(S^2) attention and full FP32 logits with linear FlashAttention + Liger chunked CE',
+        { flashAttnChunkedCe: true },
+      );
     }
 
     if (state.gpuCount > 1 && state.sharding !== 'zero3') {
-      fixes.push({
-        id: 'enable-zero3',
-        label: 'Enable ZeRO-3 / FSDP Sharding',
-        savingsGB: round1(breakdown.totalWeightsGB * 0.5),
-        detail: 'Shards weights, gradients, and optimizer states across all GPUs',
-        patch: { sharding: 'zero3' },
-      });
+      considerFix(
+        'enable-zero3',
+        (_sim, saved) => `Enable ZeRO-3 / FSDP (-${round1(saved)} GB)`,
+        'Shards weights, gradients, and optimizer states across all GPUs',
+        { sharding: 'zero3' },
+      );
     }
 
     if (state.optimizer === 'adamw_fp32') {
-      fixes.push({
-        id: 'opt-8bit',
-        label: 'Use 8-bit AdamW Optimizer',
-        savingsGB: round1((model.totalParamsB * 6) / 2),
-        detail: 'Cuts optimizer state memory in half',
-        patch: { optimizer: 'adamw_8bit' },
-      });
+      considerFix(
+        'opt-8bit',
+        (_sim, saved) => `Use 8-bit AdamW (-${round1(saved)} GB)`,
+        'Compresses optimizer momentum and variance to 8-bit',
+        { optimizer: 'adamw_8bit' },
+      );
     }
 
-    if (state.contextLength > 1024) {
-      const shorterCtx = state.contextLength >= 8192 ? 4096 : state.contextLength >= 4096 ? 2048 : 1024;
-      fixes.push({
-        id: `train-ctx-${shorterCtx}`,
-        label: `Use ${formatContextLabel(shorterCtx)} seq length`,
-        savingsGB: round1(breakdown.activationsAndRuntimeGB * 0.45),
-        detail: 'Trims activation buffer size per micro-batch',
-        patch: { contextLength: shorterCtx },
-      });
+    // Only suggest trimming sequence length when activations are genuinely driving the overflow!
+    if (state.contextLength > 1024 && breakdown.activationsGB >= Math.min(breakdown.overflowGB * 0.35, 3.0)) {
+      const shorterCtx =
+        state.contextLength >= 8192 ? 4096 : state.contextLength >= 4096 ? 2048 : 1024;
+      considerFix(
+        `train-ctx-${shorterCtx}`,
+        (_sim, saved) => `Use ${formatContextLabel(shorterCtx)} seq length (-${round1(saved)} GB)`,
+        'Trims activation buffer size per micro-batch',
+        { contextLength: shorterCtx },
+      );
     }
 
-    const nextCount = GPU_COUNTS.find(
-      (n) =>
-        n > state.gpuCount &&
-        getUsableGpuCapacityGB(gpu, n, state.unifiedOverride, state.mode, state.runtime, state.gpuMemUtil).usableGB >=
-          breakdown.totalVramGB * 0.65,
-    );
-    if (nextCount) {
-      fixes.push({
-        id: `gpus-${nextCount}`,
-        label: `Scale to ${nextCount}x ${gpu.shortName} + ZeRO-3`,
-        savingsGB: round1(gpu.vramGB * (nextCount - state.gpuCount)),
-        detail: 'Distribute training across multiple GPUs with FSDP/ZeRO-3',
-        patch: { gpuCount: nextCount, sharding: 'zero3' },
+    if (!gpu.isCpuOnly) {
+      const nextCount = GPU_COUNTS.find((n) => {
+        if (n <= state.gpuCount || (gpu.isAppleSilicon && n > 4)) return false;
+        const sim = calculateVramBreakdownInternal(
+          { ...state, gpuCount: n, sharding: 'zero3' },
+          true,
+        );
+        return sim.status !== 'oom';
       });
+      if (nextCount) {
+        considerFix(
+          `gpus-${nextCount}`,
+          (sim) =>
+            `Scale to ${nextCount}x ${gpu.shortName} + ZeRO-3 (${round1(sim.totalVramGB)}/${sim.usableGpuCapacityGB} GB)`,
+          'Distributes weights, gradients, and optimizer states across GPUs with real ZeRO-3 overhead',
+          { gpuCount: nextCount, sharding: 'zero3' },
+        );
+      }
     }
   }
 
-  return fixes.slice(0, 4);
+  // Prefer fixes that completely resolve the OOM first, then highest relief ratio
+  candidates.sort((a, b) => {
+    if (a.fitsNow !== b.fitsNow) return a.fitsNow ? -1 : 1;
+    return b.reliefRatio - a.reliefRatio;
+  });
+
+  return candidates.slice(0, 4).map(({ fitsNow: _f, reliefRatio: _r, ...action }) => action);
 }
 
-export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
+function calculateVramBreakdownInternal(
+  state: CalculatorState,
+  skipFixes: boolean,
+): VramBreakdown {
   const model = resolveModel(state.modelId, state.customModel);
   const gpu = getGpuPreset(state.gpuId, state.customGpu);
+  const effectiveGpuCount = gpu.isCpuOnly ? 1 : state.gpuCount;
   const cap = getUsableGpuCapacityGB(
     gpu,
-    state.gpuCount,
+    effectiveGpuCount,
     state.unifiedOverride,
     state.mode,
     state.runtime,
     state.gpuMemUtil,
   );
   const canOffload =
-    state.mode === 'inference' && (state.runtime === 'llamacpp' || state.runtime === 'ollama');
+    state.mode === 'inference' &&
+    !gpu.isCpuOnly &&
+    (state.runtime === 'llamacpp' || state.runtime === 'ollama');
   const clampedOffload = canOffload ? Math.max(0, Math.min(model.layers, state.offloadLayers)) : 0;
 
   let effectiveQuantLabel = '';
   let effectiveBpw = 16;
   let totalWeightsGB = 0;
+  let unquantizedEmbedGB = 0;
   let gpuWeightsGB = 0;
   let ramOffloadGB = 0;
   let kvCacheGB = 0;
   let gradientsGB = 0;
   let optimizerGB = 0;
+  let activationsGB = 0;
+  let runtimeOverheadGB = 0;
   let activationsAndRuntimeGB = 0;
   let trainableParamsM = 0;
   let estimatedTokPerSec: number | null = null;
   let denseComparisonTokPerSec: number | null = null;
   let swaSavedPct = 0;
+  let hybridSavedPct = 0;
+
+  // Tensor parallelism replicates KV heads across GPUs whenever TP > num_key_value_heads (non-MLA)
+  const tpKvReplicationFactor =
+    state.mode === 'inference' &&
+    !gpu.isCpuOnly &&
+    model.attentionType !== 'mla' &&
+    effectiveGpuCount > model.numKvHeads
+      ? effectiveGpuCount / model.numKvHeads
+      : 1;
+
+  // Serving engines (vLLM / SGLang / TRT-LLM) incur ~4% PagedAttention block fragmentation slack
+  const isServingInference =
+    state.mode === 'inference' &&
+    !gpu.isCpuOnly &&
+    (state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm');
+  const kvOverheadMultiplier = tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
 
   if (state.mode === 'inference') {
     const quant = getQuantFormat(state.quantId);
     effectiveQuantLabel = quant.shortLabel;
-    effectiveBpw = quant.bpw;
-    totalWeightsGB = (model.totalParamsB * 1e9 * (quant.bpw / 8)) / GIB;
+    totalWeightsGB = computeInferenceWeightsGB(model, quant);
+    effectiveBpw = round2((totalWeightsGB * GIB * 8) / Math.max(1, model.totalParamsB * 1e9));
     const offloadRatio = clampedOffload / model.layers;
     ramOffloadGB = totalWeightsGB * offloadRatio;
     gpuWeightsGB = totalWeightsGB - ramOffloadGB;
 
     const effectivePrefixShare =
-      state.runtime === 'vllm' || state.runtime === 'sglang' ? state.prefixCacheShare : 0;
-    kvCacheGB = computeKvCacheGB(
+      !gpu.isCpuOnly && (state.runtime === 'vllm' || state.runtime === 'sglang')
+        ? state.prefixCacheShare
+        : 0;
+    const rawKvGB = computeKvCacheGB(
       model,
       state.contextLength,
       state.batchSize,
@@ -1899,6 +1758,23 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
       undefined,
       effectivePrefixShare,
     );
+    kvCacheGB = rawKvGB * kvOverheadMultiplier;
+
+    if (model.attentionLayerRatio && model.attentionLayerRatio > 0 && model.attentionLayerRatio < 1) {
+      const noHybridKv = computeKvCacheGB(
+        model,
+        state.contextLength,
+        state.batchSize,
+        state.kvPrecisionId,
+        undefined,
+        effectivePrefixShare,
+        false,
+        true,
+      );
+      if (noHybridKv > 0) {
+        hybridSavedPct = Math.max(0, Math.round(((noHybridKv - rawKvGB) / noHybridKv) * 100));
+      }
+    }
 
     if (model.swaLocalRatio && model.swaWindow && state.contextLength > model.swaWindow) {
       const noSwaKv = computeKvCacheGB(
@@ -1909,30 +1785,34 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
         undefined,
         effectivePrefixShare,
         true,
+        false,
       );
       if (noSwaKv > 0) {
-        swaSavedPct = Math.round(((noSwaKv - kvCacheGB) / noSwaKv) * 100);
+        swaSavedPct = Math.max(0, Math.round(((noSwaKv - rawKvGB) / noSwaKv) * 100));
       }
     }
 
-    activationsAndRuntimeGB = estimateInferenceRuntimeGB(
+    runtimeOverheadGB = estimateInferenceRuntimeGB(
       model,
       state.contextLength,
       state.batchSize,
-      state.gpuCount,
+      effectiveGpuCount,
       state.runtime,
       Boolean(gpu.isUnified),
+      Boolean(gpu.isCpuOnly),
     );
+    activationsAndRuntimeGB = runtimeOverheadGB;
 
     estimatedTokPerSec = round1(
       estimateDecodeTokPerSec(
         model,
-        quant.bpw,
+        effectiveBpw,
         kvCacheGB,
         gpu,
-        state.gpuCount,
+        effectiveGpuCount,
         clampedOffload,
         false,
+        state.batchSize,
       ),
     );
 
@@ -1940,12 +1820,13 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
       denseComparisonTokPerSec = round1(
         estimateDecodeTokPerSec(
           model,
-          quant.bpw,
+          effectiveBpw,
           kvCacheGB,
           gpu,
-          state.gpuCount,
+          effectiveGpuCount,
           clampedOffload,
           true,
+          state.batchSize,
         ),
       );
     }
@@ -1959,16 +1840,21 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
       state.sharding,
       state.contextLength,
       state.batchSize,
-      state.gpuCount,
+      effectiveGpuCount,
       state.gradCheckpointing,
+      state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
+      Boolean(gpu.isCpuOnly),
     );
     effectiveQuantLabel = train.effectiveLabel;
     effectiveBpw = train.effectiveBpw;
     totalWeightsGB = train.baseWeightsGB;
+    unquantizedEmbedGB = train.unquantizedEmbedGB;
     gpuWeightsGB = train.baseWeightsGB;
     gradientsGB = train.gradientsGB;
     optimizerGB = train.optimizerGB;
+    activationsGB = train.activationsGB;
+    runtimeOverheadGB = train.runtimeOverheadGB;
     activationsAndRuntimeGB = train.activationsAndRuntimeGB;
     trainableParamsM = train.trainableParamsM;
   }
@@ -1982,47 +1868,66 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
   const status: FitStatus =
     overflowGB > 0.01 ? 'oom' : utilizationPct >= 86 ? 'tight' : 'fit';
 
-  const fixedMemoryForCliff =
-    state.mode === 'inference'
-      ? gpuWeightsGB + activationsAndRuntimeGB
-      : gpuWeightsGB + gradientsGB + optimizerGB + (gpu.isUnified ? 0.45 : 0.8) * state.gpuCount;
-
   const effectivePrefixShare =
-    state.mode === 'inference' && (state.runtime === 'vllm' || state.runtime === 'sglang')
+    state.mode === 'inference' &&
+    !gpu.isCpuOnly &&
+    (state.runtime === 'vllm' || state.runtime === 'sglang')
       ? state.prefixCacheShare
       : 0;
 
-  const maxSafeContextTokens = solveMaxContextForCapacity(
+  const maxVramContextTokens = solveMaxContextForCapacity(
+    state,
     model,
+    gpu,
     cap.usableGB,
-    fixedMemoryForCliff,
-    state.batchSize,
-    state.kvPrecisionId,
-    state.mode,
-    state.gradCheckpointing,
-    state.gpuCount,
+    gpuWeightsGB + runtimeOverheadGB,
+    effectiveGpuCount,
     effectivePrefixShare,
+    kvOverheadMultiplier,
   );
+  const isContextArchCapped = maxVramContextTokens > model.maxContext;
+  const maxSafeContextTokens = Math.min(maxVramContextTokens, model.maxContext);
 
   // Average marginal KV rate per 1K tokens at current context
   const kvPer1kTokensGB =
     state.contextLength > 0 ? (kvCacheGB / state.contextLength) * 1024 : 0;
 
-  const smartFixes = buildSmartFixes(state, model, gpu, {
-    totalWeightsGB,
-    gpuWeightsGB,
-    kvCacheGB,
-    activationsAndRuntimeGB,
-    totalVramGB,
-    usableGpuCapacityGB: cap.usableGB,
-    overflowGB,
-    maxSafeContextTokens,
-  });
+  const cpuFriendlyHint = skipFixes
+    ? null
+    : computeCpuFriendlyHint(state, model, gpu, effectiveBpw, kvCacheGB);
 
-  const gpuLabel = `${state.gpuCount}x ${gpu.shortName}`;
-  const capLabel = gpu.isUnified
-    ? `${cap.usableGB} GB usable of ${cap.rawGB} GB unified`
-    : `${cap.usableGB} GB`;
+  const smartFixes = skipFixes
+    ? []
+    : buildSmartFixes(
+        state,
+        model,
+        gpu,
+        {
+          totalWeightsGB,
+          gpuWeightsGB,
+          kvCacheGB,
+          activationsGB,
+          activationsAndRuntimeGB,
+          totalVramGB,
+          usableGpuCapacityGB: cap.usableGB,
+          overflowGB,
+          maxVramContextTokens,
+        },
+        cpuFriendlyHint,
+      );
+
+  const pcieZero3Warning =
+    state.mode !== 'inference' &&
+    effectiveGpuCount > 1 &&
+    state.sharding === 'zero3' &&
+    gpu.category === 'Consumer GPU';
+
+  const gpuLabel = gpu.isCpuOnly ? gpu.shortName : `${effectiveGpuCount}x ${gpu.shortName}`;
+  const capLabel = gpu.isCpuOnly
+    ? `${cap.usableGB} GB usable of ${cap.rawGB} GB system RAM`
+    : gpu.isUnified
+      ? `${cap.usableGB} GB usable of ${cap.rawGB} GB unified`
+      : `${cap.usableGB} GB`;
 
   let verdict = '';
   if (status === 'oom') {
@@ -2032,10 +1937,13 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
     const ctxNote =
       maxSafeContextTokens >= 1048576
         ? '1M+ max context'
-        : `room for ~${formatContextLabel(maxSafeContextTokens)} max context`;
+        : isContextArchCapped
+          ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (VRAM allows ~${formatContextLabel(maxVramContextTokens)})`
+          : `room for ~${formatContextLabel(maxSafeContextTokens)} max context`;
     const speedNote = estimatedTokPerSec !== null ? ` at ~${estimatedTokPerSec} tok/s` : '';
-    const offloadNote =
-      clampedOffload > 0
+    const offloadNote = gpu.isCpuOnly
+      ? ' (pure CPU + system RAM, no GPU required)'
+      : clampedOffload > 0
         ? ` (${clampedOffload} layers in ${round1(ramOffloadGB)} GB system RAM)`
         : '';
     verdict = `${comfort} on ${gpuLabel} (${round1(totalVramGB)} / ${capLabel}) with ${ctxNote}${speedNote}${offloadNote}.`;
@@ -2047,11 +1955,16 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
           ? `QLoRA (r=${state.loraRank})`
           : `LoRA (r=${state.loraRank})`;
     const comfort = status === 'tight' ? 'fits tightly' : 'fits comfortably';
-    verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${round1(totalVramGB)} / ${capLabel}), training ${trainableParamsM >= 1000 ? `${round1(trainableParamsM / 1000)}B` : `${round1(trainableParamsM)}M`} params.`;
+    const trainableStr =
+      trainableParamsM >= 1000
+        ? `${round2(trainableParamsM / 1000)}B`
+        : `${round2(trainableParamsM)}M`;
+    const cpuTrainNote = gpu.isCpuOnly ? ' Note: CPU training is 20x to 50x slower than GPU training.' : '';
+    verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${round1(totalVramGB)} / ${capLabel}), training ${trainableStr} params (incl. ${round1(runtimeOverheadGB)} GB CUDA/runtime).${cpuTrainNote}`;
   }
 
-  const runCmd = buildRunCommand(state, model, clampedOffload);
-  const cloudCostPerHr = gpu.cloudUsdPerHr ? round2(gpu.cloudUsdPerHr * state.gpuCount) : null;
+  const runCmd = buildRunCommand(state, model, gpu, clampedOffload);
+  const cloudCostPerHr = gpu.cloudUsdPerHr ? round2(gpu.cloudUsdPerHr * effectiveGpuCount) : null;
 
   return {
     resolvedModel: model,
@@ -2059,13 +1972,16 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
     effectiveQuantLabel,
     effectiveBpw,
     totalWeightsGB: round2(totalWeightsGB),
+    unquantizedEmbedGB: round2(unquantizedEmbedGB),
     gpuWeightsGB: round2(gpuWeightsGB),
     ramOffloadGB: round2(ramOffloadGB),
     kvCacheGB: round2(kvCacheGB),
     gradientsGB: round2(gradientsGB),
     optimizerGB: round2(optimizerGB),
+    activationsGB: round2(activationsGB),
+    runtimeOverheadGB: round2(runtimeOverheadGB),
     activationsAndRuntimeGB: round2(activationsAndRuntimeGB),
-    trainableParamsM: round1(trainableParamsM),
+    trainableParamsM: round2(trainableParamsM),
     totalVramGB: round2(totalVramGB),
     rawGpuCapacityGB: cap.rawGB,
     usableGpuCapacityGB: cap.usableGB,
@@ -2075,21 +1991,32 @@ export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
     headroomGB: round2(headroomGB),
     status,
     isUnifiedSystem: Boolean(gpu.isUnified),
+    isCpuOnlySystem: Boolean(gpu.isCpuOnly),
     unifiedUsableRatio: cap.ratio,
-    appleMultiChipNote: Boolean(gpu.isAppleSilicon) && state.gpuCount > 1,
+    appleMultiChipNote: Boolean(gpu.isAppleSilicon) && effectiveGpuCount > 1,
+    pcieZero3Warning,
+    tpKvReplicationFactor: round2(tpKvReplicationFactor),
     estimatedTokPerSec,
     denseComparisonTokPerSec,
     moeOverheadNote: model.isMoE && state.mode === 'inference',
     maxSafeContextTokens,
+    maxVramContextTokens,
+    isContextArchCapped,
     kvPer1kTokensGB: round3(kvPer1kTokensGB),
     swaSavedPct,
+    hybridSavedPct,
     weightPerLayerGB: round3(totalWeightsGB / model.layers),
     cloudCostPerHr,
+    cpuFriendlyHint,
     smartFixes,
     verdict,
     runCommandLabel: runCmd.label,
     runCommand: runCmd.command,
   };
+}
+
+export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
+  return calculateVramBreakdownInternal(state, false);
 }
 
 export function buildContextCliffSeries(
@@ -2127,51 +2054,66 @@ export function buildContextCliffSeries(
       ? state.prefixCacheShare
       : 0;
 
+  const effectiveGpuCount = gpu.isCpuOnly ? 1 : state.gpuCount;
+  const isServingInference =
+    state.mode === 'inference' &&
+    !gpu.isCpuOnly &&
+    (state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm');
+  const kvOverheadMultiplier = breakdown.tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
+
   const points: ContextCliffPoint[] = sampleContexts.map((ctx) => {
     if (state.mode === 'inference') {
       const runtimeGB = estimateInferenceRuntimeGB(
         model,
         ctx,
         state.batchSize,
-        state.gpuCount,
+        effectiveGpuCount,
         state.runtime,
         Boolean(gpu.isUnified),
+        Boolean(gpu.isCpuOnly),
       );
-      const activeKv = computeKvCacheGB(
-        model,
-        ctx,
-        state.batchSize,
-        state.kvPrecisionId,
-        undefined,
-        effectivePrefixShare,
-      );
-      const mhaKv = computeKvCacheGB(
-        model,
-        ctx,
-        state.batchSize,
-        state.kvPrecisionId,
-        'mha',
-        effectivePrefixShare,
-        true,
-      );
-      const gqaKv = computeKvCacheGB(
-        model,
-        ctx,
-        state.batchSize,
-        state.kvPrecisionId,
-        'gqa',
-        effectivePrefixShare,
-        true,
-      );
-      const mlaKv = computeKvCacheGB(
-        model,
-        ctx,
-        state.batchSize,
-        state.kvPrecisionId,
-        'mla',
-        effectivePrefixShare,
-        true,
-      );
+      const activeKv =
+        computeKvCacheGB(
+          model,
+          ctx,
+          state.batchSize,
+          state.kvPrecisionId,
+          undefined,
+          effectivePrefixShare,
+        ) * kvOverheadMultiplier;
+      const mhaKv =
+        computeKvCacheGB(
+          model,
+          ctx,
+          state.batchSize,
+          state.kvPrecisionId,
+          'mha',
+          effectivePrefixShare,
+          true,
+          true,
+        ) * kvOverheadMultiplier;
+      const gqaKv =
+        computeKvCacheGB(
+          model,
+          ctx,
+          state.batchSize,
+          state.kvPrecisionId,
+          'gqa',
+          effectivePrefixShare,
+          true,
+          true,
+        ) * kvOverheadMultiplier;
+      const mlaKv =
+        computeKvCacheGB(
+          model,
+          ctx,
+          state.batchSize,
+          state.kvPrecisionId,
+          'mla',
+          effectivePrefixShare,
+          true,
+          true,
+        ) * (isServingInference ? 1.04 : 1.0);
 
       return {
         contextTokens: ctx,
@@ -2193,9 +2135,11 @@ export function buildContextCliffSeries(
       state.sharding,
       ctx,
       state.batchSize,
-      state.gpuCount,
+      effectiveGpuCount,
       state.gradCheckpointing,
+      state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
+      Boolean(gpu.isCpuOnly),
     );
     const trainNoCkpt = estimateTrainingMemory(
       model,
@@ -2206,9 +2150,11 @@ export function buildContextCliffSeries(
       state.sharding,
       ctx,
       state.batchSize,
-      state.gpuCount,
+      effectiveGpuCount,
       false,
+      state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
+      Boolean(gpu.isCpuOnly),
     );
     const trainWithCkpt = estimateTrainingMemory(
       model,
@@ -2219,9 +2165,11 @@ export function buildContextCliffSeries(
       state.sharding,
       ctx,
       state.batchSize,
-      state.gpuCount,
+      effectiveGpuCount,
       true,
+      state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
+      Boolean(gpu.isCpuOnly),
     );
 
     return {
@@ -2231,64 +2179,57 @@ export function buildContextCliffSeries(
       activeTotalGB: round2(weightsFloorGB + trainActive.activationsAndRuntimeGB),
       mhaTotalGB: round2(weightsFloorGB + trainNoCkpt.activationsAndRuntimeGB),
       gqaTotalGB: round2(weightsFloorGB + trainWithCkpt.activationsAndRuntimeGB),
-      mlaTotalGB: round2(weightsFloorGB + trainWithCkpt.activationsAndRuntimeGB * 0.6),
+      mlaTotalGB: round2(weightsFloorGB + trainWithCkpt.activationsAndRuntimeGB),
     };
   });
 
-  const fixedBase =
-    state.mode === 'inference'
-      ? breakdown.gpuWeightsGB + breakdown.activationsAndRuntimeGB
-      : breakdown.gpuWeightsGB +
-        breakdown.gradientsGB +
-        breakdown.optimizerGB +
-        (gpu.isUnified ? 0.45 : 0.8) * state.gpuCount;
+  const fixedInferenceBase = breakdown.gpuWeightsGB + breakdown.runtimeOverheadGB;
 
   const activeCliffTokens = solveMaxContextForCapacity(
+    state,
     model,
+    gpu,
     gpuLimitGB,
-    fixedBase,
-    state.batchSize,
-    state.kvPrecisionId,
-    state.mode,
-    state.gradCheckpointing,
-    state.gpuCount,
+    fixedInferenceBase,
+    effectiveGpuCount,
     effectivePrefixShare,
+    kvOverheadMultiplier,
   );
   const mhaCliffTokens = solveMaxContextForCapacity(
+    state,
     model,
+    gpu,
     gpuLimitGB,
-    fixedBase,
-    state.batchSize,
-    state.kvPrecisionId,
-    state.mode,
-    false,
-    state.gpuCount,
+    fixedInferenceBase,
+    effectiveGpuCount,
     effectivePrefixShare,
+    kvOverheadMultiplier,
     'mha',
+    false,
   );
   const gqaCliffTokens = solveMaxContextForCapacity(
+    state,
     model,
+    gpu,
     gpuLimitGB,
-    fixedBase,
-    state.batchSize,
-    state.kvPrecisionId,
-    state.mode,
-    true,
-    state.gpuCount,
+    fixedInferenceBase,
+    effectiveGpuCount,
     effectivePrefixShare,
+    kvOverheadMultiplier,
     'gqa',
+    true,
   );
   const mlaCliffTokens = solveMaxContextForCapacity(
+    state,
     model,
+    gpu,
     gpuLimitGB,
-    fixedBase,
-    state.batchSize,
-    state.kvPrecisionId,
-    state.mode,
-    true,
-    state.gpuCount,
+    fixedInferenceBase,
+    effectiveGpuCount,
     effectivePrefixShare,
+    isServingInference ? 1.04 : 1.0,
     'mla',
+    true,
   );
 
   const maxActiveAtCeiling = points[points.length - 1]?.activeTotalGB ?? gpuLimitGB;
@@ -2320,7 +2261,9 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
     const res = calculateVramBreakdown(singleGpuState);
     const minGpusNeeded =
       res.status === 'oom'
-        ? Math.max(2, Math.ceil(res.totalVramGB / Math.max(1, res.usableGpuCapacityGB * 0.94)))
+        ? gpu.isCpuOnly
+          ? 1
+          : Math.max(2, Math.ceil(res.totalVramGB / Math.max(1, res.usableGpuCapacityGB * 0.94)))
         : 1;
 
     const tokPerSec =
@@ -2331,14 +2274,16 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
               res.effectiveBpw,
               res.kvCacheGB,
               gpu,
-              res.status === 'oom' ? minGpusNeeded : 1,
+              gpu.isCpuOnly ? 1 : res.status === 'oom' ? minGpusNeeded : 1,
               0,
               false,
             ),
           )
         : null;
 
-    const totalHardwareUsd = gpu.priceUsd ? gpu.priceUsd * (res.status === 'oom' ? minGpusNeeded : 1) : null;
+    const totalHardwareUsd = gpu.priceUsd
+      ? gpu.priceUsd * (gpu.isCpuOnly ? 1 : res.status === 'oom' ? minGpusNeeded : 1)
+      : null;
     const tokPerSecPer1kUsd =
       tokPerSec !== null && totalHardwareUsd
         ? round1((tokPerSec / totalHardwareUsd) * 1000)
@@ -2372,6 +2317,9 @@ export function serializeStateToQuery(state: CalculatorState): string {
     params.set('kvheads', String(state.customModel.numKvHeads));
     params.set('hdim', String(state.customModel.headDim));
     params.set('attn', state.customModel.attentionType);
+    if (state.customModel.attentionLayerRatio && state.customModel.attentionLayerRatio < 1) {
+      params.set('aratio', String(round3(state.customModel.attentionLayerRatio)));
+    }
   }
   params.set('quant', state.quantId);
   params.set('ctx', String(state.contextLength));
@@ -2392,6 +2340,7 @@ export function serializeStateToQuery(state: CalculatorState): string {
       if (state.loraTargets !== 'all_linear') params.set('ltarget', state.loraTargets);
     }
     if (!state.gradCheckpointing) params.set('ckpt', '0');
+    if (!state.flashAttnChunkedCe) params.set('fce', '0');
   } else {
     if (state.runtime !== 'llamacpp') params.set('rt', state.runtime);
     if (state.kvPrecisionId !== 'fp16') params.set('kv', state.kvPrecisionId);
@@ -2425,15 +2374,16 @@ export function parseStateFromSearch(search: string): CalculatorState {
   const headsP = Number(params.get('heads'));
   const kvHeadsP = Number(params.get('kvheads'));
   const hdimP = Number(params.get('hdim'));
+  const aratioP = Number(params.get('aratio'));
 
   const customModel: CustomModelSpec = {
     name: params.get('name') || DEFAULT_CUSTOM_MODEL.name,
     totalParamsB:
-      Number.isFinite(totalP) && totalP >= 0.1 && totalP <= 2000
+      Number.isFinite(totalP) && totalP >= 0.1 && totalP <= 3000
         ? totalP
         : DEFAULT_CUSTOM_MODEL.totalParamsB,
     activeParamsB:
-      Number.isFinite(activeP) && activeP >= 0.1 && activeP <= 2000
+      Number.isFinite(activeP) && activeP >= 0.1 && activeP <= 3000
         ? activeP
         : Number.isFinite(totalP) && totalP >= 0.1
           ? totalP
@@ -2459,6 +2409,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
         ? Math.round(hdimP)
         : DEFAULT_CUSTOM_MODEL.headDim,
     attentionType: validAttn,
+    ...(Number.isFinite(aratioP) && aratioP > 0 && aratioP < 1 ? { attentionLayerRatio: aratioP } : {}),
   };
 
   const quantParam = params.get('quant') as QuantId | null;
@@ -2521,6 +2472,8 @@ export function parseStateFromSearch(search: string): CalculatorState {
 
   const ckptParam = params.get('ckpt');
   const validCkpt = ckptParam === '0' ? false : true;
+  const fceParam = params.get('fce');
+  const validFce = fceParam === '0' ? false : true;
 
   const gpuParam = params.get('gpu');
   const validGpu =
@@ -2573,6 +2526,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
     optimizer: validOptim,
     sharding: validShard,
     gradCheckpointing: validCkpt,
+    flashAttnChunkedCe: validFce,
     gpuId: validGpu,
     customGpu,
     gpuCount: validGpus,
