@@ -851,7 +851,12 @@ export function parseHuggingFaceConfigJson(
 
   // Detect MLA (DeepSeek V2/V3/V4/R1, Kimi K2/K3, GLM-5, Motif) & CSA2 Cross-Layer Sparse KV (DeepSeek-V4.1)
   const kvLoraRank = posNum(cfg.kv_lora_rank) ?? posNum(root.kv_lora_rank);
-  const qkRopeHeadDim = posNum(cfg.qk_rope_head_dim) ?? posNum(root.qk_rope_head_dim) ?? 64;
+  const explicitQkRope = num(cfg.qk_rope_head_dim) ?? num(root.qk_rope_head_dim);
+  const isNoPeMla =
+    cfg.mla_use_nope === true || root.mla_use_nope === true || explicitQkRope === 0;
+  const qkRopeHeadDim = isNoPeMla
+    ? 0
+    : (posNum(cfg.qk_rope_head_dim) ?? posNum(root.qk_rope_head_dim) ?? 64);
   const kvSourceIds = Array.isArray(cfg.kv_source_layer_ids)
     ? cfg.kv_source_layer_ids.filter((x): x is number => typeof x === 'number')
     : null;
@@ -860,6 +865,12 @@ export function parseHuggingFaceConfigJson(
     : null;
   const numKvSharedLayers = posNum(cfg.num_kv_shared_layers) ?? posNum(root.num_kv_shared_layers);
   const isCsa2 = Boolean(kvSourceIds && kvSourceIds.length > 0 && rawKvHeads === 1 && headDim >= 256);
+
+  // Detect DeepSeek Sparse Attention (DSA / Lightning Indexer: index_topk + index_kpool + index_head_dim)
+  const sparseAttnTopK = posNum(cfg.index_topk) ?? posNum(root.index_topk);
+  const sparseAttnIndexerPool = posNum(cfg.index_kpool) ?? posNum(root.index_kpool);
+  const sparseAttnIndexerDim = posNum(cfg.index_head_dim) ?? posNum(root.index_head_dim);
+  const sparseAttnIndexerHeads = posNum(cfg.index_n_heads) ?? posNum(root.index_n_heads);
 
   let attentionType: AttentionType = 'gqa';
   let mlaLatentDim: number | undefined;
@@ -884,7 +895,15 @@ export function parseHuggingFaceConfigJson(
   } else if (kvLoraRank) {
     attentionType = 'mla';
     mlaLatentDim = kvLoraRank + qkRopeHeadDim;
-    notes.push(`MLA (${kvLoraRank} + ${qkRopeHeadDim} = ${mlaLatentDim}-dim latent)`);
+    notes.push(
+      qkRopeHeadDim === 0
+        ? `MLA NoPE (${mlaLatentDim}-dim latent)`
+        : `MLA (${kvLoraRank} + ${qkRopeHeadDim} = ${mlaLatentDim}-dim latent)`,
+    );
+    if (sparseAttnTopK) {
+      const poolTag = sparseAttnIndexerPool && sparseAttnIndexerPool > 1 ? `, ${sparseAttnIndexerPool}x pooled indexer` : '';
+      notes.push(`DSA Sparse Attention (top-${sparseAttnTopK} decode${poolTag})`);
+    }
   } else if (rawKvHeads === 1) {
     attentionType = 'mqa';
     notes.push('MQA (1 KV head)');
@@ -1285,11 +1304,13 @@ export function parseHuggingFaceConfigJson(
   const dsparkActiveParams =
     dsparkLayers * dsparkActive * mlpMatrices * hiddenDim * moeIntermediate;
 
-  // Mamba-2 / Gated DeltaNet / SSM projection params per recurrent layer (in_proj + out_proj)
+  // Mamba-2 / Gated DeltaNet / KDA / SSM projection params per recurrent layer (in_proj + out_proj)
   const linearKeyHeads = posNum(cfg.linear_num_key_heads) ?? posNum(root.linear_num_key_heads);
   const linearKeyDim = posNum(cfg.linear_key_head_dim) ?? posNum(root.linear_key_head_dim);
   const linearValHeads = posNum(cfg.linear_num_value_heads) ?? posNum(root.linear_num_value_heads);
   const linearValDim = posNum(cfg.linear_value_head_dim) ?? posNum(root.linear_value_head_dim);
+  const kdaHeads = posNum(linearAttnCfg?.num_heads);
+  const kdaHeadDim = posNum(linearAttnCfg?.head_dim);
   const mambaHeads = posNum(cfg.mamba_n_heads) ?? posNum(cfg.mamba_num_heads);
   const mambaHeadDim = posNum(cfg.mamba_d_head) ?? posNum(cfg.mamba_head_dim);
   const mambaSsmState = posNum(cfg.ssm_state_size) ?? posNum(cfg.mamba_d_state) ?? 128;
@@ -1300,6 +1321,10 @@ export function parseHuggingFaceConfigJson(
     const kDim = linearKeyHeads * linearKeyDim;
     const vDim = linearValHeads * linearValDim;
     mambaParamsPerLayer = hiddenDim * (2 * kDim + 3 * vDim);
+  } else if (kdaHeads && kdaHeadDim) {
+    // Kimi Delta Attention (KDA): Q, K, V, O projections + low-rank decay/gate projections (~4.2 * H * d_inner)
+    const kdaInner = kdaHeads * kdaHeadDim;
+    mambaParamsPerLayer = Math.round(4.2 * hiddenDim * kdaInner);
   } else if (mambaHeads && mambaHeadDim) {
     const mambaInnerDim = mambaHeads * mambaHeadDim;
     // Mamba-2: in_proj (2*d_inner + 2*n_groups*d_state + n_heads) + out_proj (d_inner)
@@ -1742,6 +1767,10 @@ export function parseHuggingFaceConfigJson(
       kvNativeBytesPerElem,
       swaLocalRatio,
       swaWindow,
+      sparseAttnTopK,
+      sparseAttnIndexerPool,
+      sparseAttnIndexerDim,
+      sparseAttnIndexerHeads,
       nativeQuantId: nativeQuant.quantId ?? 'fp16',
       nativeQuantLabel: nativeQuant.nativeQuantLabel,
       nativeWeightsBpw: nativeQuant.nativeWeightsBpw,

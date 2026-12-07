@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   BATCH_OPTIONS,
+  CLUSTER_INTERCONNECTS,
   CONTEXT_STEPS,
   DEFAULT_CALCULATOR_STATE,
   KV_PRECISIONS,
@@ -15,6 +16,7 @@ import {
   getQuantFormat,
   getValidGpuCounts,
   isGpuOnlyQuant,
+  isSingleNodeCpuOnly,
   parseStateFromSearch,
   round1,
   round2,
@@ -22,6 +24,7 @@ import {
   type AttentionType,
   type CalculatorMode,
   type CalculatorState,
+  type ClusterInterconnectId,
   type CustomGpuSpec,
   type CustomModelSpec,
   type GpuCategory,
@@ -492,6 +495,7 @@ function isDefaultState(state: CalculatorState): boolean {
     state.runtime === DEFAULT_CALCULATOR_STATE.runtime &&
     state.gpuId === DEFAULT_CALCULATOR_STATE.gpuId &&
     state.gpuCount === DEFAULT_CALCULATOR_STATE.gpuCount &&
+    state.clusterInterconnect === DEFAULT_CALCULATOR_STATE.clusterInterconnect &&
     state.offloadLayers === 0 &&
     !state.unifiedOverride
   );
@@ -538,6 +542,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const customHeadDimId = useId();
   const customGpuVramId = useId();
   const customGpuBwId = useId();
+  const interconnectSelectId = useId();
   const clipPathId = useId();
   const cliffHeadingId = useId();
   const matrixHeadingId = useId();
@@ -1398,30 +1403,33 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             </div>
           )}
 
-          {/* 2. Target Hardware + Inline GPU Count */}
+          {/* 2. Target Hardware + Inline GPU / Cluster Node Count */}
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
                 2. GPU / Mac / CPU
               </span>
-              {activeGpu.isCpuOnly ? (
+              {isSingleNodeCpuOnly(activeGpu) ? (
                 <span className="rounded-full border border-[var(--color-domain-4)]/40 bg-[var(--color-domain-4)]/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-domain-4)]">
                   Pure CPU RAM
                 </span>
               ) : (
                 <div className="flex items-center gap-1.5">
                   <label htmlFor={gpuCountSelectId} className="text-xs text-[var(--color-text-muted)]">
-                    Qty
+                    {activeGpu.isClusterableCpu ? 'Nodes' : 'Qty'}
                   </label>
                   <select
                     id={gpuCountSelectId}
                     value={state.gpuCount}
                     onChange={(e) =>
-                      updateState({ gpuCount: Number(e.target.value) as CalculatorState['gpuCount'] })
+                      updateState({ gpuCount: Number(e.target.value) })
                     }
                     className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
                   >
-                    {validGpuCounts.map((cnt) => {
+                    {(validGpuCounts.includes(state.gpuCount)
+                      ? validGpuCounts
+                      : [...validGpuCounts, state.gpuCount].sort((a, b) => a - b)
+                    ).map((cnt) => {
                       const suffix =
                         activeGpu.id === 'dgx-spark-128'
                           ? cnt === 2
@@ -1435,7 +1443,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                             ? cnt >= 8
                               ? ' (Exo / MLX)'
                               : ' (TB / RDMA)'
-                            : '';
+                            : activeGpu.isClusterableCpu && cnt > 1
+                              ? ' (Cluster)'
+                              : '';
                       return (
                         <option key={cnt} value={cnt}>
                           {cnt}x{suffix}
@@ -1450,11 +1460,18 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       body="2x direct ConnectX-7 cable · 3x direct ring · 4x via 200G QSFP switch"
                     />
                   )}
-                  {activeGpu.maxClusterNodes && activeGpu.maxClusterNodes >= 16 && (
+                  {activeGpu.isAppleSilicon && activeGpu.maxClusterNodes && activeGpu.maxClusterNodes >= 16 && (
                     <InfoTip
                       align="right"
                       label="Mac mini Clustering"
-                      body="Stack 2x to 32x Mac minis over Thunderbolt 4/5 or 10GbE using Exo, MLX distributed, or llama.cpp RPC to run frontier 400B–700B+ models."
+                      body="Stack 2x to 64x Mac minis over Thunderbolt 4/5 or 10GbE using Exo, MLX distributed, or llama.cpp RPC to run frontier 400B–700B+ models."
+                    />
+                  )}
+                  {activeGpu.isClusterableCpu && (
+                    <InfoTip
+                      align="right"
+                      label="x86 Mini-PC CPU Clustering"
+                      body="Cluster 2x to 64x x86 mini PCs (e.g. 40x Intel N150 = 480 GB RAM / 1,320 GB/s aggregate DDR5) over 10 Gbps USB 3.2 DbC or Ethernet. Collective AllReduce latency depends directly on link speed."
                     />
                   )}
                 </div>
@@ -1469,19 +1486,58 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 const allowedCounts = getValidGpuCounts(gpu);
                 updateState({
                   gpuId: gpu.id,
-                  gpuCount: (allowedCounts.includes(state.gpuCount) ? state.gpuCount : 1) as CalculatorState['gpuCount'],
+                  gpuCount: allowedCounts.includes(state.gpuCount) ? state.gpuCount : 1,
+                  clusterInterconnect: 'auto',
                   ...(gpu.isCpuOnly ? { offloadLayers: 0, offloadTables: false } : {}),
                 });
               }}
-              onSelectCustom={() => updateState({ gpuId: 'custom', gpuCount: 1 })}
+              onSelectCustom={() => updateState({ gpuId: 'custom', gpuCount: 1, clusterInterconnect: 'auto' })}
             />
+
+            {/* Contextual Cluster Interconnect Selector (ONLY when multi-node mini-PC / Mac / Custom cluster is active) */}
+            {!isSingleNodeCpuOnly(activeGpu) &&
+              state.gpuCount > 1 &&
+              (activeGpu.isClusterableCpu || activeGpu.isAppleSilicon || state.gpuId === 'custom') && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs">
+                  <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
+                    <label htmlFor={interconnectSelectId} className="font-medium text-[var(--color-text)]">
+                      Interconnect
+                    </label>
+                    <InfoTip
+                      label="Cluster Interconnect Latency"
+                      body="Distributed decode runs 2 AllReduces per layer. Switching from 1 Gbps LAN (~210 µs/hop) to 10 Gbps USB 3.2 DbC / 10GbE (~75 µs/hop) or Thunderbolt 5 (~18 µs/hop) dramatically cuts per-token sync latency."
+                    />
+                  </div>
+                  <select
+                    id={interconnectSelectId}
+                    value={state.clusterInterconnect}
+                    onChange={(e) =>
+                      updateState({ clusterInterconnect: e.target.value as ClusterInterconnectId })
+                    }
+                    className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                  >
+                    <option value="auto">
+                      Auto ({activeGpu.defaultInterconnect
+                        ? CLUSTER_INTERCONNECTS.find((l) => l.id === activeGpu.defaultInterconnect)?.shortLabel
+                        : activeGpu.isAppleSilicon
+                          ? 'TB / RDMA'
+                          : 'Default'})
+                    </option>
+                    {CLUSTER_INTERCONNECTS.map((link) => (
+                      <option key={link.id} value={link.id}>
+                        {link.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
             {/* Custom / Mixed-GPU Inputs (ONLY shown when Custom Rig selected) */}
             {state.gpuId === 'custom' && (
               <div className="mt-2.5 grid grid-cols-2 gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
                 <div>
                   <label htmlFor={customGpuVramId} className="block text-xs text-[var(--color-text-muted)]">
-                    Total VRAM (GB)
+                    Memory / Node (GB)
                   </label>
                   <input
                     id={customGpuVramId}
@@ -1499,36 +1555,60 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 </div>
                 <div>
                   <label htmlFor={customGpuBwId} className="block text-xs text-[var(--color-text-muted)]">
-                    Bandwidth (GB/s)
+                    Bandwidth / Node (GB/s)
                   </label>
                   <input
                     id={customGpuBwId}
                     type="number"
-                    min={50}
+                    min={15}
                     max={20000}
-                    step={10}
+                    step={5}
                     value={state.customGpu.bandwidthGBs}
                     onChange={(e) => {
                       const v = Number(e.target.value);
-                      if (Number.isFinite(v) && v >= 50 && v <= 20000) updateCustomGpu({ bandwidthGBs: v });
+                      if (Number.isFinite(v) && v >= 15 && v <= 20000) updateCustomGpu({ bandwidthGBs: v });
                     }}
                     className="mt-1 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 font-mono text-xs font-semibold text-[var(--color-text)]"
                   />
                 </div>
-                <div className="col-span-2 flex items-center justify-between text-xs">
-                  <span className="text-[var(--color-text-muted)]">Unified memory (apply OS reserve)</span>
-                  <button
-                    type="button"
-                    aria-pressed={state.customGpu.isUnified}
-                    onClick={() => updateCustomGpu({ isUnified: !state.customGpu.isUnified })}
-                    className={`min-h-[28px] cursor-pointer rounded-full border px-3 font-mono text-xs font-semibold ${
-                      state.customGpu.isUnified
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                    }`}
-                  >
-                    {state.customGpu.isUnified ? 'Unified' : 'Dedicated'}
-                  </button>
+                <div className="col-span-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--color-text-muted)]">Node memory type</span>
+                  <div className="flex gap-1" role="group" aria-label="Custom node memory type">
+                    {(
+                      [
+                        { id: 'gpu', label: 'Dedicated' },
+                        { id: 'unified', label: 'Unified' },
+                        { id: 'cpu', label: 'CPU RAM' },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        opt.id === 'cpu'
+                          ? Boolean(state.customGpu.isCpuOnly)
+                          : opt.id === 'unified'
+                            ? !state.customGpu.isCpuOnly && state.customGpu.isUnified
+                            : !state.customGpu.isCpuOnly && !state.customGpu.isUnified;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            updateCustomGpu({
+                              isCpuOnly: opt.id === 'cpu',
+                              isUnified: opt.id === 'unified',
+                            })
+                          }
+                          className={`min-h-[28px] cursor-pointer rounded-full border px-2.5 font-mono text-[11px] font-semibold ${
+                            active
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -2181,11 +2261,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                  {breakdown.isCpuOnlySystem ? activeGpu.shortName : `${state.gpuCount}x ${activeGpu.shortName}`}
+                  {isSingleNodeCpuOnly(activeGpu) ? activeGpu.shortName : `${state.gpuCount}x ${activeGpu.shortName}`}
                 </span>
                 {breakdown.isCpuOnlySystem && (
                   <span className="rounded-full border border-[var(--color-domain-4)]/45 bg-[var(--color-domain-4)]/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-domain-4)]">
-                    No GPU Required
+                    {breakdown.isDistributedCpuCluster ? 'CPU Cluster · No GPU' : 'No GPU Required'}
                   </span>
                 )}
                 {breakdown.cloudCostPerHr !== null && (
@@ -2530,12 +2610,27 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           )}
 
           {/* Contextual Hardware / Sharding Notes (ONLY rendered when triggered) */}
+          {breakdown.isDistributedCpuCluster && (
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/45 bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+              <strong className="text-[var(--color-text)]">
+                Distributed CPU Cluster ({state.gpuCount}x):
+              </strong>{' '}
+              {breakdown.rawGpuCapacityGB} GB total RAM ({(activeGpu.bandwidthGBs * state.gpuCount).toLocaleString()} GB/s aggregate DDR) over{' '}
+              <strong className="text-[var(--color-text)]">
+                {breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? '10 Gbps USB 3.2 / Ethernet'}
+              </strong>
+              . Decode is bounded by per-layer AllReduce tree latency + per-node DDR5 bandwidth
+              {!state.unifiedOverride && activeGpu.maxUsableRatio
+                ? ` — toggle "Raise to ${Math.round(activeGpu.maxUsableRatio * 100)}%" above for diskless netboot Linux.`
+                : '.'}
+            </div>
+          )}
           {breakdown.appleMultiChipNote && (
             <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
               <strong className="text-[var(--color-text)]">Clustered Macs ({state.gpuCount}x):</strong>{' '}
               {state.gpuCount >= 8
-                ? `Pipeline-parallel across ${state.gpuCount} nodes via ${activeGpu.clusterLinkLabel ?? 'Thunderbolt / 10GbE'} (${breakdown.rawGpuCapacityGB} GB unified · ${breakdown.usableGpuCapacityGB} GB usable). Single-stream speed scales modestly with per-hop network latency.`
-                : `Runs over ${activeGpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'} (MLX / Exo), scaling below NVLink.`}
+                ? `Pipeline-parallel across ${state.gpuCount} nodes via ${breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? 'Thunderbolt / 10GbE'} (${breakdown.rawGpuCapacityGB} GB unified · ${breakdown.usableGpuCapacityGB} GB usable). Single-stream speed scales modestly with per-hop network latency.`
+                : `Runs over ${breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'} (MLX / Exo), scaling below NVLink.`}
             </div>
           )}
           {breakdown.tpKvReplicationFactor > 1 && (
@@ -2597,6 +2692,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     ? `${round2(breakdown.trainableParamsM / 1000)}B`
                     : `${breakdown.trainableParamsM}M`}
               </span>
+              {state.mode === 'inference' && breakdown.batchedTokPerSec !== null && (
+                <span className="block text-[11px] font-medium text-[var(--color-accent-text)]">
+                  ~{breakdown.batchedTokPerSec} tok/s total (batch {state.batchSize})
+                </span>
+              )}
               {state.mode === 'inference' && breakdown.denseComparisonTokPerSec !== null && (
                 <span className="block text-[11px] font-medium text-[var(--color-domain-4)]">
                   MoE vs ~{breakdown.denseComparisonTokPerSec} dense
@@ -2997,7 +3097,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ? 'Fits'
                   : row.status === 'tight'
                     ? 'Tight'
-                    : row.gpu.isCpuOnly
+                    : isSingleNodeCpuOnly(row.gpu)
                       ? 'Too big'
                       : !row.isClusterFeasible
                         ? 'Needs cluster'
@@ -3049,7 +3149,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-[var(--color-text-muted)]">
                     <span>{row.utilizationPct}% used</span>
                     <span>
-                      {row.gpu.isCpuOnly && row.status === 'oom'
+                      {isSingleNodeCpuOnly(row.gpu) && row.status === 'oom'
                         ? 'Needs more RAM'
                         : !row.isClusterFeasible
                           ? 'Exceeds single node'

@@ -42,6 +42,12 @@ export interface ModelPreset {
   // Sliding Window Attention (e.g. Gemma 3/4 5:1 local-to-global ratio at 1024 window)
   readonly swaLocalRatio?: number;
   readonly swaWindow?: number;
+  // DeepSeek Sparse Attention / Lightning Indexer (e.g. GLM-5.3-Flash / DeepSeek DSA: stores full KV in RAM/VRAM,
+  // but decode attends only to top-K tokens + compressed pooled indexer keys)
+  readonly sparseAttnTopK?: number;
+  readonly sparseAttnIndexerPool?: number;
+  readonly sparseAttnIndexerDim?: number;
+  readonly sparseAttnIndexerHeads?: number;
   // Native checkpoint precision (e.g. 'fp8' for DeepSeek-V3, 'mxfp4' for gpt-oss, 'nvfp4' for Nemotron-3-Super, 'native' for mixed)
   readonly nativeQuantId?: QuantId;
   // Native mixed-precision checkpoint specs (e.g. DeepSeek-V4.1-Flash MXFP4 experts + MXFP8 Engram = 5.35 bpw)
@@ -97,6 +103,10 @@ interface CompactModelInput {
   kvNativeBytes?: number;
   swaRatio?: number;
   swaWin?: number;
+  sparseAttnTopK?: number;
+  sparseAttnIndexerPool?: number;
+  sparseAttnIndexerDim?: number;
+  sparseAttnIndexerHeads?: number;
   nativeQuant?: QuantId;
   nativeQuantLabel?: string;
   nativeWeightsBpw?: number;
@@ -192,6 +202,10 @@ function m(x: CompactModelInput): ModelPreset {
     kvNativeBytesPerElem: x.kvNativeBytes,
     swaLocalRatio: x.swaRatio,
     swaWindow: x.swaWin,
+    sparseAttnTopK: x.sparseAttnTopK,
+    sparseAttnIndexerPool: x.sparseAttnIndexerPool,
+    sparseAttnIndexerDim: x.sparseAttnIndexerDim,
+    sparseAttnIndexerHeads: x.sparseAttnIndexerHeads,
     nativeQuantId: x.nativeQuant ?? (x.defQuant && x.defQuant !== 'q4_k_m' ? x.defQuant : 'fp16'),
     nativeQuantLabel: x.nativeQuantLabel,
     nativeWeightsBpw: x.nativeWeightsBpw,
@@ -1529,25 +1543,36 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
   }),
   m({
     id: 'glm-5.3-flash',
-    name: 'GLM-5.3-Flash (320B-A18B)',
+    name: 'GLM-5.3-Flash (321B-A17B)',
     family: 'Kimi & Frontier CN',
-    aliases: 'GLM-5.3-Flash Max',
+    aliases: 'GLM-5.3-Flash Max GLM 5.3 Flash 320B',
     hf: 'zai-org/GLM-5.3-Flash',
-    totalB: 320,
-    activeB: 18,
+    totalB: 321.32,
+    activeB: 16.8,
     vision: true,
-    layers: 64,
-    hidden: 5120,
+    layers: 45,
+    hidden: 4096,
+    ffn: 12288,
     heads: 64,
     kvHeads: 64,
-    headDim: 128,
+    headDim: 256,
+    vocab: 154880,
+    tied: false,
     attn: 'mla',
-    mlaDim: 576,
-    attnRatio: 0.25,
+    mlaDim: 512,
+    attnRatio: 11 / 45,
+    sparseAttnTopK: 2048,
+    sparseAttnIndexerPool: 4,
+    sparseAttnIndexerDim: 128,
+    sparseAttnIndexerHeads: 32,
+    nativeQuant: 'fp8',
+    nativeWeightsBpw: 8.17,
+    transformerLayersParamsB: 312.69,
+    nonLayerParamsB: 8.63,
     maxCtx: 1048576,
     defCtx: 32768,
-    defQuant: 'nvfp4',
-    note: 'MoE 320B / 18B active · Hybrid sparse/linear + MLA · 1M ctx',
+    defQuant: 'fp8',
+    note: 'MoE 321B / ~17B active · Native FP8 (305.8 GiB) · 34 KDA + 11 NoPE MLA DSA@2K · 1M ctx',
   }),
   m({
     id: 'intellect-3',
