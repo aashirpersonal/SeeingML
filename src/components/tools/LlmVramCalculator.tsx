@@ -47,10 +47,10 @@ const LORA_RANKS: readonly (8 | 16 | 32 | 64)[] = [8, 16, 32, 64];
 const PRIMARY_QUANT_IDS: readonly QuantId[] = ['fp16', 'fp8', 'q8_0', 'q4_k_m'];
 const FEATURED_GPU_IDS: ReadonlySet<string> = new Set([
   'rtx-4060-8',
-  'rtx-5070-ti-16',
   'rtx-4090-24',
   'rtx-5090-32',
   'cpu-ram-32',
+  'mac-mini-m4-pro-64',
   'm4-max-128',
   'dgx-spark-128',
   'rtx-pro-6000-96',
@@ -1432,7 +1432,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                 ? ' (200G QSFP)'
                                 : ''
                           : activeGpu.isAppleSilicon && cnt > 1
-                            ? ' (RDMA)'
+                            ? cnt >= 8
+                              ? ' (Exo / MLX)'
+                              : ' (TB / RDMA)'
                             : '';
                       return (
                         <option key={cnt} value={cnt}>
@@ -1446,6 +1448,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       align="right"
                       label="DGX Spark Clustering"
                       body="2x direct ConnectX-7 cable · 3x direct ring · 4x via 200G QSFP switch"
+                    />
+                  )}
+                  {activeGpu.maxClusterNodes && activeGpu.maxClusterNodes >= 16 && (
+                    <InfoTip
+                      align="right"
+                      label="Mac mini Clustering"
+                      body="Stack 2x to 32x Mac minis over Thunderbolt 4/5 or 10GbE using Exo, MLX distributed, or llama.cpp RPC to run frontier 400B–700B+ models."
                     />
                   )}
                 </div>
@@ -1904,7 +1913,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       <div>
                         <div className="flex items-center justify-between text-xs">
                           <label htmlFor={offloadSliderId} className="font-medium text-[var(--color-text-muted)]">
-                            CPU / RAM Offload ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers)
+                            CPU / RAM Offload ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers · {round2(breakdown.weightPerLayerGB)} GB/L)
                           </label>
                           <span className="font-mono font-semibold text-[var(--color-text)]">
                             {breakdown.ramOffloadGB > 0 ? `${round1(breakdown.ramOffloadGB)} GB RAM` : 'All on GPU'}
@@ -2363,29 +2372,43 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </p>
             )}
 
-            {/* Contextual External Table Host-RAM Offload Toggle (Engram hash tables or Gemma-4 PLE tables) */}
-            {((state.mode === 'inference' && breakdown.resolvedModel.offloadableTableGB) ||
-              ((state.mode === 'qlora' || state.mode === 'lora') && breakdown.resolvedModel.pleParamsB)) &&
+            {/* Contextual External Sparse Lookup Table Strip (Engram / N-gram / Gemma-4 PLE / >1.5B 2D tables) */}
+            {(state.mode === 'inference' || state.mode === 'qlora' || state.mode === 'lora') &&
+              breakdown.sparseTableGB > 0 &&
               !activeGpu.isCpuOnly && (() => {
-                const displayTableGB =
-                  state.offloadTables && breakdown.offloadedTableGB > 0
-                    ? round1(breakdown.offloadedTableGB)
-                    : breakdown.resolvedModel.pleParamsB && state.mode === 'inference' && !breakdown.resolvedModel.nativeWeightsBpw
-                      ? round1(
-                          (breakdown.resolvedModel.pleParamsB *
-                            1e9 *
-                            ((breakdown.effectiveBpw >= 15 ? 16 : breakdown.effectiveBpw >= 7.5 ? 8 : 6.6) / 8)) /
-                            1024 ** 3,
-                        )
-                      : round1(breakdown.resolvedModel.offloadableTableGB ?? 0);
-                return displayTableGB > 0 ? (
+                const displayTableGB = round1(breakdown.sparseTableGB);
+                const tableTitle = breakdown.resolvedModel.offloadableTableLabel ?? 'Sparse lookup table';
+                const rawPat = breakdown.resolvedModel.sparseTableCliPattern ?? 'per_layer_token_embd';
+                const otPreview = /[.*+?^${}()|[\]\\]/.test(rawPat)
+                  ? `-ot "${rawPat}=CPU"`
+                  : `-ot ${rawPat}=CPU`;
+
+                if (breakdown.sparseTableOffloadUnsupportedOnUnified) {
+                  return (
+                    <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                      <strong className="text-[var(--color-text)]">{tableTitle}:</strong> ~{displayTableGB} GB.{' '}
+                      Unified Memory shares GPU and System RAM, so Host RAM offload does not free memory — use{' '}
+                      <code className="font-mono text-[var(--color-accent-text)]">NVMe mmap</code> for SSD-backed paging.
+                    </div>
+                  );
+                }
+
+                return (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
                     <div className="min-w-0 flex-1 text-[var(--color-text-muted)]">
-                      <strong className="text-[var(--color-text)]">
-                        {breakdown.resolvedModel.offloadableTableLabel ?? 'Lookup tables'}:
-                      </strong>{' '}
-                      ~{displayTableGB} GB{' '}
-                      {state.offloadTables ? '(offloaded to Host RAM)' : '(loaded in GPU VRAM)'}
+                      <strong className="text-[var(--color-text)]">{tableTitle}:</strong> ~{displayTableGB} GB{' '}
+                      {state.offloadTables ? (
+                        <>
+                          (offloaded to Host RAM · O(1) lookup, ~3% speed impact)
+                          {state.mode === 'inference' && state.runtime === 'llamacpp' && state.offloadLayers === 0 && (
+                            <code className="ml-1.5 font-mono text-[11px] text-[var(--color-accent-text)]">
+                              {otPreview}
+                            </code>
+                          )}
+                        </>
+                      ) : (
+                        '(in GPU VRAM · O(1) lookup, host-RAM offloadable)'
+                      )}
                     </div>
                     <button
                       type="button"
@@ -2400,20 +2423,31 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       {state.offloadTables ? 'In Host RAM' : `Offload (-${displayTableGB} GB)`}
                     </button>
                   </div>
-                ) : null;
+                );
               })()}
 
-            {/* Contextual System RAM Offload Strip (ONLY when layers are offloaded) */}
-            {breakdown.ramOffloadGB > 0 && state.offloadLayers > 0 && state.mode === 'inference' && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
-                <span className="text-[var(--color-text)]">
-                  System RAM Offload: <strong>{round1(breakdown.ramOffloadGB)} GB</strong> ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers)
-                </span>
-                <code className="font-mono text-xs text-[var(--color-accent-text)]">
-                  -ngl {breakdown.resolvedModel.layers - state.offloadLayers}
-                </code>
-              </div>
-            )}
+            {/* Contextual System RAM Offload Strip (when transformer layers are offloaded, including combined table + layer offload) */}
+            {breakdown.ramOffloadGB > 0 && state.offloadLayers > 0 && state.mode === 'inference' && (() => {
+              const rawPat = breakdown.resolvedModel.sparseTableCliPattern ?? 'per_layer_token_embd';
+              const otFlag =
+                breakdown.offloadedTableGB > 0
+                  ? /[.*+?^${}()|[\]\\]/.test(rawPat)
+                    ? ` -ot "${rawPat}=CPU"`
+                    : ` -ot ${rawPat}=CPU`
+                  : '';
+              return (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
+                  <span className="text-[var(--color-text)]">
+                    System RAM Offload: <strong>{round1(breakdown.ramOffloadGB)} GB</strong>{' '}
+                    ({breakdown.offloadedTableGB > 0 ? `${round1(breakdown.offloadedTableGB)} GB table + ` : ''}
+                    {state.offloadLayers}/{breakdown.resolvedModel.layers} layers @ {round2(breakdown.weightPerLayerGB)} GB/L)
+                  </span>
+                  <code className="font-mono text-xs text-[var(--color-accent-text)]">
+                    -ngl {breakdown.resolvedModel.layers - state.offloadLayers}{otFlag}
+                  </code>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Contextual CPU-Only Friendly Hint (ONLY shown for edge / sparse MoE models that run smoothly GPU-free) */}
@@ -2498,7 +2532,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           {/* Contextual Hardware / Sharding Notes (ONLY rendered when triggered) */}
           {breakdown.appleMultiChipNote && (
             <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-              <strong className="text-[var(--color-text)]">Clustered Macs ({state.gpuCount}x):</strong> Runs over Thunderbolt / RDMA (MLX / Exo), scaling below NVLink.
+              <strong className="text-[var(--color-text)]">Clustered Macs ({state.gpuCount}x):</strong>{' '}
+              {state.gpuCount >= 8
+                ? `Pipeline-parallel across ${state.gpuCount} nodes via ${activeGpu.clusterLinkLabel ?? 'Thunderbolt / 10GbE'} (${breakdown.rawGpuCapacityGB} GB unified · ${breakdown.usableGpuCapacityGB} GB usable). Single-stream speed scales modestly with per-hop network latency.`
+                : `Runs over ${activeGpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'} (MLX / Exo), scaling below NVLink.`}
             </div>
           )}
           {breakdown.tpKvReplicationFactor > 1 && (

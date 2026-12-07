@@ -48,9 +48,16 @@ export interface ModelPreset {
   readonly nativeQuantLabel?: string;
   readonly nativeWeightsBpw?: number;
   readonly nativeActiveBpw?: number;
-  // Non-uniform host-RAM offloadable lookup tables (e.g. DeepSeek-V4.1 196.6B FP8 Engram tables = 183.1 GiB)
+  // Non-uniform host-RAM offloadable lookup tables (e.g. DeepSeek-V4.1 196.6B FP8 Engram tables, Qwen4 20.5B N-gram table, Gemma-4 PLE)
   readonly offloadableTableGB?: number;
   readonly offloadableTableLabel?: string;
+  readonly sparseTableParamsB?: number;
+  readonly sparseTableNativeBpw?: number;
+  readonly sparseTableLayerIds?: readonly number[];
+  readonly sparseTableCliPattern?: string;
+  readonly transformerLayersParamsB?: number;
+  readonly transformerLayersNativeGB?: number;
+  readonly nonLayerParamsB?: number;
   readonly defaultContext: number;
   readonly maxContext: number;
   readonly defaultQuantId?: QuantId;
@@ -96,6 +103,13 @@ interface CompactModelInput {
   nativeActiveBpw?: number;
   offloadableTableGB?: number;
   offloadableTableLabel?: string;
+  sparseTableParamsB?: number;
+  sparseTableNativeBpw?: number;
+  sparseTableLayerIds?: readonly number[];
+  sparseTableCliPattern?: string;
+  transformerLayersParamsB?: number;
+  transformerLayersNativeGB?: number;
+  nonLayerParamsB?: number;
   maxCtx?: number;
   defCtx?: number;
   defQuant?: QuantId;
@@ -184,6 +198,13 @@ function m(x: CompactModelInput): ModelPreset {
     nativeActiveBpw: x.nativeActiveBpw,
     offloadableTableGB: x.offloadableTableGB,
     offloadableTableLabel: x.offloadableTableLabel,
+    sparseTableParamsB: x.sparseTableParamsB ?? x.pleParamsB,
+    sparseTableNativeBpw: x.sparseTableNativeBpw,
+    sparseTableLayerIds: x.sparseTableLayerIds,
+    sparseTableCliPattern: x.sparseTableCliPattern ?? (x.pleParamsB ? 'per_layer_token_embd' : undefined),
+    transformerLayersParamsB: x.transformerLayersParamsB,
+    transformerLayersNativeGB: x.transformerLayersNativeGB,
+    nonLayerParamsB: x.nonLayerParamsB,
     defaultContext: x.defCtx ?? Math.min(16384, maxCtx),
     maxContext: maxCtx,
     defaultQuantId: x.defQuant,
@@ -594,19 +615,32 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     family: 'Alibaba Qwen',
     aliases: 'Qwen4 35B A3B Xhigh',
     hf: 'Qwen/Qwen4-35B-A3B',
-    totalB: 35,
-    activeB: 3,
+    totalB: 56.82,
+    activeB: 3.0,
+    vision: true,
     featured: true,
-    layers: 48,
+    layers: 40,
     hidden: 2048,
-    heads: 32,
-    kvHeads: 4,
-    headDim: 128,
+    heads: 16,
+    kvHeads: 2,
+    headDim: 256,
+    vocab: 248320,
+    ffn: 512,
+    tied: false,
     attn: 'gqa',
     attnRatio: 0.25,
+    sparseTableParamsB: 20.5,
+    sparseTableNativeBpw: 16,
+    sparseTableLayerIds: [1],
+    sparseTableCliPattern: '.*ngram.*',
+    transformerLayersParamsB: 34.0,
+    transformerLayersNativeGB: 63.32,
+    nonLayerParamsB: 2.32,
+    offloadableTableGB: 38.19,
+    offloadableTableLabel: 'N-gram lookup table (layer 2, 20.5B)',
     maxCtx: 1048576,
     defCtx: 32768,
-    note: 'MoE 35B / 3B active · 3:1 DeltaNet + QSA · 1M ctx',
+    note: 'MoE 56.8B (35B MoE + 20.5B N-gram table) / 3B active · 3:1 DeltaNet + QSA · 1M ctx',
   }),
   m({
     id: 'qwen-3-next-80b-a3b',
@@ -1027,6 +1061,12 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     nativeQuantLabel: 'MXFP4 + FP8',
     nativeWeightsBpw: 5.35,
     nativeActiveBpw: 5.4,
+    sparseTableParamsB: 196.6,
+    sparseTableNativeBpw: 8,
+    sparseTableLayerIds: [1, 14],
+    sparseTableCliPattern: '.*engram.*',
+    transformerLayersParamsB: 552.0,
+    nonLayerParamsB: 14.6,
     offloadableTableGB: 183.1,
     offloadableTableLabel: 'Engram n-gram tables (layers 1, 14)',
     maxCtx: 1048576,

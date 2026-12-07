@@ -19,12 +19,32 @@ export interface SafetensorsTensorMeta {
   readonly data_offsets?: readonly [number, number];
 }
 
+export interface SafetensorsBucketSummary {
+  readonly params: number;
+  readonly bytes: number;
+}
+
 export interface SafetensorsHeaderAnalysis {
   readonly logicalParams: number;
   readonly totalBytes: number;
   readonly logicalByDtype: Readonly<Record<string, number>>;
   readonly hasNvfp4ScalePattern: boolean;
   readonly packedFp4LogicalParams: number;
+  readonly buckets: {
+    readonly sparseLookupTables: SafetensorsBucketSummary & {
+      readonly layerIds: readonly number[];
+      readonly cliPattern?: string;
+      readonly labelKind?: 'engram' | 'ngram' | 'ple' | 'sparse';
+      readonly nativeBpw?: number;
+    };
+    readonly nonLayer: SafetensorsBucketSummary;
+    readonly transformerLayers: SafetensorsBucketSummary & {
+      readonly layerCount: number;
+      readonly avgLayerBytes: number;
+      readonly perLayerBytes: Readonly<Record<number, number>>;
+    };
+    readonly other: SafetensorsBucketSummary;
+  };
 }
 
 export interface HfHubMetadata {
@@ -177,8 +197,27 @@ function dtypeByteSize(dtype: string): number {
 const SCALE_TENSOR_RE =
   /(?:^|[._])(weight_scale|weight_scale_2|input_scale|output_scale|k_scale|v_scale|q_scale|scale_inv|scales|qzeros|g_idx|zero_point)$/i;
 
+const SPARSE_TABLE_TENSOR_RE =
+  /engram|ngram|embed_tokens_per_layer|per_layer.*emb|(?:^|[._])ple(?:[._]|$)/i;
+
+const WORD_EMBED_OR_HEAD_RE =
+  /(?:^|[._])(embed_tokens|lm_head|wte|wpe|word_embeddings|tok_embeddings|embed_out)(?:[._]|$)|(?:^|\.)shared\.weight$/i;
+
+const NON_LAYER_TENSOR_RE =
+  /(?:^|\.)(visual|vision_tower|vision_model|vision_encoder|vision|embed_vision|multi_modal_projector|mm_projector|merger|image_newline|audio_tower|audio_model|audio_encoder|audio|embed_audio|mtp|nextn)(?:\.|$)|(?:^|[._])(embed_tokens|lm_head|wte|wpe|word_embeddings|tok_embeddings|embed_out)(?:[._]|$)|(?:^|\.)shared\.weight$/i;
+
+const TRANSFORMER_LAYER_INDEX_RE = /(?:^|\.)(?:layers|blocks|h)\.(\d+)\./i;
+
+const SPARSE_LARGE_2D_THRESHOLD = 1_500_000_000;
+
 function isScaleTensorName(name: string): boolean {
   return SCALE_TENSOR_RE.test(name);
+}
+
+function tensorBaseName(name: string): string {
+  return name
+    .replace(SCALE_TENSOR_RE, '')
+    .replace(/(\.weight|\.qweight|_blocks|\.)+$/i, '');
 }
 
 /**
@@ -187,6 +226,11 @@ function isScaleTensorName(name: string): boolean {
  * - Counts logical params = 2 * prod(shape) for packed FP4x2 uint8 weight tensors
  * - Excludes scale/metadata tensors from logical parameter count
  * - Sums exact byte sizes across ALL tensors (including all scale tensors) for exact native VRAM sizing
+ * - Classifies every tensor dynamically into 4 buckets:
+ *     1. sparseLookupTables (engram / ngram / per_layer_emb / ple OR any 2D embedding table > 1.5B excl. embed_tokens/lm_head)
+ *     2. nonLayer (embed_tokens, lm_head, visual/vision_tower, audio_tower, mtp/nextn)
+ *     3. transformerLayers (remaining tensors grouped by /layers.(\d+)./ for exact per-layer weights)
+ *     4. other (final norms / misc scalars)
  */
 export function analyzeSafetensorsHeader(
   header: Readonly<Record<string, SafetensorsTensorMeta>>,
@@ -205,10 +249,54 @@ export function analyzeSafetensorsHeader(
   );
   const hasNvfp4ScalePattern = hasU8Weight && (hasWeightScale2 || (hasFp8WeightScale && hasInputScale));
 
+  // Pre-pass: detect any large (> 1.5B params) 2D sparse embedding table that isn't embed_tokens / lm_head,
+  // so both the table weight and any companion scale tensors route into sparseLookupTables together.
+  const large2DSparseBases = new Set<string>();
+  for (const [name, meta] of entries) {
+    if (!meta || !Array.isArray(meta.shape) || typeof meta.dtype !== 'string') continue;
+    if (isScaleTensorName(name) || meta.shape.length !== 2) continue;
+    if (WORD_EMBED_OR_HEAD_RE.test(name) && !SPARSE_TABLE_TENSOR_RE.test(name)) continue;
+    const elems = meta.shape.reduce(
+      (prod, dim) => prod * (typeof dim === 'number' && Number.isFinite(dim) && dim > 0 ? dim : 1),
+      1,
+    );
+    const dtypeKey = meta.dtype.toUpperCase();
+    const isU8 = dtypeKey === 'U8' || dtypeKey === 'UINT8';
+    const base = tensorBaseName(name);
+    const hasFp4ScaleCompanion =
+      nameSet.has(`${base}.weight_scale`) ||
+      nameSet.has(`${base}.weight_scale_2`) ||
+      nameSet.has(`${base}_weight_scale`) ||
+      nameSet.has(`${base}_weight_scale_2`) ||
+      nameSet.has(`${base}_scales`);
+    const isPacked4Bit = isU8 && (hasFp4ScaleCompanion || isFp4Config || hasNvfp4ScalePattern);
+    const logicalElems = isPacked4Bit ? elems * 2 : elems;
+    if (logicalElems > SPARSE_LARGE_2D_THRESHOLD) {
+      large2DSparseBases.add(base);
+    }
+  }
+
   let logicalParams = 0;
   let totalBytes = 0;
   let packedFp4LogicalParams = 0;
   const logicalByDtype: Record<string, number> = {};
+
+  let sparseParams = 0;
+  let sparseBytes = 0;
+  const sparseLayerIds = new Set<number>();
+  let sawEngram = false;
+  let sawNgram = false;
+  let sawPle = false;
+
+  let nonLayerParams = 0;
+  let nonLayerBytes = 0;
+
+  let transformerLayersParams = 0;
+  let transformerLayersBytes = 0;
+  const perLayerBytes: Record<number, number> = {};
+
+  let otherParams = 0;
+  let otherBytes = 0;
 
   for (const [name, meta] of entries) {
     if (!meta || !Array.isArray(meta.shape) || typeof meta.dtype !== 'string') continue;
@@ -225,23 +313,82 @@ export function analyzeSafetensorsHeader(
         : Math.round(elems * dtypeByteSize(dtypeKey));
     totalBytes += bytes;
 
-    if (isScaleTensorName(name)) continue;
+    const isScale = isScaleTensorName(name);
+    const base = tensorBaseName(name);
+    let addedLogical = 0;
 
-    const isU8 = dtypeKey === 'U8' || dtypeKey === 'UINT8';
-    const base = name.replace(/(\.weight|\.qweight|_blocks)$/i, '');
-    const hasFp4ScaleCompanion =
-      nameSet.has(`${base}.weight_scale`) ||
-      nameSet.has(`${base}.weight_scale_2`) ||
-      nameSet.has(`${base}_weight_scale`) ||
-      nameSet.has(`${base}_weight_scale_2`) ||
-      nameSet.has(`${base}_scales`);
+    if (!isScale) {
+      const isU8 = dtypeKey === 'U8' || dtypeKey === 'UINT8';
+      const hasFp4ScaleCompanion =
+        nameSet.has(`${base}.weight_scale`) ||
+        nameSet.has(`${base}.weight_scale_2`) ||
+        nameSet.has(`${base}_weight_scale`) ||
+        nameSet.has(`${base}_weight_scale_2`) ||
+        nameSet.has(`${base}_scales`);
 
-    const isPacked4Bit = isU8 && (hasFp4ScaleCompanion || isFp4Config || hasNvfp4ScalePattern);
-    const addedLogical = isPacked4Bit ? elems * 2 : elems;
-    logicalParams += addedLogical;
-    if (isPacked4Bit) packedFp4LogicalParams += addedLogical;
-    logicalByDtype[dtypeKey] = (logicalByDtype[dtypeKey] ?? 0) + addedLogical;
+      const isPacked4Bit = isU8 && (hasFp4ScaleCompanion || isFp4Config || hasNvfp4ScalePattern);
+      addedLogical = isPacked4Bit ? elems * 2 : elems;
+      logicalParams += addedLogical;
+      if (isPacked4Bit) packedFp4LogicalParams += addedLogical;
+      logicalByDtype[dtypeKey] = (logicalByDtype[dtypeKey] ?? 0) + addedLogical;
+    }
+
+    // 4-bucket classification (assigns scale bytes to the same bucket as their parent weight tensor)
+    const isSparseByName = SPARSE_TABLE_TENSOR_RE.test(name);
+    const isSparseBySize = large2DSparseBases.has(base);
+    if (isSparseByName || isSparseBySize) {
+      sparseParams += addedLogical;
+      sparseBytes += bytes;
+      if (/engram/i.test(name)) sawEngram = true;
+      else if (/ngram/i.test(name)) sawNgram = true;
+      else if (/embed_tokens_per_layer|per_layer.*emb|(?:^|[._])ple(?:[._]|$)/i.test(name)) {
+        sawPle = true;
+      }
+      const lm = name.match(TRANSFORMER_LAYER_INDEX_RE);
+      if (lm) sparseLayerIds.add(Number(lm[1]));
+    } else if (NON_LAYER_TENSOR_RE.test(name)) {
+      nonLayerParams += addedLogical;
+      nonLayerBytes += bytes;
+    } else {
+      const lm = name.match(TRANSFORMER_LAYER_INDEX_RE);
+      if (lm) {
+        const layerIdx = Number(lm[1]);
+        transformerLayersParams += addedLogical;
+        transformerLayersBytes += bytes;
+        perLayerBytes[layerIdx] = (perLayerBytes[layerIdx] ?? 0) + bytes;
+      } else {
+        otherParams += addedLogical;
+        otherBytes += bytes;
+      }
+    }
   }
+
+  const sortedSparseLayerIds = Array.from(sparseLayerIds).sort((a, b) => a - b);
+  const sparseLabelKind: 'engram' | 'ngram' | 'ple' | 'sparse' | undefined =
+    sparseParams > 0
+      ? sawEngram
+        ? 'engram'
+        : sawNgram
+          ? 'ngram'
+          : sawPle
+            ? 'ple'
+            : 'sparse'
+      : undefined;
+  const sparseCliPattern =
+    sparseLabelKind === 'engram'
+      ? '.*engram.*'
+      : sparseLabelKind === 'ngram'
+        ? '.*ngram.*'
+        : sparseLabelKind === 'ple' || sparseLabelKind === 'sparse'
+          ? 'per_layer_token_embd'
+          : undefined;
+  const sparseNativeBpw =
+    sparseParams > 1e7 && sparseBytes > 1e7
+      ? round2((sparseBytes * 8) / sparseParams)
+      : undefined;
+
+  const layerCount = Object.keys(perLayerBytes).length;
+  const avgLayerBytes = layerCount > 0 ? transformerLayersBytes / layerCount : 0;
 
   return {
     logicalParams,
@@ -249,6 +396,31 @@ export function analyzeSafetensorsHeader(
     logicalByDtype,
     hasNvfp4ScalePattern,
     packedFp4LogicalParams,
+    buckets: {
+      sparseLookupTables: {
+        params: sparseParams,
+        bytes: sparseBytes,
+        layerIds: sortedSparseLayerIds,
+        cliPattern: sparseCliPattern,
+        labelKind: sparseLabelKind,
+        nativeBpw: sparseNativeBpw,
+      },
+      nonLayer: {
+        params: nonLayerParams,
+        bytes: nonLayerBytes,
+      },
+      transformerLayers: {
+        params: transformerLayersParams,
+        bytes: transformerLayersBytes,
+        layerCount,
+        avgLayerBytes,
+        perLayerBytes,
+      },
+      other: {
+        params: otherParams,
+        bytes: otherBytes,
+      },
+    },
   };
 }
 
@@ -1037,6 +1209,9 @@ export function parseHuggingFaceConfigJson(
   // Engram n-gram external hash tables (non-uniform, host-RAM offloadable, O(1) lookup)
   let engramParams = 0;
   let engramGateActiveParams = 0;
+  const engramLayerIds = Array.isArray(cfg.engram_layer_ids)
+    ? cfg.engram_layer_ids.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+    : [];
   let offloadableTableGB: number | undefined;
   let offloadableTableLabel: string | undefined;
   if (Array.isArray(cfg.engram_num_embeddings) && cfg.engram_num_embeddings.length > 0) {
@@ -1053,14 +1228,35 @@ export function parseHuggingFaceConfigJson(
         cfg.engram_num_embeddings.length * 3 * (engramHeads * engramDim) * hiddenDim;
       // Engram tables are stored in FP8 (1 B/param; ~183.1 GiB for 196.6B)
       offloadableTableGB = round1(engramParams / 1024 ** 3);
-      const layerIds = Array.isArray(cfg.engram_layer_ids) ? cfg.engram_layer_ids.join(', ') : '';
-      offloadableTableLabel = layerIds
-        ? `Engram n-gram tables (layers ${layerIds})`
+      const layerIdsStr = engramLayerIds.join(', ');
+      offloadableTableLabel = layerIdsStr
+        ? `Engram n-gram tables (layers ${layerIdsStr})`
         : 'Engram n-gram tables';
-      notes.push(
-        `Engram tables: ${round1(engramParams / 1e9)}B params (~${offloadableTableGB} GiB FP8, host-RAM offloadable)`,
-      );
     }
+  }
+
+  // N-gram / PLE sparse conditional-memory tables (e.g. ngram_vocab_size_base * ple_embed_dim * ple_layer_ids.length)
+  const ngramVocabBase =
+    posNum(cfg.ngram_vocab_size_base) ??
+    posNum(root.ngram_vocab_size_base) ??
+    posNum(cfg.ngram_vocab_size) ??
+    posNum(root.ngram_vocab_size);
+  const ngramEmbedDim =
+    posNum(cfg.ple_embed_dim) ??
+    posNum(cfg.ngram_embed_dim) ??
+    posNum(root.ple_embed_dim) ??
+    posNum(root.ngram_embed_dim) ??
+    hiddenDim;
+  const rawNgramLayerIds = Array.isArray(cfg.ple_layer_ids)
+    ? cfg.ple_layer_ids.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+    : Array.isArray(cfg.ngram_layer_ids)
+      ? cfg.ngram_layer_ids.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+      : Array.isArray(root.ple_layer_ids)
+        ? root.ple_layer_ids.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+        : [];
+  let ngramParams = 0;
+  if (ngramVocabBase && ngramVocabBase >= 500_000) {
+    ngramParams = ngramVocabBase * ngramEmbedDim * Math.max(1, rawNgramLayerIds.length);
   }
 
   // Per-Layer Embeddings (PLE, e.g. Gemma 4 E2B/E4B: vocab_size_per_layer_input * hidden_size_per_layer_input * layers)
@@ -1076,9 +1272,6 @@ export function parseHuggingFaceConfigJson(
       offloadableTableGB = round2((pleParams * 2) / 1024 ** 3);
       offloadableTableLabel = `Per-Layer Embeddings (PLE, ${pleParamsB}B)`;
     }
-    notes.push(
-      `PLE tables: ${pleParamsB}B params (~${round1((pleParams * 2) / 1024 ** 3)} GiB BF16, O(1) lookup & CPU-offloadable)`,
-    );
   }
 
   // DSpark speculative / auxiliary routed expert layers
@@ -1203,17 +1396,35 @@ export function parseHuggingFaceConfigJson(
   }
 
   const totalAttnAndSsm = totalAttnParams + hybridMambaCount * mambaParamsPerLayer;
+  const estTransformerLayerParams =
+    totalAttnAndSsm +
+    denseLayers * denseMlpPerLayer +
+    moeLayers * moeTotalMlpPerLayer +
+    dsparkTotalParams;
+
+  // Auxiliary Multi-Token Prediction (MTP) / NextN draft layers belong to nonLayer, not the L main transformer layers
+  const mtpLayersCount = Math.max(
+    0,
+    Math.round(
+      num(cfg.mtp_num_hidden_layers) ??
+        num(cfg.num_nextn_predict_layers) ??
+        num(root.mtp_num_hidden_layers) ??
+        num(root.num_nextn_predict_layers) ??
+        0,
+    ),
+  );
+  const mtpParams =
+    mtpLayersCount > 0 ? mtpLayersCount * (estTransformerLayerParams / Math.max(1, layers)) : 0;
 
   const rawEstTotal =
     totalEmbedParams +
     engramParams +
+    ngramParams +
     pleParams +
-    dsparkTotalParams +
     visionParams +
     audioParams +
-    totalAttnAndSsm +
-    denseLayers * denseMlpPerLayer +
-    moeLayers * moeTotalMlpPerLayer;
+    mtpParams +
+    estTransformerLayerParams;
 
   const activeExpertParams = moeLayers * moeActiveMlpPerLayer + dsparkActiveParams;
   // On dual-encoder/CSA2 decode (e.g. DeepSeek-V4.1), include untied input+output embeddings & Engram projections
@@ -1298,6 +1509,13 @@ export function parseHuggingFaceConfigJson(
     }
   }
 
+  const detectedSparseHeader = headerAnalysis?.buckets.sparseLookupTables;
+  const effectiveSparseParamsFromConfig = engramParams + ngramParams + pleParams;
+  const effectiveSparseParams =
+    detectedSparseHeader && detectedSparseHeader.params >= 1e8
+      ? detectedSparseHeader.params
+      : effectiveSparseParamsFromConfig;
+
   if (exactLogicalTotal > 1e7) {
     const exactTotalB = round2(Math.max(0.1, exactLogicalTotal / 1e9));
     if (isMoE) {
@@ -1306,10 +1524,11 @@ export function parseHuggingFaceConfigJson(
       finalActiveParamsB = round2(
         Math.max(0.1, Math.min(exactTotalB, estActiveB > 0.15 ? estActiveB : exactTotalB * activeRatio)),
       );
-    } else if (pleParams > 0) {
-      // Dense edge PLE models (e.g. Gemma 4 E2B/E4B): text decode streams ONLY the text backbone,
-      // NOT the O(1) PLE embedding lookup table or dormant vision/audio encoders!
-      const nonTextStreamB = (pleParams + visionParams + audioParams) / 1e9;
+    } else if (effectiveSparseParams > 0) {
+      // Dense conditional-memory models (e.g. Gemma 4 PLE or sparse N-gram): text decode streams ONLY the text backbone,
+      // NOT O(1) sparse lookup tables or dormant vision/audio/MTP encoders!
+      const nonTextStreamB =
+        (effectiveSparseParams + visionParams + audioParams + mtpParams) / 1e9;
       finalActiveParamsB = round2(Math.max(0.3, exactTotalB - nonTextStreamB));
     } else {
       finalActiveParamsB = exactTotalB;
@@ -1344,6 +1563,124 @@ export function parseHuggingFaceConfigJson(
   );
   if (nativeQuant.note) {
     notes.push(nativeQuant.note);
+  }
+
+  // Reconcile 4-bucket weight classification (sparseLookupTables, nonLayer, transformerLayers, other)
+  // Prefers exact safetensors header measurements when all shard headers were inspected, with accurate config.json fallback.
+  let sparseTableParamsB: number | undefined;
+  let sparseTableNativeBpw: number | undefined;
+  let sparseTableLayerIds: readonly number[] | undefined;
+  let sparseTableCliPattern: string | undefined;
+
+  if (detectedSparseHeader && detectedSparseHeader.params >= 1e8) {
+    sparseTableParamsB = round2(detectedSparseHeader.params / 1e9);
+    sparseTableNativeBpw = detectedSparseHeader.nativeBpw;
+    sparseTableCliPattern = detectedSparseHeader.cliPattern;
+    const displayLayerIds =
+      rawNgramLayerIds.length > 0
+        ? rawNgramLayerIds
+        : engramLayerIds.length > 0
+          ? engramLayerIds
+          : detectedSparseHeader.layerIds;
+    sparseTableLayerIds =
+      detectedSparseHeader.layerIds.length > 0
+        ? detectedSparseHeader.layerIds
+        : displayLayerIds.length > 0
+          ? displayLayerIds
+          : undefined;
+    offloadableTableGB = round2(detectedSparseHeader.bytes / 1024 ** 3);
+    const layerTag =
+      displayLayerIds.length > 0
+        ? `layer${displayLayerIds.length > 1 ? 's' : ''} ${displayLayerIds.join(', ')}`
+        : '';
+    if (detectedSparseHeader.labelKind === 'engram') {
+      offloadableTableLabel = layerTag
+        ? `Engram n-gram tables (${layerTag})`
+        : `Engram n-gram tables (${round1(sparseTableParamsB)}B)`;
+    } else if (detectedSparseHeader.labelKind === 'ngram') {
+      offloadableTableLabel = layerTag
+        ? `N-gram lookup table (${layerTag}, ${round1(sparseTableParamsB)}B)`
+        : `N-gram lookup table (${round1(sparseTableParamsB)}B)`;
+    } else if (detectedSparseHeader.labelKind === 'ple') {
+      if (!pleParamsB) pleParamsB = sparseTableParamsB;
+      offloadableTableLabel = `Per-Layer Embeddings (PLE, ${sparseTableParamsB}B)`;
+    } else {
+      offloadableTableLabel = layerTag
+        ? `Sparse lookup table (${layerTag}, ${round1(sparseTableParamsB)}B)`
+        : `Sparse lookup table (${round1(sparseTableParamsB)}B)`;
+    }
+    const bpwTag =
+      sparseTableNativeBpw && sparseTableNativeBpw <= 9
+        ? 'FP8'
+        : sparseTableNativeBpw && sparseTableNativeBpw >= 15
+          ? 'BF16'
+          : `${sparseTableNativeBpw ?? 16} bpw`;
+    notes.push(
+      `Sparse table: ${round1(sparseTableParamsB)}B params (${round1(offloadableTableGB)} GiB ${bpwTag}, O(1) lookup & host-RAM offloadable)`,
+    );
+  } else if (engramParams > 0) {
+    sparseTableParamsB = round2(engramParams / 1e9);
+    sparseTableNativeBpw = 8;
+    sparseTableLayerIds = engramLayerIds.length > 0 ? engramLayerIds : undefined;
+    sparseTableCliPattern = '.*engram.*';
+    offloadableTableGB = round1(engramParams / 1024 ** 3);
+    notes.push(
+      `Engram tables: ${round1(engramParams / 1e9)}B params (~${offloadableTableGB} GiB FP8, host-RAM offloadable)`,
+    );
+  } else if (ngramParams > 0) {
+    sparseTableParamsB = round2(ngramParams / 1e9);
+    // Dynamically infer native sparse table dtype from HF safetensors parameter breakdown (e.g. FP8 N-gram table in NVFP4 checkpoints)
+    const fp8Params =
+      (logicalDtypes?.['F8_E4M3'] ?? 0) + (logicalDtypes?.['F8_E5M2'] ?? 0);
+    const matchesFp8Table =
+      fp8Params > 0 && Math.abs(fp8Params - ngramParams) / Math.max(1, ngramParams) <= 0.18;
+    sparseTableNativeBpw =
+      matchesFp8Table || nativeQuant.quantId === 'fp8' ? 8 : 16;
+    sparseTableLayerIds = rawNgramLayerIds.length > 0 ? rawNgramLayerIds : undefined;
+    sparseTableCliPattern = '.*ngram.*';
+    offloadableTableGB = round2((ngramParams * (sparseTableNativeBpw / 8)) / 1024 ** 3);
+    const layerTag =
+      rawNgramLayerIds.length > 0
+        ? `layer${rawNgramLayerIds.length > 1 ? 's' : ''} ${rawNgramLayerIds.join(', ')}, `
+        : '';
+    offloadableTableLabel = `N-gram lookup table (${layerTag}${round1(sparseTableParamsB)}B)`;
+    notes.push(
+      `N-gram table: ${round1(sparseTableParamsB)}B params (~${round1(offloadableTableGB)} GiB ${sparseTableNativeBpw === 8 ? 'FP8' : 'BF16'}, O(1) lookup & host-RAM offloadable)`,
+    );
+  } else if (pleParams > 0) {
+    sparseTableParamsB = pleParamsB;
+    sparseTableNativeBpw = 16;
+    sparseTableCliPattern = 'per_layer_token_embd';
+    offloadableTableGB = round2((pleParams * 2) / 1024 ** 3);
+    notes.push(
+      `PLE tables: ${pleParamsB}B params (~${round1(offloadableTableGB)} GiB BF16, O(1) lookup & CPU-offloadable)`,
+    );
+  }
+
+  let transformerLayersParamsB: number | undefined;
+  let transformerLayersNativeGB: number | undefined;
+  let nonLayerParamsB: number | undefined;
+
+  const headerLayers = headerAnalysis?.buckets.transformerLayers;
+  if (
+    headerLayers &&
+    headerLayers.params > 1e7 &&
+    headerLayers.layerCount >= Math.max(1, Math.floor(layers * 0.5))
+  ) {
+    transformerLayersParamsB = round2(headerLayers.params / 1e9);
+    transformerLayersNativeGB = round2(headerLayers.bytes / 1024 ** 3);
+    nonLayerParamsB = round2(
+      (headerAnalysis.buckets.nonLayer.params + headerAnalysis.buckets.other.params) / 1e9,
+    );
+  } else {
+    const estNonLayer = totalEmbedParams + visionParams + audioParams + mtpParams;
+    const estBodyTotal = estTransformerLayerParams + estNonLayer;
+    const targetNonTableB = Math.max(0.05, finalTotalParamsB - (sparseTableParamsB ?? 0));
+    if (estBodyTotal > 0) {
+      const layerFrac = Math.min(0.98, Math.max(0.25, estTransformerLayerParams / estBodyTotal));
+      transformerLayersParamsB = round2(targetNonTableB * layerFrac);
+      nonLayerParamsB = round2(Math.max(0, targetNonTableB - transformerLayersParamsB));
+    }
   }
 
   // Compute effective bpw of ACTIVE decode weights for mixed-precision models (e.g. MXFP4 experts + FP8 attn + BF16 lm_head)
@@ -1411,11 +1748,112 @@ export function parseHuggingFaceConfigJson(
       nativeActiveBpw,
       offloadableTableGB,
       offloadableTableLabel,
+      sparseTableParamsB,
+      sparseTableNativeBpw,
+      sparseTableLayerIds,
+      sparseTableCliPattern,
+      transformerLayersParamsB,
+      transformerLayersNativeGB,
+      nonLayerParamsB,
     },
     maxContext,
     detectedQuantId: nativeQuant.quantId,
     detectedNotes: notes,
   };
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runBatched<T, R>(
+  items: readonly T[],
+  batchSize: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const chunk = items.slice(i, i + batchSize);
+    const chunkResults = await Promise.all(chunk.map(fn));
+    results.push(...chunkResults);
+  }
+  return results;
+}
+
+/**
+ * Fetches safetensors JSON headers across all shards via tiny HTTP Range requests (CORS-enabled on HF CDN).
+ * Strictly bounded by shard count (<= 50) and cumulative header size (<= 2.5 MB) so giant NVFP4 multi-MB headers
+ * never waste bandwidth while standard checkpoints (e.g. Qwen4-35B-A3B: 66 KB total, Gemma-4-E4B: 281 KB) get
+ * 100% exact 4-bucket classification in a few hundred milliseconds.
+ */
+async function fetchAllSafetensorsHeaders(
+  repoId: string,
+  shardFilenames: readonly string[],
+): Promise<Record<string, SafetensorsTensorMeta> | undefined> {
+  if (shardFilenames.length === 0 || shardFilenames.length > 50) return undefined;
+
+  const MAX_SINGLE_HEADER_BYTES = 1_500_000;
+  const MAX_TOTAL_HEADER_BYTES = 2_500_000;
+
+  try {
+    const headerLens = await runBatched(shardFilenames, 12, async (filename) => {
+      const url = `https://huggingface.co/${repoId}/resolve/main/${filename}`;
+      const res = await fetchWithTimeout(
+        url,
+        { mode: 'cors', headers: { Range: 'bytes=0-7' } },
+        4000,
+      );
+      if (!res.ok && res.status !== 206) return -1;
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength < 8) return -1;
+      const len = Number(new DataView(buf).getBigUint64(0, true));
+      return Number.isFinite(len) && len > 0 && len <= MAX_SINGLE_HEADER_BYTES ? len : -1;
+    });
+
+    if (headerLens.some((len) => len <= 0)) return undefined;
+    const totalHeaderBytes = headerLens.reduce((sum, len) => sum + len, 0);
+    if (totalHeaderBytes > MAX_TOTAL_HEADER_BYTES) return undefined;
+
+    const shardHeaders = await runBatched(
+      shardFilenames.map((filename, idx) => ({ filename, len: headerLens[idx] })),
+      10,
+      async ({ filename, len }) => {
+        const url = `https://huggingface.co/${repoId}/resolve/main/${filename}`;
+        const res = await fetchWithTimeout(
+          url,
+          { mode: 'cors', headers: { Range: `bytes=8-${7 + len}` } },
+          6000,
+        );
+        if (!res.ok && res.status !== 206) return null;
+        const parsed = asObj(await res.json());
+        return parsed as Record<string, SafetensorsTensorMeta> | null;
+      },
+    );
+
+    if (shardHeaders.some((h) => !h)) return undefined;
+
+    const merged: Record<string, SafetensorsTensorMeta> = {};
+    for (const shard of shardHeaders) {
+      if (!shard) continue;
+      for (const [k, v] of Object.entries(shard)) {
+        if (k === '__metadata__') continue;
+        merged[k] = v;
+      }
+    }
+    return Object.keys(merged).length > 0 ? merged : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParseResult> {
@@ -1517,10 +1955,18 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
         }
       }
 
-      // If still no quant config and U8 weights exist, inspect small model.safetensors.index.json for *_weight_scale_2 patterns
+      // Range-fetch safetensors headers when bounded (<= 50 shards & <= 2.5 MB cumulative header size)
+      // for 100% exact 4-bucket classification (sparse lookup tables, non-layer, exact per-layer weights, other).
+      const shardFilenames = targetStFiles
+        .map((f) => (typeof f.rfilename === 'string' ? f.rfilename : ''))
+        .filter(Boolean);
+      const safetensorsHeader = await fetchAllSafetensorsHeaders(repoId, shardFilenames);
+
+      // If headers were skipped (e.g. > 2.5 MB giant NVFP4 headers) and still no quant config while U8 exists,
+      // inspect small model.safetensors.index.json for *_weight_scale_2 patterns.
       let safetensorsTensorNames: string[] | undefined;
       const hasU8 = Boolean(stParams && (stParams['U8'] ?? 0) > 0);
-      if (!hasInlineQuantConfig && !hfQuantConfig && hasU8) {
+      if (!safetensorsHeader && !hasInlineQuantConfig && !hfQuantConfig && hasU8) {
         const idxFile = siblings.find((s) => s.rfilename === 'model.safetensors.index.json');
         const idxSize = idxFile ? posNum(idxFile.size) ?? posNum(asObj(idxFile.lfs)?.size) ?? 0 : 0;
         if (idxFile && !idxFile.lfs && idxSize > 0 && idxSize <= 5_000_000) {
@@ -1543,13 +1989,21 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
         }
       }
 
-      if (stTotal || stParams || safetensorsTotalBytes > 0 || hfQuantConfig || safetensorsTensorNames) {
+      if (
+        stTotal ||
+        stParams ||
+        safetensorsTotalBytes > 0 ||
+        hfQuantConfig ||
+        safetensorsTensorNames ||
+        safetensorsHeader
+      ) {
         hubMeta = {
           safetensorsTotal: stTotal,
           safetensorsDtypes: stParams ?? undefined,
           safetensorsTotalBytes: safetensorsTotalBytes > 0 ? safetensorsTotalBytes : undefined,
           hfQuantConfig,
           safetensorsTensorNames,
+          safetensorsHeader,
         };
       }
     } catch {

@@ -72,6 +72,13 @@ export interface CustomModelSpec {
   readonly nativeActiveBpw?: number;
   readonly offloadableTableGB?: number;
   readonly offloadableTableLabel?: string;
+  readonly sparseTableParamsB?: number;
+  readonly sparseTableNativeBpw?: number;
+  readonly sparseTableLayerIds?: readonly number[];
+  readonly sparseTableCliPattern?: string;
+  readonly transformerLayersParamsB?: number;
+  readonly transformerLayersNativeGB?: number;
+  readonly nonLayerParamsB?: number;
 }
 
 export interface CustomGpuSpec {
@@ -113,6 +120,8 @@ export interface GpuPreset {
   readonly maxUsableRatio?: number;
   readonly unifiedOsNote?: string;
   readonly clusterLinkLabel?: string;
+  readonly maxClusterNodes?: number;
+  readonly validClusterCounts?: readonly CalculatorState['gpuCount'][];
   readonly priceUsd?: number;
   readonly cloudUsdPerHr?: number;
   readonly extraNote?: string;
@@ -137,7 +146,7 @@ export interface CalculatorState {
   readonly flashAttnChunkedCe: boolean;
   readonly gpuId: string; // preset id or 'custom'
   readonly customGpu: CustomGpuSpec;
-  readonly gpuCount: 1 | 2 | 3 | 4 | 8 | 16 | 32 | 64;
+  readonly gpuCount: 1 | 2 | 3 | 4 | 8 | 10 | 12 | 16 | 24 | 32 | 64;
   readonly unifiedOverride: boolean;
   readonly offloadLayers: number;
   readonly offloadTables: boolean;
@@ -175,6 +184,10 @@ export interface VramBreakdown {
   readonly gpuWeightsGB: number;
   readonly ramOffloadGB: number;
   readonly offloadedTableGB: number;
+  readonly sparseTableGB: number;
+  readonly transformerLayersGB: number;
+  readonly nonLayerGB: number;
+  readonly sparseTableOffloadUnsupportedOnUnified: boolean;
   readonly kvCacheGB: number;
   readonly gradientsGB: number;
   readonly optimizerGB: number;
@@ -410,7 +423,13 @@ export const GPU_PRESETS: readonly GpuPreset[] = [
   { id: 'rtx-4090-24', name: 'RTX 4090 (24 GB)', shortName: 'RTX 4090 (24 GB)', vramGB: 24, bandwidthGBs: 1008, category: 'Consumer GPU', supportsFp8: true, priceUsd: 1799 },
   { id: 'rtx-5090-32', name: 'RTX 5090 (32 GB)', shortName: 'RTX 5090 (32 GB)', vramGB: 32, bandwidthGBs: 1792, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 1999 },
 
-  // Unified Memory (Apple Silicon + AI Desktops)
+  // Unified Memory (Apple Mac mini Clusters + Mac Studio/Book + AI Desktops)
+  { id: 'mac-mini-m4-16', name: 'Apple Mac mini M4 (16 GB Unified)', shortName: 'Mac mini M4 (16 GB)', vramGB: 16, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.72, maxUsableRatio: 0.84, priceUsd: 599, clusterLinkLabel: 'Thunderbolt 4 / 10GbE (Exo / MLX)', maxClusterNodes: 32, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32], extraNote: 'Compact $599 cluster node (stack up to 32x via Exo / MLX)' },
+  { id: 'mac-mini-m4-24', name: 'Apple Mac mini M4 (24 GB Unified)', shortName: 'Mac mini M4 (24 GB)', vramGB: 24, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.86, priceUsd: 799, clusterLinkLabel: 'Thunderbolt 4 / 10GbE (Exo / MLX)', maxClusterNodes: 32, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32], extraNote: 'Compact Mac mini cluster node (stack up to 32x)' },
+  { id: 'mac-mini-m4-32', name: 'Apple Mac mini M4 (32 GB Unified)', shortName: 'Mac mini M4 (32 GB)', vramGB: 32, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.87, priceUsd: 999, clusterLinkLabel: 'Thunderbolt 4 / 10GbE (Exo / MLX)', maxClusterNodes: 32, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32], extraNote: 'Budget 32 GB Mac mini cluster node (stack up to 32x)' },
+  { id: 'mac-mini-m4-pro-24', name: 'Apple Mac mini M4 Pro (24 GB Unified)', shortName: 'Mac mini M4 Pro (24 GB)', vramGB: 24, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.86, priceUsd: 1399, clusterLinkLabel: 'Thunderbolt 5 / 10GbE (Exo / MLX)', maxClusterNodes: 32, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32], extraNote: 'Thunderbolt 5 Mac mini cluster node (stack up to 32x)' },
+  { id: 'mac-mini-m4-pro-48', name: 'Apple Mac mini M4 Pro (48 GB Unified)', shortName: 'Mac mini M4 Pro (48 GB)', vramGB: 48, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 1799, clusterLinkLabel: 'Thunderbolt 5 / 10GbE (Exo / MLX)', maxClusterNodes: 32, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32], extraNote: 'Thunderbolt 5 48 GB cluster node (stack up to 32x)' },
+  { id: 'mac-mini-m4-pro-64', name: 'Apple Mac mini M4 Pro (64 GB Unified)', shortName: 'Mac mini M4 Pro (64 GB)', vramGB: 64, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 1999, clusterLinkLabel: 'Thunderbolt 5 / 10GbE (Exo / MLX)', maxClusterNodes: 32, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32], extraNote: 'Popular home AI cluster node (stack 4x–32x for 256 GB–2 TB unified)' },
   { id: 'mac-m4-16', name: 'Apple M4 (16 GB Unified)', shortName: 'M4 (16 GB)', vramGB: 16, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.72, maxUsableRatio: 0.84, priceUsd: 999, clusterLinkLabel: 'RDMA / Thunderbolt' },
   { id: 'mac-m4-24', name: 'Apple M4 Pro (24 GB Unified)', shortName: 'M4 Pro (24 GB)', vramGB: 24, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.86, priceUsd: 1599, clusterLinkLabel: 'RDMA / Thunderbolt' },
   { id: 'mac-m4-max-36', name: 'Apple M4 Max (36 GB Unified)', shortName: 'M4 Max (36 GB)', vramGB: 36, bandwidthGBs: 410, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.87, priceUsd: 3199, clusterLinkLabel: 'RDMA / Thunderbolt' },
@@ -463,7 +482,7 @@ export const CONTEXT_STEPS: readonly number[] = [
 ];
 
 export const GPU_COUNTS: readonly (1 | 2 | 4 | 8 | 16 | 32 | 64)[] = [1, 2, 4, 8, 16, 32, 64];
-export const ALL_GPU_COUNTS: readonly CalculatorState['gpuCount'][] = [1, 2, 3, 4, 8, 16, 32, 64];
+export const ALL_GPU_COUNTS: readonly CalculatorState['gpuCount'][] = [1, 2, 3, 4, 8, 10, 12, 16, 24, 32, 64];
 export const BATCH_OPTIONS: readonly number[] = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 
 export const DEFAULT_CUSTOM_MODEL: CustomModelSpec = {
@@ -660,6 +679,7 @@ export function getModelNativeQuantId(model: ModelPreset): QuantId {
 
 export function getGpuClusterSpec(gpu: GpuPreset): { maxNodes: number; hasNvlink: boolean } {
   if (gpu.isCpuOnly) return { maxNodes: 1, hasNvlink: false };
+  if (gpu.maxClusterNodes) return { maxNodes: gpu.maxClusterNodes, hasNvlink: false };
   if (gpu.id === 'dgx-spark-128') return { maxNodes: 4, hasNvlink: false };
   if (gpu.isAppleSilicon) return { maxNodes: 4, hasNvlink: false };
   if (gpu.isUnified) return { maxNodes: 2, hasNvlink: false };
@@ -673,6 +693,7 @@ export function getGpuClusterSpec(gpu: GpuPreset): { maxNodes: number; hasNvlink
 }
 
 export function getValidGpuCounts(gpu: GpuPreset): readonly CalculatorState['gpuCount'][] {
+  if (gpu.validClusterCounts && gpu.validClusterCounts.length > 0) return gpu.validClusterCounts;
   if (gpu.id === 'dgx-spark-128') return [1, 2, 3, 4];
   const maxNodes = getGpuClusterSpec(gpu).maxNodes;
   return GPU_COUNTS.filter((c) => c <= maxNodes);
@@ -728,7 +749,9 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
       ? custom.attentionLayerRatio
       : undefined;
 
-  const isMoE = custom.isMoE ?? (activeParamsB < totalParamsB * 0.95 && !custom.pleParamsB);
+  const isMoE =
+    custom.isMoE ??
+    (activeParamsB < totalParamsB * 0.95 && !custom.pleParamsB && !custom.sparseTableParamsB);
   const vocabSize =
     custom.vocabSize && custom.vocabSize >= 1000 ? Math.round(custom.vocabSize) : 128000;
   const tieWordEmbeddings = custom.tieWordEmbeddings ?? totalParamsB <= 3.5;
@@ -799,6 +822,14 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     nativeActiveBpw: custom.nativeActiveBpw,
     offloadableTableGB: custom.offloadableTableGB,
     offloadableTableLabel: custom.offloadableTableLabel,
+    sparseTableParamsB: custom.sparseTableParamsB ?? custom.pleParamsB,
+    sparseTableNativeBpw: custom.sparseTableNativeBpw,
+    sparseTableLayerIds: custom.sparseTableLayerIds,
+    sparseTableCliPattern:
+      custom.sparseTableCliPattern ?? (custom.pleParamsB ? 'per_layer_token_embd' : undefined),
+    transformerLayersParamsB: custom.transformerLayersParamsB,
+    transformerLayersNativeGB: custom.transformerLayersNativeGB,
+    nonLayerParamsB: custom.nonLayerParamsB,
     defaultContext: Math.min(16384, maxContext),
     maxContext,
     architectureNote: `${isMoE ? `MoE ${round1(activeParamsB)}B active` : `Dense${plePart}`} · ${layers}L · ${numHeads}Q/${numKvHeads}KV (d=${headDim}) · ${custom.attentionType.toUpperCase()}${hybridPart}${swaPart}`,
@@ -1030,6 +1061,118 @@ function computeInferenceWeightsGB(model: ModelPreset, quantId: QuantId): {
   };
 }
 
+export interface WeightBuckets {
+  readonly totalWeightsGB: number;
+  readonly sparseTableGB: number;
+  readonly transformerLayersGB: number;
+  readonly nonLayerGB: number;
+  readonly weightPerLayerGB: number;
+  readonly effectiveBpw: number;
+  readonly activeBpw: number;
+  readonly label: string;
+}
+
+/**
+ * Splits model inference weights into 4 physically distinct buckets at the selected quant:
+ * 1. sparseTableGB: O(1) sparse lookup tables (N-gram, Engram, Gemma-4 PLE, >1.5B 2D tables)
+ * 2. transformerLayersGB: ONLY transformer layer weights (layers.0..L-1) for exact per-layer offloading
+ * 3. nonLayerGB: embed_tokens, lm_head, vision/audio encoders, MTP heads, and final norms
+ * Guarantees weightPerLayerGB = transformerLayersGB / layers (never uniform totalWeights / layers!).
+ */
+export function computeInferenceWeightBuckets(
+  model: ModelPreset,
+  quantId: QuantId,
+): WeightBuckets {
+  const wCalc = computeInferenceWeightsGB(model, quantId);
+  const totalWeightsGB = wCalc.weightsGB;
+  const nativeId = getModelNativeQuantId(model);
+  const isAtNativeQuant = quantId === 'native' || quantId === nativeId;
+
+  const sparseParamsB = model.sparseTableParamsB ?? model.pleParamsB ?? 0;
+  let rawTableGB = 0;
+
+  if (isAtNativeQuant && model.offloadableTableGB && model.offloadableTableGB > 0) {
+    rawTableGB = model.offloadableTableGB;
+  } else if (sparseParamsB > 0) {
+    let tableBpw: number;
+    if (isAtNativeQuant && model.sparseTableNativeBpw) {
+      tableBpw = model.sparseTableNativeBpw;
+    } else if (quantId === 'fp32') {
+      tableBpw = 32;
+    } else if (quantId === 'fp16') {
+      tableBpw = 16;
+    } else if (quantId === 'fp8') {
+      tableBpw = 8;
+    } else if (isGpuOnlyQuant(quantId)) {
+      // Sparse nn.Embedding lookup tables in 4-bit GPU checkpoints stay in FP8 (or native table precision), not 4-bit GEMM
+      tableBpw = model.sparseTableNativeBpw ? Math.min(model.sparseTableNativeBpw, 16) : 8;
+    } else {
+      const qBpw = getQuantFormat(quantId).bpw;
+      // Small PLE tables (<= 5B, e.g. Gemma 4 E2B/E4B) follow llama.cpp Q6_K embedding retention in low-bit GGUFs
+      tableBpw = model.pleParamsB && sparseParamsB <= 5 ? Math.max(qBpw, 6.6) : qBpw;
+    }
+    rawTableGB = (sparseParamsB * 1e9 * (tableBpw / 8)) / GIB;
+  } else if (model.offloadableTableGB && model.offloadableTableGB > 0) {
+    const nativeBpw = model.nativeWeightsBpw ?? getNominalQuantBpw(nativeId, model);
+    rawTableGB = model.offloadableTableGB * (wCalc.effectiveBpw / Math.max(1, nativeBpw));
+  }
+
+  const sparseTableGB = rawTableGB > 0 ? Math.min(rawTableGB, totalWeightsGB * 0.65) : 0;
+  const nonTableWeightsGB = Math.max(0, totalWeightsGB - sparseTableGB);
+
+  let transformerLayersGB = 0;
+  let nonLayerGB = 0;
+
+  if (
+    isAtNativeQuant &&
+    model.transformerLayersNativeGB &&
+    model.transformerLayersNativeGB > 0
+  ) {
+    transformerLayersGB = Math.min(nonTableWeightsGB, model.transformerLayersNativeGB);
+    nonLayerGB = Math.max(0, nonTableWeightsGB - transformerLayersGB);
+  } else {
+    const nonTableParamsB = Math.max(0.05, model.totalParamsB - sparseParamsB);
+    const estEmbedParamsB =
+      (model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2)) / 1e9;
+    const nonLayerParamsB =
+      model.nonLayerParamsB ??
+      (model.transformerLayersParamsB
+        ? Math.max(0, nonTableParamsB - model.transformerLayersParamsB)
+        : Math.min(nonTableParamsB * 0.45, estEmbedParamsB));
+
+    if (
+      isAtNativeQuant &&
+      isGpuOnlyQuant(quantId) &&
+      wCalc.effectiveBpw < 10 &&
+      nonLayerParamsB > 0
+    ) {
+      // In native 4-bit/FP8 checkpoints, embeddings/lm_head/vision/MTP typically remain BF16 (2 B/param)
+      nonLayerGB = Math.min(nonTableWeightsGB * 0.45, (nonLayerParamsB * 1e9 * 2) / GIB);
+      transformerLayersGB = Math.max(0, nonTableWeightsGB - nonLayerGB);
+    } else {
+      const layerParamsB =
+        model.transformerLayersParamsB ??
+        Math.max(nonTableParamsB * 0.55, nonTableParamsB - nonLayerParamsB);
+      const layerShare = Math.min(0.99, Math.max(0.2, layerParamsB / nonTableParamsB));
+      transformerLayersGB = nonTableWeightsGB * layerShare;
+      nonLayerGB = Math.max(0, nonTableWeightsGB - transformerLayersGB);
+    }
+  }
+
+  const weightPerLayerGB = transformerLayersGB / Math.max(1, model.layers);
+
+  return {
+    totalWeightsGB,
+    sparseTableGB,
+    transformerLayersGB,
+    nonLayerGB,
+    weightPerLayerGB,
+    effectiveBpw: wCalc.effectiveBpw,
+    activeBpw: wCalc.activeBpw,
+    label: wCalc.label,
+  };
+}
+
 function getNominalQuantBpw(quantId: QuantId, model: ModelPreset): number {
   if (quantId === 'native') return model.nativeWeightsBpw ?? 5.35;
   return getQuantFormat(quantId).bpw;
@@ -1141,7 +1284,7 @@ function estimateTrainingMemory(
   trainableParamsM: number;
 } {
   const totalParams = model.totalParamsB * 1e9;
-  const pleParams = (model.pleParamsB ?? 0) * 1e9;
+  const pleParams = (model.sparseTableParamsB ?? model.pleParamsB ?? 0) * 1e9;
   const embedParams = Math.min(
     totalParams * 0.65,
     model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2),
@@ -1154,16 +1297,17 @@ function estimateTrainingMemory(
   let rawOffloadedPleGB = 0;
   let effectiveBpw = 16.0;
   let effectiveLabel = 'BF16 (16-bit Base)';
+  const canHostRamOffloadTable = !isCpuOnly && !isUnified;
 
   if (mode === 'qlora') {
-    // bitsandbytes NF4 keeps embed_tokens, lm_head, Per-Layer Embeddings (PLE nn.Embedding), RMSNorms & MoE routers in BF16 (2 B/param)
+    // bitsandbytes NF4 keeps embed_tokens, lm_head, sparse lookup tables (PLE / N-gram nn.Embedding), RMSNorms & MoE routers in BF16 (2 B/param)
     // and quantizes transformer linear layers to NF4 + double quant (~4.25 bpw incl. metadata)
     const unquantizedParams = Math.min(totalParams * 0.85, embedParams + pleParams + normAndRouterParams);
     const quantizedParams = Math.max(0, totalParams - unquantizedParams);
     unquantizedEmbedGB = (unquantizedParams * 2) / GIB;
     const nf4BodyGB = (quantizedParams * (4.25 / 8)) / GIB;
     rawBaseWeightsGB = unquantizedEmbedGB + nf4BodyGB;
-    if (offloadTables && pleParams > 0 && !isCpuOnly) {
+    if (offloadTables && pleParams > 0 && canHostRamOffloadTable) {
       rawOffloadedPleGB = Math.min(unquantizedEmbedGB * 0.9, (pleParams * 2) / GIB);
       rawBaseWeightsGB = Math.max(0.1, rawBaseWeightsGB - rawOffloadedPleGB);
       unquantizedEmbedGB = Math.max(0, unquantizedEmbedGB - rawOffloadedPleGB);
@@ -1172,11 +1316,11 @@ function estimateTrainingMemory(
     const qPrefix = isAppleSilicon ? 'MLX 4-bit' : 'NF4';
     effectiveLabel =
       pleParams > 0
-        ? `${qPrefix} + BF16 Embeds/PLE (~${effectiveBpw} bpw)`
+        ? `${qPrefix} + BF16 Embeds/Tables (~${effectiveBpw} bpw)`
         : `${qPrefix} + BF16 Embeds (~${effectiveBpw} bpw)`;
   } else {
     rawBaseWeightsGB = (totalParams * 2) / GIB;
-    if (mode === 'lora' && offloadTables && pleParams > 0 && !isCpuOnly) {
+    if (mode === 'lora' && offloadTables && pleParams > 0 && canHostRamOffloadTable) {
       rawOffloadedPleGB = Math.min(rawBaseWeightsGB * 0.6, (pleParams * 2) / GIB);
       rawBaseWeightsGB = Math.max(0.1, rawBaseWeightsGB - rawOffloadedPleGB);
     }
@@ -1327,6 +1471,7 @@ export function estimateDecodeTokPerSec(
   offloadLayers: number,
   useDenseActive = false,
   batchSize = 1,
+  offloadTables = false,
 ): number {
   const activeParamsB = useDenseActive ? model.totalParamsB : model.activeParamsB;
   const activeWeightsGB = (activeParamsB * 1e9 * (bpw / 8)) / GIB;
@@ -1349,7 +1494,7 @@ export function estimateDecodeTokPerSec(
   // Physically realistic multi-GPU interconnect scaling:
   // - NVLink DC nodes scale TP up to 8x intra-node; >8x switches to Pipeline Parallelism (single-stream BW plateaus at 8x)
   // - PCIe consumer/workstation GPUs lack NVLink: TP saturates by 4x (~2.15x) and plateaus into PP beyond 4x
-  // - Apple Silicon / Unified LAN clusters scale modestly over Thunderbolt/RDMA (max 2-4x)
+  // - Apple Silicon / Mac mini clusters scale modestly up to 4x over TB/RDMA, then pipeline-parallel across 8x–32x nodes
   const cluster = getGpuClusterSpec(gpu);
   let multiGpuFactor = 1;
   if (gpuCount > 1) {
@@ -1376,17 +1521,29 @@ export function estimateDecodeTokPerSec(
 
   // Kernel launch + MoE router dispatch + inter-GPU / inter-node sync latency floor per token
   const perLayerOverheadMs = model.isMoE && !useDenseActive ? 0.042 : 0.016;
-  const extraNodes = gpuCount > 8 ? Math.ceil(gpuCount / 8) - 1 : 0;
-  const syncOverheadMs =
-    gpuCount > 1
-      ? (gpu.isAppleSilicon ? 3.5 : cluster.hasNvlink ? 0.35 : 1.4) * Math.log2(Math.min(gpuCount, 8)) +
-        extraNodes * 0.9
-      : 0;
+  let syncOverheadMs = 0;
+  if (gpuCount > 1) {
+    if (gpu.isAppleSilicon) {
+      // Pipeline-parallel Mac mini clusters (> 4 nodes) add ~1.1 ms per extra Thunderbolt/10GbE hop
+      syncOverheadMs =
+        3.5 * Math.log2(Math.min(gpuCount, 4)) + Math.max(0, gpuCount - 4) * 1.1;
+    } else {
+      const extraNodes = gpuCount > 8 ? Math.ceil(gpuCount / 8) - 1 : 0;
+      syncOverheadMs =
+        (cluster.hasNvlink ? 0.35 : 1.4) * Math.log2(Math.min(gpuCount, 8)) + extraNodes * 0.9;
+    }
+  }
   const overheadSeconds = (model.layers * perLayerOverheadMs + syncOverheadMs) / 1000;
+
+  // Offloading O(1) sparse lookup tables (N-gram / Engram / PLE) to Host RAM performs a single row gather per token:
+  // ~3% latency overhead instead of streaming weights over PCIe/DDR5!
+  const sparseLookupPenalty =
+    offloadTables && !gpu.isUnified && !gpu.isCpuOnly ? 1.03 : 1.0;
 
   const totalSecondsPerTok = Math.max(
     0.001,
-    gpuReadSeconds + cpuReadSeconds + batchComputeSeconds + overheadSeconds,
+    (gpuReadSeconds + cpuReadSeconds + batchComputeSeconds + overheadSeconds) *
+      sparseLookupPenalty,
   );
   return 1 / totalSecondsPerTok;
 }
@@ -1499,11 +1656,19 @@ function solveMaxContextForCapacity(
   return lo;
 }
 
+function formatLlamaCppOtFlag(pattern?: string): string {
+  const raw = (pattern || 'per_layer_token_embd').trim();
+  const needsQuotes = /[.*+?^${}()|[\]\\]/.test(raw);
+  return needsQuotes ? `-ot "${raw}=CPU"` : `-ot ${raw}=CPU`;
+}
+
 function buildRunCommand(
   state: CalculatorState,
   model: ModelPreset,
   gpu: GpuPreset,
   offloadLayers: number,
+  offloadedTableGB: number,
+  sparseTableGB: number,
 ): { label: string; command: string } {
   const repo = model.hfRepoId ?? `<org/${model.id}>`;
   const ollamaTag = model.ollamaTag ?? model.id;
@@ -1627,9 +1792,16 @@ function buildRunCommand(
             ? ' --kv-cache-dtype int4_per_token_head  # or --kv-cache-dtype fp8 on stable vLLM builds'
             : '';
     const prefixFlag = state.prefixCacheShare > 0 ? ' --enable-prefix-caching' : '';
+    const vllmBase = `vllm serve ${repo} --tensor-parallel-size ${state.gpuCount} --max-model-len ${state.contextLength} --gpu-memory-utilization ${state.gpuMemUtil.toFixed(2)}${quantFlag}${prefixFlag}${kvVllmFlag}`;
+    const vllmTableNote =
+      sparseTableGB > 0
+        ? gpu.isUnified
+          ? `\n# Unified Memory shares GPU & RAM pool (~${round1(sparseTableGB)} GB sparse table stays in unified memory; use NVMe mmap for SSD paging)`
+          : `\n# N-gram/Engram sparse tables offload to host RAM by default in vLLM (~${round1(sparseTableGB)} GB host RAM required)`
+        : '';
     return {
       label: 'vLLM Serve Command',
-      command: `vllm serve ${repo} --tensor-parallel-size ${state.gpuCount} --max-model-len ${state.contextLength} --gpu-memory-utilization ${state.gpuMemUtil.toFixed(2)}${quantFlag}${prefixFlag}${kvVllmFlag}`,
+      command: `${vllmBase}${vllmTableNote}`,
     };
   }
 
@@ -1646,9 +1818,14 @@ function buildRunCommand(
               : '';
     const kvSglangFlag =
       state.kvPrecisionId !== 'fp16' ? ' --kv-cache-dtype fp8_e5m2' : '';
+    const sglangBase = `python3 -m sglang.launch_server --model-path ${repo} --tp ${state.gpuCount} --context-length ${state.contextLength} --mem-fraction-static ${state.gpuMemUtil.toFixed(2)}${quantFlag}${kvSglangFlag}`;
+    const sglangTableNote =
+      sparseTableGB > 0 && !gpu.isUnified
+        ? `\n# Sparse lookup tables offload to host RAM (~${round1(sparseTableGB)} GB host RAM required)`
+        : '';
     return {
       label: 'SGLang Launch Command',
-      command: `python3 -m sglang.launch_server --model-path ${repo} --tp ${state.gpuCount} --context-length ${state.contextLength} --mem-fraction-static ${state.gpuMemUtil.toFixed(2)}${quantFlag}${kvSglangFlag}`,
+      command: `${sglangBase}${sglangTableNote}`,
     };
   }
 
@@ -1659,12 +1836,27 @@ function buildRunCommand(
     };
   }
 
-  // Default: llama.cpp on GPU
+  // Default: llama.cpp on GPU / Apple Silicon
   const gpuLayers = Math.max(0, model.layers - offloadLayers);
   const nglFlag = offloadLayers === 0 ? '999' : String(gpuLayers);
+  const otFlag =
+    offloadedTableGB > 0 && !gpu.isUnified && !gpu.isCpuOnly
+      ? ` ${formatLlamaCppOtFlag(model.sparseTableCliPattern)}`
+      : '';
+  const macClusterHeader =
+    gpu.isAppleSilicon && state.gpuCount > 1
+      ? `# Clustered across ${state.gpuCount}x ${gpu.shortName} via Exo / MLX / llama.cpp RPC (${gpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'})\n`
+      : '';
+  const unifiedMmapNote =
+    gpu.isUnified && sparseTableGB > 0
+      ? `\n# Unified Memory shares GPU & RAM; keep --mmap enabled for NVMe-backed paging of the ~${round1(sparseTableGB)} GB sparse table`
+      : '';
   return {
-    label: 'llama.cpp CLI Command',
-    command: `llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag} -c ${state.contextLength}${kvFlag} -fa on`,
+    label:
+      gpu.isAppleSilicon && state.gpuCount > 1
+        ? `Clustered Mac CLI (${state.gpuCount}x)`
+        : 'llama.cpp CLI Command',
+    command: `${macClusterHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${otFlag} -c ${state.contextLength}${kvFlag} -fa on${unifiedMmapNote}`,
   };
 }
 
@@ -1750,6 +1942,8 @@ function buildSmartFixes(
   breakdown: {
     totalWeightsGB: number;
     gpuWeightsGB: number;
+    sparseTableGB: number;
+    weightPerLayerGB: number;
     kvCacheGB: number;
     activationsGB: number;
     activationsAndRuntimeGB: number;
@@ -1810,12 +2004,17 @@ function buildSmartFixes(
   }
 
   if (state.mode === 'inference') {
-    // 1. Offload external lookup tables (e.g. DeepSeek-V4.1 183.1 GiB Engram n-gram tables) to Host RAM
-    if (model.offloadableTableGB && !state.offloadTables && !gpu.isCpuOnly) {
+    const canHostRamOffloadTable = !gpu.isCpuOnly && !gpu.isUnified;
+    const shortTableName =
+      model.offloadableTableLabel?.split('(')[0].trim() || 'sparse table';
+
+    // 1. Priority Step 1 (Discrete GPUs): Offload O(1) sparse lookup tables (N-gram / Engram / PLE) to Host RAM first
+    // Near-zero (~3%) decode speed impact since each token only performs an O(1) row lookup!
+    if (breakdown.sparseTableGB > 0 && !state.offloadTables && canHostRamOffloadTable) {
       considerFix(
         'offload-tables',
-        (_sim, saved) => `Offload ${model.offloadableTableLabel?.split('(')[0].trim() || 'tables'} to RAM (-${round1(saved)} GB)`,
-        'Keeps O(1) lookup tables in host CPU RAM without hurting GPU decode bandwidth',
+        (_sim, saved) => `Offload ${shortTableName} to RAM (-${round1(saved)} GB)`,
+        'Moves O(1) sparse lookup tables to host CPU RAM with ~3% decode impact',
         { offloadTables: true },
       );
     }
@@ -1951,18 +2150,41 @@ function buildSmartFixes(
         );
       }
     } else {
-      // Only suggest scaling current GPU up to its realistic cluster ceiling (e.g. max 4x consumer PCIe, 4x DGX Spark, 64x DC NVLink)
+      // Only suggest scaling current GPU up to its realistic cluster ceiling (e.g. max 4x consumer PCIe, 4x DGX Spark, 32x Mac mini, 64x DC NVLink)
       const validCounts = getValidGpuCounts(gpu);
       const nextCount = validCounts.find((n) => {
         if (n <= state.gpuCount || n > cluster.maxNodes) return false;
         return calculateVramBreakdownInternal({ ...state, gpuCount: n, offloadLayers: 0 }, true).status !== 'oom';
       });
-      if (nextCount) {
+      // On discrete GPUs with O(1) sparse lookup tables, also check multi-GPU + Host RAM table offload
+      // (e.g. Qwen4 BF16 + RAM N-gram table fits on 2x RTX 6000 Ada instead of requiring 4x!)
+      const nextCountWithTables =
+        breakdown.sparseTableGB > 0 && !state.offloadTables && canHostRamOffloadTable
+          ? validCounts.find((n) => {
+              if (n <= state.gpuCount || n > cluster.maxNodes) return false;
+              return (
+                calculateVramBreakdownInternal(
+                  { ...state, gpuCount: n, offloadTables: true, offloadLayers: 0 },
+                  true,
+                ).status !== 'oom'
+              );
+            })
+          : undefined;
+
+      if (nextCountWithTables && (!nextCount || nextCountWithTables < nextCount)) {
+        considerFix(
+          `gpus-${nextCountWithTables}-tables`,
+          (sim) =>
+            `Use ${nextCountWithTables}x ${gpu.shortName} + RAM Table (${sim.usableGpuCapacityGB} GB)`,
+          `Keeps O(1) ${shortTableName.toLowerCase()} in Host RAM so the model fits on ${nextCountWithTables}x instead of ${nextCount ?? 'more'} GPUs`,
+          { gpuCount: nextCountWithTables, offloadTables: true, offloadLayers: 0 },
+        );
+      } else if (nextCount) {
         considerFix(
           `gpus-${nextCount}`,
           (sim) => `Use ${nextCount}x ${gpu.shortName} (${sim.usableGpuCapacityGB} GB)`,
           gpu.isAppleSilicon
-            ? 'RDMA / Thunderbolt cluster'
+            ? gpu.clusterLinkLabel ?? 'RDMA / Thunderbolt cluster'
             : gpu.id === 'dgx-spark-128'
               ? 'ConnectX-7 / 200G QSFP DGX Spark cluster'
               : 'Tensor-parallel split across multiple GPUs',
@@ -1970,24 +2192,46 @@ function buildSmartFixes(
         );
       }
 
-      // Uniform layer offload only when model does NOT have giant non-uniform tables dominating VRAM
-      const tableGB = model.offloadableTableGB ?? 0;
-      const backboneGB = Math.max(0, breakdown.totalWeightsGB - tableGB);
-      const weightPerLayerGB = backboneGB / model.layers;
+      // Priority Step 2 (Discrete GPUs + llama.cpp/Ollama):
+      // If sparse tables exist and weren't enough by themselves, offload sparse tables FIRST, then ONLY the
+      // remaining needed transformer layers using exact per-layer bytes (never uniform totalWeights / layers!).
       if (
-        !model.offloadableTableGB &&
-        weightPerLayerGB > 0.01 &&
+        canHostRamOffloadTable &&
         (state.runtime === 'llamacpp' || state.runtime === 'ollama')
       ) {
-        const extraLayersNeeded = Math.ceil((breakdown.overflowGB + 0.25) / weightPerLayerGB);
-        const targetOffload = state.offloadLayers + extraLayersNeeded;
-        if (targetOffload > state.offloadLayers && targetOffload < model.layers) {
-          considerFix(
-            `offload-${targetOffload}`,
-            (_sim, saved) => `Offload ${targetOffload} layers to RAM (-${round1(saved)} GB)`,
-            `Keep ${model.layers - targetOffload}/${model.layers} layers on GPU (-ngl ${model.layers - targetOffload})`,
-            { offloadLayers: targetOffload },
+        if (breakdown.sparseTableGB > 0 && !state.offloadTables) {
+          const simAfterTable = calculateVramBreakdownInternal(
+            { ...state, offloadTables: true },
+            true,
           );
+          if (simAfterTable.status === 'oom' && simAfterTable.weightPerLayerGB > 0.01) {
+            const extraLayersNeeded = Math.ceil(
+              (simAfterTable.overflowGB + 0.25) / simAfterTable.weightPerLayerGB,
+            );
+            const targetOffload = state.offloadLayers + extraLayersNeeded;
+            if (targetOffload > state.offloadLayers && targetOffload < model.layers) {
+              considerFix(
+                `offload-table-layers-${targetOffload}`,
+                (_sim, saved) =>
+                  `Offload ${shortTableName} + ${targetOffload} layers to RAM (-${round1(saved)} GB)`,
+                `Moves ${round1(breakdown.sparseTableGB)} GB O(1) table + ${targetOffload}/${model.layers} layers to RAM (-ngl ${model.layers - targetOffload})`,
+                { offloadTables: true, offloadLayers: targetOffload },
+              );
+            }
+          }
+        } else if (breakdown.weightPerLayerGB > 0.01) {
+          const extraLayersNeeded = Math.ceil(
+            (breakdown.overflowGB + 0.25) / breakdown.weightPerLayerGB,
+          );
+          const targetOffload = state.offloadLayers + extraLayersNeeded;
+          if (targetOffload > state.offloadLayers && targetOffload < model.layers) {
+            considerFix(
+              `offload-${targetOffload}`,
+              (_sim, saved) => `Offload ${targetOffload} layers to RAM (-${round1(saved)} GB)`,
+              `Keep ${model.layers - targetOffload}/${model.layers} layers on GPU (-ngl ${model.layers - targetOffload})`,
+              { offloadLayers: targetOffload },
+            );
+          }
         }
       }
     }
@@ -2032,11 +2276,19 @@ function buildSmartFixes(
     }
   } else {
     // Training modes (LoRA / QLoRA / Full FT): every suggestion strictly verified to resolve OOM!
-    if (model.pleParamsB && !state.offloadTables && !gpu.isCpuOnly && state.mode !== 'full_ft') {
+    const hasSparseTableTrain = Boolean(model.sparseTableParamsB ?? model.pleParamsB);
+    if (
+      hasSparseTableTrain &&
+      !state.offloadTables &&
+      !gpu.isCpuOnly &&
+      !gpu.isUnified &&
+      state.mode !== 'full_ft'
+    ) {
+      const tableTrainLabel = model.pleParamsB ? 'PLE tables' : 'sparse tables';
       considerFix(
         'offload-ple-train',
-        (_sim, saved) => `Offload PLE tables to RAM (-${round1(saved)} GB)`,
-        'Keeps Per-Layer Embedding lookups in Host RAM while training LoRA/QLoRA adapters on GPU',
+        (_sim, saved) => `Offload ${tableTrainLabel} to RAM (-${round1(saved)} GB)`,
+        'Keeps O(1) sparse embedding lookups in Host RAM while training LoRA/QLoRA adapters on GPU',
         { offloadTables: true },
       );
     }
@@ -2188,6 +2440,10 @@ function calculateVramBreakdownInternal(
   let gpuWeightsGB = 0;
   let ramOffloadGB = 0;
   let offloadedTableGB = 0;
+  let sparseTableGB = 0;
+  let transformerLayersGB = 0;
+  let nonLayerGB = 0;
+  let weightPerLayerGB = 0;
   let kvCacheGB = 0;
   let gradientsGB = 0;
   let optimizerGB = 0;
@@ -2200,10 +2456,12 @@ function calculateVramBreakdownInternal(
   let swaSavedPct = 0;
   let hybridSavedPct = 0;
 
-  // Tensor parallelism replicates KV heads across GPUs whenever TP > num_key_value_heads (non-MLA)
+  // Tensor parallelism replicates KV heads across discrete GPUs whenever TP > num_key_value_heads (non-MLA).
+  // Apple Silicon clusters run Pipeline Parallelism / MLX ring over Thunderbolt/Ethernet, so they do NOT replicate KV heads.
   const tpKvReplicationFactor =
     state.mode === 'inference' &&
     !gpu.isCpuOnly &&
+    !gpu.isAppleSilicon &&
     model.attentionType !== 'mla' &&
     effectiveGpuCount > model.numKvHeads
       ? effectiveGpuCount / model.numKvHeads
@@ -2217,22 +2475,29 @@ function calculateVramBreakdownInternal(
   const kvOverheadMultiplier = tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
 
   if (state.mode === 'inference') {
-    const wCalc = computeInferenceWeightsGB(model, state.quantId);
-    effectiveQuantLabel = wCalc.label;
-    totalWeightsGB = wCalc.weightsGB;
-    effectiveBpw = wCalc.effectiveBpw;
-    activeDecodeBpw = wCalc.activeBpw;
+    const buckets = computeInferenceWeightBuckets(model, state.quantId);
+    effectiveQuantLabel = buckets.label;
+    totalWeightsGB = buckets.totalWeightsGB;
+    effectiveBpw = buckets.effectiveBpw;
+    activeDecodeBpw = buckets.activeBpw;
+    sparseTableGB = buckets.sparseTableGB;
+    transformerLayersGB = buckets.transformerLayersGB;
+    nonLayerGB = buckets.nonLayerGB;
+    weightPerLayerGB = buckets.weightPerLayerGB;
 
-    // Offload external lookup tables (Engram FP8 hash tables or Gemma-4 PLE tables) to Host RAM cleanly
-    const rawTableGB =
-      model.pleParamsB && !model.nativeWeightsBpw
-        ? (model.pleParamsB * 1e9 * ((effectiveBpw >= 15 ? 16 : effectiveBpw >= 7.5 ? 8 : 6.6) / 8)) / GIB
-        : (model.offloadableTableGB ?? 0);
-    const tableCapGB = rawTableGB > 0 ? Math.min(rawTableGB, totalWeightsGB * 0.65) : 0;
-    offloadedTableGB = !gpu.isCpuOnly && state.offloadTables && tableCapGB > 0 ? tableCapGB : 0;
-    const backboneWeightsGB = Math.max(0, totalWeightsGB - tableCapGB);
-    const offloadRatio = clampedOffload / model.layers;
-    const layerOffloadGB = backboneWeightsGB * offloadRatio;
+    // On discrete GPUs, offloading O(1) sparse lookup tables moves sparseTableGB out of VRAM into System RAM.
+    // On Unified Memory (Mac, DGX Spark, Strix Halo), GPU and RAM share the same physical pool so Host RAM offload does not free unified capacity.
+    const canHostRamOffloadTable = !gpu.isCpuOnly && !gpu.isUnified;
+    offloadedTableGB =
+      canHostRamOffloadTable && state.offloadTables && sparseTableGB > 0 ? sparseTableGB : 0;
+
+    // Exact per-layer offloading using ONLY transformer layer bytes (excludes sparse tables, embeds, lm_head, vision, MTP)
+    const layerOffloadGB =
+      clampedOffload <= 0
+        ? 0
+        : clampedOffload >= model.layers
+          ? transformerLayersGB + nonLayerGB
+          : weightPerLayerGB * clampedOffload;
     ramOffloadGB = offloadedTableGB + layerOffloadGB;
     gpuWeightsGB = Math.max(0, totalWeightsGB - ramOffloadGB);
 
@@ -2254,18 +2519,29 @@ function calculateVramBreakdownInternal(
       (model.attentionLayerRatio && model.attentionLayerRatio > 0 && model.attentionLayerRatio < 1) ||
       Boolean(model.kvEffectiveLayers)
     ) {
-      const noHybridKv = computeKvCacheGB(
-        model,
-        state.contextLength,
-        state.batchSize,
-        state.kvPrecisionId,
-        undefined,
-        effectivePrefixShare,
-        false,
-        true,
-      );
-      if (noHybridKv > 0) {
-        hybridSavedPct = Math.max(0, Math.round(((noHybridKv - rawKvGB) / noHybridKv) * 100));
+      if (
+        !model.kvEffectiveLayers &&
+        model.attentionLayerRatio &&
+        model.attentionLayerRatio > 0 &&
+        model.attentionLayerRatio < 1
+      ) {
+        // Match the marginal KV / 1K TOK headline by basing hybrid savings on the marginal attention layer ratio
+        // (e.g. 30 DeltaNet + 10 QSA = 25% attn -> 75% savings instead of mixing O(1) fixed SSM state)
+        hybridSavedPct = Math.max(0, Math.round((1 - model.attentionLayerRatio) * 100));
+      } else {
+        const noHybridKv = computeKvCacheGB(
+          model,
+          state.contextLength,
+          state.batchSize,
+          state.kvPrecisionId,
+          undefined,
+          effectivePrefixShare,
+          false,
+          true,
+        );
+        if (noHybridKv > 0) {
+          hybridSavedPct = Math.max(0, Math.round(((noHybridKv - rawKvGB) / noHybridKv) * 100));
+        }
       }
     }
 
@@ -2306,6 +2582,7 @@ function calculateVramBreakdownInternal(
         clampedOffload,
         false,
         state.batchSize,
+        offloadedTableGB > 0,
       ),
     );
 
@@ -2320,6 +2597,7 @@ function calculateVramBreakdownInternal(
           clampedOffload,
           true,
           state.batchSize,
+          offloadedTableGB > 0,
         ),
       );
     }
@@ -2341,9 +2619,13 @@ function calculateVramBreakdownInternal(
       state.offloadTables,
       Boolean(gpu.isAppleSilicon),
     );
+    const sparseParamsB = model.sparseTableParamsB ?? model.pleParamsB ?? 0;
+    sparseTableGB = sparseParamsB > 0 ? (sparseParamsB * 1e9 * 2) / GIB : 0;
     effectiveQuantLabel = train.effectiveLabel;
     effectiveBpw = train.effectiveBpw;
     totalWeightsGB = train.baseWeightsGB + train.offloadedTableGB;
+    transformerLayersGB = Math.max(0, totalWeightsGB - sparseTableGB);
+    weightPerLayerGB = transformerLayersGB / Math.max(1, model.layers);
     offloadedTableGB = train.offloadedTableGB;
     ramOffloadGB = train.offloadedTableGB;
     unquantizedEmbedGB = train.unquantizedEmbedGB;
@@ -2426,6 +2708,8 @@ function calculateVramBreakdownInternal(
         {
           totalWeightsGB,
           gpuWeightsGB,
+          sparseTableGB,
+          weightPerLayerGB,
           kvCacheGB,
           activationsGB,
           activationsAndRuntimeGB,
@@ -2468,9 +2752,13 @@ function calculateVramBreakdownInternal(
     const speedNote = estimatedTokPerSec !== null ? ` at ~${estimatedTokPerSec} tok/s` : '';
     const offloadNote = gpu.isCpuOnly
       ? ' (pure CPU + system RAM, no GPU required)'
-      : clampedOffload > 0
-        ? ` (${clampedOffload} layers in ${round1(ramOffloadGB)} GB system RAM)`
-        : '';
+      : offloadedTableGB > 0 && clampedOffload > 0
+        ? ` (${round1(offloadedTableGB)} GB sparse table + ${clampedOffload} layers in ${round1(ramOffloadGB)} GB host RAM)`
+        : offloadedTableGB > 0
+          ? ` (${round1(offloadedTableGB)} GB sparse table in host RAM)`
+          : clampedOffload > 0
+            ? ` (${clampedOffload} layers in ${round1(ramOffloadGB)} GB system RAM)`
+            : '';
     verdict = `${comfort} on ${gpuLabel} (${round1(roundedTotalVramGB)} / ${capLabel}) with ${ctxNote}${speedNote}${offloadNote}.`;
   } else {
     const modeLabel =
@@ -2495,8 +2783,16 @@ function calculateVramBreakdownInternal(
     verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${round1(roundedTotalVramGB)} / ${capLabel}), training ${trainableStr} params (incl. ${round1(roundedRuntimeGB)} GB ${runtimeLabel}).${cpuTrainNote}`;
   }
 
-  const runCmd = buildRunCommand(state, model, gpu, clampedOffload);
+  const runCmd = buildRunCommand(
+    state,
+    model,
+    gpu,
+    clampedOffload,
+    offloadedTableGB,
+    sparseTableGB,
+  );
   const cloudCostPerHr = gpu.cloudUsdPerHr ? round2(gpu.cloudUsdPerHr * effectiveGpuCount) : null;
+  const sparseTableOffloadUnsupportedOnUnified = Boolean(gpu.isUnified) && sparseTableGB > 0;
 
   return {
     resolvedModel: model,
@@ -2512,6 +2808,10 @@ function calculateVramBreakdownInternal(
     gpuWeightsGB: round2(gpuWeightsGB),
     ramOffloadGB: round2(ramOffloadGB),
     offloadedTableGB: round2(offloadedTableGB),
+    sparseTableGB: round2(sparseTableGB),
+    transformerLayersGB: round2(transformerLayersGB),
+    nonLayerGB: round2(nonLayerGB),
+    sparseTableOffloadUnsupportedOnUnified,
     kvCacheGB:
       kvCacheGB > 0 && kvCacheGB < 0.1
         ? Math.round(kvCacheGB * 10000) / 10000
@@ -2552,7 +2852,7 @@ function calculateVramBreakdownInternal(
         : round2(fixedSsmStateGB),
     swaSavedPct,
     hybridSavedPct,
-    weightPerLayerGB: round3(totalWeightsGB / model.layers),
+    weightPerLayerGB: round3(weightPerLayerGB),
     cloudCostPerHr,
     cpuFriendlyHint,
     smartFixes,
@@ -2869,6 +3169,7 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
               0,
               false,
               state.batchSize,
+              res.offloadedTableGB > 0,
             ),
           )
         : null;
@@ -3265,6 +3566,15 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (cm.nativeActiveBpw) params.set('nabpw', String(cm.nativeActiveBpw));
     if (cm.offloadableTableGB) params.set('otgb', String(cm.offloadableTableGB));
     if (cm.offloadableTableLabel) params.set('otlbl', cm.offloadableTableLabel);
+    if (cm.sparseTableParamsB) params.set('stpb', String(cm.sparseTableParamsB));
+    if (cm.sparseTableNativeBpw) params.set('stbpw', String(cm.sparseTableNativeBpw));
+    if (cm.sparseTableLayerIds && cm.sparseTableLayerIds.length > 0) {
+      params.set('stlids', cm.sparseTableLayerIds.join(','));
+    }
+    if (cm.sparseTableCliPattern) params.set('stpat', cm.sparseTableCliPattern);
+    if (cm.transformerLayersParamsB) params.set('tlpb', String(cm.transformerLayersParamsB));
+    if (cm.transformerLayersNativeGB) params.set('tlgb', String(cm.transformerLayersNativeGB));
+    if (cm.nonLayerParamsB) params.set('nlpb', String(cm.nonLayerParamsB));
   }
   params.set('quant', state.quantId);
   params.set('ctx', String(state.contextLength));
@@ -3394,6 +3704,21 @@ export function parseStateFromSearch(search: string): CalculatorState {
     ...(posParam('nabpw') ? { nativeActiveBpw: posParam('nabpw') } : {}),
     ...(posParam('otgb') ? { offloadableTableGB: posParam('otgb') } : {}),
     ...(params.get('otlbl') ? { offloadableTableLabel: params.get('otlbl')! } : {}),
+    ...(posParam('stpb') ? { sparseTableParamsB: posParam('stpb') } : {}),
+    ...(posParam('stbpw') ? { sparseTableNativeBpw: posParam('stbpw') } : {}),
+    ...(params.get('stlids')
+      ? {
+          sparseTableLayerIds: params
+            .get('stlids')!
+            .split(',')
+            .map((s) => Number(s))
+            .filter((n) => Number.isFinite(n) && n >= 0),
+        }
+      : {}),
+    ...(params.get('stpat') ? { sparseTableCliPattern: params.get('stpat')! } : {}),
+    ...(posParam('tlpb') ? { transformerLayersParamsB: posParam('tlpb') } : {}),
+    ...(posParam('tlgb') ? { transformerLayersNativeGB: posParam('tlgb') } : {}),
+    ...(posParam('nlpb') ? { nonLayerParamsB: posParam('nlpb') } : {}),
   };
 
   const quantParam = params.get('quant') as QuantId | null;
