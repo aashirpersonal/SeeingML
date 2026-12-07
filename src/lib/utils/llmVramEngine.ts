@@ -1511,7 +1511,6 @@ function buildRunCommand(
   if (state.mode !== 'inference') {
     // Apple Silicon uses MLX (bitsandbytes NF4 and DeepSpeed/NCCL are CUDA-only)
     if (gpu.isAppleSilicon && state.mode !== 'full_ft') {
-      const quantNote = state.mode === 'qlora' ? ' --load-in-4bit' : '';
       const ckptFlag = state.gradCheckpointing ? ' --grad-checkpoint' : '';
       const mlxOptFlag =
         state.optimizer === 'adamw_8bit'
@@ -1519,9 +1518,24 @@ function buildRunCommand(
           : state.optimizer === 'sgd'
             ? ' --optimizer sgd'
             : '';
+      if (state.mode === 'qlora') {
+        const isAlreadyMlx4Bit = /^mlx-community\/.*4bit/i.test(repo);
+        if (isAlreadyMlx4Bit) {
+          return {
+            label: 'MLX QLoRA Command (macOS)',
+            command: `python -m mlx_lm.lora --model ${repo} --train --fine-tune-type lora --lora-rank ${state.loraRank} --max-seq-length ${state.contextLength} --batch-size ${state.batchSize}${mlxOptFlag}${ckptFlag}`,
+          };
+        }
+        const shortSlug = (repo.split('/').pop() ?? model.id).replace(/[^a-zA-Z0-9._-]/g, '-');
+        const local4BitPath = `./${shortSlug}-4bit`;
+        return {
+          label: 'MLX QLoRA Command (macOS)',
+          command: `# MLX QLoRA requires a 4-bit MLX checkpoint (or pass an mlx-community/*-4bit repo directly)\npython -m mlx_lm.convert --hf-path ${repo} -q --q-bits 4 --mlx-path ${local4BitPath} && \\\npython -m mlx_lm.lora --model ${local4BitPath} --train --fine-tune-type lora --lora-rank ${state.loraRank} --max-seq-length ${state.contextLength} --batch-size ${state.batchSize}${mlxOptFlag}${ckptFlag}`,
+        };
+      }
       return {
-        label: `MLX ${state.mode.toUpperCase()} Command (macOS)`,
-        command: `python -m mlx_lm.lora --model ${repo} --train --fine-tune-type lora --lora-rank ${state.loraRank} --max-seq-length ${state.contextLength} --batch-size ${state.batchSize}${quantNote}${mlxOptFlag}${ckptFlag}`,
+        label: 'MLX LoRA Command (macOS)',
+        command: `python -m mlx_lm.lora --model ${repo} --train --fine-tune-type lora --lora-rank ${state.loraRank} --max-seq-length ${state.contextLength} --batch-size ${state.batchSize}${mlxOptFlag}${ckptFlag}`,
       };
     }
 
@@ -2799,15 +2813,47 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
     const res = calculateVramBreakdownInternal(singleGpuState, true);
     const cluster = getGpuClusterSpec(gpu);
 
-    const minGpusNeeded =
-      res.status === 'oom'
-        ? gpu.isCpuOnly
-          ? 1
-          : Math.max(2, Math.ceil(res.totalVramGB / Math.max(1, res.usableGpuCapacityGB * 0.94)))
-        : 1;
+    const validCounts = getValidGpuCounts(gpu);
+    let minGpusNeeded = 1;
+    let isClusterFeasible = true;
 
-    const isClusterFeasible =
-      res.status !== 'oom' || (!gpu.isCpuOnly && minGpusNeeded <= cluster.maxNodes);
+    if (res.status === 'oom') {
+      if (gpu.isCpuOnly) {
+        minGpusNeeded = 1;
+        isClusterFeasible = false;
+      } else {
+        // Snap multi-GPU cluster sizing to valid Tensor Parallelism topologies (powers of 2: 2x, 4x, 8x, ...;
+        // or 2x/3x/4x for DGX Spark) and verify the snapped node count actually fits via the exact engine.
+        const rawEstimate = Math.max(
+          2,
+          Math.ceil(res.totalVramGB / Math.max(1, res.usableGpuCapacityGB * 0.96)),
+        );
+        const multiCounts = validCounts.filter((c) => c >= 2);
+        const startIdx = multiCounts.findIndex((c) => c >= rawEstimate);
+        const candidatesToCheck =
+          startIdx >= 0 ? multiCounts.slice(Math.max(0, startIdx - 1)) : [];
+
+        const fittedCount = candidatesToCheck.find((cnt) => {
+          const clusterSim = calculateVramBreakdownInternal(
+            {
+              ...singleGpuState,
+              gpuCount: cnt,
+              ...(state.mode !== 'inference' ? { sharding: 'zero3' } : {}),
+            },
+            true,
+          );
+          return clusterSim.status !== 'oom';
+        });
+
+        if (fittedCount !== undefined) {
+          minGpusNeeded = fittedCount;
+          isClusterFeasible = true;
+        } else {
+          minGpusNeeded = cluster.maxNodes + 1;
+          isClusterFeasible = false;
+        }
+      }
+    }
 
     // Only estimate speed for configs that fit (single unit) or form a physically feasible cluster;
     // NEVER report speed or tok/s per $ on OOM CPU configs or impossible 64x-95x consumer GPU farms!
@@ -2847,6 +2893,336 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
       isClusterFeasible,
     };
   });
+}
+
+export interface SpecCardSegment {
+  readonly id: 'weights' | 'kv' | 'gradients' | 'optimizer' | 'activations' | 'runtime';
+  readonly label: string;
+  readonly rawGB: number;
+  readonly displayGB: number;
+  readonly displayText: string;
+}
+
+export interface SpecCardViewModel {
+  readonly modeBadge: string;
+  readonly modelName: string;
+  readonly hwLine: string;
+  readonly specMetaLine: string;
+  readonly statusText: string;
+  readonly breakdownHeader: string;
+  readonly displayTotalGB: number;
+  readonly displayUsableGB: number;
+  readonly displayFreeGB: number;
+  readonly displayOverflowGB: number;
+  readonly perGpuLabel: string | null;
+  readonly segments: readonly SpecCardSegment[];
+  readonly kpis: readonly {
+    readonly label: string;
+    readonly value: string;
+    readonly sublabel?: string;
+  }[];
+}
+
+/**
+ * Reconciles 1-decimal displayed segment values so their exact sum equals round1(totalVramGB)
+ * (eliminating 0.1 GB rounding drift between Weights + KV + Runtime and the headline Total).
+ */
+function reconcileCardSegments(
+  rawSegments: readonly {
+    readonly id: SpecCardSegment['id'];
+    readonly label: string;
+    readonly gb: number;
+  }[],
+  targetTotalGB: number,
+): readonly SpecCardSegment[] {
+  const targetTenths = Math.max(0, Math.round(targetTotalGB * 10));
+  const items = rawSegments.map((s) => {
+    const exactTenths = Math.max(0, s.gb * 10);
+    // Keep genuinely tiny (<50 MB) items as 0.0 GB in tenths so small LoRA/optimizer slices stay honest
+    const rounded = s.gb < 0.05 ? 0 : Math.round(exactTenths);
+    return {
+      ...s,
+      exactTenths,
+      tenths: rounded,
+      isTiny: s.gb > 0.001 && s.gb < 0.05,
+    };
+  });
+
+  let currentSum = items.reduce((acc, it) => acc + it.tenths, 0);
+  let diff = targetTenths - currentSum;
+
+  // Adjust non-tiny slices (preferring those with the largest rounding residual in the direction of diff)
+  let guard = 0;
+  while (diff !== 0 && guard < 10) {
+    guard++;
+    const step = diff > 0 ? 1 : -1;
+    let bestIdx = -1;
+    let bestScore = -Infinity;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (step < 0 && it.tenths <= (it.gb >= 0.05 ? 1 : 0)) continue;
+      if (step > 0 && it.gb <= 0.001) continue;
+      const residual = step > 0 ? it.exactTenths - it.tenths : it.tenths - it.exactTenths;
+      // Tie-break slightly toward larger slices so adjustments stay proportionally imperceptible
+      const score = residual + (it.gb > 0.5 ? 0.01 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    items[bestIdx].tenths += step;
+    currentSum += step;
+    diff = targetTenths - currentSum;
+  }
+
+  return items.map((it) => {
+    const displayGB = Number((it.tenths / 10).toFixed(1));
+    const displayText =
+      it.tenths === 0 && it.isTiny
+        ? `<0.1 GB`
+        : `${displayGB} GB`;
+    return {
+      id: it.id,
+      label: it.label,
+      rawGB: it.gb,
+      displayGB,
+      displayText,
+    };
+  });
+}
+
+/**
+ * Pure deterministic data model for the downloadable 1200x630 PNG Spec Card.
+ * Guarantees exact component-to-total reconciliation, zero duplicate VRAM subtitles,
+ * self-contained architecture/engine/KV metadata, and full Training mode fidelity.
+ */
+export function buildSpecCardViewModel(
+  state: CalculatorState,
+  breakdown: VramBreakdown,
+): SpecCardViewModel {
+  const model = breakdown.resolvedModel;
+  const gpu = breakdown.resolvedGpu;
+  const effectiveGpuCount = gpu.isCpuOnly ? 1 : state.gpuCount;
+
+  const displayTotalGB = round1(breakdown.totalVramGB);
+  const displayUsableGB = round1(breakdown.usableGpuCapacityGB);
+  const displayFreeGB =
+    breakdown.status === 'oom' ? 0 : round1(Math.max(0, displayUsableGB - displayTotalGB));
+  const displayOverflowGB =
+    breakdown.status === 'oom'
+      ? round1(Math.max(0.1, displayTotalGB - displayUsableGB))
+      : 0;
+
+  // 1. Top-right mode badge
+  const modeBadge =
+    state.mode === 'inference'
+      ? `INFERENCE · ${breakdown.effectiveQuantLabel}`
+      : state.mode === 'qlora'
+        ? `QLORA · ${gpu.isAppleSilicon ? 'MLX 4-BIT' : 'NF4'} · r=${state.loraRank}`
+        : state.mode === 'lora'
+          ? `LORA · ${gpu.isAppleSilicon ? 'BF16 (MLX)' : 'BF16'} · r=${state.loraRank}`
+          : `FULL FINE-TUNE · BF16 · ${
+              effectiveGpuCount === 1
+                ? '1X GPU'
+                : gpu.isAppleSilicon
+                  ? 'MLX RDMA'
+                  : state.sharding === 'zero3'
+                    ? 'ZERO-3'
+                    : state.sharding === 'zero2'
+                      ? 'ZERO-2'
+                      : 'DDP'
+            }`;
+
+  // 2. Clean hardware subtitle (append "(X GB usable)" ONLY when usable < raw capacity)
+  const hwPrefix = gpu.isCpuOnly ? gpu.shortName : `${effectiveGpuCount}x ${gpu.shortName}`;
+  const hasReducedUsablePool = breakdown.usableGpuCapacityGB < breakdown.rawGpuCapacityGB - 0.05;
+  const hwCapSuffix = hasReducedUsablePool ? ` (${displayUsableGB} GB usable)` : '';
+  const ctxUnit = state.mode === 'inference' ? 'ctx' : 'seq';
+  const hwLine = `${hwPrefix}${hwCapSuffix} · ${formatContextLabel(state.contextLength)} ${ctxUnit} · Batch ${state.batchSize}`;
+
+  // 3. Self-contained architecture + engine + KV/training spec metadata line
+  const archParts: string[] = [];
+  if (model.isMoE) {
+    archParts.push(`MoE ${round1(model.totalParamsB)}B (${round1(model.activeParamsB)}B active)`);
+  } else if (model.pleParamsB) {
+    archParts.push(`Dense ${round1(model.totalParamsB)}B (${round1(model.activeParamsB)}B active + ${model.pleParamsB}B PLE)`);
+  } else {
+    archParts.push(`Dense ${round1(model.totalParamsB)}B`);
+  }
+  archParts.push(`${model.layers}L`);
+  if (model.attentionType === 'mla') archParts.push('MLA');
+  if (model.attentionLayerRatio && model.attentionLayerRatio < 1) archParts.push('Hybrid');
+  if (model.swaLocalRatio) archParts.push('SWA');
+
+  if (state.mode === 'inference') {
+    const rtObj = RUNTIME_ENGINES.find((r) => r.id === state.runtime);
+    const engineLabel = gpu.isCpuOnly
+      ? state.runtime === 'ollama'
+        ? 'Ollama CPU'
+        : 'llama.cpp CPU'
+      : (rtObj?.shortLabel ?? 'llama.cpp');
+    const kvShort = getKvPrecision(state.kvPrecisionId).shortLabel;
+    archParts.push(engineLabel, `${kvShort} KV`);
+  } else {
+    const engineLabel = gpu.isAppleSilicon ? 'MLX' : gpu.isCpuOnly ? 'PyTorch CPU' : 'PyTorch';
+    const optLabel = gpu.isAppleSilicon
+      ? state.optimizer === 'adamw_8bit'
+        ? 'Adafactor'
+        : state.optimizer === 'sgd'
+          ? 'SGD'
+          : 'AdamW'
+      : state.optimizer === 'adamw_8bit'
+        ? '8-bit AdamW'
+        : state.optimizer === 'sgd'
+          ? 'SGD'
+          : 'AdamW FP32';
+    const gcTag = `GC ${state.gradCheckpointing ? 'ON' : 'OFF'}`;
+    const ceTag = state.flashAttnChunkedCe
+      ? gpu.isAppleSilicon
+        ? 'MLX Fused CE'
+        : 'Chunked CE'
+      : 'Eager CE';
+    archParts.push(engineLabel, optLabel, gcTag, ceTag);
+  }
+  const specMetaLine = archParts.join(' · ');
+
+  // 4. Status pill
+  const statusText =
+    breakdown.status === 'oom'
+      ? `OOM OVERFLOW (+${displayOverflowGB} GB)`
+      : breakdown.status === 'tight'
+        ? `TIGHT FIT (${breakdown.utilizationPct}%)`
+        : `FITS (${breakdown.utilizationPct}%)`;
+
+  // 5. Breakdown header & reconciled segments (unit-consistent with GB!)
+  const breakdownHeader = breakdown.isCpuOnlySystem
+    ? 'SYSTEM RAM BREAKDOWN (BINARY GB)'
+    : 'GPU VRAM BREAKDOWN (BINARY GB)';
+
+  const rawSegments: { id: SpecCardSegment['id']; label: string; gb: number }[] =
+    state.mode === 'inference'
+      ? [
+          { id: 'weights', label: 'Weights', gb: breakdown.gpuWeightsGB },
+          { id: 'kv', label: 'KV Cache', gb: breakdown.kvCacheGB },
+          { id: 'runtime', label: 'Runtime', gb: breakdown.runtimeOverheadGB },
+        ]
+      : [
+          {
+            id: 'weights',
+            label: state.mode === 'full_ft' ? 'Weights' : 'Base Weights',
+            gb: breakdown.gpuWeightsGB,
+          },
+          {
+            id: 'gradients',
+            label: state.mode === 'full_ft' ? 'Gradients' : 'LoRA + Grads',
+            gb: breakdown.gradientsGB,
+          },
+          { id: 'optimizer', label: 'Optimizer', gb: breakdown.optimizerGB },
+          { id: 'activations', label: 'Activations', gb: breakdown.activationsGB },
+          {
+            id: 'runtime',
+            label: gpu.isAppleSilicon ? 'Metal Overhead' : 'Overhead',
+            gb: breakdown.runtimeOverheadGB,
+          },
+        ];
+
+  const segments = reconcileCardSegments(rawSegments, displayTotalGB);
+
+  const perGpuLabel =
+    state.mode !== 'inference' && effectiveGpuCount > 1 && !gpu.isCpuOnly
+      ? `${round1(breakdown.totalVramGB / effectiveGpuCount)} / ${round1(breakdown.usableGpuCapacityGB / effectiveGpuCount)} GB per GPU`
+      : null;
+
+  // 6. 3 KPI cards
+  const kvRateStr =
+    breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.001
+      ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB/1K`
+      : `${breakdown.kvPer1kTokensGB} GB/1K`;
+
+  const kvSublabel =
+    state.mode === 'inference'
+      ? breakdown.fixedSsmStateGB > 0
+        ? `+ ${round2(breakdown.fixedSsmStateGB)} GB fixed SSM state`
+        : breakdown.hybridSavedPct > 0
+          ? `Hybrid saves ${breakdown.hybridSavedPct}%`
+          : breakdown.swaSavedPct > 0
+            ? `SWA saves ${breakdown.swaSavedPct}%`
+            : undefined
+      : undefined;
+
+  const kpis = [
+    {
+      label: state.mode === 'inference' ? 'MAX SAFE CONTEXT' : 'MAX SEQ LENGTH',
+      value:
+        breakdown.maxSafeContextTokens >= 1048576
+          ? '1M+ tokens'
+          : breakdown.maxSafeContextTokens > 0
+            ? `~${formatContextLabel(breakdown.maxSafeContextTokens)} tokens`
+            : 'Weights exceed VRAM',
+      sublabel: breakdown.isContextArchCapped
+        ? `Model cap (VRAM ~${formatContextLabel(breakdown.maxVramContextTokens)})`
+        : undefined,
+    },
+    {
+      label: state.mode === 'inference' ? 'EST. DECODE SPEED' : 'TRAINABLE PARAMS',
+      value:
+        state.mode === 'inference'
+          ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
+          : breakdown.trainableParamsM >= 1000
+            ? `${round2(breakdown.trainableParamsM / 1000)}B params`
+            : `${breakdown.trainableParamsM}M params`,
+      sublabel:
+        state.mode === 'inference' && breakdown.denseComparisonTokPerSec !== null
+          ? `MoE vs ~${breakdown.denseComparisonTokPerSec} dense`
+          : state.mode !== 'inference'
+            ? state.mode === 'full_ft'
+              ? 'All model weights'
+              : `${state.loraTargets === 'all_linear' ? 'All linear' : 'Attn only'} · r=${state.loraRank}`
+            : undefined,
+    },
+    {
+      label: state.mode === 'inference' ? 'ATTENTION / KV RATE' : 'TRAINING CONFIG',
+      value:
+        state.mode === 'inference'
+          ? `${model.attentionType.toUpperCase()} · ${kvRateStr}`
+          : gpu.isAppleSilicon
+            ? `${effectiveGpuCount === 1 ? 'MLX Unified' : 'MLX RDMA'} · GC ${state.gradCheckpointing ? 'ON' : 'OFF'}`
+            : `${
+                effectiveGpuCount === 1
+                  ? '1x GPU'
+                  : state.sharding === 'zero3'
+                    ? 'ZeRO-3'
+                    : state.sharding === 'zero2'
+                      ? 'ZeRO-2'
+                      : 'DDP'
+              } · GC ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
+      sublabel:
+        state.mode === 'inference'
+          ? kvSublabel
+          : state.flashAttnChunkedCe
+            ? gpu.isAppleSilicon
+              ? 'MLX Fused CE + Metal SDPA'
+              : 'FlashAttn + Chunked CE'
+            : 'Eager SDPA + Full FP32 Logits',
+    },
+  ] as const;
+
+  return {
+    modeBadge,
+    modelName: model.name,
+    hwLine,
+    specMetaLine,
+    statusText,
+    breakdownHeader,
+    displayTotalGB,
+    displayUsableGB,
+    displayFreeGB,
+    displayOverflowGB,
+    perGpuLabel,
+    segments,
+    kpis,
+  };
 }
 
 // ─── URL State Serialization ─────────────────────────────────────────────────

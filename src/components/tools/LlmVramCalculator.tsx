@@ -8,6 +8,7 @@ import {
   QUICK_SCENARIOS,
   RUNTIME_ENGINES,
   buildContextCliffSeries,
+  buildSpecCardViewModel,
   calculateVramBreakdown,
   evaluateHardwareMatrix,
   formatContextLabel,
@@ -102,6 +103,15 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function truncateCanvasText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let out = text;
+  while (out.length > 4 && ctx.measureText(`${out}…`).width > maxWidth) {
+    out = out.slice(0, -1);
+  }
+  return `${out}…`;
+}
+
 function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): boolean {
   if (typeof document === 'undefined') return false;
   const isLight = document.documentElement.classList.contains('light-theme');
@@ -147,8 +157,17 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
 
-  const gpu = breakdown.resolvedGpu;
+  const vm = buildSpecCardViewModel(state, breakdown);
+  const colorById: Record<string, string> = {
+    weights: palette.accent,
+    kv: palette.kv,
+    gradients: palette.lora,
+    optimizer: palette.optim,
+    activations: palette.runtime,
+    runtime: state.mode === 'inference' ? palette.runtime : palette.kv,
+  };
 
+  // Background + Top Accent Strip
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, width, height);
 
@@ -159,190 +178,260 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, 8);
 
+  // Header Row 1: Brand + Mode Badge
   ctx.font = '300 28px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.text;
-  ctx.fillText('Seeing', 56, 72);
+  ctx.fillText('Seeing', 56, 66);
   const seeingW = ctx.measureText('Seeing').width;
   ctx.font = '700 28px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.accent;
-  ctx.fillText('ML', 56 + seeingW, 72);
+  ctx.fillText('ML', 56 + seeingW, 66);
 
-  const modeBadge =
-    state.mode === 'inference'
-      ? `INFERENCE · ${breakdown.effectiveQuantLabel}`
-      : state.mode === 'full_ft'
-        ? `FULL FINE-TUNING · ${state.gpuCount === 1 ? '1X GPU' : state.sharding.toUpperCase()}`
-        : `${state.mode.toUpperCase()} · r=${state.loraRank}`;
-  ctx.font = '600 14px "JetBrains Mono", monospace';
-  const badgeW = ctx.measureText(modeBadge).width + 32;
-  drawRoundedRect(ctx, width - 56 - badgeW, 44, badgeW, 34, 17);
+  ctx.font = '600 13.5px "JetBrains Mono", monospace';
+  const badgeW = ctx.measureText(vm.modeBadge).width + 30;
+  drawRoundedRect(ctx, width - 56 - badgeW, 38, badgeW, 34, 17);
   ctx.fillStyle = palette.surface;
   ctx.fill();
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = palette.muted;
-  ctx.fillText(modeBadge, width - 56 - badgeW + 16, 66);
+  ctx.fillText(vm.modeBadge, width - 56 - badgeW + 15, 60);
 
-  ctx.font = '700 40px Inter, system-ui, sans-serif';
-  ctx.fillStyle = palette.text;
-  ctx.fillText(breakdown.resolvedModel.name, 56, 146);
-
-  ctx.font = '500 19px Inter, system-ui, sans-serif';
-  ctx.fillStyle = palette.muted;
-  const hwPrefix = gpu.isCpuOnly ? gpu.shortName : `${state.gpuCount}x ${gpu.shortName}`;
-  const hwLine = `${hwPrefix} (${breakdown.usableGpuCapacityGB} GB usable) · ${formatContextLabel(state.contextLength)} ctx · Batch ${state.batchSize}`;
-  ctx.fillText(hwLine, 56, 184);
-
+  // Header Row 2: Status Badge (right) + Model Name (left, auto-fit to avoid overlap)
   const statusColor =
     breakdown.status === 'oom'
       ? palette.danger
       : breakdown.status === 'tight'
         ? palette.runtime
         : palette.good;
-  const statusText =
-    breakdown.status === 'oom'
-      ? `OOM OVERFLOW (+${round1(breakdown.overflowGB)} GB)`
-      : breakdown.status === 'tight'
-        ? `TIGHT FIT (${breakdown.utilizationPct}%)`
-        : `FITS (${breakdown.utilizationPct}%)`;
-
-  ctx.font = '700 16px "JetBrains Mono", monospace';
-  const stW = ctx.measureText(statusText).width + 36;
-  drawRoundedRect(ctx, width - 56 - stW, 118, stW, 40, 20);
+  ctx.font = '700 15.5px "JetBrains Mono", monospace';
+  const stW = ctx.measureText(vm.statusText).width + 34;
+  drawRoundedRect(ctx, width - 56 - stW, 102, stW, 38, 19);
   ctx.fillStyle = statusColor;
   ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(statusText, width - 56 - stW + 18, 144);
+  ctx.fillText(vm.statusText, width - 56 - stW + 17, 126);
 
-  drawRoundedRect(ctx, 56, 218, width - 112, 168, 18);
+  const maxModelW = width - 112 - stW - 24;
+  ctx.font = '700 36px Inter, system-ui, sans-serif';
+  ctx.fillStyle = palette.text;
+  ctx.fillText(truncateCanvasText(ctx, vm.modelName, maxModelW), 56, 132);
+
+  // Header Row 3: Clean Hardware + Context + Batch Line
+  ctx.font = '500 18px Inter, system-ui, sans-serif';
+  ctx.fillStyle = palette.muted;
+  ctx.fillText(truncateCanvasText(ctx, vm.hwLine, width - 112), 56, 166);
+
+  // Header Row 4: Self-Contained Architecture, Engine & KV/Training Metadata
+  ctx.font = '500 13.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = palette.subtle;
+  ctx.fillText(truncateCanvasText(ctx, vm.specMetaLine, width - 112), 56, 194);
+
+  // Main Breakdown Card
+  drawRoundedRect(ctx, 56, 218, width - 112, 176, 18);
   ctx.fillStyle = palette.surface;
   ctx.fill();
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.font = '600 14px "JetBrains Mono", monospace';
+  // Breakdown Header Left
+  ctx.font = '600 13.5px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.subtle;
-  ctx.fillText(
-    breakdown.isCpuOnlySystem ? 'SYSTEM RAM BREAKDOWN (BINARY GIB)' : 'GPU VRAM BREAKDOWN (BINARY GIB)',
-    84,
-    252,
-  );
-  const totalStr = `${round1(breakdown.totalVramGB)} GB / ${breakdown.usableGpuCapacityGB} GB`;
-  ctx.font = '700 18px "JetBrains Mono", monospace';
-  ctx.fillStyle = palette.text;
-  const totalStrW = ctx.measureText(totalStr).width;
-  ctx.fillText(totalStr, width - 84 - totalStrW, 252);
+  ctx.fillText(vm.breakdownHeader, 84, 252);
 
+  // Breakdown Bar Geometry
   const barX = 84;
   const barY = 272;
   const barW = width - 168;
-  const barH = 44;
+  const barH = 46;
   const tankMaxGB = Math.max(breakdown.usableGpuCapacityGB, breakdown.totalVramGB);
 
+  // Compute bar fill pixel extent up front so we know whether free/OOM fits inside the bar or beside the total
+  let fillWidthPx = 0;
+  for (const seg of vm.segments) {
+    if (seg.rawGB <= 0.01) continue;
+    fillWidthPx += Math.max(4, (seg.rawGB / tankMaxGB) * barW);
+  }
+  const remainingBarPx = Math.max(0, barW - fillWidthPx);
+  const freeLabel = `${vm.displayFreeGB} GB free`;
+  const oomBarLabel = `+${vm.displayOverflowGB} GB OOM`;
+  ctx.font = '600 13.5px "JetBrains Mono", monospace';
+  const freeLabelW = ctx.measureText(freeLabel).width;
+  const oomLabelW = ctx.measureText(oomBarLabel).width;
+  const placeFreeInsideBar =
+    breakdown.status !== 'oom' &&
+    vm.displayFreeGB >= 0.1 &&
+    breakdown.utilizationPct <= 85 &&
+    remainingBarPx >= freeLabelW + 28;
+  const oomLimitX = barX + (breakdown.usableGpuCapacityGB / tankMaxGB) * barW;
+  const placeOomInsideBar =
+    breakdown.status === 'oom' && barX + barW - oomLimitX >= oomLabelW + 24;
+
+  // Breakdown Header Right: Total / Usable + optional Per-GPU sublabel + tight-fit free / narrow OOM badge
+  const totalStr = `${vm.displayTotalGB} GB / ${vm.displayUsableGB} GB`;
+  let rightCursorX = width - 84;
+
+  // If tight fit (>85% full) and free > 0, place "X.X GB free" cleanly beside Total so it NEVER clips
+  if (breakdown.status !== 'oom' && vm.displayFreeGB >= 0.1 && !placeFreeInsideBar) {
+    const tightFreeText = `(${freeLabel})`;
+    ctx.font = '600 13.5px "JetBrains Mono", monospace';
+    const tfW = ctx.measureText(tightFreeText).width;
+    ctx.fillStyle = palette.good;
+    ctx.fillText(tightFreeText, rightCursorX - tfW, 252);
+    rightCursorX -= tfW + 14;
+  } else if (breakdown.status === 'oom' && !placeOomInsideBar) {
+    const narrowOomText = `(${oomBarLabel})`;
+    ctx.font = '600 13.5px "JetBrains Mono", monospace';
+    const noW = ctx.measureText(narrowOomText).width;
+    ctx.fillStyle = palette.danger;
+    ctx.fillText(narrowOomText, rightCursorX - noW, 252);
+    rightCursorX -= noW + 14;
+  }
+
+  // Per-GPU pill when Qty > 1 in Training mode
+  if (vm.perGpuLabel) {
+    ctx.font = '600 13px "JetBrains Mono", monospace';
+    const pgW = ctx.measureText(vm.perGpuLabel).width + 20;
+    drawRoundedRect(ctx, rightCursorX - pgW, 233, pgW, 26, 13);
+    ctx.fillStyle = palette.elevated;
+    ctx.fill();
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = palette.muted;
+    ctx.fillText(vm.perGpuLabel, rightCursorX - pgW + 10, 250);
+    rightCursorX -= pgW + 12;
+  }
+
+  ctx.font = '700 18px "JetBrains Mono", monospace';
+  ctx.fillStyle = palette.text;
+  const totalStrW = ctx.measureText(totalStr).width;
+  ctx.fillText(totalStr, rightCursorX - totalStrW, 252);
+
+  // Bar Track
   drawRoundedRect(ctx, barX, barY, barW, barH, 10);
   ctx.fillStyle = palette.elevated;
   ctx.fill();
 
-  const segments = [
-    { label: 'Weights', gb: breakdown.gpuWeightsGB, color: palette.accent },
-    ...(state.mode === 'inference'
-      ? [
-          { label: 'KV Cache', gb: breakdown.kvCacheGB, color: palette.kv },
-          { label: 'Runtime', gb: breakdown.runtimeOverheadGB, color: palette.runtime },
-        ]
-      : [
-          { label: 'Gradients', gb: breakdown.gradientsGB, color: palette.lora },
-          { label: 'Optimizer', gb: breakdown.optimizerGB, color: palette.optim },
-          { label: 'Activations', gb: breakdown.activationsGB, color: palette.runtime },
-          {
-            label: gpu.isAppleSilicon
-              ? 'Metal / Overhead'
-              : breakdown.isCpuOnlySystem || breakdown.isUnifiedSystem
-                ? 'Runtime / Overhead'
-                : 'CUDA / Overhead',
-            gb: breakdown.runtimeOverheadGB,
-            color: palette.kv,
-          },
-        ]),
-  ];
-
+  // Bar Segments + inline labels on wide segments
   let curX = barX;
-  for (const seg of segments) {
-    if (seg.gb <= 0.01) continue;
-    const segW = Math.max(4, (seg.gb / tankMaxGB) * barW);
-    ctx.fillStyle = seg.color;
-    drawRoundedRect(ctx, curX, barY, Math.min(segW, barX + barW - curX), barH, 6);
+  for (const seg of vm.segments) {
+    if (seg.rawGB <= 0.01) continue;
+    const rawSegW = Math.max(4, (seg.rawGB / tankMaxGB) * barW);
+    const drawW = Math.min(rawSegW, Math.max(0, barX + barW - curX));
+    if (drawW <= 0) break;
+    ctx.fillStyle = colorById[seg.id] ?? palette.accent;
+    drawRoundedRect(ctx, curX, barY, drawW, barH, 6);
     ctx.fill();
-    curX += segW;
+
+    const segInline = `${seg.label} ${seg.displayText}`;
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    const segInlineW = ctx.measureText(segInline).width;
+    const oomPillLeft =
+      breakdown.status === 'oom' && placeOomInsideBar ? barX + barW - (oomLabelW + 18) - 16 : barX + barW;
+    const usableSegRight = Math.min(curX + drawW, oomPillLeft);
+    const usableSegW = usableSegRight - curX;
+
+    if (usableSegW >= segInlineW + 24) {
+      let labelX = curX + (usableSegW - segInlineW) / 2;
+      let canDrawLabel = true;
+      // Avoid drawing inline text directly across the dashed red OOM capacity marker
+      if (
+        breakdown.status === 'oom' &&
+        oomLimitX >= labelX - 10 &&
+        oomLimitX <= labelX + segInlineW + 10
+      ) {
+        const leftSpan = oomLimitX - 12 - curX;
+        const rightSpan = usableSegRight - (oomLimitX + 12);
+        if (leftSpan >= rightSpan && leftSpan >= segInlineW + 20) {
+          labelX = curX + (leftSpan - segInlineW) / 2;
+        } else if (rightSpan >= segInlineW + 20) {
+          labelX = oomLimitX + 12 + (rightSpan - segInlineW) / 2;
+        } else {
+          canDrawLabel = false;
+        }
+      }
+      if (canDrawLabel) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(segInline, labelX, barY + 28);
+      }
+    }
+    curX += drawW;
   }
 
+  // Right-aligned "X.X GB free" inside unused bar space when <= 85% full
+  if (placeFreeInsideBar) {
+    ctx.font = '600 13.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = palette.subtle;
+    ctx.fillText(freeLabel, barX + barW - freeLabelW - 14, barY + 28);
+  }
+
+  // OOM Limit Dashed Marker + "+X.X GB OOM" badge
   if (breakdown.status === 'oom') {
-    const limitX = barX + (breakdown.usableGpuCapacityGB / tankMaxGB) * barW;
     ctx.save();
     ctx.strokeStyle = palette.danger;
     ctx.lineWidth = 3;
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
-    ctx.moveTo(limitX, barY - 8);
-    ctx.lineTo(limitX, barY + barH + 8);
+    ctx.moveTo(oomLimitX, barY - 7);
+    ctx.lineTo(oomLimitX, barY + barH + 7);
     ctx.stroke();
     ctx.restore();
+
+    if (placeOomInsideBar) {
+      const pillW = oomLabelW + 18;
+      const pillX = barX + barW - pillW - 8;
+      drawRoundedRect(ctx, pillX, barY + 10, pillW, 26, 6);
+      ctx.fillStyle = palette.danger;
+      ctx.fill();
+      ctx.font = '700 12.5px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(oomBarLabel, pillX + 9, barY + 27);
+    }
+  }
+
+  // Reconciled Legend Row (auto-fits 3 inference items OR 5 training items cleanly inside barW!)
+  const calcLegendWidth = (fontPx: number, itemGap: number) => {
+    ctx.font = `600 ${fontPx}px Inter, system-ui, sans-serif`;
+    return vm.segments.reduce(
+      (sum, seg, i) =>
+        sum + 18 + ctx.measureText(`${seg.label}: ${seg.displayText}`).width + (i < vm.segments.length - 1 ? itemGap : 0),
+      0,
+    );
+  };
+  let legendFontPx = 14.5;
+  let legendGap = 32;
+  if (calcLegendWidth(legendFontPx, legendGap) > barW) {
+    legendFontPx = 13.5;
+    legendGap = 22;
+  }
+  if (calcLegendWidth(legendFontPx, legendGap) > barW) {
+    legendFontPx = 12.5;
+    legendGap = 16;
   }
 
   let legX = 84;
-  for (const seg of segments) {
-    ctx.fillStyle = seg.color;
+  const legY = 358;
+  ctx.font = `600 ${legendFontPx}px Inter, system-ui, sans-serif`;
+  for (const seg of vm.segments) {
+    ctx.fillStyle = colorById[seg.id] ?? palette.accent;
     ctx.beginPath();
-    ctx.arc(legX + 6, 348, 6, 0, Math.PI * 2);
+    ctx.arc(legX + 5.5, legY - 4.5, 5.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.font = '600 15px Inter, system-ui, sans-serif';
     ctx.fillStyle = palette.text;
-    const lbl = `${seg.label}: ${round1(seg.gb)} GB`;
-    ctx.fillText(lbl, legX + 20, 353);
-    legX += ctx.measureText(lbl).width + 42;
+    const lbl = `${seg.label}: ${seg.displayText}`;
+    ctx.fillText(lbl, legX + 18, legY);
+    legX += 18 + ctx.measureText(lbl).width + legendGap;
   }
 
-  const kpis = [
-    {
-      label: 'MAX SAFE CONTEXT',
-      value:
-        breakdown.maxSafeContextTokens >= 1048576
-          ? '1M+ tokens'
-          : breakdown.maxSafeContextTokens > 0
-            ? `~${formatContextLabel(breakdown.maxSafeContextTokens)} tokens`
-            : 'Weights exceed VRAM',
-    },
-    {
-      label: state.mode === 'inference' ? 'EST. DECODE SPEED' : 'TRAINABLE PARAMS',
-      value:
-        state.mode === 'inference'
-          ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
-          : breakdown.trainableParamsM >= 1000
-            ? `${round1(breakdown.trainableParamsM / 1000)}B params`
-            : `${breakdown.trainableParamsM}M params`,
-    },
-    {
-      label: state.mode === 'inference' ? 'ATTENTION / KV RATE' : 'SHARDING & CHECKPOINT',
-      value:
-        state.mode === 'inference'
-          ? `${breakdown.resolvedModel.attentionType.toUpperCase()} · ${
-              breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.001
-                ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB/1K`
-                : `${breakdown.kvPer1kTokensGB} GB/1K`
-            }`
-          : gpu.isAppleSilicon
-            ? `${state.gpuCount === 1 ? 'MLX Unified' : 'MLX RDMA'} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`
-            : `${state.gpuCount === 1 ? 'None (1x)' : state.sharding.toUpperCase()} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
-    },
-  ];
-
+  // 3 High-Signal KPI Cards
   const cardGap = 20;
   const cardW = (width - 112 - cardGap * 2) / 3;
-  kpis.forEach((kpi, idx) => {
+  vm.kpis.forEach((kpi, idx) => {
     const cx = 56 + idx * (cardW + cardGap);
-    drawRoundedRect(ctx, cx, 412, cardW, 108, 14);
+    drawRoundedRect(ctx, cx, 414, cardW, 114, 14);
     ctx.fillStyle = palette.surface;
     ctx.fill();
     ctx.strokeStyle = palette.border;
@@ -351,29 +440,36 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
 
     ctx.font = '600 12px "JetBrains Mono", monospace';
     ctx.fillStyle = palette.subtle;
-    ctx.fillText(kpi.label, cx + 22, 446);
+    ctx.fillText(kpi.label, cx + 22, 444);
 
-    ctx.font = '700 23px Inter, system-ui, sans-serif';
+    ctx.font = '700 22px Inter, system-ui, sans-serif';
     ctx.fillStyle = palette.text;
-    ctx.fillText(kpi.value, cx + 22, 488);
+    ctx.fillText(truncateCanvasText(ctx, kpi.value, cardW - 44), cx + 22, kpi.sublabel ? 480 : 488);
+
+    if (kpi.sublabel) {
+      ctx.font = '500 12.5px "JetBrains Mono", monospace';
+      ctx.fillStyle = palette.muted;
+      ctx.fillText(truncateCanvasText(ctx, kpi.sublabel, cardW - 44), cx + 22, 507);
+    }
   });
 
+  // Footer
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(56, 554);
-  ctx.lineTo(width - 56, 554);
+  ctx.moveTo(56, 556);
+  ctx.lineTo(width - 56, 556);
   ctx.stroke();
 
-  ctx.font = '500 16px Inter, system-ui, sans-serif';
+  ctx.font = '500 15.5px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.subtle;
-  ctx.fillText('Interactive LLM VRAM, KV Cache & GPU Planner', 56, 590);
+  ctx.fillText('Interactive LLM VRAM, KV Cache & GPU Planner', 56, 592);
 
   const urlText = 'seeingml.com/tools/llm-vram-calculator';
-  ctx.font = '600 16px "JetBrains Mono", monospace';
+  ctx.font = '600 15.5px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.accent;
   const urlW = ctx.measureText(urlText).width;
-  ctx.fillText(urlText, width - 56 - urlW, 590);
+  ctx.fillText(urlText, width - 56 - urlW, 592);
 
   const dataUrl = canvas.toDataURL('image/png');
   const link = document.createElement('a');
@@ -2198,13 +2294,15 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ) : null,
                 )}
 
-                {breakdown.status !== 'oom' && breakdown.utilizationPct <= 88 && breakdown.headroomGB > 0.2 && (
-                  <div className="flex flex-1 items-center justify-end overflow-hidden pr-2.5">
-                    <span className="hidden whitespace-nowrap font-mono text-xs text-[var(--color-text-muted)] sm:inline">
-                      {round1(breakdown.headroomGB)} GB free
-                    </span>
-                  </div>
-                )}
+                {breakdown.status !== 'oom' &&
+                  100 - breakdown.utilizationPct >= 18 &&
+                  breakdown.headroomGB > 0.2 && (
+                    <div className="flex flex-1 items-center justify-end overflow-hidden pr-2.5">
+                      <span className="hidden whitespace-nowrap font-mono text-xs text-[var(--color-text-muted)] sm:inline">
+                        {round1(breakdown.headroomGB)} GB free
+                      </span>
+                    </div>
+                  )}
               </div>
 
               {breakdown.status === 'oom' && (
@@ -2234,6 +2332,22 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   <span className="font-mono text-[var(--color-text-subtle)]">({Math.round(layer.pctOfTotal)}%)</span>
                 </div>
               ))}
+              {breakdown.status !== 'oom' && breakdown.headroomGB > 0.05 && (
+                <div
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    100 - breakdown.utilizationPct >= 18 ? 'sm:hidden' : ''
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-[2px] border border-dashed border-[var(--color-border)] bg-[var(--color-bg)]"
+                    aria-hidden="true"
+                  />
+                  <span className="text-[var(--color-text-muted)]">Free:</span>
+                  <strong className="font-mono text-[var(--color-domain-4)]">
+                    {round1(breakdown.headroomGB)} GB
+                  </strong>
+                </div>
+              )}
             </div>
 
             {/* Contextual QLoRA Unquantized Embeddings Breakdown (ONLY in QLoRA) */}
@@ -2557,7 +2671,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             </div>
 
             {showRunCommand && (
-              <pre className="mt-2 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs text-[var(--color-text)]">
+              <pre className="mt-2 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs leading-relaxed text-[var(--color-text)]">
                 <code>{breakdown.runCommand}</code>
               </pre>
             )}

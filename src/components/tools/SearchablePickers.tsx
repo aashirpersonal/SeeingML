@@ -14,7 +14,14 @@ import {
 import {
   fetchHuggingFaceConfig,
   parseHuggingFaceConfigJson,
+  validateHfRepoInput,
 } from '@lib/utils/hfConfigParser';
+
+const HF_EXAMPLE_REPOS = [
+  'Qwen/Qwen3.5-35B-A3B',
+  'nvidia/Gemma-4-26B-A4B-NVFP4',
+  'nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4',
+] as const;
 
 // ─── Searchable Model Picker + Hugging Face config.json Importer ─────────────
 
@@ -125,19 +132,31 @@ export function ModelPicker({
     });
   }, [query, familyFilter, selectedModelId]);
 
-  async function handleHfFetch() {
+  async function handleHfFetch(overrideRepo?: string) {
+    const rawInput = overrideRepo ?? hfRepoInput;
     setHfError('');
     setHfSuccess('');
+
+    const checked = validateHfRepoInput(rawInput);
+    if (!checked.ok) {
+      setHfError(checked.error);
+      return;
+    }
+
+    if (overrideRepo !== undefined) {
+      setHfRepoInput(overrideRepo);
+    }
+
     setHfLoading(true);
     try {
-      const res = await fetchHuggingFaceConfig(hfRepoInput);
+      const res = await fetchHuggingFaceConfig(checked.repoId);
       onImportHfModel(res.spec, res.maxContext, res.detectedQuantId);
       setHfSuccess(
         `Loaded ${res.spec.name} (${res.spec.totalParamsB}B): ${res.detectedNotes.join(' · ')}`,
       );
       setOpen(false);
     } catch (err) {
-      setHfError(err instanceof Error ? err.message : 'Failed to load config.json.');
+      setHfError(err instanceof Error ? err.message : 'Failed to load model from Hugging Face.');
     } finally {
       setHfLoading(false);
     }
@@ -146,6 +165,10 @@ export function ModelPicker({
   function handlePasteImport() {
     setHfError('');
     setHfSuccess('');
+    if (!pasteJson.trim()) {
+      setHfError('Paste the contents of config.json first.');
+      return;
+    }
     try {
       const parsed = JSON.parse(pasteJson);
       const res = parseHuggingFaceConfigJson(parsed, hfRepoInput || undefined);
@@ -358,18 +381,30 @@ export function ModelPicker({
         <div className="rounded-[var(--radius-lg)] border border-[var(--color-accent)]/50 bg-[var(--color-bg)] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor={hfInputId} className="text-xs font-semibold text-[var(--color-text)]">
-              Import Any Model via Hugging Face config.json
+              Import Any Hugging Face Model
             </label>
-            <button
-              type="button"
-              onClick={() => setShowPasteBox((v) => !v)}
-              className="cursor-pointer text-xs font-medium text-[var(--color-accent-text)] hover:underline"
-            >
-              {showPasteBox ? 'Hide JSON paste box' : 'Paste config.json'}
-            </button>
+            <span className="rounded-full bg-[var(--color-accent-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
+              Repo ID or URL
+            </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-            Fetches exact safetensors parameter counts and config.json dimensions directly from Hugging Face (MoE, MLA, Hybrid SSM, SWA, Vision).
+          <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            Just paste the <strong className="text-[var(--color-text)]">Repo ID</strong> (<code className="font-mono text-[11px] text-[var(--color-accent-text)]">org/model</code>) or full Hugging Face URL — no file download needed. We fetch architecture &amp; exact safetensors sizes automatically.
+          </p>
+          <p className="mt-1.5 flex items-start gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              className="mt-0.5 shrink-0 text-[var(--color-accent-text)]"
+              aria-hidden="true"
+            >
+              <rect x="5" y="5" width="8.5" height="8.5" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" stroke="currentColor" strokeWidth="1.4" />
+            </svg>
+            <span>
+              <strong className="text-[var(--color-text)]">Where to find it:</strong> On any Hugging Face model page, click the copy icon right next to the model title (e.g. <code className="font-mono text-[var(--color-text)]">Qwen/Qwen3.5-35B-A3B</code>) and paste below.
+            </span>
           </p>
 
           <div className="mt-2.5 flex gap-2">
@@ -377,19 +412,27 @@ export function ModelPicker({
               id={hfInputId}
               type="text"
               value={hfRepoInput}
-              onChange={(e) => setHfRepoInput(e.target.value)}
+              aria-invalid={Boolean(hfError)}
+              onChange={(e) => {
+                setHfRepoInput(e.target.value);
+                if (hfError) setHfError('');
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   handleHfFetch();
                 }
               }}
-              placeholder="e.g. baidu/Unlimited-SVG or Qwen/Qwen3-30B-A3B"
-              className="min-h-[38px] flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
+              placeholder="Paste Repo ID (org/model) or huggingface.co URL"
+              className={`min-h-[38px] flex-1 rounded-[var(--radius-md)] border bg-[var(--color-bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:outline-none ${
+                hfError
+                  ? 'border-[var(--color-domain-6)] focus:border-[var(--color-domain-6)]'
+                  : 'border-[var(--color-border)] focus:border-[var(--color-accent)]'
+              }`}
             />
             <button
               type="button"
-              onClick={handleHfFetch}
+              onClick={() => handleHfFetch()}
               disabled={hfLoading}
               className="min-h-[38px] shrink-0 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
             >
@@ -397,18 +440,53 @@ export function ModelPicker({
             </button>
           </div>
 
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-[var(--color-text-subtle)]">Try:</span>
+            {HF_EXAMPLE_REPOS.map((exRepo) => (
+              <button
+                key={exRepo}
+                type="button"
+                disabled={hfLoading}
+                onClick={() => handleHfFetch(exRepo)}
+                className="cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] disabled:opacity-50"
+              >
+                {exRepo.split('/')[1]}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-2">
+            <span className="text-[11px] text-[var(--color-text-subtle)]">
+              Gated, private, or offline model?
+            </span>
+            <button
+              type="button"
+              aria-expanded={showPasteBox}
+              onClick={() => setShowPasteBox((v) => !v)}
+              className="cursor-pointer text-xs font-medium text-[var(--color-accent-text)] hover:underline"
+            >
+              {showPasteBox ? 'Hide config.json box' : 'Paste config.json instead'}
+            </button>
+          </div>
+
           {showPasteBox && (
-            <div className="mt-3 border-t border-[var(--color-border-subtle)] pt-3">
-              <label htmlFor={pasteId} className="block text-xs font-medium text-[var(--color-text-muted)]">
-                Paste raw config.json (works offline or for gated repos like Llama 4)
+            <div className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5">
+              <label htmlFor={pasteId} className="block text-xs font-medium text-[var(--color-text)]">
+                Paste raw config.json
               </label>
+              <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                Open the repo&apos;s <strong>Files and versions</strong> tab on Hugging Face → click <code className="font-mono">config.json</code> → copy &amp; paste below.
+              </p>
               <textarea
                 id={pasteId}
                 rows={4}
                 value={pasteJson}
-                onChange={(e) => setPasteJson(e.target.value)}
+                onChange={(e) => {
+                  setPasteJson(e.target.value);
+                  if (hfError) setHfError('');
+                }}
                 placeholder='{"num_hidden_layers": 48, "hidden_size": 5120, "num_attention_heads": 40, "num_key_value_heads": 8, ...}'
-                className="mt-1.5 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                className="mt-1.5 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-2.5 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
               />
               <button
                 type="button"
@@ -421,12 +499,18 @@ export function ModelPicker({
           )}
 
           {hfError && (
-            <p role="alert" className="mt-2 text-xs font-medium text-[var(--color-domain-6)]">
+            <p
+              role="alert"
+              className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10 px-2.5 py-2 text-xs font-medium leading-snug text-[var(--color-domain-6)]"
+            >
               {hfError}
             </p>
           )}
           {hfSuccess && (
-            <p role="status" className="mt-2 text-xs font-medium text-[var(--color-domain-4)]">
+            <p
+              role="status"
+              className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/45 bg-[var(--color-domain-4)]/10 px-2.5 py-2 text-xs font-medium leading-snug text-[var(--color-domain-4)]"
+            >
               {hfSuccess}
             </p>
           )}

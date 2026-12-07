@@ -56,13 +56,92 @@ function asObj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
 
+const HF_SLUG_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 export function normalizeHfRepoId(input: string): string {
   let clean = input.trim();
-  clean = clean.replace(/^https?:\/\/(www\.)?huggingface\.co\//i, '');
-  clean = clean.replace(/\/(blob|raw|tree)\/main\/config\.json$/i, '');
+  const isHfUrl = /^(https?:\/\/)?(www\.)?huggingface\.co\//i.test(clean);
+  if (isHfUrl) {
+    // Strip query string / fragment and common subpaths only from pasted Hugging Face URLs
+    clean = clean.replace(/[?#].*$/, '');
+    clean = clean.replace(/^(https?:\/\/)?(www\.)?huggingface\.co\//i, '');
+    clean = clean.replace(/\/(blob|raw|tree|resolve)\/[^/]+(\/.*)?$/i, '');
+    clean = clean.replace(/\/(discussions|community|commits|settings)(\/.*)?$/i, '');
+  }
   clean = clean.replace(/\/config\.json$/i, '');
   clean = clean.replace(/^\/+|\/+$/g, '');
   return clean;
+}
+
+export function validateHfRepoInput(input: string): { ok: true; repoId: string } | { ok: false; error: string } {
+  const raw = input.trim();
+  if (!raw) {
+    return {
+      ok: false,
+      error:
+        'Paste a Hugging Face Repo ID (like Qwen/Qwen3.5-35B-A3B) or full huggingface.co URL.',
+    };
+  }
+  if (raw.startsWith('{') || raw.startsWith('[')) {
+    return {
+      ok: false,
+      error:
+        'That looks like raw JSON — click "Paste config.json instead" below to import a config file.',
+    };
+  }
+  if (/^https?:\/\//i.test(raw) && !/^https?:\/\/(www\.)?huggingface\.co\//i.test(raw)) {
+    return {
+      ok: false,
+      error:
+        'Only Hugging Face Repo IDs (org/model) or huggingface.co URLs are supported.',
+    };
+  }
+
+  const clean = normalizeHfRepoId(raw);
+  if (/^(datasets|spaces|docs|collections|models|organizations)\//i.test(clean)) {
+    return {
+      ok: false,
+      error:
+        'That looks like a Hugging Face dataset, space, or docs link — paste a model Repo ID in org/model format instead.',
+    };
+  }
+  if (/\s/.test(clean)) {
+    return {
+      ok: false,
+      error:
+        'Repo IDs cannot contain spaces. Use the copy button next to the model title on Hugging Face (e.g. Qwen/Qwen3.5-35B-A3B).',
+    };
+  }
+
+  const parts = clean.split('/');
+  if (parts.length !== 2) {
+    return {
+      ok: false,
+      error:
+        parts.length < 2
+          ? `Incomplete Repo ID "${raw}" — include both owner and model name (org/model), e.g. Qwen/Qwen3.5-35B-A3B.`
+          : `Invalid Repo ID "${raw}" — expected org/model format (e.g. nvidia/Gemma-4-26B-A4B-NVFP4).`,
+    };
+  }
+
+  const [org, modelName] = parts;
+  if (
+    !org ||
+    !modelName ||
+    org === '.' ||
+    org === '..' ||
+    modelName === '.' ||
+    modelName === '..' ||
+    !HF_SLUG_SEGMENT_RE.test(org) ||
+    !HF_SLUG_SEGMENT_RE.test(modelName)
+  ) {
+    return {
+      ok: false,
+      error: `Invalid Repo ID "${clean}" — check for missing or stray characters (expected org/model, e.g. Qwen/Qwen3.5-35B-A3B).`,
+    };
+  }
+
+  return { ok: true, repoId: `${org}/${modelName}` };
 }
 
 function dtypeByteSize(dtype: string): number {
@@ -1340,10 +1419,11 @@ export function parseHuggingFaceConfigJson(
 }
 
 export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParseResult> {
-  const repoId = normalizeHfRepoId(repoInput);
-  if (!repoId || !repoId.includes('/')) {
-    throw new Error('Enter a repo ID in org/model format (for example: Qwen/Qwen3-30B-A3B or baidu/Unlimited-SVG).');
+  const checked = validateHfRepoInput(repoInput);
+  if (!checked.ok) {
+    throw new Error(checked.error);
   }
+  const repoId = checked.repoId;
 
   const configUrl = `https://huggingface.co/${repoId}/raw/main/config.json`;
   const apiUrl = `https://huggingface.co/api/models/${repoId}?blobs=true`;
@@ -1355,18 +1435,29 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
 
   if (configSettled.status === 'rejected') {
     throw new Error(
-      'Could not reach Hugging Face directly (network or CORS blocked). Click "Paste config.json" to import manually.',
+      'Could not reach Hugging Face directly (network or CORS blocked). Click "Paste config.json instead" below to import manually.',
     );
   }
 
   const response = configSettled.value;
+  const apiOk = apiSettled.status === 'fulfilled' && apiSettled.value.ok;
   if (response.status === 401 || response.status === 403) {
+    if (apiOk) {
+      throw new Error(
+        `Repo "${repoId}" is gated on Hugging Face. Open its Files and versions tab, copy config.json, and use "Paste config.json instead" below.`,
+      );
+    }
     throw new Error(
-      `Repo "${repoId}" is gated on Hugging Face. Copy its config.json from your browser and use "Paste config.json".`,
+      `Model "${repoId}" was not found on Hugging Face (or is private). Double-check the Repo ID using the copy icon next to the model title on Hugging Face.`,
+    );
+  }
+  if (response.status === 404) {
+    throw new Error(
+      `No config.json found in "${repoId}". If this is a GGUF-only repo, paste the base model Repo ID instead (or use "Paste config.json instead" below).`,
     );
   }
   if (!response.ok) {
-    throw new Error(`Hugging Face returned HTTP ${response.status} for "${repoId}/config.json".`);
+    throw new Error(`Hugging Face returned HTTP ${response.status} for "${repoId}".`);
   }
 
   const json = (await response.json()) as Record<string, unknown>;
