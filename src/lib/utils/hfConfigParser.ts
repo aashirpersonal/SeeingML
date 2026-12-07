@@ -1752,7 +1752,7 @@ export function parseHuggingFaceConfigJson(
     const estBodyTotal = estTransformerLayerParams + estNonLayer;
     const targetNonTableB = Math.max(0.05, finalTotalParamsB - (sparseTableParamsB ?? 0));
     if (estBodyTotal > 0) {
-      const layerFrac = Math.min(0.98, Math.max(0.25, estTransformerLayerParams / estBodyTotal));
+      const layerFrac = Math.min(0.998, Math.max(0.25, estTransformerLayerParams / estBodyTotal));
       transformerLayersParamsB = round2(targetNonTableB * layerFrac);
       nonLayerParamsB = round2(Math.max(0, targetNonTableB - transformerLayersParamsB));
     }

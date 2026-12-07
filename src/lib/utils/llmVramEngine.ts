@@ -340,6 +340,11 @@ export interface HardwareMatrixRow {
   readonly maxSafeContextTokens: number;
   readonly minGpusNeeded: number;
   readonly isClusterFeasible: boolean;
+  readonly isMoeStreamingActive: boolean;
+  readonly hotExpertFraction: number;
+  readonly coldExpertsGB: number;
+  readonly requiredHostRamGB: number;
+  readonly nvmeExpertSpillGB: number;
 }
 
 const GIB = 1024 ** 3;
@@ -1201,18 +1206,23 @@ export interface WeightBuckets {
 
 /**
  * Computes Zipfian / power-law dynamic hot-expert cache hit rate for MoE streaming (Strata).
- * Higher expert granularity (e.g. 256-512 routed experts) exhibits stronger domain/session locality.
+ * Higher expert granularity (e.g. 256-512 routed experts) exhibits stronger domain/session locality,
+ * while tiny caches below 2x a single token's active working set (k/E) smoothly damp toward 0 due to thrashing.
  */
 export function computeZipfianExpertHitRate(
   hotExpertFraction: number,
   numExperts?: number,
+  expertsPerTok?: number,
 ): number {
   const f = Math.max(0, Math.min(1, hotExpertFraction));
   if (f <= 0) return 0;
   if (f >= 0.999) return 1;
   const effectiveE = Math.max(4, numExperts ?? 64);
+  const effectiveK = Math.max(1, Math.min(effectiveE - 1, expertsPerTok ?? 2));
   const zipfGamma = Math.max(0.22, Math.min(0.52, 0.62 - 0.065 * Math.log2(effectiveE)));
-  return Math.max(f, Math.min(0.995, Math.pow(f, zipfGamma)));
+  const rawZipf = Math.pow(f, zipfGamma);
+  const workingSetScale = Math.min(1, f / ((2 * effectiveK) / effectiveE));
+  return Math.max(0, Math.min(0.995, rawZipf * workingSetScale));
 }
 
 /**
@@ -1296,7 +1306,7 @@ export function computeInferenceWeightBuckets(
       const layerParamsB =
         model.transformerLayersParamsB ??
         Math.max(nonTableParamsB * 0.55, nonTableParamsB - nonLayerParamsB);
-      const layerShare = Math.min(0.99, Math.max(0.2, layerParamsB / nonTableParamsB));
+      const layerShare = Math.min(0.998, Math.max(0.2, layerParamsB / nonTableParamsB));
       transformerLayersGB = nonTableWeightsGB * layerShare;
       nonLayerGB = Math.max(0, nonTableWeightsGB - transformerLayersGB);
     }
@@ -1329,6 +1339,7 @@ export function computeInferenceWeightBuckets(
           Math.max(1, Math.round(E * Math.min(0.35, model.activeParamsB / nonTableParamsB))),
       ),
     );
+    const maxAnalyticalRoutedShare = E >= 128 ? 0.985 : 0.965;
 
     if (
       isAtNativeQuant &&
@@ -1345,11 +1356,11 @@ export function computeInferenceWeightBuckets(
     } else {
       const inactiveParamsB = Math.max(0, nonTableParamsB - model.activeParamsB);
       const estRoutedB = Math.min(
-        layerParamsB * 0.96,
+        layerParamsB * maxAnalyticalRoutedShare,
         inactiveParamsB * (E / Math.max(1, E - k)),
       );
       const routedShareOfLayers = Math.min(
-        0.96,
+        maxAnalyticalRoutedShare,
         Math.max(0.15, estRoutedB / Math.max(0.1, layerParamsB)),
       );
       routedExpertsGB = transformerLayersGB * routedShareOfLayers;
@@ -1364,7 +1375,7 @@ export function computeInferenceWeightBuckets(
       const estRoutedParamsB =
         model.routedExpertsParamsB ??
         Math.min(
-          layerParamsB * 0.96,
+          layerParamsB * maxAnalyticalRoutedShare,
           Math.max(0, nonTableParamsB - model.activeParamsB) * (E / Math.max(1, E - k)),
         );
       const estActiveRoutedB = estRoutedParamsB * (k / E);
@@ -2074,6 +2085,7 @@ function buildRunCommand(
   offloadedTableGB: number,
   sparseTableGB: number,
   strataMeta?: {
+    readonly status: FitStatus;
     readonly isMoeStreamingMode: boolean;
     readonly isMoeStreamingActive: boolean;
     readonly hotExpertCacheGB: number;
@@ -2082,6 +2094,9 @@ function buildRunCommand(
     readonly nvmeTableGB: number;
     readonly nvmeExpertSpillGB: number;
     readonly ramStreamedKvGB: number;
+    readonly nonExpertWeightsGB: number;
+    readonly pinnedFloorGB: number;
+    readonly usableVramGB: number;
   },
 ): { label: string; command: string } {
   const repo = model.hfRepoId ?? `<org/${model.id}>`;
@@ -2226,11 +2241,26 @@ function buildRunCommand(
 
     if (!model.isMoE || gpu.isUnified) {
       const reason = !model.isMoE
-        ? 'Dense model (no routed MoE experts to stream); all weights stay resident.'
-        : 'Unified Memory shares GPU and System RAM; MoE RAM streaming is designed for discrete GPUs.';
+        ? 'Dense model (no routed MoE experts to stream) — Strata targets sparse MoEs; use llama.cpp or vLLM instead.'
+        : 'Unified Memory shares GPU and System RAM; MoE RAM streaming is designed for discrete GPUs (use llama.cpp / MLX instead).';
       return {
         label: 'Strata Launch Command',
         command: `# ${reason}\nstrata launch --model ${repo} --max-context ${state.contextLength} --vram-reserve-mib ${reserveMib}${strataKvFlag}${kvStreamFlag}`,
+      };
+    }
+
+    if (strataMeta?.status === 'oom') {
+      const oomDetail =
+        strataMeta.nonExpertWeightsGB > strataMeta.usableVramGB
+          ? `Pinned non-expert backbone (${round1(strataMeta.nonExpertWeightsGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB) — use a smaller quant or more VRAM`
+          : `Pinned non-expert backbone + KV/runtime (${round1(strataMeta.pinnedFloorGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB) — ${state.contextLength > STRATA_KV_RESIDENT_TOKENS && !state.kvStreaming ? 'enable --kv-streaming, ' : ''}use a smaller quant, or add VRAM`;
+      const ramLine =
+        strataMeta.requiredHostRamGB > 0.05
+          ? `\n# Routed expert pool requires ~${round1(strataMeta.requiredHostRamGB)} GB pinned Host RAM${offloadedTableGB > 0 ? ` (+ ${round1(offloadedTableGB)} GB lookup table RAM/NVMe)` : ''}`
+          : '';
+      return {
+        label: 'Strata MoE Streaming Command',
+        command: `# OOM: ${oomDetail}${ramLine}\nstrata launch --model ${repo} --max-context ${state.contextLength} --expert-cache auto --vram-reserve-mib ${reserveMib}${strataKvFlag}${kvStreamFlag}${archCompatNote}`,
       };
     }
 
@@ -3257,16 +3287,21 @@ function calculateVramBreakdownInternal(
         hotExpertCacheGB = Math.min(routedExpertsGB, availableForCache);
         coldExpertsGB = Math.max(0, routedExpertsGB - hotExpertCacheGB);
         hotExpertFraction = routedExpertsGB > 0 ? hotExpertCacheGB / routedExpertsGB : 1;
-        expertCacheHitRate = computeZipfianExpertHitRate(hotExpertFraction, model.numExperts);
+        expertCacheHitRate = computeZipfianExpertHitRate(
+          hotExpertFraction,
+          model.numExperts,
+          model.expertsPerTok,
+        );
         gpuWeightsGB = nonExpertWeightsGB + hotExpertCacheGB;
         ramOffloadGB = offloadedTableGB + coldExpertsGB;
         isMoeStreamingActive = coldExpertsGB > 0.05;
       }
 
       // 3-Tier Host RAM & NVMe Budget Accounting:
-      // Strata pins the full routed-expert pool in Host DDR5 RAM when streaming so misses never stall on disk.
+      // Strata pins the full routed-expert pool in Host DDR5 RAM whenever cold experts cannot fit in VRAM
+      // (including the OOM branch so Host RAM requirement is reported truthfully rather than 0 GB).
       const pinnedExpertsAndKvRamGB =
-        (isMoeStreamingActive ? routedExpertsGB : 0) + ramStreamedKvGB;
+        (isMoeStreamingActive || coldExpertsGB > 0.05 ? routedExpertsGB : 0) + ramStreamedKvGB;
       if (state.hostRamGB > 0) {
         const usableHostRamGB = state.hostRamGB * 0.85;
         const ramForExpertsAndKv = Math.min(usableHostRamGB, pinnedExpertsAndKvRamGB);
@@ -3566,12 +3601,22 @@ function calculateVramBreakdownInternal(
     verdict = `Exceeds ${gpuLabel} by +${displayOverflowGB} GB (${displayTotalVramGB} GB needed vs ${capLabel}). Pick a 1-click Make It Fit option below.`;
   } else if (state.mode === 'inference') {
     const comfort = status === 'tight' ? 'Fits tightly' : 'Fits comfortably';
+    const isKvStreamNvmeBound =
+      isMoeStreamingMode && state.kvStreaming && nvmeExpertSpillGB > 0.1;
     const ctxNote =
       maxSafeContextTokens >= 1048576
-        ? '1M+ max context'
+        ? isKvStreamNvmeBound
+          ? '1M+ max context (NVMe-bound)'
+          : '1M+ max context'
         : isContextArchCapped
-          ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (VRAM allows ~${formatContextLabel(maxVramContextTokens)})`
-          : `room for ~${formatContextLabel(maxSafeContextTokens)} max context`;
+          ? isKvStreamNvmeBound
+            ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (streamed ~${formatContextLabel(maxVramContextTokens)}, NVMe-bound)`
+            : isMoeStreamingMode && state.kvStreaming
+              ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (RAM-streamed KV ~${formatContextLabel(maxVramContextTokens)})`
+              : `model native cap ${formatContextLabel(maxSafeContextTokens)} (VRAM allows ~${formatContextLabel(maxVramContextTokens)})`
+          : isKvStreamNvmeBound
+            ? `room for ~${formatContextLabel(maxSafeContextTokens)} max context (NVMe-bound)`
+            : `room for ~${formatContextLabel(maxSafeContextTokens)} max context`;
     const speedNote =
       estimatedTokPerSec !== null
         ? batchedTokPerSec !== null
@@ -3632,6 +3677,7 @@ function calculateVramBreakdownInternal(
     sparseTableGB,
     isMoeStreamingMode
       ? {
+          status,
           isMoeStreamingMode,
           isMoeStreamingActive,
           hotExpertCacheGB,
@@ -3640,6 +3686,9 @@ function calculateVramBreakdownInternal(
           nvmeTableGB,
           nvmeExpertSpillGB,
           ramStreamedKvGB,
+          nonExpertWeightsGB,
+          pinnedFloorGB: nonExpertWeightsGB + vramKvGB + runtimeOverheadGB,
+          usableVramGB: cap.usableGB,
         }
       : undefined,
   );
@@ -4102,6 +4151,11 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
       maxSafeContextTokens: res.maxSafeContextTokens,
       minGpusNeeded,
       isClusterFeasible,
+      isMoeStreamingActive: res.isMoeStreamingActive,
+      hotExpertFraction: res.hotExpertFraction,
+      coldExpertsGB: res.coldExpertsGB,
+      requiredHostRamGB: res.requiredHostRamGB,
+      nvmeExpertSpillGB: res.nvmeExpertSpillGB,
     };
   });
 }
@@ -4305,7 +4359,9 @@ export function buildSpecCardViewModel(
       : breakdown.isMoeStreamingActive
         ? breakdown.nvmeExpertSpillGB > 0.1
           ? `STREAM · NVME SPILL`
-          : `STREAMING (${Math.round(breakdown.expertCacheHitRate * 100)}% HIT)`
+          : breakdown.hotExpertFraction < 0.02
+            ? `TIGHT / LOW CACHE`
+            : `STREAMING (${Math.round(breakdown.expertCacheHitRate * 100)}% HIT)`
         : breakdown.status === 'tight'
           ? `TIGHT FIT (${breakdown.utilizationPct}%)`
           : `FITS (${breakdown.utilizationPct}%)`;
@@ -4373,18 +4429,32 @@ export function buildSpecCardViewModel(
             : undefined
       : undefined;
 
+  const isKvStreamNvmeBound =
+    state.mode === 'inference' &&
+    breakdown.isMoeStreamingMode &&
+    state.kvStreaming &&
+    breakdown.nvmeExpertSpillGB > 0.1;
+
   const kpis = [
     {
       label: state.mode === 'inference' ? 'MAX SAFE CONTEXT' : 'MAX SEQ LENGTH',
       value:
         breakdown.maxSafeContextTokens >= 1048576
-          ? '1M+ tokens'
+          ? isKvStreamNvmeBound
+            ? '1M+ (NVMe-bound)'
+            : '1M+ tokens'
           : breakdown.maxSafeContextTokens > 0
             ? `~${formatContextLabel(breakdown.maxSafeContextTokens)} tokens`
             : 'Weights exceed VRAM',
       sublabel: breakdown.isContextArchCapped
-        ? `Model cap (VRAM ~${formatContextLabel(breakdown.maxVramContextTokens)})`
-        : undefined,
+        ? isKvStreamNvmeBound
+          ? `Model cap (1M+ NVMe-bound)`
+          : state.mode === 'inference' && breakdown.isMoeStreamingMode && state.kvStreaming
+            ? `Model cap (RAM KV ~${formatContextLabel(breakdown.maxVramContextTokens)})`
+            : `Model cap (VRAM ~${formatContextLabel(breakdown.maxVramContextTokens)})`
+        : isKvStreamNvmeBound
+          ? 'NVMe-bound (spills from RAM)'
+          : undefined,
     },
     {
       label: state.mode === 'inference' ? 'EST. DECODE SPEED' : 'TRAINABLE PARAMS',

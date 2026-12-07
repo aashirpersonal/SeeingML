@@ -1039,7 +1039,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       : breakdown.isMoeStreamingActive
         ? breakdown.nvmeExpertSpillGB > 0.1
           ? `STREAM · NVME SPILL`
-          : `STREAMING · ${Math.round(breakdown.expertCacheHitRate * 100)}% HIT`
+          : breakdown.hotExpertFraction < 0.02
+            ? `TIGHT / LOW CACHE`
+            : `STREAMING · ${Math.round(breakdown.expertCacheHitRate * 100)}% HIT`
         : breakdown.status === 'tight'
           ? `TIGHT · ${breakdown.utilizationPct}%`
           : `FITS · ${breakdown.utilizationPct}%`;
@@ -2732,7 +2734,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
                             breakdown.status === 'oom'
                               ? 'bg-[var(--color-domain-6)]/15 text-[var(--color-domain-6)]'
-                              : breakdown.nvmeExpertSpillGB > 0.1
+                              : breakdown.nvmeExpertSpillGB > 0.1 ||
+                                  (breakdown.isMoeStreamingActive && breakdown.hotExpertFraction < 0.02)
                                 ? 'bg-[var(--color-domain-5)]/15 text-[var(--color-domain-5)]'
                                 : 'bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]'
                           }`}
@@ -2740,7 +2743,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           {breakdown.status === 'oom'
                             ? 'Backbone exceeds VRAM'
                             : breakdown.isMoeStreamingActive
-                              ? `~${hitPct}% hit · ~${round1(breakdown.requiredHostRamGB)} GB RAM`
+                              ? breakdown.hotExpertFraction < 0.02
+                                ? `Low cache (~${hitPct}% hit · ~${round1(breakdown.requiredHostRamGB)} GB RAM)`
+                                : `~${hitPct}% hit · ~${round1(breakdown.requiredHostRamGB)} GB RAM`
                               : '100% Experts in VRAM'}
                         </span>
                       </div>
@@ -2763,8 +2768,20 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-[var(--color-text)]">GPU Hot-Expert Cache</span>
-                          <span className="rounded-full bg-[var(--color-domain-7)]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-domain-7)]">
-                            {vramSharePct}% in VRAM → ~{hitPct}% hit
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                              breakdown.status === 'oom'
+                                ? 'bg-[var(--color-domain-6)]/15 text-[var(--color-domain-6)]'
+                                : breakdown.isMoeStreamingActive && breakdown.hotExpertFraction < 0.02
+                                  ? 'bg-[var(--color-domain-5)]/18 text-[var(--color-domain-5)]'
+                                  : 'bg-[var(--color-domain-7)]/15 text-[var(--color-domain-7)]'
+                            }`}
+                          >
+                            {breakdown.status === 'oom'
+                              ? '0% in VRAM · OOM'
+                              : breakdown.isMoeStreamingActive && breakdown.hotExpertFraction < 0.02
+                                ? `${vramSharePct}% in VRAM · Low cache (~${hitPct}% hit)`
+                                : `${vramSharePct}% in VRAM → ~${hitPct}% hit`}
                           </span>
                           <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
                             {breakdown.displayHotExpertCacheGB} / {round1(breakdown.routedExpertsGB)} GB routed
@@ -2793,7 +2810,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     </div>
 
                     {/* Tier 2: System RAM Pool (Warm Tier) */}
-                    {breakdown.isMoeStreamingActive && (
+                    {(breakdown.isMoeStreamingActive || breakdown.coldExpertsGB > 0.05) && (
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -3184,25 +3201,47 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               <span className="block font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
                 Max Context
               </span>
-              <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
-                {breakdown.maxSafeContextTokens >= 1048576
-                  ? '1M+'
-                  : breakdown.maxSafeContextTokens > 0
-                    ? `~${formatContextLabel(breakdown.maxSafeContextTokens)}`
-                    : '0 (OOM)'}
-              </span>
-              {breakdown.isContextArchCapped && (
-                <span className="block text-[11px] font-medium text-[var(--color-domain-5)]">
-                  Model cap (VRAM ~{formatContextLabel(breakdown.maxVramContextTokens)})
-                </span>
-              )}
-              {state.mode !== 'inference' && !breakdown.isContextArchCapped && breakdown.maxSafeContextTokens > 0 && (
-                <span className="block text-[11px] font-medium text-[var(--color-text-muted)]">
-                  {state.flashAttnChunkedCe
-                    ? 'Chunked CE (Liger/Unsloth)'
-                    : `Full FP32 logits (${Math.round(breakdown.resolvedModel.vocabSize / 1000)}K vocab)`}
-                </span>
-              )}
+              {(() => {
+                const isKvStreamNvmeBound =
+                  state.mode === 'inference' &&
+                  breakdown.isMoeStreamingMode &&
+                  state.kvStreaming &&
+                  breakdown.nvmeExpertSpillGB > 0.1;
+                return (
+                  <>
+                    <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
+                      {breakdown.maxSafeContextTokens >= 1048576
+                        ? isKvStreamNvmeBound
+                          ? '1M+ (NVMe-bound)'
+                          : '1M+'
+                        : breakdown.maxSafeContextTokens > 0
+                          ? `~${formatContextLabel(breakdown.maxSafeContextTokens)}`
+                          : '0 (OOM)'}
+                    </span>
+                    {breakdown.isContextArchCapped && (
+                      <span className="block text-[11px] font-medium text-[var(--color-domain-5)]">
+                        {isKvStreamNvmeBound
+                          ? `Model cap (1M+ NVMe-bound)`
+                          : state.mode === 'inference' && breakdown.isMoeStreamingMode && state.kvStreaming
+                            ? `Model cap (RAM KV ~${formatContextLabel(breakdown.maxVramContextTokens)})`
+                            : `Model cap (VRAM ~${formatContextLabel(breakdown.maxVramContextTokens)})`}
+                      </span>
+                    )}
+                    {!breakdown.isContextArchCapped && isKvStreamNvmeBound && breakdown.maxSafeContextTokens > 0 && (
+                      <span className="block text-[11px] font-medium text-[var(--color-domain-5)]">
+                        NVMe-bound (spills from RAM)
+                      </span>
+                    )}
+                    {state.mode !== 'inference' && !breakdown.isContextArchCapped && breakdown.maxSafeContextTokens > 0 && (
+                      <span className="block text-[11px] font-medium text-[var(--color-text-muted)]">
+                        {state.flashAttnChunkedCe
+                          ? 'Chunked CE (Liger/Unsloth)'
+                          : `Full FP32 logits (${Math.round(breakdown.resolvedModel.vocabSize / 1000)}K vocab)`}
+                      </span>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
@@ -3648,26 +3687,32 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     ? 'var(--color-domain-5)'
                     : 'var(--color-domain-6)';
               const isStreamingRow =
-                state.mode === 'inference' &&
-                state.runtime === 'strata' &&
-                breakdown.resolvedModel.isMoE &&
-                !row.gpu.isCpuOnly &&
-                !row.gpu.isUnified &&
-                row.status !== 'oom';
+                row.status !== 'oom' &&
+                row.isMoeStreamingActive &&
+                row.coldExpertsGB > 0.05 &&
+                row.hotExpertFraction < 0.999;
+              const streamingRamLabel =
+                isStreamingRow && row.requiredHostRamGB > 0.1
+                  ? `+ ${row.requiredHostRamGB >= 10 ? Math.round(row.requiredHostRamGB) : round1(row.requiredHostRamGB)} GB RAM`
+                  : null;
               const statusLabel =
-                row.status === 'fit'
-                  ? isStreamingRow
-                    ? 'Streams'
-                    : 'Fits'
-                  : row.status === 'tight'
-                    ? isStreamingRow
-                      ? 'Stream (Tight)'
-                      : 'Tight'
-                    : isSingleNodeCpuOnly(row.gpu)
-                      ? 'Too big'
-                      : !row.isClusterFeasible
-                        ? 'Needs cluster'
-                        : `OOM · ${row.minGpusNeeded}x`;
+                row.status === 'oom'
+                  ? isSingleNodeCpuOnly(row.gpu)
+                    ? 'Too big'
+                    : !row.isClusterFeasible
+                      ? 'Needs cluster'
+                      : `OOM · ${row.minGpusNeeded}x`
+                  : isStreamingRow
+                    ? row.nvmeExpertSpillGB > 0.1
+                      ? 'Stream · NVMe'
+                      : row.hotExpertFraction < 0.02
+                        ? 'Tight / Low Cache'
+                        : row.status === 'tight'
+                          ? 'Stream (Tight)'
+                          : 'Streams'
+                    : row.status === 'fit'
+                      ? 'Fits'
+                      : 'Tight';
 
               return (
                 <button
@@ -3736,16 +3781,18 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     </span>
                   </div>
 
-                  {(row.gpu.priceUsd || row.gpu.cloudUsdPerHr) && (
-                    <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-1.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                  {(row.gpu.priceUsd || row.gpu.cloudUsdPerHr || streamingRamLabel) && (
+                    <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[var(--color-border-subtle)] pt-1.5 font-mono text-[11px] text-[var(--color-text-muted)]">
                       <span>
                         {row.gpu.priceUsd
                           ? row.status === 'oom' && row.isClusterFeasible && row.minGpusNeeded > 1
                             ? `~$${(row.gpu.priceUsd * row.minGpusNeeded).toLocaleString()} (${row.minGpusNeeded}x)`
-                            : `~$${row.gpu.priceUsd.toLocaleString()}`
-                          : row.status === 'oom' && row.isClusterFeasible && row.minGpusNeeded > 1
-                            ? `~$${((row.gpu.cloudUsdPerHr ?? 0) * row.minGpusNeeded).toFixed(2)}/hr (${row.minGpusNeeded}x)`
-                            : `~$${row.gpu.cloudUsdPerHr?.toFixed(2)}/hr cloud`}
+                            : `~$${row.gpu.priceUsd.toLocaleString()}${streamingRamLabel ? ` ${streamingRamLabel}` : ''}`
+                          : row.gpu.cloudUsdPerHr
+                            ? row.status === 'oom' && row.isClusterFeasible && row.minGpusNeeded > 1
+                              ? `~$${((row.gpu.cloudUsdPerHr ?? 0) * row.minGpusNeeded).toFixed(2)}/hr (${row.minGpusNeeded}x)`
+                              : `~$${row.gpu.cloudUsdPerHr.toFixed(2)}/hr${streamingRamLabel ? ` ${streamingRamLabel}` : ' cloud'}`
+                            : streamingRamLabel}
                       </span>
                       {row.tokPerSecPer1kUsd !== null ? (
                         <span className="text-[var(--color-accent-text)]">
