@@ -116,7 +116,11 @@ function detectNativeQuant(
         return { quantId: 'fp8', note: 'Native FP8 safetensors' };
       }
       if (packedIntCount / total >= 0.6 && isPackedFp4) {
-        return { quantId: 'nvfp4', note: 'Native MXFP4 safetensors' };
+        const isNvfp4 = qMethod.includes('nvfp4');
+        return {
+          quantId: isNvfp4 ? 'nvfp4' : 'mxfp4',
+          note: isNvfp4 ? 'Native NVFP4 safetensors' : 'Native MXFP4 safetensors',
+        };
       }
       if (f32Count / total >= 0.8) {
         return { quantId: 'fp32', note: 'Native FP32 safetensors' };
@@ -124,8 +128,17 @@ function detectNativeQuant(
     }
   }
 
-  if (qMethod.includes('mxfp4') || qMethod.includes('fp4') || qMethod.includes('nvfp4')) {
-    return { quantId: 'nvfp4', note: `Native ${qMethod.toUpperCase()} weights` };
+  if (qMethod.includes('mxfp4')) {
+    return { quantId: 'mxfp4', note: 'Native MXFP4 weights (4.25 bpw)' };
+  }
+  if (qMethod.includes('nvfp4')) {
+    return { quantId: 'nvfp4', note: 'Native NVFP4 weights (4.5 bpw)' };
+  }
+  if (qMethod.includes('fp4')) {
+    return {
+      quantId: block32 ? 'mxfp4' : 'nvfp4',
+      note: `Native ${block32 ? 'MXFP4' : 'FP4'} weights`,
+    };
   }
   if (qMethod === 'fp8' || qMethod.includes('fbgemm_fp8')) {
     if (expertDtype.includes('fp4')) {
@@ -169,9 +182,20 @@ function estimateVisionEncoderParams(root: Record<string, unknown>): number {
   const vHidden = posNum(vCfg.hidden_size) ?? posNum(vCfg.width) ?? posNum(vCfg.embed_dim);
   if (vLayers && vHidden) {
     const vInter = posNum(vCfg.intermediate_size) ?? vHidden * 4;
-    total = vLayers * (4 * vHidden * vHidden + 2 * vHidden * vInter);
+    total = vLayers * (4 * vHidden * vHidden + 3 * vHidden * vInter);
   }
   return total;
+}
+
+function estimateAudioEncoderParams(root: Record<string, unknown>): number {
+  const aCfg = asObj(root.audio_config);
+  if (!aCfg) return 0;
+  const aLayers = posNum(aCfg.num_hidden_layers) ?? posNum(aCfg.layers) ?? 12;
+  const aHidden = posNum(aCfg.hidden_size) ?? posNum(aCfg.d_model);
+  if (!aHidden) return 0;
+  const aInter = posNum(aCfg.intermediate_size) ?? aHidden * 4;
+  // Conformer audio blocks use Macaron dual-FFN + self-attention + conv subsampling (~2x FFN + attn)
+  return aLayers * (4 * aHidden * aHidden + 6 * aHidden * aInter);
 }
 
 export function parseHuggingFaceConfigJson(
@@ -288,11 +312,16 @@ export function parseHuggingFaceConfigJson(
     notes.push(`GQA (${numHeads} Q / ${rawKvHeads} KV heads, d=${headDim})`);
   }
 
-  // Detect Cross-Layer KV Sharing (e.g. Gemma 3n / Gemma 4 PLE num_kv_shared_layers)
-  if (!kvEffectiveLayers && numKvSharedLayers && numKvSharedLayers < layers) {
-    kvEffectiveLayers = Math.max(1, layers - numKvSharedLayers);
-    notes.push(`Cross-layer KV sharing (${kvEffectiveLayers}/${layers} unique KV layers)`);
-  }
+  // Detect Cross-Layer KV Sharing + Global Attention overrides (Gemma 4 E2B/E4B/26B/31B)
+  const rawGlobalHeadDim = posNum(cfg.global_head_dim) ?? posNum(root.global_head_dim);
+  const globalHeadDim = rawGlobalHeadDim && rawGlobalHeadDim !== headDim ? rawGlobalHeadDim : undefined;
+  const rawGlobalKvHeads =
+    posNum(cfg.num_global_key_value_heads) ?? posNum(root.num_global_key_value_heads);
+  const globalKvHeads =
+    rawGlobalKvHeads && rawGlobalKvHeads !== rawKvHeads ? rawGlobalKvHeads : undefined;
+
+  let kvGlobalLayers: number | undefined;
+  let kvLocalLayers: number | undefined;
 
   // Detect Hybrid SSM / Mamba-2 / Gated DeltaNet / KDA / ShortConv layer ratio
   let attentionLayerRatio: number | undefined;
@@ -396,14 +425,30 @@ export function parseHuggingFaceConfigJson(
 
   if (rawLayerTypes && rawLayerTypes.length > 0 && slidingWindow) {
     const strTypes = rawLayerTypes.map((t) => String(t).toLowerCase());
-    const localCount = strTypes.filter((t) => t === 'sliding_attention' || t === 'local').length;
-    const attnPool = strTypes.filter(
+    // When num_kv_shared_layers is set (e.g. Gemma 4 E2B/E4B), only the first (layers - num_kv_shared_layers) own a KV cache!
+    const ownedCount =
+      numKvSharedLayers && numKvSharedLayers < strTypes.length
+        ? Math.max(1, strTypes.length - numKvSharedLayers)
+        : strTypes.length;
+    const ownedTypes = strTypes.slice(0, ownedCount);
+    const localCount = ownedTypes.filter((t) => t === 'sliding_attention' || t === 'local').length;
+    const attnPool = ownedTypes.filter(
       (t) => (t.includes('attention') && !t.includes('linear')) || t === 'local' || t === 'global',
     ).length;
+    const globalCount = Math.max(0, (attnPool || ownedTypes.length) - localCount);
     if (localCount > 0) {
-      swaLocalRatio = round3(localCount / Math.max(localCount, attnPool || strTypes.length));
+      swaLocalRatio = round3(localCount / Math.max(localCount, attnPool || ownedTypes.length));
       swaWindow = slidingWindow;
-      notes.push(`SWA (${localCount}/${attnPool || strTypes.length} attn layers @ ${slidingWindow})`);
+      if (!isCsa2) {
+        kvGlobalLayers = globalCount;
+        kvLocalLayers = localCount;
+      }
+      const globalDimTag = globalHeadDim ? ` (d=${globalHeadDim}${globalKvHeads ? `, ${globalKvHeads}KV` : ''})` : '';
+      const sharedTag =
+        numKvSharedLayers && numKvSharedLayers > 0 ? ` · ${numKvSharedLayers} shared KV` : '';
+      notes.push(
+        `KV: ${globalCount} global${globalDimTag} + ${localCount} SWA@${slidingWindow}${sharedTag}`,
+      );
     }
   } else if (slidingWindow && swaPattern && swaPattern > 1) {
     swaLocalRatio = round3((swaPattern - 1) / swaPattern);
@@ -413,6 +458,12 @@ export function parseHuggingFaceConfigJson(
     swaLocalRatio = 1;
     swaWindow = slidingWindow;
     notes.push(`Sliding window @ ${slidingWindow} tokens`);
+  }
+
+  // Fallback for Cross-Layer KV sharing without layer_types SWA breakdown
+  if (!kvEffectiveLayers && kvGlobalLayers === undefined && numKvSharedLayers && numKvSharedLayers < layers) {
+    kvEffectiveLayers = Math.max(1, layers - numKvSharedLayers);
+    notes.push(`Cross-layer KV sharing (${kvEffectiveLayers}/${layers} unique KV layers)`);
   }
 
   // Estimate total and active parameter counts accurately from architecture dimensions
@@ -527,7 +578,7 @@ export function parseHuggingFaceConfigJson(
     const qParams = qRank
       ? hiddenDim * qRank + qRank * numHeads * qHead
       : hiddenDim * numHeads * qHead;
-    const kvParams = hiddenDim * (rawKvHeads * (headDim + (qkRope ?? 0))) * (isCsa2 ? 1 : 2);
+    const kvParams = 2 * hiddenDim * (rawKvHeads * (headDim + (qkRope ?? 0)));
     const oParams = oRank
       ? numHeads * headDim * oRank + oRank * hiddenDim
       : numHeads * headDim * hiddenDim;
@@ -541,16 +592,21 @@ export function parseHuggingFaceConfigJson(
 
   // Engram n-gram external hash tables (non-uniform, host-RAM offloadable, O(1) lookup)
   let engramParams = 0;
+  let engramGateActiveParams = 0;
   let offloadableTableGB: number | undefined;
   let offloadableTableLabel: string | undefined;
   if (Array.isArray(cfg.engram_num_embeddings) && cfg.engram_num_embeddings.length > 0) {
     const engramDim = posNum(cfg.engram_head_dim) ?? 256;
+    const engramHeads = posNum(cfg.engram_n_heads) ?? 8;
     const totalRows = cfg.engram_num_embeddings.reduce(
       (sum: number, n: unknown) => sum + (typeof n === 'number' && Number.isFinite(n) ? n : 0),
       0,
     );
     if (totalRows > 0) {
       engramParams = totalRows * engramDim;
+      // Per-layer Engram key/value gate projections active during forward pass
+      engramGateActiveParams =
+        cfg.engram_num_embeddings.length * 3 * (engramHeads * engramDim) * hiddenDim;
       // Engram tables are stored in FP8 (1 B/param; ~183.1 GiB for 196.6B)
       offloadableTableGB = round1(engramParams / 1024 ** 3);
       const layerIds = Array.isArray(cfg.engram_layer_ids) ? cfg.engram_layer_ids.join(', ') : '';
@@ -561,6 +617,24 @@ export function parseHuggingFaceConfigJson(
         `Engram tables: ${round1(engramParams / 1e9)}B params (~${offloadableTableGB} GiB FP8, host-RAM offloadable)`,
       );
     }
+  }
+
+  // Per-Layer Embeddings (PLE, e.g. Gemma 4 E2B/E4B: vocab_size_per_layer_input * hidden_size_per_layer_input * layers)
+  // O(1) lookup per token (not streamed during text decode), unquantized BF16 nn.Embedding in QLoRA, CPU/RAM offloadable!
+  const pleVocab = posNum(cfg.vocab_size_per_layer_input) ?? posNum(root.vocab_size_per_layer_input);
+  const pleDim = posNum(cfg.hidden_size_per_layer_input) ?? posNum(root.hidden_size_per_layer_input);
+  let pleParams = 0;
+  let pleParamsB: number | undefined;
+  if (pleVocab && pleDim) {
+    pleParams = pleVocab * pleDim * layers;
+    pleParamsB = round2(pleParams / 1e9);
+    if (!offloadableTableGB) {
+      offloadableTableGB = round2((pleParams * 2) / 1024 ** 3);
+      offloadableTableLabel = `Per-Layer Embeddings (PLE, ${pleParamsB}B)`;
+    }
+    notes.push(
+      `PLE tables: ${pleParamsB}B params (~${round1((pleParams * 2) / 1024 ** 3)} GiB BF16, O(1) lookup & CPU-offloadable)`,
+    );
   }
 
   // DSpark speculative / auxiliary routed expert layers
@@ -607,6 +681,7 @@ export function parseHuggingFaceConfigJson(
   // Autoregressive decode computes the output lm_head matmul (1x vocab * hidden); input lookup is O(1)
   const activeEmbedParams = vocabSize * hiddenDim;
   const visionParams = estimateVisionEncoderParams(root);
+  const audioParams = estimateAudioEncoderParams(root);
 
   const totalAttnAndSsm =
     attnLayersCount * attnParamsPerLayer + hybridMambaCount * mambaParamsPerLayer;
@@ -614,15 +689,19 @@ export function parseHuggingFaceConfigJson(
   const rawEstTotal =
     totalEmbedParams +
     engramParams +
+    pleParams +
     dsparkTotalParams +
     visionParams +
+    audioParams +
     totalAttnAndSsm +
     denseLayers * denseMlpPerLayer +
     moeLayers * moeTotalMlpPerLayer;
 
   const activeExpertParams = moeLayers * moeActiveMlpPerLayer + dsparkActiveParams;
+  // On dual-encoder/CSA2 decode (e.g. DeepSeek-V4.1), include untied input+output embeddings & Engram projections
   const rawEstActive =
-    activeEmbedParams +
+    (isCsa2 ? totalEmbedParams : activeEmbedParams) +
+    engramGateActiveParams +
     totalAttnAndSsm +
     denseLayers * denseMlpPerLayer +
     activeExpertParams;
@@ -641,6 +720,11 @@ export function parseHuggingFaceConfigJson(
       finalActiveParamsB = round2(
         Math.max(0.1, Math.min(exactTotalB, estActiveB > 0.15 ? estActiveB : exactTotalB * activeRatio)),
       );
+    } else if (pleParams > 0) {
+      // Dense edge PLE models (e.g. Gemma 4 E2B/E4B): text decode streams ONLY the text backbone,
+      // NOT the O(1) PLE embedding lookup table or dormant vision/audio encoders!
+      const nonTextStreamB = (pleParams + visionParams + audioParams) / 1e9;
+      finalActiveParamsB = round2(Math.max(0.3, exactTotalB - nonTextStreamB));
     } else {
       finalActiveParamsB = exactTotalB;
     }
@@ -653,8 +737,16 @@ export function parseHuggingFaceConfigJson(
       `MoE (${numExperts} experts, ${expertsPerTok} active/tok -> ~${finalActiveParamsB}B decode active)`,
     );
   }
-  if (visionParams > 0 || asObj(root.vision_config)) {
-    notes.push('Multimodal (Vision encoder included)');
+  if (visionParams > 0 || asObj(root.vision_config) || audioParams > 0 || asObj(root.audio_config)) {
+    const hasAudio = audioParams > 0 || Boolean(asObj(root.audio_config));
+    const hasVision = visionParams > 0 || Boolean(asObj(root.vision_config));
+    notes.push(
+      hasVision && hasAudio
+        ? 'Multimodal (Vision + Audio encoders included)'
+        : hasAudio
+          ? 'Multimodal (Audio encoder included)'
+          : 'Multimodal (Vision encoder included)',
+    );
   }
 
   const nativeQuant = detectNativeQuant(root, cfg, hubMeta);
@@ -699,6 +791,7 @@ export function parseHuggingFaceConfigJson(
       hfRepoId: cleanRepo || undefined,
       totalParamsB: finalTotalParamsB,
       activeParamsB: finalActiveParamsB,
+      isMoE,
       layers,
       hiddenDim,
       numHeads,
@@ -712,6 +805,11 @@ export function parseHuggingFaceConfigJson(
       mlaLatentDim,
       attentionLayerRatio,
       kvEffectiveLayers,
+      kvGlobalLayers,
+      kvLocalLayers,
+      globalHeadDim,
+      globalKvHeads,
+      pleParamsB,
       kvNativeBytesPerElem,
       swaLocalRatio,
       swaWindow,

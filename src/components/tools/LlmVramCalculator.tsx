@@ -171,7 +171,7 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
     state.mode === 'inference'
       ? `INFERENCE · ${breakdown.effectiveQuantLabel}`
       : state.mode === 'full_ft'
-        ? `FULL FINE-TUNING · ${state.sharding.toUpperCase()}`
+        ? `FULL FINE-TUNING · ${state.gpuCount === 1 ? '1X GPU' : state.sharding.toUpperCase()}`
         : `${state.mode.toUpperCase()} · r=${state.loraRank}`;
   ctx.font = '600 14px "JetBrains Mono", monospace';
   const badgeW = ctx.measureText(modeBadge).width + 32;
@@ -324,7 +324,7 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
                 ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB/1K`
                 : `${breakdown.kvPer1kTokensGB} GB/1K`
             }`
-          : `${state.sharding.toUpperCase()} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
+          : `${state.gpuCount === 1 ? 'None (1x)' : state.sharding.toUpperCase()} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
     },
   ];
 
@@ -1022,13 +1022,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 modelId: preset.id,
                 offloadLayers: 0,
                 offloadTables: false,
-                ...(state.mode === 'inference'
-                  ? preset.defaultQuantId
-                    ? { quantId: preset.defaultQuantId }
-                    : state.quantId === 'native'
-                      ? { quantId: 'fp16' }
-                      : {}
-                  : {}),
+                ...(preset.defaultQuantId
+                  ? { quantId: preset.defaultQuantId }
+                  : state.quantId === 'native'
+                    ? { quantId: 'fp16' }
+                    : {}),
                 contextLength: Math.min(state.contextLength, preset.maxContext),
               })
             }
@@ -1039,13 +1037,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 customModel: spec,
                 offloadLayers: 0,
                 offloadTables: false,
-                ...(state.mode === 'inference'
-                  ? detectedQuantId
-                    ? { quantId: detectedQuantId }
-                    : state.quantId === 'native'
-                      ? { quantId: 'fp16' }
-                      : {}
-                  : {}),
+                ...(detectedQuantId
+                  ? { quantId: detectedQuantId }
+                  : state.quantId === 'native'
+                    ? { quantId: 'fp16' }
+                    : {}),
                 ...(maxContext
                   ? { contextLength: Math.min(state.contextLength, Math.max(2048, maxContext)) }
                   : {}),
@@ -1351,7 +1347,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   </span>
                   <InfoTip
                     label="Bits Per Weight (bpw)"
-                    body="Quantization shrinks each parameter from 16-bit FP16 down to 8-bit (FP8 / Q8_0) or 4-bit (NVFP4, AWQ, GGUF Q4_K_M). Effective bpw includes block scale metadata (~4.85 bpw for Q4_K_M)."
+                    body="Quantization shrinks each parameter from 16-bit FP16 down to 8-bit (FP8 / Q8_0) or 4-bit (MXFP4 4.25 bpw, NVFP4 4.5 bpw, AWQ, GGUF Q4_K_M). Effective bpw includes block scale metadata."
                   />
                 </div>
                 <button
@@ -1385,7 +1381,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                         }`}
                       >
                         <span className="truncate font-mono text-xs font-bold leading-tight">
-                          {q.shortLabel.replace(' / MXFP4', '').replace(' / GPTQ', '')}
+                          {q.shortLabel.replace(' / GPTQ', '')}
                         </span>
                         <span className={`text-[11px] leading-tight ${active ? 'text-white/90' : 'text-[var(--color-text-muted)]'}`}>
                           {q.bpw} bpw
@@ -1464,20 +1460,47 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 <span className="text-xs font-semibold text-[var(--color-text)]">
                   Gradient Checkpointing{' '}
                   <span className="font-normal text-[var(--color-text-muted)]">
-                    (recomputes layers, keeps logits)
+                    (recomputes layers)
                   </span>
                 </span>
                 <button
                   type="button"
                   aria-pressed={state.gradCheckpointing}
                   onClick={() => updateState({ gradCheckpointing: !state.gradCheckpointing })}
-                  className={`min-h-[32px] min-w-[56px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
+                  className={`min-h-[30px] min-w-[52px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
                     state.gradCheckpointing
                       ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                   }`}
                 >
                   {state.gradCheckpointing ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="text-xs font-semibold text-[var(--color-text)]">
+                    Chunked CE{' '}
+                    <span className="font-normal text-[var(--color-text-muted)]">
+                      (Liger / Unsloth + FlashAttn)
+                    </span>
+                  </span>
+                  <InfoTip
+                    label="Chunked Cross-Entropy & FlashAttention-2"
+                    body="ON chunks the FP32 [B, S, Vocab] logits tensor (Liger / Unsloth) and uses O(S) FlashAttention-2. Turn OFF to model standard PyTorch unchunked FP32 logits (e.g. 2.0 GB at 2K and 63 GB at 64K for 262K vocabs)."
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-pressed={state.flashAttnChunkedCe}
+                  onClick={() => updateState({ flashAttnChunkedCe: !state.flashAttnChunkedCe })}
+                  className={`min-h-[30px] min-w-[52px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
+                    state.flashAttnChunkedCe
+                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
+                      : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                  }`}
+                >
+                  {state.flashAttnChunkedCe ? 'ON' : 'OFF'}
                 </button>
               </div>
             </div>
@@ -1779,6 +1802,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-semibold text-[var(--color-text-muted)]">
                           Multi-GPU Sharding
+                          {state.gpuCount === 1 && (
+                            <span className="ml-1 font-normal text-[var(--color-text-subtle)]">
+                              (applies at Qty ≥ 2)
+                            </span>
+                          )}
                         </span>
                         <InfoTip
                           label="DDP vs ZeRO-2 vs ZeRO-3 / FSDP"
@@ -1809,32 +1837,6 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           );
                         })}
                       </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-[var(--color-text)]">
-                          FlashAttn + Chunked CE
-                        </span>
-                        <InfoTip
-                          label="FlashAttention-2 + Chunked Cross-Entropy"
-                          body="ON models modern FlashAttention-2 (linear O(S) attention) plus Liger/Unsloth chunked cross-entropy (caps FP32 logits peak). Turn OFF to inspect eager O(S^2) SDPA and unchunked [B, S, Vocab] FP32 logits spikes."
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        aria-pressed={state.flashAttnChunkedCe}
-                        onClick={() =>
-                          updateState({ flashAttnChunkedCe: !state.flashAttnChunkedCe })
-                        }
-                        className={`min-h-[28px] min-w-[52px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
-                          state.flashAttnChunkedCe
-                            ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
-                        }`}
-                      >
-                        {state.flashAttnChunkedCe ? 'ON' : 'OFF'}
-                      </button>
                     </div>
 
                     <div>
@@ -2068,36 +2070,53 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             {/* Contextual QLoRA Unquantized Embeddings Breakdown (ONLY in QLoRA) */}
             {state.mode === 'qlora' && breakdown.unquantizedEmbedGB >= 0.3 && (
               <p className="mt-2 font-mono text-[11px] text-[var(--color-text-muted)]">
-                Base Weights include {round1(breakdown.unquantizedEmbedGB)} GB unquantized BF16 embeddings/lm_head + norms (bitsandbytes NF4 quantizes transformer linear layers only).
+                Base Weights include {round1(breakdown.unquantizedEmbedGB)} GB unquantized BF16{' '}
+                {breakdown.resolvedModel.pleParamsB && !state.offloadTables
+                  ? `word + Per-Layer Embeddings (${breakdown.resolvedModel.pleParamsB}B PLE) + norms`
+                  : 'embeddings/lm_head + norms'}{' '}
+                (bitsandbytes NF4 quantizes transformer linear layers only).
               </p>
             )}
 
-            {/* Contextual External Table Host-RAM Offload Toggle (ONLY for Engram / external hash table models) */}
-            {state.mode === 'inference' &&
-              breakdown.resolvedModel.offloadableTableGB &&
-              !activeGpu.isCpuOnly && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
-                  <div className="min-w-0 flex-1 text-[var(--color-text-muted)]">
-                    <strong className="text-[var(--color-text)]">
-                      {breakdown.resolvedModel.offloadableTableLabel ?? 'Lookup tables'}:
-                    </strong>{' '}
-                    ~{breakdown.resolvedModel.offloadableTableGB} GB{' '}
-                    {state.offloadTables ? '(offloaded to Host RAM)' : '(loaded in GPU VRAM)'}
+            {/* Contextual External Table Host-RAM Offload Toggle (Engram hash tables or Gemma-4 PLE tables) */}
+            {((state.mode === 'inference' && breakdown.resolvedModel.offloadableTableGB) ||
+              ((state.mode === 'qlora' || state.mode === 'lora') && breakdown.resolvedModel.pleParamsB)) &&
+              !activeGpu.isCpuOnly && (() => {
+                const displayTableGB =
+                  state.offloadTables && breakdown.offloadedTableGB > 0
+                    ? round1(breakdown.offloadedTableGB)
+                    : breakdown.resolvedModel.pleParamsB && state.mode === 'inference' && !breakdown.resolvedModel.nativeWeightsBpw
+                      ? round1(
+                          (breakdown.resolvedModel.pleParamsB *
+                            1e9 *
+                            ((breakdown.effectiveBpw >= 15 ? 16 : breakdown.effectiveBpw >= 7.5 ? 8 : 6.6) / 8)) /
+                            1024 ** 3,
+                        )
+                      : round1(breakdown.resolvedModel.offloadableTableGB ?? 0);
+                return displayTableGB > 0 ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
+                    <div className="min-w-0 flex-1 text-[var(--color-text-muted)]">
+                      <strong className="text-[var(--color-text)]">
+                        {breakdown.resolvedModel.offloadableTableLabel ?? 'Lookup tables'}:
+                      </strong>{' '}
+                      ~{displayTableGB} GB{' '}
+                      {state.offloadTables ? '(offloaded to Host RAM)' : '(loaded in GPU VRAM)'}
+                    </div>
+                    <button
+                      type="button"
+                      aria-pressed={state.offloadTables}
+                      onClick={() => updateState({ offloadTables: !state.offloadTables })}
+                      className={`min-h-[28px] shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                        state.offloadTables
+                          ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
+                          : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                      }`}
+                    >
+                      {state.offloadTables ? 'In Host RAM' : `Offload (-${displayTableGB} GB)`}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-pressed={state.offloadTables}
-                    onClick={() => updateState({ offloadTables: !state.offloadTables })}
-                    className={`min-h-[28px] shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                      state.offloadTables
-                        ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                    }`}
-                  >
-                    {state.offloadTables ? 'In Host RAM' : `Offload (-${round1(breakdown.resolvedModel.offloadableTableGB)} GB)`}
-                  </button>
-                </div>
-              )}
+                ) : null;
+              })()}
 
             {/* Contextual System RAM Offload Strip (ONLY when layers are offloaded) */}
             {breakdown.ramOffloadGB > 0 && state.offloadLayers > 0 && state.mode === 'inference' && (
@@ -2227,6 +2246,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   Model cap (VRAM ~{formatContextLabel(breakdown.maxVramContextTokens)})
                 </span>
               )}
+              {state.mode !== 'inference' && !breakdown.isContextArchCapped && breakdown.maxSafeContextTokens > 0 && (
+                <span className="block text-[11px] font-medium text-[var(--color-text-muted)]">
+                  {state.flashAttnChunkedCe
+                    ? 'Chunked CE (Liger/Unsloth)'
+                    : `Full FP32 logits (${Math.round(breakdown.resolvedModel.vocabSize / 1000)}K vocab)`}
+                </span>
+              )}
             </div>
 
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
@@ -2274,11 +2300,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ? breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.01
                     ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB`
                     : `${breakdown.kvPer1kTokensGB} GB`
-                  : state.sharding === 'zero3'
-                    ? 'ZeRO-3'
-                    : state.sharding === 'zero2'
-                      ? 'ZeRO-2'
-                      : 'DDP'}
+                  : state.gpuCount === 1
+                    ? 'None (1x GPU)'
+                    : state.sharding === 'zero3'
+                      ? 'ZeRO-3'
+                      : state.sharding === 'zero2'
+                        ? 'ZeRO-2'
+                        : 'DDP'}
               </span>
               {state.mode === 'inference' && (breakdown.hybridSavedPct > 0 || breakdown.swaSavedPct > 0) && (
                 <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">

@@ -21,6 +21,7 @@ export type QuantId =
   | 'fp16'
   | 'fp8'
   | 'nvfp4'
+  | 'mxfp4'
   | 'awq'
   | 'q8_0'
   | 'q6_k'
@@ -42,6 +43,7 @@ export interface CustomModelSpec {
   readonly hfRepoId?: string;
   readonly totalParamsB: number;
   readonly activeParamsB: number;
+  readonly isMoE?: boolean;
   readonly layers: number;
   readonly hiddenDim: number;
   readonly numHeads: number;
@@ -55,6 +57,11 @@ export interface CustomModelSpec {
   readonly mlaLatentDim?: number;
   readonly attentionLayerRatio?: number;
   readonly kvEffectiveLayers?: number;
+  readonly kvGlobalLayers?: number;
+  readonly kvLocalLayers?: number;
+  readonly globalHeadDim?: number;
+  readonly globalKvHeads?: number;
+  readonly pleParamsB?: number;
   readonly kvNativeBytesPerElem?: number;
   readonly swaLocalRatio?: number;
   readonly swaWindow?: number;
@@ -278,11 +285,19 @@ export const QUANT_FORMATS: readonly QuantFormat[] = [
   },
   {
     id: 'nvfp4',
-    label: 'NVFP4 / MXFP4 (~4.25 bpw)',
-    shortLabel: 'NVFP4 / MXFP4',
-    bpw: 4.25,
-    qualityNote: 'Blackwell & gpt-oss native 4-bit',
+    label: 'NVFP4 (Blackwell 4-bit, ~4.5 bpw)',
+    shortLabel: 'NVFP4',
+    bpw: 4.5,
+    qualityNote: 'Blackwell FP4 (16-elem FP8 scales)',
     runtimeTag: 'vLLM / TRT-LLM',
+  },
+  {
+    id: 'mxfp4',
+    label: 'MXFP4 (OCP 4-bit, ~4.25 bpw)',
+    shortLabel: 'MXFP4',
+    bpw: 4.25,
+    qualityNote: 'OCP Microscaling FP4 (32-elem scales, gpt-oss)',
+    runtimeTag: 'vLLM / SGLang',
   },
   {
     id: 'awq',
@@ -544,7 +559,7 @@ export const QUICK_SCENARIOS: readonly QuickScenario[] = [
     caption: 'Native MXFP4 120B MoE on 128 GB unified DGX Spark',
     state: {
       modelId: 'gpt-oss-120b',
-      quantId: 'nvfp4',
+      quantId: 'mxfp4',
       kvPrecisionId: 'fp16',
       contextLength: 32768,
       batchSize: 1,
@@ -667,7 +682,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
       ? custom.attentionLayerRatio
       : undefined;
 
-  const isMoE = activeParamsB < totalParamsB * 0.95;
+  const isMoE = custom.isMoE ?? (activeParamsB < totalParamsB * 0.95 && !custom.pleParamsB);
   const vocabSize =
     custom.vocabSize && custom.vocabSize >= 1000 ? Math.round(custom.vocabSize) : 128000;
   const tieWordEmbeddings = custom.tieWordEmbeddings ?? totalParamsB <= 3.5;
@@ -675,8 +690,11 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
   if (!intermediateSize || intermediateSize < 512) {
     if (!isMoE) {
       const embedParams = vocabSize * hiddenDim * (tieWordEmbeddings ? 1 : 2);
+      const pleParams = (custom.pleParamsB ?? 0) * 1e9;
       const attnPerLayer = 2 * hiddenDim * (numHeads * headDim) + 2 * hiddenDim * (numKvHeads * headDim);
-      const rawInter = (totalParamsB * 1e9 - embedParams - layers * attnPerLayer) / Math.max(1, layers * 3 * hiddenDim);
+      const rawInter =
+        (totalParamsB * 1e9 - embedParams - pleParams - layers * attnPerLayer) /
+        Math.max(1, layers * 3 * hiddenDim);
       intermediateSize = Math.max(
         1024,
         Math.round(Math.max(hiddenDim * 2, Math.min(hiddenDim * 5.5, rawInter)) / 128) * 128,
@@ -691,9 +709,12 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     ? ` · Hybrid ${Math.round(attentionLayerRatio * 100)}% Attn`
     : '';
   const swaPart =
-    custom.swaLocalRatio && custom.swaWindow
-      ? ` · SWA ${Math.round(custom.swaLocalRatio * 100)}% @ ${formatContextLabel(custom.swaWindow)}`
-      : '';
+    custom.kvGlobalLayers !== undefined && custom.kvLocalLayers !== undefined && custom.swaWindow
+      ? ` · ${custom.kvGlobalLayers} global${custom.globalHeadDim ? ` (d=${custom.globalHeadDim})` : ''} + ${custom.kvLocalLayers} SWA@${formatContextLabel(custom.swaWindow)}`
+      : custom.swaLocalRatio && custom.swaWindow
+        ? ` · SWA ${Math.round(custom.swaLocalRatio * 100)}% @ ${formatContextLabel(custom.swaWindow)}`
+        : '';
+  const plePart = custom.pleParamsB ? ` (${round1(activeParamsB)}B text active + ${custom.pleParamsB}B PLE)` : '';
 
   const label = custom.name.trim() || `Custom ${round1(totalParamsB)}B`;
 
@@ -718,6 +739,11 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     mlaLatentDim,
     attentionLayerRatio,
     kvEffectiveLayers: custom.kvEffectiveLayers,
+    kvGlobalLayers: custom.kvGlobalLayers,
+    kvLocalLayers: custom.kvLocalLayers,
+    globalHeadDim: custom.globalHeadDim,
+    globalKvHeads: custom.globalKvHeads,
+    pleParamsB: custom.pleParamsB,
     kvNativeBytesPerElem: custom.kvNativeBytesPerElem,
     swaLocalRatio: custom.swaLocalRatio,
     swaWindow: custom.swaWindow,
@@ -728,7 +754,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     offloadableTableLabel: custom.offloadableTableLabel,
     defaultContext: Math.min(16384, maxContext),
     maxContext,
-    architectureNote: `${isMoE ? `MoE ${round1(activeParamsB)}B active` : 'Dense'} · ${layers}L · ${numHeads}Q/${numKvHeads}KV (d=${headDim}) · ${custom.attentionType.toUpperCase()}${hybridPart}${swaPart}`,
+    architectureNote: `${isMoE ? `MoE ${round1(activeParamsB)}B active` : `Dense${plePart}`} · ${layers}L · ${numHeads}Q/${numKvHeads}KV (d=${headDim}) · ${custom.attentionType.toUpperCase()}${hybridPart}${swaPart}`,
   };
 }
 
@@ -778,6 +804,26 @@ export function computeKvCacheGB(
     batchSize > 1 && prefixCacheShare > 0
       ? 1 + (batchSize - 1) * (1 - Math.max(0, Math.min(0.85, prefixCacheShare)))
       : batchSize;
+
+  // Explicit Global + Local SWA KV-owning layer split with optional global head_dim / kv_heads overrides
+  // (e.g. Gemma 4 E4B: 4 owned global layers @ d=512 + 20 owned SWA layers @ d=256 win=512 + 18 shared layers = 0 new KV)
+  if (
+    !ignoreSwa &&
+    !ignoreHybrid &&
+    model.kvGlobalLayers !== undefined &&
+    model.kvLocalLayers !== undefined
+  ) {
+    const globalElemsPerTok = overrideAttention
+      ? elemsPerTokLayer
+      : 2 * (model.globalKvHeads ?? model.numKvHeads) * (model.globalHeadDim ?? model.headDim);
+    const localElemsPerTok = elemsPerTokLayer;
+    const cappedLocalCtx = model.swaWindow ? Math.min(contextLength, model.swaWindow) : contextLength;
+    const globalBytes =
+      model.kvGlobalLayers * contextLength * globalElemsPerTok * kvFormat.bytesPerElement * effectiveBatch;
+    const localBytes =
+      model.kvLocalLayers * cappedLocalCtx * localElemsPerTok * kvFormat.bytesPerElement * effectiveBatch;
+    return (globalBytes + localBytes) / GIB;
+  }
 
   // Cross-layer sparse / pooled KV cache (e.g. DeepSeek-V4.1 CSA2: 4 global sources w/ 2x pooling = 2.5 eff layers + 128-tok local SWA)
   if (!ignoreHybrid && model.kvEffectiveLayers && model.kvEffectiveLayers > 0) {
@@ -961,8 +1007,10 @@ function estimateTrainingMemory(
   flashAttnChunkedCe: boolean,
   isUnified: boolean,
   isCpuOnly = false,
+  offloadTables = false,
 ): {
   baseWeightsGB: number;
+  offloadedTableGB: number;
   unquantizedEmbedGB: number;
   effectiveBpw: number;
   effectiveLabel: string;
@@ -974,6 +1022,7 @@ function estimateTrainingMemory(
   trainableParamsM: number;
 } {
   const totalParams = model.totalParamsB * 1e9;
+  const pleParams = (model.pleParamsB ?? 0) * 1e9;
   const embedParams = Math.min(
     totalParams * 0.65,
     model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2),
@@ -983,21 +1032,31 @@ function estimateTrainingMemory(
 
   let rawBaseWeightsGB = 0;
   let unquantizedEmbedGB = 0;
+  let rawOffloadedPleGB = 0;
   let effectiveBpw = 16.0;
   let effectiveLabel = 'BF16 (16-bit Base)';
 
   if (mode === 'qlora') {
-    // bitsandbytes NF4 keeps embed_tokens, lm_head, RMSNorms & MoE routers in BF16 (2 B/param)
+    // bitsandbytes NF4 keeps embed_tokens, lm_head, Per-Layer Embeddings (PLE nn.Embedding), RMSNorms & MoE routers in BF16 (2 B/param)
     // and quantizes transformer linear layers to NF4 + double quant (~4.25 bpw incl. metadata)
-    const unquantizedParams = Math.min(totalParams * 0.65, embedParams + normAndRouterParams);
+    const unquantizedParams = Math.min(totalParams * 0.85, embedParams + pleParams + normAndRouterParams);
     const quantizedParams = Math.max(0, totalParams - unquantizedParams);
     unquantizedEmbedGB = (unquantizedParams * 2) / GIB;
     const nf4BodyGB = (quantizedParams * (4.25 / 8)) / GIB;
     rawBaseWeightsGB = unquantizedEmbedGB + nf4BodyGB;
-    effectiveBpw = round2((rawBaseWeightsGB * GIB * 8) / Math.max(1, totalParams));
-    effectiveLabel = `NF4 + BF16 Embeds (~${effectiveBpw} bpw)`;
+    if (offloadTables && pleParams > 0 && !isCpuOnly) {
+      rawOffloadedPleGB = Math.min(unquantizedEmbedGB * 0.9, (pleParams * 2) / GIB);
+      rawBaseWeightsGB = Math.max(0.1, rawBaseWeightsGB - rawOffloadedPleGB);
+      unquantizedEmbedGB = Math.max(0, unquantizedEmbedGB - rawOffloadedPleGB);
+    }
+    effectiveBpw = round2(((rawBaseWeightsGB + rawOffloadedPleGB) * GIB * 8) / Math.max(1, totalParams));
+    effectiveLabel = pleParams > 0 ? `NF4 + BF16 Embeds/PLE (~${effectiveBpw} bpw)` : `NF4 + BF16 Embeds (~${effectiveBpw} bpw)`;
   } else {
     rawBaseWeightsGB = (totalParams * 2) / GIB;
+    if (mode === 'lora' && offloadTables && pleParams > 0 && !isCpuOnly) {
+      rawOffloadedPleGB = Math.min(rawBaseWeightsGB * 0.6, (pleParams * 2) / GIB);
+      rawBaseWeightsGB = Math.max(0.1, rawBaseWeightsGB - rawOffloadedPleGB);
+    }
     effectiveBpw = 16.0;
     effectiveLabel = mode === 'full_ft' ? 'BF16 Mixed Precision' : 'BF16 (16-bit Base)';
   }
@@ -1084,8 +1143,8 @@ function estimateTrainingMemory(
         2;
 
   // Cross-entropy lm_head logits [B, S, V] in FP32 (4 bytes):
-  // Chunked/fused CE (Liger/Unsloth) chunks logits at 2048 tokens; unchunked PyTorch materializes full [B, S, V]
-  const ceTokenChunk = flashAttnChunkedCe ? Math.min(B * S, 2048) : B * S;
+  // Chunked/fused CE (Liger / Unsloth) chunks logits at 1024 tokens; unchunked PyTorch materializes full [B, S, V]
+  const ceTokenChunk = flashAttnChunkedCe ? Math.min(B * S, 1024) : B * S;
   const logitsCeBytes = ceTokenChunk * model.vocabSize * 4;
 
   const perGpuActivationsGB =
@@ -1116,6 +1175,7 @@ function estimateTrainingMemory(
 
   return {
     baseWeightsGB,
+    offloadedTableGB: rawOffloadedPleGB,
     unquantizedEmbedGB: unquantizedEmbedGB * weightReplication,
     effectiveBpw,
     effectiveLabel,
@@ -1294,6 +1354,7 @@ function solveMaxContextForCapacity(
       state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
+      state.offloadTables,
     );
     return t.baseWeightsGB + t.gradientsGB + t.optimizerGB + t.activationsAndRuntimeGB;
   };
@@ -1408,7 +1469,7 @@ function buildRunCommand(
         ? ' --quantization fp8'
         : state.quantId === 'awq'
           ? ' --quantization awq'
-          : state.quantId === 'nvfp4'
+          : state.quantId === 'nvfp4' || state.quantId === 'mxfp4'
             ? ' --quantization fp4'
             : '';
     const kvVllmFlag = state.kvPrecisionId === 'fp8' ? ' --kv-cache-dtype fp8' : '';
@@ -1593,7 +1654,7 @@ function buildSmartFixes(
     }
 
     // 2. Quantization switch: only suggest a format that strictly reduces VRAM AND actually fits!
-    const quantOrder: QuantId[] = ['fp8', 'q8_0', 'q6_k', 'q5_k_m', 'q4_k_m', 'nvfp4', 'q3_k_m', 'q2_k'];
+    const quantOrder: QuantId[] = ['fp8', 'q8_0', 'q6_k', 'q5_k_m', 'q4_k_m', 'nvfp4', 'mxfp4', 'q3_k_m', 'q2_k'];
     const currentEffectiveBpw = computeInferenceWeightsGB(model, state.quantId).effectiveBpw;
     for (const qId of quantOrder) {
       const q = getQuantFormat(qId);
@@ -1712,7 +1773,7 @@ function buildSmartFixes(
         { gpuId: 'rtx-pro-6000-96', gpuCount: 1, tag: 'Workstation' },
         { gpuId: 'm4-max-128', gpuCount: 1, tag: 'Unified Mac' },
         { gpuId: 'm3-ultra-512', gpuCount: 1, tag: 'Unified Mac' },
-        { gpuId: 'b300-288', gpuCount: 2, tag: 'NVLink Cluster' },
+        { gpuId: 'b300-288', gpuCount: 2, offloadTables: Boolean(model.offloadableTableGB && model.offloadableTableGB > 50), tag: 'NVLink + Host RAM' },
         { gpuId: 'h200-141', gpuCount: 4, offloadTables: Boolean(model.offloadableTableGB), tag: 'NVLink + Host RAM' },
         { gpuId: 'h100-80', gpuCount: 8, tag: 'NVLink Cluster' },
         { gpuId: 'h200-141', gpuCount: 8, tag: 'NVLink Cluster' },
@@ -1744,6 +1805,15 @@ function buildSmartFixes(
     }
   } else {
     // Training modes (LoRA / QLoRA / Full FT): every suggestion strictly verified to resolve OOM!
+    if (model.pleParamsB && !state.offloadTables && !gpu.isCpuOnly && state.mode !== 'full_ft') {
+      considerFix(
+        'offload-ple-train',
+        (_sim, saved) => `Offload PLE tables to RAM (-${round1(saved)} GB)`,
+        'Keeps Per-Layer Embedding lookups in Host RAM while training LoRA/QLoRA adapters on GPU',
+        { offloadTables: true },
+      );
+    }
+
     if (state.mode === 'full_ft') {
       considerFix(
         'switch-qlora-from-full',
@@ -1902,8 +1972,12 @@ function calculateVramBreakdownInternal(
     effectiveBpw = wCalc.effectiveBpw;
     activeDecodeBpw = wCalc.activeBpw;
 
-    // Offload external lookup tables (e.g. Engram n-gram hash tables) to Host RAM cleanly without assuming uniform layers
-    const tableCapGB = model.offloadableTableGB ? Math.min(model.offloadableTableGB, totalWeightsGB * 0.6) : 0;
+    // Offload external lookup tables (Engram FP8 hash tables or Gemma-4 PLE tables) to Host RAM cleanly
+    const rawTableGB =
+      model.pleParamsB && !model.nativeWeightsBpw
+        ? (model.pleParamsB * 1e9 * ((effectiveBpw >= 15 ? 16 : effectiveBpw >= 7.5 ? 8 : 6.6) / 8)) / GIB
+        : (model.offloadableTableGB ?? 0);
+    const tableCapGB = rawTableGB > 0 ? Math.min(rawTableGB, totalWeightsGB * 0.65) : 0;
     offloadedTableGB = !gpu.isCpuOnly && state.offloadTables && tableCapGB > 0 ? tableCapGB : 0;
     const backboneWeightsGB = Math.max(0, totalWeightsGB - tableCapGB);
     const offloadRatio = clampedOffload / model.layers;
@@ -2013,10 +2087,13 @@ function calculateVramBreakdownInternal(
       state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
+      state.offloadTables,
     );
     effectiveQuantLabel = train.effectiveLabel;
     effectiveBpw = train.effectiveBpw;
-    totalWeightsGB = train.baseWeightsGB;
+    totalWeightsGB = train.baseWeightsGB + train.offloadedTableGB;
+    offloadedTableGB = train.offloadedTableGB;
+    ramOffloadGB = train.offloadedTableGB;
     unquantizedEmbedGB = train.unquantizedEmbedGB;
     gpuWeightsGB = train.baseWeightsGB;
     gradientsGB = train.gradientsGB;
@@ -2097,9 +2174,13 @@ function calculateVramBreakdownInternal(
       ? `${cap.usableGB} GB usable of ${cap.rawGB} GB unified`
       : `${cap.usableGB} GB`;
 
+  const roundedTotalVramGB = round2(totalVramGB);
+  const roundedRuntimeGB = round2(runtimeOverheadGB);
+  const roundedOverflowGB = round2(overflowGB);
+
   let verdict = '';
   if (status === 'oom') {
-    verdict = `Exceeds ${gpuLabel} by +${round1(overflowGB)} GB (${round1(totalVramGB)} GB needed vs ${capLabel}). Pick a 1-click Make It Fit option below.`;
+    verdict = `Exceeds ${gpuLabel} by +${round1(roundedOverflowGB)} GB (${round1(roundedTotalVramGB)} GB needed vs ${capLabel}). Pick a 1-click Make It Fit option below.`;
   } else if (state.mode === 'inference') {
     const comfort = status === 'tight' ? 'Fits tightly' : 'Fits comfortably';
     const ctxNote =
@@ -2114,7 +2195,7 @@ function calculateVramBreakdownInternal(
       : clampedOffload > 0
         ? ` (${clampedOffload} layers in ${round1(ramOffloadGB)} GB system RAM)`
         : '';
-    verdict = `${comfort} on ${gpuLabel} (${round1(totalVramGB)} / ${capLabel}) with ${ctxNote}${speedNote}${offloadNote}.`;
+    verdict = `${comfort} on ${gpuLabel} (${round1(roundedTotalVramGB)} / ${capLabel}) with ${ctxNote}${speedNote}${offloadNote}.`;
   } else {
     const modeLabel =
       state.mode === 'full_ft'
@@ -2128,7 +2209,7 @@ function calculateVramBreakdownInternal(
         ? `${round2(trainableParamsM / 1000)}B`
         : `${round2(trainableParamsM)}M`;
     const cpuTrainNote = gpu.isCpuOnly ? ' Note: CPU training is 20x to 50x slower than GPU training.' : '';
-    verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${round1(totalVramGB)} / ${capLabel}), training ${trainableStr} params (incl. ${round1(runtimeOverheadGB)} GB CUDA/runtime).${cpuTrainNote}`;
+    verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${round1(roundedTotalVramGB)} / ${capLabel}), training ${trainableStr} params (incl. ${round1(roundedRuntimeGB)} GB CUDA/runtime).${cpuTrainNote}`;
   }
 
   const runCmd = buildRunCommand(state, model, gpu, clampedOffload);
@@ -2316,6 +2397,7 @@ export function buildContextCliffSeries(
       state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
+      state.offloadTables,
     );
     const trainNoCkpt = estimateTrainingMemory(
       model,
@@ -2331,6 +2413,7 @@ export function buildContextCliffSeries(
       state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
+      state.offloadTables,
     );
     const trainWithCkpt = estimateTrainingMemory(
       model,
@@ -2346,6 +2429,7 @@ export function buildContextCliffSeries(
       state.flashAttnChunkedCe,
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
+      state.offloadTables,
     );
 
     return {
@@ -2495,18 +2579,39 @@ export function serializeStateToQuery(state: CalculatorState): string {
   const params = new URLSearchParams();
   params.set('model', state.modelId);
   if (state.modelId === 'custom') {
-    params.set('name', state.customModel.name);
-    params.set('params', String(round2(state.customModel.totalParamsB)));
-    params.set('active', String(round2(state.customModel.activeParamsB)));
-    params.set('layers', String(state.customModel.layers));
-    params.set('hidden', String(state.customModel.hiddenDim));
-    params.set('heads', String(state.customModel.numHeads));
-    params.set('kvheads', String(state.customModel.numKvHeads));
-    params.set('hdim', String(state.customModel.headDim));
-    params.set('attn', state.customModel.attentionType);
-    if (state.customModel.attentionLayerRatio && state.customModel.attentionLayerRatio < 1) {
-      params.set('aratio', String(round3(state.customModel.attentionLayerRatio)));
+    const cm = state.customModel;
+    params.set('name', cm.name);
+    params.set('params', String(round2(cm.totalParamsB)));
+    params.set('active', String(round2(cm.activeParamsB)));
+    if (cm.isMoE !== undefined) params.set('moe', cm.isMoE ? '1' : '0');
+    params.set('layers', String(cm.layers));
+    params.set('hidden', String(cm.hiddenDim));
+    params.set('heads', String(cm.numHeads));
+    params.set('kvheads', String(cm.numKvHeads));
+    params.set('hdim', String(cm.headDim));
+    params.set('attn', cm.attentionType);
+    if (cm.vocabSize) params.set('vocab', String(cm.vocabSize));
+    if (cm.intermediateSize) params.set('ffn', String(cm.intermediateSize));
+    if (cm.tieWordEmbeddings !== undefined) params.set('tie', cm.tieWordEmbeddings ? '1' : '0');
+    if (cm.maxContext) params.set('mctx', String(cm.maxContext));
+    if (cm.mlaLatentDim) params.set('mladim', String(cm.mlaLatentDim));
+    if (cm.attentionLayerRatio && cm.attentionLayerRatio < 1) {
+      params.set('aratio', String(round3(cm.attentionLayerRatio)));
     }
+    if (cm.kvEffectiveLayers) params.set('kveff', String(cm.kvEffectiveLayers));
+    if (cm.kvGlobalLayers !== undefined) params.set('kvgl', String(cm.kvGlobalLayers));
+    if (cm.kvLocalLayers !== undefined) params.set('kvll', String(cm.kvLocalLayers));
+    if (cm.globalHeadDim) params.set('ghdim', String(cm.globalHeadDim));
+    if (cm.globalKvHeads) params.set('gkv', String(cm.globalKvHeads));
+    if (cm.pleParamsB) params.set('ple', String(cm.pleParamsB));
+    if (cm.kvNativeBytesPerElem) params.set('kvnb', String(cm.kvNativeBytesPerElem));
+    if (cm.swaLocalRatio) params.set('swar', String(cm.swaLocalRatio));
+    if (cm.swaWindow) params.set('swaw', String(cm.swaWindow));
+    if (cm.nativeQuantLabel) params.set('nql', cm.nativeQuantLabel);
+    if (cm.nativeWeightsBpw) params.set('nwbpw', String(cm.nativeWeightsBpw));
+    if (cm.nativeActiveBpw) params.set('nabpw', String(cm.nativeActiveBpw));
+    if (cm.offloadableTableGB) params.set('otgb', String(cm.offloadableTableGB));
+    if (cm.offloadableTableLabel) params.set('otlbl', cm.offloadableTableLabel);
   }
   params.set('quant', state.quantId);
   params.set('ctx', String(state.contextLength));
@@ -2518,6 +2623,7 @@ export function serializeStateToQuery(state: CalculatorState): string {
   }
   if (state.gpuCount !== 1) params.set('gpus', String(state.gpuCount));
   if (state.unifiedOverride) params.set('uover', '1');
+  if (state.offloadTables) params.set('otab', '1');
   if (state.mode !== 'inference') {
     params.set('mode', state.mode);
     params.set('optim', state.optimizer);
@@ -2532,7 +2638,6 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (state.runtime !== 'llamacpp') params.set('rt', state.runtime);
     if (state.kvPrecisionId !== 'fp16') params.set('kv', state.kvPrecisionId);
     if (state.offloadLayers > 0) params.set('offload', String(state.offloadLayers));
-    if (state.offloadTables) params.set('otab', '1');
     if (state.prefixCacheShare > 0) params.set('pcache', String(Math.round(state.prefixCacheShare * 100)));
   }
   if (state.batchSize !== 1) params.set('batch', String(state.batchSize));
@@ -2563,6 +2668,20 @@ export function parseStateFromSearch(search: string): CalculatorState {
   const kvHeadsP = Number(params.get('kvheads'));
   const hdimP = Number(params.get('hdim'));
   const aratioP = Number(params.get('aratio'));
+  const posParam = (k: string) => {
+    const raw = params.get(k);
+    if (raw === null || raw === '') return undefined;
+    const v = Number(raw);
+    return Number.isFinite(v) && v > 0 ? v : undefined;
+  };
+  const nonNegParam = (k: string) => {
+    const raw = params.get(k);
+    if (raw === null || raw === '') return undefined;
+    const v = Number(raw);
+    return Number.isFinite(v) && v >= 0 ? v : undefined;
+  };
+  const moeRaw = params.get('moe');
+  const tieRaw = params.get('tie');
 
   const customModel: CustomModelSpec = {
     name: params.get('name') || DEFAULT_CUSTOM_MODEL.name,
@@ -2576,6 +2695,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
         : Number.isFinite(totalP) && totalP >= 0.1
           ? totalP
           : DEFAULT_CUSTOM_MODEL.activeParamsB,
+    ...(moeRaw === '1' || moeRaw === '0' ? { isMoE: moeRaw === '1' } : {}),
     layers:
       Number.isFinite(layersP) && layersP >= 4 && layersP <= 256
         ? Math.round(layersP)
@@ -2597,7 +2717,26 @@ export function parseStateFromSearch(search: string): CalculatorState {
         ? Math.round(hdimP)
         : DEFAULT_CUSTOM_MODEL.headDim,
     attentionType: validAttn,
+    ...(posParam('vocab') ? { vocabSize: Math.round(posParam('vocab')!) } : {}),
+    ...(posParam('ffn') ? { intermediateSize: Math.round(posParam('ffn')!) } : {}),
+    ...(tieRaw === '1' || tieRaw === '0' ? { tieWordEmbeddings: tieRaw === '1' } : {}),
+    ...(posParam('mctx') ? { maxContext: Math.round(posParam('mctx')!) } : {}),
+    ...(posParam('mladim') ? { mlaLatentDim: Math.round(posParam('mladim')!) } : {}),
     ...(Number.isFinite(aratioP) && aratioP > 0 && aratioP < 1 ? { attentionLayerRatio: aratioP } : {}),
+    ...(posParam('kveff') ? { kvEffectiveLayers: posParam('kveff') } : {}),
+    ...(nonNegParam('kvgl') !== undefined ? { kvGlobalLayers: Math.round(nonNegParam('kvgl')!) } : {}),
+    ...(nonNegParam('kvll') !== undefined ? { kvLocalLayers: Math.round(nonNegParam('kvll')!) } : {}),
+    ...(posParam('ghdim') ? { globalHeadDim: Math.round(posParam('ghdim')!) } : {}),
+    ...(posParam('gkv') ? { globalKvHeads: Math.round(posParam('gkv')!) } : {}),
+    ...(posParam('ple') ? { pleParamsB: posParam('ple') } : {}),
+    ...(posParam('kvnb') ? { kvNativeBytesPerElem: posParam('kvnb') } : {}),
+    ...(posParam('swar') ? { swaLocalRatio: posParam('swar') } : {}),
+    ...(posParam('swaw') ? { swaWindow: Math.round(posParam('swaw')!) } : {}),
+    ...(params.get('nql') ? { nativeQuantLabel: params.get('nql')! } : {}),
+    ...(posParam('nwbpw') ? { nativeWeightsBpw: posParam('nwbpw') } : {}),
+    ...(posParam('nabpw') ? { nativeActiveBpw: posParam('nabpw') } : {}),
+    ...(posParam('otgb') ? { offloadableTableGB: posParam('otgb') } : {}),
+    ...(params.get('otlbl') ? { offloadableTableLabel: params.get('otlbl')! } : {}),
   };
 
   const quantParam = params.get('quant') as QuantId | null;

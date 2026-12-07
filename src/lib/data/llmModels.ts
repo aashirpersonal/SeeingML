@@ -30,6 +30,13 @@ export interface ModelPreset {
   readonly attentionLayerRatio?: number;
   // Cross-layer sparse/pooled global KV effective layer count (e.g. DeepSeek V4.1 CSA2: 4 sources w/ 2x pooling = 2.5)
   readonly kvEffectiveLayers?: number;
+  // Exact KV-owning layer split & global overrides (e.g. Gemma 4: 4 global d=512 + 20 SWA d=256 + 18 shared layers)
+  readonly kvGlobalLayers?: number;
+  readonly kvLocalLayers?: number;
+  readonly globalHeadDim?: number;
+  readonly globalKvHeads?: number;
+  // Per-Layer Embeddings (PLE) lookup table params in billions (O(1) decode lookup, unquantized BF16 in QLoRA, CPU offloadable)
+  readonly pleParamsB?: number;
   // Native compressed KV cache bytes per element (e.g. CSA2 MXFP4 global KV ~0.618 B/elem -> ~890 B/tok)
   readonly kvNativeBytesPerElem?: number;
   // Sliding Window Attention (e.g. Gemma 3/4 5:1 local-to-global ratio at 1024 window)
@@ -73,6 +80,11 @@ interface CompactModelInput {
   mlaDim?: number;
   attnRatio?: number;
   kvEffLayers?: number;
+  kvGlobalLayers?: number;
+  kvLocalLayers?: number;
+  globalHeadDim?: number;
+  globalKvHeads?: number;
+  pleParamsB?: number;
   kvNativeBytes?: number;
   swaRatio?: number;
   swaWin?: number;
@@ -108,7 +120,7 @@ function defaultTiedForModel(family: string, id: string, totalB: number): boolea
 
 function m(x: CompactModelInput): ModelPreset {
   const activeB = x.activeB ?? x.totalB;
-  const isMoE = activeB < x.totalB * 0.95;
+  const isMoE = activeB < x.totalB * 0.95 && !x.pleParamsB;
   const headDim = x.headDim ?? Math.max(64, Math.round(x.hidden / x.heads));
   const maxCtx = x.maxCtx ?? 131072;
   const vocabSize = x.vocab ?? defaultVocabForFamily(x.family, x.id);
@@ -155,6 +167,11 @@ function m(x: CompactModelInput): ModelPreset {
     mlaLatentDim: x.mlaDim,
     attentionLayerRatio: x.attnRatio,
     kvEffectiveLayers: x.kvEffLayers,
+    kvGlobalLayers: x.kvGlobalLayers,
+    kvLocalLayers: x.kvLocalLayers,
+    globalHeadDim: x.globalHeadDim,
+    globalKvHeads: x.globalKvHeads,
+    pleParamsB: x.pleParamsB,
     kvNativeBytesPerElem: x.kvNativeBytes,
     swaLocalRatio: x.swaRatio,
     swaWindow: x.swaWin,
@@ -753,18 +770,27 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     aliases: 'Gemma 4 E2B Non-reasoning',
     hf: 'google/gemma-4-E2B-it',
     ollama: 'gemma4:e2b',
-    totalB: 2.3,
+    totalB: 5.12,
+    activeB: 2.3,
+    pleParamsB: 2.35,
     vision: true,
     layers: 35,
     hidden: 1536,
+    ffn: 6144,
     heads: 8,
     kvHeads: 1,
     headDim: 256,
+    globalHeadDim: 512,
+    tied: true,
     attn: 'mqa',
-    swaRatio: 5 / 6,
-    swaWin: 1024,
+    kvGlobalLayers: 3,
+    kvLocalLayers: 12,
+    swaRatio: 12 / 15,
+    swaWin: 512,
+    offloadableTableGB: 4.38,
+    offloadableTableLabel: 'Per-Layer Embeddings (PLE, 2.35B)',
     maxCtx: 131072,
-    note: 'Edge 2.3B effective (PLE) · Text/Vision/Audio · 5:1 SWA',
+    note: 'Edge 5.1B total / 2.3B active (2.35B PLE) · 3 global + 12 SWA@512 (20 shared KV)',
   }),
   m({
     id: 'gemma-4-e4b',
@@ -773,19 +799,28 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     aliases: 'Gemma 4 E4B Reasoning',
     hf: 'google/gemma-4-E4B-it',
     ollama: 'gemma4:e4b',
-    totalB: 4.5,
+    totalB: 8.0,
+    activeB: 4.5,
+    pleParamsB: 2.82,
     vision: true,
     featured: true,
     layers: 42,
     hidden: 2560,
+    ffn: 10240,
     heads: 8,
     kvHeads: 2,
     headDim: 256,
+    globalHeadDim: 512,
+    tied: true,
     attn: 'gqa',
-    swaRatio: 5 / 6,
-    swaWin: 1024,
+    kvGlobalLayers: 4,
+    kvLocalLayers: 20,
+    swaRatio: 20 / 24,
+    swaWin: 512,
+    offloadableTableGB: 5.25,
+    offloadableTableLabel: 'Per-Layer Embeddings (PLE, 2.82B)',
     maxCtx: 131072,
-    note: 'Edge 4.5B effective (PLE) · Multimodal · 5:1 SWA · CPU/8GB',
+    note: 'Edge 8B total / 4.5B active (2.82B PLE) · 4 global (d=512) + 20 SWA@512 (18 shared KV)',
   }),
   m({
     id: 'gemma-4-12b',
@@ -818,16 +853,22 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     activeB: 3.8,
     vision: true,
     featured: true,
-    layers: 46,
-    hidden: 3072,
+    layers: 30,
+    hidden: 2816,
+    ffn: 2112,
     heads: 16,
-    kvHeads: 4,
+    kvHeads: 8,
+    globalKvHeads: 2,
     headDim: 256,
+    globalHeadDim: 512,
+    tied: true,
     attn: 'gqa',
-    swaRatio: 5 / 6,
+    kvGlobalLayers: 5,
+    kvLocalLayers: 25,
+    swaRatio: 25 / 30,
     swaWin: 1024,
     maxCtx: 262144,
-    note: 'MoE 25.2B / 3.8B active · 5:1 SWA · 256K ctx',
+    note: 'MoE 25.2B / 3.8B active · 5 global (2KV, d=512) + 25 SWA@1K · 256K ctx',
   }),
   m({
     id: 'diffusiongemma-26b-a4b',
@@ -878,15 +919,21 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     featured: true,
     layers: 60,
     hidden: 5376,
+    ffn: 21504,
     heads: 32,
-    kvHeads: 8,
+    kvHeads: 16,
+    globalKvHeads: 4,
     headDim: 256,
+    globalHeadDim: 512,
+    tied: true,
     attn: 'gqa',
-    swaRatio: 5 / 6,
+    kvGlobalLayers: 10,
+    kvLocalLayers: 50,
+    swaRatio: 50 / 60,
     swaWin: 1024,
     maxCtx: 262144,
     defCtx: 32768,
-    note: 'Dense 30.7B multimodal reasoning · 5:1 SWA · 256K ctx',
+    note: 'Dense 30.7B multimodal · 10 global (4KV, d=512) + 50 SWA@1K · 256K ctx',
   }),
 
   // ===========================================================================
@@ -910,7 +957,8 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     attn: 'mla',
     mlaDim: 576,
     defCtx: 32768,
-    note: 'MoE 671B / 37B active · MLA 576-dim latent KV',
+    defQuant: 'fp8',
+    note: 'MoE 671B / 37B active · Native FP8 · MLA 576-dim latent KV',
   }),
   m({
     id: 'r1-1776',
@@ -927,7 +975,8 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     headDim: 128,
     attn: 'mla',
     mlaDim: 576,
-    note: 'MoE 671B / 37B active · DeepSeek-R1 MLA architecture',
+    defQuant: 'fp8',
+    note: 'MoE 671B / 37B active · Native FP8 · DeepSeek-R1 MLA architecture',
   }),
   m({
     id: 'cogito-v2.1-671b',
@@ -944,7 +993,8 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     headDim: 128,
     attn: 'mla',
     mlaDim: 576,
-    note: 'MoE 671B / 37B active · DeepSeek V3 MLA backbone',
+    defQuant: 'fp8',
+    note: 'MoE 671B / 37B active · Native FP8 · DeepSeek V3 MLA backbone',
   }),
   m({
     id: 'deepseek-v4.1-flash',
@@ -1956,7 +2006,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     attn: 'gqa',
     swaRatio: 0.5,
     swaWin: 128,
-    defQuant: 'nvfp4',
+    defQuant: 'mxfp4',
     note: 'MoE 21B / 3.6B active · Native MXFP4 · 1:1 SWA',
   }),
   m({
@@ -1975,7 +2025,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     attn: 'gqa',
     swaRatio: 0.5,
     swaWin: 128,
-    defQuant: 'nvfp4',
+    defQuant: 'mxfp4',
     note: 'Compressed gpt-oss MoE 59B / 4.8B active · Fits 48 GB in MXFP4',
   }),
   m({
@@ -1997,7 +2047,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     swaRatio: 0.5,
     swaWin: 128,
     defCtx: 32768,
-    defQuant: 'nvfp4',
+    defQuant: 'mxfp4',
     note: 'MoE 117B / 5.1B active · Native MXFP4 · 1:1 SWA',
   }),
   m({
