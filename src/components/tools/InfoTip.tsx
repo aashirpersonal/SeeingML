@@ -52,8 +52,7 @@ export function InfoTip({ label, body, align = 'left' }: InfoTipProps) {
       {open && (
         <span
           id={popoverId}
-          role="region"
-          aria-label={label}
+          role="tooltip"
           className={`absolute top-full z-40 mt-2 block w-64 max-w-[82vw] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 text-left text-xs font-normal normal-case tracking-normal leading-relaxed text-[var(--color-text-muted)] shadow-xl ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}

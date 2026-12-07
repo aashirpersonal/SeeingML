@@ -23,6 +23,7 @@ export type QuantId =
   | 'nvfp4'
   | 'mxfp4'
   | 'awq'
+  | 'gptq'
   | 'q8_0'
   | 'q6_k'
   | 'q5_k_m'
@@ -65,6 +66,7 @@ export interface CustomModelSpec {
   readonly kvNativeBytesPerElem?: number;
   readonly swaLocalRatio?: number;
   readonly swaWindow?: number;
+  readonly nativeQuantId?: QuantId;
   readonly nativeQuantLabel?: string;
   readonly nativeWeightsBpw?: number;
   readonly nativeActiveBpw?: number;
@@ -105,6 +107,8 @@ export interface GpuPreset {
   readonly isUnified?: boolean;
   readonly isCpuOnly?: boolean;
   readonly isAppleSilicon?: boolean;
+  readonly supportsFp8?: boolean;
+  readonly supportsNvfp4?: boolean;
   readonly defaultUsableRatio?: number;
   readonly maxUsableRatio?: number;
   readonly unifiedOsNote?: string;
@@ -133,7 +137,7 @@ export interface CalculatorState {
   readonly flashAttnChunkedCe: boolean;
   readonly gpuId: string; // preset id or 'custom'
   readonly customGpu: CustomGpuSpec;
-  readonly gpuCount: 1 | 2 | 4 | 8 | 16 | 32 | 64;
+  readonly gpuCount: 1 | 2 | 3 | 4 | 8 | 16 | 32 | 64;
   readonly unifiedOverride: boolean;
   readonly offloadLayers: number;
   readonly offloadTables: boolean;
@@ -161,7 +165,10 @@ export interface CpuFriendlyHint {
 export interface VramBreakdown {
   readonly resolvedModel: ModelPreset;
   readonly resolvedGpu: GpuPreset;
+  readonly nativeQuantId: QuantId;
   readonly effectiveQuantLabel: string;
+  readonly upcastWarning: string | null;
+  readonly hardwarePrecisionWarning: string | null;
   readonly effectiveBpw: number;
   readonly activeDecodeBpw: number;
   readonly totalWeightsGB: number;
@@ -197,6 +204,7 @@ export interface VramBreakdown {
   readonly maxVramContextTokens: number;
   readonly isContextArchCapped: boolean;
   readonly kvPer1kTokensGB: number;
+  readonly fixedSsmStateGB: number;
   readonly swaSavedPct: number;
   readonly hybridSavedPct: number;
   readonly weightPerLayerGB: number;
@@ -301,10 +309,18 @@ export const QUANT_FORMATS: readonly QuantFormat[] = [
   },
   {
     id: 'awq',
-    label: 'AWQ / GPTQ 4-bit (~4.5 bpw)',
-    shortLabel: 'AWQ / GPTQ',
+    label: 'AWQ 4-bit (~4.5 bpw)',
+    shortLabel: 'AWQ',
     bpw: 4.5,
-    qualityNote: 'Production GPU 4-bit serving',
+    qualityNote: 'Activation-aware GPU 4-bit serving',
+    runtimeTag: 'vLLM / SGLang',
+  },
+  {
+    id: 'gptq',
+    label: 'GPTQ-Int4 (~4.5 bpw)',
+    shortLabel: 'GPTQ-Int4',
+    bpw: 4.5,
+    qualityNote: 'Hessian-calibrated GPU 4-bit serving',
     runtimeTag: 'vLLM / SGLang',
   },
   {
@@ -380,19 +396,19 @@ export const RUNTIME_ENGINES: readonly {
 
 export const GPU_PRESETS: readonly GpuPreset[] = [
   // Consumer GPUs
-  { id: 'rtx-4060-8', name: 'RTX 4060 (8 GB)', shortName: 'RTX 4060 (8 GB)', vramGB: 8, bandwidthGBs: 272, category: 'Consumer GPU', priceUsd: 299 },
+  { id: 'rtx-4060-8', name: 'RTX 4060 (8 GB)', shortName: 'RTX 4060 (8 GB)', vramGB: 8, bandwidthGBs: 272, category: 'Consumer GPU', supportsFp8: true, priceUsd: 299 },
   { id: 'rtx-3060-12', name: 'RTX 3060 (12 GB)', shortName: 'RTX 3060 (12 GB)', vramGB: 12, bandwidthGBs: 360, category: 'Consumer GPU', priceUsd: 280 },
-  { id: 'rtx-4060-ti-16', name: 'RTX 4060 Ti (16 GB)', shortName: 'RTX 4060 Ti (16 GB)', vramGB: 16, bandwidthGBs: 288, category: 'Consumer GPU', priceUsd: 449 },
-  { id: 'rtx-5060-ti-16', name: 'RTX 5060 Ti (16 GB)', shortName: 'RTX 5060 Ti (16 GB)', vramGB: 16, bandwidthGBs: 448, category: 'Consumer GPU', priceUsd: 429 },
-  { id: 'rtx-4070-ti-super-16', name: 'RTX 4070 Ti Super (16 GB)', shortName: 'RTX 4070 Ti Super', vramGB: 16, bandwidthGBs: 672, category: 'Consumer GPU', priceUsd: 799 },
-  { id: 'rtx-5070-ti-16', name: 'RTX 5070 Ti (16 GB)', shortName: 'RTX 5070 Ti (16 GB)', vramGB: 16, bandwidthGBs: 896, category: 'Consumer GPU', priceUsd: 749 },
-  { id: 'rtx-4080-super-16', name: 'RTX 4080 Super (16 GB)', shortName: 'RTX 4080 Super', vramGB: 16, bandwidthGBs: 736, category: 'Consumer GPU', priceUsd: 999 },
-  { id: 'rtx-5080-16', name: 'RTX 5080 (16 GB)', shortName: 'RTX 5080 (16 GB)', vramGB: 16, bandwidthGBs: 960, category: 'Consumer GPU', priceUsd: 999 },
-  { id: 'rx-9070-xt-16', name: 'AMD RX 9070 XT (16 GB)', shortName: 'RX 9070 XT (16 GB)', vramGB: 16, bandwidthGBs: 640, category: 'Consumer GPU', priceUsd: 599 },
+  { id: 'rtx-4060-ti-16', name: 'RTX 4060 Ti (16 GB)', shortName: 'RTX 4060 Ti (16 GB)', vramGB: 16, bandwidthGBs: 288, category: 'Consumer GPU', supportsFp8: true, priceUsd: 449 },
+  { id: 'rtx-5060-ti-16', name: 'RTX 5060 Ti (16 GB)', shortName: 'RTX 5060 Ti (16 GB)', vramGB: 16, bandwidthGBs: 448, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 429 },
+  { id: 'rtx-4070-ti-super-16', name: 'RTX 4070 Ti Super (16 GB)', shortName: 'RTX 4070 Ti Super', vramGB: 16, bandwidthGBs: 672, category: 'Consumer GPU', supportsFp8: true, priceUsd: 799 },
+  { id: 'rtx-5070-ti-16', name: 'RTX 5070 Ti (16 GB)', shortName: 'RTX 5070 Ti (16 GB)', vramGB: 16, bandwidthGBs: 896, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 749 },
+  { id: 'rtx-4080-super-16', name: 'RTX 4080 Super (16 GB)', shortName: 'RTX 4080 Super', vramGB: 16, bandwidthGBs: 736, category: 'Consumer GPU', supportsFp8: true, priceUsd: 999 },
+  { id: 'rtx-5080-16', name: 'RTX 5080 (16 GB)', shortName: 'RTX 5080 (16 GB)', vramGB: 16, bandwidthGBs: 960, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 999 },
+  { id: 'rx-9070-xt-16', name: 'AMD RX 9070 XT (16 GB)', shortName: 'RX 9070 XT (16 GB)', vramGB: 16, bandwidthGBs: 640, category: 'Consumer GPU', supportsFp8: true, priceUsd: 599 },
   { id: 'rtx-3090-24', name: 'RTX 3090 (24 GB)', shortName: 'RTX 3090 (24 GB)', vramGB: 24, bandwidthGBs: 936, category: 'Consumer GPU', priceUsd: 750, extraNote: 'Budget local-LLM favorite' },
   { id: 'rx-7900-xtx-24', name: 'AMD RX 7900 XTX (24 GB)', shortName: 'RX 7900 XTX (24 GB)', vramGB: 24, bandwidthGBs: 960, category: 'Consumer GPU', priceUsd: 899 },
-  { id: 'rtx-4090-24', name: 'RTX 4090 (24 GB)', shortName: 'RTX 4090 (24 GB)', vramGB: 24, bandwidthGBs: 1008, category: 'Consumer GPU', priceUsd: 1799 },
-  { id: 'rtx-5090-32', name: 'RTX 5090 (32 GB)', shortName: 'RTX 5090 (32 GB)', vramGB: 32, bandwidthGBs: 1792, category: 'Consumer GPU', priceUsd: 1999 },
+  { id: 'rtx-4090-24', name: 'RTX 4090 (24 GB)', shortName: 'RTX 4090 (24 GB)', vramGB: 24, bandwidthGBs: 1008, category: 'Consumer GPU', supportsFp8: true, priceUsd: 1799 },
+  { id: 'rtx-5090-32', name: 'RTX 5090 (32 GB)', shortName: 'RTX 5090 (32 GB)', vramGB: 32, bandwidthGBs: 1792, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 1999 },
 
   // Unified Memory (Apple Silicon + AI Desktops)
   { id: 'mac-m4-16', name: 'Apple M4 (16 GB Unified)', shortName: 'M4 (16 GB)', vramGB: 16, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.72, maxUsableRatio: 0.84, priceUsd: 999, clusterLinkLabel: 'RDMA / Thunderbolt' },
@@ -407,7 +423,7 @@ export const GPU_PRESETS: readonly GpuPreset[] = [
   { id: 'm3-ultra-256', name: 'Apple M3 Ultra (256 GB Unified)', shortName: 'M3 Ultra (256 GB)', vramGB: 256, bandwidthGBs: 800, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.89, priceUsd: 5599, clusterLinkLabel: 'RDMA / Thunderbolt' },
   { id: 'm3-ultra-512', name: 'Apple M3 Ultra (512 GB Unified)', shortName: 'M3 Ultra (512 GB)', vramGB: 512, bandwidthGBs: 800, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.90, priceUsd: 9499, clusterLinkLabel: 'RDMA / Thunderbolt' },
   { id: 'strix-halo-128', name: 'AMD Ryzen AI Max+ 395 Strix Halo (128 GB)', shortName: 'Strix Halo (128 GB)', vramGB: 128, bandwidthGBs: 256, category: 'Unified Memory', isUnified: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.875, unifiedOsNote: 'BIOS / GTT GPU memory split (~96 GB default, up to 112 GB tuned)', priceUsd: 2199, clusterLinkLabel: 'LAN Cluster' },
-  { id: 'dgx-spark-128', name: 'NVIDIA DGX Spark GB10 (128 GB)', shortName: 'DGX Spark (128 GB)', vramGB: 128, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, defaultUsableRatio: 0.85, maxUsableRatio: 0.90, unifiedOsNote: 'DGX OS reserves ~12 to 19 GB of unified LPDDR5X; link 2x via ConnectX-7', priceUsd: 3999, clusterLinkLabel: 'ConnectX-7 200GbE' },
+  { id: 'dgx-spark-128', name: 'NVIDIA DGX Spark GB10 (128 GB)', shortName: 'DGX Spark (128 GB)', vramGB: 128, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, supportsFp8: true, supportsNvfp4: true, defaultUsableRatio: 0.85, maxUsableRatio: 0.90, unifiedOsNote: 'DGX OS reserves ~12 to 19 GB of unified LPDDR5X; cluster up to 4x (2x direct ConnectX-7 cable · 3x direct ring · 4x via 200G QSFP switch)', priceUsd: 3999, clusterLinkLabel: 'ConnectX-7 200GbE' },
 
   // CPU / System RAM (Pure CPU Inference via llama.cpp -ngl 0 / Ollama CPU)
   { id: 'cpu-ram-16', name: 'CPU + 16 GB RAM (Laptop DDR5)', shortName: 'CPU 16 GB RAM', vramGB: 16, bandwidthGBs: 55, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.85, unifiedOsNote: 'OS & browser reserve ~4 GB of 16 GB system RAM by default (~12 GB free for CPU inference).', priceUsd: 700, extraNote: 'Edge models (0.3B to 4B) & sparse VLMs GPU-free' },
@@ -419,27 +435,27 @@ export const GPU_PRESETS: readonly GpuPreset[] = [
   { id: 'cpu-ram-1024', name: 'CPU + 1 TB RAM (Dual EPYC DDR5)', shortName: 'CPU 1 TB RAM', vramGB: 1024, bandwidthGBs: 920, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.94, maxUsableRatio: 0.97, unifiedOsNote: 'OS reserves ~61 GB of 1 TB server RAM (~962 GB usable).', priceUsd: 19500, extraNote: 'Runs 1T to 2.8T frontier MoEs purely in RAM' },
 
   // Workstation GPUs
-  { id: 'arc-pro-b60-24', name: 'Intel Arc Pro B60 (24 GB)', shortName: 'Arc Pro B60 (24 GB)', vramGB: 24, bandwidthGBs: 456, category: 'Workstation', priceUsd: 599 },
-  { id: 'arc-pro-b60-dual-48', name: 'Intel Arc Pro B60 Dual (48 GB)', shortName: 'Arc Pro B60 Dual (48 GB)', vramGB: 48, bandwidthGBs: 912, category: 'Workstation', priceUsd: 1199 },
-  { id: 'radeon-ai-pro-r9700-32', name: 'AMD Radeon AI PRO R9700 (32 GB)', shortName: 'Radeon R9700 (32 GB)', vramGB: 32, bandwidthGBs: 640, category: 'Workstation', priceUsd: 1299 },
-  { id: 'rtx-6000-ada-48', name: 'NVIDIA RTX 6000 Ada (48 GB)', shortName: 'RTX 6000 Ada (48 GB)', vramGB: 48, bandwidthGBs: 960, category: 'Workstation', priceUsd: 6800 },
-  { id: 'rtx-pro-6000-96', name: 'NVIDIA RTX PRO 6000 Blackwell (96 GB)', shortName: 'RTX PRO 6000 (96 GB)', vramGB: 96, bandwidthGBs: 1792, category: 'Workstation', priceUsd: 8500 },
-  { id: 'dgx-station-gb300', name: 'NVIDIA DGX Station GB300 (252 GB HBM3e)', shortName: 'DGX Station GB300', vramGB: 252, bandwidthGBs: 8000, category: 'Workstation', priceUsd: 35000, extraNote: '252 GB HBM3e GPU + 496 GB coherent Grace LPDDR5X' },
+  { id: 'arc-pro-b60-24', name: 'Intel Arc Pro B60 (24 GB)', shortName: 'Arc Pro B60 (24 GB)', vramGB: 24, bandwidthGBs: 456, category: 'Workstation', supportsFp8: true, priceUsd: 599 },
+  { id: 'arc-pro-b60-dual-48', name: 'Intel Arc Pro B60 Dual (48 GB)', shortName: 'Arc Pro B60 Dual (48 GB)', vramGB: 48, bandwidthGBs: 912, category: 'Workstation', supportsFp8: true, priceUsd: 1199 },
+  { id: 'radeon-ai-pro-r9700-32', name: 'AMD Radeon AI PRO R9700 (32 GB)', shortName: 'Radeon R9700 (32 GB)', vramGB: 32, bandwidthGBs: 640, category: 'Workstation', supportsFp8: true, priceUsd: 1299 },
+  { id: 'rtx-6000-ada-48', name: 'NVIDIA RTX 6000 Ada (48 GB)', shortName: 'RTX 6000 Ada (48 GB)', vramGB: 48, bandwidthGBs: 960, category: 'Workstation', supportsFp8: true, priceUsd: 6800 },
+  { id: 'rtx-pro-6000-96', name: 'NVIDIA RTX PRO 6000 Blackwell (96 GB)', shortName: 'RTX PRO 6000 (96 GB)', vramGB: 96, bandwidthGBs: 1792, category: 'Workstation', supportsFp8: true, supportsNvfp4: true, priceUsd: 8500 },
+  { id: 'dgx-station-gb300', name: 'NVIDIA DGX Station GB300 (252 GB HBM3e)', shortName: 'DGX Station GB300', vramGB: 252, bandwidthGBs: 8000, category: 'Workstation', supportsFp8: true, supportsNvfp4: true, priceUsd: 35000, extraNote: '252 GB HBM3e GPU + 496 GB coherent Grace LPDDR5X' },
 
   // Data Center / Cloud GPUs
   { id: 't4-16', name: 'NVIDIA T4 (16 GB)', shortName: 'T4 (16 GB)', vramGB: 16, bandwidthGBs: 320, category: 'Data Center', cloudUsdPerHr: 0.35 },
-  { id: 'l4-24', name: 'NVIDIA L4 (24 GB)', shortName: 'L4 (24 GB)', vramGB: 24, bandwidthGBs: 300, category: 'Data Center', cloudUsdPerHr: 0.65 },
+  { id: 'l4-24', name: 'NVIDIA L4 (24 GB)', shortName: 'L4 (24 GB)', vramGB: 24, bandwidthGBs: 300, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 0.65 },
   { id: 'a10g-24', name: 'NVIDIA A10G (24 GB)', shortName: 'A10G (24 GB)', vramGB: 24, bandwidthGBs: 600, category: 'Data Center', cloudUsdPerHr: 0.75 },
   { id: 'a100-40', name: 'NVIDIA A100 (40 GB)', shortName: 'A100 (40 GB)', vramGB: 40, bandwidthGBs: 1555, category: 'Data Center', cloudUsdPerHr: 1.15 },
-  { id: 'l40s-48', name: 'NVIDIA L40S (48 GB)', shortName: 'L40S (48 GB)', vramGB: 48, bandwidthGBs: 864, category: 'Data Center', cloudUsdPerHr: 1.10 },
+  { id: 'l40s-48', name: 'NVIDIA L40S (48 GB)', shortName: 'L40S (48 GB)', vramGB: 48, bandwidthGBs: 864, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 1.10 },
   { id: 'a100-80', name: 'NVIDIA A100 (80 GB)', shortName: 'A100 (80 GB)', vramGB: 80, bandwidthGBs: 2039, category: 'Data Center', cloudUsdPerHr: 1.65 },
-  { id: 'h100-80', name: 'NVIDIA H100 (80 GB)', shortName: 'H100 (80 GB)', vramGB: 80, bandwidthGBs: 3350, category: 'Data Center', cloudUsdPerHr: 2.65 },
-  { id: 'h200-141', name: 'NVIDIA H200 (141 GB)', shortName: 'H200 (141 GB)', vramGB: 141, bandwidthGBs: 4800, category: 'Data Center', cloudUsdPerHr: 3.60 },
-  { id: 'b200-192', name: 'NVIDIA B200 (192 GB)', shortName: 'B200 (192 GB)', vramGB: 192, bandwidthGBs: 8000, category: 'Data Center', cloudUsdPerHr: 5.50 },
-  { id: 'b300-288', name: 'NVIDIA B300 (288 GB)', shortName: 'B300 (288 GB)', vramGB: 288, bandwidthGBs: 8000, category: 'Data Center', cloudUsdPerHr: 7.25 },
-  { id: 'mi300x-192', name: 'AMD MI300X (192 GB)', shortName: 'MI300X (192 GB)', vramGB: 192, bandwidthGBs: 5300, category: 'Data Center', cloudUsdPerHr: 2.80 },
-  { id: 'mi325x-256', name: 'AMD MI325X (256 GB)', shortName: 'MI325X (256 GB)', vramGB: 256, bandwidthGBs: 6000, category: 'Data Center', cloudUsdPerHr: 3.50 },
-  { id: 'mi355x-288', name: 'AMD MI355X (288 GB)', shortName: 'MI355X (288 GB)', vramGB: 288, bandwidthGBs: 8000, category: 'Data Center', cloudUsdPerHr: 4.80 },
+  { id: 'h100-80', name: 'NVIDIA H100 (80 GB)', shortName: 'H100 (80 GB)', vramGB: 80, bandwidthGBs: 3350, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 2.65 },
+  { id: 'h200-141', name: 'NVIDIA H200 (141 GB)', shortName: 'H200 (141 GB)', vramGB: 141, bandwidthGBs: 4800, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 3.60 },
+  { id: 'b200-192', name: 'NVIDIA B200 (192 GB)', shortName: 'B200 (192 GB)', vramGB: 192, bandwidthGBs: 8000, category: 'Data Center', supportsFp8: true, supportsNvfp4: true, cloudUsdPerHr: 5.50 },
+  { id: 'b300-288', name: 'NVIDIA B300 (288 GB)', shortName: 'B300 (288 GB)', vramGB: 288, bandwidthGBs: 8000, category: 'Data Center', supportsFp8: true, supportsNvfp4: true, cloudUsdPerHr: 7.25 },
+  { id: 'mi300x-192', name: 'AMD MI300X (192 GB)', shortName: 'MI300X (192 GB)', vramGB: 192, bandwidthGBs: 5300, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 2.80 },
+  { id: 'mi325x-256', name: 'AMD MI325X (256 GB)', shortName: 'MI325X (256 GB)', vramGB: 256, bandwidthGBs: 6000, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 3.50 },
+  { id: 'mi355x-288', name: 'AMD MI355X (288 GB)', shortName: 'MI355X (288 GB)', vramGB: 288, bandwidthGBs: 8000, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 4.80 },
 ] as const;
 
 export const CONTEXT_STEPS: readonly number[] = [
@@ -447,6 +463,7 @@ export const CONTEXT_STEPS: readonly number[] = [
 ];
 
 export const GPU_COUNTS: readonly (1 | 2 | 4 | 8 | 16 | 32 | 64)[] = [1, 2, 4, 8, 16, 32, 64];
+export const ALL_GPU_COUNTS: readonly CalculatorState['gpuCount'][] = [1, 2, 3, 4, 8, 16, 32, 64];
 export const BATCH_OPTIONS: readonly number[] = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 
 export const DEFAULT_CUSTOM_MODEL: CustomModelSpec = {
@@ -616,11 +633,34 @@ export function getQuantFormat(id: QuantId): QuantFormat {
       runtimeTag: 'vLLM / SGLang',
     };
   }
-  return QUANT_FORMATS.find((q) => q.id === id) ?? QUANT_FORMATS[8];
+  return (
+    QUANT_FORMATS.find((q) => q.id === id) ??
+    QUANT_FORMATS.find((q) => q.id === 'q4_k_m') ??
+    QUANT_FORMATS[0]
+  );
+}
+
+export function isGpuOnlyQuant(id: QuantId): boolean {
+  return (
+    id === 'awq' ||
+    id === 'gptq' ||
+    id === 'nvfp4' ||
+    id === 'mxfp4' ||
+    id === 'fp8' ||
+    id === 'native'
+  );
+}
+
+export function getModelNativeQuantId(model: ModelPreset): QuantId {
+  if (model.nativeQuantId) return model.nativeQuantId;
+  if (model.defaultQuantId && model.defaultQuantId !== 'q4_k_m') return model.defaultQuantId;
+  if (model.nativeWeightsBpw) return 'native';
+  return 'fp16';
 }
 
 export function getGpuClusterSpec(gpu: GpuPreset): { maxNodes: number; hasNvlink: boolean } {
   if (gpu.isCpuOnly) return { maxNodes: 1, hasNvlink: false };
+  if (gpu.id === 'dgx-spark-128') return { maxNodes: 4, hasNvlink: false };
   if (gpu.isAppleSilicon) return { maxNodes: 4, hasNvlink: false };
   if (gpu.isUnified) return { maxNodes: 2, hasNvlink: false };
   if (gpu.category === 'Consumer GPU') return { maxNodes: 4, hasNvlink: false };
@@ -630,6 +670,12 @@ export function getGpuClusterSpec(gpu: GpuPreset): { maxNodes: number; hasNvlink
   // Data center PCIe accelerators vs NVLink / Infinity Fabric HGX/DGX nodes
   const isPcieDc = gpu.id === 't4-16' || gpu.id === 'l4-24' || gpu.id === 'a10g-24' || gpu.id === 'l40s-48';
   return isPcieDc ? { maxNodes: 8, hasNvlink: false } : { maxNodes: 64, hasNvlink: true };
+}
+
+export function getValidGpuCounts(gpu: GpuPreset): readonly CalculatorState['gpuCount'][] {
+  if (gpu.id === 'dgx-spark-128') return [1, 2, 3, 4];
+  const maxNodes = getGpuClusterSpec(gpu).maxNodes;
+  return GPU_COUNTS.filter((c) => c <= maxNodes);
 }
 
 export function getKvPrecision(id: KvPrecisionId): KvPrecisionFormat {
@@ -747,6 +793,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     kvNativeBytesPerElem: custom.kvNativeBytesPerElem,
     swaLocalRatio: custom.swaLocalRatio,
     swaWindow: custom.swaWindow,
+    nativeQuantId: custom.nativeQuantId ?? (custom.nativeWeightsBpw ? 'native' : 'fp16'),
     nativeQuantLabel: custom.nativeQuantLabel,
     nativeWeightsBpw: custom.nativeWeightsBpw,
     nativeActiveBpw: custom.nativeActiveBpw,
@@ -898,9 +945,36 @@ function estimateInferenceRuntimeGB(
 }
 
 /**
- * Inference weight size in GiB with per-tensor GGUF awareness:
- * Low-bit GGUFs (Q4_K_M / Q3_K_M / Q2_K) keep token_embd & output.weight in Q6_K (~6.6 bpw),
- * which noticeably raises effective bpw on small, huge-vocab models (e.g. Gemma 256K 1B-4B).
+ * Returns the O(1) fixed recurrent SSM / Mamba-2 / DeltaNet state memory in GiB
+ * (independent of context length, scaling only with recurrent layer count & effective batch).
+ */
+export function computeFixedSsmStateGB(
+  model: ModelPreset,
+  batchSize: number,
+  prefixCacheShare = 0,
+): number {
+  if (model.kvGlobalLayers !== undefined && model.kvLocalLayers !== undefined) return 0;
+  if (model.kvEffectiveLayers && model.kvEffectiveLayers > 0) return 0;
+  const isHybrid =
+    Boolean(model.attentionLayerRatio) &&
+    (model.attentionLayerRatio ?? 1) > 0 &&
+    (model.attentionLayerRatio ?? 1) < 1;
+  if (!isHybrid) return 0;
+
+  const effectiveBatch =
+    batchSize > 1 && prefixCacheShare > 0
+      ? 1 + (batchSize - 1) * (1 - Math.max(0, Math.min(0.85, prefixCacheShare)))
+      : batchSize;
+  const attnLayers = Math.max(1, Math.round(model.layers * (model.attentionLayerRatio as number)));
+  const recurrentLayers = Math.max(0, model.layers - attnLayers);
+  return recurrentLayers * 0.002 * effectiveBatch;
+}
+
+/**
+ * Inference weight size in GiB with per-tensor GGUF & exact native safetensors awareness:
+ * - Uses exact safetensors bytes (via nativeWeightsBpw) whenever the model's native format is selected
+ * - Low-bit GGUFs (Q4_K_M / Q3_K_M / Q2_K) keep token_embd & output.weight in Q6_K (~6.6 bpw),
+ *   which noticeably raises effective bpw on small, huge-vocab models (e.g. Gemma 256K 1B-4B).
  */
 function computeInferenceWeightsGB(model: ModelPreset, quantId: QuantId): {
   weightsGB: number;
@@ -908,13 +982,18 @@ function computeInferenceWeightsGB(model: ModelPreset, quantId: QuantId): {
   activeBpw: number;
   label: string;
 } {
-  if (quantId === 'native' && model.nativeWeightsBpw) {
+  const nativeId = getModelNativeQuantId(model);
+  if (model.nativeWeightsBpw && (quantId === 'native' || quantId === nativeId)) {
     const weightsGB = (model.totalParamsB * 1e9 * (model.nativeWeightsBpw / 8)) / GIB;
+    const quantLabel =
+      quantId === 'native'
+        ? (model.nativeQuantLabel ?? 'Native Mixed')
+        : getQuantFormat(quantId).shortLabel;
     return {
       weightsGB,
       effectiveBpw: model.nativeWeightsBpw,
       activeBpw: model.nativeActiveBpw ?? model.nativeWeightsBpw,
-      label: model.nativeQuantLabel ?? 'Native Mixed',
+      label: quantLabel,
     };
   }
 
@@ -949,6 +1028,45 @@ function computeInferenceWeightsGB(model: ModelPreset, quantId: QuantId): {
     activeBpw: quant.bpw,
     label: quant.shortLabel,
   };
+}
+
+function getNominalQuantBpw(quantId: QuantId, model: ModelPreset): number {
+  if (quantId === 'native') return model.nativeWeightsBpw ?? 5.35;
+  return getQuantFormat(quantId).bpw;
+}
+
+function computeUpcastWarning(model: ModelPreset, selectedQuantId: QuantId): string | null {
+  const nativeId = getModelNativeQuantId(model);
+  if (selectedQuantId === nativeId) return null;
+
+  const nativeNominalBpw = getNominalQuantBpw(nativeId, model);
+  const selectedNominalBpw = getNominalQuantBpw(selectedQuantId, model);
+  if (selectedNominalBpw <= nativeNominalBpw + 0.1) return null;
+
+  const nativeWeights = computeInferenceWeightsGB(model, nativeId);
+  const selectedWeights = computeInferenceWeightsGB(model, selectedQuantId);
+  if (selectedWeights.weightsGB <= nativeWeights.weightsGB * 1.04) return null;
+
+  const ratio = selectedWeights.weightsGB / Math.max(0.01, nativeWeights.weightsGB);
+  const ratioRounded = round1(ratio);
+  const ratioStr = Number.isInteger(ratioRounded) ? String(Math.round(ratioRounded)) : String(ratioRounded);
+  return `Upcasting from native ${nativeWeights.label} to ${selectedWeights.label} uses ~${ratioStr}× more VRAM with no quality gain.`;
+}
+
+function computeHardwarePrecisionWarning(gpu: GpuPreset, selectedQuantId: QuantId): string | null {
+  if (gpu.id === 'custom') return null;
+
+  if (selectedQuantId === 'nvfp4' && !gpu.supportsNvfp4) {
+    return `${gpu.shortName} lacks native Blackwell NVFP4 Tensor Cores — falls back to software dequantization or emulation with no FP4 speedup.`;
+  }
+  if (selectedQuantId === 'fp8' && !gpu.supportsFp8) {
+    return `${gpu.shortName} lacks native FP8 Tensor Cores (requires Ada/Hopper/Blackwell or newer) — falls back to software dequantization.`;
+  }
+  if (gpu.isCpuOnly && isGpuOnlyQuant(selectedQuantId)) {
+    const label = getQuantFormat(selectedQuantId).shortLabel;
+    return `${gpu.shortName} cannot run GPU-only ${label} kernels — switch to a GGUF format like Q4_K_M.`;
+  }
+  return null;
 }
 
 /**
@@ -1008,6 +1126,7 @@ function estimateTrainingMemory(
   isUnified: boolean,
   isCpuOnly = false,
   offloadTables = false,
+  isAppleSilicon = false,
 ): {
   baseWeightsGB: number;
   offloadedTableGB: number;
@@ -1050,7 +1169,11 @@ function estimateTrainingMemory(
       unquantizedEmbedGB = Math.max(0, unquantizedEmbedGB - rawOffloadedPleGB);
     }
     effectiveBpw = round2(((rawBaseWeightsGB + rawOffloadedPleGB) * GIB * 8) / Math.max(1, totalParams));
-    effectiveLabel = pleParams > 0 ? `NF4 + BF16 Embeds/PLE (~${effectiveBpw} bpw)` : `NF4 + BF16 Embeds (~${effectiveBpw} bpw)`;
+    const qPrefix = isAppleSilicon ? 'MLX 4-bit' : 'NF4';
+    effectiveLabel =
+      pleParams > 0
+        ? `${qPrefix} + BF16 Embeds/PLE (~${effectiveBpw} bpw)`
+        : `${qPrefix} + BF16 Embeds (~${effectiveBpw} bpw)`;
   } else {
     rawBaseWeightsGB = (totalParams * 2) / GIB;
     if (mode === 'lora' && offloadTables && pleParams > 0 && !isCpuOnly) {
@@ -1355,6 +1478,7 @@ function solveMaxContextForCapacity(
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
       state.offloadTables,
+      Boolean(gpu.isAppleSilicon),
     );
     return t.baseWeightsGB + t.gradientsGB + t.optimizerGB + t.activationsAndRuntimeGB;
   };
@@ -1389,9 +1513,15 @@ function buildRunCommand(
     if (gpu.isAppleSilicon && state.mode !== 'full_ft') {
       const quantNote = state.mode === 'qlora' ? ' --load-in-4bit' : '';
       const ckptFlag = state.gradCheckpointing ? ' --grad-checkpoint' : '';
+      const mlxOptFlag =
+        state.optimizer === 'adamw_8bit'
+          ? ' --optimizer adafactor'
+          : state.optimizer === 'sgd'
+            ? ' --optimizer sgd'
+            : '';
       return {
         label: `MLX ${state.mode.toUpperCase()} Command (macOS)`,
-        command: `python -m mlx_lm.lora --model ${repo} --train --fine-tune-type lora --lora-rank ${state.loraRank} --max-seq-length ${state.contextLength} --batch-size ${state.batchSize}${quantNote}${ckptFlag}`,
+        command: `python -m mlx_lm.lora --model ${repo} --train --fine-tune-type lora --lora-rank ${state.loraRank} --max-seq-length ${state.contextLength} --batch-size ${state.batchSize}${quantNote}${mlxOptFlag}${ckptFlag}`,
       };
     }
 
@@ -1440,7 +1570,7 @@ function buildRunCommand(
     state.kvPrecisionId !== 'fp16'
       ? ` -ctk ${kvMap[state.kvPrecisionId]} -ctv ${kvMap[state.kvPrecisionId]}`
       : '';
-  const quantTag = state.quantId.toUpperCase();
+  const quantTag = isGpuOnlyQuant(state.quantId) ? 'Q4_K_M' : state.quantId.toUpperCase();
 
   // Pure CPU + System RAM inference (no GPU required)
   if (gpu.isCpuOnly) {
@@ -1467,24 +1597,44 @@ function buildRunCommand(
     const quantFlag =
       state.quantId === 'fp8'
         ? ' --quantization fp8'
-        : state.quantId === 'awq'
-          ? ' --quantization awq'
-          : state.quantId === 'nvfp4' || state.quantId === 'mxfp4'
-            ? ' --quantization fp4'
+        : state.quantId === 'gptq'
+          ? ' --quantization gptq'
+          : state.quantId === 'awq'
+            ? ' --quantization awq'
+            : state.quantId === 'nvfp4' || state.quantId === 'mxfp4'
+              ? ' --quantization fp4'
+              : '';
+    const kvVllmFlag =
+      state.kvPrecisionId === 'fp8'
+        ? ' --kv-cache-dtype fp8'
+        : state.kvPrecisionId === 'q8'
+          ? ' --kv-cache-dtype fp8  # vLLM uses fp8 KV cache (q8_0 is llama.cpp-only)'
+          : state.kvPrecisionId === 'q4'
+            ? ' --kv-cache-dtype int4_per_token_head  # or --kv-cache-dtype fp8 on stable vLLM builds'
             : '';
-    const kvVllmFlag = state.kvPrecisionId === 'fp8' ? ' --kv-cache-dtype fp8' : '';
     const prefixFlag = state.prefixCacheShare > 0 ? ' --enable-prefix-caching' : '';
     return {
       label: 'vLLM Serve Command',
-      command: `vllm serve ${repo} --tensor-parallel-size ${state.gpuCount} --max-model-len ${state.contextLength} --gpu-memory-utilization ${state.gpuMemUtil.toFixed(2)}${quantFlag}${kvVllmFlag}${prefixFlag}`,
+      command: `vllm serve ${repo} --tensor-parallel-size ${state.gpuCount} --max-model-len ${state.contextLength} --gpu-memory-utilization ${state.gpuMemUtil.toFixed(2)}${quantFlag}${prefixFlag}${kvVllmFlag}`,
     };
   }
 
   if (state.runtime === 'sglang') {
-    const quantFlag = state.quantId === 'fp8' ? ' --quantization fp8' : '';
+    const quantFlag =
+      state.quantId === 'fp8'
+        ? ' --quantization fp8'
+        : state.quantId === 'gptq'
+          ? ' --quantization gptq'
+          : state.quantId === 'awq'
+            ? ' --quantization awq'
+            : state.quantId === 'nvfp4' || state.quantId === 'mxfp4'
+              ? ' --quantization fp4'
+              : '';
+    const kvSglangFlag =
+      state.kvPrecisionId !== 'fp16' ? ' --kv-cache-dtype fp8_e5m2' : '';
     return {
       label: 'SGLang Launch Command',
-      command: `python3 -m sglang.launch_server --model-path ${repo} --tp ${state.gpuCount} --context-length ${state.contextLength} --mem-fraction-static ${state.gpuMemUtil.toFixed(2)}${quantFlag}`,
+      command: `python3 -m sglang.launch_server --model-path ${repo} --tp ${state.gpuCount} --context-length ${state.contextLength} --mem-fraction-static ${state.gpuMemUtil.toFixed(2)}${quantFlag}${kvSglangFlag}`,
     };
   }
 
@@ -1523,9 +1673,11 @@ function computeCpuFriendlyHint(
     false,
     true,
   );
+  const gpuOnlyCurrentQuant = isGpuOnlyQuant(state.quantId);
   const currentWeightsGB = (model.totalParamsB * 1e9 * (currentBpw / 8)) / GIB;
-  const q4Bpw = getQuantFormat('q4_k_m').bpw;
-  const q4WeightsGB = (model.totalParamsB * 1e9 * (q4Bpw / 8)) / GIB;
+  const q4Calc = computeInferenceWeightsGB(model, 'q4_k_m');
+  const q4Bpw = q4Calc.effectiveBpw;
+  const q4WeightsGB = q4Calc.weightsGB;
 
   const currentRamGB = currentWeightsGB + kvCacheGB + cpuRuntimeGB;
   const q4RamGB = q4WeightsGB + kvCacheGB + cpuRuntimeGB;
@@ -1535,7 +1687,8 @@ function computeCpuFriendlyHint(
   const usable16 = cpu16.vramGB * (cpu16.defaultUsableRatio ?? 0.75); // 12 GB
   const usable32 = cpu32.vramGB * (cpu32.defaultUsableRatio ?? 0.8); // 25.6 GB
 
-  const lightestGB = Math.min(currentRamGB, q4RamGB);
+  // GPU-only checkpoints (AWQ / GPTQ / NVFP4 / MXFP4 / FP8) always size for Q4_K_M GGUF on CPU RAM
+  const lightestGB = gpuOnlyCurrentQuant ? q4RamGB : Math.min(currentRamGB, q4RamGB);
   let targetCpu: GpuPreset | null = null;
   let targetUsable = 0;
 
@@ -1556,7 +1709,7 @@ function computeCpuFriendlyHint(
     estimateDecodeTokPerSec(model, q4Bpw, kvCacheGB, targetCpu, 1, 0, false),
   );
 
-  const fitsAtCurrentQuant = currentRamGB <= targetUsable;
+  const fitsAtCurrentQuant = !gpuOnlyCurrentQuant && currentRamGB <= targetUsable;
   const fastAtCurrent = fitsAtCurrentQuant && currentCpuTokPerSec >= 12;
   const fastAtQ4 =
     q4RamGB <= targetUsable && (q4CpuTokPerSec >= 14 || (q4RamGB <= 9.5 && q4CpuTokPerSec >= 10));
@@ -1567,12 +1720,12 @@ function computeCpuFriendlyHint(
   return {
     targetCpuId: targetCpu.id,
     targetCpuShortName: targetCpu.shortName,
-    currentRamGB: round1(currentRamGB),
-    currentCpuTokPerSec,
+    currentRamGB: round1(gpuOnlyCurrentQuant ? q4RamGB : currentRamGB),
+    currentCpuTokPerSec: gpuOnlyCurrentQuant ? q4CpuTokPerSec : currentCpuTokPerSec,
     q4RamGB: round1(q4RamGB),
     q4CpuTokPerSec,
     fitsAtCurrentQuant,
-    suggestQuantSwitch: currentBpw > 8.1 && q4RamGB < currentRamGB * 0.72,
+    suggestQuantSwitch: !gpuOnlyCurrentQuant && currentBpw > 8.1 && q4RamGB < currentRamGB * 0.72,
   };
 }
 
@@ -1653,19 +1806,74 @@ function buildSmartFixes(
       );
     }
 
-    // 2. Quantization switch: only suggest a format that strictly reduces VRAM AND actually fits!
-    const quantOrder: QuantId[] = ['fp8', 'q8_0', 'q6_k', 'q5_k_m', 'q4_k_m', 'nvfp4', 'mxfp4', 'q3_k_m', 'q2_k'];
+    // 2. Quantization switch: strictly filter out worse or hardware-incompatible formats!
+    // - Never suggest NVFP4 on non-Blackwell GPUs, FP8 on pre-Ada/Hopper GPUs, or GPU-only formats on CPU/Mac
+    // - Never suggest Q4_K_M (or worse) on an already-native 4-bit MXFP4/NVFP4/GPTQ/AWQ model
+    // - If user upcasted above the model's native format, prioritize switching back to Native first
+    const nativeId = getModelNativeQuantId(model);
+    const nativeNominalBpw = getNominalQuantBpw(nativeId, model);
+    const isNative4Bit =
+      nativeId === 'nvfp4' ||
+      nativeId === 'mxfp4' ||
+      nativeId === 'awq' ||
+      nativeId === 'gptq';
     const currentEffectiveBpw = computeInferenceWeightsGB(model, state.quantId).effectiveBpw;
-    for (const qId of quantOrder) {
-      const q = getQuantFormat(qId);
-      if (q.bpw >= currentEffectiveBpw - 0.15) continue;
+
+    const isHardwareCompatibleQuant = (qId: QuantId): boolean => {
+      if (qId === 'nvfp4') return Boolean(gpu.supportsNvfp4);
+      if (qId === 'mxfp4') {
+        if (gpu.isCpuOnly) return false;
+        return Boolean(gpu.supportsNvfp4) || gpu.id === 'mi355x-288' || qId === nativeId;
+      }
+      if (qId === 'fp8') return Boolean(gpu.supportsFp8);
+      if (gpu.isCpuOnly) return !isGpuOnlyQuant(qId);
+      if (gpu.isAppleSilicon) return !isGpuOnlyQuant(qId) || qId === nativeId;
+      return true;
+    };
+
+    const candidateQuants: QuantId[] = [];
+    // If user upcasted above native, try returning to native first (if hardware-compatible)
+    if (
+      state.quantId !== nativeId &&
+      getNominalQuantBpw(state.quantId, model) > nativeNominalBpw + 0.1 &&
+      isHardwareCompatibleQuant(nativeId)
+    ) {
+      candidateQuants.push(nativeId);
+    }
+    // Only suggest further quantization downgrades if the model is NOT already native 4-bit
+    if (!isNative4Bit) {
+      const standardDowngrades: QuantId[] = [
+        'fp8',
+        'q8_0',
+        'q6_k',
+        'q5_k_m',
+        'q4_k_m',
+        'nvfp4',
+        'mxfp4',
+        'q3_k_m',
+        'q2_k',
+      ];
+      for (const qId of standardDowngrades) {
+        if (qId === state.quantId || candidateQuants.includes(qId)) continue;
+        if (!isHardwareCompatibleQuant(qId)) continue;
+        const nominalBpw = getNominalQuantBpw(qId, model);
+        // Never suggest a format higher-bit than the model's native format or not meaningfully smaller than current
+        if (nominalBpw > nativeNominalBpw + 0.1) continue;
+        if (nominalBpw >= currentEffectiveBpw - 0.15) continue;
+        candidateQuants.push(qId);
+      }
+    }
+
+    for (const qId of candidateQuants) {
       const sim = calculateVramBreakdownInternal({ ...state, quantId: qId }, true);
       if (sim.status !== 'oom' && sim.totalVramGB < breakdown.totalVramGB - 0.2) {
+        const labelText =
+          qId === nativeId ? `Native ${sim.effectiveQuantLabel}` : sim.effectiveQuantLabel;
         considerFix(
-          `quant-${q.id}`,
-          (_s, saved) => `Switch to ${q.shortLabel} (-${round1(saved)} GB)`,
+          `quant-${qId}`,
+          (_s, saved) => `Switch to ${labelText} (-${round1(saved)} GB)`,
           'Fits cleanly in memory',
-          { quantId: q.id },
+          { quantId: qId },
         );
         break;
       }
@@ -1729,8 +1937,9 @@ function buildSmartFixes(
         );
       }
     } else {
-      // Only suggest scaling current GPU up to its realistic cluster ceiling (e.g. max 4x consumer PCIe, 64x DC NVLink)
-      const nextCount = GPU_COUNTS.find((n) => {
+      // Only suggest scaling current GPU up to its realistic cluster ceiling (e.g. max 4x consumer PCIe, 4x DGX Spark, 64x DC NVLink)
+      const validCounts = getValidGpuCounts(gpu);
+      const nextCount = validCounts.find((n) => {
         if (n <= state.gpuCount || n > cluster.maxNodes) return false;
         return calculateVramBreakdownInternal({ ...state, gpuCount: n, offloadLayers: 0 }, true).status !== 'oom';
       });
@@ -1738,7 +1947,11 @@ function buildSmartFixes(
         considerFix(
           `gpus-${nextCount}`,
           (sim) => `Use ${nextCount}x ${gpu.shortName} (${sim.usableGpuCapacityGB} GB)`,
-          gpu.isAppleSilicon ? 'RDMA / Thunderbolt cluster' : 'Tensor-parallel split across multiple GPUs',
+          gpu.isAppleSilicon
+            ? 'RDMA / Thunderbolt cluster'
+            : gpu.id === 'dgx-spark-128'
+              ? 'ConnectX-7 / 200G QSFP DGX Spark cluster'
+              : 'Tensor-parallel split across multiple GPUs',
           { gpuCount: nextCount, offloadLayers: 0 },
         );
       }
@@ -1818,7 +2031,9 @@ function buildSmartFixes(
       considerFix(
         'switch-qlora-from-full',
         (_sim, saved) => `Switch to QLoRA 4-bit (-${round1(saved)} GB)`,
-        'Freezes base model in NF4 + BF16 embeds and trains small adapters',
+        gpu.isAppleSilicon
+          ? 'Freezes base model with MLX 4-bit group quantization and trains small adapters'
+          : 'Freezes base model in NF4 + BF16 embeds and trains small adapters',
         { mode: 'qlora', optimizer: 'adamw_8bit' },
       );
       considerFix(
@@ -1831,7 +2046,9 @@ function buildSmartFixes(
       considerFix(
         'switch-qlora',
         (_sim, saved) => `Switch to QLoRA 4-bit (-${round1(saved)} GB)`,
-        'Quantizes frozen transformer linear layers to 4-bit NF4',
+        gpu.isAppleSilicon
+          ? 'Quantizes frozen transformer linear layers with MLX 4-bit group quantization'
+          : 'Quantizes frozen transformer linear layers to 4-bit NF4',
         { mode: 'qlora', optimizer: 'adamw_8bit' },
       );
     }
@@ -1848,8 +2065,13 @@ function buildSmartFixes(
     if (!state.flashAttnChunkedCe) {
       considerFix(
         'enable-flash-ce',
-        (_sim, saved) => `Enable FlashAttn + Chunked CE (-${round1(saved)} GB)`,
-        'Replaces O(S^2) attention and full FP32 logits with linear FlashAttention + Liger chunked CE',
+        (_sim, saved) =>
+          gpu.isAppleSilicon
+            ? `Enable MLX Fused CE + SDPA (-${round1(saved)} GB)`
+            : `Enable FlashAttn + Chunked CE (-${round1(saved)} GB)`,
+        gpu.isAppleSilicon
+          ? 'Uses MLX fused cross-entropy and Metal SDPA to avoid full FP32 logits'
+          : 'Replaces O(S^2) attention and full FP32 logits with linear FlashAttention + Liger chunked CE',
         { flashAttnChunkedCe: true },
       );
     }
@@ -1857,8 +2079,13 @@ function buildSmartFixes(
     if (state.gpuCount > 1 && state.sharding !== 'zero3') {
       considerFix(
         'enable-zero3',
-        (_sim, saved) => `Enable ZeRO-3 / FSDP (-${round1(saved)} GB)`,
-        'Shards weights, gradients, and optimizer states across all GPUs',
+        (_sim, saved) =>
+          gpu.isAppleSilicon
+            ? `Enable MLX Full Sharding (-${round1(saved)} GB)`
+            : `Enable ZeRO-3 / FSDP (-${round1(saved)} GB)`,
+        gpu.isAppleSilicon
+          ? 'Shards weights, gradients, and optimizer states across Macs via MLX distributed'
+          : 'Shards weights, gradients, and optimizer states across all GPUs',
         { sharding: 'zero3' },
       );
     }
@@ -1866,8 +2093,13 @@ function buildSmartFixes(
     if (state.optimizer === 'adamw_fp32') {
       considerFix(
         'opt-8bit',
-        (_sim, saved) => `Use 8-bit AdamW (-${round1(saved)} GB)`,
-        'Compresses optimizer momentum and variance to 8-bit',
+        (_sim, saved) =>
+          gpu.isAppleSilicon
+            ? `Use Adafactor / Low-Mem Opt (-${round1(saved)} GB)`
+            : `Use 8-bit AdamW (-${round1(saved)} GB)`,
+        gpu.isAppleSilicon
+          ? 'Reduces MLX optimizer state memory without CUDA bitsandbytes'
+          : 'Compresses optimizer momentum and variance to 8-bit',
         { optimizer: 'adamw_8bit' },
       );
     }
@@ -1885,7 +2117,8 @@ function buildSmartFixes(
 
     const cluster = getGpuClusterSpec(gpu);
     if (!gpu.isCpuOnly) {
-      const nextCount = GPU_COUNTS.find((n) => {
+      const validCounts = getValidGpuCounts(gpu);
+      const nextCount = validCounts.find((n) => {
         if (n <= state.gpuCount || n > cluster.maxNodes) return false;
         const sim = calculateVramBreakdownInternal(
           { ...state, gpuCount: n, sharding: 'zero3' },
@@ -1897,8 +2130,12 @@ function buildSmartFixes(
         considerFix(
           `gpus-${nextCount}`,
           (sim) =>
-            `Scale to ${nextCount}x ${gpu.shortName} + ZeRO-3 (${round1(sim.totalVramGB)}/${sim.usableGpuCapacityGB} GB)`,
-          'Distributes weights, gradients, and optimizer states across GPUs with real ZeRO-3 overhead',
+            gpu.isAppleSilicon
+              ? `Scale to ${nextCount}x ${gpu.shortName} MLX (${round1(sim.totalVramGB)}/${sim.usableGpuCapacityGB} GB)`
+              : `Scale to ${nextCount}x ${gpu.shortName} + ZeRO-3 (${round1(sim.totalVramGB)}/${sim.usableGpuCapacityGB} GB)`,
+          gpu.isAppleSilicon
+            ? 'Distributes weights and optimizer states over Thunderbolt / RDMA via MLX distributed'
+            : 'Distributes weights, gradients, and optimizer states across GPUs with real ZeRO-3 overhead',
           { gpuCount: nextCount, sharding: 'zero3' },
         );
       }
@@ -2088,6 +2325,7 @@ function calculateVramBreakdownInternal(
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
       state.offloadTables,
+      Boolean(gpu.isAppleSilicon),
     );
     effectiveQuantLabel = train.effectiveLabel;
     effectiveBpw = train.effectiveBpw;
@@ -2133,9 +2371,33 @@ function calculateVramBreakdownInternal(
   const isContextArchCapped = maxVramContextTokens > model.maxContext;
   const maxSafeContextTokens = Math.min(maxVramContextTokens, model.maxContext);
 
-  // Average marginal KV rate per 1K tokens at current context
+  // True marginal KV growth per 1K tokens (separates O(1) fixed recurrent SSM state from linear KV slope!)
+  const fixedSsmStateGB =
+    state.mode === 'inference'
+      ? computeFixedSsmStateGB(model, state.batchSize, effectivePrefixShare) * kvOverheadMultiplier
+      : 0;
   const kvPer1kTokensGB =
-    state.contextLength > 0 ? (kvCacheGB / state.contextLength) * 1024 : 0;
+    state.mode === 'inference'
+      ? Math.max(
+          0,
+          computeKvCacheGB(
+            model,
+            state.contextLength + 1024,
+            state.batchSize,
+            state.kvPrecisionId,
+            undefined,
+            effectivePrefixShare,
+          ) *
+            kvOverheadMultiplier -
+            kvCacheGB,
+        )
+      : 0;
+
+  const nativeQuantId = getModelNativeQuantId(model);
+  const upcastWarning =
+    state.mode === 'inference' ? computeUpcastWarning(model, state.quantId) : null;
+  const hardwarePrecisionWarning =
+    state.mode === 'inference' ? computeHardwarePrecisionWarning(gpu, state.quantId) : null;
 
   const cpuFriendlyHint = skipFixes
     ? null
@@ -2209,7 +2471,14 @@ function calculateVramBreakdownInternal(
         ? `${round2(trainableParamsM / 1000)}B`
         : `${round2(trainableParamsM)}M`;
     const cpuTrainNote = gpu.isCpuOnly ? ' Note: CPU training is 20x to 50x slower than GPU training.' : '';
-    verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${round1(roundedTotalVramGB)} / ${capLabel}), training ${trainableStr} params (incl. ${round1(roundedRuntimeGB)} GB CUDA/runtime).${cpuTrainNote}`;
+    const runtimeLabel = gpu.isAppleSilicon
+      ? 'Metal/unified runtime'
+      : gpu.isCpuOnly
+        ? 'CPU/runtime'
+        : gpu.isUnified && gpu.id !== 'dgx-spark-128'
+          ? 'unified runtime'
+          : 'CUDA/runtime';
+    verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${round1(roundedTotalVramGB)} / ${capLabel}), training ${trainableStr} params (incl. ${round1(roundedRuntimeGB)} GB ${runtimeLabel}).${cpuTrainNote}`;
   }
 
   const runCmd = buildRunCommand(state, model, gpu, clampedOffload);
@@ -2218,7 +2487,10 @@ function calculateVramBreakdownInternal(
   return {
     resolvedModel: model,
     resolvedGpu: gpu,
+    nativeQuantId,
     effectiveQuantLabel,
+    upcastWarning,
+    hardwarePrecisionWarning,
     effectiveBpw,
     activeDecodeBpw,
     totalWeightsGB: round2(totalWeightsGB),
@@ -2257,9 +2529,13 @@ function calculateVramBreakdownInternal(
     maxVramContextTokens,
     isContextArchCapped,
     kvPer1kTokensGB:
-      kvPer1kTokensGB > 0 && kvPer1kTokensGB < 0.01
+      kvPer1kTokensGB > 0 && kvPer1kTokensGB < 0.001
         ? Math.round(kvPer1kTokensGB * 100000) / 100000
         : round3(kvPer1kTokensGB),
+    fixedSsmStateGB:
+      fixedSsmStateGB > 0 && fixedSsmStateGB < 0.01
+        ? Math.round(fixedSsmStateGB * 10000) / 10000
+        : round2(fixedSsmStateGB),
     swaSavedPct,
     hybridSavedPct,
     weightPerLayerGB: round3(totalWeightsGB / model.layers),
@@ -2607,6 +2883,7 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (cm.kvNativeBytesPerElem) params.set('kvnb', String(cm.kvNativeBytesPerElem));
     if (cm.swaLocalRatio) params.set('swar', String(cm.swaLocalRatio));
     if (cm.swaWindow) params.set('swaw', String(cm.swaWindow));
+    if (cm.nativeQuantId) params.set('nqid', cm.nativeQuantId);
     if (cm.nativeQuantLabel) params.set('nql', cm.nativeQuantLabel);
     if (cm.nativeWeightsBpw) params.set('nwbpw', String(cm.nativeWeightsBpw));
     if (cm.nativeActiveBpw) params.set('nabpw', String(cm.nativeActiveBpw));
@@ -2732,6 +3009,10 @@ export function parseStateFromSearch(search: string): CalculatorState {
     ...(posParam('kvnb') ? { kvNativeBytesPerElem: posParam('kvnb') } : {}),
     ...(posParam('swar') ? { swaLocalRatio: posParam('swar') } : {}),
     ...(posParam('swaw') ? { swaWindow: Math.round(posParam('swaw')!) } : {}),
+    ...(params.get('nqid') &&
+    (params.get('nqid') === 'native' || QUANT_FORMATS.some((q) => q.id === params.get('nqid')))
+      ? { nativeQuantId: params.get('nqid') as QuantId }
+      : {}),
     ...(params.get('nql') ? { nativeQuantLabel: params.get('nql')! } : {}),
     ...(posParam('nwbpw') ? { nativeWeightsBpw: posParam('nwbpw') } : {}),
     ...(posParam('nabpw') ? { nativeActiveBpw: posParam('nabpw') } : {}),
@@ -2824,7 +3105,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
   };
 
   const gpusNum = Number(params.get('gpus'));
-  const validGpus = (GPU_COUNTS.find((c) => c === gpusNum) ?? 1) as CalculatorState['gpuCount'];
+  const validGpus = (ALL_GPU_COUNTS.find((c) => c === gpusNum) ?? 1) as CalculatorState['gpuCount'];
 
   const pcacheNum = Number(params.get('pcache'));
   const validPcache =

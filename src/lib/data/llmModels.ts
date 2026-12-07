@@ -42,6 +42,8 @@ export interface ModelPreset {
   // Sliding Window Attention (e.g. Gemma 3/4 5:1 local-to-global ratio at 1024 window)
   readonly swaLocalRatio?: number;
   readonly swaWindow?: number;
+  // Native checkpoint precision (e.g. 'fp8' for DeepSeek-V3, 'mxfp4' for gpt-oss, 'nvfp4' for Nemotron-3-Super, 'native' for mixed)
+  readonly nativeQuantId?: QuantId;
   // Native mixed-precision checkpoint specs (e.g. DeepSeek-V4.1-Flash MXFP4 experts + MXFP8 Engram = 5.35 bpw)
   readonly nativeQuantLabel?: string;
   readonly nativeWeightsBpw?: number;
@@ -88,6 +90,7 @@ interface CompactModelInput {
   kvNativeBytes?: number;
   swaRatio?: number;
   swaWin?: number;
+  nativeQuant?: QuantId;
   nativeQuantLabel?: string;
   nativeWeightsBpw?: number;
   nativeActiveBpw?: number;
@@ -175,6 +178,7 @@ function m(x: CompactModelInput): ModelPreset {
     kvNativeBytesPerElem: x.kvNativeBytes,
     swaLocalRatio: x.swaRatio,
     swaWindow: x.swaWin,
+    nativeQuantId: x.nativeQuant ?? (x.defQuant && x.defQuant !== 'q4_k_m' ? x.defQuant : 'fp16'),
     nativeQuantLabel: x.nativeQuantLabel,
     nativeWeightsBpw: x.nativeWeightsBpw,
     nativeActiveBpw: x.nativeActiveBpw,

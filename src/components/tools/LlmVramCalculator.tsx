@@ -3,7 +3,6 @@ import {
   BATCH_OPTIONS,
   CONTEXT_STEPS,
   DEFAULT_CALCULATOR_STATE,
-  GPU_COUNTS,
   KV_PRECISIONS,
   QUANT_FORMATS,
   QUICK_SCENARIOS,
@@ -12,8 +11,9 @@ import {
   calculateVramBreakdown,
   evaluateHardwareMatrix,
   formatContextLabel,
-  getGpuClusterSpec,
   getQuantFormat,
+  getValidGpuCounts,
+  isGpuOnlyQuant,
   parseStateFromSearch,
   round1,
   round2,
@@ -256,7 +256,15 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
           { label: 'Gradients', gb: breakdown.gradientsGB, color: palette.lora },
           { label: 'Optimizer', gb: breakdown.optimizerGB, color: palette.optim },
           { label: 'Activations', gb: breakdown.activationsGB, color: palette.runtime },
-          { label: 'CUDA / Overhead', gb: breakdown.runtimeOverheadGB, color: palette.kv },
+          {
+            label: gpu.isAppleSilicon
+              ? 'Metal / Overhead'
+              : breakdown.isCpuOnlySystem || breakdown.isUnifiedSystem
+                ? 'Runtime / Overhead'
+                : 'CUDA / Overhead',
+            gb: breakdown.runtimeOverheadGB,
+            color: palette.kv,
+          },
         ]),
   ];
 
@@ -320,11 +328,13 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
       value:
         state.mode === 'inference'
           ? `${breakdown.resolvedModel.attentionType.toUpperCase()} · ${
-              breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.01
+              breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.001
                 ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB/1K`
                 : `${breakdown.kvPer1kTokensGB} GB/1K`
             }`
-          : `${state.gpuCount === 1 ? 'None (1x)' : state.sharding.toUpperCase()} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
+          : gpu.isAppleSilicon
+            ? `${state.gpuCount === 1 ? 'MLX Unified' : 'MLX RDMA'} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`
+            : `${state.gpuCount === 1 ? 'None (1x)' : state.sharding.toUpperCase()} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
     },
   ];
 
@@ -559,10 +569,24 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       if (state.prefixCacheShare > 0) parts.push(`Prefix ${Math.round(state.prefixCacheShare * 100)}%`);
     } else {
       if (state.optimizer !== 'adamw_fp32') {
-        parts.push(state.optimizer === 'adamw_8bit' ? '8-bit AdamW' : 'SGD');
+        parts.push(
+          state.optimizer === 'adamw_8bit'
+            ? activeGpu.isAppleSilicon
+              ? 'Adafactor'
+              : '8-bit AdamW'
+            : 'SGD',
+        );
       }
       if (state.gpuCount > 1 && state.sharding !== 'none') {
-        parts.push(state.sharding === 'zero3' ? 'ZeRO-3' : 'ZeRO-2');
+        parts.push(
+          activeGpu.isAppleSilicon
+            ? state.sharding === 'zero3'
+              ? 'MLX Full Shard'
+              : 'MLX Ring'
+            : state.sharding === 'zero3'
+              ? 'ZeRO-3'
+              : 'ZeRO-2',
+        );
       }
       if (state.mode !== 'full_ft' && state.loraTargets === 'attention_only') {
         parts.push('Attn-only');
@@ -571,7 +595,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       if (state.batchSize > 1) parts.push(`Batch ${state.batchSize}`);
     }
     return parts;
-  }, [state]);
+  }, [state, activeGpu.isAppleSilicon]);
 
   const contextStepIndex = useMemo(() => {
     const exact = CONTEXT_STEPS.indexOf(state.contextLength);
@@ -714,8 +738,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       },
       {
         id: 'runtime',
-        label:
-          breakdown.isCpuOnlySystem || breakdown.isUnifiedSystem
+        label: activeGpu.isAppleSilicon
+          ? 'Metal / Overhead'
+          : breakdown.isCpuOnlySystem || breakdown.isUnifiedSystem
             ? 'Runtime / Overhead'
             : 'CUDA / Overhead',
         gb: breakdown.runtimeOverheadGB,
@@ -850,16 +875,57 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const isServingRuntime =
     state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm';
 
-  const activeQuantFormat =
-    state.quantId === 'native' && breakdown.resolvedModel.nativeWeightsBpw
-      ? {
-          ...getQuantFormat('native'),
-          shortLabel: breakdown.resolvedModel.nativeQuantLabel ?? 'Native',
-          bpw: breakdown.resolvedModel.nativeWeightsBpw,
-        }
-      : getQuantFormat(state.quantId === 'native' ? 'fp16' : state.quantId);
-  const isCustomQuantSelected = !PRIMARY_QUANT_IDS.includes(state.quantId);
-  const activeGpuClusterMax = getGpuClusterSpec(activeGpu).maxNodes;
+  const resolveQuantDisplay = (qId: QuantId) => {
+    const isNative = qId === breakdown.nativeQuantId;
+    if (qId === 'native') {
+      return {
+        ...getQuantFormat('native'),
+        shortLabel: breakdown.resolvedModel.nativeQuantLabel ?? 'Native',
+        bpw: breakdown.resolvedModel.nativeWeightsBpw ?? 5.35,
+      };
+    }
+    const base = getQuantFormat(qId);
+    if (isNative && breakdown.resolvedModel.nativeWeightsBpw) {
+      return { ...base, bpw: breakdown.resolvedModel.nativeWeightsBpw };
+    }
+    return base;
+  };
+
+  // Compact 4-pill default row always keeps the model's Native format AND current selection visible
+  const compactQuantFormats = useMemo(() => {
+    const ids: QuantId[] = [];
+    const pushUnique = (id: QuantId) => {
+      if (!ids.includes(id)) ids.push(id);
+    };
+    const nativeId = breakdown.nativeQuantId;
+    if (!PRIMARY_QUANT_IDS.includes(nativeId)) {
+      pushUnique(nativeId);
+    }
+    if (!PRIMARY_QUANT_IDS.includes(state.quantId)) {
+      pushUnique(state.quantId);
+    }
+    for (const pid of ['fp16', 'fp8', 'q8_0', 'q4_k_m'] as const) {
+      if (ids.length >= 4) break;
+      pushUnique(pid);
+    }
+    // If native/custom bumped q8_0, prefer showing fp16, fp8, q4_k_m alongside it
+    if (ids.length === 4 && !ids.includes('q4_k_m') && state.quantId !== 'q8_0' && nativeId !== 'q8_0') {
+      const idx = ids.indexOf('q8_0');
+      if (idx >= 0) ids[idx] = 'q4_k_m';
+    }
+    return ids.map(resolveQuantDisplay);
+  }, [breakdown.nativeQuantId, breakdown.resolvedModel.nativeQuantLabel, breakdown.resolvedModel.nativeWeightsBpw, state.quantId]);
+
+  const allQuantFormats = useMemo(() => {
+    const list: QuantId[] =
+      breakdown.nativeQuantId === 'native' ||
+      (breakdown.resolvedModel.nativeQuantLabel && breakdown.resolvedModel.nativeWeightsBpw)
+        ? ['native', ...QUANT_FORMATS.map((q) => q.id)]
+        : QUANT_FORMATS.map((q) => q.id);
+    return list.map(resolveQuantDisplay);
+  }, [breakdown.nativeQuantId, breakdown.resolvedModel.nativeQuantLabel, breakdown.resolvedModel.nativeWeightsBpw]);
+
+  const validGpuCounts = getValidGpuCounts(activeGpu);
 
   return (
     <div className={`flex flex-col ${embedMode ? 'gap-4' : 'gap-5'}`}>
@@ -969,6 +1035,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               <span className="font-mono text-sm font-bold text-[var(--color-text)]">
                 {round1(breakdown.totalVramGB)} / {breakdown.usableGpuCapacityGB} GB
               </span>
+              {state.mode !== 'inference' && state.gpuCount > 1 && !breakdown.isCpuOnlySystem && (
+                <span className="font-mono text-xs text-[var(--color-text-muted)]">
+                  · {round1(breakdown.totalVramGB / state.gpuCount)} GB/GPU
+                </span>
+              )}
               {state.mode === 'inference' && breakdown.estimatedTokPerSec !== null && (
                 <span className="font-mono text-xs text-[var(--color-text-muted)]">
                   · ~{breakdown.estimatedTokPerSec} tok/s
@@ -1024,7 +1095,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 offloadTables: false,
                 ...(preset.defaultQuantId
                   ? { quantId: preset.defaultQuantId }
-                  : state.quantId === 'native'
+                  : isGpuOnlyQuant(state.quantId) && state.quantId !== 'fp8'
                     ? { quantId: 'fp16' }
                     : {}),
                 contextLength: Math.min(state.contextLength, preset.maxContext),
@@ -1039,7 +1110,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 offloadTables: false,
                 ...(detectedQuantId
                   ? { quantId: detectedQuantId }
-                  : state.quantId === 'native'
+                  : isGpuOnlyQuant(state.quantId)
                     ? { quantId: 'fp16' }
                     : {}),
                 ...(maxContext
@@ -1254,12 +1325,33 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     }
                     className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
                   >
-                    {GPU_COUNTS.filter((c) => c <= activeGpuClusterMax).map((cnt) => (
-                      <option key={cnt} value={cnt}>
-                        {cnt}x{activeGpu.isAppleSilicon && cnt > 1 ? ' (RDMA)' : ''}
-                      </option>
-                    ))}
+                    {validGpuCounts.map((cnt) => {
+                      const suffix =
+                        activeGpu.id === 'dgx-spark-128'
+                          ? cnt === 2
+                            ? ' (ConnectX-7)'
+                            : cnt === 3
+                              ? ' (Direct ring)'
+                              : cnt === 4
+                                ? ' (200G QSFP)'
+                                : ''
+                          : activeGpu.isAppleSilicon && cnt > 1
+                            ? ' (RDMA)'
+                            : '';
+                      return (
+                        <option key={cnt} value={cnt}>
+                          {cnt}x{suffix}
+                        </option>
+                      );
+                    })}
                   </select>
+                  {activeGpu.id === 'dgx-spark-128' && (
+                    <InfoTip
+                      align="right"
+                      label="DGX Spark Clustering"
+                      body="2x direct ConnectX-7 cable · 3x direct ring · 4x via 200G QSFP switch"
+                    />
+                  )}
                 </div>
               )}
             </div>
@@ -1269,10 +1361,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               resolvedGpu={activeGpu}
               customGpu={state.customGpu}
               onSelectPreset={(gpu) => {
-                const maxForGpu = getGpuClusterSpec(gpu).maxNodes;
+                const allowedCounts = getValidGpuCounts(gpu);
                 updateState({
                   gpuId: gpu.id,
-                  gpuCount: (state.gpuCount > maxForGpu ? 1 : state.gpuCount) as CalculatorState['gpuCount'],
+                  gpuCount: (allowedCounts.includes(state.gpuCount) ? state.gpuCount : 1) as CalculatorState['gpuCount'],
                   ...(gpu.isCpuOnly ? { offloadLayers: 0, offloadTables: false } : {}),
                 });
               }}
@@ -1337,7 +1429,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             )}
           </div>
 
-          {/* 3. Precision (4 Everyday Quants + Expandable "More (11)") OR Primary Training Control */}
+          {/* 3. Precision (4 Everyday Quants + Expandable "All formats") OR Primary Training Control */}
           {state.mode === 'inference' ? (
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -1346,8 +1438,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     3. Quantization
                   </span>
                   <InfoTip
-                    label="Bits Per Weight (bpw)"
-                    body="Quantization shrinks each parameter from 16-bit FP16 down to 8-bit (FP8 / Q8_0) or 4-bit (MXFP4 4.25 bpw, NVFP4 4.5 bpw, AWQ, GGUF Q4_K_M). Effective bpw includes block scale metadata."
+                    label="Quantization & Native Precision"
+                    body="Most models ship in 16-bit and can be downloaded in smaller quantized formats (like Q4_K_M) to save VRAM. Going above a model's Native format adds VRAM without improving quality."
                   />
                 </div>
                 <button
@@ -1356,32 +1448,41 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   onClick={() => setShowAllQuants((v) => !v)}
                   className="cursor-pointer font-mono text-xs font-medium text-[var(--color-accent-text)] hover:underline"
                 >
-                  {showAllQuants ? 'Fewer formats' : `All ${QUANT_FORMATS.length} formats ▾`}
+                  {showAllQuants ? 'Fewer formats' : `All ${allQuantFormats.length} formats ▾`}
                 </button>
               </div>
 
-              {/* Clean 4-pill default row (or active custom quant + 3 defaults) */}
+              {/* Clean 4-pill default row (always keeps Native + current format visible) */}
               {!showAllQuants ? (
                 <div className="mt-1.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Weight quantization format">
-                  {(isCustomQuantSelected
-                    ? [activeQuantFormat, ...QUANT_FORMATS.filter((q) => ['fp16', 'fp8', 'q4_k_m'].includes(q.id))]
-                    : QUANT_FORMATS.filter((q) => PRIMARY_QUANT_IDS.includes(q.id))
-                  ).map((q) => {
+                  {compactQuantFormats.map((q) => {
                     const active = state.quantId === q.id;
+                    const isNative = q.id === breakdown.nativeQuantId;
                     return (
                       <button
                         key={q.id}
                         type="button"
                         aria-pressed={active}
                         onClick={() => updateState({ quantId: q.id as QuantId })}
-                        className={`flex min-h-[40px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-md)] border px-1.5 py-1 text-center transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                        className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-md)] border px-1.5 py-1 text-center transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                           active
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
                             : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                         }`}
                       >
-                        <span className="truncate font-mono text-xs font-bold leading-tight">
-                          {q.shortLabel.replace(' / GPTQ', '')}
+                        <span className="flex max-w-full flex-wrap items-center justify-center gap-1 font-mono text-xs font-bold leading-tight">
+                          <span className="truncate">{q.shortLabel}</span>
+                          {isNative && (
+                            <span
+                              className={`rounded px-1 py-[1px] font-sans text-[9px] font-semibold uppercase tracking-wide ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-[var(--color-domain-4)]/18 text-[var(--color-domain-4)]'
+                              }`}
+                            >
+                              Native
+                            </span>
+                          )}
                         </span>
                         <span className={`text-[11px] leading-tight ${active ? 'text-white/90' : 'text-[var(--color-text-muted)]'}`}>
                           {q.bpw} bpw
@@ -1392,31 +1493,35 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 </div>
               ) : (
                 <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="All weight quantization formats">
-                  {(breakdown.resolvedModel.nativeWeightsBpw
-                    ? [
-                        {
-                          ...getQuantFormat('native'),
-                          shortLabel: breakdown.resolvedModel.nativeQuantLabel ?? 'Native',
-                          bpw: breakdown.resolvedModel.nativeWeightsBpw,
-                        },
-                        ...QUANT_FORMATS,
-                      ]
-                    : QUANT_FORMATS
-                  ).map((q) => {
+                  {allQuantFormats.map((q) => {
                     const active = state.quantId === q.id;
+                    const isNative = q.id === breakdown.nativeQuantId;
                     return (
                       <button
                         key={q.id}
                         type="button"
                         aria-pressed={active}
                         onClick={() => updateState({ quantId: q.id as QuantId })}
-                        className={`flex min-h-[40px] cursor-pointer flex-col items-start justify-center rounded-[var(--radius-md)] border px-2 py-1 text-left transition-colors ${
+                        className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-center rounded-[var(--radius-md)] border px-2 py-1 text-left transition-colors ${
                           active
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
                             : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                         }`}
                       >
-                        <span className="truncate font-mono text-xs font-bold leading-tight">{q.shortLabel}</span>
+                        <span className="flex w-full items-center justify-between gap-1 font-mono text-xs font-bold leading-tight">
+                          <span className="truncate">{q.shortLabel}</span>
+                          {isNative && (
+                            <span
+                              className={`shrink-0 rounded px-1 py-[1px] font-sans text-[9px] font-semibold uppercase tracking-wide ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-[var(--color-domain-4)]/18 text-[var(--color-domain-4)]'
+                              }`}
+                            >
+                              Native
+                            </span>
+                          )}
+                        </span>
                         <span className={`text-[11px] leading-tight ${active ? 'text-white/90' : 'text-[var(--color-text-muted)]'}`}>
                           {q.bpw} bpw
                         </span>
@@ -1424,6 +1529,26 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     );
                   })}
                 </div>
+              )}
+
+              {/* Guardrail Warnings (Warn, don't hard-disable — keeps what-if planning open!) */}
+              {breakdown.upcastWarning && (
+                <p
+                  role="status"
+                  className="mt-2 rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--color-text)]"
+                >
+                  <strong className="font-semibold text-[var(--color-domain-5)]">Note:</strong>{' '}
+                  {breakdown.upcastWarning}
+                </p>
+              )}
+              {breakdown.hardwarePrecisionWarning && (
+                <p
+                  role="status"
+                  className="mt-1.5 rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--color-text)]"
+                >
+                  <strong className="font-semibold text-[var(--color-domain-5)]">Hardware:</strong>{' '}
+                  {breakdown.hardwarePrecisionWarning}
+                </p>
               )}
             </div>
           ) : (
@@ -1482,7 +1607,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   <span className="text-xs font-semibold text-[var(--color-text)]">
                     Chunked CE{' '}
                     <span className="font-normal text-[var(--color-text-muted)]">
-                      (Liger / Unsloth + FlashAttn)
+                      {activeGpu.isAppleSilicon
+                        ? '(MLX fused CE + Metal SDPA)'
+                        : '(Liger / Unsloth + FlashAttn)'}
                     </span>
                   </span>
                   <InfoTip
@@ -1553,7 +1680,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 <span>
                   {state.mode === 'inference'
                     ? 'Advanced: KV Quant, Batch, Engine & Offload'
-                    : 'Advanced: Optimizer, ZeRO Sharding & Batch'}
+                    : activeGpu.isAppleSilicon
+                      ? 'Advanced: MLX Optimizer, Targets & Batch'
+                      : 'Advanced: Optimizer, ZeRO Sharding & Batch'}
                 </span>
                 {advancedSummary.length > 0 && !showAdvanced && (
                   <span className="rounded-full bg-[var(--color-accent-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-accent-text)]">
@@ -1602,6 +1731,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           );
                         })}
                       </div>
+                      {isServingRuntime && (state.kvPrecisionId === 'q4' || state.kvPrecisionId === 'q8') && (
+                        <p className="mt-1.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
+                          {state.kvPrecisionId === 'q4'
+                            ? 'vLLM uses --kv-cache-dtype int4_per_token_head (or fp8 on stable builds); q4_0 is llama.cpp-only.'
+                            : 'vLLM / SGLang use FP8 KV cache in place of GGUF Q8_0.'}
+                        </p>
+                      )}
                     </div>
 
                     {/* Batch / Concurrent Users */}
@@ -1770,14 +1906,21 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
                     <div>
                       <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
-                        Optimizer
+                        {activeGpu.isAppleSilicon ? 'Optimizer (MLX)' : 'Optimizer'}
                       </span>
                       <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Optimizer">
-                        {([
-                          { id: 'adamw_fp32', label: 'AdamW FP32' },
-                          { id: 'adamw_8bit', label: '8-bit AdamW' },
-                          { id: 'sgd', label: 'SGD' },
-                        ] as const).map((opt) => {
+                        {(activeGpu.isAppleSilicon
+                          ? ([
+                              { id: 'adamw_fp32', label: 'AdamW (FP32)' },
+                              { id: 'adamw_8bit', label: 'Adafactor (Low-Mem)' },
+                              { id: 'sgd', label: 'SGD' },
+                            ] as const)
+                          : ([
+                              { id: 'adamw_fp32', label: 'AdamW FP32' },
+                              { id: 'adamw_8bit', label: '8-bit AdamW' },
+                              { id: 'sgd', label: 'SGD' },
+                            ] as const)
+                        ).map((opt) => {
                           const active = state.optimizer === opt.id;
                           return (
                             <button
@@ -1798,46 +1941,67 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       </div>
                     </div>
 
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-                          Multi-GPU Sharding
-                          {state.gpuCount === 1 && (
-                            <span className="ml-1 font-normal text-[var(--color-text-subtle)]">
-                              (applies at Qty ≥ 2)
-                            </span>
-                          )}
-                        </span>
-                        <InfoTip
-                          label="DDP vs ZeRO-2 vs ZeRO-3 / FSDP"
-                          body="DDP replicates full weights, gradients, and optimizer states on every GPU. ZeRO-2 shards optimizer states and gradients. ZeRO-3 / FSDP shards weights as well."
-                        />
+                    {activeGpu.isAppleSilicon && state.gpuCount === 1 ? (
+                      <p className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                        Single Apple Silicon Mac trains directly on Unified Memory via <strong className="text-[var(--color-text)]">MLX</strong> (no CUDA bitsandbytes or DeepSpeed ZeRO needed).
+                      </p>
+                    ) : (
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold text-[var(--color-text-muted)]">
+                            {activeGpu.isAppleSilicon ? 'MLX Distributed Sharding' : 'Multi-GPU Sharding'}
+                            {state.gpuCount === 1 && (
+                              <span className="ml-1 font-normal text-[var(--color-text-subtle)]">
+                                (applies at Qty ≥ 2)
+                              </span>
+                            )}
+                          </span>
+                          <InfoTip
+                            label={
+                              activeGpu.isAppleSilicon
+                                ? 'MLX Distributed (Thunderbolt / RDMA)'
+                                : 'DDP vs ZeRO-2 vs ZeRO-3 / FSDP'
+                            }
+                            body={
+                              activeGpu.isAppleSilicon
+                                ? 'Distributes training across multiple Macs using mlx.distributed over Thunderbolt / RDMA.'
+                                : 'DDP replicates full weights, gradients, and optimizer states on every GPU. ZeRO-2 shards optimizer states and gradients. ZeRO-3 / FSDP shards weights as well.'
+                            }
+                          />
+                        </div>
+                        <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Sharding strategy">
+                          {(activeGpu.isAppleSilicon
+                            ? ([
+                                { id: 'none', label: 'Replicated' },
+                                { id: 'zero2', label: 'MLX Ring' },
+                                { id: 'zero3', label: 'MLX Full Shard' },
+                              ] as const)
+                            : ([
+                                { id: 'none', label: 'DDP' },
+                                { id: 'zero2', label: 'ZeRO-2' },
+                                { id: 'zero3', label: 'ZeRO-3 / FSDP' },
+                              ] as const)
+                          ).map((sh) => {
+                            const active = state.sharding === sh.id;
+                            return (
+                              <button
+                                key={sh.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => updateState({ sharding: sh.id as ShardingStrategy })}
+                                className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 text-xs font-semibold ${
+                                  active
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
+                                }`}
+                              >
+                                {sh.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Sharding strategy">
-                        {([
-                          { id: 'none', label: 'DDP' },
-                          { id: 'zero2', label: 'ZeRO-2' },
-                          { id: 'zero3', label: 'ZeRO-3 / FSDP' },
-                        ] as const).map((sh) => {
-                          const active = state.sharding === sh.id;
-                          return (
-                            <button
-                              key={sh.id}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => updateState({ sharding: sh.id as ShardingStrategy })}
-                              className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 text-xs font-semibold ${
-                                active
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
-                              }`}
-                            >
-                              {sh.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    )}
 
                     <div>
                       <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
@@ -1944,6 +2108,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     body="Memory uses binary gibibytes (1 GiB = 1024^3 bytes), while Hugging Face file sizes often display decimal GB. Unified and CPU RAM systems reserve part of memory for the OS by default."
                   />
                 </span>
+                {state.mode !== 'inference' && state.gpuCount > 1 && !breakdown.isCpuOnlySystem && (
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--color-text-muted)]">
+                    {round1(breakdown.totalVramGB / state.gpuCount)} / {round1(breakdown.usableGpuCapacityGB / state.gpuCount)} GB per GPU
+                  </span>
+                )}
               </div>
             </div>
 
@@ -2074,7 +2243,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 {breakdown.resolvedModel.pleParamsB && !state.offloadTables
                   ? `word + Per-Layer Embeddings (${breakdown.resolvedModel.pleParamsB}B PLE) + norms`
                   : 'embeddings/lm_head + norms'}{' '}
-                (bitsandbytes NF4 quantizes transformer linear layers only).
+                {activeGpu.isAppleSilicon
+                  ? '(MLX 4-bit group quantization; embeddings/norms remain BF16).'
+                  : '(bitsandbytes NF4 quantizes transformer linear layers only).'}
               </p>
             )}
 
@@ -2147,7 +2318,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     </>
                   ) : (
                     <>
-                      In Q4_K_M, needs ~{breakdown.cpuFriendlyHint.q4RamGB} GB RAM (~
+                      In Q4_K_M (GGUF), needs ~{breakdown.cpuFriendlyHint.q4RamGB} GB RAM (~
                       {breakdown.cpuFriendlyHint.q4CpuTokPerSec} tok/s on {breakdown.cpuFriendlyHint.targetCpuShortName}).
                     </>
                   )}
@@ -2285,29 +2456,58 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
               <div className="flex items-center justify-between gap-1">
                 <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                  {state.mode === 'inference' ? 'KV / 1K Tok' : 'Sharding'}
+                  {state.mode === 'inference'
+                    ? 'KV / 1K Tok'
+                    : activeGpu.isAppleSilicon
+                      ? 'Runtime'
+                      : 'Sharding'}
                 </span>
                 {state.mode === 'inference' && (
                   <InfoTip
                     align="right"
                     label="Attention Compression"
-                    body="GQA shares KV heads across query heads (4x to 8x smaller). DeepSeek MLA compresses KV into 576 latent dims (50x+ smaller). Gemma 3/4 and Llama 4 SWA cap local layers to a fixed sliding window."
+                    body="Marginal KV growth per 1,000 tokens (excluding fixed O(1) SSM recurrent state). GQA shares KV heads across query heads; MLA compresses into a low-rank latent; SWA / Llama-4 chunked layers cap local KV at their window."
                   />
                 )}
               </div>
               <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
                 {state.mode === 'inference'
-                  ? breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.01
+                  ? breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.001
                     ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB`
                     : `${breakdown.kvPer1kTokensGB} GB`
-                  : state.gpuCount === 1
-                    ? 'None (1x GPU)'
-                    : state.sharding === 'zero3'
-                      ? 'ZeRO-3'
-                      : state.sharding === 'zero2'
-                        ? 'ZeRO-2'
-                        : 'DDP'}
+                  : activeGpu.isAppleSilicon
+                    ? state.gpuCount === 1
+                      ? 'MLX (Unified)'
+                      : state.sharding === 'zero3'
+                        ? 'MLX Full'
+                        : state.sharding === 'zero2'
+                          ? 'MLX Ring'
+                          : 'MLX RDMA'
+                    : state.gpuCount === 1
+                      ? 'None (1x GPU)'
+                      : state.sharding === 'zero3'
+                        ? 'ZeRO-3'
+                        : state.sharding === 'zero2'
+                          ? 'ZeRO-2'
+                          : 'DDP'}
               </span>
+              {state.mode === 'inference' && breakdown.fixedSsmStateGB > 0 && (
+                <span className="block text-[11px] font-medium text-[var(--color-text-muted)]">
+                  +{' '}
+                  {breakdown.fixedSsmStateGB < 0.01
+                    ? `${Math.round(breakdown.fixedSsmStateGB * 1024)} MB`
+                    : `${round2(breakdown.fixedSsmStateGB)} GB`}{' '}
+                  fixed SSM state
+                </span>
+              )}
+              {state.mode === 'inference' &&
+                breakdown.kvPer1kTokensGB === 0 &&
+                breakdown.kvCacheGB > 0 &&
+                breakdown.resolvedModel.swaWindow && (
+                  <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">
+                    Capped @ {formatContextLabel(breakdown.resolvedModel.swaWindow)} SWA
+                  </span>
+                )}
               {state.mode === 'inference' && (breakdown.hybridSavedPct > 0 || breakdown.swaSavedPct > 0) && (
                 <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">
                   {breakdown.hybridSavedPct > 0 && breakdown.swaSavedPct > 0
@@ -2657,11 +2857,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   key={row.gpu.id}
                   type="button"
                   onClick={() => {
-                    const maxNodes = getGpuClusterSpec(row.gpu).maxNodes;
-                    const validCounts = [1, 2, 4, 8, 16, 32, 64] as const;
+                    const allowedCounts = getValidGpuCounts(row.gpu);
                     const targetCount =
                       row.status === 'oom' && row.isClusterFeasible && row.minGpusNeeded > 1
-                        ? (validCounts.find((n) => n >= row.minGpusNeeded && n <= maxNodes) ?? 1)
+                        ? (allowedCounts.find((n) => n >= row.minGpusNeeded) ?? 1)
                         : 1;
                     updateState({ gpuId: row.gpu.id, gpuCount: targetCount, offloadLayers: 0 });
                   }}

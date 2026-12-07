@@ -13,9 +13,27 @@ import {
   type QuantId,
 } from './llmVramEngine';
 
+export interface SafetensorsTensorMeta {
+  readonly dtype: string;
+  readonly shape: readonly number[];
+  readonly data_offsets?: readonly [number, number];
+}
+
+export interface SafetensorsHeaderAnalysis {
+  readonly logicalParams: number;
+  readonly totalBytes: number;
+  readonly logicalByDtype: Readonly<Record<string, number>>;
+  readonly hasNvfp4ScalePattern: boolean;
+  readonly packedFp4LogicalParams: number;
+}
+
 export interface HfHubMetadata {
   readonly safetensorsTotal?: number;
   readonly safetensorsDtypes?: Readonly<Record<string, number>>;
+  readonly safetensorsTotalBytes?: number;
+  readonly hfQuantConfig?: Readonly<Record<string, unknown>>;
+  readonly safetensorsTensorNames?: readonly string[];
+  readonly safetensorsHeader?: Readonly<Record<string, SafetensorsTensorMeta>>;
 }
 
 export interface HfParseResult {
@@ -47,10 +65,262 @@ export function normalizeHfRepoId(input: string): string {
   return clean;
 }
 
-function detectNativeQuant(
+function dtypeByteSize(dtype: string): number {
+  switch (dtype.toUpperCase()) {
+    case 'F64':
+    case 'I64':
+    case 'U64':
+      return 8;
+    case 'F32':
+    case 'I32':
+    case 'U32':
+      return 4;
+    case 'F16':
+    case 'BF16':
+    case 'I16':
+    case 'U16':
+      return 2;
+    case 'F8_E4M3':
+    case 'F8_E5M2':
+    case 'I8':
+    case 'U8':
+    case 'UINT8':
+    case 'BOOL':
+      return 1;
+    case 'FP4':
+    case 'F4':
+      return 0.5;
+    default:
+      return 2;
+  }
+}
+
+const SCALE_TENSOR_RE =
+  /(?:^|[._])(weight_scale|weight_scale_2|input_scale|output_scale|k_scale|v_scale|q_scale|scale_inv|scales|qzeros|g_idx|zero_point)$/i;
+
+function isScaleTensorName(name: string): boolean {
+  return SCALE_TENSOR_RE.test(name);
+}
+
+/**
+ * Dynamically inspects a safetensors JSON header (or merged multi-shard tensor map):
+ * - Identifies packed 4-bit uint8 weight tensors via matching *_weight_scale / *_weight_scale_2 companions or FP4 config
+ * - Counts logical params = 2 * prod(shape) for packed FP4x2 uint8 weight tensors
+ * - Excludes scale/metadata tensors from logical parameter count
+ * - Sums exact byte sizes across ALL tensors (including all scale tensors) for exact native VRAM sizing
+ */
+export function analyzeSafetensorsHeader(
+  header: Readonly<Record<string, SafetensorsTensorMeta>>,
+  isFp4Config = false,
+): SafetensorsHeaderAnalysis {
+  const entries = Object.entries(header).filter(([k]) => k !== '__metadata__');
+  const nameSet = new Set(entries.map(([k]) => k));
+  const hasWeightScale2 = entries.some(([k]) => /(?:^|[._])weight_scale_2$/i.test(k));
+  const hasInputScale = entries.some(([k]) => /(?:^|[._])input_scale$/i.test(k));
+  const hasFp8WeightScale = entries.some(
+    ([k, v]) => /(?:^|[._])weight_scale$/i.test(k) && v.dtype.toUpperCase().startsWith('F8'),
+  );
+  const hasU8Weight = entries.some(
+    ([k, v]) =>
+      !isScaleTensorName(k) && (v.dtype.toUpperCase() === 'U8' || v.dtype.toUpperCase() === 'UINT8'),
+  );
+  const hasNvfp4ScalePattern = hasU8Weight && (hasWeightScale2 || (hasFp8WeightScale && hasInputScale));
+
+  let logicalParams = 0;
+  let totalBytes = 0;
+  let packedFp4LogicalParams = 0;
+  const logicalByDtype: Record<string, number> = {};
+
+  for (const [name, meta] of entries) {
+    if (!meta || !Array.isArray(meta.shape) || typeof meta.dtype !== 'string') continue;
+    const elems = meta.shape.reduce(
+      (prod, dim) => prod * (typeof dim === 'number' && Number.isFinite(dim) && dim > 0 ? dim : 1),
+      1,
+    );
+    const dtypeKey = meta.dtype.toUpperCase();
+    const bytes =
+      Array.isArray(meta.data_offsets) &&
+      typeof meta.data_offsets[0] === 'number' &&
+      typeof meta.data_offsets[1] === 'number'
+        ? Math.max(0, meta.data_offsets[1] - meta.data_offsets[0])
+        : Math.round(elems * dtypeByteSize(dtypeKey));
+    totalBytes += bytes;
+
+    if (isScaleTensorName(name)) continue;
+
+    const isU8 = dtypeKey === 'U8' || dtypeKey === 'UINT8';
+    const base = name.replace(/(\.weight|\.qweight|_blocks)$/i, '');
+    const hasFp4ScaleCompanion =
+      nameSet.has(`${base}.weight_scale`) ||
+      nameSet.has(`${base}.weight_scale_2`) ||
+      nameSet.has(`${base}_weight_scale`) ||
+      nameSet.has(`${base}_weight_scale_2`) ||
+      nameSet.has(`${base}_scales`);
+
+    const isPacked4Bit = isU8 && (hasFp4ScaleCompanion || isFp4Config || hasNvfp4ScalePattern);
+    const addedLogical = isPacked4Bit ? elems * 2 : elems;
+    logicalParams += addedLogical;
+    if (isPacked4Bit) packedFp4LogicalParams += addedLogical;
+    logicalByDtype[dtypeKey] = (logicalByDtype[dtypeKey] ?? 0) + addedLogical;
+  }
+
+  return {
+    logicalParams,
+    totalBytes,
+    logicalByDtype,
+    hasNvfp4ScalePattern,
+    packedFp4LogicalParams,
+  };
+}
+
+interface QuantInspection {
+  readonly qMethod: string;
+  readonly expertDtype: string;
+  readonly block32: boolean;
+  readonly isNvfp4: boolean;
+  readonly isMxfp4: boolean;
+  readonly isPackedFp4: boolean;
+  readonly isGptq: boolean;
+  readonly isAwq: boolean;
+  readonly isFp8: boolean;
+  readonly fp4GroupSize: number;
+}
+
+function inspectQuantizationSignals(
   root: Record<string, unknown>,
   cfg: Record<string, unknown>,
   hubMeta?: HfHubMetadata,
+  headerAnalysis?: SafetensorsHeaderAnalysis,
+): QuantInspection {
+  const qCfg = asObj(cfg.quantization_config) ?? asObj(root.quantization_config);
+  const hfQuantRoot = asObj(hubMeta?.hfQuantConfig);
+  const hfQuantInner = asObj(hfQuantRoot?.quantization) ?? hfQuantRoot;
+
+  const qMethod = typeof qCfg?.quant_method === 'string' ? qCfg.quant_method.toLowerCase() : '';
+  const expertDtype = typeof qCfg?.expert_dtype === 'string' ? qCfg.expert_dtype.toLowerCase() : '';
+  const scaleFmt = typeof qCfg?.scale_fmt === 'string' ? qCfg.scale_fmt.toLowerCase() : '';
+  const topFormat = typeof qCfg?.format === 'string' ? qCfg.format.toLowerCase() : '';
+  const quantAlgo = String(qCfg?.quant_algo ?? hfQuantInner?.quant_algo ?? '').toLowerCase();
+
+  let groupFormatNvfp4 = false;
+  let groupFormatMxfp4 = false;
+  let groupFloat4 = false;
+  let groupFloat8 = false;
+  let groupSize: number | undefined = posNum(hfQuantInner?.group_size) ?? posNum(qCfg?.group_size);
+
+  const configGroups = asObj(qCfg?.config_groups);
+  if (configGroups) {
+    for (const grpRaw of Object.values(configGroups)) {
+      const grp = asObj(grpRaw);
+      if (!grp) continue;
+      const gFmt = typeof grp.format === 'string' ? grp.format.toLowerCase() : '';
+      if (gFmt.includes('nvfp4')) groupFormatNvfp4 = true;
+      if (gFmt.includes('mxfp4')) groupFormatMxfp4 = true;
+      const w = asObj(grp.weights);
+      if (w) {
+        const wType = typeof w.type === 'string' ? w.type.toLowerCase() : '';
+        const wBits = posNum(w.num_bits);
+        const wGroup = posNum(w.group_size);
+        const wScaleDtype = typeof w.scale_dtype === 'string' ? w.scale_dtype.toLowerCase() : '';
+        if (wType === 'float' && wBits === 4) {
+          groupFloat4 = true;
+          if (wGroup) groupSize = wGroup;
+          if (wGroup === 16 || wScaleDtype.includes('float8')) groupFormatNvfp4 = true;
+          else if (wGroup === 32) groupFormatMxfp4 = true;
+        } else if (wType === 'float' && wBits === 8) {
+          groupFloat8 = true;
+        }
+      }
+    }
+  }
+
+  // ModelOpt MIXED_PRECISION quantized_layers scan (breaks immediately on first NVFP4/MXFP4 hit)
+  let quantizedLayerNvfp4 = false;
+  let quantizedLayerMxfp4 = false;
+  const qLayers = asObj(qCfg?.quantized_layers) ?? asObj(hfQuantInner?.quantized_layers);
+  if (qLayers && !groupFormatNvfp4 && !groupFormatMxfp4) {
+    let checked = 0;
+    for (const layerVal of Object.values(qLayers)) {
+      const lo = asObj(layerVal);
+      const algo = typeof lo?.quant_algo === 'string' ? lo.quant_algo.toLowerCase() : '';
+      if (algo.includes('nvfp4')) {
+        quantizedLayerNvfp4 = true;
+        if (posNum(lo?.group_size)) groupSize = posNum(lo?.group_size);
+        break;
+      }
+      if (algo.includes('mxfp4')) {
+        quantizedLayerMxfp4 = true;
+        if (posNum(lo?.group_size)) groupSize = posNum(lo?.group_size);
+        break;
+      }
+      checked++;
+      if (checked > 2500) break;
+    }
+  }
+
+  // Safetensors tensor-name pattern detection (*_weight_scale_2 / *_input_scale)
+  const tensorNames = hubMeta?.safetensorsTensorNames;
+  const hasTensorNameNvfp4 = Boolean(
+    headerAnalysis?.hasNvfp4ScalePattern ||
+      (tensorNames &&
+        tensorNames.some((n) => /(?:^|[._])weight_scale_2$/i.test(n))),
+  );
+
+  const block32 =
+    scaleFmt === 'ue8m0' ||
+    groupSize === 32 ||
+    (Array.isArray(qCfg?.weight_block_size) && qCfg.weight_block_size[0] === 32);
+
+  const isNvfp4 =
+    qMethod.includes('nvfp4') ||
+    quantAlgo === 'nvfp4' ||
+    topFormat.includes('nvfp4') ||
+    groupFormatNvfp4 ||
+    quantizedLayerNvfp4 ||
+    hasTensorNameNvfp4 ||
+    (groupFloat4 && !block32 && !groupFormatMxfp4 && qMethod === 'modelopt');
+
+  const isMxfp4 =
+    !isNvfp4 &&
+    (qMethod.includes('mxfp4') ||
+      quantAlgo === 'mxfp4' ||
+      topFormat.includes('mxfp4') ||
+      groupFormatMxfp4 ||
+      quantizedLayerMxfp4 ||
+      (groupFloat4 && block32));
+
+  const isPackedFp4 =
+    isNvfp4 || isMxfp4 || expertDtype.includes('fp4') || qMethod.includes('fp4') || groupFloat4;
+
+  const isGptq = qMethod.includes('gptq');
+  const isAwq = !isGptq && qMethod.includes('awq');
+  const isFp8 =
+    qMethod === 'fp8' ||
+    qMethod.includes('fbgemm_fp8') ||
+    quantAlgo === 'fp8' ||
+    (!isPackedFp4 && groupFloat8);
+
+  const fp4GroupSize = groupSize ?? (isMxfp4 || block32 ? 32 : 16);
+
+  return {
+    qMethod,
+    expertDtype,
+    block32,
+    isNvfp4,
+    isMxfp4,
+    isPackedFp4,
+    isGptq,
+    isAwq,
+    isFp8,
+    fp4GroupSize,
+  };
+}
+
+function detectNativeQuant(
+  qSignals: QuantInspection,
+  logicalTotalParams: number,
+  logicalDtypes?: Readonly<Record<string, number>>,
+  exactTotalBytes?: number,
 ): {
   quantId?: QuantId;
   nativeQuantLabel?: string;
@@ -59,102 +329,165 @@ function detectNativeQuant(
   nonExpertBpw?: number;
   note?: string;
 } {
-  const qCfg = asObj(cfg.quantization_config) ?? asObj(root.quantization_config);
-  const qMethod = typeof qCfg?.quant_method === 'string' ? qCfg.quant_method.toLowerCase() : '';
-  const expertDtype = typeof qCfg?.expert_dtype === 'string' ? qCfg.expert_dtype.toLowerCase() : '';
-  const scaleFmt = typeof qCfg?.scale_fmt === 'string' ? qCfg.scale_fmt.toLowerCase() : '';
-  const block32 =
-    scaleFmt === 'ue8m0' ||
-    (Array.isArray(qCfg?.weight_block_size) && qCfg.weight_block_size[0] === 32);
+  const { qMethod, expertDtype, block32, isNvfp4, isMxfp4, isPackedFp4, isGptq, isAwq, isFp8 } =
+    qSignals;
 
-  // Mixed-precision native safetensors calculation (e.g. DeepSeek-V4.1-Flash MXFP4 experts + MXFP8 Engram/attn + BF16 embeds)
-  if (hubMeta?.safetensorsDtypes) {
-    const dt = hubMeta.safetensorsDtypes;
-    const total = Object.values(dt).reduce((s, c) => s + c, 0);
-    if (total > 0) {
-      const bf16Count = (dt['BF16'] ?? 0) + (dt['F16'] ?? 0);
-      const f32Count = dt['F32'] ?? 0;
-      const fp8Count = (dt['F8_E4M3'] ?? 0) + (dt['F8_E5M2'] ?? 0);
-      const packedIntCount = (dt['I8'] ?? 0) + (dt['U8'] ?? 0) + (dt['FP4'] ?? 0) + (dt['F4'] ?? 0);
-      const isPackedFp4 =
-        expertDtype.includes('fp4') ||
-        qMethod.includes('mxfp4') ||
-        qMethod.includes('fp4') ||
-        qMethod.includes('nvfp4');
-      const isPackedInt4 = qMethod === 'awq' || qMethod === 'gptq' || expertDtype.includes('int4');
-
-      const fp8Bpw = block32 ? 8.25 : 8.06;
-      const packedBpw = isPackedFp4 ? 4.25 : isPackedInt4 ? 4.5 : 8.25;
-
-      const isMixedQuant =
-        (expertDtype.includes('fp4') && (qMethod === 'fp8' || fp8Count / total >= 0.1)) ||
-        (packedIntCount / total >= 0.15 && fp8Count / total >= 0.15) ||
-        (packedIntCount / total >= 0.15 && bf16Count / total >= 0.15);
-
-      if (isMixedQuant) {
-        const totalBits =
-          bf16Count * 16 + f32Count * 32 + fp8Count * fp8Bpw + packedIntCount * packedBpw;
-        const avgBpw = round2(totalBits / total);
-        const exactGiB = round1(totalBits / 8 / 1024 ** 3);
-        const label =
-          isPackedFp4 && fp8Count / total >= 0.1
-            ? 'MXFP4 + FP8'
-            : isPackedFp4
-              ? 'MXFP4 + BF16'
-              : 'Mixed Native';
-        return {
-          quantId: 'native',
-          nativeQuantLabel: label,
-          nativeWeightsBpw: avgBpw,
-          expertBpw: packedBpw,
-          nonExpertBpw: fp8Count >= bf16Count ? fp8Bpw : 16,
-          note: `Native ${label} (${avgBpw} bpw avg, ~${exactGiB} GiB)`,
-        };
-      }
-
-      if (fp8Count / total >= 0.6) {
-        return { quantId: 'fp8', note: 'Native FP8 safetensors' };
-      }
-      if (packedIntCount / total >= 0.6 && isPackedFp4) {
-        const isNvfp4 = qMethod.includes('nvfp4');
-        return {
-          quantId: isNvfp4 ? 'nvfp4' : 'mxfp4',
-          note: isNvfp4 ? 'Native NVFP4 safetensors' : 'Native MXFP4 safetensors',
-        };
-      }
-      if (f32Count / total >= 0.8) {
-        return { quantId: 'fp32', note: 'Native FP32 safetensors' };
-      }
+  // Exact effective bits-per-weight from summed safetensors byte sizes (including all scale tensors)
+  let exactAvgBpw: number | undefined;
+  let exactGiB: number | undefined;
+  if (exactTotalBytes && exactTotalBytes > 1e7 && logicalTotalParams > 1e7) {
+    const rawBpw = (exactTotalBytes * 8) / logicalTotalParams;
+    if (rawBpw >= 2.0 && rawBpw <= 36.0) {
+      exactAvgBpw = round2(rawBpw);
+      exactGiB = round1(exactTotalBytes / 1024 ** 3);
     }
   }
 
-  if (qMethod.includes('mxfp4')) {
-    return { quantId: 'mxfp4', note: 'Native MXFP4 weights (4.25 bpw)' };
-  }
-  if (qMethod.includes('nvfp4')) {
-    return { quantId: 'nvfp4', note: 'Native NVFP4 weights (4.5 bpw)' };
-  }
-  if (qMethod.includes('fp4')) {
+  const dt = logicalDtypes;
+  const total = dt ? Object.values(dt).reduce((s, c) => s + (Number.isFinite(c) && c > 0 ? c : 0), 0) : 0;
+  const bf16Count = dt ? (dt['BF16'] ?? 0) + (dt['F16'] ?? 0) : 0;
+  const f32Count = dt ? dt['F32'] ?? 0 : 0;
+  const fp8Count = dt ? (dt['F8_E4M3'] ?? 0) + (dt['F8_E5M2'] ?? 0) : 0;
+  const packedIntCount = dt ? (dt['I8'] ?? 0) + (dt['U8'] ?? 0) + (dt['FP4'] ?? 0) + (dt['F4'] ?? 0) : 0;
+
+  // 1. Explicit NVFP4 checkpoints (ModelOpt NVFP4 / MIXED_PRECISION NVFP4, compressed-tensors nvfp4-pack-quantized, or *_weight_scale_2 pattern)
+  if (isNvfp4) {
+    const nonExpertBpw = total > 0 && fp8Count >= bf16Count ? 8.06 : 16;
     return {
-      quantId: block32 ? 'mxfp4' : 'nvfp4',
-      note: `Native ${block32 ? 'MXFP4' : 'FP4'} weights`,
+      quantId: 'nvfp4',
+      nativeWeightsBpw: exactAvgBpw,
+      expertBpw: 4.5,
+      nonExpertBpw,
+      note:
+        exactAvgBpw && exactGiB
+          ? `Native NVFP4 (${exactGiB} GiB exact safetensors · ${exactAvgBpw} bpw avg)`
+          : 'Native NVFP4 weights (~4.5 bpw)',
     };
   }
-  if (qMethod === 'fp8' || qMethod.includes('fbgemm_fp8')) {
+
+  // 2. Explicit GPTQ vs AWQ distinction (never label GPTQ repos as AWQ)
+  if (isGptq) {
+    return {
+      quantId: 'gptq',
+      nativeWeightsBpw: exactAvgBpw,
+      expertBpw: 4.5,
+      nonExpertBpw: 16,
+      note:
+        exactAvgBpw && exactGiB
+          ? `Native GPTQ-Int4 (${exactGiB} GiB exact safetensors · ${exactAvgBpw} bpw avg)`
+          : 'Native GPTQ-Int4 weights (~4.5 bpw)',
+    };
+  }
+  if (isAwq) {
+    return {
+      quantId: 'awq',
+      nativeWeightsBpw: exactAvgBpw,
+      expertBpw: 4.5,
+      nonExpertBpw: 16,
+      note:
+        exactAvgBpw && exactGiB
+          ? `Native AWQ 4-bit (${exactGiB} GiB exact safetensors · ${exactAvgBpw} bpw avg)`
+          : 'Native AWQ 4-bit weights (~4.5 bpw)',
+    };
+  }
+
+  // 3. Mixed-precision native safetensors calculation (e.g. DeepSeek-V4.1-Flash MXFP4 experts + MXFP8 Engram/attn + BF16 embeds)
+  if (dt && total > 0) {
+    const fp8Bpw = block32 ? 8.25 : 8.06;
+    const packedBpw = isPackedFp4 ? 4.25 : 8.25;
+
+    const isMixedQuant =
+      (expertDtype.includes('fp4') && (qMethod === 'fp8' || fp8Count / total >= 0.1)) ||
+      (packedIntCount / total >= 0.15 && fp8Count / total >= 0.15) ||
+      (packedIntCount / total >= 0.15 && bf16Count / total >= 0.15 && !isMxfp4);
+
+    if (isMixedQuant) {
+      const totalBits =
+        bf16Count * 16 + f32Count * 32 + fp8Count * fp8Bpw + packedIntCount * packedBpw;
+      const fallbackAvgBpw = round2(totalBits / total);
+      const avgBpw = exactAvgBpw ?? fallbackAvgBpw;
+      const dispGiB = exactGiB ?? round1(totalBits / 8 / 1024 ** 3);
+      const label =
+        isPackedFp4 && fp8Count / total >= 0.1
+          ? 'MXFP4 + FP8'
+          : isPackedFp4
+            ? 'MXFP4 + BF16'
+            : 'Mixed Native';
+      return {
+        quantId: 'native',
+        nativeQuantLabel: label,
+        nativeWeightsBpw: avgBpw,
+        expertBpw: packedBpw,
+        nonExpertBpw: fp8Count >= bf16Count ? fp8Bpw : 16,
+        note: `Native ${label} (${avgBpw} bpw avg, ~${dispGiB} GiB)`,
+      };
+    }
+
+    if (fp8Count / total >= 0.6) {
+      return {
+        quantId: 'fp8',
+        nativeWeightsBpw: exactAvgBpw,
+        note:
+          exactAvgBpw && exactGiB
+            ? `Native FP8 safetensors (${exactGiB} GiB · ${exactAvgBpw} bpw)`
+            : 'Native FP8 safetensors',
+      };
+    }
+    if (packedIntCount / total >= 0.6 && isPackedFp4) {
+      return {
+        quantId: 'mxfp4',
+        nativeWeightsBpw: exactAvgBpw,
+        expertBpw: 4.25,
+        nonExpertBpw: 16,
+        note:
+          exactAvgBpw && exactGiB
+            ? `Native MXFP4 (${exactGiB} GiB exact safetensors · ${exactAvgBpw} bpw avg)`
+            : 'Native MXFP4 safetensors',
+      };
+    }
+    if (f32Count / total >= 0.8) {
+      return { quantId: 'fp32', note: 'Native FP32 safetensors' };
+    }
+  }
+
+  if (isMxfp4) {
+    return {
+      quantId: 'mxfp4',
+      nativeWeightsBpw: exactAvgBpw,
+      expertBpw: 4.25,
+      nonExpertBpw: 16,
+      note:
+        exactAvgBpw && exactGiB
+          ? `Native MXFP4 (${exactGiB} GiB · ${exactAvgBpw} bpw)`
+          : 'Native MXFP4 weights (4.25 bpw)',
+    };
+  }
+  if (qMethod.includes('fp4') || isPackedFp4) {
+    const id: QuantId = block32 ? 'mxfp4' : 'nvfp4';
+    return {
+      quantId: id,
+      nativeWeightsBpw: exactAvgBpw,
+      expertBpw: block32 ? 4.25 : 4.5,
+      nonExpertBpw: 16,
+      note: `Native ${block32 ? 'MXFP4' : 'NVFP4'} weights`,
+    };
+  }
+  if (isFp8) {
     if (expertDtype.includes('fp4')) {
       return {
         quantId: 'native',
         nativeQuantLabel: 'MXFP4 + FP8',
-        nativeWeightsBpw: 5.35,
+        nativeWeightsBpw: exactAvgBpw ?? 5.35,
         expertBpw: 4.25,
         nonExpertBpw: 8.25,
         note: 'Native MXFP4 experts + FP8 dense/tables',
       };
     }
-    return { quantId: 'fp8', note: 'Native FP8 weights' };
-  }
-  if (qMethod === 'awq' || qMethod === 'gptq') {
-    return { quantId: 'awq', note: `Native ${qMethod.toUpperCase()} 4-bit weights` };
+    return {
+      quantId: 'fp8',
+      nativeWeightsBpw: exactAvgBpw,
+      note: 'Native FP8 weights',
+    };
   }
 
   return {};
@@ -411,17 +744,22 @@ export function parseHuggingFaceConfigJson(
     }
   }
 
-  // Detect Sliding Window Attention (Gemma 3/4, Llama 4 chunked attention, Mistral)
+  // Detect Sliding Window Attention (Gemma 3/4, Mistral) & Llama-4 iRoPE Chunked Attention
   let swaLocalRatio: number | undefined;
   let swaWindow: number | undefined;
+  const attentionChunkSize =
+    posNum(cfg.attention_chunk_size) ?? posNum(root.attention_chunk_size);
   const slidingWindow =
-    posNum(cfg.sliding_window) ??
-    posNum(cfg.attention_chunk_size) ??
-    posNum(root.sliding_window);
+    posNum(cfg.sliding_window) ?? attentionChunkSize ?? posNum(root.sliding_window);
   const swaPattern =
     posNum(cfg.sliding_window_pattern) ??
     posNum(cfg.no_rope_layer_interval) ??
     posNum(root.sliding_window_pattern);
+  const rawNoRopeLayers = Array.isArray(cfg.no_rope_layers)
+    ? cfg.no_rope_layers
+    : Array.isArray(root.no_rope_layers)
+      ? root.no_rope_layers
+      : null;
 
   if (rawLayerTypes && rawLayerTypes.length > 0 && slidingWindow) {
     const strTypes = rawLayerTypes.map((t) => String(t).toLowerCase());
@@ -448,6 +786,22 @@ export function parseHuggingFaceConfigJson(
         numKvSharedLayers && numKvSharedLayers > 0 ? ` · ${numKvSharedLayers} shared KV` : '';
       notes.push(
         `KV: ${globalCount} global${globalDimTag} + ${localCount} SWA@${slidingWindow}${sharedTag}`,
+      );
+    }
+  } else if (rawNoRopeLayers && rawNoRopeLayers.length > 0 && attentionChunkSize) {
+    // Llama-4 iRoPE chunked attention: 1/true = RoPE chunked local layer (capped at attention_chunk_size),
+    // 0/false = NoPE global attention layer (grows linearly past chunk size).
+    const localCount = rawNoRopeLayers.filter((v) => v === 1 || v === true).length;
+    const globalCount = rawNoRopeLayers.filter((v) => v === 0 || v === false).length;
+    if (localCount > 0 && localCount + globalCount === rawNoRopeLayers.length) {
+      swaLocalRatio = round3(localCount / rawNoRopeLayers.length);
+      swaWindow = attentionChunkSize;
+      if (!isCsa2) {
+        kvGlobalLayers = globalCount;
+        kvLocalLayers = localCount;
+      }
+      notes.push(
+        `Chunked iRoPE KV: ${globalCount} global NoPE + ${localCount} chunked@${attentionChunkSize}`,
       );
     }
   } else if (slidingWindow && swaPattern && swaPattern > 1) {
@@ -490,18 +844,26 @@ export function parseHuggingFaceConfigJson(
   const expertsPerTok =
     posNum(cfg.num_experts_per_tok) ??
     posNum(cfg.num_experts_per_token) ??
+    posNum(cfg.top_k_experts) ??
     posNum(cfg.moe_k) ??
     posNum(cfg.top_k) ??
     posNum(cfg.experts_per_token) ??
     posNum(root.num_experts_per_tok) ??
     posNum(root.num_experts_per_token) ??
+    posNum(root.top_k_experts) ??
     posNum(root.moe_k) ??
     1;
+  const hasExplicitMoeLayersArray = Array.isArray(cfg.moe_layers) && cfg.moe_layers.length > 0;
+  // Note: Llama-4 uses intermediate_size for MoE experts and intermediate_size_mlp for dense layers
   const moeIntermediate =
     posNum(cfg.moe_intermediate_size) ??
+    (hasExplicitMoeLayersArray ? posNum(cfg.intermediate_size) : undefined) ??
     posNum(cfg.intermediate_size_mlp) ??
     posNum(root.moe_intermediate_size) ??
     intermediateSize;
+  const denseIntermediateSize =
+    (hasExplicitMoeLayersArray ? posNum(cfg.intermediate_size_mlp) : undefined) ?? intermediateSize;
+  const moeLatentSize = posNum(cfg.moe_latent_size) ?? posNum(root.moe_latent_size);
   const sharedExperts =
     num(cfg.n_shared_experts) ??
     num(cfg.num_shared_experts) ??
@@ -511,8 +873,10 @@ export function parseHuggingFaceConfigJson(
     num(root.moe_num_shared_experts) ??
     0;
   const sharedIntermediate =
+    posNum(cfg.shared_expert_intermediate_size) ??
     posNum(cfg.shared_intermediate_size) ??
     posNum(cfg.moe_shared_expert_intermediate_size) ??
+    posNum(root.shared_expert_intermediate_size) ??
     posNum(root.shared_intermediate_size) ??
     posNum(root.moe_shared_expert_intermediate_size);
 
@@ -584,8 +948,9 @@ export function parseHuggingFaceConfigJson(
       : numHeads * headDim * hiddenDim;
     attnParamsPerLayer = qParams + kvParams + oParams;
   } else {
+    const hasOutputGate = cfg.attn_output_gate === true || root.attn_output_gate === true;
     attnParamsPerLayer =
-      hiddenDim * (numHeads * headDim) +
+      (hasOutputGate ? 2 : 1) * hiddenDim * (numHeads * headDim) +
       2 * hiddenDim * (rawKvHeads * headDim) +
       numHeads * headDim * hiddenDim;
   }
@@ -648,18 +1013,40 @@ export function parseHuggingFaceConfigJson(
   const dsparkActiveParams =
     dsparkLayers * dsparkActive * mlpMatrices * hiddenDim * moeIntermediate;
 
-  // Mamba-2 / SSM projection params per recurrent layer (in_proj + out_proj)
+  // Mamba-2 / Gated DeltaNet / SSM projection params per recurrent layer (in_proj + out_proj)
+  const linearKeyHeads = posNum(cfg.linear_num_key_heads) ?? posNum(root.linear_num_key_heads);
+  const linearKeyDim = posNum(cfg.linear_key_head_dim) ?? posNum(root.linear_key_head_dim);
+  const linearValHeads = posNum(cfg.linear_num_value_heads) ?? posNum(root.linear_num_value_heads);
+  const linearValDim = posNum(cfg.linear_value_head_dim) ?? posNum(root.linear_value_head_dim);
   const mambaHeads = posNum(cfg.mamba_n_heads) ?? posNum(cfg.mamba_num_heads);
   const mambaHeadDim = posNum(cfg.mamba_d_head) ?? posNum(cfg.mamba_head_dim);
-  const mambaInnerDim = mambaHeads && mambaHeadDim ? mambaHeads * mambaHeadDim : hiddenDim * 2;
-  const mambaParamsPerLayer = 3 * hiddenDim * mambaInnerDim;
+  const mambaSsmState = posNum(cfg.ssm_state_size) ?? posNum(cfg.mamba_d_state) ?? 128;
+  const mambaGroups = posNum(cfg.n_groups) ?? posNum(cfg.mamba_n_groups) ?? 1;
+  let mambaParamsPerLayer = 0;
+  if (linearKeyHeads && linearKeyDim && linearValHeads && linearValDim) {
+    // Gated DeltaNet: in_proj_qkv (2*kDim + vDim) + in_proj_z (vDim) + out_proj (vDim)
+    const kDim = linearKeyHeads * linearKeyDim;
+    const vDim = linearValHeads * linearValDim;
+    mambaParamsPerLayer = hiddenDim * (2 * kDim + 3 * vDim);
+  } else if (mambaHeads && mambaHeadDim) {
+    const mambaInnerDim = mambaHeads * mambaHeadDim;
+    // Mamba-2: in_proj (2*d_inner + 2*n_groups*d_state + n_heads) + out_proj (d_inner)
+    mambaParamsPerLayer =
+      hiddenDim * (2 * mambaInnerDim + 2 * mambaGroups * mambaSsmState + mambaHeads) +
+      mambaInnerDim * hiddenDim;
+  } else {
+    const mambaInnerDim = hiddenDim * 2;
+    mambaParamsPerLayer = 3 * hiddenDim * mambaInnerDim;
+  }
 
   const isMoE = numExperts > 1;
   const attnLayersCount = attentionLayerRatio ? Math.max(1, Math.round(layers * attentionLayerRatio)) : layers;
   const moeLayers = isMoE
     ? hybridMoeBlockCount > 0
       ? hybridMoeBlockCount
-      : Math.max(0, Math.ceil((layers - firstKDense) / moeLayerFreq))
+      : hasExplicitMoeLayersArray
+        ? (cfg.moe_layers as unknown[]).length
+        : Math.max(0, Math.ceil((layers - firstKDense) / moeLayerFreq))
     : 0;
   const denseLayers =
     hybridMoeBlockCount > 0
@@ -670,12 +1057,42 @@ export function parseHuggingFaceConfigJson(
           ? Math.max(0, layers - hybridMambaCount - attnLayersCount)
           : layers;
 
-  const denseMlpPerLayer = mlpMatrices * hiddenDim * intermediateSize;
+  const denseMlpPerLayer = mlpMatrices * hiddenDim * denseIntermediateSize;
+  // Parallel dense / shared expert MLP per MoE layer:
+  // - Explicit shared_expert_intermediate_size / moe_shared_expert_intermediate_size / n_shared_experts
+  // - Gemma-4 MoE (enable_moe_block: true): runs dense intermediate_size MLP in parallel with routed experts
+  // - Llama-4 MoE (moe_layers array + no explicit n_shared_experts): runs 1 shared expert of size moeIntermediate
+  const hasParallelDenseSharedMlp =
+    isMoE &&
+    !sharedIntermediate &&
+    sharedExperts === 0 &&
+    cfg.enable_moe_block === true &&
+    posNum(cfg.intermediate_size) !== undefined;
+  const implicitSharedExperts =
+    isMoE && !sharedIntermediate && sharedExperts === 0 && hasExplicitMoeLayersArray && modelTypeStr.includes('llama4')
+      ? 1
+      : sharedExperts;
   const sharedMlpPerLayer = sharedIntermediate
     ? mlpMatrices * hiddenDim * sharedIntermediate * Math.max(1, sharedExperts)
-    : sharedExperts * mlpMatrices * hiddenDim * moeIntermediate;
-  const moeTotalMlpPerLayer = numExperts * mlpMatrices * hiddenDim * moeIntermediate + sharedMlpPerLayer;
-  const moeActiveMlpPerLayer = expertsPerTok * mlpMatrices * hiddenDim * moeIntermediate + sharedMlpPerLayer;
+    : hasParallelDenseSharedMlp
+      ? mlpMatrices * hiddenDim * intermediateSize
+      : implicitSharedExperts * mlpMatrices * hiddenDim * moeIntermediate;
+
+  // LatentMoE (e.g. Nemotron-3-Super moe_latent_size=1024 vs hidden_size=4096):
+  // Routed experts project in latent space (moe_latent_size) + shared latent down/up projections (2 * hidden * moe_latent_size)
+  const routedHiddenDim = moeLatentSize ?? hiddenDim;
+  const latentProjPerLayer = moeLatentSize ? 2 * hiddenDim * moeLatentSize : 0;
+  const routerPerLayer = isMoE ? hiddenDim * numExperts : 0;
+  const moeTotalMlpPerLayer =
+    numExperts * mlpMatrices * routedHiddenDim * moeIntermediate +
+    latentProjPerLayer +
+    sharedMlpPerLayer +
+    routerPerLayer;
+  const moeActiveMlpPerLayer =
+    expertsPerTok * mlpMatrices * routedHiddenDim * moeIntermediate +
+    latentProjPerLayer +
+    sharedMlpPerLayer +
+    routerPerLayer;
 
   const totalEmbedParams = vocabSize * hiddenDim * (tieEmbeddings ? 1 : 2);
   // Autoregressive decode computes the output lm_head matmul (1x vocab * hidden); input lookup is O(1)
@@ -683,8 +1100,30 @@ export function parseHuggingFaceConfigJson(
   const visionParams = estimateVisionEncoderParams(root);
   const audioParams = estimateAudioEncoderParams(root);
 
-  const totalAttnAndSsm =
-    attnLayersCount * attnParamsPerLayer + hybridMambaCount * mambaParamsPerLayer;
+  // Account for global_head_dim / global_kv_heads differences on global layers when known (e.g. Gemma 4)
+  let totalAttnParams = attnLayersCount * attnParamsPerLayer;
+  if (
+    !kvLoraRank &&
+    !isCsa2 &&
+    kvGlobalLayers !== undefined &&
+    kvLocalLayers !== undefined &&
+    (globalHeadDim || globalKvHeads)
+  ) {
+    const gHead = globalHeadDim ?? headDim;
+    const gKv = globalKvHeads ?? rawKvHeads;
+    const kEqV = cfg.attention_k_eq_v === true;
+    const globalAttnPerLayer =
+      hiddenDim * (numHeads * gHead) +
+      (kEqV ? 1 : 2) * hiddenDim * (gKv * gHead) +
+      numHeads * gHead * hiddenDim;
+    const ownedLocal = Math.min(attnLayersCount, kvLocalLayers);
+    const ownedGlobal = Math.min(Math.max(0, attnLayersCount - ownedLocal), kvGlobalLayers);
+    const remAttn = Math.max(0, attnLayersCount - ownedLocal - ownedGlobal);
+    totalAttnParams =
+      (ownedLocal + remAttn) * attnParamsPerLayer + ownedGlobal * globalAttnPerLayer;
+  }
+
+  const totalAttnAndSsm = totalAttnParams + hybridMambaCount * mambaParamsPerLayer;
 
   const rawEstTotal =
     totalEmbedParams +
@@ -711,9 +1150,77 @@ export function parseHuggingFaceConfigJson(
     Math.max(0.1, Math.min(finalTotalParamsB, rawEstActive / 1e9)),
   );
 
-  // Ground-truth override from Hugging Face Hub API safetensors.total (captures vision/audio/Engram/PLE towers!)
-  if (hubMeta?.safetensorsTotal && hubMeta.safetensorsTotal > 1e7) {
-    const exactTotalB = round2(Math.max(0.1, hubMeta.safetensorsTotal / 1e9));
+  // Inspect quantization signals (config.json, hf_quant_config.json, safetensors headers/tensor patterns)
+  const prelimSignals = inspectQuantizationSignals(root, cfg, hubMeta);
+  const headerAnalysis = hubMeta?.safetensorsHeader
+    ? analyzeSafetensorsHeader(hubMeta.safetensorsHeader, prelimSignals.isPackedFp4)
+    : undefined;
+  const qSignals = headerAnalysis
+    ? inspectQuantizationSignals(root, cfg, hubMeta, headerAnalysis)
+    : prelimSignals;
+
+  // Ground-truth logical parameter count & exact safetensors byte sum
+  // Fixes ModelOpt / compressed-tensors packed uint8 FP4x2 where metadata.total_parameters undercounts by ~2x!
+  const exactTotalBytes = headerAnalysis?.totalBytes ?? hubMeta?.safetensorsTotalBytes;
+  let logicalDtypes: Readonly<Record<string, number>> | undefined =
+    headerAnalysis?.logicalByDtype ?? hubMeta?.safetensorsDtypes;
+  let exactLogicalTotal = 0;
+
+  if (headerAnalysis && headerAnalysis.logicalParams > 1e7) {
+    exactLogicalTotal = headerAnalysis.logicalParams;
+  } else if (hubMeta?.safetensorsDtypes) {
+    const dt = hubMeta.safetensorsDtypes;
+    const sumDtypes = Object.values(dt).reduce(
+      (s, c) => s + (typeof c === 'number' && Number.isFinite(c) && c > 0 ? c : 0),
+      0,
+    );
+    const u8Count = dt['U8'] ?? 0;
+
+    if (qSignals.isPackedFp4 && u8Count > 0) {
+      if (hubMeta.safetensorsTotal && sumDtypes > hubMeta.safetensorsTotal * 1.15) {
+        // HF API parameters.U8 is already unpacked 2x to logical FP4 params while safetensors.total was raw half-counted
+        exactLogicalTotal = sumDtypes;
+      } else if (exactTotalBytes && exactTotalBytes > 1e7) {
+        // Compare exact summed bytes against logical (0.5 + 1/group) vs raw packed (1.0 + 2/group) uint8 models
+        const nonU8Bytes =
+          ((dt['BF16'] ?? 0) + (dt['F16'] ?? 0)) * 2 +
+          ((dt['F32'] ?? 0) + (dt['I32'] ?? 0) + (dt['U32'] ?? 0)) * 4 +
+          ((dt['F8_E4M3'] ?? 0) + (dt['F8_E5M2'] ?? 0) + (dt['I8'] ?? 0)) * 1;
+        const bytesIfLogical = nonU8Bytes + u8Count * (0.5 + 1 / qSignals.fp4GroupSize);
+        const bytesIfRaw = nonU8Bytes + u8Count * (1.0 + 2 / qSignals.fp4GroupSize);
+        if (Math.abs(bytesIfRaw - exactTotalBytes) < Math.abs(bytesIfLogical - exactTotalBytes)) {
+          exactLogicalTotal = sumDtypes + u8Count;
+          logicalDtypes = { ...dt, U8: u8Count * 2 };
+        } else {
+          exactLogicalTotal = sumDtypes;
+        }
+      } else if (
+        rawEstTotal > 0 &&
+        sumDtypes < rawEstTotal * 0.72 &&
+        Math.abs(sumDtypes + u8Count - rawEstTotal) < Math.abs(sumDtypes - rawEstTotal)
+      ) {
+        exactLogicalTotal = sumDtypes + u8Count;
+        logicalDtypes = { ...dt, U8: u8Count * 2 };
+      } else {
+        exactLogicalTotal = sumDtypes;
+      }
+    } else {
+      exactLogicalTotal = Math.max(sumDtypes, hubMeta.safetensorsTotal ?? 0);
+    }
+  } else if (hubMeta?.safetensorsTotal && hubMeta.safetensorsTotal > 1e7) {
+    if (
+      qSignals.isPackedFp4 &&
+      rawEstTotal > 0 &&
+      hubMeta.safetensorsTotal < rawEstTotal * 0.72
+    ) {
+      exactLogicalTotal = rawEstTotal;
+    } else {
+      exactLogicalTotal = hubMeta.safetensorsTotal;
+    }
+  }
+
+  if (exactLogicalTotal > 1e7) {
+    const exactTotalB = round2(Math.max(0.1, exactLogicalTotal / 1e9));
     if (isMoE) {
       const estActiveB = rawEstActive / 1e9;
       const activeRatio = Math.max(0.03, Math.min(0.95, rawEstActive / Math.max(1, rawEstTotal)));
@@ -729,12 +1236,13 @@ export function parseHuggingFaceConfigJson(
       finalActiveParamsB = exactTotalB;
     }
     finalTotalParamsB = exactTotalB;
-    notes.unshift(`Exact ${exactTotalB}B params from HF safetensors`);
+    notes.unshift(`Exact ${exactTotalB}B logical params from HF safetensors`);
   }
 
   if (isMoE) {
+    const latentTag = moeLatentSize ? `LatentMoE d=${moeLatentSize}, ` : '';
     notes.push(
-      `MoE (${numExperts} experts, ${expertsPerTok} active/tok -> ~${finalActiveParamsB}B decode active)`,
+      `MoE (${latentTag}${numExperts} experts, ${expertsPerTok} active/tok -> ~${finalActiveParamsB}B decode active)`,
     );
   }
   if (visionParams > 0 || asObj(root.vision_config) || audioParams > 0 || asObj(root.audio_config)) {
@@ -749,7 +1257,12 @@ export function parseHuggingFaceConfigJson(
     );
   }
 
-  const nativeQuant = detectNativeQuant(root, cfg, hubMeta);
+  const nativeQuant = detectNativeQuant(
+    qSignals,
+    exactLogicalTotal > 1e7 ? exactLogicalTotal : finalTotalParamsB * 1e9,
+    logicalDtypes,
+    exactTotalBytes,
+  );
   if (nativeQuant.note) {
     notes.push(nativeQuant.note);
   }
@@ -813,6 +1326,7 @@ export function parseHuggingFaceConfigJson(
       kvNativeBytesPerElem,
       swaLocalRatio,
       swaWindow,
+      nativeQuantId: nativeQuant.quantId ?? 'fp16',
       nativeQuantLabel: nativeQuant.nativeQuantLabel,
       nativeWeightsBpw: nativeQuant.nativeWeightsBpw,
       nativeActiveBpw,
@@ -832,7 +1346,7 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
   }
 
   const configUrl = `https://huggingface.co/${repoId}/raw/main/config.json`;
-  const apiUrl = `https://huggingface.co/api/models/${repoId}`;
+  const apiUrl = `https://huggingface.co/api/models/${repoId}?blobs=true`;
 
   const [configSettled, apiSettled] = await Promise.allSettled([
     fetch(configUrl, { mode: 'cors' }),
@@ -855,7 +1369,15 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
     throw new Error(`Hugging Face returned HTTP ${response.status} for "${repoId}/config.json".`);
   }
 
-  const json = await response.json();
+  const json = (await response.json()) as Record<string, unknown>;
+  const rootObj = asObj(json);
+  const nestedCfg =
+    asObj(rootObj?.language_config) ??
+    asObj(rootObj?.text_config) ??
+    asObj(rootObj?.llm_config);
+  const hasInlineQuantConfig = Boolean(
+    asObj(rootObj?.quantization_config) ?? asObj(nestedCfg?.quantization_config),
+  );
 
   let hubMeta: HfHubMetadata | undefined;
   if (apiSettled.status === 'fulfilled' && apiSettled.value.ok) {
@@ -864,10 +1386,79 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
       const st = asObj(apiJson.safetensors);
       const stTotal = posNum(st?.total);
       const stParams = asObj(st?.parameters) as Record<string, number> | null;
-      if (stTotal || stParams) {
+
+      // Exact summed safetensors byte size from HF Hub blobs metadata (prefers root shards over /original duplicates)
+      const siblings = Array.isArray(apiJson.siblings)
+        ? (apiJson.siblings as Record<string, unknown>[])
+        : [];
+      const allStFiles = siblings.filter(
+        (s) => typeof s.rfilename === 'string' && s.rfilename.endsWith('.safetensors'),
+      );
+      const rootStFiles = allStFiles.filter(
+        (s) => typeof s.rfilename === 'string' && !s.rfilename.includes('/'),
+      );
+      const targetStFiles = rootStFiles.length > 0 ? rootStFiles : allStFiles;
+      let safetensorsTotalBytes = 0;
+      for (const f of targetStFiles) {
+        const lfs = asObj(f.lfs);
+        const sz = posNum(f.size) ?? posNum(lfs?.size) ?? 0;
+        safetensorsTotalBytes += sz;
+      }
+
+      // Fetch hf_quant_config.json when present and config.json lacks quantization_config
+      let hfQuantConfig: Record<string, unknown> | undefined;
+      const quantFile = siblings.find((s) => s.rfilename === 'hf_quant_config.json');
+      if (quantFile && !hasInlineQuantConfig) {
+        const qSize = posNum(quantFile.size) ?? posNum(asObj(quantFile.lfs)?.size) ?? 0;
+        if (qSize <= 8_000_000) {
+          try {
+            const qRes = await fetch(
+              `https://huggingface.co/${repoId}/raw/main/hf_quant_config.json`,
+              { mode: 'cors' },
+            );
+            if (qRes.ok) {
+              const qJson = asObj(await qRes.json());
+              if (qJson) hfQuantConfig = qJson;
+            }
+          } catch {
+            // Optional fallback metadata
+          }
+        }
+      }
+
+      // If still no quant config and U8 weights exist, inspect small model.safetensors.index.json for *_weight_scale_2 patterns
+      let safetensorsTensorNames: string[] | undefined;
+      const hasU8 = Boolean(stParams && (stParams['U8'] ?? 0) > 0);
+      if (!hasInlineQuantConfig && !hfQuantConfig && hasU8) {
+        const idxFile = siblings.find((s) => s.rfilename === 'model.safetensors.index.json');
+        const idxSize = idxFile ? posNum(idxFile.size) ?? posNum(asObj(idxFile.lfs)?.size) ?? 0 : 0;
+        if (idxFile && !idxFile.lfs && idxSize > 0 && idxSize <= 5_000_000) {
+          try {
+            const idxRes = await fetch(
+              `https://huggingface.co/${repoId}/raw/main/model.safetensors.index.json`,
+              { mode: 'cors' },
+            );
+            if (idxRes.ok) {
+              const idxJson = asObj(await idxRes.json());
+              const wm = asObj(idxJson?.weight_map);
+              if (wm) safetensorsTensorNames = Object.keys(wm);
+              const idxMeta = asObj(idxJson?.metadata);
+              const idxBytes = posNum(idxMeta?.total_size);
+              if (idxBytes && !safetensorsTotalBytes) safetensorsTotalBytes = idxBytes;
+            }
+          } catch {
+            // Optional index pattern check
+          }
+        }
+      }
+
+      if (stTotal || stParams || safetensorsTotalBytes > 0 || hfQuantConfig || safetensorsTensorNames) {
         hubMeta = {
           safetensorsTotal: stTotal,
           safetensorsDtypes: stParams ?? undefined,
+          safetensorsTotalBytes: safetensorsTotalBytes > 0 ? safetensorsTotalBytes : undefined,
+          hfQuantConfig,
+          safetensorsTensorNames,
         };
       }
     } catch {
