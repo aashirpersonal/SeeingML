@@ -35,10 +35,10 @@ const GPU_TIERS = [
   },
   {
     tier: '24 to 32 GB (RTX 3090 / 4090 / 5090)',
-    model: 'Qwen 3 32B / Qwen 3 30B-A3B / gpt-oss-20b',
-    format: 'Q4_K_M / NVFP4',
-    vram: '~13.8 to 21.7 GB',
-    bestFor: 'Flagship local 30B dense or 120+ tok/s sparse MoE',
+    model: 'Qwen 3 32B / Qwen3.8-Flash-Next (QFN 180B) / gpt-oss-20b',
+    format: 'Q4_K_M / Strata MoE',
+    vram: '~14 to 24 GB (+64 GB RAM for QFN)',
+    bestFor: 'Flagship 30B dense or 125B–180B MoEs streamed via Strata / --n-cpu-moe',
   },
   {
     tier: '96 to 128 GB (RTX PRO 6000 / DGX Spark / M4 Max / Strix Halo)',
@@ -232,6 +232,17 @@ const GPU_TIERS = [
           <MathBlock
             latex={String.raw`\text{VRAM}_{\text{train/GPU}} = \frac{\text{VRAM}_{\text{base}}}{s_w} + \frac{\text{VRAM}_{\text{grads}} + \text{VRAM}_{\text{optim}}}{s_g} + \text{VRAM}_{\text{act}}(L, B, S, H, V) + \text{VRAM}_{\text{CUDA/NCCL/all-gather}}`}
             label="(5)"
+          />
+
+          <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
+            5. MoE Expert Streaming (Strata Hot-Expert Cache &amp; llama.cpp --n-cpu-moe)
+          </p>
+          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+            In ultra-sparse MoE architectures (such as Qwen3.8-Flash-Next / QFN, where <InlineMath latex={String.raw`97\%`} /> of layer weights are routed experts), streaming engines pin only the small non-expert backbone <InlineMath latex={String.raw`W_{\text{nonexp}}`} /> (attention/SSM, shared experts, routers, embeddings), resident KV cache, and reserve in GPU VRAM, then fill remaining VRAM with a dynamic hot-expert cache of fraction <InlineMath latex={String.raw`f = W_{\text{cache}} / W_{\text{routed}}`} />. Under Zipfian expert locality (<InlineMath latex={String.raw`h = f^{\gamma}`} />), only cache-missed active routed experts <InlineMath latex={String.raw`(1 - h) W_{\text{active,routed}}`} /> execute on pinned Host DDR5 RAM (or spill to NVMe if Host RAM is undersized):
+          </p>
+          <MathBlock
+            latex={String.raw`\text{VRAM}_{\text{floor}} = W_{\text{nonexp}} + \text{KV}_{\text{res}} + \text{VRAM}_{\text{reserve}}, \qquad h(f) = f^{\gamma}, \qquad \text{RAM}_{\text{pinned}} = W_{\text{routed}} + \text{KV}_{\text{streamed}}`}
+            label="(6)"
           />
         </DeepDive>
       </div>

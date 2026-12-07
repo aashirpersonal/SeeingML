@@ -43,6 +43,7 @@ export interface SafetensorsHeaderAnalysis {
       readonly avgLayerBytes: number;
       readonly perLayerBytes: Readonly<Record<number, number>>;
     };
+    readonly routedExperts: SafetensorsBucketSummary;
     readonly other: SafetensorsBucketSummary;
   };
 }
@@ -208,6 +209,11 @@ const NON_LAYER_TENSOR_RE =
 
 const TRANSFORMER_LAYER_INDEX_RE = /(?:^|\.)(?:layers|blocks|h)\.(\d+)\./i;
 
+const SHARED_EXPERT_TENSOR_RE = /(?:^|[._])shared_experts?(?:[._]|$)/i;
+const ROUTED_EXPERT_TENSOR_RE =
+  /(?:^|\.)(?:experts|routed_experts|switch_mlp)(?:\.|$)|(?:^|[._])ffn_(?:gate|up|down)_exps(?:[._]|$)/i;
+const EXPERT_ROUTER_EXCLUDE_RE = /(?:^|\.)(?:router|gate_router)(?:\.|$)/i;
+
 const SPARSE_LARGE_2D_THRESHOLD = 1_500_000_000;
 
 function isScaleTensorName(name: string): boolean {
@@ -295,6 +301,9 @@ export function analyzeSafetensorsHeader(
   let transformerLayersBytes = 0;
   const perLayerBytes: Record<number, number> = {};
 
+  let routedExpertsParams = 0;
+  let routedExpertsBytes = 0;
+
   let otherParams = 0;
   let otherBytes = 0;
 
@@ -356,6 +365,14 @@ export function analyzeSafetensorsHeader(
         transformerLayersParams += addedLogical;
         transformerLayersBytes += bytes;
         perLayerBytes[layerIdx] = (perLayerBytes[layerIdx] ?? 0) + bytes;
+        if (
+          ROUTED_EXPERT_TENSOR_RE.test(name) &&
+          !SHARED_EXPERT_TENSOR_RE.test(name) &&
+          !EXPERT_ROUTER_EXCLUDE_RE.test(name)
+        ) {
+          routedExpertsParams += addedLogical;
+          routedExpertsBytes += bytes;
+        }
       } else {
         otherParams += addedLogical;
         otherBytes += bytes;
@@ -377,11 +394,9 @@ export function analyzeSafetensorsHeader(
   const sparseCliPattern =
     sparseLabelKind === 'engram'
       ? '.*engram.*'
-      : sparseLabelKind === 'ngram'
-        ? '.*ngram.*'
-        : sparseLabelKind === 'ple' || sparseLabelKind === 'sparse'
-          ? 'per_layer_token_embd'
-          : undefined;
+      : sparseLabelKind === 'ngram' || sparseLabelKind === 'ple' || sparseLabelKind === 'sparse'
+        ? 'per_layer_token_embd'
+        : undefined;
   const sparseNativeBpw =
     sparseParams > 1e7 && sparseBytes > 1e7
       ? round2((sparseBytes * 8) / sparseParams)
@@ -415,6 +430,10 @@ export function analyzeSafetensorsHeader(
         layerCount,
         avgLayerBytes,
         perLayerBytes,
+      },
+      routedExperts: {
+        params: routedExpertsParams,
+        bytes: routedExpertsBytes,
       },
       other: {
         params: otherParams,
@@ -866,11 +885,27 @@ export function parseHuggingFaceConfigJson(
   const numKvSharedLayers = posNum(cfg.num_kv_shared_layers) ?? posNum(root.num_kv_shared_layers);
   const isCsa2 = Boolean(kvSourceIds && kvSourceIds.length > 0 && rawKvHeads === 1 && headDim >= 256);
 
-  // Detect DeepSeek Sparse Attention (DSA / Lightning Indexer: index_topk + index_kpool + index_head_dim)
-  const sparseAttnTopK = posNum(cfg.index_topk) ?? posNum(root.index_topk);
-  const sparseAttnIndexerPool = posNum(cfg.index_kpool) ?? posNum(root.index_kpool);
-  const sparseAttnIndexerDim = posNum(cfg.index_head_dim) ?? posNum(root.index_head_dim);
-  const sparseAttnIndexerHeads = posNum(cfg.index_n_heads) ?? posNum(root.index_n_heads);
+  // Detect Sparse Attention / Indexer (DeepSeek DSA: index_topk/index_kpool; Qwen4 QSA: indexer_budget/indexer_compress_ratio)
+  const sparseAttnTopK =
+    posNum(cfg.index_topk) ??
+    posNum(cfg.indexer_budget) ??
+    posNum(root.index_topk) ??
+    posNum(root.indexer_budget);
+  const sparseAttnIndexerPool =
+    posNum(cfg.index_kpool) ??
+    posNum(cfg.indexer_compress_ratio) ??
+    posNum(root.index_kpool) ??
+    posNum(root.indexer_compress_ratio);
+  const sparseAttnIndexerDim =
+    posNum(cfg.index_head_dim) ??
+    posNum(cfg.indexer_head_dim) ??
+    posNum(root.index_head_dim) ??
+    posNum(root.indexer_head_dim);
+  const sparseAttnIndexerHeads =
+    posNum(cfg.index_n_heads) ??
+    posNum(cfg.indexer_n_heads) ??
+    posNum(root.index_n_heads) ??
+    posNum(root.indexer_n_heads);
 
   let attentionType: AttentionType = 'gqa';
   let mlaLatentDim: number | undefined;
@@ -900,10 +935,6 @@ export function parseHuggingFaceConfigJson(
         ? `MLA NoPE (${mlaLatentDim}-dim latent)`
         : `MLA (${kvLoraRank} + ${qkRopeHeadDim} = ${mlaLatentDim}-dim latent)`,
     );
-    if (sparseAttnTopK) {
-      const poolTag = sparseAttnIndexerPool && sparseAttnIndexerPool > 1 ? `, ${sparseAttnIndexerPool}x pooled indexer` : '';
-      notes.push(`DSA Sparse Attention (top-${sparseAttnTopK} decode${poolTag})`);
-    }
   } else if (rawKvHeads === 1) {
     attentionType = 'mqa';
     notes.push('MQA (1 KV head)');
@@ -913,6 +944,14 @@ export function parseHuggingFaceConfigJson(
   } else {
     attentionType = 'gqa';
     notes.push(`GQA (${numHeads} Q / ${rawKvHeads} KV heads, d=${headDim})`);
+  }
+
+  if (sparseAttnTopK) {
+    const poolTag =
+      sparseAttnIndexerPool && sparseAttnIndexerPool > 1
+        ? `, ${sparseAttnIndexerPool}x pooled indexer`
+        : '';
+    notes.push(`Sparse Attention (top-${sparseAttnTopK} decode${poolTag})`);
   }
 
   // Detect Cross-Layer KV Sharing + Global Attention overrides (Gemma 4 E2B/E4B/26B/31B)
@@ -1380,16 +1419,24 @@ export function parseHuggingFaceConfigJson(
   const routedHiddenDim = moeLatentSize ?? hiddenDim;
   const latentProjPerLayer = moeLatentSize ? 2 * hiddenDim * moeLatentSize : 0;
   const routerPerLayer = isMoE ? hiddenDim * numExperts : 0;
+  const routedExpertsOnlyPerLayer = isMoE
+    ? numExperts * mlpMatrices * routedHiddenDim * moeIntermediate
+    : 0;
+  const activeRoutedOnlyPerLayer = isMoE
+    ? expertsPerTok * mlpMatrices * routedHiddenDim * moeIntermediate
+    : 0;
   const moeTotalMlpPerLayer =
-    numExperts * mlpMatrices * routedHiddenDim * moeIntermediate +
+    routedExpertsOnlyPerLayer +
     latentProjPerLayer +
     sharedMlpPerLayer +
     routerPerLayer;
   const moeActiveMlpPerLayer =
-    expertsPerTok * mlpMatrices * routedHiddenDim * moeIntermediate +
+    activeRoutedOnlyPerLayer +
     latentProjPerLayer +
     sharedMlpPerLayer +
     routerPerLayer;
+  const estRoutedExpertsParams = moeLayers * routedExpertsOnlyPerLayer + dsparkTotalParams;
+  const estActiveRoutedParams = moeLayers * activeRoutedOnlyPerLayer + dsparkActiveParams;
 
   const totalEmbedParams = vocabSize * hiddenDim * (tieEmbeddings ? 1 : 2);
   // Autoregressive decode computes the output lm_head matmul (1x vocab * hidden); input lookup is O(1)
@@ -1662,7 +1709,7 @@ export function parseHuggingFaceConfigJson(
     sparseTableNativeBpw =
       matchesFp8Table || nativeQuant.quantId === 'fp8' ? 8 : 16;
     sparseTableLayerIds = rawNgramLayerIds.length > 0 ? rawNgramLayerIds : undefined;
-    sparseTableCliPattern = '.*ngram.*';
+    sparseTableCliPattern = 'per_layer_token_embd';
     offloadableTableGB = round2((ngramParams * (sparseTableNativeBpw / 8)) / 1024 ** 3);
     const layerTag =
       rawNgramLayerIds.length > 0
@@ -1685,6 +1732,9 @@ export function parseHuggingFaceConfigJson(
   let transformerLayersParamsB: number | undefined;
   let transformerLayersNativeGB: number | undefined;
   let nonLayerParamsB: number | undefined;
+  let routedExpertsParamsB: number | undefined;
+  let routedExpertsNativeGB: number | undefined;
+  let activeRoutedParamsB: number | undefined;
 
   const headerLayers = headerAnalysis?.buckets.transformerLayers;
   if (
@@ -1705,6 +1755,43 @@ export function parseHuggingFaceConfigJson(
       const layerFrac = Math.min(0.98, Math.max(0.25, estTransformerLayerParams / estBodyTotal));
       transformerLayersParamsB = round2(targetNonTableB * layerFrac);
       nonLayerParamsB = round2(Math.max(0, targetNonTableB - transformerLayersParamsB));
+    }
+  }
+
+  const headerRouted = headerAnalysis?.buckets.routedExperts;
+  if (isMoE) {
+    if (headerRouted && headerRouted.params > 1e7) {
+      routedExpertsParamsB = round2(headerRouted.params / 1e9);
+      routedExpertsNativeGB = round2(headerRouted.bytes / 1024 ** 3);
+      if (dsparkTotalParams > 0 && estRoutedExpertsParams > 0) {
+        const scale = headerRouted.params / estRoutedExpertsParams;
+        activeRoutedParamsB = round2(
+          Math.min(finalActiveParamsB * 0.96, (estActiveRoutedParams * scale) / 1e9),
+        );
+      } else {
+        activeRoutedParamsB = round2(
+          Math.min(
+            finalActiveParamsB * 0.96,
+            routedExpertsParamsB * (expertsPerTok / Math.max(1, numExperts)),
+          ),
+        );
+      }
+    } else if (estRoutedExpertsParams > 1e7) {
+      const layerCapB =
+        transformerLayersParamsB ?? Math.max(0.1, finalTotalParamsB - (sparseTableParamsB ?? 0));
+      const estRoutedShare =
+        estTransformerLayerParams > 0
+          ? Math.min(0.985, Math.max(0.15, estRoutedExpertsParams / estTransformerLayerParams))
+          : 0.85;
+      routedExpertsParamsB = round2(Math.min(layerCapB * 0.985, layerCapB * estRoutedShare));
+      activeRoutedParamsB = round2(
+        Math.min(
+          finalActiveParamsB * 0.96,
+          estActiveRoutedParams > 0
+            ? estActiveRoutedParams / 1e9
+            : routedExpertsParamsB * (expertsPerTok / Math.max(1, numExperts)),
+        ),
+      );
     }
   }
 
@@ -1784,6 +1871,10 @@ export function parseHuggingFaceConfigJson(
       transformerLayersParamsB,
       transformerLayersNativeGB,
       nonLayerParamsB,
+      ...(isMoE ? { numExperts, expertsPerTok } : {}),
+      routedExpertsParamsB,
+      routedExpertsNativeGB,
+      activeRoutedParamsB,
     },
     maxContext,
     detectedQuantId: nativeQuant.quantId,
