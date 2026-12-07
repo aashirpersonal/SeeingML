@@ -12,6 +12,54 @@ interface ReleaseEntry {
 
 const entries: ReleaseEntry[] = [
   {
+    version: 'v2.10',
+    date: 'December 2026',
+    title: 'Flagship Tool #2: Interactive Confusion Matrix, F1 & ROC-AUC Playground',
+    tag: 'Major Release',
+    highlights: [
+      'Launched Flagship Tool #2 (/tools/confusion-matrix-calculator/) with two instant modes: Threshold Theatre (draggable decision gate across Bank Fraud 1%, Cancer Screening 5%, Spam Filter 30%, and Balanced 50% presets) and Direct Matrix Calculator (editable 2x2, 3x3, and 4x4 multi-class heatmaps).',
+      'Built Hover-to-Spotlight formula linking across both modes: hovering, focusing, or clicking Precision, Recall, F1, Accuracy, Specificity, FPR, or MCC highlights exact numerator cells in emerald (NUM) and denominator cells in violet (DEN) while syncing live ROC-AUC and Precision-Recall curves to expose the Accuracy Paradox.',
+      'Added 1-click Python/CSV array pasting, copy-ready scikit-learn snippets, warm-dark and warm-light slide-ready PNG export, URL query state sharing, and a standalone zero-cookie embed at /embed/confusion-matrix-calculator/.',
+    ],
+    link: { href: '/tools/confusion-matrix-calculator/', label: 'Launch Confusion Matrix Playground →' },
+  },
+  {
+    version: 'v2.9',
+    date: 'December 2026',
+    title: 'Flagship Guide: Prompt Caching Explained Visually & Embed',
+    tag: 'Major Release',
+    highlights: [
+      'Launched Guide #40 (/learn/prompt-caching/) on a wide interactive stage with 3 bespoke hands-on labs explaining how LLM prompt caching cuts input bills up to 90% and speeds up Time-To-First-Token (TTFT).',
+      'Built the tactile Prefix Domino Wall lab with pointer drag-and-drop plus accessible keyboard reordering, 1-click real-world cache-poisoning presets, explicit cache_control breakpoints, live Claude / OpenAI / Gemini / Bedrock provider pricing, shareable URL parameters, and a zero-cookie embed at /embed/prompt-caching-lab/.',
+      'Added the 7-token Causal Attention Dependency Triangle (proving why prefix caching is a law of Transformer math) and the Multi-Turn TTL Cliff & Break-Even Simulator showing when a 5-minute TTL or 1-turn batch actually loses money, bringing SeeingML to 40 guides and 160 hands-on labs.',
+    ],
+    link: { href: '/learn/prompt-caching/', label: 'Explore Prompt Caching Visually →' },
+  },
+  {
+    version: 'v2.8',
+    date: 'December 2026',
+    title: 'Flagship 3D Topographic Gradient Descent Mountain & Embed',
+    tag: 'Major Release',
+    highlights: [
+      'Upgraded Gradient Descent & Adam (/learn/gradient-descent/) into SeeingML\'s second flagship 3D WebGL guide, featuring a sculpted editorial-cartography loss mountain that smoothly morphs across 5 analytical terrains: Alpine Bowl, Narrow Canyon (25:1), Twin Valleys (Local Minima), Saddle Pass, and Rosenbrock Ridge.',
+      'Added click-anywhere-on-mountain raycast dropping with a live 3D downhill slope compass, simultaneous racing trails for Vanilla SGD, Momentum, Adam, and AdamW, dramatic cliff-edge NaN divergence visualization, mini-batch noise, and Warmup + Cosine Decay toggles.',
+      'Paired the 3D terrain with a synced clickable 2D topographic contour minimap, live loss-vs-step race chart, shareable URL parameters, warm-dark/warm-light shader sync, 2D SVG fallback, and a standalone zero-cookie embed at /embed/gradient-descent-3d/.',
+    ],
+    link: { href: '/learn/gradient-descent/', label: 'Explore 3D Gradient Descent Mountain →' },
+  },
+  {
+    version: 'v2.7',
+    date: 'December 2026',
+    title: 'Interactive Tools Hub, LLM VRAM Calculator & Reusable Embeds',
+    tag: 'Major Release',
+    highlights: [
+      'Launched the new Interactive ML Tools hub (/tools/) alongside Flagship Tool #1: the LLM VRAM, KV Cache & GPU Planner (/tools/llm-vram-calculator/) featuring a live GPU VRAM cutaway tank, 1-click Make It Fit fixes, MHA vs GQA vs MLA Context Cliff chart, hardware compatibility grid, URL state sync, and 1-click PNG spec card export.',
+      'Built full support for Inference (llama.cpp GGUF, FP8, FP16, CPU/RAM layer offload), LoRA, and QLoRA fine-tuning across Llama 3, Qwen 2.5/3, DeepSeek R1/V3, Gemma 3, Mistral Small, and Custom Model architectures.',
+      'Shipped the reusable zero-cookie /embed/ engine with custom frame-ancestors headers, dark/light theme query sync, and 1-click Embed modals for both the LLM VRAM Calculator and the 3D Vector Databases & HNSW explorer.',
+    ],
+    link: { href: '/tools/llm-vram-calculator/', label: 'Launch LLM VRAM Calculator →' },
+  },
+  {
     version: 'v2.6',
     date: 'December 2026',
     title: 'First Flagship 3D WebGL Guide: Vector Databases & HNSW',

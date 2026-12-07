@@ -1,4 +1,5 @@
 import type { Chapter, Topic, Domain } from '../types';
+import type { InteractiveTool } from '../data/tools';
 
 function ensureTrailingSlash(url: string): string {
   return url.endsWith('/') ? url : `${url}/`;
@@ -131,7 +132,7 @@ export function learnLibraryJsonLd(chapters: readonly Chapter[]) {
           '@id': `${url}#collection`,
           name: 'Interactive Machine Learning Guides | SeeingML',
           description:
-            'Browse all 39 interactive visual machine learning guides and 158 hands-on labs covering regression, trees, neural networks, Transformers, 3D vector databases, and math.',
+            'Browse all 40 interactive visual machine learning guides and 160 hands-on labs covering regression, trees, neural networks, Transformers, prompt caching, 3D vector databases, and math.',
           url,
           inLanguage: 'en',
           isAccessibleForFree: true,
@@ -225,11 +226,126 @@ export function siteJsonLd() {
     alternateName: ['See ML', 'See Machine Learning'],
     url: 'https://seeingml.com/',
     description:
-      'Interactive visual learning platform for machine learning across 39 flagship guides and 158 hands-on labs.',
+      'Interactive visual learning platform for machine learning across 40 flagship guides and 160 hands-on labs.',
     inLanguage: 'en',
     publisher: { '@id': 'https://seeingml.com/#publisher' },
     author: { '@id': 'https://seeingml.com/about/#author' },
   };
+}
+
+export function toolJsonLd(tool: InteractiveTool, rawUrl: string) {
+  const url = ensureTrailingSlash(rawUrl);
+  const graph: Record<string, unknown>[] = [
+    AUTHOR_SCHEMA,
+    PUBLISHER_SCHEMA,
+    {
+      '@type': 'WebApplication',
+      '@id': `${url}#app`,
+      name: tool.title,
+      alternateName: tool.shortTitle,
+      description: tool.seo.description,
+      url,
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Any',
+      browserRequirements: 'Requires JavaScript',
+      isAccessibleForFree: true,
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      image: {
+        '@type': 'ImageObject',
+        url: tool.seo.ogImage,
+        width: 1200,
+        height: 630,
+      },
+      keywords: tool.seo.keywords,
+      inLanguage: 'en',
+      datePublished: tool.publishedAt,
+      dateModified: tool.updatedAt,
+      author: { '@id': 'https://seeingml.com/about/#author' },
+      publisher: { '@id': 'https://seeingml.com/#publisher' },
+    },
+  ];
+
+  if (tool.faq.length > 0) {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': `${url}#faq`,
+      mainEntity: tool.faq.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    });
+  }
+
+  graph.push({
+    '@type': 'BreadcrumbList',
+    '@id': `${url}#breadcrumb`,
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://seeingml.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Tools', item: 'https://seeingml.com/tools/' },
+      { '@type': 'ListItem', position: 3, name: tool.shortTitle, item: url },
+    ],
+  });
+
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@graph': graph,
+    },
+  ];
+}
+
+export function toolsHubJsonLd(tools: readonly InteractiveTool[]) {
+  const url = 'https://seeingml.com/tools/';
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@graph': [
+        AUTHOR_SCHEMA,
+        PUBLISHER_SCHEMA,
+        {
+          '@type': 'CollectionPage',
+          '@id': `${url}#collection`,
+          name: 'Interactive Machine Learning Tools | SeeingML',
+          description:
+            'Free, browser-based interactive ML calculators and visual planners including the LLM VRAM, KV Cache & GPU Planner and the Confusion Matrix, F1 & ROC-AUC Playground.',
+          url,
+          inLanguage: 'en',
+          isAccessibleForFree: true,
+          publisher: { '@id': 'https://seeingml.com/#publisher' },
+          author: { '@id': 'https://seeingml.com/about/#author' },
+          mainEntity: { '@id': `${url}#itemlist` },
+        },
+        {
+          '@type': 'ItemList',
+          '@id': `${url}#itemlist`,
+          name: 'SeeingML Interactive Tools',
+          numberOfItems: tools.length,
+          itemListElement: tools.map((tool, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: tool.title,
+            url: `https://seeingml.com/tools/${tool.slug}/`,
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          '@id': `${url}#breadcrumb`,
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://seeingml.com/' },
+            { '@type': 'ListItem', position: 2, name: 'Tools', item: url },
+          ],
+        },
+      ],
+    },
+  ];
 }
 
 function breadcrumbJsonLd(items: { name: string; url: string }[]) {

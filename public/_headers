@@ -4,6 +4,10 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+/embed/*
+  ! X-Frame-Options
+  Content-Security-Policy: frame-ancestors *
+
 # Keep Cloudflare Workers Static Assets default ETag + must-revalidate for JS/CSS
 # because _headers rules also apply to 404 responses during rollout transitions.
 

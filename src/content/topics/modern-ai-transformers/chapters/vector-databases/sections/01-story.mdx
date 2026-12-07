@@ -17,6 +17,7 @@ import { VectorDb3DExplorerLab } from '@components/labs/vector-databases/VectorD
 import { RecallLatencyLab } from '@components/labs/vector-databases/RecallLatencyLab';
 import { ProductQuantizationLab } from '@components/labs/vector-databases/ProductQuantizationLab';
 import { VectorStackLab } from '@components/labs/vector-databases/VectorStackLab';
+import { EmbedButton } from '@components/ui/EmbedButton';
 
 What is a **vector database**? Imagine running a digital library of 10 million articles. A visitor asks: *"How do space telescopes detect water on alien moons?"* Regular keyword search struggles when the best article is titled *"Europa Subsurface Saltwater Ocean"* and never even repeats the word *"telescopes"*.
 
@@ -27,6 +28,21 @@ An AI embedding model (from [Tokenization & Word Embeddings](/learn/tokenization
 <div id="hnsw-3d-explorer" class="scroll-mt-24"></div>
 
 <VectorDb3DExplorerLab client:load />
+
+<div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-4 py-2.5">
+  <span class="text-xs text-[var(--color-text-muted)]">
+    Teaching vector search or writing a post? Embed this interactive 3D HNSW lab for free.
+  </span>
+  <EmbedButton
+    embedId="vector-db-3d"
+    title="3D Vector Databases & HNSW Explorer"
+    canonicalUrl="https://seeingml.com/learn/vector-databases/"
+    compactHeight={660}
+    standardHeight={800}
+    tallHeight={960}
+    client:idle
+  />
+</div>
 
 ---
 

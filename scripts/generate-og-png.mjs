@@ -81,6 +81,7 @@ function extractVisualVariants() {
   const htmlFiles = [
     resolve(DIST_DIR, 'index.html'),
     resolve(DIST_DIR, 'learn', 'index.html'),
+    resolve(DIST_DIR, 'tools', 'index.html'),
   ];
   for (const file of htmlFiles) {
     if (!existsSync(file)) {
@@ -387,6 +388,48 @@ function main() {
         visualInner: variants.get('modern-ai-llms') ?? '',
         accent: '#c45c99',
         windowLabel: 'WHAT IS NEW',
+      }),
+    },
+    {
+      filename: 'tools.png',
+      badgeLabel: 'INTERACTIVE ML TOOLS',
+      accent: '#7c6fcd',
+      title: 'Visual ML Tools & Planners',
+      subtitle: 'Hands-on browser calculators for LLM VRAM & KV cache cliffs plus Confusion Matrix, F1 & ROC-AUC analysis. Free & embeddable.',
+      footerMeta: 'Zero signup · Shareable URLs · Embed anywhere',
+      footerUrl: 'seeingml.com/tools',
+      rightPanelSvg: buildVisualPanel({
+        visualInner: variants.get('llm-vram-calculator') ?? '',
+        accent: '#7c6fcd',
+        windowLabel: 'INTERACTIVE ML TOOLS',
+      }),
+    },
+    {
+      filename: 'llm-vram-calculator.png',
+      badgeLabel: 'INTERACTIVE TOOL · EMBEDDABLE',
+      accent: '#c45c99',
+      title: 'LLM VRAM, KV Cache & GPU Planner',
+      subtitle: 'Visualize model weights, MHA vs GQA vs MLA context cliffs, and bandwidth-bound tok/s across RTX, Apple Silicon, and H100 GPUs.',
+      footerMeta: 'Llama 3 · Qwen 3 · DeepSeek R1 · GGUF · QLoRA',
+      footerUrl: 'seeingml.com/tools/llm-vram-calculator',
+      rightPanelSvg: buildVisualPanel({
+        visualInner: variants.get('llm-vram-calculator') ?? '',
+        accent: '#c45c99',
+        windowLabel: 'LIVE VRAM CUTAWAY',
+      }),
+    },
+    {
+      filename: 'confusion-matrix-calculator.png',
+      badgeLabel: 'INTERACTIVE TOOL · EMBEDDABLE',
+      accent: '#4aaa80',
+      title: 'Confusion Matrix, F1 & ROC-AUC Playground',
+      subtitle: 'Drag live decision thresholds, hover any metric to spotlight numerator & denominator cells, and analyze 2x2, 3x3, or 4x4 matrices.',
+      footerMeta: 'Precision · Recall · F1 · ROC-AUC · PR-AUC · MCC',
+      footerUrl: 'seeingml.com/tools/confusion-matrix-calculator',
+      rightPanelSvg: buildVisualPanel({
+        visualInner: variants.get('confusion-matrix-calculator') ?? '',
+        accent: '#4aaa80',
+        windowLabel: 'CONFUSION MATRIX & ROC',
       }),
     },
   ];

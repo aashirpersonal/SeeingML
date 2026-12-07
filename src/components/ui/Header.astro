@@ -4,6 +4,7 @@ import { ThemeSwitcher } from '@components/ui/ThemeSwitcher';
 
 const navLinks = [
   { href: '/learn/',     label: 'Guides'    },
+  { href: '/tools/',     label: 'Tools'     },
   { href: '/changelog/', label: 'Changelog' },
   { href: '/about/',     label: 'About'     },
 ];
@@ -138,6 +139,19 @@ const path = Astro.url.pathname;
         class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-accent-text)]"
         style="background: color-mix(in srgb, var(--color-accent) 16%, transparent);"
       >Start</span>
+    </a>
+
+    <a
+      href="/tools/llm-vram-calculator/"
+      data-drawer-close=""
+      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+      style="border-left: 3px solid var(--color-domain-7);"
+    >
+      <span>LLM VRAM Calculator</span>
+      <span
+        class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-domain-7)]"
+        style="background: color-mix(in srgb, var(--color-domain-7) 16%, transparent);"
+      >Tool</span>
     </a>
 
     <a

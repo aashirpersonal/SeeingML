@@ -1,0 +1,120 @@
+{
+  "id": "prompt-caching",
+  "topicId": "modern-ai-transformers",
+  "domainId": "modern-ai-llms",
+  "slug": "prompt-caching",
+  "title": "Prompt Caching Explained Visually",
+  "shortTitle": "Prompt Caching",
+  "tagline": "See why prompt caching cuts LLM bills up to 90%, why one dynamic timestamp at the top breaks the entire cache, and how TTL cliffs work across Claude, OpenAI, Gemini, and Bedrock.",
+  "overview": "An interactive visual guide to LLM prompt caching. Drag prompt blocks to trigger and fix prefix cache misses, inspect why causal self-attention forces prefix-only KV reuse, and simulate 5-minute vs. 1-hour TTL cliffs across Anthropic Claude, OpenAI, Google Gemini, and AWS Bedrock.",
+  "realWorldHook": "Your coding agent sends the same 19,000-token instructions, tool schemas, and codebase guide on every turn. You expect a 90% prompt caching discount, yet the bill arrives 10x higher than projected because one tiny 40-token timestamp sat at Block 1.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "wideStage": true,
+  "interactiveCount": 3,
+  "learningObjectives": [
+    {
+      "id": "pc-obj-1",
+      "bloom": "understand",
+      "text": "Explain how LLM prompt caching reuses precomputed prefix KV tensors across turns to cut input costs up to 90% and reduce Time-To-First-Token (TTFT) latency."
+    },
+    {
+      "id": "pc-obj-2",
+      "bloom": "analyse",
+      "text": "Diagnose prefix cache invalidation cascades caused by placing dynamic timestamps, request UUIDs, edited system rules, or shifting tool schemas before static context."
+    },
+    {
+      "id": "pc-obj-3",
+      "bloom": "understand",
+      "text": "Connect prefix-only caching directly to causal self-attention math: modifying token k alters the hidden states and Key/Value vectors of every downstream token k through N."
+    },
+    {
+      "id": "pc-obj-4",
+      "bloom": "evaluate",
+      "text": "Compare write surcharges, read discounts, minimum token thresholds, explicit breakpoints, and TTL windows across Anthropic Claude (5m and 1h), OpenAI, Gemini, and AWS Bedrock to avoid caching configurations that lose money."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is prompt caching in LLMs?",
+      "answer": "Prompt caching stores the Transformer's precomputed Key and Value (KV) attention tensors for the unchanged beginning (prefix) of a prompt on the provider's servers. On subsequent turns that start with the exact same tokens, the model skips full prefill for that prefix, cutting input token costs by 50% to 90% and speeding up Time-To-First-Token (TTFT)."
+    },
+    {
+      "question": "Why does putting a timestamp or editing one word at the top break the entire cache?",
+      "answer": "Autoregressive LLMs use causal self-attention, where every token attends to all earlier tokens before it. Changing a single character at Token 1 alters the attention weights, hidden representations, and Key/Value vectors of every single token downstream, forcing the server to recompute the entire prompt from scratch."
+    },
+    {
+      "question": "How do Anthropic Claude, OpenAI, Google Gemini, and AWS Bedrock prompt caching compare?",
+      "answer": "Anthropic Claude and AWS Bedrock use up to 4 explicit cache_control checkpoints with a 90% cache read discount (0.10x) and a write surcharge (1.25x for 5-min TTL, 2.0x for 1-hr TTL). OpenAI and Gemini Implicit Caching match matching prefixes automatically with zero write surcharge (1.0x) and 50% to 75% read discounts."
+    },
+    {
+      "question": "What is the minimum token length required for prompt caching?",
+      "answer": "Most providers require a contiguous static prefix of at least 1,024 tokens (Anthropic Sonnet/Opus, OpenAI Automatic, AWS Bedrock, Gemini Flash) or 2,048 to 4,096 tokens on larger or specialized models before caching activates. Short prompts below the threshold always bill at standard input rates."
+    },
+    {
+      "question": "When can prompt caching actually cost MORE money than uncached requests?",
+      "answer": "On providers with a write surcharge (like Anthropic's 1.25x 5-min write or 2.0x 1-hr write), caching loses money in two common cases: one-shot single-turn batch jobs with zero follow-up reads, and slow human-in-the-loop sessions whose gaps (for example 7 minutes) repeatedly outlast a 5-minute TTL and trigger fresh write fees on every turn."
+    },
+    {
+      "question": "How is prompt caching related to the Transformer KV Cache?",
+      "answer": "They use the exact same Key and Value tensors! Standard KV Caching keeps those tensors in GPU memory across generated output tokens within a single API call. Prompt Caching persists that prefill KV prefix across separate API requests (often in high-speed server RAM or distributed HBM) until the TTL expires."
+    }
+  ],
+  "sections": [
+    {
+      "id": "prompt-caching-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "Prompt Caching Explained Visually"
+    },
+    {
+      "id": "prompt-caching-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 8,
+  "estimatedMinutes": 9,
+  "difficulty": "intermediate",
+  "previousChapterId": "rag-and-ai-agents",
+  "nextChapterId": null,
+  "seo": {
+    "title": "Prompt Caching Explained Visually: Claude, OpenAI | SeeingML",
+    "description": "Cut LLM costs up to 90% with prompt caching. Drag prompt blocks to see prefix misses, causal KV reuse, 5-min vs 1-hour TTL cliffs, and Claude vs OpenAI.",
+    "keywords": [
+      "prompt caching",
+      "claude prompt caching",
+      "anthropic prompt caching",
+      "openai prompt caching",
+      "bedrock prompt caching",
+      "what is prompt caching",
+      "how does prompt caching work",
+      "prompt cache",
+      "anthropic prompt caching pricing",
+      "claude code prompt caching"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/prompt-caching/",
+    "ogTitle": "Prompt Caching Explained Visually: Claude, OpenAI | SeeingML",
+    "ogDescription": "Cut LLM costs up to 90% with prompt caching. Drag prompt blocks to see prefix misses, causal KV reuse, 5-min vs 1-hour TTL cliffs, and Claude vs OpenAI.",
+    "ogImage": "https://seeingml.com/og/prompt-caching.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Prompt Caching Explained Visually: Claude, OpenAI | SeeingML",
+    "twitterDescription": "Cut LLM costs up to 90% with prompt caching. Drag prompt blocks to see prefix misses, causal KV reuse, 5-min vs 1-hour TTL cliffs, and Claude vs OpenAI.",
+    "twitterImage": "https://seeingml.com/og/prompt-caching.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-06T00:00:00Z",
+  "updatedAt": "2026-12-06T00:00:00Z"
+}

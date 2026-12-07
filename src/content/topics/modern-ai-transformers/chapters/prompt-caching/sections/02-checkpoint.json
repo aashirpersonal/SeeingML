@@ -1,0 +1,53 @@
+{
+  "id": "prompt-caching-checkpoint",
+  "chapterId": "prompt-caching",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Three quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "pc-q1",
+      "type": "multiple-choice",
+      "question": "Your team turns on Claude Prompt Caching for a 20,000-token coding assistant, yet cache_read_input_tokens stays at 0 on every turn. You spot 'Current time: 14:22:09Z' on line 1 of the system prompt. Why did it break the cache, and what fixes it?",
+      "options": [
+        "Prefix matching stops at the very first changed token (line 1), invalidating all 20K static tokens below it; move the dynamic timestamp to the bottom user message",
+        "Prompt caching only works when prompts are shorter than 500 tokens",
+        "Timestamps are ignored by Transformers, so the real bug must be output token length",
+        "You must retrain the LLM weights with the current clock every hour"
+      ],
+      "correct": 0,
+      "explanation": "Prompt caching scans strictly from Token 0. One changing timestamp at the top poisons the entire static stack beneath it; moving dynamic fields to the very end lets the full 20K prefix hit the cache at 90% off.",
+      "linkedObjective": "pc-obj-2"
+    },
+    {
+      "id": "pc-q2",
+      "type": "multiple-choice",
+      "question": "Why can't an LLM API simply skip over 1 edited word in Block 1 and still reuse the cached KV states for 12,000 unchanged tokens of Codebase Docs in Block 3?",
+      "options": [
+        "Because causal self-attention makes every downstream token attend back to earlier tokens, so editing Token k mathematically changes the hidden states and K/V vectors of all tokens after k",
+        "Because JSON parsers refuse to read files larger than 10,000 tokens",
+        "Because cloud providers disable caching whenever a prompt contains documentation",
+        "Because Key and Value tensors only depend on the last word of a prompt"
+      ],
+      "correct": 0,
+      "explanation": "In a causal Transformer, every token blends information from every token before it. Editing Token k leaves Tokens 1 to k-1 bit-for-bit frozen, yet mathematically shifts the Key and Value tensors of Tokens k through N.",
+      "linkedObjective": "pc-obj-3"
+    },
+    {
+      "id": "pc-q3",
+      "type": "multiple-choice",
+      "question": "A human legal reviewer sends 8 follow-up questions about a 25K-token contract, pausing 7 minutes between each question to read. Using Anthropic's 5-minute TTL (1.25x write, 0.10x read), their bill goes UP 24% instead of down. Why, and what should they change?",
+      "options": [
+        "Each 7-minute pause expires the 5-minute TTL before the next turn arrives, causing 8 repeated 1.25x cache writes and zero hits; switch to the 1-hour TTL so turns 2 to 8 hit at 0.10x",
+        "7-minute pauses cause the model to double its output token count automatically",
+        "The 5-minute TTL only applies to OpenAI models and never refreshes on hits",
+        "Adding a random request UUID to Block 1 will keep the cache alive longer"
+      ],
+      "correct": 0,
+      "explanation": "When turn gaps exceed a 5-minute TTL, every turn expires and triggers another 1.25x write surcharge! Switching to Anthropic's 1-hour extended TTL pays 2.0x once on Turn 1, breaks even by Turn 3, and saves heavily across all remaining turns.",
+      "linkedObjective": "pc-obj-4"
+    }
+  ]
+}

@@ -1,0 +1,294 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { ConfusionMatrixPlayground } from '@components/tools/ConfusionMatrixPlayground';
+import { DeepDive, MathBlock, InlineMath } from '@components/mdx';
+import { getToolBySlug } from '@lib/data/tools';
+import { toolJsonLd } from '@lib/seo/jsonld';
+
+const tool = getToolBySlug('confusion-matrix-calculator');
+if (!tool) throw new Error('Tool registry missing confusion-matrix-calculator');
+
+const canonicalUrl = 'https://seeingml.com/tools/confusion-matrix-calculator/';
+const pageJsonLd = toolJsonLd(tool, canonicalUrl);
+---
+
+<BaseLayout
+  title={tool.seo.title}
+  description={tool.seo.description}
+  canonicalUrl={canonicalUrl}
+  ogImage={tool.seo.ogImage}
+  ogImageAlt={tool.seo.ogImageAlt}
+  keywords={[...tool.seo.keywords]}
+  jsonLd={pageJsonLd}
+>
+  <div class="mx-auto max-w-6xl px-[var(--spacing-page)] pb-24 pt-8 lg:px-[var(--spacing-page-lg)]">
+    <!-- Breadcrumb -->
+    <nav aria-label="Breadcrumb" class="mb-4 flex items-center gap-2 text-xs text-[var(--color-text-subtle)]">
+      <a href="/" class="no-underline transition-colors hover:text-[var(--color-text)]">Home</a>
+      <span aria-hidden="true">/</span>
+      <a href="/tools/" class="no-underline transition-colors hover:text-[var(--color-text)]">Tools</a>
+      <span aria-hidden="true">/</span>
+      <span class="font-medium text-[var(--color-text-muted)]">Confusion Matrix Calculator</span>
+    </nav>
+
+    <!-- Editorial Header -->
+    <header class="mb-7 max-w-3xl">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-[var(--color-domain-4)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+          Interactive Evaluation Playground
+        </span>
+        <span class="font-mono text-[11px] text-[var(--color-text-subtle)]">
+          2x2 · 3x3 · 4x4 · Precision · Recall · F1 · ROC-AUC · PR-AUC · MCC
+        </span>
+      </div>
+      <h1 class="mt-2.5 text-[var(--color-text)]">Confusion Matrix, F1 &amp; ROC-AUC Playground</h1>
+      <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
+        See how a classifier makes mistakes in real time. Slide a live alarm cutoff to trade false alarms against missed catches, tap any <strong>i</strong> icon for plain-English definitions, or enter your own 2x2, 3x3, or 4x4 matrix.
+      </p>
+    </header>
+
+    <!-- Live Flagship Interactive Playground -->
+    <ConfusionMatrixPlayground client:load />
+
+    <!-- Plain-English Visual Cheat Sheet (Beginner-Friendly & SEO Rich) -->
+    <section
+      aria-labelledby="metrics-cheat-sheet-heading"
+      class="mt-16 border-t border-[var(--color-border-subtle)] pt-12"
+    >
+      <div class="max-w-3xl">
+        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+          Mental Model in 60 Seconds
+        </span>
+        <h2 id="metrics-cheat-sheet-heading" class="mt-1.5 text-[var(--color-text)]">
+          Precision vs Recall vs F1 vs ROC-AUC: Quick Visual Guide
+        </h2>
+        <p class="mt-2.5 text-sm leading-relaxed text-[var(--color-text-muted)]">
+          Every classification metric reads a different slice of the same four counts: <strong>True Positives (TP)</strong>, <strong>False Positives (FP)</strong>, <strong>False Negatives (FN)</strong>, and <strong>True Negatives (TN)</strong>. Pick the metric that matches which mistake hurts most in your real-world problem.
+        </p>
+      </div>
+
+      <div class="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
+          <div class="flex items-center gap-2">
+            <span class="h-3 w-3 rounded-[3px] bg-[var(--color-domain-3)]" aria-hidden="true"></span>
+            <h3 class="text-sm font-bold text-[var(--color-text)]">1. Precision vs Recall Tradeoff</h3>
+          </div>
+          <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            <strong>Precision</strong> checks the Predicted Positive column: when the model rings the alarm, how often is it right? <strong>Recall</strong> checks the Actual Positive row: out of every real case, how many did we catch? Moving the threshold gate right protects Precision (fewer false alarms in spam filters), while moving it left boosts Recall (fewer missed diagnoses in cancer screening).
+          </p>
+        </article>
+
+        <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
+          <div class="flex items-center gap-2">
+            <span class="h-3 w-3 rounded-[3px] bg-[var(--color-domain-4)]" aria-hidden="true"></span>
+            <h3 class="text-sm font-bold text-[var(--color-text)]">2. Why F1 Score Beats Accuracy on Rare Events</h3>
+          </div>
+          <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            On 1% bank fraud, a lazy model that predicts "Legitimate" for every transaction hits <strong>99% Accuracy</strong> yet catches zero fraud. Because <strong>F1 score</strong> takes the harmonic mean of Precision and Recall, a collapse in either number pulls F1 straight toward zero. Click <strong>Expose Accuracy Paradox</strong> above to watch this happen live.
+          </p>
+        </article>
+
+        <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
+          <div class="flex items-center gap-2">
+            <span class="h-3 w-3 rounded-[3px] bg-[var(--color-accent)]" aria-hidden="true"></span>
+            <h3 class="text-sm font-bold text-[var(--color-text)]">3. Reading ROC-AUC vs Precision-Recall Curves</h3>
+          </div>
+          <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            A confusion matrix freezes one threshold, while <strong>ROC</strong> and <strong>PR curves</strong> sweep every threshold from 1.00 down to 0.00. ROC-AUC measures overall ranking separation (0.50 = coin flip, 1.00 = perfect). When positives are rare, always inspect <strong>PR-AUC</strong> alongside ROC-AUC so huge True Negative counts do not hide false-alarm overload.
+          </p>
+        </article>
+      </div>
+
+      <!-- Quick Reference Cheat Sheet Table -->
+      <div class="mt-8 overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]">
+        <table class="w-full min-w-[640px] border-collapse text-left text-xs">
+          <thead>
+            <tr class="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-subtle)]">
+              <th class="px-4 py-3">Metric</th>
+              <th class="px-4 py-3">Plain-English Question</th>
+              <th class="px-4 py-3">Cells Used</th>
+              <th class="px-4 py-3">When to Pick It</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--color-border-subtle)] text-[var(--color-text-muted)]">
+            <tr>
+              <td class="px-4 py-3 font-semibold text-[var(--color-domain-3)]">Precision (PPV)</td>
+              <td class="px-4 py-3">When we flag a positive, how often is it truly positive?</td>
+              <td class="px-4 py-3 font-mono text-[var(--color-text)]">TP / (TP + FP)</td>
+              <td class="px-4 py-3">False alarms are costly (spam filters, content moderation, ad clicks)</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-semibold text-[var(--color-domain-5)]">Recall (TPR)</td>
+              <td class="px-4 py-3">Of all real positives, how many did we catch?</td>
+              <td class="px-4 py-3 font-mono text-[var(--color-text)]">TP / (TP + FN)</td>
+              <td class="px-4 py-3">Missing a positive is dangerous (cancer screening, fraud triage, safety)</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-semibold text-[var(--color-domain-4)]">F1-Score</td>
+              <td class="px-4 py-3">Are Precision and Recall both high at this threshold?</td>
+              <td class="px-4 py-3 font-mono text-[var(--color-text)]">2·TP / (2·TP + FP + FN)</td>
+              <td class="px-4 py-3">Single threshold balance on imbalanced data (use F2 for recall-heavy, F0.5 for precision-heavy)</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-semibold text-[var(--color-accent-text)]">Accuracy</td>
+              <td class="px-4 py-3">What fraction of all predictions were right?</td>
+              <td class="px-4 py-3 font-mono text-[var(--color-text)]">(TP + TN) / N</td>
+              <td class="px-4 py-3">Balanced datasets where FP and FN carry equal cost</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-semibold text-[var(--color-accent-text)]">ROC-AUC</td>
+              <td class="px-4 py-3">Does the model rank random positives above random negatives?</td>
+              <td class="px-4 py-3 font-mono text-[var(--color-text)]">Area(TPR vs FPR)</td>
+              <td class="px-4 py-3">Threshold-free model comparison when classes are reasonably balanced</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-semibold text-[var(--color-domain-4)]">PR-AUC</td>
+              <td class="px-4 py-3">Does Precision stay high as we push Recall higher?</td>
+              <td class="px-4 py-3 font-mono text-[var(--color-text)]">Area(Prec vs Rec)</td>
+              <td class="px-4 py-3">Severe class imbalance (0.1% to 5% rare positives)</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">MCC</td>
+              <td class="px-4 py-3">How strongly do predictions correlate with truth across all 4 cells?</td>
+              <td class="px-4 py-3 font-mono text-[var(--color-text)]">All 4 quadrants (-1 to +1)</td>
+              <td class="px-4 py-3">Strict all-around binary or multi-class evaluation immune to majority-class gaming</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Optional Formal Math DeepDive (KaTeX MathBlock with String.raw, never $...$) -->
+      <div class="mt-8 max-w-4xl">
+        <DeepDive title="See the exact Precision, Recall, F1, MCC & Multi-Class formulas" tag="Optional Math">
+          <p class="text-sm leading-relaxed text-[var(--color-text-muted)]">
+            Every metric displayed in this playground is computed directly from the confusion matrix counts with explicit zero-denominator protection. Below are the exact definitions matching <code class="text-[var(--color-text)]">scikit-learn</code>:
+          </p>
+
+          <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
+            1. Precision, Recall (Sensitivity), and Specificity
+          </p>
+          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+            Given binary counts <InlineMath latex={String.raw`\text{TP}, \text{FP}, \text{FN}, \text{TN}`} />:
+          </p>
+          <MathBlock
+            latex={String.raw`\text{Precision} = \frac{\text{TP}}{\text{TP} + \text{FP}}, \qquad \text{Recall (TPR)} = \frac{\text{TP}}{\text{TP} + \text{FN}}, \qquad \text{Specificity (TNR)} = \frac{\text{TN}}{\text{TN} + \text{FP}}`}
+            label="(1)"
+          />
+
+          <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
+            2. F1 Score (Harmonic Mean) and General <InlineMath latex={String.raw`F_\beta`} /> Score
+          </p>
+          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+            Setting <InlineMath latex={String.raw`\beta = 1`} /> balances Precision and Recall equally; <InlineMath latex={String.raw`\beta = 2`} /> weights Recall twice as heavily as Precision, while <InlineMath latex={String.raw`\beta = 0.5`} /> favors Precision:
+          </p>
+          <MathBlock
+            latex={String.raw`F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}} = \frac{2\,\text{TP}}{2\,\text{TP} + \text{FP} + \text{FN}}, \qquad F_\beta = \frac{(1 + \beta^2)\,\text{TP}}{(1 + \beta^2)\,\text{TP} + \beta^2\,\text{FN} + \text{FP}}`}
+            label="(2)"
+          />
+
+          <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
+            3. Matthews Correlation Coefficient (MCC)
+          </p>
+          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+            MCC acts as a Pearson correlation between true and predicted binary labels, spanning <InlineMath latex={String.raw`[-1, +1]`} />:
+          </p>
+          <MathBlock
+            latex={String.raw`\text{MCC} = \frac{\text{TP}\cdot\text{TN} - \text{FP}\cdot\text{FN}}{\sqrt{(\text{TP}+\text{FP})(\text{TP}+\text{FN})(\text{TN}+\text{FP})(\text{TN}+\text{FN})}}`}
+            label="(3)"
+          />
+
+          <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
+            4. Multi-Class Macro, Weighted, and Micro F1 (<InlineMath latex={String.raw`K`} /> Classes)
+          </p>
+          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+            For an <InlineMath latex={String.raw`N \times N`} /> matrix with <InlineMath latex={String.raw`K`} /> classes, per-class support <InlineMath latex={String.raw`t_k = \sum_j C_{k,j}`} />, and total samples <InlineMath latex={String.raw`S = \sum_k t_k`} />:
+          </p>
+          <MathBlock
+            latex={String.raw`\text{Macro } F_1 = \frac{1}{K}\sum_{k=1}^{K} F_{1,k}, \qquad \text{Weighted } F_1 = \frac{1}{S}\sum_{k=1}^{K} t_k F_{1,k}, \qquad \text{Micro } F_1 = \frac{2\sum_k \text{TP}_k}{2\sum_k \text{TP}_k + \sum_k \text{FP}_k + \sum_k \text{FN}_k}`}
+            label="(4)"
+          />
+
+          <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
+            5. Multi-Class Gorodkin MCC (Exact <code class="text-[var(--color-text)]">sklearn.metrics.matthews_corrcoef</code>)
+          </p>
+          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+            With total correct diagonal count <InlineMath latex={String.raw`c = \sum_k C_{k,k}`} />, row supports <InlineMath latex={String.raw`t_k`} />, and column predictions <InlineMath latex={String.raw`p_k = \sum_i C_{i,k}`} />:
+          </p>
+          <MathBlock
+            latex={String.raw`\text{MCC}_{\text{multi}} = \frac{c \cdot S - \sum_{k=1}^{K} p_k t_k}{\sqrt{\left(S^2 - \sum_{k=1}^{K} p_k^2\right)\left(S^2 - \sum_{k=1}^{K} t_k^2\right)}}`}
+            label="(5)"
+          />
+        </DeepDive>
+      </div>
+    </section>
+
+    <!-- Common Questions (Visible FAQ matching FAQPage JSON-LD) -->
+    <section
+      id="common-questions"
+      aria-labelledby="faq-heading"
+      class="mt-14 border-t border-[var(--color-border-subtle)] pt-12"
+    >
+      <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+        Common Questions
+      </span>
+      <h2 id="faq-heading" class="mt-1.5 text-[var(--color-text)]">
+        Confusion Matrix, F1 &amp; ROC-AUC FAQ
+      </h2>
+
+      <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+        {tool.faq.map((item) => (
+          <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
+            <h3 class="text-sm font-bold leading-snug text-[var(--color-text)]">
+              {item.question}
+            </h3>
+            <p class="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+              {item.answer}
+            </p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- Related Interactive Visual Guides -->
+    <section
+      aria-labelledby="related-guides-heading"
+      class="mt-14 border-t border-[var(--color-border-subtle)] pt-12"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-4)]">
+            Learn the Visual Intuition
+          </span>
+          <h2 id="related-guides-heading" class="mt-1 text-[var(--color-text)]">
+            Related Interactive ML Guides
+          </h2>
+        </div>
+        <a href="/learn/" class="text-xs font-medium text-[var(--color-accent-text)] no-underline hover:underline">
+          Browse all 40 guides →
+        </a>
+      </div>
+
+      <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {tool.relatedGuides.map((guide) => (
+          <a
+            href={`/learn/${guide.slug}/`}
+            class="group flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-5 no-underline transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            <div>
+              <h3 class="text-sm font-bold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                {guide.title}
+              </h3>
+              <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                {guide.reason}
+              </p>
+            </div>
+            <span class="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-accent-text)]">
+              <span>Open visual guide</span>
+              <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  </div>
+</BaseLayout>

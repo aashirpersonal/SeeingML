@@ -4,8 +4,8 @@
   "slug": "modern-ai-transformers",
   "title": "Modern AI, Transformers & LLMs",
   "shortTitle": "Modern AI & LLMs",
-  "tagline": "Seven interactive visual guides unpacking every building block of modern LLMs: tokenization, embeddings, self-attention, Transformers, generation, LoRA/RLHF, 3D vector databases & HNSW, and RAG + AI agents.",
-  "description": "See inside large language models and modern AI systems without research-paper intimidation: BPE subword tokens, semantic embedding space, Q/K/V self-attention, Transformer architecture, temperature & top-p decoding, LoRA & RLHF alignment, 3D vector databases with HNSW and Product Quantization, and RAG + tool-calling AI agents.",
+  "tagline": "Eight interactive visual guides unpacking every building block of modern LLMs: tokenization, embeddings, self-attention, Transformers, generation, LoRA/RLHF, 3D vector databases & HNSW, RAG + AI agents, and prompt caching.",
+  "description": "See inside large language models and modern AI systems without research-paper intimidation: BPE subword tokens, semantic embedding space, Q/K/V self-attention, Transformer architecture, temperature & top-p decoding, LoRA & RLHF alignment, 3D vector databases with HNSW and Product Quantization, RAG + tool-calling AI agents, and LLM prompt caching.",
   "overviewMdx": "",
   "glossaryTerms": [
     "tokenisation",
@@ -18,7 +18,8 @@
     "hnsw",
     "product-quantization",
     "rag",
-    "ai-agent"
+    "ai-agent",
+    "prompt-caching"
   ],
   "chapters": [
     "tokenisation-embeddings",
@@ -27,10 +28,11 @@
     "llm-text-generation",
     "fine-tuning-lora-rlhf",
     "vector-databases",
-    "rag-and-ai-agents"
+    "rag-and-ai-agents",
+    "prompt-caching"
   ],
   "order": 1,
-  "estimatedMinutes": 70,
+  "estimatedMinutes": 79,
   "difficulty": "intermediate",
   "prerequisites": [
     {
@@ -46,7 +48,7 @@
   "furtherReading": [],
   "seo": {
     "title": "Modern AI, Transformers & LLMs | SeeingML",
-    "description": "Interactive visual guides to Tokenization, Embeddings, Self-Attention, Transformers, LLM Generation, LoRA, RLHF, 3D Vector Databases & HNSW, RAG, and AI Agents.",
+    "description": "Interactive visual guides to Tokenization, Embeddings, Self-Attention, Transformers, LLM Generation, LoRA, RLHF, 3D Vector Databases & HNSW, RAG, AI Agents, and Prompt Caching.",
     "keywords": [
       "tokenization embeddings",
       "self-attention explained",
@@ -54,15 +56,16 @@
       "LLM temperature top-p",
       "LoRA RLHF DPO",
       "vector database HNSW",
-      "RAG AI agents"
+      "RAG AI agents",
+      "prompt caching"
     ],
     "canonicalUrl": "https://seeingml.com/learn/tokenization-embeddings/",
     "ogTitle": "Modern AI, Transformers & LLMs | SeeingML",
-    "ogDescription": "Demystify modern LLMs from BPE tokens and Q/K/V self-attention to Transformers, LoRA, RLHF, 3D Vector Databases & HNSW, RAG, and AI agents through 28 interactive labs.",
+    "ogDescription": "Demystify modern LLMs from BPE tokens and Q/K/V self-attention to Transformers, LoRA, RLHF, 3D Vector Databases & HNSW, RAG, AI agents, and Prompt Caching through 31 interactive labs.",
     "ogImage": "https://seeingml.com/og/default.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Modern AI, Transformers & LLMs | SeeingML",
-    "twitterDescription": "Demystify modern LLMs from BPE tokens and Q/K/V self-attention to Transformers, LoRA, RLHF, 3D Vector Databases & HNSW, RAG, and AI agents through 28 interactive labs.",
+    "twitterDescription": "Demystify modern LLMs from BPE tokens and Q/K/V self-attention to Transformers, LoRA, RLHF, 3D Vector Databases & HNSW, RAG, AI agents, and Prompt Caching through 31 interactive labs.",
     "twitterImage": "https://seeingml.com/og/default.png",
     "jsonLdTypes": [
       "Course",
@@ -72,5 +75,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-01T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-06T00:00:00Z"
 }

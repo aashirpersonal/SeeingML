@@ -5,27 +5,29 @@
   "slug": "gradient-descent",
   "title": "Gradient Descent, Learning Rate & Adam Optimizer",
   "shortTitle": "Gradient Descent & Adam",
-  "tagline": "Master the engine that trains every deep model: tune learning rates, race SGD vs. Momentum vs. Adam, pick mini-batches, and schedule cosine decay.",
-  "overview": "An interactive visual guide to Gradient Descent and modern Deep Learning optimizers. Slide the learning rate dial from crawling to diverging on a loss bowl, race Vanilla SGD against Momentum and Adam down a steep narrow ravine, compare full-batch vs. mini-batch noise, and explore Warmup + Cosine Decay schedules.",
+  "tagline": "Explore a sculpted 3D topographic loss mountain: tune learning rates, race SGD vs. Momentum vs. Adam vs. AdamW, escape saddle passes, and schedule cosine decay.",
+  "overview": "An interactive 3D visual guide to Gradient Descent and modern Deep Learning optimizers. Click anywhere on five sculpted 3D loss terrains to race Vanilla SGD, Momentum, Adam, and AdamW, watch learning rates crawl or explode to NaN, escape saddle passes and decoy valleys, compare mini-batch noise, and explore Warmup + Cosine Decay schedules.",
   "realWorldHook": "Imagine hiking down a fog-covered mountain in pitch darkness with only a spirit level under your boots. Take baby steps and you freeze before dawn; take giant leaps and you sail off a cliff. Gradient Descent + Adam is the smart guide that picks your exact stride.",
   "layout": "visual-story",
   "isFlagship": true,
-  "interactiveCount": 4,
+  "is3D": true,
+  "wideStage": true,
+  "interactiveCount": 3,
   "learningObjectives": [
     {
       "id": "gd-obj-1",
       "bloom": "understand",
-      "text": "Diagnose how the learning rate (eta) controls convergence speed vs. oscillation and divergence on a loss landscape."
+      "text": "Diagnose how the learning rate (eta) controls convergence speed vs. oscillation and divergence on a 3D loss landscape."
     },
     {
       "id": "gd-obj-2",
       "bloom": "analyse",
-      "text": "Explain why vanilla SGD zig-zags down elongated ravines and how Momentum (first moment) and Adam (first + adaptive second moment) fix ill-conditioned slopes."
+      "text": "Explain why vanilla SGD zig-zags down elongated canyons and stalls on saddle passes, and how Momentum, Adam, and AdamW overcome ill-conditioned slopes."
     },
     {
       "id": "gd-obj-3",
       "bloom": "apply",
-      "text": "Contrast Full-Batch, Mini-Batch, and Batch-1 SGD in terms of GPU parallelism, gradient noise, and escaping sharp local minima."
+      "text": "Contrast Full-Batch, Mini-Batch, and Batch-1 SGD in terms of GPU parallelism, gradient noise, and escaping shallow local minima."
     },
     {
       "id": "gd-obj-4",
@@ -34,6 +36,14 @@
     }
   ],
   "faq": [
+    {
+      "question": "What is the difference between Adam and AdamW?",
+      "answer": "Classic Adam mixes L2 weight regularization directly into the gradient before dividing by the running squared gradient magnitude, which accidentally weakens regularization on weights with large gradients. AdamW (Loshchilov and Hutter, 2019) decouples weight decay so every weight shrinks by a clean fixed fraction on each step independently of the adaptive gradient update, making AdamW the standard default for modern LLMs and vision models."
+    },
+    {
+      "question": "What is the difference between a local minimum and a saddle point in gradient descent?",
+      "answer": "A local minimum sits at the bottom of a bowl-shaped valley where every direction leads uphill, trapping plain gradient descent unless momentum or stochastic noise pushes it over the rim. A saddle point looks like a mountain pass where slope is zero at the center, uphill along some directions, and downhill along others; in high-dimensional neural networks, saddle points vastly outnumber local minima, and Adam or Momentum escape them cleanly while vanilla SGD stalls."
+    },
     {
       "question": "What is Stochastic Gradient Descent (SGD) vs Mini-Batch Gradient Descent?",
       "answer": "Batch Gradient Descent averages the gradient over the entire dataset before taking one slow step. Stochastic Gradient Descent (SGD) updates weights after a single example (fast but noisy), while Mini-Batch Gradient Descent averages 32 to 256 examples per step for GPU speed plus healthy exploration noise."
@@ -74,7 +84,7 @@
       "order": 1,
       "estimatedMinutes": 8,
       "contentPath": "sections/01-story.mdx",
-      "title": "Gradient Descent & Optimizers Explained Visually"
+      "title": "Gradient Descent & Optimizers Explained Visually in 3D"
     },
     {
       "id": "gd-checkpoint",
@@ -91,24 +101,29 @@
   "previousChapterId": "backpropagation",
   "nextChapterId": "dropout-batch-normalisation",
   "seo": {
-    "title": "Gradient Descent Visualization & Adam Optimizer | SeeingML",
-    "description": "Visualize gradient descent and the Adam optimizer: race SGD vs Momentum vs Adam in narrow canyons, tune learning rate schedules, and test mini-batches.",
+    "title": "Gradient Descent 3D & Adam Optimizer Guide | SeeingML",
+    "description": "Explore gradient descent in 3D: drop SGD, Momentum, Adam, and AdamW on sculpted loss mountains, escape saddle points, and tune cosine schedules.",
     "keywords": [
       "gradient descent",
+      "gradient descent 3d",
       "gradient descent visualization",
       "adam optimizer",
+      "adam vs adamw",
+      "saddle point vs local minimum",
+      "projected gradient descent",
+      "steepest descent gradient",
       "learning rate",
       "stochastic gradient descent",
       "mini batch gradient descent",
       "sgd vs adam"
     ],
     "canonicalUrl": "https://seeingml.com/learn/gradient-descent/",
-    "ogTitle": "Gradient Descent Visualization & Adam Optimizer | SeeingML",
-    "ogDescription": "Visualize gradient descent and the Adam optimizer: race SGD vs Momentum vs Adam in narrow canyons, tune learning rate schedules, and test mini-batches.",
+    "ogTitle": "Gradient Descent 3D & Adam Optimizer Guide | SeeingML",
+    "ogDescription": "Explore gradient descent in 3D: drop SGD, Momentum, Adam, and AdamW on sculpted loss mountains, escape saddle points, and tune cosine schedules.",
     "ogImage": "https://seeingml.com/og/gradient-descent.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Gradient Descent Visualization & Adam Optimizer | SeeingML",
-    "twitterDescription": "Visualize gradient descent and the Adam optimizer: race SGD vs Momentum vs Adam in narrow canyons, tune learning rate schedules, and test mini-batches.",
+    "twitterTitle": "Gradient Descent 3D & Adam Optimizer Guide | SeeingML",
+    "twitterDescription": "Explore gradient descent in 3D: drop SGD, Momentum, Adam, and AdamW on sculpted loss mountains, escape saddle points, and tune cosine schedules.",
     "twitterImage": "https://seeingml.com/og/gradient-descent.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -120,5 +135,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-06T00:00:00Z"
 }

@@ -77,7 +77,7 @@
   "estimatedMinutes": 9,
   "difficulty": "intermediate",
   "previousChapterId": "vector-databases",
-  "nextChapterId": null,
+  "nextChapterId": "prompt-caching",
   "seo": {
     "title": "RAG & AI Agents Architecture Explained Visually | SeeingML",
     "description": "Explore RAG and AI agents visually: trace retrieval-augmented generation, tune hybrid search chunking, step through a ReAct loop, and test guardrails.",

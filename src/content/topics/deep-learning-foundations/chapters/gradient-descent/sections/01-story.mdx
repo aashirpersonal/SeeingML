@@ -3,46 +3,52 @@ id: "gd-story"
 chapterId: "gradient-descent"
 type: "narrative"
 order: 1
-title: "Gradient Descent & Optimizers Explained Visually"
+title: "Gradient Descent & Optimizers Explained Visually in 3D"
 estimatedMinutes: 8
 keyPoints:
-  - "The Learning Rate (step size) scales every downhill weight update: too small crawls forever, the sweet spot glides cleanly to the bottom, and too large overshoots until numbers overflow and crash."
+  - "The Learning Rate (step size) scales every downhill weight update: too small crawls forever, the sweet spot glides cleanly to the bottom, and too large overshoots until numbers overflow to NaN."
   - "In steep, narrow canyons, plain Vanilla SGD wastes energy zig-zagging across the walls; Momentum smooths out opposite bounces like a heavy bowling ball, and Adam adds automatic per-knob braking."
-  - "Mini-Batch training (32 to 256 examples per step) dominates Deep Learning by keeping parallel GPU math busy while adding just enough gentle random wobble to shake loose from narrow dead-end traps."
-  - "Pairing Adam (or its weight-shrinking variant, AdamW) with Warmup + Cosine Decay prevents wild early shocks while landing weights softly at the lowest floor late in training."
+  - "Deep neural landscapes contain far more flat saddle points than local minima: Momentum, Adam, and gentle mini-batch noise help weights push over flat passes and escape shallow decoy valleys."
+  - "Pairing AdamW (Adam with decoupled weight decay) and Mini-Batch training with Warmup + Cosine Decay stabilizes early updates while landing weights softly at the lowest floor."
 ---
 
-import { LearningRateBowlLab } from '@components/labs/gradient-descent/LearningRateBowlLab';
-import { SgdMomentumAdamLab } from '@components/labs/gradient-descent/SgdMomentumAdamLab';
+import { GradientMountain3DLab } from '@components/labs/gradient-descent/GradientMountain3DLab';
 import { MiniBatchNoiseLab } from '@components/labs/gradient-descent/MiniBatchNoiseLab';
 import { LrScheduleLab } from '@components/labs/gradient-descent/LrScheduleLab';
 
-Picture standing on a foggy hillside at night trying to reach the lowest valley floor. [Backpropagation](/learn/backpropagation/) hands you a compass pointing straight downhill. Now you face the single most important knob in Deep Learning: **how big a stride should you take?** Stepping downhill again and again to shrink prediction error is **gradient descent**, powered in modern deep learning by well-chosen step sizes and the **Adam optimizer**.
+Picture standing on a foggy mountain range at night trying to reach the lowest valley floor. [Backpropagation](/learn/backpropagation/) hands you a compass pointing straight downhill. Now you face the single most important knob in Deep Learning: **how big a stride should you take, and how do you avoid getting trapped on narrow cliffs or flat mountain passes?** Stepping downhill repeatedly to shrink prediction error is **gradient descent**, powered in modern deep learning by tuned step sizes and adaptive optimizers like **Adam** and **AdamW**.
 
-That stride size is called the **Learning Rate** (often written with the Greek letter `η`, pronounced "eta"). Take tiny shuffling steps and sunrise arrives before you move halfway down. Take giant leaps past the bowl's safe speed limit and you sail straight over the valley floor onto an even higher opposite cliff until the error overflows and crashes into `NaN` ("Not a Number")!
+**Start with Step 1 below and click Next Step** (or click anywhere directly on the 3D topographic mountain to drop racers at your own starting coordinates). Watch the 3D terrain morph across five classic optimization landscapes while the **synced 2D contour minimap** and **live loss curves** track every single stride.
 
-Slide the **Step Size / Learning Rate (`η`)** dial below (or tap the 4 presets) to watch all four behaviors unfold live on a simple U-shaped error bowl, `L(w) = (w - 3)²`, where error hits zero at `w = 3`.
+<div id="loss-mountain-3d" class="scroll-mt-24"></div>
 
-<div id="learning-rate-bowl" class="scroll-mt-24"></div>
-
-<LearningRateBowlLab client:load />
-
-In real training, checking every single row of a massive dataset before taking one step is painfully slow. Instead, networks almost always estimate the downhill slope from small random batches of data, a method called **Stochastic Gradient Descent (SGD)** ("stochastic" simply means random). Plain, unassisted downhill steps are known as **Vanilla SGD**.
+<GradientMountain3DLab client:load />
 
 ---
 
-## Adam Optimizer vs. Vanilla SGD & Momentum
+<div id="optimizer-takeaways" class="scroll-mt-24"></div>
 
-Real neural networks do not sit inside neat round bowls: their error landscapes resemble **steep, skinny mountain canyons**, sloping **60 times steeper** across the canyon walls than lengthwise down the valley floor!
+## Learning Rate, Optimizers, and Non-Convex Traps
 
-Watch what happens when we drop three classic optimizers onto the exact same canyon ridge below for 26 steps (press **Play Race** or drag the **Step** slider to watch every bounce unfold):
-- **Vanilla SGD** only looks at the slope right under its feet, so it slams back and forth across the steep walls while barely inching sideways toward the goal.
-- **SGD + Momentum** keeps a rolling memory of past steps like a heavy bowling ball rolling downhill: opposite up-and-down bounces cancel each other out while steady forward pushes build speed!
-- **Adam** combines two superpowers at once: **Momentum** (rolling memory that smooths zig-zags) plus **Automatic Per-Knob Braking** (watching how steep each individual weight has been recently, slowing down steep directions while speeding up flat ones)!
+Now that you have watched the racing orbs carve trails down all five 3D landscapes, three mental models explain almost every training curve you will ever debug:
 
-<div id="sgd-momentum-adam" class="scroll-mt-24"></div>
+### 1. Learning Rate (`η`): Crawl, Glide, Bounce, or Explode
+Your stride size is the **Learning Rate** (`η`, pronounced "eta"). Every update follows the steepest downhill slope (`-∇L`) scaled by `η`.
+- **Too small (`0.04`):** tiny shuffling steps crawl toward the basin and burn compute budgets.
+- **Sweet spot (`0.25`):** smooth, decisive strides land directly on the global floor in a handful of steps.
+- **Too large (`0.88` to `1.18+`):** once `η` crosses a valley's curvature speed limit, each leap sails across the bottom onto an even higher opposite cliff until loss overflows into `NaN` ("Not a Number").
 
-<SgdMomentumAdamLab client:load />
+### 2. Vanilla SGD vs. Momentum vs. Adam vs. AdamW
+Real neural networks rarely sit inside neat round bowls. Their loss mountains resemble **steep, narrow canyons** (25x steeper across the cliffs than lengthwise down the valley floor):
+- **Vanilla SGD** only checks the slope right under its boots, so it slams back and forth across steep canyon walls while barely inching down the valley.
+- **SGD + Momentum** keeps a rolling velocity of past gradients like a heavy bowling ball: opposite cliff bounces cancel out while steady downhill pushes build speed.
+- **Adam** combines **Momentum** with **automatic per-parameter scaling**: it divides steep directions by their running gradient magnitude (braking hard on cliffs) while boosting flat directions down the canyon floor.
+- **AdamW** fixes a subtle bug in classic L2 regularization by applying **decoupled weight decay** directly to each weight rather than mixing it into Adam's adaptive denominator, keeping regularization clean and predictable across modern Transformers and vision models.
+
+### 3. Local Minima vs. Saddle Points
+In 2D textbook sketches, getting stuck in a **local minimum** (a shallow decoy valley higher than the true global basin) looks like the main danger. In million-parameter neural networks, however, **saddle points** (flat mountain passes that slope uphill along some axes and downhill along others) vastly outnumber local minima!
+- Plain **Vanilla SGD** slows to a crawl near a flat saddle spine because the local gradient nearly vanishes.
+- **Momentum** carries inertia straight over the pass, **Adam** amplifies the tiny downhill slope via per-axis normalization, and **Mini-Batch noise** gently nudges weights off flat ridges and out of shallow decoy traps.
 
 ---
 
@@ -78,7 +84,7 @@ Switch between **Constant**, **Step Decay**, and **Warmup + Cosine** below and d
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Momentum, Adam & Decoupled AdamW Update Equations" tag="Thesis / Reference">
-  **1. Convex Step-Size Stability Bound:** On an <InlineMath latex="L" />-smooth quadratic bowl <InlineMath latex="\frac{1}{2} \mathbf{w}^\top \mathbf{H} \mathbf{w}" /> with largest Hessian eigenvalue <InlineMath latex="\lambda_{\max}" />, vanilla Gradient Descent converges if and only if <InlineMath latex="0 < \eta < \frac{2}{\lambda_{\max}}" />. In our Lab 1 bowl <InlineMath latex="L(w) = (w-3)^2" />, <InlineMath latex="\lambda_{\max} = L''(w) = 2" />, yielding the exact divergence threshold <InlineMath latex="\eta = 1.0" />!
+  **1. Convex Step-Size Stability Bound:** On an <InlineMath latex="L" />-smooth quadratic bowl <InlineMath latex="\frac{1}{2} \mathbf{w}^\top \mathbf{H} \mathbf{w}" /> with largest Hessian eigenvalue <InlineMath latex="\lambda_{\max}" />, vanilla Gradient Descent converges if and only if <InlineMath latex="0 < \eta < \frac{2}{\lambda_{\max}}" />. On our 3D Alpine Bowl <InlineMath latex="L(x, z) = x^2 + 0.78 z^2" />, <InlineMath latex="\lambda_{\max} = \partial^2 L / \partial x^2 = 2" />, yielding the exact divergence threshold <InlineMath latex="\eta = 1.0" />!
 
   **2. Polyak Momentum &amp; Adam (Kingma &amp; Ba, 2015):** Given mini-batch gradient <InlineMath latex="\mathbf{g}_t = \nabla_{\boldsymbol{\theta}} \mathcal{L}_t" />, Adam tracks exponentially decayed moving averages of the 1st moment (mean direction) and 2nd raw moment (uncentered variance) with bias correction for early steps:
 

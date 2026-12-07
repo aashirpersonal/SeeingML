@@ -1,0 +1,91 @@
+---
+import 'katex/dist/katex.min.css';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  canonicalUrl: string;
+  description?: string;
+}
+
+const {
+  title,
+  canonicalUrl,
+  description = 'Interactive machine learning visual by SeeingML.',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" style="background-color: var(--color-bg); overflow-x: clip;">
+  <head>
+    <script is:inline>
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var theme = params.get('theme');
+          if (theme === 'light') {
+            document.documentElement.classList.add('light-theme');
+          } else {
+            document.documentElement.classList.remove('light-theme');
+          }
+        } catch {
+          // Stay on default warm-dark theme.
+        }
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#7c6fcd" />
+    <meta name="description" content={description} />
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title} | SeeingML Embed</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+    />
+  </head>
+  <body class="flex min-h-screen w-full flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+    <main id="main-content" class="flex-1 p-3 sm:p-4">
+      <slot />
+    </main>
+
+    <footer
+      aria-label="SeeingML embed attribution"
+      class="sticky bottom-0 z-30 flex h-9 shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 text-xs"
+    >
+      <div class="flex min-w-0 items-center gap-2">
+        <a
+          href="https://seeingml.com/"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex shrink-0 items-center text-sm no-underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
+          <span class="font-light text-[var(--color-text)]">Seeing</span><span class="font-bold tracking-tight text-[var(--color-accent-text)]">ML</span>
+        </a>
+        <span class="hidden truncate text-[var(--color-text-subtle)] sm:inline">
+          Interactive visual by SeeingML
+        </span>
+      </div>
+
+      <a
+        href={canonicalUrl}
+        target="_blank"
+        rel="noopener"
+        class="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--color-accent-text)] no-underline transition-colors hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+      >
+        <span>Explore full version</span>
+        <span aria-hidden="true">-&gt;</span>
+      </a>
+    </footer>
+  </body>
+</html>

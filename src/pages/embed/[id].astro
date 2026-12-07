@@ -1,0 +1,36 @@
+---
+import EmbedLayout from '@layouts/EmbedLayout.astro';
+import { EMBEDS, type EmbedDefinition } from '@lib/data/embeds';
+import { LlmVramCalculator } from '@components/tools/LlmVramCalculator';
+import { ConfusionMatrixPlayground } from '@components/tools/ConfusionMatrixPlayground';
+import { VectorDb3DExplorerLab } from '@components/labs/vector-databases/VectorDb3DExplorerLab';
+import { GradientMountain3DLab } from '@components/labs/gradient-descent/GradientMountain3DLab';
+import { PromptPrefixCascadeLab } from '@components/labs/prompt-caching/PromptPrefixCascadeLab';
+
+export function getStaticPaths() {
+  return EMBEDS.map((embed) => ({
+    params: { id: embed.id },
+    props: { embed },
+  }));
+}
+
+interface Props {
+  embed: EmbedDefinition;
+}
+
+const { embed } = Astro.props;
+---
+
+<EmbedLayout
+  title={embed.title}
+  canonicalUrl={embed.canonicalUrl}
+  description={embed.description}
+>
+  <div class="mx-auto max-w-5xl">
+    {embed.id === 'llm-vram-calculator' && <LlmVramCalculator embedMode client:load />}
+    {embed.id === 'confusion-matrix-calculator' && <ConfusionMatrixPlayground embedMode client:load />}
+    {embed.id === 'vector-db-3d' && <VectorDb3DExplorerLab client:load />}
+    {embed.id === 'gradient-descent-3d' && <GradientMountain3DLab embedMode client:load />}
+    {embed.id === 'prompt-caching-lab' && <PromptPrefixCascadeLab embedMode client:load />}
+  </div>
+</EmbedLayout>

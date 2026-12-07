@@ -136,11 +136,11 @@ export const DOMAINS: readonly Domain[] = [
     slug: 'modern-ai-llms',
     title: 'Modern AI & LLMs',
     shortTitle: 'Modern AI',
-    tagline: 'Tokenization, embeddings, self-attention, Transformers, text generation, LoRA/RLHF, 3D vector databases & HNSW, and RAG + AI agents.',
+    tagline: 'Tokenization, embeddings, self-attention, Transformers, text generation, LoRA/RLHF, 3D vector databases & HNSW, RAG + AI agents, and prompt caching.',
     description:
-      'Demystify modern AI systems visually: how text becomes subword tokens and meaning coordinates, how self-attention links context inside Transformers, how temperature shapes generation, how HNSW vector databases retrieve millions of embeddings in 3D, and how LoRA, RLHF, RAG, and AI agents work in production.',
+      'Demystify modern AI systems visually: how text becomes subword tokens and meaning coordinates, how self-attention links context inside Transformers, how temperature shapes generation, how HNSW vector databases retrieve millions of embeddings in 3D, and how LoRA, RLHF, RAG, AI agents, and prompt caching work in production.',
     outcome:
-      'Explain BPE tokenization, embeddings, Q/K/V self-attention, Transformer blocks, temperature/top-p sampling, LoRA, RLHF/DPO, HNSW vector databases, RAG, and tool-using AI agents visually.',
+      'Explain BPE tokenization, embeddings, Q/K/V self-attention, Transformer blocks, temperature/top-p sampling, LoRA, RLHF/DPO, HNSW vector databases, RAG, tool-using AI agents, and prompt caching visually.',
     category: 'path',
     flagshipHref: '/learn/tokenization-embeddings/',
     overviewMdx: '',
@@ -151,12 +151,12 @@ export const DOMAINS: readonly Domain[] = [
     prerequisiteDomains: ['neural-networks-deep-learning'],
     seo: makeSeo(
       'Modern AI & LLMs',
-      'Embeddings, self-attention, Transformers, LLM generation, LoRA, RLHF, 3D vector databases & HNSW, RAG, and AI agents explained visually through 28 interactive labs.',
+      'Embeddings, self-attention, Transformers, LLM generation, LoRA, RLHF, 3D vector databases & HNSW, RAG, AI agents, and prompt caching explained visually through 31 interactive labs.',
       'modern-ai-llms',
     ),
     status: 'published',
     publishedAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
+    updatedAt: '2026-12-06T00:00:00Z',
   },
   {
     id: 'math-toolkit',

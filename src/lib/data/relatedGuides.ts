@@ -37,12 +37,13 @@ export const RELATED_GUIDE_IDS: Record<string, readonly string[]> = {
 
   // Path 05: Modern AI & LLMs
   'tokenisation-embeddings': ['self-attention', 'vector-databases', 'similarity-distance'],
-  'self-attention': ['transformers', 'tokenisation-embeddings', 'vectors-dot-products'],
-  'transformers': ['self-attention', 'llm-text-generation', 'convolutional-neural-networks'],
-  'llm-text-generation': ['transformers', 'probability-distributions', 'fine-tuning-lora-rlhf'],
+  'self-attention': ['transformers', 'prompt-caching', 'tokenisation-embeddings', 'vectors-dot-products'],
+  'transformers': ['self-attention', 'prompt-caching', 'llm-text-generation', 'convolutional-neural-networks'],
+  'llm-text-generation': ['transformers', 'prompt-caching', 'probability-distributions', 'fine-tuning-lora-rlhf'],
   'fine-tuning-lora-rlhf': ['vector-spaces-basis', 'vector-databases', 'rag-and-ai-agents'],
   'vector-databases': ['tokenisation-embeddings', 'similarity-distance', 'k-nearest-neighbours', 'rag-and-ai-agents'],
-  'rag-and-ai-agents': ['vector-databases', 'tokenisation-embeddings', 'fine-tuning-lora-rlhf'],
+  'rag-and-ai-agents': ['prompt-caching', 'vector-databases', 'tokenisation-embeddings', 'fine-tuning-lora-rlhf'],
+  'prompt-caching': ['rag-and-ai-agents', 'transformers', 'self-attention', 'llm-text-generation'],
 
   // Visual Math Toolkit
   'vectors-dot-products': ['similarity-distance', 'self-attention', 'vector-spaces-basis'],

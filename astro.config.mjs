@@ -11,7 +11,9 @@ export default defineConfig({
   integrations: [
     react(),
     mdx(),
-    sitemap(),
+    sitemap({
+      filter: (page) => !page.includes('/embed/'),
+    }),
   ],
   vite: {
     plugins: [tailwindcss()],
