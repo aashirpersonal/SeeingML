@@ -1,38 +1,65 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  BATCH_OPTIONS,
   CONTEXT_STEPS,
   DEFAULT_CALCULATOR_STATE,
-  GPU_PRESETS,
+  GPU_COUNTS,
   KV_PRECISIONS,
-  MODEL_PRESETS,
   QUANT_FORMATS,
   QUICK_SCENARIOS,
+  RUNTIME_ENGINES,
   buildContextCliffSeries,
   calculateVramBreakdown,
   evaluateHardwareMatrix,
   formatContextLabel,
-  getGpuPreset,
+  getQuantFormat,
   parseStateFromSearch,
   round1,
   serializeStateToQuery,
   type AttentionType,
   type CalculatorMode,
   type CalculatorState,
+  type CustomGpuSpec,
+  type CustomModelSpec,
   type GpuCategory,
   type KvPrecisionId,
+  type LoraTargets,
+  type OptimizerType,
   type QuantId,
+  type RuntimeEngine,
+  type ShardingStrategy,
   type VramBreakdown,
 } from '@lib/utils/llmVramEngine';
 import { EmbedButton } from '@components/ui/EmbedButton';
+import { InfoTip } from './InfoTip';
+import { GpuPicker, ModelPicker } from './SearchablePickers';
 
 interface LlmVramCalculatorProps {
   embedMode?: boolean;
 }
 
-const GPU_GROUPS: readonly GpuCategory[] = ['Consumer GPU', 'Apple Silicon', 'Data Center'];
-const GPU_COUNTS: readonly (1 | 2 | 4 | 8)[] = [1, 2, 4, 8];
-const BATCH_OPTIONS: readonly number[] = [1, 2, 4, 8, 16];
+type MatrixSort = 'vram' | 'speed' | 'value';
+
 const LORA_RANKS: readonly (8 | 16 | 32 | 64)[] = [8, 16, 32, 64];
+const PRIMARY_QUANT_IDS: readonly QuantId[] = ['fp16', 'fp8', 'q8_0', 'q4_k_m'];
+const FEATURED_GPU_IDS: ReadonlySet<string> = new Set([
+  'rtx-4060-8',
+  'rtx-5070-ti-16',
+  'rtx-3090-24',
+  'rtx-4090-24',
+  'rtx-5090-32',
+  'm4-max-128',
+  'dgx-spark-128',
+  'rtx-pro-6000-96',
+  'h100-80',
+]);
+const GPU_FILTER_CATS: readonly ('All' | GpuCategory)[] = [
+  'All',
+  'Consumer GPU',
+  'Unified Memory',
+  'Workstation',
+  'Data Center',
+];
 
 let lastCopyAnnouncement = '';
 
@@ -88,6 +115,7 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
         kv: '#0e8fa0',
         runtime: '#b86e1a',
         lora: '#a8306e',
+        optim: '#7c3faa',
         good: '#1a8a5e',
         danger: '#a83030',
       }
@@ -103,6 +131,7 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
         kv: '#4aadbd',
         runtime: '#d4904a',
         lora: '#c45c99',
+        optim: '#9b7fcc',
         good: '#4aaa80',
         danger: '#c45c5c',
       };
@@ -115,13 +144,11 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
 
-  const gpu = getGpuPreset(state.gpuId);
+  const gpu = breakdown.resolvedGpu;
 
-  // Canvas background
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Top accent bar
   const grad = ctx.createLinearGradient(0, 0, width, 0);
   grad.addColorStop(0, palette.accent);
   grad.addColorStop(0.55, palette.kv);
@@ -129,7 +156,6 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, 8);
 
-  // Header brand + mode badge
   ctx.font = '300 28px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.text;
   ctx.fillText('Seeing', 56, 72);
@@ -141,9 +167,9 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   const modeBadge =
     state.mode === 'inference'
       ? `INFERENCE · ${breakdown.effectiveQuantLabel}`
-      : state.mode === 'qlora'
-        ? `QLORA FINE-TUNING · r=${state.loraRank}`
-        : `LORA FINE-TUNING · r=${state.loraRank}`;
+      : state.mode === 'full_ft'
+        ? `FULL FINE-TUNING · ${state.sharding.toUpperCase()}`
+        : `${state.mode.toUpperCase()} · r=${state.loraRank}`;
   ctx.font = '600 14px "JetBrains Mono", monospace';
   const badgeW = ctx.measureText(modeBadge).width + 32;
   drawRoundedRect(ctx, width - 56 - badgeW, 44, badgeW, 34, 17);
@@ -155,17 +181,15 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   ctx.fillStyle = palette.muted;
   ctx.fillText(modeBadge, width - 56 - badgeW + 16, 66);
 
-  // Title + subtitle
-  ctx.font = '700 42px Inter, system-ui, sans-serif';
+  ctx.font = '700 40px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.text;
-  ctx.fillText(`${breakdown.resolvedModel.name}`, 56, 146);
+  ctx.fillText(breakdown.resolvedModel.name, 56, 146);
 
-  ctx.font = '500 20px Inter, system-ui, sans-serif';
+  ctx.font = '500 19px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.muted;
-  const hwLine = `${state.gpuCount}x ${gpu.name} (${breakdown.gpuCapacityGB} GB) · ${formatContextLabel(state.contextLength)} context · Batch ${state.batchSize}`;
+  const hwLine = `${state.gpuCount}x ${gpu.shortName} (${breakdown.usableGpuCapacityGB} GB usable) · ${formatContextLabel(state.contextLength)} ctx · Batch ${state.batchSize}`;
   ctx.fillText(hwLine, 56, 184);
 
-  // Status badge pill
   const statusColor =
     breakdown.status === 'oom'
       ? palette.danger
@@ -177,7 +201,7 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
       ? `OOM OVERFLOW (+${round1(breakdown.overflowGB)} GB)`
       : breakdown.status === 'tight'
         ? `TIGHT FIT (${breakdown.utilizationPct}%)`
-        : `FITS COMFORTABLY (${breakdown.utilizationPct}%)`;
+        : `FITS (${breakdown.utilizationPct}%)`;
 
   ctx.font = '700 16px "JetBrains Mono", monospace';
   const stW = ctx.measureText(statusText).width + 36;
@@ -187,7 +211,6 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   ctx.fillStyle = '#ffffff';
   ctx.fillText(statusText, width - 56 - stW + 18, 144);
 
-  // Main VRAM Cutaway Tank Card
   drawRoundedRect(ctx, 56, 218, width - 112, 168, 18);
   ctx.fillStyle = palette.surface;
   ctx.fill();
@@ -197,19 +220,18 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
 
   ctx.font = '600 14px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.subtle;
-  ctx.fillText('GPU VRAM BREAKDOWN', 84, 252);
-  const totalStr = `${round1(breakdown.totalVramGB)} GB / ${breakdown.gpuCapacityGB} GB`;
+  ctx.fillText('GPU VRAM BREAKDOWN (BINARY GIB)', 84, 252);
+  const totalStr = `${round1(breakdown.totalVramGB)} GB / ${breakdown.usableGpuCapacityGB} GB`;
   ctx.font = '700 18px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.text;
   const totalStrW = ctx.measureText(totalStr).width;
   ctx.fillText(totalStr, width - 84 - totalStrW, 252);
 
-  // Tank track
   const barX = 84;
   const barY = 272;
   const barW = width - 168;
   const barH = 44;
-  const tankMaxGB = Math.max(breakdown.gpuCapacityGB, breakdown.totalVramGB);
+  const tankMaxGB = Math.max(breakdown.usableGpuCapacityGB, breakdown.totalVramGB);
 
   drawRoundedRect(ctx, barX, barY, barW, barH, 10);
   ctx.fillStyle = palette.elevated;
@@ -219,8 +241,11 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
     { label: 'Weights', gb: breakdown.gpuWeightsGB, color: palette.accent },
     ...(state.mode === 'inference'
       ? [{ label: 'KV Cache', gb: breakdown.kvCacheGB, color: palette.kv }]
-      : [{ label: 'LoRA + Optim', gb: breakdown.optimizerAndGradsGB, color: palette.lora }]),
-    { label: 'Activations & Runtime', gb: breakdown.activationsAndRuntimeGB, color: palette.runtime },
+      : [
+          { label: 'Gradients', gb: breakdown.gradientsGB, color: palette.lora },
+          { label: 'Optimizer', gb: breakdown.optimizerGB, color: palette.optim },
+        ]),
+    { label: 'Activations', gb: breakdown.activationsAndRuntimeGB, color: palette.runtime },
   ];
 
   let curX = barX;
@@ -233,9 +258,8 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
     curX += segW;
   }
 
-  // GPU Limit vertical marker if OOM
   if (breakdown.status === 'oom') {
-    const limitX = barX + (breakdown.gpuCapacityGB / tankMaxGB) * barW;
+    const limitX = barX + (breakdown.usableGpuCapacityGB / tankMaxGB) * barW;
     ctx.save();
     ctx.strokeStyle = palette.danger;
     ctx.lineWidth = 3;
@@ -247,7 +271,6 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
     ctx.restore();
   }
 
-  // Legend row under tank
   let legX = 84;
   for (const seg of segments) {
     ctx.fillStyle = seg.color;
@@ -258,16 +281,15 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
     ctx.fillStyle = palette.text;
     const lbl = `${seg.label}: ${round1(seg.gb)} GB`;
     ctx.fillText(lbl, legX + 20, 353);
-    legX += ctx.measureText(lbl).width + 54;
+    legX += ctx.measureText(lbl).width + 42;
   }
 
-  // Bottom 3 KPI cards
   const kpis = [
     {
       label: 'MAX SAFE CONTEXT',
       value:
-        breakdown.maxSafeContextTokens >= 131072
-          ? '128K+ tokens'
+        breakdown.maxSafeContextTokens >= 1048576
+          ? '1M+ tokens'
           : breakdown.maxSafeContextTokens > 0
             ? `~${formatContextLabel(breakdown.maxSafeContextTokens)} tokens`
             : 'Weights exceed VRAM',
@@ -276,17 +298,17 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
       label: state.mode === 'inference' ? 'EST. DECODE SPEED' : 'TRAINABLE PARAMS',
       value:
         state.mode === 'inference'
-          ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s (BW ceiling)`
-          : `${breakdown.trainableParamsM}M LoRA params`,
+          ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
+          : breakdown.trainableParamsM >= 1000
+            ? `${round1(breakdown.trainableParamsM / 1000)}B params`
+            : `${breakdown.trainableParamsM}M params`,
     },
     {
-      label: state.mode === 'inference' ? 'ATTENTION / KV RATE' : 'GRAD CHECKPOINTING',
+      label: state.mode === 'inference' ? 'ATTENTION / KV RATE' : 'SHARDING & CHECKPOINT',
       value:
         state.mode === 'inference'
           ? `${breakdown.resolvedModel.attentionType.toUpperCase()} · ${breakdown.kvPer1kTokensGB} GB/1K`
-          : state.gradCheckpointing
-            ? 'Enabled (low activation VRAM)'
-            : 'Disabled (full activations)',
+          : `${state.sharding.toUpperCase()} · Ckpt ${state.gradCheckpointing ? 'ON' : 'OFF'}`,
     },
   ];
 
@@ -310,7 +332,6 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
     ctx.fillText(kpi.value, cx + 22, 488);
   });
 
-  // Footer
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -338,32 +359,66 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   return true;
 }
 
+function isDefaultState(state: CalculatorState): boolean {
+  return (
+    state.modelId === DEFAULT_CALCULATOR_STATE.modelId &&
+    state.quantId === DEFAULT_CALCULATOR_STATE.quantId &&
+    state.kvPrecisionId === DEFAULT_CALCULATOR_STATE.kvPrecisionId &&
+    state.contextLength === DEFAULT_CALCULATOR_STATE.contextLength &&
+    state.batchSize === DEFAULT_CALCULATOR_STATE.batchSize &&
+    state.mode === DEFAULT_CALCULATOR_STATE.mode &&
+    state.runtime === DEFAULT_CALCULATOR_STATE.runtime &&
+    state.gpuId === DEFAULT_CALCULATOR_STATE.gpuId &&
+    state.gpuCount === DEFAULT_CALCULATOR_STATE.gpuCount &&
+    state.offloadLayers === 0 &&
+    !state.unifiedOverride
+  );
+}
+
 export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps) {
   const [state, setState] = useState<CalculatorState>(DEFAULT_CALCULATOR_STATE);
+  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
+  const [resetSignal, setResetSignal] = useState(0);
   const [hasHydratedParams, setHasHydratedParams] = useState(false);
+
+  // Progressive disclosure states: clean by default, expand on demand
+  const [showAllQuants, setShowAllQuants] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showRunCommand, setShowRunCommand] = useState(false);
+  const [showAllHardware, setShowAllHardware] = useState(false);
   const [showAttentionComparison, setShowAttentionComparison] = useState(true);
   const [matrixFilter, setMatrixFilter] = useState<'All' | GpuCategory>('All');
+  const [matrixSort, setMatrixSort] = useState<MatrixSort>('vram');
+
   const [shareStatus, setShareStatus] = useState('');
   const [shareState, setShareState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [cmdStatus, setCmdStatus] = useState('');
+  const [cmdState, setCmdState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [exportStatus, setExportStatus] = useState('');
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const shareTimerRef = useRef<number | null>(null);
+  const cmdTimerRef = useRef<number | null>(null);
   const exportTimerRef = useRef<number | null>(null);
 
-  const modelSelectId = useId();
-  const gpuSelectId = useId();
   const ctxSliderId = useId();
+  const gpuCountSelectId = useId();
   const offloadSliderId = useId();
+  const memUtilSliderId = useId();
+  const prefixSliderId = useId();
   const customParamsId = useId();
   const customActiveId = useId();
   const customLayersId = useId();
   const customHiddenId = useId();
+  const customHeadsId = useId();
+  const customKvHeadsId = useId();
+  const customHeadDimId = useId();
+  const customGpuVramId = useId();
+  const customGpuBwId = useId();
   const clipPathId = useId();
   const cliffHeadingId = useId();
   const matrixHeadingId = useId();
 
-  // Read URL params once after hydration so SSR and first client render stay 100% identical
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -372,54 +427,94 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     mq.addEventListener?.('change', onMotionChange);
 
     if (window.location.search.length > 1) {
-      setState(parseStateFromSearch(window.location.search));
+      const parsed = parseStateFromSearch(window.location.search);
+      setState(parsed);
+      setActiveScenarioId(null);
+      if (parsed.runtime !== 'llamacpp' || parsed.batchSize > 1 || parsed.kvPrecisionId !== 'fp16' || parsed.offloadLayers > 0) {
+        setShowAdvanced(true);
+      }
     }
     setHasHydratedParams(true);
 
     return () => {
       mq.removeEventListener?.('change', onMotionChange);
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      if (cmdTimerRef.current !== null) window.clearTimeout(cmdTimerRef.current);
       if (exportTimerRef.current !== null) window.clearTimeout(exportTimerRef.current);
     };
   }, []);
 
-  const updateState = useCallback(
-    (patch: Partial<CalculatorState>) => {
-      setState((prev) => {
-        const next: CalculatorState = { ...prev, ...patch };
-        if (typeof window !== 'undefined' && !embedMode && hasHydratedParams) {
-          const query = serializeStateToQuery(next);
-          const nextUrl = `${window.location.pathname}?${query}${window.location.hash}`;
-          window.history.replaceState(null, '', nextUrl);
-        }
-        return next;
-      });
+  const syncUrl = useCallback(
+    (next: CalculatorState) => {
+      if (typeof window !== 'undefined' && !embedMode && hasHydratedParams) {
+        const query = serializeStateToQuery(next);
+        window.history.replaceState(null, '', `${window.location.pathname}?${query}${window.location.hash}`);
+      }
     },
     [embedMode, hasHydratedParams],
   );
 
-  const updateCustomModel = useCallback(
-    (patch: Partial<CalculatorState['customModel']>) => {
+  const updateState = useCallback(
+    (patch: Partial<CalculatorState>, scenarioId: string | null = null) => {
+      setActiveScenarioId(scenarioId);
       setState((prev) => {
-        const merged = { ...prev.customModel, ...patch };
-        if (merged.activeParamsB > merged.totalParamsB) {
-          merged.activeParamsB = merged.totalParamsB;
-        }
+        const next: CalculatorState = { ...prev, ...patch };
+        syncUrl(next);
+        return next;
+      });
+    },
+    [syncUrl],
+  );
+
+  const updateCustomModel = useCallback(
+    (patch: Partial<CustomModelSpec>) => {
+      setActiveScenarioId(null);
+      setState((prev) => {
+        const raw: CustomModelSpec = { ...prev.customModel, ...patch };
+        const merged: CustomModelSpec = {
+          ...raw,
+          activeParamsB: Math.min(raw.activeParamsB, raw.totalParamsB),
+          numKvHeads: Math.min(raw.numKvHeads, raw.numHeads),
+        };
         const next: CalculatorState = {
           ...prev,
           modelId: 'custom',
           customModel: merged,
           offloadLayers: Math.min(prev.offloadLayers, merged.layers),
         };
-        if (typeof window !== 'undefined' && !embedMode && hasHydratedParams) {
-          const query = serializeStateToQuery(next);
-          window.history.replaceState(null, '', `${window.location.pathname}?${query}${window.location.hash}`);
-        }
+        syncUrl(next);
         return next;
       });
     },
-    [embedMode, hasHydratedParams],
+    [syncUrl],
   );
+
+  const updateCustomGpu = useCallback(
+    (patch: Partial<CustomGpuSpec>) => {
+      setActiveScenarioId(null);
+      setState((prev) => {
+        const next: CalculatorState = {
+          ...prev,
+          gpuId: 'custom',
+          customGpu: { ...prev.customGpu, ...patch },
+        };
+        syncUrl(next);
+        return next;
+      });
+    },
+    [syncUrl],
+  );
+
+  const handleReset = useCallback(() => {
+    setActiveScenarioId(null);
+    setShowAllQuants(false);
+    setShowAdvanced(false);
+    setResetSignal((n) => n + 1);
+    setState(DEFAULT_CALCULATOR_STATE);
+    if (typeof window !== 'undefined' && !embedMode) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+    }
+  }, [embedMode]);
 
   const breakdown = useMemo(() => calculateVramBreakdown(state), [state]);
   const cliffSeries = useMemo(() => buildContextCliffSeries(state, breakdown), [state, breakdown]);
@@ -427,7 +522,38 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     () => (embedMode ? [] : evaluateHardwareMatrix(state)),
     [embedMode, state],
   );
-  const activeGpu = useMemo(() => getGpuPreset(state.gpuId), [state.gpuId]);
+  const activeGpu = breakdown.resolvedGpu;
+  const modified = useMemo(() => !isDefaultState(state), [state]);
+
+  // Only show the 4 non-default showcase presets so the strip stays ultra-clean
+  const showcaseScenarios = useMemo(() => QUICK_SCENARIOS.slice(1), []);
+
+  // Build concise summary of active advanced settings so collapsed drawer stays transparent
+  const advancedSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (state.mode === 'inference') {
+      if (state.kvPrecisionId !== 'fp16') parts.push(`KV ${state.kvPrecisionId.toUpperCase()}`);
+      if (state.batchSize > 1) parts.push(`Batch ${state.batchSize}`);
+      if (state.runtime !== 'llamacpp') {
+        const rt = RUNTIME_ENGINES.find((r) => r.id === state.runtime);
+        if (rt) parts.push(rt.shortLabel);
+      }
+      if (state.offloadLayers > 0) parts.push(`Offload ${state.offloadLayers}L`);
+      if (state.prefixCacheShare > 0) parts.push(`Prefix ${Math.round(state.prefixCacheShare * 100)}%`);
+    } else {
+      if (state.optimizer !== 'adamw_fp32') {
+        parts.push(state.optimizer === 'adamw_8bit' ? '8-bit AdamW' : 'SGD');
+      }
+      if (state.gpuCount > 1 && state.sharding !== 'none') {
+        parts.push(state.sharding === 'zero3' ? 'ZeRO-3' : 'ZeRO-2');
+      }
+      if (state.mode !== 'full_ft' && state.loraTargets === 'attention_only') {
+        parts.push('Attn-only');
+      }
+      if (state.batchSize > 1) parts.push(`Batch ${state.batchSize}`);
+    }
+    return parts;
+  }, [state]);
 
   const contextStepIndex = useMemo(() => {
     const exact = CONTEXT_STEPS.indexOf(state.contextLength);
@@ -444,32 +570,54 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     return closestIdx;
   }, [state.contextLength]);
 
-  const handleCopyShareLink = useCallback(async () => {
+  const handleCopyText = useCallback(
+    async (
+      text: string,
+      okMsg: string,
+      setStatus: (s: string) => void,
+      setCopyState: (s: 'idle' | 'copied' | 'failed') => void,
+      timerRef: React.MutableRefObject<number | null>,
+    ) => {
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch {
+        ok = legacyCopy(text);
+      }
+
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      let msg = ok ? okMsg : 'Copy failed';
+      if (msg === lastCopyAnnouncement) msg += '\u00A0';
+      lastCopyAnnouncement = msg;
+      setStatus(msg);
+      setCopyState(ok ? 'copied' : 'failed');
+
+      timerRef.current = window.setTimeout(() => {
+        setStatus('');
+        setCopyState('idle');
+      }, 2200);
+    },
+    [],
+  );
+
+  const handleCopyShareLink = useCallback(() => {
     const query = serializeStateToQuery(state);
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://seeingml.com';
     const shareUrl = `${origin}/tools/llm-vram-calculator/?${query}`;
+    handleCopyText(shareUrl, 'Share link copied', setShareStatus, setShareState, shareTimerRef);
+  }, [state, handleCopyText]);
 
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      ok = true;
-    } catch {
-      ok = legacyCopy(shareUrl);
-    }
-
-    if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
-    let msg = ok ? 'Share link copied' : 'Copy failed';
-    if (msg === lastCopyAnnouncement) msg += '\u00A0';
-    lastCopyAnnouncement = msg;
-    setShareStatus(msg);
-    setShareState(ok ? 'copied' : 'failed');
-
-    shareTimerRef.current = window.setTimeout(() => {
-      setShareStatus('');
-      setShareState('idle');
-    }, 2200);
-  }, [state]);
+  const handleCopyRunCommand = useCallback(() => {
+    handleCopyText(
+      breakdown.runCommand,
+      'Run command copied',
+      setCmdStatus,
+      setCmdState,
+      cmdTimerRef,
+    );
+  }, [breakdown.runCommand, handleCopyText]);
 
   const handleExportPng = useCallback(() => {
     const ok = exportSpecCardPng(state, breakdown);
@@ -479,82 +627,87 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   }, [state, breakdown]);
 
   // ─── Cutaway Tank Geometry ─────────────────────────────────────────────────
-  const tankMaxGB = Math.max(breakdown.gpuCapacityGB, breakdown.totalVramGB);
-  const limitMarkerPct = Math.min(100, (breakdown.gpuCapacityGB / tankMaxGB) * 100);
+  const tankMaxGB = Math.max(breakdown.usableGpuCapacityGB, breakdown.totalVramGB);
+  const limitMarkerPct = Math.min(100, (breakdown.usableGpuCapacityGB / tankMaxGB) * 100);
 
   const memoryLayers = useMemo(() => {
-    const layers = [
+    const denom = Math.max(0.01, breakdown.totalVramGB);
+    if (state.mode === 'inference') {
+      return [
+        {
+          id: 'weights',
+          label: 'Weights',
+          gb: breakdown.gpuWeightsGB,
+          pctOfTank: (breakdown.gpuWeightsGB / tankMaxGB) * 100,
+          pctOfTotal: (breakdown.gpuWeightsGB / denom) * 100,
+          color: 'var(--color-accent)',
+        },
+        {
+          id: 'kv',
+          label: 'KV Cache',
+          gb: breakdown.kvCacheGB,
+          pctOfTank: (breakdown.kvCacheGB / tankMaxGB) * 100,
+          pctOfTotal: (breakdown.kvCacheGB / denom) * 100,
+          color: 'var(--color-domain-3)',
+        },
+        {
+          id: 'runtime',
+          label: 'Runtime',
+          gb: breakdown.activationsAndRuntimeGB,
+          pctOfTank: (breakdown.activationsAndRuntimeGB / tankMaxGB) * 100,
+          pctOfTotal: (breakdown.activationsAndRuntimeGB / denom) * 100,
+          color: 'var(--color-domain-5)',
+        },
+      ];
+    }
+
+    return [
       {
         id: 'weights',
-        label: 'Model Weights',
-        shortLabel: 'Weights',
+        label: state.mode === 'full_ft' ? 'Weights' : 'Base Weights',
         gb: breakdown.gpuWeightsGB,
         pctOfTank: (breakdown.gpuWeightsGB / tankMaxGB) * 100,
-        pctOfTotal: breakdown.totalVramGB > 0 ? (breakdown.gpuWeightsGB / breakdown.totalVramGB) * 100 : 0,
+        pctOfTotal: (breakdown.gpuWeightsGB / denom) * 100,
         color: 'var(--color-accent)',
-        note: `${breakdown.resolvedModel.totalParamsB}B params · ${breakdown.effectiveQuantLabel}`,
       },
-      ...(state.mode === 'inference'
-        ? [
-            {
-              id: 'kv',
-              label: 'KV Cache',
-              shortLabel: 'KV Cache',
-              gb: breakdown.kvCacheGB,
-              pctOfTank: (breakdown.kvCacheGB / tankMaxGB) * 100,
-              pctOfTotal: breakdown.totalVramGB > 0 ? (breakdown.kvCacheGB / breakdown.totalVramGB) * 100 : 0,
-              color: 'var(--color-domain-3)',
-              note: `${formatContextLabel(state.contextLength)} ctx · ${state.kvPrecisionId.toUpperCase()} · ${breakdown.resolvedModel.attentionType.toUpperCase()}`,
-            },
-          ]
-        : [
-            {
-              id: 'lora',
-              label: 'LoRA & Optimizer',
-              shortLabel: 'LoRA + Optim',
-              gb: breakdown.optimizerAndGradsGB,
-              pctOfTank: (breakdown.optimizerAndGradsGB / tankMaxGB) * 100,
-              pctOfTotal:
-                breakdown.totalVramGB > 0
-                  ? (breakdown.optimizerAndGradsGB / breakdown.totalVramGB) * 100
-                  : 0,
-              color: 'var(--color-domain-7)',
-              note: `r=${state.loraRank} · ${breakdown.trainableParamsM}M trainable + AdamW`,
-            },
-          ]),
+      {
+        id: 'gradients',
+        label: state.mode === 'full_ft' ? 'Gradients' : 'LoRA + Grads',
+        gb: breakdown.gradientsGB,
+        pctOfTank: (breakdown.gradientsGB / tankMaxGB) * 100,
+        pctOfTotal: (breakdown.gradientsGB / denom) * 100,
+        color: 'var(--color-domain-7)',
+      },
+      {
+        id: 'optimizer',
+        label: 'Optimizer',
+        gb: breakdown.optimizerGB,
+        pctOfTank: (breakdown.optimizerGB / tankMaxGB) * 100,
+        pctOfTotal: (breakdown.optimizerGB / denom) * 100,
+        color: 'var(--color-domain-2)',
+      },
       {
         id: 'runtime',
-        label: state.mode === 'inference' ? 'Activations & Runtime' : 'Training Activations',
-        shortLabel: 'Activations',
+        label: 'Activations',
         gb: breakdown.activationsAndRuntimeGB,
         pctOfTank: (breakdown.activationsAndRuntimeGB / tankMaxGB) * 100,
-        pctOfTotal:
-          breakdown.totalVramGB > 0
-            ? (breakdown.activationsAndRuntimeGB / breakdown.totalVramGB) * 100
-            : 0,
+        pctOfTotal: (breakdown.activationsAndRuntimeGB / denom) * 100,
         color: 'var(--color-domain-5)',
-        note:
-          state.mode === 'inference'
-            ? 'CUDA/Metal kernels + scratchpad'
-            : state.gradCheckpointing
-              ? 'Checkpointed forward pass'
-              : 'Full uncheckpointed activations',
       },
     ];
-    return layers;
   }, [breakdown, state, tankMaxGB]);
 
   // ─── Context Cliff SVG Geometry ────────────────────────────────────────────
   const svgW = 720;
-  const svgH = 290;
+  const svgH = 276;
   const padL = 62;
   const padR = 26;
   const padT = 24;
-  const padB = 44;
+  const padB = 42;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
   const minCtx = 2048;
-  const maxCtx = 131072;
+  const maxCtx = cliffSeries.maxChartContext;
 
   const xScale = (ctx: number) =>
     Number((padL + ((Math.max(minCtx, Math.min(maxCtx, ctx)) - minCtx) / (maxCtx - minCtx)) * plotW).toFixed(2));
@@ -585,15 +738,32 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     gb: round1(cliffSeries.maxYGB * frac),
     y: yScale(cliffSeries.maxYGB * frac),
   }));
-  const xTicks = [2048, 16384, 32768, 65536, 98304, 131072];
+  const xTicks =
+    maxCtx === 1048576
+      ? [2048, 262144, 524288, 786432, 1048576]
+      : maxCtx === 524288
+        ? [2048, 131072, 262144, 393216, 524288]
+        : maxCtx === 262144
+          ? [2048, 65536, 131072, 196608, 262144]
+          : [2048, 16384, 32768, 65536, 98304, 131072];
 
-  const filteredHardware = useMemo(
-    () =>
+  // Hardware Matrix: curated 9 key tiers by default; show all 45 when expanded, filtered, or sorted
+  const filteredHardware = useMemo(() => {
+    const isFilteringOrSorting = matrixFilter !== 'All' || matrixSort !== 'vram';
+    const base =
       matrixFilter === 'All'
-        ? hardwareRows
-        : hardwareRows.filter((row) => row.gpu.category === matrixFilter),
-    [hardwareRows, matrixFilter],
-  );
+        ? showAllHardware || isFilteringOrSorting
+          ? [...hardwareRows]
+          : hardwareRows.filter((r) => FEATURED_GPU_IDS.has(r.gpu.id) || r.gpu.id === state.gpuId)
+        : hardwareRows.filter((row) => row.gpu.category === matrixFilter);
+
+    if (matrixSort === 'speed') {
+      base.sort((a, b) => (b.estimatedTokPerSec ?? -1) - (a.estimatedTokPerSec ?? -1));
+    } else if (matrixSort === 'value') {
+      base.sort((a, b) => (b.tokPerSecPer1kUsd ?? -1) - (a.tokPerSecPer1kUsd ?? -1));
+    }
+    return base;
+  }, [hardwareRows, matrixFilter, matrixSort, showAllHardware, state.gpuId]);
 
   const statusBadgeClasses =
     breakdown.status === 'oom'
@@ -604,17 +774,22 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
   const statusBadgeText =
     breakdown.status === 'oom'
-      ? `OOM OVERFLOW (+${round1(breakdown.overflowGB)} GB)`
+      ? `OOM (+${round1(breakdown.overflowGB)} GB)`
       : breakdown.status === 'tight'
-        ? `TIGHT FIT · ${breakdown.utilizationPct}%`
+        ? `TIGHT · ${breakdown.utilizationPct}%`
         : `FITS · ${breakdown.utilizationPct}%`;
 
   const transitionClass = prefersReducedMotion ? '' : 'transition-all duration-300';
+  const isServingRuntime =
+    state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm';
+
+  const activeQuantFormat = getQuantFormat(state.quantId);
+  const isCustomQuantSelected = !PRIMARY_QUANT_IDS.includes(state.quantId);
 
   return (
-    <div className={`flex flex-col ${embedMode ? 'gap-4' : 'gap-6'}`}>
-      {/* Top Toolbar: Mode Switcher + Share/Export/Embed */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className={`flex flex-col ${embedMode ? 'gap-4' : 'gap-5'}`}>
+      {/* Top Bar: Mode Switcher + Quiet Utility Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div
           className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1"
           role="group"
@@ -622,8 +797,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
         >
           {([
             { id: 'inference', label: 'Inference' },
-            { id: 'lora', label: 'LoRA Fine-Tune' },
-            { id: 'qlora', label: 'QLoRA 4-Bit' },
+            { id: 'lora', label: 'LoRA' },
+            { id: 'qlora', label: 'QLoRA' },
+            { id: 'full_ft', label: 'Full Fine-Tune' },
           ] as const).map((m) => {
             const active = state.mode === m.id;
             return (
@@ -631,8 +807,18 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 key={m.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => updateState({ mode: m.id as CalculatorMode })}
-                className={`min-h-[36px] cursor-pointer rounded-[var(--radius-md)] px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                onClick={() => {
+                  const patch: Partial<CalculatorState> = {
+                    mode: m.id as CalculatorMode,
+                    ...(m.id === 'qlora' ? { optimizer: 'adamw_8bit' as OptimizerType } : {}),
+                    ...(m.id === 'full_ft'
+                      ? { sharding: (state.gpuCount > 1 ? 'zero3' : 'none') as ShardingStrategy }
+                      : {}),
+                    ...(m.id !== 'inference' && state.contextLength > 8192 ? { contextLength: 2048 } : {}),
+                  };
+                  updateState(patch);
+                }}
+                className={`min-h-[34px] cursor-pointer rounded-[var(--radius-md)] px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                   active
                     ? 'bg-[var(--color-accent)] text-white shadow-sm'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
@@ -644,623 +830,539 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           })}
         </div>
 
-        {!embedMode && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="copy-control">
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-              >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M6.5 9.5l3-3M5.5 10.5l-1 1a2.12 2.12 0 0 1-3-3l1.5-1.5a2.12 2.12 0 0 1 3 0M10.5 5.5l1-1a2.12 2.12 0 0 1 3 3L13 9a2.12 2.12 0 0 1-3 0"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span>{shareState === 'copied' ? 'Copied Link!' : 'Copy Share Link'}</span>
-              </button>
-              <span
-                role="status"
-                className={`text-xs font-medium transition-opacity ${
-                  shareStatus
-                    ? shareState === 'failed'
-                      ? 'text-[var(--color-domain-6)] opacity-100'
-                      : 'text-[var(--color-domain-4)] opacity-100'
-                    : 'sr-only opacity-0'
-                }`}
-              >
-                {shareStatus}
-              </span>
-            </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {modified && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 8a5.5 5.5 0 1 0 1.4-3.7L2.5 5.8M2.5 2.5v3.3h3.3"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>Reset</span>
+            </button>
+          )}
 
-            <div className="inline-flex items-center gap-1.5">
+          {!embedMode && (
+            <>
+              <div className="copy-control">
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                >
+                  <span>{shareState === 'copied' ? 'Copied!' : 'Share'}</span>
+                </button>
+                <span role="status" className={shareStatus ? 'text-xs font-medium text-[var(--color-domain-4)]' : 'sr-only'}>
+                  {shareStatus}
+                </span>
+              </div>
+
               <button
                 type="button"
                 onClick={handleExportPng}
-                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M8 2.5v7.5m0 0L5 7m3 3l3-3M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span>Export Spec Card (PNG)</span>
+                <span>{exportStatus || 'PNG Card'}</span>
               </button>
-              {exportStatus && (
-                <span role="status" className="text-xs font-medium text-[var(--color-domain-4)]">
-                  {exportStatus}
+
+              <EmbedButton
+                embedId="llm-vram-calculator"
+                title="LLM VRAM, KV Cache & GPU Planner"
+                canonicalUrl="https://seeingml.com/tools/llm-vram-calculator/"
+                compactHeight={640}
+                standardHeight={780}
+                tallHeight={940}
+              />
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* MOBILE-ONLY Compact Live Summary Strip (So mobile users see live fit + customize immediately with ZERO scroll!) */}
+      {!embedMode && (
+        <div className="sticky top-[3.6rem] z-30 flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)]/95 px-3.5 py-2.5 shadow-md backdrop-blur-md lg:hidden">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-mono text-sm font-bold text-[var(--color-text)]">
+                {round1(breakdown.totalVramGB)} / {breakdown.usableGpuCapacityGB} GB
+              </span>
+              {state.mode === 'inference' && breakdown.estimatedTokPerSec !== null && (
+                <span className="font-mono text-xs text-[var(--color-text-muted)]">
+                  · ~{breakdown.estimatedTokPerSec} tok/s
                 </span>
               )}
             </div>
-
-            <EmbedButton
-              embedId="llm-vram-calculator"
-              title="LLM VRAM, KV Cache & GPU Planner"
-              canonicalUrl="https://seeingml.com/tools/llm-vram-calculator/"
-              compactHeight={640}
-              standardHeight={780}
-              tallHeight={940}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Quick Scenario Preset Strip */}
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick scenarios">
-        <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-          Try a setup:
-        </span>
-        {QUICK_SCENARIOS.map((sc) => (
-          <button
-            key={sc.id}
-            type="button"
-            title={sc.caption}
-            onClick={() => updateState(sc.state)}
-            className="min-h-[32px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            {sc.label}
-          </button>
-        ))}
-      </div>
-
-      {/* =================================================================== */}
-      {/* VISUAL 1: LIVE GPU VRAM CUTAWAY TANK (HERO VISUAL)                  */}
-      {/* =================================================================== */}
-      <section
-        aria-label="Live GPU VRAM cutaway tank"
-        className={`rounded-[var(--radius-xl)] border p-4 sm:p-6 ${
-          breakdown.status === 'oom'
-            ? 'border-[var(--color-domain-6)]/70 bg-[var(--color-bg-subtle)]'
-            : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)]'
-        }`}
-      >
-        {/* Tank Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                {state.gpuCount}x {activeGpu.shortName} · {breakdown.gpuCapacityGB} GB{' '}
-                {activeGpu.isUnified ? 'Unified' : 'VRAM'}
-              </span>
-              <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-0.5 font-mono text-[10px] text-[var(--color-text-subtle)]">
-                {activeGpu.bandwidthGBs.toLocaleString()} GB/s/chip
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-              <span className="font-mono text-2xl font-bold tracking-tight text-[var(--color-text)] sm:text-3xl">
-                {round1(breakdown.totalVramGB)} GB
-              </span>
-              <span className="font-mono text-sm text-[var(--color-text-subtle)]">
-                / {breakdown.gpuCapacityGB} GB capacity
-              </span>
-            </div>
-          </div>
-
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold tracking-wide ${statusBadgeClasses}`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full bg-white ${
-                breakdown.status === 'oom' && !prefersReducedMotion ? 'animate-pulse' : ''
-              }`}
-              aria-hidden="true"
-            />
-            <span>{statusBadgeText}</span>
-          </span>
-        </div>
-
-        {/* Hardware Cutaway Tank Bar */}
-        <div className="mt-5">
-          <div className="relative h-12 w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-1">
-            {/* Subtle hardware capacity tick guides */}
-            <div className="pointer-events-none absolute inset-0 flex" aria-hidden="true">
-              {[25, 50, 75].map((tick) => {
-                const pos = (tick / 100) * limitMarkerPct;
-                return (
-                  <div
-                    key={tick}
-                    className="absolute bottom-0 top-0 border-l border-dashed border-[var(--color-border-subtle)]"
-                    style={{ left: `${pos}%` }}
-                  />
-                );
-              })}
-            </div>
-
-            {/* Animated stacked memory layers */}
-            <div className="relative flex h-full w-full items-stretch gap-0.5 overflow-hidden rounded-[calc(var(--radius-lg)-4px)]">
-              {memoryLayers.map((layer) => {
-                if (layer.gb <= 0.01) return null;
-                return (
+            <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg)]">
+              {memoryLayers.map((layer) =>
+                layer.gb > 0.01 ? (
                   <div
                     key={layer.id}
-                    title={`${layer.label}: ${round1(layer.gb)} GB (${round1(layer.pctOfTotal)}%)`}
-                    className={`relative flex h-full items-center justify-center overflow-hidden rounded-[4px] ${transitionClass}`}
-                    style={{
-                      width: `${Math.max(1.2, layer.pctOfTank)}%`,
-                      backgroundColor: layer.color,
-                    }}
-                  >
-                    {layer.pctOfTank >= 14 && (
-                      <span className="truncate px-1.5 font-mono text-[11px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
-                        {layer.shortLabel} {round1(layer.gb)}G
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-
-              {/* Empty headroom indicator */}
-              {breakdown.status !== 'oom' && breakdown.headroomGB > 0.2 && (
-                <div className="flex flex-1 items-center justify-end pr-2.5">
-                  <span className="hidden font-mono text-[11px] text-[var(--color-text-subtle)] sm:inline">
-                    {round1(breakdown.headroomGB)} GB free
-                  </span>
-                </div>
+                    className={transitionClass}
+                    style={{ width: `${Math.max(1.5, layer.pctOfTank)}%`, backgroundColor: layer.color }}
+                  />
+                ) : null,
               )}
             </div>
-
-            {/* Glowing OOM Overflow Cap Line */}
-            {breakdown.status === 'oom' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 top-0 z-10 border-r-2 border-dashed border-[var(--color-domain-6)]"
-                style={{
-                  left: `${limitMarkerPct}%`,
-                  boxShadow: '0 0 12px var(--color-domain-6)',
-                }}
-              />
-            )}
           </div>
-
-          {/* Capacity Scale Labels */}
-          <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--color-text-subtle)]">
-            <span>0 GB</span>
-            {breakdown.status === 'oom' ? (
-              <span className="font-semibold text-[var(--color-domain-6)]">
-                GPU Limit: {breakdown.gpuCapacityGB} GB (Overflow +{round1(breakdown.overflowGB)} GB)
-              </span>
-            ) : (
-              <span>{round1(breakdown.gpuCapacityGB / 2)} GB</span>
-            )}
-            <span>{round1(tankMaxGB)} GB</span>
-          </div>
-
-          {/* System RAM Offload Bar (when layers are offloaded) */}
-          {breakdown.ramOffloadGB > 0 && state.mode === 'inference' && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3.5 py-2 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[var(--color-text-subtle)]" aria-hidden="true" />
-                <span className="font-semibold text-[var(--color-text)]">
-                  System RAM Offload: {round1(breakdown.ramOffloadGB)} GB
-                </span>
-                <span className="text-[var(--color-text-muted)]">
-                  ({state.offloadLayers} of {breakdown.resolvedModel.layers} layers on CPU RAM)
-                </span>
-              </div>
-              <code className="rounded bg-[var(--color-bg)] px-2 py-0.5 font-mono text-[11px] text-[var(--color-accent-text)]">
-                llama.cpp -ngl {breakdown.resolvedModel.layers - state.offloadLayers}
-              </code>
-            </div>
-          )}
+          <span
+            className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold ${statusBadgeClasses}`}
+          >
+            {statusBadgeText}
+          </span>
         </div>
+      )}
 
-        {/* Layer Legend Breakdown Cards */}
-        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {memoryLayers.map((layer) => (
-            <div
-              key={layer.id}
-              className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5"
-            >
-              <span
-                className="mt-1 h-3 w-3 shrink-0 rounded-[3px]"
-                style={{ backgroundColor: layer.color }}
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--color-text)]">{layer.label}</span>
-                  <span className="font-mono text-xs font-bold text-[var(--color-text)]">
-                    {round1(layer.gb)} GB
-                    <span className="ml-1 font-normal text-[var(--color-text-subtle)]">
-                      ({Math.round(layer.pctOfTotal)}%)
-                    </span>
-                  </span>
-                </div>
-                <p className="mt-0.5 truncate text-[11px] text-[var(--color-text-subtle)]">
-                  {layer.note}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* 1-Click "Make It Fit" Smart Fix Pills (Visible on OOM) */}
-        {breakdown.status === 'oom' && breakdown.smartFixes.length > 0 && (
-          <div className="mt-4 rounded-[var(--radius-lg)] border border-[var(--color-domain-6)]/45 bg-[var(--color-bg)] p-3.5 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[var(--color-domain-6)]">
-                Make It Fit (1-Click Fixes)
-              </span>
-              <span className="font-mono text-[11px] text-[var(--color-text-subtle)]">
-                Need to free at least {round1(breakdown.overflowGB)} GB
-              </span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {breakdown.smartFixes.map((fix) => (
-                <button
-                  key={fix.id}
-                  type="button"
-                  title={fix.detail}
-                  onClick={() => updateState(fix.patch)}
-                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  <span>{fix.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Apple Silicon Unified Memory Caution */}
-        {breakdown.unifiedMemoryWarning && (
-          <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/40 bg-[var(--color-warning-subtle)] px-3.5 py-2 text-xs text-[var(--color-text-muted)]">
-            <strong className="text-[var(--color-text)]">Apple Silicon note:</strong> macOS reserves roughly 25% of unified memory for the OS by default (~{Math.round(breakdown.gpuCapacityGB * 0.75)} GB default Metal pool). You can raise the GPU wired limit via{' '}
-            <code className="font-mono text-[11px]">sysctl iogpu.wired_limit_mb</code>.
-          </div>
-        )}
-
-        {/* Telemetry KPI Strip */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/65 px-3 py-2.5">
-            <span className="block font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Max Safe Context
-            </span>
-            <span className="mt-1 block font-mono text-base font-bold text-[var(--color-text)]">
-              {breakdown.maxSafeContextTokens >= 131072
-                ? '128K+'
-                : breakdown.maxSafeContextTokens > 0
-                  ? `~${formatContextLabel(breakdown.maxSafeContextTokens)}`
-                  : '0 (OOM)'}
-            </span>
-            <span className="block text-[11px] text-[var(--color-text-subtle)]">
-              Before hitting {breakdown.gpuCapacityGB} GB wall
-            </span>
-          </div>
-
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/65 px-3 py-2.5">
-            <span className="block font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              {state.mode === 'inference' ? 'Est. Decode Speed' : 'Trainable Adapters'}
-            </span>
-            <span className="mt-1 block font-mono text-base font-bold text-[var(--color-text)]">
-              {state.mode === 'inference'
-                ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
-                : `${breakdown.trainableParamsM}M`}
-            </span>
-            <span className="block text-[11px] text-[var(--color-text-subtle)]">
-              {state.mode === 'inference'
-                ? breakdown.denseComparisonTokPerSec !== null
-                  ? `MoE boost vs ~${breakdown.denseComparisonTokPerSec} tok/s dense`
-                  : 'Memory-bandwidth ceiling'
-                : `${round1((breakdown.trainableParamsM / (breakdown.resolvedModel.totalParamsB * 1000)) * 100)}% of base weights`}
-            </span>
-          </div>
-
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/65 px-3 py-2.5">
-            <span className="block font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              {state.mode === 'inference' ? 'KV Cache Growth' : 'Base Precision'}
-            </span>
-            <span className="mt-1 block font-mono text-base font-bold text-[var(--color-text)]">
-              {state.mode === 'inference'
-                ? `${breakdown.kvPer1kTokensGB} GB`
-                : state.mode === 'qlora'
-                  ? 'NF4 4-bit'
-                  : 'BF16 16-bit'}
-            </span>
-            <span className="block text-[11px] text-[var(--color-text-subtle)]">
-              {state.mode === 'inference'
-                ? `Per 1K tokens (${breakdown.resolvedModel.attentionType.toUpperCase()})`
-                : state.mode === 'qlora'
-                  ? 'Double quant + 8-bit AdamW'
-                  : 'Full 16-bit frozen weights'}
-            </span>
-          </div>
-
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/65 px-3 py-2.5">
-            <span className="block font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Active vs Total Params
-            </span>
-            <span className="mt-1 block font-mono text-base font-bold text-[var(--color-text)]">
-              {breakdown.resolvedModel.activeParamsB}B / {breakdown.resolvedModel.totalParamsB}B
-            </span>
-            <span className="block text-[11px] text-[var(--color-text-subtle)]">
-              {breakdown.resolvedModel.isMoE ? 'Sparse MoE (fast decode)' : 'Dense model (all active)'}
-            </span>
-          </div>
-        </div>
-
-        {/* Accessible Plain-English Verdict Bar */}
-        <p
-          aria-live="polite"
-          className="mt-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs font-medium leading-relaxed text-[var(--color-text)] sm:text-sm"
+      {/* =================================================================== */}
+      {/* 2-COLUMN WORKBENCH: ESSENTIAL CONTROLS FIRST, STICKY TANK RIGHT     */}
+      {/* On mobile: Controls appear FIRST (right below compact sticky strip) */}
+      {/* On desktop: Controls left (5 cols) + Sticky Live Tank right (7 cols)*/}
+      {/* =================================================================== */}
+      <div
+        className={`grid grid-cols-1 gap-5 ${
+          embedMode ? '' : 'lg:grid-cols-12 lg:items-start'
+        }`}
+      >
+        {/* LEFT COLUMN (Controls First on Mobile AND Desktop!) */}
+        <section
+          aria-label="Model and hardware configuration"
+          className={`flex flex-col gap-3.5 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 sm:p-5 ${
+            embedMode ? '' : 'lg:col-span-5'
+          }`}
         >
-          {breakdown.verdict}
-        </p>
-      </section>
+          {/* 1. Model Picker + HF config.json Import */}
+          <ModelPicker
+            selectedModelId={state.modelId}
+            resolvedModel={breakdown.resolvedModel}
+            resetSignal={resetSignal}
+            onSelectPreset={(preset) =>
+              updateState({
+                modelId: preset.id,
+                offloadLayers: 0,
+                ...(preset.defaultQuantId && state.mode === 'inference'
+                  ? { quantId: preset.defaultQuantId }
+                  : {}),
+                contextLength: Math.min(state.contextLength, preset.maxContext),
+              })
+            }
+            onSelectCustom={() => updateState({ modelId: 'custom', offloadLayers: 0 })}
+            onImportHfModel={(spec, maxContext) =>
+              updateState({
+                modelId: 'custom',
+                customModel: spec,
+                offloadLayers: 0,
+                ...(maxContext
+                  ? { contextLength: Math.min(state.contextLength, Math.max(2048, maxContext)) }
+                  : {}),
+              })
+            }
+          />
 
-      {/* =================================================================== */}
-      {/* CONTROLS DECK (2-COLUMN RESPONSIVE)                                 */}
-      {/* =================================================================== */}
-      <section aria-label="Model and hardware configuration" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Card A: Model & Quantization */}
-        <div className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 sm:p-5">
-          <div>
-            <label
-              htmlFor={modelSelectId}
-              className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]"
-            >
-              1. Model Architecture
-            </label>
-            <select
-              id={modelSelectId}
-              value={state.modelId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                const preset = MODEL_PRESETS.find((m) => m.id === nextId);
-                updateState({
-                  modelId: nextId,
-                  offloadLayers: 0,
-                  ...(preset ? { contextLength: Math.min(state.contextLength, preset.maxContext) } : {}),
-                });
-              }}
-              className="mt-1.5 min-h-[42px] w-full cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm font-medium text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              {['Meta Llama', 'Alibaba Qwen', 'DeepSeek', 'Google Gemma', 'Mistral'].map((family) => (
-                <optgroup key={family} label={family}>
-                  {MODEL_PRESETS.filter((m) => m.family === family).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.totalParamsB}B{m.isMoE ? `, ${m.activeParamsB}B active` : ''})
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              <optgroup label="Custom">
-                <option value="custom">Custom Model (configure params, layers &amp; attention)</option>
-              </optgroup>
-            </select>
-            <p className="mt-1.5 font-mono text-[11px] text-[var(--color-text-subtle)]">
-              {breakdown.resolvedModel.architectureNote}
-            </p>
-          </div>
-
-          {/* Custom Model Sliders */}
+          {/* Custom Model Architecture (ONLY shown when Custom or HF Imported) */}
           {state.modelId === 'custom' && (
             <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3.5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <div className="flex justify-between text-xs">
-                    <label htmlFor={customParamsId} className="font-medium text-[var(--color-text-muted)]">
-                      Total Params
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <label htmlFor={customParamsId} className="text-[var(--color-text-muted)]">
+                      Params (B)
                     </label>
-                    <span className="font-mono font-semibold text-[var(--color-text)]">
-                      {state.customModel.totalParamsB}B
-                    </span>
+                    <input
+                      id={customParamsId}
+                      type="number"
+                      min={0.1}
+                      max={2000}
+                      step={0.1}
+                      value={state.customModel.totalParamsB}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 0.1 && v <= 2000) {
+                          updateCustomModel({
+                            totalParamsB: v,
+                            activeParamsB: Math.min(state.customModel.activeParamsB, v),
+                          });
+                        }
+                      }}
+                      className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-right font-mono text-xs font-semibold text-[var(--color-text)]"
+                    />
                   </div>
-                  <input
-                    id={customParamsId}
-                    type="range"
-                    min={1}
-                    max={405}
-                    step={1}
-                    value={Math.round(state.customModel.totalParamsB)}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      updateCustomModel({ totalParamsB: val, activeParamsB: val });
-                    }}
-                    className="vdb-range mt-1.5 w-full"
-                  />
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs">
-                    <label htmlFor={customActiveId} className="font-medium text-[var(--color-text-muted)]">
-                      Active Params (MoE)
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <label htmlFor={customActiveId} className="text-[var(--color-text-muted)]">
+                      Active (B)
                     </label>
-                    <span className="font-mono font-semibold text-[var(--color-text)]">
-                      {state.customModel.activeParamsB}B
-                    </span>
+                    <input
+                      id={customActiveId}
+                      type="number"
+                      min={0.1}
+                      max={state.customModel.totalParamsB}
+                      step={0.1}
+                      value={state.customModel.activeParamsB}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 0.1) {
+                          updateCustomModel({ activeParamsB: Math.min(v, state.customModel.totalParamsB) });
+                        }
+                      }}
+                      className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-right font-mono text-xs font-semibold text-[var(--color-text)]"
+                    />
                   </div>
-                  <input
-                    id={customActiveId}
-                    type="range"
-                    min={1}
-                    max={Math.max(1, Math.round(state.customModel.totalParamsB))}
-                    step={1}
-                    value={Math.round(state.customModel.activeParamsB)}
-                    onChange={(e) => updateCustomModel({ activeParamsB: Number(e.target.value) })}
-                    className="vdb-range mt-1.5 w-full"
-                  />
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs">
-                    <label htmlFor={customLayersId} className="font-medium text-[var(--color-text-muted)]">
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <label htmlFor={customLayersId} className="text-[var(--color-text-muted)]">
                       Layers
                     </label>
-                    <span className="font-mono font-semibold text-[var(--color-text)]">
-                      {state.customModel.layers}
-                    </span>
+                    <input
+                      id={customLayersId}
+                      type="number"
+                      min={4}
+                      max={256}
+                      step={1}
+                      value={state.customModel.layers}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 4 && v <= 256) updateCustomModel({ layers: Math.round(v) });
+                      }}
+                      className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-right font-mono text-xs font-semibold text-[var(--color-text)]"
+                    />
                   </div>
-                  <input
-                    id={customLayersId}
-                    type="range"
-                    min={12}
-                    max={128}
-                    step={2}
-                    value={state.customModel.layers}
-                    onChange={(e) => updateCustomModel({ layers: Number(e.target.value) })}
-                    className="vdb-range mt-1.5 w-full"
-                  />
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs">
-                    <label htmlFor={customHiddenId} className="font-medium text-[var(--color-text-muted)]">
-                      Hidden Size
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <label htmlFor={customHiddenId} className="text-[var(--color-text-muted)]">
+                      Hidden Dim
                     </label>
-                    <span className="font-mono font-semibold text-[var(--color-text)]">
-                      {state.customModel.hiddenDim}
-                    </span>
+                    <input
+                      id={customHiddenId}
+                      type="number"
+                      min={512}
+                      max={32768}
+                      step={256}
+                      value={state.customModel.hiddenDim}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 512 && v <= 32768) updateCustomModel({ hiddenDim: Math.round(v) });
+                      }}
+                      className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-right font-mono text-xs font-semibold text-[var(--color-text)]"
+                    />
                   </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <label htmlFor={customHeadsId} className="text-[var(--color-text-muted)]">
+                      Q Heads
+                    </label>
+                    <input
+                      id={customHeadsId}
+                      type="number"
+                      min={1}
+                      max={256}
+                      step={1}
+                      value={state.customModel.numHeads}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 1 && v <= 256) updateCustomModel({ numHeads: Math.round(v) });
+                      }}
+                      className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-right font-mono text-xs font-semibold text-[var(--color-text)]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <label htmlFor={customKvHeadsId} className="text-[var(--color-text-muted)]">
+                      KV Heads
+                    </label>
+                    <input
+                      id={customKvHeadsId}
+                      type="number"
+                      min={1}
+                      max={state.customModel.numHeads}
+                      step={1}
+                      value={state.customModel.numKvHeads}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 1) {
+                          updateCustomModel({ numKvHeads: Math.min(state.customModel.numHeads, Math.round(v)) });
+                        }
+                      }}
+                      className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-right font-mono text-xs font-semibold text-[var(--color-text)]"
+                    />
+                  </div>
+                </div>
+
+                <div className="col-span-2 flex items-center justify-between gap-2 text-xs">
+                  <label htmlFor={customHeadDimId} className="text-[var(--color-text-muted)]">
+                    Head Dim (d_head)
+                  </label>
                   <input
-                    id={customHiddenId}
-                    type="range"
-                    min={1024}
-                    max={16384}
-                    step={512}
-                    value={state.customModel.hiddenDim}
-                    onChange={(e) => updateCustomModel({ hiddenDim: Number(e.target.value) })}
-                    className="vdb-range mt-1.5 w-full"
+                    id={customHeadDimId}
+                    type="number"
+                    min={32}
+                    max={512}
+                    step={16}
+                    value={state.customModel.headDim}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v) && v >= 32 && v <= 512) updateCustomModel({ headDim: Math.round(v) });
+                    }}
+                    className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-right font-mono text-xs font-semibold text-[var(--color-text)]"
                   />
                 </div>
               </div>
 
-              <div>
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                  Attention Type
-                </span>
-                <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Custom model attention type">
-                  {(['mha', 'gqa', 'mqa', 'mla'] as const).map((attn) => {
-                    const active = state.customModel.attentionType === attn;
-                    return (
-                      <button
-                        key={attn}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => updateCustomModel({ attentionType: attn as AttentionType })}
-                        className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2.5 py-1 font-mono text-xs font-semibold uppercase transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                          active
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                        }`}
-                      >
-                        {attn}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Quantization Pills (Inference) OR LoRA Training Controls */}
-          {state.mode === 'inference' ? (
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                  2. Weight Quantization (GGUF / FP8 / FP16)
-                </span>
-                <span className="font-mono text-[11px] text-[var(--color-accent-text)]">
-                  {breakdown.effectiveBpw} bpw
-                </span>
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Weight quantization format">
-                {QUANT_FORMATS.map((q) => {
-                  const active = state.quantId === q.id;
+              <div className="flex gap-1.5" role="group" aria-label="Custom attention type">
+                {(['mha', 'gqa', 'mqa', 'mla'] as const).map((attn) => {
+                  const active = state.customModel.attentionType === attn;
                   return (
                     <button
-                      key={q.id}
+                      key={attn}
                       type="button"
                       aria-pressed={active}
-                      title={`${q.label}: ${q.qualityNote}`}
-                      onClick={() => updateState({ quantId: q.id as QuantId })}
-                      className={`flex min-h-[42px] cursor-pointer flex-col items-start justify-center rounded-[var(--radius-md)] border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                      onClick={() => updateCustomModel({ attentionType: attn as AttentionType })}
+                      className={`min-h-[32px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold uppercase ${
                         active
                           ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                          : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                       }`}
                     >
-                      <span className="font-mono text-xs font-bold leading-tight">{q.shortLabel}</span>
-                      <span
-                        className={`text-[10px] leading-tight ${
-                          active ? 'text-white/85' : 'text-[var(--color-text-subtle)]'
-                        }`}
-                      >
-                        {q.bpw} bpw
-                      </span>
+                      {attn}
                     </button>
                   );
                 })}
               </div>
             </div>
-          ) : (
-            <div className="flex flex-col gap-3.5">
-              <div>
-                <span className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                  2. LoRA Rank (Adapter Capacity)
-                </span>
-                <div className="mt-2 flex gap-2" role="group" aria-label="LoRA rank">
-                  {LORA_RANKS.map((rank) => {
-                    const active = state.loraRank === rank;
+          )}
+
+          {/* 2. Target Hardware + Inline GPU Count */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                2. Your GPU / Mac
+              </span>
+              <div className="flex items-center gap-1.5">
+                <label htmlFor={gpuCountSelectId} className="text-xs text-[var(--color-text-muted)]">
+                  Qty
+                </label>
+                <select
+                  id={gpuCountSelectId}
+                  value={state.gpuCount}
+                  onChange={(e) =>
+                    updateState({ gpuCount: Number(e.target.value) as CalculatorState['gpuCount'] })
+                  }
+                  className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                >
+                  {GPU_COUNTS.filter((c) => (!activeGpu.isAppleSilicon ? true : c <= 4)).map((cnt) => (
+                    <option key={cnt} value={cnt}>
+                      {cnt}x{activeGpu.isAppleSilicon && cnt > 1 ? ' (RDMA)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <GpuPicker
+              selectedGpuId={state.gpuId}
+              resolvedGpu={activeGpu}
+              customGpu={state.customGpu}
+              onSelectPreset={(gpu) =>
+                updateState({
+                  gpuId: gpu.id,
+                  ...(gpu.isAppleSilicon ? { gpuCount: 1 } : {}),
+                })
+              }
+              onSelectCustom={() => updateState({ gpuId: 'custom', gpuCount: 1 })}
+            />
+
+            {/* Custom / Mixed-GPU Inputs (ONLY shown when Custom Rig selected) */}
+            {state.gpuId === 'custom' && (
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
+                <div>
+                  <label htmlFor={customGpuVramId} className="block text-xs text-[var(--color-text-muted)]">
+                    Total VRAM (GB)
+                  </label>
+                  <input
+                    id={customGpuVramId}
+                    type="number"
+                    min={2}
+                    max={4096}
+                    step={1}
+                    value={state.customGpu.vramGB}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v) && v >= 2 && v <= 4096) updateCustomGpu({ vramGB: v });
+                    }}
+                    className="mt-1 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 font-mono text-xs font-semibold text-[var(--color-text)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={customGpuBwId} className="block text-xs text-[var(--color-text-muted)]">
+                    Bandwidth (GB/s)
+                  </label>
+                  <input
+                    id={customGpuBwId}
+                    type="number"
+                    min={50}
+                    max={20000}
+                    step={10}
+                    value={state.customGpu.bandwidthGBs}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v) && v >= 50 && v <= 20000) updateCustomGpu({ bandwidthGBs: v });
+                    }}
+                    className="mt-1 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 font-mono text-xs font-semibold text-[var(--color-text)]"
+                  />
+                </div>
+                <div className="col-span-2 flex items-center justify-between text-xs">
+                  <span className="text-[var(--color-text-muted)]">Unified memory (apply OS reserve)</span>
+                  <button
+                    type="button"
+                    aria-pressed={state.customGpu.isUnified}
+                    onClick={() => updateCustomGpu({ isUnified: !state.customGpu.isUnified })}
+                    className={`min-h-[28px] cursor-pointer rounded-full border px-3 font-mono text-xs font-semibold ${
+                      state.customGpu.isUnified
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                    }`}
+                  >
+                    {state.customGpu.isUnified ? 'Unified' : 'Dedicated'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Precision (4 Everyday Quants + Expandable "More (11)") OR Primary Training Control */}
+          {state.mode === 'inference' ? (
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                    3. Quantization
+                  </span>
+                  <InfoTip
+                    label="Bits Per Weight (bpw)"
+                    body="Quantization shrinks each parameter from 16-bit FP16 down to 8-bit (FP8 / Q8_0) or 4-bit (NVFP4, AWQ, GGUF Q4_K_M). Effective bpw includes block scale metadata (~4.85 bpw for Q4_K_M)."
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={showAllQuants}
+                  onClick={() => setShowAllQuants((v) => !v)}
+                  className="cursor-pointer font-mono text-xs font-medium text-[var(--color-accent-text)] hover:underline"
+                >
+                  {showAllQuants ? 'Fewer formats' : `All ${QUANT_FORMATS.length} formats ▾`}
+                </button>
+              </div>
+
+              {/* Clean 4-pill default row (or active custom quant + 3 defaults) */}
+              {!showAllQuants ? (
+                <div className="mt-1.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Weight quantization format">
+                  {(isCustomQuantSelected
+                    ? [activeQuantFormat, ...QUANT_FORMATS.filter((q) => ['fp16', 'fp8', 'q4_k_m'].includes(q.id))]
+                    : QUANT_FORMATS.filter((q) => PRIMARY_QUANT_IDS.includes(q.id))
+                  ).map((q) => {
+                    const active = state.quantId === q.id;
                     return (
                       <button
-                        key={rank}
+                        key={q.id}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => updateState({ loraRank: rank })}
-                        className={`min-h-[38px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-bold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                        onClick={() => updateState({ quantId: q.id as QuantId })}
+                        className={`flex min-h-[40px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-md)] border px-1.5 py-1 text-center transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                           active
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+                            : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                         }`}
                       >
-                        r = {rank}
+                        <span className="truncate font-mono text-xs font-bold leading-tight">
+                          {q.shortLabel.replace(' / MXFP4', '').replace(' / GPTQ', '')}
+                        </span>
+                        <span className={`text-[11px] leading-tight ${active ? 'text-white/90' : 'text-[var(--color-text-muted)]'}`}>
+                          {q.bpw} bpw
+                        </span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3.5 py-2.5">
-                <div>
-                  <span className="block text-xs font-semibold text-[var(--color-text)]">
-                    Gradient Checkpointing
-                  </span>
-                  <span className="block text-[11px] text-[var(--color-text-subtle)]">
-                    Trades ~20% compute time for 5x to 8x lower activation VRAM
-                  </span>
+              ) : (
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="All weight quantization formats">
+                  {QUANT_FORMATS.map((q) => {
+                    const active = state.quantId === q.id;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateState({ quantId: q.id as QuantId })}
+                        className={`flex min-h-[40px] cursor-pointer flex-col items-start justify-center rounded-[var(--radius-md)] border px-2 py-1 text-left transition-colors ${
+                          active
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                            : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                        }`}
+                      >
+                        <span className="truncate font-mono text-xs font-bold leading-tight">{q.shortLabel}</span>
+                        <span className={`text-[11px] leading-tight ${active ? 'text-white/90' : 'text-[var(--color-text-muted)]'}`}>
+                          {q.bpw} bpw
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {state.mode !== 'full_ft' && (
+                <div>
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                    3. LoRA Rank
+                  </span>
+                  <div className="mt-1.5 flex gap-1.5" role="group" aria-label="LoRA rank">
+                    {LORA_RANKS.map((rank) => {
+                      const active = state.loraRank === rank;
+                      return (
+                        <button
+                          key={rank}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => updateState({ loraRank: rank })}
+                          className={`min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-bold ${
+                            active
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+                          }`}
+                        >
+                          r={rank}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2">
+                <span className="text-xs font-semibold text-[var(--color-text)]">
+                  Gradient Checkpointing <span className="font-normal text-[var(--color-text-muted)]">(~6x less activation VRAM)</span>
+                </span>
                 <button
                   type="button"
                   aria-pressed={state.gradCheckpointing}
                   onClick={() => updateState({ gradCheckpointing: !state.gradCheckpointing })}
-                  className={`min-h-[36px] min-w-[68px] shrink-0 cursor-pointer rounded-full border px-3 font-mono text-xs font-bold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                  className={`min-h-[32px] min-w-[56px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
                     state.gradCheckpointing
                       ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
@@ -1271,65 +1373,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </div>
             </div>
           )}
-        </div>
 
-        {/* Card B: Context, KV Cache, Hardware & Offload */}
-        <div className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 sm:p-5">
-          {/* Target GPU + Multi-GPU Count */}
-          <div>
-            <label
-              htmlFor={gpuSelectId}
-              className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]"
-            >
-              3. Target GPU / Apple Silicon
-            </label>
-            <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-              <select
-                id={gpuSelectId}
-                value={state.gpuId}
-                onChange={(e) => updateState({ gpuId: e.target.value })}
-                className="min-h-[42px] flex-1 cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm font-medium text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-              >
-                {GPU_GROUPS.map((cat) => (
-                  <optgroup key={cat} label={cat}>
-                    {GPU_PRESETS.filter((g) => g.category === cat).map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name} · {g.bandwidthGBs} GB/s
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-
-              <div className="flex gap-1" role="group" aria-label="GPU count">
-                {GPU_COUNTS.map((cnt) => {
-                  const active = state.gpuCount === cnt;
-                  return (
-                    <button
-                      key={cnt}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => updateState({ gpuCount: cnt })}
-                      className={`min-h-[42px] min-w-[44px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-bold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:flex-none ${
-                        active
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                      }`}
-                    >
-                      {cnt}x
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Context Length Slider */}
+          {/* 4. Context / Sequence Length Slider (Single clean control, 512 to 1M) */}
           <div>
             <div className="flex items-center justify-between">
               <label
                 htmlFor={ctxSliderId}
-                className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]"
+                className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]"
               >
                 4. {state.mode === 'inference' ? 'Context Length' : 'Sequence Length'}
               </label>
@@ -1348,110 +1398,681 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 const idx = Number(e.target.value);
                 updateState({ contextLength: CONTEXT_STEPS[idx] ?? 8192 });
               }}
-              className="vdb-range mt-2 w-full"
+              className="vdb-range mt-1.5 w-full"
             />
-            <div className="mt-1 flex justify-between font-mono text-[10px] text-[var(--color-text-subtle)]">
-              {CONTEXT_STEPS.map((step) => (
-                <button
-                  key={step}
-                  type="button"
-                  onClick={() => updateState({ contextLength: step })}
-                  className={`cursor-pointer rounded px-1 py-0.5 transition-colors hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)] ${
-                    state.contextLength === step ? 'font-bold text-[var(--color-accent-text)]' : ''
-                  }`}
-                >
-                  {formatContextLabel(step)}
-                </button>
-              ))}
+            <div className="mt-0.5 flex justify-between font-mono text-[11px] text-[var(--color-text-muted)]">
+              <span>512</span>
+              <span>8K</span>
+              <span>32K</span>
+              <span>128K</span>
+              <span>1M</span>
             </div>
           </div>
 
-          {/* KV Cache Precision + Batch Size */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {state.mode === 'inference' && (
-              <div>
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                  KV Cache Precision
+          {/* Progressive Disclosure Drawer: Advanced Serving / Training Controls */}
+          <div className="border-t border-[var(--color-border-subtle)] pt-3">
+            <button
+              type="button"
+              aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="flex min-h-[36px] w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-left text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            >
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span>
+                  {state.mode === 'inference'
+                    ? 'Advanced: KV Quant, Batch, Engine & Offload'
+                    : 'Advanced: Optimizer, ZeRO Sharding & Batch'}
                 </span>
-                <div className="mt-1.5 flex gap-1.5" role="group" aria-label="KV cache precision">
-                  {KV_PRECISIONS.map((kv) => {
-                    const active = state.kvPrecisionId === kv.id;
-                    return (
-                      <button
-                        key={kv.id}
-                        type="button"
-                        aria-pressed={active}
-                        title={kv.label}
-                        onClick={() => updateState({ kvPrecisionId: kv.id as KvPrecisionId })}
-                        className={`min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                          active
-                            ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-white'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-3)]'
-                        }`}
-                      >
-                        {kv.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
+                {advancedSummary.length > 0 && !showAdvanced && (
+                  <span className="rounded-full bg-[var(--color-accent-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-accent-text)]">
+                    {advancedSummary.join(' · ')}
+                  </span>
+                )}
+              </span>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                className={`shrink-0 text-[var(--color-text-muted)] transition-transform ${showAdvanced ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              >
+                <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-3 flex flex-col gap-3.5 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5">
+                {state.mode === 'inference' ? (
+                  <>
+                    {/* KV Cache Precision */}
+                    <div>
+                      <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                        KV Cache Precision
+                      </span>
+                      <div className="mt-1.5 flex gap-1.5" role="group" aria-label="KV cache precision">
+                        {KV_PRECISIONS.map((kv) => {
+                          const active = state.kvPrecisionId === kv.id;
+                          return (
+                            <button
+                              key={kv.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => updateState({ kvPrecisionId: kv.id as KvPrecisionId })}
+                              className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold ${
+                                active
+                                  ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-white'
+                                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-3)]'
+                              }`}
+                            >
+                              {kv.shortLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Batch / Concurrent Users */}
+                    <div>
+                      <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                        Concurrent Users (Batch Size)
+                      </span>
+                      <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label="Batch size">
+                        {BATCH_OPTIONS.map((b) => {
+                          const active = state.batchSize === b;
+                          return (
+                            <button
+                              key={b}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => updateState({ batchSize: b })}
+                              className={`min-h-[32px] min-w-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold ${
+                                active
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+                              }`}
+                            >
+                              {b}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Serving Runtime Engine */}
+                    <div>
+                      <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                        Runtime / Serving Engine
+                      </span>
+                      <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label="Inference runtime">
+                        {RUNTIME_ENGINES.map((rt) => {
+                          const active = state.runtime === rt.id;
+                          return (
+                            <button
+                              key={rt.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                updateState({
+                                  runtime: rt.id as RuntimeEngine,
+                                  ...(rt.isServing ? { offloadLayers: 0 } : {}),
+                                })
+                              }
+                              className={`min-h-[32px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 font-mono text-xs font-semibold ${
+                                active
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+                              }`}
+                            >
+                              {rt.shortLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Engine-Specific Controls */}
+                    {!isServingRuntime ? (
+                      <div>
+                        <div className="flex items-center justify-between text-xs">
+                          <label htmlFor={offloadSliderId} className="font-medium text-[var(--color-text-muted)]">
+                            CPU / RAM Offload ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers)
+                          </label>
+                          <span className="font-mono font-semibold text-[var(--color-text)]">
+                            {breakdown.ramOffloadGB > 0 ? `${round1(breakdown.ramOffloadGB)} GB RAM` : 'All on GPU'}
+                          </span>
+                        </div>
+                        <input
+                          id={offloadSliderId}
+                          type="range"
+                          min={0}
+                          max={breakdown.resolvedModel.layers}
+                          step={1}
+                          value={Math.min(state.offloadLayers, breakdown.resolvedModel.layers)}
+                          onChange={(e) => updateState({ offloadLayers: Number(e.target.value) })}
+                          className="vdb-range mt-1.5 w-full"
+                        />
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <div className="flex justify-between text-xs">
+                            <label htmlFor={memUtilSliderId} className="text-[var(--color-text-muted)]">
+                              VRAM Cap Util
+                            </label>
+                            <span className="font-mono font-semibold text-[var(--color-text)]">
+                              {Math.round(state.gpuMemUtil * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            id={memUtilSliderId}
+                            type="range"
+                            min={70}
+                            max={98}
+                            step={2}
+                            value={Math.round(state.gpuMemUtil * 100)}
+                            onChange={(e) => updateState({ gpuMemUtil: Number(e.target.value) / 100 })}
+                            className="vdb-range mt-1.5 w-full"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-xs">
+                            <label htmlFor={prefixSliderId} className="text-[var(--color-text-muted)]">
+                              Prefix Share
+                            </label>
+                            <span className="font-mono font-semibold text-[var(--color-text)]">
+                              {Math.round(state.prefixCacheShare * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            id={prefixSliderId}
+                            type="range"
+                            min={0}
+                            max={75}
+                            step={5}
+                            value={Math.round(state.prefixCacheShare * 100)}
+                            onChange={(e) => updateState({ prefixCacheShare: Number(e.target.value) / 100 })}
+                            className="vdb-range mt-1.5 w-full"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {/* Training Advanced Controls */}
+                    {state.mode !== 'full_ft' && (
+                      <div>
+                        <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                          LoRA Target Modules
+                        </span>
+                        <div className="mt-1.5 flex gap-1.5" role="group" aria-label="LoRA target modules">
+                          {([
+                            { id: 'all_linear', label: 'All Linear (QKV+MLP)' },
+                            { id: 'attention_only', label: 'Attention Only' },
+                          ] as const).map((opt) => {
+                            const active = state.loraTargets === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => updateState({ loraTargets: opt.id as LoraTargets })}
+                                className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 text-xs font-medium ${
+                                  active
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                                    : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                        Optimizer
+                      </span>
+                      <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Optimizer">
+                        {([
+                          { id: 'adamw_fp32', label: 'AdamW FP32' },
+                          { id: 'adamw_8bit', label: '8-bit AdamW' },
+                          { id: 'sgd', label: 'SGD' },
+                        ] as const).map((opt) => {
+                          const active = state.optimizer === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => updateState({ optimizer: opt.id as OptimizerType })}
+                              className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 text-xs font-semibold ${
+                                active
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-[var(--color-text-muted)]">
+                          Multi-GPU Sharding
+                        </span>
+                        <InfoTip
+                          label="DDP vs ZeRO-2 vs ZeRO-3 / FSDP"
+                          body="DDP replicates full weights, gradients, and optimizer states on every GPU. ZeRO-2 shards optimizer states and gradients. ZeRO-3 / FSDP shards weights as well."
+                        />
+                      </div>
+                      <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Sharding strategy">
+                        {([
+                          { id: 'none', label: 'DDP' },
+                          { id: 'zero2', label: 'ZeRO-2' },
+                          { id: 'zero3', label: 'ZeRO-3 / FSDP' },
+                        ] as const).map((sh) => {
+                          const active = state.sharding === sh.id;
+                          return (
+                            <button
+                              key={sh.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => updateState({ sharding: sh.id as ShardingStrategy })}
+                              className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 text-xs font-semibold ${
+                                active
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
+                              }`}
+                            >
+                              {sh.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                        Micro-Batch per GPU
+                      </span>
+                      <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label="Micro-batch size">
+                        {[1, 2, 4, 8, 16, 32].map((b) => {
+                          const active = state.batchSize === b;
+                          return (
+                            <button
+                              key={b}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => updateState({ batchSize: b })}
+                              className={`min-h-[32px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold ${
+                                active
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
+                              }`}
+                            >
+                              {b}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
+          </div>
 
-            <div className={state.mode === 'inference' ? '' : 'sm:col-span-2'}>
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                {state.mode === 'inference' ? 'Concurrent Users (Batch)' : 'Micro-Batch Size'}
-              </span>
-              <div className="mt-1.5 flex gap-1.5" role="group" aria-label="Batch size">
-                {BATCH_OPTIONS.map((b) => {
-                  const active = state.batchSize === b;
-                  return (
-                    <button
-                      key={b}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => updateState({ batchSize: b })}
-                      className={`min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                        active
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                      }`}
-                    >
-                      {b}x
-                    </button>
-                  );
-                })}
+          {/* Quiet Example Quick-Jumps (Compact footer inside Controls panel) */}
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--color-border-subtle)] pt-3" role="group" aria-label="Example presets">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+              Examples:
+            </span>
+            {showcaseScenarios.map((sc) => {
+              const isSelected = activeScenarioId === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => updateState(sc.state, sc.id)}
+                  className={`min-h-[28px] cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                    isSelected
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  {sc.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN (Desktop Sticky): CALM, HIGH-SIGNAL LIVE VRAM TANK */}
+        <section
+          aria-label="Live GPU VRAM cutaway tank"
+          className={`flex flex-col gap-4 rounded-[var(--radius-xl)] border p-4 sm:p-6 ${
+            embedMode ? '' : 'lg:col-span-7 lg:sticky lg:top-[4.25rem]'
+          } ${
+            breakdown.status === 'oom'
+              ? 'border-[var(--color-domain-6)]/75 bg-[var(--color-bg-subtle)]'
+              : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)]'
+          }`}
+        >
+          {/* Header: Target + Big GB Readout + Fit Pill */}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
+                  {state.gpuCount}x {activeGpu.shortName}
+                </span>
+                {breakdown.cloudCostPerHr !== null && (
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 py-0.5 font-mono text-xs text-[var(--color-domain-5)]">
+                    ~${breakdown.cloudCostPerHr.toFixed(2)}/hr
+                  </span>
+                )}
               </div>
+
+              <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                <span className="font-mono text-3xl font-bold tracking-tight text-[var(--color-text)]">
+                  {round1(breakdown.totalVramGB)} GB
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-mono text-sm text-[var(--color-text-muted)]">
+                  <span>
+                    / {breakdown.usableGpuCapacityGB} GB{' '}
+                    {breakdown.isUnifiedSystem ? `usable (${breakdown.rawGpuCapacityGB} GB unified)` : 'VRAM'}
+                  </span>
+                  <InfoTip
+                    label="Binary GiB & Usable Pool"
+                    body="GPU VRAM uses binary gibibytes (1 GiB = 1024^3 bytes), while Hugging Face file downloads often display decimal GB. Unified memory systems reserve ~15% to 25% for the OS by default."
+                  />
+                </span>
+              </div>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold tracking-wide ${statusBadgeClasses}`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full bg-white ${
+                  breakdown.status === 'oom' && !prefersReducedMotion ? 'animate-pulse' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>{statusBadgeText}</span>
+            </span>
+          </div>
+
+          {/* Contextual Unified Memory Pool Toggle (ONLY when Unified Memory chip selected) */}
+          {breakdown.isUnifiedSystem && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
+              <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
+                <strong className="text-[var(--color-text)]">Unified GPU Pool:</strong>
+                <span>
+                  {Math.round(breakdown.unifiedUsableRatio * 100)}% ({breakdown.usableGpuCapacityGB} /{' '}
+                  {breakdown.rawGpuCapacityGB} GB)
+                </span>
+                <InfoTip
+                  label="Unified Memory GPU Limit"
+                  body={
+                    activeGpu.unifiedOsNote ??
+                    'macOS caps Metal wired GPU memory at ~75% by default. Power users can raise it to ~88% via sysctl iogpu.wired_limit_mb.'
+                  }
+                />
+              </div>
+              <button
+                type="button"
+                aria-pressed={state.unifiedOverride}
+                onClick={() => updateState({ unifiedOverride: !state.unifiedOverride })}
+                className={`min-h-[28px] cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                  state.unifiedOverride
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                }`}
+              >
+                {state.unifiedOverride
+                  ? `Tuned (${Math.round((activeGpu.maxUsableRatio ?? 0.88) * 100)}%)`
+                  : `Raise to ${Math.round((activeGpu.maxUsableRatio ?? 0.88) * 100)}%`}
+              </button>
+            </div>
+          )}
+
+          {/* Cutaway Memory Tank Bar */}
+          <div>
+            <div className="relative h-12 w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-1">
+              <div className="pointer-events-none absolute inset-0 flex" aria-hidden="true">
+                {[25, 50, 75].map((tick) => (
+                  <div
+                    key={tick}
+                    className="absolute bottom-0 top-0 border-l border-dashed border-[var(--color-border-subtle)]"
+                    style={{ left: `${(tick / 100) * limitMarkerPct}%` }}
+                  />
+                ))}
+              </div>
+
+              <div className="relative flex h-full w-full items-stretch gap-0.5 overflow-hidden rounded-[calc(var(--radius-lg)-4px)]">
+                {memoryLayers.map((layer) =>
+                  layer.gb > 0.01 ? (
+                    <div
+                      key={layer.id}
+                      className={`relative flex h-full items-center justify-center overflow-hidden rounded-[4px] ${transitionClass}`}
+                      style={{
+                        width: `${Math.max(1.2, layer.pctOfTank)}%`,
+                        backgroundColor: layer.color,
+                      }}
+                    >
+                      {layer.pctOfTank >= 18 && (
+                        <span className="truncate px-1.5 font-mono text-xs font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
+                          {layer.label} {round1(layer.gb)} GB
+                        </span>
+                      )}
+                    </div>
+                  ) : null,
+                )}
+
+                {breakdown.status !== 'oom' && breakdown.headroomGB > 0.2 && (
+                  <div className="flex flex-1 items-center justify-end pr-2.5">
+                    <span className="hidden font-mono text-xs text-[var(--color-text-muted)] sm:inline">
+                      {round1(breakdown.headroomGB)} GB free
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {breakdown.status === 'oom' && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-0 top-0 z-10 border-r-2 border-dashed border-[var(--color-domain-6)]"
+                  style={{ left: `${limitMarkerPct}%`, boxShadow: '0 0 12px var(--color-domain-6)' }}
+                />
+              )}
+            </div>
+
+            {/* Clean Inline Layer Breakdown (Replaces 3-4 tall redundant sub-cards!) */}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+              {memoryLayers.map((layer) => (
+                <div key={layer.id} className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                    style={{ backgroundColor: layer.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="text-[var(--color-text-muted)]">{layer.label}:</span>
+                  <strong className="font-mono text-[var(--color-text)]">{round1(layer.gb)} GB</strong>
+                  <span className="font-mono text-[var(--color-text-subtle)]">({Math.round(layer.pctOfTotal)}%)</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Contextual System RAM Offload Strip (ONLY when layers are offloaded) */}
+            {breakdown.ramOffloadGB > 0 && state.mode === 'inference' && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
+                <span className="text-[var(--color-text)]">
+                  System RAM Offload: <strong>{round1(breakdown.ramOffloadGB)} GB</strong> ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers)
+                </span>
+                <code className="font-mono text-xs text-[var(--color-accent-text)]">
+                  -ngl {breakdown.resolvedModel.layers - state.offloadLayers}
+                </code>
+              </div>
+            )}
+          </div>
+
+          {/* Contextual 1-Click "Make It Fit" Smart Fix Pills (ONLY on OOM) */}
+          {breakdown.status === 'oom' && breakdown.smartFixes.length > 0 && (
+            <div className="rounded-[var(--radius-lg)] border border-[var(--color-domain-6)]/50 bg-[var(--color-bg)] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--color-domain-6)]">
+                  Make It Fit (1-Click Fixes)
+                </span>
+                <span className="font-mono text-xs text-[var(--color-text-muted)]">
+                  Free {round1(breakdown.overflowGB)} GB
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {breakdown.smartFixes.map((fix) => (
+                  <button
+                    key={fix.id}
+                    type="button"
+                    onClick={() => updateState(fix.patch)}
+                    className="inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  >
+                    {fix.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Contextual Apple Silicon Multi-Chip Warning (ONLY when Mac + >1x) */}
+          {breakdown.appleMultiChipNote && (
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+              <strong className="text-[var(--color-text)]">Clustered Macs ({state.gpuCount}x):</strong> Runs over Thunderbolt / RDMA (MLX / Exo), scaling below NVLink.
+            </div>
+          )}
+
+          {/* 3 High-Signal Key Numbers (Compact single row!) */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
+              <span className="block font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                Max Context
+              </span>
+              <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
+                {breakdown.maxSafeContextTokens >= 1048576
+                  ? '1M+'
+                  : breakdown.maxSafeContextTokens > 0
+                    ? `~${formatContextLabel(breakdown.maxSafeContextTokens)}`
+                    : '0 (OOM)'}
+              </span>
+            </div>
+
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                  {state.mode === 'inference' ? 'Est. Speed' : 'Trainable'}
+                </span>
+                {state.mode === 'inference' && (
+                  <InfoTip
+                    align="right"
+                    label="Decode Speed Estimate"
+                    body="Streams active weights plus KV cache across GPU memory bandwidth, plus a realistic per-layer kernel launch and MoE router dispatch floor."
+                  />
+                )}
+              </div>
+              <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
+                {state.mode === 'inference'
+                  ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
+                  : breakdown.trainableParamsM >= 1000
+                    ? `${round1(breakdown.trainableParamsM / 1000)}B`
+                    : `${breakdown.trainableParamsM}M`}
+              </span>
+              {state.mode === 'inference' && breakdown.denseComparisonTokPerSec !== null && (
+                <span className="block text-[11px] font-medium text-[var(--color-domain-4)]">
+                  MoE vs ~{breakdown.denseComparisonTokPerSec} dense
+                </span>
+              )}
+            </div>
+
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                  {state.mode === 'inference' ? 'KV / 1K Tok' : 'Sharding'}
+                </span>
+                {state.mode === 'inference' && (
+                  <InfoTip
+                    align="right"
+                    label="Attention Compression"
+                    body="GQA shares KV heads across query heads (4x to 8x smaller). DeepSeek MLA compresses KV into 576 latent dims (50x+ smaller). Gemma 3/4 and Llama 4 SWA cap local layers to a fixed sliding window."
+                  />
+                )}
+              </div>
+              <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
+                {state.mode === 'inference'
+                  ? `${breakdown.kvPer1kTokensGB} GB`
+                  : state.sharding === 'zero3'
+                    ? 'ZeRO-3'
+                    : state.sharding === 'zero2'
+                      ? 'ZeRO-2'
+                      : 'DDP'}
+              </span>
+              {state.mode === 'inference' && breakdown.swaSavedPct > 0 && (
+                <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">
+                  SWA saves {breakdown.swaSavedPct}%
+                </span>
+              )}
             </div>
           </div>
 
-          {/* CPU / RAM Layer Offload Slider (Inference mode) */}
-          {state.mode === 'inference' && (
-            <div className="border-t border-[var(--color-border-subtle)] pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor={offloadSliderId}
-                  className="text-xs font-medium text-[var(--color-text-muted)]"
+          {/* Accessible Live Verdict */}
+          <p
+            aria-live="polite"
+            className="text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm"
+          >
+            <strong className="text-[var(--color-text)]">{breakdown.resolvedModel.shortName}:</strong>{' '}
+            {breakdown.verdict}
+          </p>
+
+          {/* Compact Collapsible Run Command Bar (1-click Copy without visual bloat!) */}
+          <div className="border-t border-[var(--color-border-subtle)] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={showRunCommand}
+                onClick={() => setShowRunCommand((v) => !v)}
+                className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-semibold text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+              >
+                <span>{showRunCommand ? 'Hide' : 'Show'} {breakdown.runCommandLabel}</span>
+                <span aria-hidden="true">{showRunCommand ? '▴' : '▾'}</span>
+              </button>
+
+              <div className="copy-control">
+                <button
+                  type="button"
+                  onClick={handleCopyRunCommand}
+                  className="inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                 >
-                  CPU / RAM Offload ({state.offloadLayers} / {breakdown.resolvedModel.layers} layers off GPU)
-                </label>
-                <span className="font-mono text-xs font-semibold text-[var(--color-text)]">
-                  {breakdown.ramOffloadGB > 0 ? `${round1(breakdown.ramOffloadGB)} GB RAM` : 'All on GPU'}
+                  <span>{cmdState === 'copied' ? 'Copied!' : 'Copy Run Command'}</span>
+                </button>
+                <span role="status" className={cmdStatus ? 'text-xs font-medium text-[var(--color-domain-4)]' : 'sr-only'}>
+                  {cmdStatus}
                 </span>
               </div>
-              <input
-                id={offloadSliderId}
-                type="range"
-                min={0}
-                max={breakdown.resolvedModel.layers}
-                step={1}
-                value={Math.min(state.offloadLayers, breakdown.resolvedModel.layers)}
-                onChange={(e) => updateState({ offloadLayers: Number(e.target.value) })}
-                className="vdb-range mt-1.5 w-full"
-              />
             </div>
-          )}
-        </div>
-      </section>
+
+            {showRunCommand && (
+              <pre className="mt-2 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs text-[var(--color-text)]">
+                <code>{breakdown.runCommand}</code>
+              </pre>
+            )}
+          </div>
+        </section>
+      </div>
 
       {/* =================================================================== */}
       {/* VISUAL 2: INTERACTIVE "CONTEXT CLIFF" SVG CHART                     */}
@@ -1462,13 +2083,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-3)]">
-              Visual 2 · Memory Growth Curve
+            <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[var(--color-domain-3)]">
+              Context Cliff Curve (2K to {formatContextLabel(maxCtx)})
             </span>
             <h2 id={cliffHeadingId} className="mt-0.5 text-base font-bold text-[var(--color-text)] sm:text-lg">
               {state.mode === 'inference'
-                ? 'The Context Cliff: Why Attention Architecture Decides Long Context'
-                : 'Sequence Length Cliff: Activation Memory With vs Without Checkpointing'}
+                ? 'Where Long Context Hits Your GPU Wall (MHA vs GQA vs MLA)'
+                : 'Sequence Length Cliff: Gradient Checkpointing Savings'}
             </h2>
           </div>
 
@@ -1476,7 +2097,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             type="button"
             aria-pressed={showAttentionComparison}
             onClick={() => setShowAttentionComparison((v) => !v)}
-            className={`min-h-[36px] cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+            className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
               showAttentionComparison
                 ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
                 : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
@@ -1484,21 +2105,20 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           >
             {state.mode === 'inference'
               ? showAttentionComparison
-                ? 'Comparing MHA vs GQA vs MLA'
-                : 'Compare MHA vs GQA vs MLA'
+                ? 'Showing MHA / GQA / MLA'
+                : 'Compare MHA / GQA / MLA'
               : showAttentionComparison
-                ? 'Showing Checkpointing Comparison'
-                : 'Compare Grad Checkpointing'}
+                ? 'Showing Checkpointing'
+                : 'Compare Checkpointing'}
           </button>
         </div>
 
-        {/* Declarative React SVG Plot */}
         <div className="mt-4 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-2">
           <svg
             viewBox={`0 0 ${svgW} ${svgH}`}
             className="h-auto w-full"
             role="img"
-            aria-label={`Context Cliff chart plotting VRAM in GB across 2K to 128K tokens against your ${cliffSeries.gpuLimitGB} GB GPU limit.`}
+            aria-label={`Context Cliff chart plotting VRAM in GB across 2K to ${formatContextLabel(maxCtx)} tokens against your ${cliffSeries.gpuLimitGB} GB usable GPU limit.`}
           >
             <defs>
               <clipPath id={clipPathId}>
@@ -1506,223 +2126,71 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </clipPath>
             </defs>
 
-            {/* Horizontal grid lines + Y axis labels */}
             {yTicks.map((t) => (
               <g key={t.gb}>
-                <line
-                  x1={padL}
-                  y1={t.y}
-                  x2={svgW - padR}
-                  y2={t.y}
-                  stroke="var(--color-border-subtle)"
-                  strokeWidth="1"
-                />
-                <text
-                  x={padL - 10}
-                  y={t.y + 4}
-                  textAnchor="end"
-                  fill="var(--color-text-subtle)"
-                  fontSize="11"
-                  fontFamily="JetBrains Mono, monospace"
-                >
-                  {t.gb}G
+                <line x1={padL} y1={t.y} x2={svgW - padR} y2={t.y} stroke="var(--color-border-subtle)" strokeWidth="1" />
+                <text x={padL - 10} y={t.y + 4} textAnchor="end" fill="var(--color-text-muted)" fontSize="11" fontFamily="JetBrains Mono, monospace">
+                  {t.gb} GB
                 </text>
               </g>
             ))}
 
-            {/* X axis labels */}
             {xTicks.map((ctx) => {
               const x = xScale(ctx);
               return (
                 <g key={ctx}>
-                  <line
-                    x1={x}
-                    y1={padT + plotH}
-                    x2={x}
-                    y2={padT + plotH + 5}
-                    stroke="var(--color-border)"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={x}
-                    y={padT + plotH + 20}
-                    textAnchor="middle"
-                    fill="var(--color-text-subtle)"
-                    fontSize="11"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
+                  <line x1={x} y1={padT + plotH} x2={x} y2={padT + plotH + 5} stroke="var(--color-border)" strokeWidth="1" />
+                  <text x={x} y={padT + plotH + 20} textAnchor="middle" fill="var(--color-text-muted)" fontSize="11" fontFamily="JetBrains Mono, monospace">
                     {formatContextLabel(ctx)}
                   </text>
                 </g>
               );
             })}
 
-            {/* Axis Titles */}
-            <text
-              x={padL + plotW / 2}
-              y={svgH - 6}
-              textAnchor="middle"
-              fill="var(--color-text-subtle)"
-              fontSize="11"
-              fontFamily="Inter, sans-serif"
-            >
+            <text x={padL + plotW / 2} y={svgH - 6} textAnchor="middle" fill="var(--color-text-muted)" fontSize="11" fontFamily="Inter, sans-serif">
               Context Length (Tokens)
             </text>
 
-            {/* Clipped Data Area */}
             <g clipPath={`url(#${clipPathId})`}>
-              {/* Constant Weights Floor band */}
-              <rect
-                x={padL}
-                y={weightsFloorY}
-                width={plotW}
-                height={Math.max(0, padT + plotH - weightsFloorY)}
-                fill="var(--color-accent)"
-                opacity="0.16"
-              />
-              <line
-                x1={padL}
-                y1={weightsFloorY}
-                x2={padL + plotW}
-                y2={weightsFloorY}
-                stroke="var(--color-accent)"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
-                opacity="0.7"
-              />
+              <rect x={padL} y={weightsFloorY} width={plotW} height={Math.max(0, padT + plotH - weightsFloorY)} fill="var(--color-accent)" opacity="0.16" />
+              <line x1={padL} y1={weightsFloorY} x2={padL + plotW} y2={weightsFloorY} stroke="var(--color-accent)" strokeWidth="1.2" strokeDasharray="3 3" opacity="0.7" />
 
-              {/* Active KV Cache growing wedge */}
               <path d={activeAreaPath} fill="var(--color-domain-3)" opacity="0.18" />
 
-              {/* Comparison curves: MHA, GQA, MLA */}
               {showAttentionComparison && (
                 <>
-                  <path
-                    d={mhaLinePath}
-                    fill="none"
-                    stroke="var(--color-domain-5)"
-                    strokeWidth="2"
-                    strokeDasharray="6 4"
-                    opacity="0.9"
-                  />
-                  <path
-                    d={gqaLinePath}
-                    fill="none"
-                    stroke="var(--color-domain-3)"
-                    strokeWidth="2"
-                    strokeDasharray="4 3"
-                    opacity="0.75"
-                  />
+                  <path d={mhaLinePath} fill="none" stroke="var(--color-domain-5)" strokeWidth="2" strokeDasharray="6 4" opacity="0.9" />
+                  <path d={gqaLinePath} fill="none" stroke="var(--color-domain-3)" strokeWidth="2" strokeDasharray="4 3" opacity="0.75" />
                   {state.mode === 'inference' && (
-                    <path
-                      d={mlaLinePath}
-                      fill="none"
-                      stroke="var(--color-domain-4)"
-                      strokeWidth="2"
-                      strokeDasharray="2 3"
-                      opacity="0.95"
-                    />
+                    <path d={mlaLinePath} fill="none" stroke="var(--color-domain-4)" strokeWidth="2" strokeDasharray="2 3" opacity="0.95" />
                   )}
                 </>
               )}
 
-              {/* Active primary curve */}
-              <path
-                d={activeLinePath}
-                fill="none"
-                stroke="var(--color-domain-3)"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
+              <path d={activeLinePath} fill="none" stroke="var(--color-domain-3)" strokeWidth="3" strokeLinecap="round" />
 
-              {/* Current selected context vertical guide */}
-              <line
-                x1={currentCtxX}
-                y1={padT}
-                x2={currentCtxX}
-                y2={padT + plotH}
-                stroke="var(--color-text-subtle)"
-                strokeWidth="1"
-                strokeDasharray="2 3"
-                opacity="0.6"
-              />
-              <circle
-                cx={currentCtxX}
-                cy={currentTotalY}
-                r="5"
-                fill="var(--color-accent)"
-                stroke="var(--color-bg)"
-                strokeWidth="2"
-              />
+              <line x1={currentCtxX} y1={padT} x2={currentCtxX} y2={padT + plotH} stroke="var(--color-text-muted)" strokeWidth="1" strokeDasharray="2 3" opacity="0.6" />
+              <circle cx={currentCtxX} cy={currentTotalY} r="5" fill="var(--color-accent)" stroke="var(--color-bg)" strokeWidth="2" />
             </g>
 
-            {/* Horizontal GPU Capacity Limit Line */}
-            <line
-              x1={padL}
-              y1={gpuLimitY}
-              x2={padL + plotW}
-              y2={gpuLimitY}
-              stroke="var(--color-domain-6)"
-              strokeWidth="1.8"
-              strokeDasharray="6 4"
-            />
+            <line x1={padL} y1={gpuLimitY} x2={padL + plotW} y2={gpuLimitY} stroke="var(--color-domain-6)" strokeWidth="1.8" strokeDasharray="6 4" />
 
-            {/* GPU Limit Pill Label */}
-            <g transform={`translate(${padL + plotW - 146}, ${Math.max(padT + 2, gpuLimitY - 22)})`}>
-              <rect
-                width="142"
-                height="18"
-                rx="9"
-                fill="var(--color-bg-elevated)"
-                stroke="var(--color-domain-6)"
-                strokeWidth="1"
-              />
-              <text
-                x="71"
-                y="12.5"
-                textAnchor="middle"
-                fill="var(--color-domain-6)"
-                fontSize="10"
-                fontWeight="700"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                GPU LIMIT: {cliffSeries.gpuLimitGB} GB
+            <g transform={`translate(${padL + plotW - 156}, ${Math.max(padT + 2, gpuLimitY - 22)})`}>
+              <rect width="152" height="18" rx="9" fill="var(--color-bg-elevated)" stroke="var(--color-domain-6)" strokeWidth="1" />
+              <text x="76" y="12.5" textAnchor="middle" fill="var(--color-domain-6)" fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                USABLE LIMIT: {cliffSeries.gpuLimitGB} GB
               </text>
             </g>
 
-            {/* Glowing Intersection Marker at Exact OOM Context Cliff */}
             {activeCliffX !== null && (
               <g>
                 <circle cx={activeCliffX} cy={gpuLimitY} r="11" fill="var(--color-domain-6)" opacity="0.24" />
-                <circle
-                  cx={activeCliffX}
-                  cy={gpuLimitY}
-                  r="5.5"
-                  fill="var(--color-domain-6)"
-                  stroke="var(--color-bg)"
-                  strokeWidth="2"
-                />
+                <circle cx={activeCliffX} cy={gpuLimitY} r="5.5" fill="var(--color-domain-6)" stroke="var(--color-bg)" strokeWidth="2" />
                 <g
-                  transform={`translate(${Math.min(
-                    padL + plotW - 134,
-                    Math.max(padL + 6, activeCliffX - 58),
-                  )}, ${Math.min(padT + plotH - 24, gpuLimitY + 10)})`}
+                  transform={`translate(${Math.min(padL + plotW - 134, Math.max(padL + 6, activeCliffX - 58))}, ${Math.min(padT + plotH - 24, gpuLimitY + 10)})`}
                 >
-                  <rect
-                    width="116"
-                    height="20"
-                    rx="6"
-                    fill="var(--color-domain-6)"
-                  />
-                  <text
-                    x="58"
-                    y="13.5"
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize="10.5"
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
+                  <rect width="116" height="20" rx="6" fill="var(--color-domain-6)" />
+                  <text x="58" y="13.5" textAnchor="middle" fill="#ffffff" fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
                     OOM @ {formatContextLabel(cliffSeries.activeCliffTokens)}
                   </text>
                 </g>
@@ -1731,113 +2199,117 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           </svg>
         </div>
 
-        {/* Comparison Legend & Plain-English Takeaway */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
-              <span className="h-2.5 w-4 rounded-sm bg-[var(--color-accent)] opacity-60" aria-hidden="true" />
-              <span>Weights Floor ({round1(cliffSeries.points[0]?.weightsFloorGB ?? 0)} GB)</span>
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[var(--color-text-muted)]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-4 rounded-sm bg-[var(--color-accent)] opacity-60" aria-hidden="true" />
+            <span>Static Floor ({round1(cliffSeries.points[0]?.weightsFloorGB ?? 0)} GB)</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-4 bg-[var(--color-domain-3)]" aria-hidden="true" />
+            <span>
+              Active ({state.mode === 'inference' ? breakdown.resolvedModel.attentionType.toUpperCase() : state.mode.toUpperCase()}
+              {breakdown.swaSavedPct > 0 ? ' + SWA' : ''})
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
-              <span className="h-0.5 w-4 bg-[var(--color-domain-3)]" aria-hidden="true" />
-              <span>
-                Active ({state.mode === 'inference' ? breakdown.resolvedModel.attentionType.toUpperCase() : state.mode.toUpperCase()})
-              </span>
-            </span>
-            {showAttentionComparison && state.mode === 'inference' && (
-              <>
-                <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                  <span className="h-0.5 w-4 border-t-2 border-dashed border-[var(--color-domain-5)]" aria-hidden="true" />
-                  <span>
-                    MHA Cliff:{' '}
-                    <strong className="font-mono text-[var(--color-text)]">
-                      {cliffSeries.mhaCliffTokens > 0
-                        ? cliffSeries.mhaCliffTokens >= 131072
-                          ? '128K+'
-                          : formatContextLabel(cliffSeries.mhaCliffTokens)
-                        : 'OOM'}
-                    </strong>
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                  <span className="h-0.5 w-4 border-t-2 border-dashed border-[var(--color-domain-3)]" aria-hidden="true" />
-                  <span>
-                    GQA Cliff:{' '}
-                    <strong className="font-mono text-[var(--color-text)]">
-                      {cliffSeries.gqaCliffTokens > 0
-                        ? cliffSeries.gqaCliffTokens >= 131072
-                          ? '128K+'
-                          : formatContextLabel(cliffSeries.gqaCliffTokens)
-                        : 'OOM'}
-                    </strong>
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                  <span className="h-0.5 w-4 border-t-2 border-dotted border-[var(--color-domain-4)]" aria-hidden="true" />
-                  <span>
-                    MLA Cliff:{' '}
-                    <strong className="font-mono text-[var(--color-text)]">
-                      {cliffSeries.mlaCliffTokens > 0
-                        ? cliffSeries.mlaCliffTokens >= 131072
-                          ? '128K+'
-                          : formatContextLabel(cliffSeries.mlaCliffTokens)
-                        : 'OOM'}
-                    </strong>
-                  </span>
-                </span>
-              </>
-            )}
-            {showAttentionComparison && state.mode !== 'inference' && (
-              <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
+          </span>
+          {showAttentionComparison && state.mode === 'inference' && (
+            <>
+              <span className="inline-flex items-center gap-1.5">
                 <span className="h-0.5 w-4 border-t-2 border-dashed border-[var(--color-domain-5)]" aria-hidden="true" />
-                <span>No Grad Checkpointing (amber dashed)</span>
+                <span>
+                  MHA:{' '}
+                  <strong className="font-mono text-[var(--color-text)]">
+                    {cliffSeries.mhaCliffTokens > 0 ? formatContextLabel(cliffSeries.mhaCliffTokens) : 'OOM'}
+                  </strong>
+                </span>
               </span>
-            )}
-          </div>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-4 border-t-2 border-dashed border-[var(--color-domain-3)]" aria-hidden="true" />
+                <span>
+                  GQA:{' '}
+                  <strong className="font-mono text-[var(--color-text)]">
+                    {cliffSeries.gqaCliffTokens > 0 ? formatContextLabel(cliffSeries.gqaCliffTokens) : 'OOM'}
+                  </strong>
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-4 border-t-2 border-dotted border-[var(--color-domain-4)]" aria-hidden="true" />
+                <span>
+                  MLA:{' '}
+                  <strong className="font-mono text-[var(--color-text)]">
+                    {cliffSeries.mlaCliffTokens > 0 ? formatContextLabel(cliffSeries.mlaCliffTokens) : 'OOM'}
+                  </strong>
+                </span>
+              </span>
+            </>
+          )}
         </div>
       </section>
 
       {/* =================================================================== */}
-      {/* VISUAL 3: "CAN MY HARDWARE RUN IT?" LIVE HARDWARE MATRIX            */}
+      {/* VISUAL 3: CURATED HARDWARE COMPARISON (9 KEY TIERS -> EXPAND TO 45) */}
       {/* =================================================================== */}
       {!embedMode && (
         <section
           aria-labelledby={matrixHeadingId}
           className="rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 sm:p-6"
         >
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-4)]">
-                Visual 3 · Live Compatibility Grid
+              <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[var(--color-domain-4)]">
+                Hardware Comparison ({filteredHardware.length} of {hardwareRows.length} shown)
               </span>
               <h2 id={matrixHeadingId} className="mt-0.5 text-base font-bold text-[var(--color-text)] sm:text-lg">
-                Can My Hardware Run {breakdown.resolvedModel.shortName} ({breakdown.effectiveQuantLabel})?
+                Can Other GPUs &amp; Macs Run {breakdown.resolvedModel.shortName}?
               </h2>
-              <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                Click any GPU or Mac below to switch your target hardware immediately.
-              </p>
             </div>
 
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter hardware category">
-              {(['All', ...GPU_GROUPS] as const).map((cat) => {
-                const active = matrixFilter === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setMatrixFilter(cat)}
-                    className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                      active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5" role="group" aria-label="Sort hardware">
+                {([
+                  { id: 'vram', label: 'Popular' },
+                  { id: 'speed', label: 'Fastest' },
+                  { id: 'value', label: 'tok/s per $' },
+                ] as const).map((s) => {
+                  const active = matrixSort === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setMatrixSort(s.id)}
+                      className={`min-h-[30px] cursor-pointer rounded-full px-2.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-[var(--color-accent)] text-white'
+                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter hardware category">
+            {GPU_FILTER_CATS.map((cat) => {
+              const active = matrixFilter === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setMatrixFilter(cat)}
+                  className={`min-h-[32px] cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1867,11 +2339,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   key={row.gpu.id}
                   type="button"
                   onClick={() => {
-                    updateState({
-                      gpuId: row.gpu.id,
-                      gpuCount: 1,
-                      offloadLayers: 0,
-                    });
+                    updateState({ gpuId: row.gpu.id, gpuCount: 1, offloadLayers: 0 });
                   }}
                   className={`flex cursor-pointer flex-col gap-2 rounded-[var(--radius-lg)] border p-3.5 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                     isSelected
@@ -1884,42 +2352,69 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       <span className="block truncate text-sm font-semibold text-[var(--color-text)]">
                         {row.gpu.shortName}
                       </span>
-                      <span className="block font-mono text-[11px] text-[var(--color-text-subtle)]">
-                        {row.gpu.vramGB} GB · {row.gpu.bandwidthGBs} GB/s
+                      <span className="block font-mono text-xs text-[var(--color-text-muted)]">
+                        {row.gpu.isUnified
+                          ? `${row.usableVramGB} GB usable · ${row.gpu.bandwidthGBs} GB/s`
+                          : `${row.gpu.vramGB} GB · ${row.gpu.bandwidthGBs.toLocaleString()} GB/s`}
                       </span>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${pillClass}`}
-                    >
+                    <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${pillClass}`}>
                       {statusLabel}
                     </span>
                   </div>
 
-                  {/* Mini utilization bar */}
                   <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
                     <div
                       className={`h-full rounded-full ${transitionClass}`}
-                      style={{
-                        width: `${Math.min(100, row.utilizationPct)}%`,
-                        backgroundColor: barColor,
-                      }}
+                      style={{ width: `${Math.min(100, row.utilizationPct)}%`, backgroundColor: barColor }}
                     />
                   </div>
 
-                  <div className="flex items-center justify-between font-mono text-[11px] text-[var(--color-text-muted)]">
-                    <span>{row.utilizationPct}% VRAM</span>
+                  <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-[var(--color-text-muted)]">
+                    <span>{row.utilizationPct}% used</span>
                     <span>
                       {row.estimatedTokPerSec !== null
                         ? `~${row.estimatedTokPerSec} tok/s${row.status === 'oom' ? ` (${row.minGpusNeeded}x)` : ''}`
                         : row.maxSafeContextTokens > 0
                           ? `Max ${formatContextLabel(row.maxSafeContextTokens)}`
-                          : 'Exceeds 1x'}
+                          : 'Needs cluster'}
                     </span>
                   </div>
+
+                  {(row.gpu.priceUsd || row.gpu.cloudUsdPerHr) && (
+                    <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-1.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                      <span>
+                        {row.gpu.priceUsd
+                          ? `~$${row.gpu.priceUsd.toLocaleString()}`
+                          : `~$${row.gpu.cloudUsdPerHr?.toFixed(2)}/hr cloud`}
+                      </span>
+                      {row.tokPerSecPer1kUsd !== null && (
+                        <span className="text-[var(--color-accent-text)]">
+                          {row.tokPerSecPer1kUsd} tok/s per $1K
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </button>
               );
             })}
           </div>
+
+          {/* Progressive Expander: Show all 45 GPUs & Macs on demand */}
+          {matrixFilter === 'All' && matrixSort === 'vram' && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                aria-expanded={showAllHardware}
+                onClick={() => setShowAllHardware((v) => !v)}
+                className="min-h-[38px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              >
+                {showAllHardware
+                  ? 'Show top 9 benchmark GPUs'
+                  : `Compare all ${hardwareRows.length} GPUs & Macs (+${hardwareRows.length - filteredHardware.length} more)`}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

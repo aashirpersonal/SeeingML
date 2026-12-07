@@ -420,11 +420,11 @@ function main() {
     },
     {
       filename: 'confusion-matrix-calculator.png',
-      badgeLabel: 'INTERACTIVE TOOL · EMBEDDABLE',
+      badgeLabel: 'INTERACTIVE CALCULATOR · EMBEDDABLE',
       accent: '#4aaa80',
-      title: 'Confusion Matrix, F1 & ROC-AUC Playground',
-      subtitle: 'Drag live decision thresholds, hover any metric to spotlight numerator & denominator cells, and analyze 2x2, 3x3, or 4x4 matrices.',
-      footerMeta: 'Precision · Recall · F1 · ROC-AUC · PR-AUC · MCC',
+      title: 'Confusion Matrix Calculator: F1 & ROC-AUC',
+      subtitle: 'Enter 2x2/3x3/4x4 counts or paste y_true/y_score for real ROC & PR curves, Sensitivity, Specificity, Wilson 95% CIs, and Python code.',
+      footerMeta: 'Precision · Recall · Specificity · F1 · ROC-AUC · MCC',
       footerUrl: 'seeingml.com/tools/confusion-matrix-calculator',
       rightPanelSvg: buildVisualPanel({
         visualInner: variants.get('confusion-matrix-calculator') ?? '',

@@ -14,25 +14,42 @@ import {
   DEFAULT_MATRICES_BY_SIZE,
   DEFAULT_PLAYGROUND_STATE,
   MATRIX_PRESETS,
+  PREDICTION_SAMPLE_DATASETS,
+  SCORE_SAMPLE_DATASETS,
   THRESHOLD_SCENARIOS,
   computeBinaryMetrics,
+  computeEmpiricalCurves,
   computeMultiClassMetrics,
   computeThresholdScenario,
+  formatCI,
   formatPct,
+  formatRatio,
   formatScore,
+  generateEmpiricalRocSklearnSnippet,
+  generateMetricsCsv,
+  generateMetricsMarkdownTable,
   generateSklearnSnippet,
   getScenarioPreset,
+  normalizeMatrixToActualRows,
   parseMatrixInput,
   parsePlaygroundFromSearch,
+  parsePredictionsInput,
+  parseScoresInput,
   round2,
   serializePlaygroundToQuery,
+  type ActualAxis,
   type BinaryMetricKey,
   type BinaryMetrics,
+  type CalculatorInputTab,
+  type CutoffMarkerPoint,
   type MatrixSize,
   type MultiClassMetrics,
   type PlaygroundMode,
   type PlaygroundState,
+  type PrPoint,
+  type RocPoint,
   type ScenarioId,
+  type ScoreSample,
   type ThresholdScenarioResult,
 } from '@lib/utils/confusionMatrixEngine';
 import { EmbedButton } from '@components/ui/EmbedButton';
@@ -49,6 +66,7 @@ interface MatrixSpotlight {
   readonly label: string;
   readonly plainEnglish: string;
   readonly formulaSummary: string;
+  /** Stored in canonical [actualIdx, predIdx] coordinates */
   readonly numeratorCoords: ReadonlySet<string>;
   readonly denominatorCoords: ReadonlySet<string>;
 }
@@ -102,7 +120,6 @@ function InfoTip({ title, body, example, formula, label }: InfoTipProps) {
         el.showPopover?.();
       }
     } catch {
-      // Fallback for environments without native Popover API
       setIsOpen(true);
     }
   }, []);
@@ -144,7 +161,7 @@ function InfoTip({ title, body, example, formula, label }: InfoTipProps) {
       try {
         if (el) currentlyOpen = el.matches(':popover-open');
       } catch {
-        // Use React state
+        // Fallback to React state
       }
       if (currentlyOpen && pinnedRef.current) {
         pinnedRef.current = false;
@@ -217,6 +234,528 @@ function InfoTip({ title, body, example, formula, label }: InfoTipProps) {
   );
 }
 
+interface DualRocPrCurvesProps {
+  readonly heading: string;
+  readonly subtitle: string;
+  readonly rocCurve: readonly RocPoint[];
+  readonly prCurve: readonly PrPoint[];
+  readonly rocAuc: number;
+  readonly prAuc: number;
+  readonly prevalence: number;
+  readonly activeRocPoint: RocPoint;
+  readonly activePrPoint: PrPoint;
+  readonly bestF1Marker: CutoffMarkerPoint;
+  readonly bestYoudenMarker: CutoffMarkerPoint;
+  readonly formatThreshold: (t: number) => string;
+  readonly onSelectThreshold: (t: number) => void;
+  readonly showImbalancedCallout?: boolean;
+  readonly actualNegatives?: number;
+}
+
+/**
+ * Shared declarative SVG dual ROC + Precision-Recall curve widget with:
+ * - Active threshold dot matching the exact 2x2 matrix counts
+ * - Best F1 (emerald diamond) & Max Youden's J (amber triangle) markers on both curves
+ * - Bottom-left PR baseline badge (zero overlap with the PR curve even at 1% prevalence)
+ */
+function DualRocPrCurves({
+  heading,
+  subtitle,
+  rocCurve,
+  prCurve,
+  rocAuc,
+  prAuc,
+  prevalence,
+  activeRocPoint,
+  activePrPoint,
+  bestF1Marker,
+  bestYoudenMarker,
+  formatThreshold,
+  onSelectThreshold,
+  showImbalancedCallout = false,
+  actualNegatives = 0,
+}: DualRocPrCurvesProps) {
+  const rocClipId = useId();
+  const prClipId = useId();
+
+  const W = 340;
+  const H = 236;
+  const PAD = { top: 22, right: 20, bottom: 40, left: 46 };
+  const PW = W - PAD.left - PAD.right;
+  const PH = H - PAD.top - PAD.bottom;
+
+  const cx = (v: number) => round2(PAD.left + Math.max(0, Math.min(1, v)) * PW);
+  const cy = (v: number) => round2(PAD.top + (1 - Math.max(0, Math.min(1, v))) * PH);
+
+  const rocStroke = useMemo(
+    () =>
+      rocCurve
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${cx(p.fpr)} ${cy(p.tpr)}`)
+        .join(' '),
+    [rocCurve],
+  );
+  const rocArea = `${rocStroke} L ${cx(1)} ${cy(0)} L ${cx(0)} ${cy(0)} Z`;
+
+  const prStroke = useMemo(
+    () =>
+      prCurve
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${cx(p.recall)} ${cy(p.precision)}`)
+        .join(' '),
+    [prCurve],
+  );
+  const prArea = `${prStroke} L ${cx(1)} ${cy(0)} L ${cx(0)} ${cy(0)} Z`;
+
+  const baselineY = cy(prevalence);
+  // Place baseline pill at bottom-left where the PR curve (starting top-left) never overlaps
+  const baselineLabelY = prevalence > 0.82 ? Math.min(cy(0) - 8, baselineY + 14) : Math.max(PAD.top + 14, baselineY - 7);
+
+  const diamondPath = (x: number, y: number, r = 5.2) =>
+    `M ${x} ${round2(y - r)} L ${round2(x + r)} ${y} L ${x} ${round2(y + r)} L ${round2(x - r)} ${y} Z`;
+  const trianglePath = (x: number, y: number, r = 5.4) =>
+    `M ${x} ${round2(y - r)} L ${round2(x + r)} ${round2(y + r * 0.85)} L ${round2(x - r)} ${round2(y + r * 0.85)} Z`;
+
+  const f1RocX = cx(bestF1Marker.fpr);
+  const f1RocY = cy(bestF1Marker.tpr);
+  const yjRocX = cx(bestYoudenMarker.fpr);
+  const yjRocY = cy(bestYoudenMarker.tpr);
+
+  const f1PrX = cx(bestF1Marker.recall);
+  const f1PrY = cy(bestF1Marker.precision);
+  const yjPrX = cx(bestYoudenMarker.recall);
+  const yjPrY = cy(bestYoudenMarker.precision);
+
+  const activeRocX = cx(activeRocPoint.fpr);
+  const activeRocY = cy(activeRocPoint.tpr);
+  const activePrX = cx(activePrPoint.recall);
+  const activePrY = cy(activePrPoint.precision);
+
+  return (
+    <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-bold text-[var(--color-text)]">{heading}</h2>
+            <InfoTip
+              title="Why inspect ROC & Precision-Recall curves?"
+              body="A confusion matrix captures ONE cutoff. These two curves sweep every possible cutoff, showing overall ranking quality plus where Max F1 (emerald diamond) and Max Youden's J (amber triangle) sit."
+              example="Click either optimal cutoff chip below to snap the live matrix directly to that threshold."
+            />
+          </div>
+          <p className="mt-0.5 text-xs text-[var(--color-text-subtle)]">{subtitle}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+          <span className="rounded-full border border-[var(--color-accent)]/50 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-bold text-[var(--color-accent-text)]">
+            ROC-AUC {formatScore(rocAuc)}
+          </span>
+          <span className="rounded-full border border-[var(--color-domain-4)]/50 bg-[var(--color-domain-4)]/15 px-2.5 py-0.5 font-bold text-[var(--color-domain-4)]">
+            PR-AUC {formatScore(prAuc)}
+          </span>
+        </div>
+      </div>
+
+      {/* Clickable Optimal Cutoff Chips */}
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+        <button
+          type="button"
+          onClick={() => onSelectThreshold(bestF1Marker.threshold)}
+          className="inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-domain-4)]/55 bg-[var(--color-domain-4)]/12 px-3 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)]/22 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
+          <span aria-hidden="true">◆</span>
+          <span>
+            Max F1 ({formatScore(bestF1Marker.scoreValue)}) @ {formatThreshold(bestF1Marker.threshold)}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectThreshold(bestYoudenMarker.threshold)}
+          className="inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-domain-5)]/55 bg-[var(--color-domain-5)]/12 px-3 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-domain-5)] transition-colors hover:bg-[var(--color-domain-5)]/22 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
+          <span aria-hidden="true">▲</span>
+          <span>
+            Max Youden&apos;s J ({formatScore(bestYoudenMarker.scoreValue)}) @ {formatThreshold(bestYoudenMarker.threshold)}
+          </span>
+        </button>
+
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+          Active cutoff ({formatThreshold(activeRocPoint.threshold)})
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {/* ROC Curve */}
+        <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-3">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-text)]">
+              <span>ROC Curve (FPR vs TPR)</span>
+              <InfoTip
+                title="ROC Curve & ROC-AUC"
+                body="Plots Recall (Sensitivity / TPR) vs False Positive Rate (FPR) across every cutoff. Curves hugging the top-left corner are stronger (0.50 = random coin flip, 1.00 = perfect)."
+                example={`ROC-AUC = ${formatScore(rocAuc)} means a random positive outranks a random negative ${formatPct(rocAuc)} of the time.`}
+              />
+            </span>
+            <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
+              FPR {formatScore(activeRocPoint.fpr, 3)} · TPR {formatScore(activeRocPoint.tpr, 3)}
+            </span>
+          </div>
+
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="h-auto w-full select-none"
+            role="img"
+            aria-label={`ROC curve with area under curve ${formatScore(rocAuc)}. Active cutoff at FPR ${formatScore(activeRocPoint.fpr, 3)} and TPR ${formatScore(activeRocPoint.tpr, 3)}.`}
+          >
+            <defs>
+              <clipPath id={rocClipId}>
+                <rect x={PAD.left} y={PAD.top} width={PW} height={PH} />
+              </clipPath>
+            </defs>
+
+            <rect
+              x={PAD.left}
+              y={PAD.top}
+              width={PW}
+              height={PH}
+              fill="var(--color-bg)"
+              stroke="var(--color-border)"
+              strokeWidth="1"
+            />
+
+            {[0.25, 0.5, 0.75].map((t) => (
+              <g key={t}>
+                <line
+                  x1={cx(t)}
+                  y1={PAD.top}
+                  x2={cx(t)}
+                  y2={PAD.top + PH}
+                  stroke="var(--color-border-subtle)"
+                  strokeWidth="0.9"
+                  strokeDasharray="2 3"
+                />
+                <line
+                  x1={PAD.left}
+                  y1={cy(t)}
+                  x2={PAD.left + PW}
+                  y2={cy(t)}
+                  stroke="var(--color-border-subtle)"
+                  strokeWidth="0.9"
+                  strokeDasharray="2 3"
+                />
+              </g>
+            ))}
+
+            <line
+              x1={cx(0)}
+              y1={cy(0)}
+              x2={cx(1)}
+              y2={cy(1)}
+              stroke="var(--color-text-subtle)"
+              strokeWidth="1.2"
+              strokeDasharray="4 4"
+              opacity="0.7"
+            />
+            <text
+              x={cx(0.56)}
+              y={cy(0.42)}
+              fill="var(--color-text-subtle)"
+              fontFamily="var(--font-mono)"
+              fontSize="9"
+            >
+              Random (0.50)
+            </text>
+
+            <g clipPath={`url(#${rocClipId})`}>
+              <path d={rocArea} fill="var(--color-accent)" opacity="0.16" />
+              <path
+                d={rocStroke}
+                fill="none"
+                stroke="var(--color-accent)"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+
+            {/* Optimal cutoff markers directly on ROC curve */}
+            <path
+              d={trianglePath(yjRocX, yjRocY)}
+              fill="var(--color-domain-5)"
+              stroke="var(--color-bg)"
+              strokeWidth="1.4"
+            />
+            <path
+              d={diamondPath(f1RocX, f1RocY)}
+              fill="var(--color-domain-4)"
+              stroke="var(--color-bg)"
+              strokeWidth="1.4"
+            />
+
+            {/* Active cutoff crosshairs + dot */}
+            <line
+              x1={activeRocX}
+              y1={activeRocY}
+              x2={activeRocX}
+              y2={cy(0)}
+              stroke="var(--color-accent)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+              opacity="0.75"
+            />
+            <line
+              x1={PAD.left}
+              y1={activeRocY}
+              x2={activeRocX}
+              y2={activeRocY}
+              stroke="var(--color-accent)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+              opacity="0.75"
+            />
+            <circle cx={activeRocX} cy={activeRocY} r="8.5" fill="var(--color-accent)" opacity="0.25" />
+            <circle
+              cx={activeRocX}
+              cy={activeRocY}
+              r="4.5"
+              fill="var(--color-accent)"
+              stroke="var(--color-bg)"
+              strokeWidth="1.8"
+            />
+
+            {[0, 0.5, 1].map((tick) => (
+              <g key={tick} fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--color-text-subtle)">
+                <text x={cx(tick)} y={H - 22} textAnchor="middle">
+                  {tick.toFixed(1)}
+                </text>
+                <text x={PAD.left - 8} y={cy(tick) + 3} textAnchor="end">
+                  {tick.toFixed(1)}
+                </text>
+              </g>
+            ))}
+            <text
+              x={PAD.left + PW / 2}
+              y={H - 6}
+              textAnchor="middle"
+              fill="var(--color-text-muted)"
+              fontSize="10"
+              fontWeight="600"
+            >
+              False Positive Rate (FPR)
+            </text>
+            <text
+              x={14}
+              y={PAD.top + PH / 2}
+              textAnchor="middle"
+              fill="var(--color-text-muted)"
+              fontSize="10"
+              fontWeight="600"
+              transform={`rotate(-90 14 ${PAD.top + PH / 2})`}
+            >
+              Recall · Sensitivity (TPR)
+            </text>
+          </svg>
+        </div>
+
+        {/* Precision-Recall Curve */}
+        <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-3">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-text)]">
+              <span>Precision-Recall Curve</span>
+              <InfoTip
+                title="Precision-Recall Curve & PR-AUC"
+                body="Plots Precision (PPV) vs Recall (Sensitivity). Curves hugging the top-right corner are stronger. Always inspect this curve when positives are rare."
+                example={`Dashed orange line = ${formatPct(prevalence, 1)} prevalence baseline. Current PR-AUC = ${formatScore(prAuc)}.`}
+              />
+            </span>
+            <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
+              Rec {formatScore(activePrPoint.recall, 3)} · Prec {formatScore(activePrPoint.precision, 3)}
+            </span>
+          </div>
+
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="h-auto w-full select-none"
+            role="img"
+            aria-label={`Precision-Recall curve with area under curve ${formatScore(prAuc)} against prevalence baseline ${formatPct(prevalence)}.`}
+          >
+            <defs>
+              <clipPath id={prClipId}>
+                <rect x={PAD.left} y={PAD.top} width={PW} height={PH} />
+              </clipPath>
+            </defs>
+
+            <rect
+              x={PAD.left}
+              y={PAD.top}
+              width={PW}
+              height={PH}
+              fill="var(--color-bg)"
+              stroke="var(--color-border)"
+              strokeWidth="1"
+            />
+
+            {[0.25, 0.5, 0.75].map((t) => (
+              <g key={t}>
+                <line
+                  x1={cx(t)}
+                  y1={PAD.top}
+                  x2={cx(t)}
+                  y2={PAD.top + PH}
+                  stroke="var(--color-border-subtle)"
+                  strokeWidth="0.9"
+                  strokeDasharray="2 3"
+                />
+                <line
+                  x1={PAD.left}
+                  y1={cy(t)}
+                  x2={PAD.left + PW}
+                  y2={cy(t)}
+                  stroke="var(--color-border-subtle)"
+                  strokeWidth="0.9"
+                  strokeDasharray="2 3"
+                />
+              </g>
+            ))}
+
+            {/* Prevalence horizontal baseline */}
+            <line
+              x1={PAD.left}
+              y1={baselineY}
+              x2={PAD.left + PW}
+              y2={baselineY}
+              stroke="var(--color-domain-5)"
+              strokeWidth="1.3"
+              strokeDasharray="4 3"
+              opacity="0.9"
+            />
+
+            <g clipPath={`url(#${prClipId})`}>
+              <path d={prArea} fill="var(--color-domain-4)" opacity="0.16" />
+              <path
+                d={prStroke}
+                fill="none"
+                stroke="var(--color-domain-4)"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+
+            {/* Bottom-left backed Baseline pill (never overlaps curve tail on right!) */}
+            <g pointerEvents="none">
+              <rect
+                x={PAD.left + 6}
+                y={round2(baselineLabelY - 10.5)}
+                width="86"
+                height="14"
+                rx="4"
+                fill="var(--color-bg)"
+                opacity="0.92"
+              />
+              <text
+                x={PAD.left + 10}
+                y={round2(baselineLabelY - 0.5)}
+                fill="var(--color-domain-5)"
+                fontFamily="var(--font-mono)"
+                fontSize="8.8"
+                fontWeight="700"
+              >
+                Baseline ({formatPct(prevalence, 0)})
+              </text>
+            </g>
+
+            {/* Optimal cutoff markers directly on PR curve */}
+            <path
+              d={trianglePath(yjPrX, yjPrY)}
+              fill="var(--color-domain-5)"
+              stroke="var(--color-bg)"
+              strokeWidth="1.4"
+            />
+            <path
+              d={diamondPath(f1PrX, f1PrY)}
+              fill="var(--color-domain-4)"
+              stroke="var(--color-bg)"
+              strokeWidth="1.4"
+            />
+
+            {/* Active cutoff crosshairs + dot */}
+            <line
+              x1={activePrX}
+              y1={activePrY}
+              x2={activePrX}
+              y2={cy(0)}
+              stroke="var(--color-domain-4)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+              opacity="0.75"
+            />
+            <line
+              x1={PAD.left}
+              y1={activePrY}
+              x2={activePrX}
+              y2={activePrY}
+              stroke="var(--color-domain-4)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+              opacity="0.75"
+            />
+            <circle cx={activePrX} cy={activePrY} r="8.5" fill="var(--color-accent)" opacity="0.25" />
+            <circle
+              cx={activePrX}
+              cy={activePrY}
+              r="4.5"
+              fill="var(--color-accent)"
+              stroke="var(--color-bg)"
+              strokeWidth="1.8"
+            />
+
+            {[0, 0.5, 1].map((tick) => (
+              <g key={tick} fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--color-text-subtle)">
+                <text x={cx(tick)} y={H - 22} textAnchor="middle">
+                  {tick.toFixed(1)}
+                </text>
+                <text x={PAD.left - 8} y={cy(tick) + 3} textAnchor="end">
+                  {tick.toFixed(1)}
+                </text>
+              </g>
+            ))}
+            <text
+              x={PAD.left + PW / 2}
+              y={H - 6}
+              textAnchor="middle"
+              fill="var(--color-text-muted)"
+              fontSize="10"
+              fontWeight="600"
+            >
+              Recall · Sensitivity (TPR)
+            </text>
+            <text
+              x={14}
+              y={PAD.top + PH / 2}
+              textAnchor="middle"
+              fill="var(--color-text-muted)"
+              fontSize="10"
+              fontWeight="600"
+              transform={`rotate(-90 14 ${PAD.top + PH / 2})`}
+            >
+              Precision (PPV)
+            </text>
+          </svg>
+        </div>
+      </div>
+
+      {showImbalancedCallout && prevalence <= 0.1 && (
+        <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/40 bg-[var(--color-warning-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          <strong className="text-[var(--color-domain-5)]">
+            Why ROC-AUC ({formatScore(rocAuc, 2)}) looks high while PR-AUC ({formatScore(prAuc, 2)}) looks strict:
+          </strong>{' '}
+          With {actualNegatives} negative cases, even dozens of false alarms look tiny as a fraction of {actualNegatives}. The Precision-Recall curve ignores True Negatives completely and exposes true alert quality against the {formatPct(prevalence, 0)} baseline.
+        </div>
+      )}
+    </div>
+  );
+}
+
 let lastStatusAnnouncement = '';
 
 function announceUnique(msg: string): string {
@@ -234,8 +773,10 @@ function legacyCopyText(text: string): boolean {
   document.body.append(ta);
   ta.focus({ preventScroll: true });
   ta.select();
-  ta.setSelectionRange(0, text.length);
   try {
+    if (text.length > 0) {
+      ta.setSelectionRange(0, text.length);
+    }
     return document.execCommand('copy');
   } catch {
     return false;
@@ -271,85 +812,110 @@ function getBinaryMetricSpotlight(
   const negLow = negLabel.toLowerCase();
   const formula = metrics.formulas[metric];
 
+  // Canonical [actualIdx, predIdx]: (0,0)=TP, (0,1)=FN, (1,0)=FP, (1,1)=TN
   const defs: Record<
     BinaryMetricKey,
     { label: string; plain: string; num: string[]; den: string[] }
   > = {
     precision: {
-      label: 'Precision',
-      plain: `Out of ${metrics.predictedPositives} flagged cases (${metrics.tp} caught + ${metrics.fp} false alarms), ${metrics.tp} were real ${posLow} = ${formatPct(metrics.precision)}.`,
+      label: 'Precision (PPV)',
+      plain: `Out of ${metrics.predictedPositives} predicted ${posLow} (${metrics.tp} TP + ${metrics.fp} FP), ${metrics.tp} were really ${posLow} = ${formatPct(metrics.precision)}.`,
       num: ['0,0'],
       den: ['1,0'],
     },
     recall: {
-      label: 'Recall',
-      plain: `Out of ${metrics.actualPositives} real ${posLow} cases (${metrics.tp} caught + ${metrics.fn} missed), your model caught ${metrics.tp} = ${formatPct(metrics.recall)}.`,
+      label: 'Recall · Sensitivity (TPR)',
+      plain: `Out of ${metrics.actualPositives} actual ${posLow} (${metrics.tp} TP + ${metrics.fn} FN), ${metrics.tp} were caught = ${formatPct(metrics.recall)}.`,
       num: ['0,0'],
       den: ['0,1'],
     },
+    specificity: {
+      label: 'Specificity (TNR)',
+      plain: `Out of ${metrics.actualNegatives} actual ${negLow} (${metrics.tn} TN + ${metrics.fp} FP), ${metrics.tn} were correctly cleared = ${formatPct(metrics.specificity)}.`,
+      num: ['1,1'],
+      den: ['1,0'],
+    },
     f1: {
       label: 'F1-Score',
-      plain: `Harmonic balance of Precision (${formatPct(metrics.precision)}) and Recall (${formatPct(metrics.recall)}): compares ${metrics.tp} caught against ${metrics.fp} false alarms and ${metrics.fn} missed = ${formatScore(metrics.f1)}.`,
-      num: ['0,0'],
-      den: ['1,0', '0,1'],
-    },
-    f05: {
-      label: 'F0.5-Score',
-      plain: `Precision-heavy F-score (penalizes the ${metrics.fp} false alarms more than the ${metrics.fn} misses) = ${formatScore(metrics.f05)}.`,
-      num: ['0,0'],
-      den: ['1,0', '0,1'],
-    },
-    f2: {
-      label: 'F2-Score',
-      plain: `Recall-heavy F-score (penalizes the ${metrics.fn} missed ${posLow} cases more than the ${metrics.fp} false alarms) = ${formatScore(metrics.f2)}.`,
+      plain: `Harmonic balance of Precision (${formatPct(metrics.precision)}) and Recall (${formatPct(metrics.recall)}), weighing ${metrics.tp} TP against ${metrics.fp} FP and ${metrics.fn} FN = ${formatScore(metrics.f1)}.`,
       num: ['0,0'],
       den: ['1,0', '0,1'],
     },
     accuracy: {
       label: 'Accuracy',
-      plain: `Out of all ${metrics.total} items, ${metrics.tp + metrics.tn} (${metrics.tp} caught + ${metrics.tn} cleared) were classified rightly = ${formatPct(metrics.accuracy)}.`,
+      plain: `Out of all ${metrics.total} samples, ${metrics.tp + metrics.tn} (${metrics.tp} TP + ${metrics.tn} TN) were classified right = ${formatPct(metrics.accuracy)}.`,
       num: ['0,0', '1,1'],
       den: ['1,0', '0,1'],
-    },
-    balancedAccuracy: {
-      label: 'Balanced Accuracy',
-      plain: `Average of Recall (${formatPct(metrics.recall)}) and Specificity (${formatPct(metrics.specificity)}), giving ${posLow} and ${negLow} equal weight = ${formatPct(metrics.balancedAccuracy)}.`,
-      num: ['0,0', '1,1'],
-      den: ['1,0', '0,1'],
-    },
-    specificity: {
-      label: 'Specificity (TNR)',
-      plain: `Out of ${metrics.actualNegatives} truly ${negLow} items (${metrics.tn} cleared + ${metrics.fp} false alarms), ${metrics.tn} were safely cleared = ${formatPct(metrics.specificity)}.`,
-      num: ['1,1'],
-      den: ['1,0'],
     },
     fpr: {
       label: 'False Positive Rate (FPR)',
-      plain: `Out of ${metrics.actualNegatives} truly ${negLow} items, ${metrics.fp} triggered false alarms = ${formatPct(metrics.fpr)}.`,
+      plain: `Out of ${metrics.actualNegatives} actual ${negLow}, ${metrics.fp} were false alarms = ${formatPct(metrics.fpr)}.`,
       num: ['1,0'],
       den: ['1,1'],
     },
     fnr: {
       label: 'False Negative Rate (FNR)',
-      plain: `Out of ${metrics.actualPositives} real ${posLow} cases, ${metrics.fn} slipped past undetected = ${formatPct(metrics.fnr)}.`,
+      plain: `Out of ${metrics.actualPositives} actual ${posLow}, ${metrics.fn} were missed = ${formatPct(metrics.fnr)}.`,
       num: ['0,1'],
       den: ['0,0'],
     },
     npv: {
       label: 'Negative Predictive Value (NPV)',
-      plain: `Out of ${metrics.predictedNegatives} items cleared as ${negLow} (${metrics.tn} truly safe + ${metrics.fn} missed), ${metrics.tn} were truly safe = ${formatPct(metrics.npv)}.`,
+      plain: `Out of ${metrics.predictedNegatives} predicted ${negLow} (${metrics.tn} TN + ${metrics.fn} FN), ${metrics.tn} were truly ${negLow} = ${formatPct(metrics.npv)}.`,
       num: ['1,1'],
       den: ['0,1'],
     },
+    prevalence: {
+      label: 'Prevalence',
+      plain: `Out of all ${metrics.total} samples, ${metrics.actualPositives} (${metrics.tp} TP + ${metrics.fn} FN) are actual ${posLow} = ${formatPct(metrics.prevalence)}.`,
+      num: ['0,0', '0,1'],
+      den: ['1,0', '1,1'],
+    },
+    lrPlus: {
+      label: 'Positive Likelihood Ratio (LR+)',
+      plain: `Ratio of Sensitivity (${formatPct(metrics.recall)}) to False Positive Rate (${formatPct(metrics.fpr)}) = ${formatRatio(metrics.lrPlus, metrics.lrPlusInfinite)}. Higher (>10) strongly rules in disease/positive.`,
+      num: ['0,0', '1,1'],
+      den: ['1,0', '0,1'],
+    },
+    lrMinus: {
+      label: 'Negative Likelihood Ratio (LR-)',
+      plain: `Ratio of False Negative Rate (${formatPct(metrics.fnr)}) to Specificity (${formatPct(metrics.specificity)}) = ${formatRatio(metrics.lrMinus, metrics.lrMinusInfinite)}. Lower (<0.1) strongly rules out disease/positive.`,
+      num: ['0,1', '1,0'],
+      den: ['0,0', '1,1'],
+    },
+    youdenJ: {
+      label: "Youden's J Statistic",
+      plain: `Sensitivity (${formatScore(metrics.recall)}) + Specificity (${formatScore(metrics.specificity)}) - 1 = ${formatScore(metrics.youdenJ)}. Measures vertical height above the ROC random diagonal.`,
+      num: ['0,0', '1,1'],
+      den: ['1,0', '0,1'],
+    },
+    balancedAccuracy: {
+      label: 'Balanced Accuracy',
+      plain: `Mean of Sensitivity (${formatPct(metrics.recall)}) and Specificity (${formatPct(metrics.specificity)}) = ${formatPct(metrics.balancedAccuracy)}.`,
+      num: ['0,0', '1,1'],
+      den: ['1,0', '0,1'],
+    },
+    f05: {
+      label: 'F0.5-Score',
+      plain: `Precision-weighted F-score (weights Precision twice as much as Recall) = ${formatScore(metrics.f05)}.`,
+      num: ['0,0'],
+      den: ['1,0', '0,1'],
+    },
+    f2: {
+      label: 'F2-Score',
+      plain: `Recall-weighted F-score (weights Recall twice as much as Precision) = ${formatScore(metrics.f2)}.`,
+      num: ['0,0'],
+      den: ['1,0', '0,1'],
+    },
     mcc: {
       label: 'Matthews Correlation (MCC)',
-      plain: `Single correlation score (-1 to +1) using all 4 boxes simultaneously (TP=${metrics.tp}, TN=${metrics.tn}, FP=${metrics.fp}, FN=${metrics.fn}) = ${formatScore(metrics.mcc)}.`,
+      plain: `Correlation across all 4 boxes (-1 to +1): TP=${metrics.tp}, TN=${metrics.tn}, FP=${metrics.fp}, FN=${metrics.fn} gives MCC = ${formatScore(metrics.mcc)}.`,
       num: ['0,0', '1,1'],
       den: ['1,0', '0,1'],
     },
     kappa: {
       label: "Cohen's Kappa",
-      plain: `Measures how much better your model agrees with reality than random chance alone = ${formatScore(metrics.kappa)}.`,
+      plain: `Chance-adjusted agreement between predictions and truth = ${formatScore(metrics.kappa)}.`,
       num: ['0,0', '1,1'],
       den: ['1,0', '0,1'],
     },
@@ -384,7 +950,7 @@ function getMultiClassSpotlight(
     return {
       id: 'mc:accuracy',
       label: 'Overall Accuracy',
-      plainEnglish: `Out of ${multi.total} total examples, ${multi.correct} landed on the green diagonal (correct predictions) = ${formatPct(multi.accuracy)}.`,
+      plainEnglish: `Out of ${multi.total} samples, ${multi.correct} landed on the green diagonal = ${formatPct(multi.accuracy)}.`,
       formulaSummary: `${multi.correct} / ${multi.total}`,
       numeratorCoords: num,
       denominatorCoords: den,
@@ -396,13 +962,13 @@ function getMultiClassSpotlight(
   const den = new Set<string>();
 
   if (kind === 'precision') {
-    for (let r = 0; r < size; r++) {
-      if (r !== classIdx) den.add(`${r},${classIdx}`);
+    for (let actual = 0; actual < size; actual++) {
+      if (actual !== classIdx) den.add(`${actual},${classIdx}`);
     }
     return {
       id: `mc:p:${classIdx}`,
       label: `${cls.label} Precision`,
-      plainEnglish: `Out of ${cls.predicted} times the model predicted "${cls.label}" (its entire column), ${cls.tp} were really "${cls.label}" = ${formatPct(cls.precision)}.`,
+      plainEnglish: `Out of ${cls.predicted} times the model predicted "${cls.label}", ${cls.tp} were really "${cls.label}" = ${formatPct(cls.precision)}.`,
       formulaSummary: cls.precisionFormula,
       numeratorCoords: num,
       denominatorCoords: den,
@@ -410,13 +976,13 @@ function getMultiClassSpotlight(
   }
 
   if (kind === 'recall') {
-    for (let c = 0; c < size; c++) {
-      if (c !== classIdx) den.add(`${classIdx},${c}`);
+    for (let pred = 0; pred < size; pred++) {
+      if (pred !== classIdx) den.add(`${classIdx},${pred}`);
     }
     return {
       id: `mc:r:${classIdx}`,
       label: `${cls.label} Recall`,
-      plainEnglish: `Out of ${cls.support} actual "${cls.label}" examples (its entire row), the model caught ${cls.tp} = ${formatPct(cls.recall)}.`,
+      plainEnglish: `Out of ${cls.support} actual "${cls.label}" items, the model caught ${cls.tp} = ${formatPct(cls.recall)}.`,
       formulaSummary: cls.recallFormula,
       numeratorCoords: num,
       denominatorCoords: den,
@@ -432,28 +998,34 @@ function getMultiClassSpotlight(
   return {
     id: `mc:f1:${classIdx}`,
     label: `${cls.label} F1-Score`,
-    plainEnglish: `Harmonic balance for "${cls.label}": compares ${cls.tp} correct hits against ${cls.fp} column false alarms and ${cls.fn} row misses = ${formatScore(cls.f1)}.`,
+    plainEnglish: `Harmonic balance for "${cls.label}": ${cls.tp} correct hits vs ${cls.fp} false alarms and ${cls.fn} misses = ${formatScore(cls.f1)}.`,
     formulaSummary: cls.f1Formula,
     numeratorCoords: num,
     denominatorCoords: den,
   };
 }
 
-function getCellRole(
+/**
+ * Maps display cell (displayRow, displayCol) into canonical [actual, pred]
+ * coordinates so Hover-to-Spotlight stays accurate whether Actual is in Rows or Columns.
+ */
+function getDisplayCellRole(
   spotlight: MatrixSpotlight | null,
-  row: number,
-  col: number,
+  displayRow: number,
+  displayCol: number,
+  actualAxis: ActualAxis,
 ): CellHighlightRole {
   if (!spotlight) return 'normal';
-  const key = `${row},${col}`;
-  if (spotlight.numeratorCoords.has(key)) return 'num';
-  if (spotlight.denominatorCoords.has(key)) return 'den';
+  const canonicalKey =
+    actualAxis === 'rows' ? `${displayRow},${displayCol}` : `${displayCol},${displayRow}`;
+  if (spotlight.numeratorCoords.has(canonicalKey)) return 'num';
+  if (spotlight.denominatorCoords.has(canonicalKey)) return 'den';
   return 'dim';
 }
 
 function buildMatrixCoachVerdict(
   size: MatrixSize,
-  matrix: readonly (readonly number[])[],
+  canonicalMatrix: readonly (readonly number[])[],
   labels: readonly string[],
   multi: MultiClassMetrics,
   binary: BinaryMetrics | null,
@@ -462,7 +1034,7 @@ function buildMatrixCoachVerdict(
     return {
       tone: 'info',
       headline: 'Empty Matrix',
-      detail: 'Type counts into any box below or click a sample preset to see instant Precision, Recall, F1, and MCC.',
+      detail: 'Type counts into any box above or load a preset to compute Precision, Recall, Specificity, F1, MCC, and 95% Wilson CIs.',
     };
   }
 
@@ -471,25 +1043,25 @@ function buildMatrixCoachVerdict(
       return {
         tone: 'warning',
         headline: 'Accuracy Paradox Detected',
-        detail: `Overall Accuracy looks great at ${formatPct(binary.accuracy)}, yet the rare ${labels[0]} class only catches ${formatPct(binary.recall)} of real cases (F1 = ${binary.f1.toFixed(2)}, MCC = ${binary.mcc.toFixed(2)}).`,
+        detail: `Overall Accuracy looks high at ${formatPct(binary.accuracy)}, yet the rare ${labels[0]} class reaches only ${formatPct(binary.recall)} Recall/Sensitivity and ${formatScore(binary.f1, 2)} F1 (MCC = ${formatScore(binary.mcc, 2)}).`,
       };
     }
     if (binary.f1 >= 0.85 && binary.mcc >= 0.7) {
       return {
         tone: 'good',
-        headline: 'Strong Binary Balance',
-        detail: `Both Precision (${formatPct(binary.precision)}) and Recall (${formatPct(binary.recall)}) are strong for ${labels[0]} (F1 = ${binary.f1.toFixed(2)}, MCC = ${binary.mcc.toFixed(2)}).`,
+        headline: 'Strong Binary Performance',
+        detail: `Precision (${formatPct(binary.precision)}), Sensitivity (${formatPct(binary.recall)}), and Specificity (${formatPct(binary.specificity)}) are all strong (F1 = ${formatScore(binary.f1, 2)}, MCC = ${formatScore(binary.mcc, 2)}).`,
       };
     }
     const bias =
       binary.precision > binary.recall + 0.12
-        ? `Your model is cautious: ${formatPct(binary.precision)} of its ${labels[0]} alerts are right, but it misses ${binary.fn} real ${labels[0]} cases (Recall = ${formatPct(binary.recall)}).`
+        ? `Cautious predictions: ${formatPct(binary.precision)} Precision and ${formatPct(binary.specificity)} Specificity, but ${binary.fn} missed ${labels[0]} cases (Recall = ${formatPct(binary.recall)}).`
         : binary.recall > binary.precision + 0.12
-          ? `Your model catches ${formatPct(binary.recall)} of ${labels[0]} cases, but triggers ${binary.fp} false alarms (Precision = ${formatPct(binary.precision)}).`
-          : `Precision (${formatPct(binary.precision)}) and Recall (${formatPct(binary.recall)}) are nicely balanced (F1 = ${binary.f1.toFixed(2)}, MCC = ${binary.mcc.toFixed(2)}).`;
+          ? `High catch rate (${formatPct(binary.recall)} Sensitivity), with ${binary.fp} false alarms pulling Precision to ${formatPct(binary.precision)}.`
+          : `Precision (${formatPct(binary.precision)}) and Recall (${formatPct(binary.recall)}) are well balanced (Specificity = ${formatPct(binary.specificity)}, F1 = ${formatScore(binary.f1, 2)}, MCC = ${formatScore(binary.mcc, 2)}).`;
     return {
       tone: 'info',
-      headline: 'Plain-English Summary',
+      headline: 'Diagnostic Summary',
       detail: bias,
     };
   }
@@ -499,8 +1071,8 @@ function buildMatrixCoachVerdict(
   let worstPred = 1;
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
-      if (r !== c && (matrix[r]?.[c] ?? 0) > worstCount) {
-        worstCount = matrix[r][c];
+      if (r !== c && (canonicalMatrix[r]?.[c] ?? 0) > worstCount) {
+        worstCount = canonicalMatrix[r][c];
         worstActual = r;
         worstPred = c;
       }
@@ -514,22 +1086,22 @@ function buildMatrixCoachVerdict(
     return {
       tone: 'warning',
       headline: 'Class Imbalance Gap (Macro vs Weighted F1)',
-      detail: `Weighted F1 (${multi.weightedF1.toFixed(3)}) looks higher than Macro F1 (${multi.macroF1.toFixed(3)}) because larger classes mask weaker performance on "${weakest.label}" (F1 = ${weakest.f1.toFixed(2)}).`,
+      detail: `Weighted F1 (${formatScore(multi.weightedF1)}) is pulled up by larger classes compared to Macro F1 (${formatScore(multi.macroF1)}). Weakest class is "${weakest.label}" (F1 = ${formatScore(weakest.f1, 2)}).`,
     };
   }
 
   if (worstCount > 0) {
     return {
       tone: multi.macroF1 >= 0.85 ? 'good' : 'info',
-      headline: `Biggest Mix-Up: ${labels[worstActual]} mistaken for ${labels[worstPred]}`,
-      detail: `Overall Accuracy is ${formatPct(multi.accuracy)} (Macro F1 = ${multi.macroF1.toFixed(3)}, MCC = ${multi.mcc.toFixed(3)}). Most common mistake: ${worstCount} actual "${labels[worstActual]}" items predicted as "${labels[worstPred]}".`,
+      headline: `Biggest Mix-Up: ${labels[worstActual]} predicted as ${labels[worstPred]}`,
+      detail: `Accuracy is ${formatPct(multi.accuracy)} (Macro F1 = ${formatScore(multi.macroF1)}, Micro F1 = ${formatScore(multi.microF1)}, MCC = ${formatScore(multi.mcc)}). Top error: ${worstCount} actual "${labels[worstActual]}" items predicted as "${labels[worstPred]}".`,
     };
   }
 
   return {
     tone: 'good',
-    headline: 'Perfect Predictions Across All Classes',
-    detail: `Every single item (${multi.correct} of ${multi.total}) landed on the main diagonal (Accuracy = 100.0%, Macro F1 = 1.000, MCC = 1.000).`,
+    headline: 'Perfect Multi-Class Predictions',
+    detail: `All ${multi.correct} of ${multi.total} samples landed on the main diagonal (Accuracy = 100.0%, Macro F1 = 1.000, MCC = 1.000).`,
   };
 }
 
@@ -551,15 +1123,17 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function exportConfusionSlidePng(
-  mode: PlaygroundMode,
-  thresholdResult: ThresholdScenarioResult,
-  matrixSize: MatrixSize,
-  matrix: readonly (readonly number[])[],
-  labels: readonly string[],
-  multiMetrics: MultiClassMetrics,
-  binaryMetrics: BinaryMetrics | null,
-): boolean {
+function exportConfusionSlidePng(options: {
+  title: string;
+  badge: string;
+  canonicalMatrix: readonly (readonly number[])[];
+  labels: readonly string[];
+  binary: BinaryMetrics | null;
+  multi: MultiClassMetrics;
+  rocAuc?: number | null;
+  prAuc?: number | null;
+  filename: string;
+}): boolean {
   if (typeof document === 'undefined') return false;
   const isLight = document.documentElement.classList.contains('light-theme');
   const palette = isLight
@@ -622,12 +1196,8 @@ function exportConfusionSlidePng(
   ctx.fillStyle = palette.accent;
   ctx.fillText('ML', 56 + seeingW, 68);
 
-  const badgeText =
-    mode === 'threshold'
-      ? `${thresholdResult.scenario.shortLabel.toUpperCase()} · CUTOFF ${Math.round(thresholdResult.threshold * 100)}%`
-      : `CONFUSION MATRIX · ${matrixSize}x${matrixSize} CLASSIFIER`;
   ctx.font = '600 13px "JetBrains Mono", monospace';
-  const badgeW = ctx.measureText(badgeText).width + 32;
+  const badgeW = ctx.measureText(options.badge).width + 32;
   drawRoundedRect(ctx, width - 56 - badgeW, 42, badgeW, 34, 17);
   ctx.fillStyle = palette.surface;
   ctx.fill();
@@ -635,29 +1205,13 @@ function exportConfusionSlidePng(
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = palette.muted;
-  ctx.fillText(badgeText, width - 56 - badgeW + 16, 64);
+  ctx.fillText(options.badge, width - 56 - badgeW + 16, 64);
 
-  const titleText =
-    mode === 'threshold'
-      ? `${thresholdResult.scenario.name}: Confusion Matrix & ROC-AUC`
-      : `${matrixSize}x${matrixSize} Classification Performance Summary`;
-  ctx.font = '700 34px Inter, system-ui, sans-serif';
+  ctx.font = '700 32px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.text;
-  ctx.fillText(titleText, 56, 128);
+  ctx.fillText(options.title.slice(0, 56), 56, 128);
 
-  const activeMatrix: readonly (readonly number[])[] =
-    mode === 'threshold'
-      ? [
-          [thresholdResult.tp, thresholdResult.fn],
-          [thresholdResult.fp, thresholdResult.tn],
-        ]
-      : matrix;
-  const activeLabels: readonly string[] =
-    mode === 'threshold'
-      ? [thresholdResult.scenario.positiveLabel, thresholdResult.scenario.negativeLabel]
-      : labels;
-  const dim = activeMatrix.length;
-
+  const dim = options.canonicalMatrix.length;
   const matCardX = 56;
   const matCardY = 160;
   const matCardW = 540;
@@ -671,7 +1225,7 @@ function exportConfusionSlidePng(
 
   ctx.font = '600 12px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.subtle;
-  ctx.fillText('ROWS = ACTUAL TRUTH · COLUMNS = MODEL PREDICTION', matCardX + 24, matCardY + 32);
+  ctx.fillText('ROWS = ACTUAL TRUTH · COLUMNS = PREDICTED', matCardX + 24, matCardY + 32);
 
   const labelLeftW = 104;
   const headerTopH = 32;
@@ -686,7 +1240,7 @@ function exportConfusionSlidePng(
   ctx.font = '600 13px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.muted;
   for (let c = 0; c < dim; c++) {
-    const lbl = (activeLabels[c] ?? `C${c + 1}`).slice(0, 11);
+    const lbl = (options.labels[c] ?? `C${c + 1}`).slice(0, 11);
     const tw = ctx.measureText(lbl).width;
     ctx.fillText(lbl, gridX + c * (cellW + cellGap) + (cellW - tw) / 2, gridY - 10);
   }
@@ -696,13 +1250,13 @@ function exportConfusionSlidePng(
     ['FP', 'TN'],
   ];
   for (let r = 0; r < dim; r++) {
-    const rLbl = (activeLabels[r] ?? `C${r + 1}`).slice(0, 11);
+    const rLbl = (options.labels[r] ?? `C${r + 1}`).slice(0, 11);
     ctx.font = '600 13px Inter, system-ui, sans-serif';
     ctx.fillStyle = palette.muted;
     ctx.fillText(rLbl, matCardX + 24, gridY + r * (cellH + cellGap) + cellH / 2 + 5);
 
     for (let c = 0; c < dim; c++) {
-      const val = activeMatrix[r]?.[c] ?? 0;
+      const val = options.canonicalMatrix[r]?.[c] ?? 0;
       const cx = gridX + c * (cellW + cellGap);
       const cy = gridY + r * (cellH + cellGap);
       const isDiag = r === c;
@@ -739,125 +1293,99 @@ function exportConfusionSlidePng(
   const kpiW = (kpiTotalW - kpiGap) / 2;
   const kpiH = 112;
 
-  const kpis: { label: string; value: string; sub: string; color: string }[] =
-    mode === 'threshold'
-      ? [
-          {
-            label: 'ACCURACY',
-            value: formatPct(thresholdResult.metrics.accuracy),
-            sub: thresholdResult.metrics.formulas.accuracy.substituted,
-            color: palette.accent,
-          },
-          {
-            label: 'F1-SCORE',
-            value: formatScore(thresholdResult.metrics.f1),
-            sub: `Peak F1 at ${Math.round(thresholdResult.optimalF1Threshold * 100)}% cutoff`,
-            color: palette.good,
-          },
-          {
-            label: 'PRECISION',
-            value: thresholdResult.metrics.zeroDenominators.precision
-              ? '0.0% (0/0)'
-              : formatPct(thresholdResult.metrics.precision),
-            sub: thresholdResult.metrics.formulas.precision.substituted,
-            color: palette.teal,
-          },
-          {
-            label: 'RECALL',
-            value: formatPct(thresholdResult.metrics.recall),
-            sub: thresholdResult.metrics.formulas.recall.substituted,
-            color: palette.amber,
-          },
-          {
-            label: 'ROC-AUC',
-            value: formatScore(thresholdResult.rocAuc),
-            sub: `Quality d' = ${thresholdResult.skill.toFixed(2)}`,
-            color: palette.accent,
-          },
-          {
-            label: 'PR-AUC',
-            value: formatScore(thresholdResult.prAuc),
-            sub: `Baseline = ${formatPct(thresholdResult.scenario.prevalence)}`,
-            color: palette.good,
-          },
-        ]
-      : matrixSize === 2 && binaryMetrics
-        ? [
-            {
-              label: 'ACCURACY',
-              value: formatPct(binaryMetrics.accuracy),
-              sub: binaryMetrics.formulas.accuracy.substituted,
+  const b = options.binary;
+  const mc = options.multi;
+  const kpis: { label: string; value: string; sub: string; color: string }[] = b
+    ? [
+        {
+          label: 'PRECISION (PPV)',
+          value: b.zeroDenominators.precision ? '0.0% (0/0)' : formatPct(b.precision),
+          sub: b.formulas.precision.substituted,
+          color: palette.teal,
+        },
+        {
+          label: 'RECALL · SENSITIVITY',
+          value: formatPct(b.recall),
+          sub: b.formulas.recall.substituted,
+          color: palette.amber,
+        },
+        {
+          label: 'SPECIFICITY (TNR)',
+          value: formatPct(b.specificity),
+          sub: b.formulas.specificity.substituted,
+          color: palette.teal,
+        },
+        {
+          label: 'F1-SCORE',
+          value: formatScore(b.f1),
+          sub: `Accuracy ${formatPct(b.accuracy)}`,
+          color: palette.good,
+        },
+        typeof options.rocAuc === 'number'
+          ? {
+              label: 'ROC-AUC',
+              value: formatScore(options.rocAuc),
+              sub: `Youden J = ${formatScore(b.youdenJ)}`,
+              color: palette.accent,
+            }
+          : {
+              label: 'MCC',
+              value: formatScore(b.mcc),
+              sub: `Kappa = ${formatScore(b.kappa)}`,
               color: palette.accent,
             },
-            {
-              label: 'F1-SCORE',
-              value: formatScore(binaryMetrics.f1),
-              sub: binaryMetrics.formulas.f1.substituted,
+        typeof options.prAuc === 'number'
+          ? {
+              label: 'PR-AUC',
+              value: formatScore(options.prAuc),
+              sub: `Prevalence ${formatPct(b.prevalence)}`,
               color: palette.good,
-            },
-            {
-              label: 'PRECISION',
-              value: formatPct(binaryMetrics.precision),
-              sub: binaryMetrics.formulas.precision.substituted,
-              color: palette.teal,
-            },
-            {
-              label: 'RECALL',
-              value: formatPct(binaryMetrics.recall),
-              sub: binaryMetrics.formulas.recall.substituted,
+            }
+          : {
+              label: 'LR+ / LR-',
+              value: `${formatRatio(b.lrPlus, b.lrPlusInfinite)} / ${formatRatio(b.lrMinus, b.lrMinusInfinite)}`,
+              sub: `Youden J = ${formatScore(b.youdenJ)}`,
               color: palette.amber,
             },
-            {
-              label: 'SPECIFICITY',
-              value: formatPct(binaryMetrics.specificity),
-              sub: binaryMetrics.formulas.specificity.substituted,
-              color: palette.teal,
-            },
-            {
-              label: 'MCC',
-              value: formatScore(binaryMetrics.mcc),
-              sub: `Kappa = ${formatScore(binaryMetrics.kappa)}`,
-              color: palette.accent,
-            },
-          ]
-        : [
-            {
-              label: 'ACCURACY',
-              value: formatPct(multiMetrics.accuracy),
-              sub: `${multiMetrics.correct} / ${multiMetrics.total} correct`,
-              color: palette.accent,
-            },
-            {
-              label: 'MACRO F1',
-              value: formatScore(multiMetrics.macroF1),
-              sub: `P ${formatPct(multiMetrics.macroPrecision)} · R ${formatPct(multiMetrics.macroRecall)}`,
-              color: palette.good,
-            },
-            {
-              label: 'WEIGHTED F1',
-              value: formatScore(multiMetrics.weightedF1),
-              sub: 'Weighted by class support',
-              color: palette.teal,
-            },
-            {
-              label: 'MICRO F1',
-              value: formatScore(multiMetrics.microF1),
-              sub: 'Global TP / (TP + FP)',
-              color: palette.amber,
-            },
-            {
-              label: 'BALANCED ACC',
-              value: formatPct(multiMetrics.balancedAccuracy),
-              sub: 'Mean per-class Recall',
-              color: palette.good,
-            },
-            {
-              label: 'MCC',
-              value: formatScore(multiMetrics.mcc),
-              sub: `Kappa = ${formatScore(multiMetrics.kappa)}`,
-              color: palette.accent,
-            },
-          ];
+      ]
+    : [
+        {
+          label: 'ACCURACY',
+          value: formatPct(mc.accuracy),
+          sub: `${mc.correct} / ${mc.total} correct`,
+          color: palette.accent,
+        },
+        {
+          label: 'MACRO F1',
+          value: formatScore(mc.macroF1),
+          sub: `P ${formatPct(mc.macroPrecision)} · R ${formatPct(mc.macroRecall)}`,
+          color: palette.good,
+        },
+        {
+          label: 'WEIGHTED F1',
+          value: formatScore(mc.weightedF1),
+          sub: 'Weighted by class support',
+          color: palette.teal,
+        },
+        {
+          label: 'MICRO F1',
+          value: formatScore(mc.microF1),
+          sub: 'Global TP / (TP + FP)',
+          color: palette.amber,
+        },
+        {
+          label: 'BALANCED ACC',
+          value: formatPct(mc.balancedAccuracy),
+          sub: 'Mean per-class Recall',
+          color: palette.good,
+        },
+        {
+          label: 'MCC',
+          value: formatScore(mc.mcc),
+          sub: `Kappa = ${formatScore(mc.kappa)}`,
+          color: palette.accent,
+        },
+      ];
 
   kpis.forEach((kpi, idx) => {
     const col = idx % 2;
@@ -881,7 +1409,7 @@ function exportConfusionSlidePng(
     ctx.fillStyle = palette.subtle;
     ctx.fillText(kpi.label, kx + 32, ky + 28);
 
-    ctx.font = '700 28px "JetBrains Mono", monospace';
+    ctx.font = '700 26px "JetBrains Mono", monospace';
     ctx.fillStyle = palette.text;
     ctx.fillText(kpi.value, kx + 18, ky + 68);
 
@@ -899,7 +1427,7 @@ function exportConfusionSlidePng(
 
   ctx.font = '500 15px Inter, system-ui, sans-serif';
   ctx.fillStyle = palette.subtle;
-  ctx.fillText('Interactive Confusion Matrix, F1 & ROC-AUC Playground', 56, 594);
+  ctx.fillText('Confusion Matrix Calculator: Precision, Recall, F1 & ROC-AUC', 56, 594);
 
   const urlStr = 'seeingml.com/tools/confusion-matrix-calculator';
   ctx.font = '600 15px "JetBrains Mono", monospace';
@@ -910,10 +1438,7 @@ function exportConfusionSlidePng(
   const dataUrl = canvas.toDataURL('image/png');
   const link = document.createElement('a');
   link.href = dataUrl;
-  link.download =
-    mode === 'threshold'
-      ? `seeingml-confusion-matrix-${thresholdResult.scenario.id}-t${Math.round(thresholdResult.threshold * 100)}.png`
-      : `seeingml-confusion-matrix-${matrixSize}x${matrixSize}.png`;
+  link.download = options.filename;
   document.body.append(link);
   link.click();
   link.remove();
@@ -927,42 +1452,82 @@ export function ConfusionMatrixPlayground({
   const [hasHydratedParams, setHasHydratedParams] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
-  // Progressive disclosure: hide 8 advanced statistical metrics until requested
+  // Progressive disclosure for 12 extra diagnostic & statistical metrics
   const [showAdvancedMetrics, setShowAdvancedMetrics] = useState(false);
+  const [showWilsonCI, setShowWilsonCI] = useState(true);
 
-  // Hover-to-Spotlight state (hover previews, click pins for touch/keyboard inspection)
+  // Hover-to-Spotlight state
   const [hoveredSpotlight, setHoveredSpotlight] = useState<MatrixSpotlight | null>(null);
   const [pinnedSpotlight, setPinnedSpotlight] = useState<MatrixSpotlight | null>(null);
   const activeSpotlight = hoveredSpotlight ?? pinnedSpotlight;
 
-  // Draggable gate interaction state
+  // Draggable cutoff gate state (Visual Sandbox)
   const [isDraggingGate, setIsDraggingGate] = useState(false);
   const [isGateFocused, setIsGateFocused] = useState(false);
   const distSvgRef = useRef<SVGSVGElement | null>(null);
 
-  // Paste Python / CSV panel state (Mode B)
+  // Paste Python / CSV panel state (Counts tab)
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteRaw, setPasteRaw] = useState('');
   const [pasteError, setPasteError] = useState('');
+  const [countsBanner, setCountsBanner] = useState('');
 
-  // Toolbar action feedback states
+  // y_true + y_pred builder state
+  const [predTrueRaw, setPredTrueRaw] = useState<string>(PREDICTION_SAMPLE_DATASETS[0].yTrue);
+  const [predPredRaw, setPredPredRaw] = useState<string>(PREDICTION_SAMPLE_DATASETS[0].yPred);
+  const [predError, setPredError] = useState('');
+
+  // y_true + y_score real ROC/PR engine state (preloaded with 40-patient clinical sample)
+  const [scoreTrueRaw, setScoreTrueRaw] = useState<string>(SCORE_SAMPLE_DATASETS[0].yTrue);
+  const [scoreValRaw, setScoreValRaw] = useState<string>(SCORE_SAMPLE_DATASETS[0].yScore);
+  const [scoreError, setScoreError] = useState('');
+  const [activeScoreDataset, setActiveScoreDataset] = useState<{
+    samples: readonly ScoreSample[];
+    positiveLabel: string;
+    negativeLabel: string;
+    minScore: number;
+    maxScore: number;
+  }>(() => {
+    const parsed = parseScoresInput(
+      SCORE_SAMPLE_DATASETS[0].yTrue,
+      SCORE_SAMPLE_DATASETS[0].yScore,
+    );
+    return {
+      samples: parsed.samples ?? [],
+      positiveLabel: parsed.positiveLabel ?? 'Positive',
+      negativeLabel: parsed.negativeLabel ?? 'Negative',
+      minScore: parsed.minScore ?? 0,
+      maxScore: parsed.maxScore ?? 1,
+    };
+  });
+  const [scoreThreshold, setScoreThreshold] = useState<number>(0.5);
+
+  // Toolbar feedback states
   const [pythonStatus, setPythonStatus] = useState('');
   const [pythonState, setPythonState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [tableStatus, setTableStatus] = useState('');
+  const [tableState, setTableState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [shareStatus, setShareStatus] = useState('');
   const [shareState, setShareState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [exportStatus, setExportStatus] = useState('');
 
   const pythonTimerRef = useRef<number | null>(null);
+  const tableTimerRef = useRef<number | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const exportTimerRef = useRef<number | null>(null);
 
   const thresholdSliderId = useId();
   const skillSliderId = useId();
+  const scoreSliderId = useId();
   const distClipId = useId();
-  const rocClipId = useId();
-  const prClipId = useId();
   const pasteTextareaId = useId();
   const pasteErrorId = useId();
+  const predTrueId = useId();
+  const predPredId = useId();
+  const predErrorId = useId();
+  const scoreTrueId = useId();
+  const scoreValId = useId();
+  const scoreErrorId = useId();
   const coachRegionId = useId();
 
   useEffect(() => {
@@ -980,6 +1545,7 @@ export function ConfusionMatrixPlayground({
     return () => {
       mq.removeEventListener?.('change', onMotionChange);
       if (pythonTimerRef.current !== null) window.clearTimeout(pythonTimerRef.current);
+      if (tableTimerRef.current !== null) window.clearTimeout(tableTimerRef.current);
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
       if (exportTimerRef.current !== null) window.clearTimeout(exportTimerRef.current);
     };
@@ -1010,44 +1576,49 @@ export function ConfusionMatrixPlayground({
     [syncUrl],
   );
 
+  // Derived canonical [actual][predicted] matrix for Counts mode
+  const canonicalCountsMatrix = useMemo(
+    () => normalizeMatrixToActualRows(state.matrix, state.actualAxis),
+    [state.matrix, state.actualAxis],
+  );
+
   const thresholdResult = useMemo(
     () => computeThresholdScenario(state.presetId, state.threshold, state.skill),
     [state.presetId, state.threshold, state.skill],
   );
 
   const multiMetrics = useMemo(
-    () => computeMultiClassMetrics(state.matrix, state.labels),
-    [state.matrix, state.labels],
+    () => computeMultiClassMetrics(canonicalCountsMatrix, state.labels),
+    [canonicalCountsMatrix, state.labels],
   );
 
   const directBinaryMetrics = useMemo(() => {
     if (state.matrixSize !== 2) return null;
-    const tp = state.matrix[0]?.[0] ?? 0;
-    const fn = state.matrix[0]?.[1] ?? 0;
-    const fp = state.matrix[1]?.[0] ?? 0;
-    const tn = state.matrix[1]?.[1] ?? 0;
+    const tp = canonicalCountsMatrix[0]?.[0] ?? 0;
+    const fn = canonicalCountsMatrix[0]?.[1] ?? 0;
+    const fp = canonicalCountsMatrix[1]?.[0] ?? 0;
+    const tn = canonicalCountsMatrix[1]?.[1] ?? 0;
     return computeBinaryMetrics(tp, fp, fn, tn);
-  }, [state.matrixSize, state.matrix]);
+  }, [state.matrixSize, canonicalCountsMatrix]);
 
-  const activeCoachVerdict = useMemo(() => {
-    if (state.mode === 'threshold') return thresholdResult.coachVerdict;
-    return buildMatrixCoachVerdict(
-      state.matrixSize,
-      state.matrix,
-      state.labels,
-      multiMetrics,
-      directBinaryMetrics,
-    );
-  }, [
-    state.mode,
-    thresholdResult.coachVerdict,
-    state.matrixSize,
-    state.matrix,
-    state.labels,
-    multiMetrics,
-    directBinaryMetrics,
-  ]);
+  const empiricalResult = useMemo(
+    () => computeEmpiricalCurves(activeScoreDataset.samples, scoreThreshold),
+    [activeScoreDataset.samples, scoreThreshold],
+  );
 
+  const countsCoachVerdict = useMemo(
+    () =>
+      buildMatrixCoachVerdict(
+        state.matrixSize,
+        canonicalCountsMatrix,
+        state.labels,
+        multiMetrics,
+        directBinaryMetrics,
+      ),
+    [state.matrixSize, canonicalCountsMatrix, state.labels, multiMetrics, directBinaryMetrics],
+  );
+
+  // Mode & Sub-tab switching
   const handleModeSwitch = useCallback(
     (mode: PlaygroundMode) => {
       setHoveredSpotlight(null);
@@ -1057,6 +1628,30 @@ export function ConfusionMatrixPlayground({
     [updateState],
   );
 
+  const handleCalcTabSwitch = useCallback(
+    (calcInputTab: CalculatorInputTab) => {
+      setHoveredSpotlight(null);
+      setPinnedSpotlight(null);
+      updateState((prev) => ({ ...prev, mode: 'matrix', calcInputTab }));
+    },
+    [updateState],
+  );
+
+  const handleToggleAxis = useCallback(() => {
+    setHoveredSpotlight(null);
+    setPinnedSpotlight(null);
+    updateState((prev) => {
+      const nextAxis: ActualAxis = prev.actualAxis === 'rows' ? 'cols' : 'rows';
+      // Transpose displayed numbers so the user's underlying TP/FP/FN/TN stay intact while axes visually flip
+      const n = prev.matrixSize;
+      const transposed = Array.from({ length: n }, (_, r) =>
+        Array.from({ length: n }, (_, c) => prev.matrix[c]?.[r] ?? 0),
+      );
+      return { ...prev, actualAxis: nextAxis, matrix: transposed };
+    });
+  }, [updateState]);
+
+  // Sandbox Scenario handlers
   const handleScenarioSelect = useCallback(
     (presetId: ScenarioId) => {
       const preset = getScenarioPreset(presetId);
@@ -1099,7 +1694,7 @@ export function ConfusionMatrixPlayground({
     }));
   }, [updateState]);
 
-  // Distribution SVG geometry (sized cleanly to sit beside the 2x2 matrix above the fold)
+  // Distribution SVG geometry
   const DIST_W = 600;
   const DIST_H = 228;
   const DIST_PAD = { top: 48, right: 20, bottom: 40, left: 20 };
@@ -1131,21 +1726,32 @@ export function ConfusionMatrixPlayground({
     [DIST_PAD.left, DIST_PLOT_W, DIST_W, state.threshold],
   );
 
+  const clearSelectionSafely = useCallback(() => {
+    try {
+      window.getSelection?.()?.removeAllRanges();
+    } catch {
+      // Ignore selection errors
+    }
+  }, []);
+
   const handleGatePointerDown = useCallback(
     (e: ReactPointerEvent<SVGGElement>) => {
       if (e.button !== 0) return;
       e.preventDefault();
+      e.stopPropagation();
+      clearSelectionSafely();
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsDraggingGate(true);
       const nextT = clientXToThreshold(e.clientX);
       updateState((prev) => ({ ...prev, threshold: nextT }));
     },
-    [clientXToThreshold, updateState],
+    [clearSelectionSafely, clientXToThreshold, updateState],
   );
 
   const handleGatePointerMove = useCallback(
     (e: ReactPointerEvent<SVGGElement>) => {
       if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+      e.preventDefault();
       const nextT = clientXToThreshold(e.clientX);
       updateState((prev) => ({ ...prev, threshold: nextT }));
     },
@@ -1180,10 +1786,12 @@ export function ConfusionMatrixPlayground({
   const handlePlotClick = useCallback(
     (e: ReactPointerEvent<SVGRectElement>) => {
       if (e.button !== 0) return;
+      e.preventDefault();
+      clearSelectionSafely();
       const nextT = clientXToThreshold(e.clientX);
       updateState((prev) => ({ ...prev, threshold: nextT }));
     },
-    [clientXToThreshold, updateState],
+    [clearSelectionSafely, clientXToThreshold, updateState],
   );
 
   const distPaths = useMemo(() => {
@@ -1237,66 +1845,17 @@ export function ConfusionMatrixPlayground({
     };
   }, [thresholdResult, scoreToX, densityToY, DIST_BASE_Y]);
 
-  // Dual ROC & PR curve geometry
-  const CURVE_W = 340;
-  const CURVE_H = 228;
-  const CURVE_PAD = { top: 22, right: 20, bottom: 40, left: 46 };
-  const CURVE_PW = CURVE_W - CURVE_PAD.left - CURVE_PAD.right;
-  const CURVE_PH = CURVE_H - CURVE_PAD.top - CURVE_PAD.bottom;
-
-  const curveX = useCallback(
-    (v: number) => round2(CURVE_PAD.left + Math.max(0, Math.min(1, v)) * CURVE_PW),
-    [CURVE_PAD.left, CURVE_PW],
-  );
-  const curveY = useCallback(
-    (v: number) => round2(CURVE_PAD.top + (1 - Math.max(0, Math.min(1, v))) * CURVE_PH),
-    [CURVE_PAD.top, CURVE_PH],
-  );
-
-  const rocGeometry = useMemo(() => {
-    const pts = thresholdResult.rocCurve;
-    const stroke = pts
-      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${curveX(p.fpr)} ${curveY(p.tpr)}`)
-      .join(' ');
-    const area = `${stroke} L ${curveX(1)} ${curveY(0)} L ${curveX(0)} ${curveY(0)} Z`;
-    return {
-      stroke,
-      area,
-      dotX: curveX(thresholdResult.activeRocPoint.fpr),
-      dotY: curveY(thresholdResult.activeRocPoint.tpr),
-    };
-  }, [thresholdResult.rocCurve, thresholdResult.activeRocPoint, curveX, curveY]);
-
-  const prGeometry = useMemo(() => {
-    const pts = thresholdResult.prCurve;
-    const stroke = pts
-      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${curveX(p.recall)} ${curveY(p.precision)}`)
-      .join(' ');
-    const area = `${stroke} L ${curveX(1)} ${curveY(0)} L ${curveX(0)} ${curveY(0)} Z`;
-    return {
-      stroke,
-      area,
-      dotX: curveX(thresholdResult.activePrPoint.recall),
-      dotY: curveY(thresholdResult.activePrPoint.precision),
-      baselineY: curveY(thresholdResult.scenario.prevalence),
-    };
-  }, [
-    thresholdResult.prCurve,
-    thresholdResult.activePrPoint,
-    thresholdResult.scenario.prevalence,
-    curveX,
-    curveY,
-  ]);
-
   // Matrix Mode handlers
   const handleMatrixSizeChange = useCallback(
     (newSize: MatrixSize) => {
       setHoveredSpotlight(null);
       setPinnedSpotlight(null);
       setPasteError('');
+      setCountsBanner('');
       updateState((prev) => ({
         ...prev,
         mode: 'matrix',
+        calcInputTab: 'counts',
         matrixSize: newSize,
         matrix: DEFAULT_MATRICES_BY_SIZE[newSize],
         labels: DEFAULT_LABELS_BY_SIZE[newSize],
@@ -1313,16 +1872,51 @@ export function ConfusionMatrixPlayground({
       setPinnedSpotlight(null);
       setPasteOpen(false);
       setPasteError('');
-      updateState((prev) => ({
-        ...prev,
-        mode: 'matrix',
-        matrixSize: preset.size,
-        matrix: preset.matrix.map((row) => [...row]),
-        labels: [...preset.labels],
-      }));
+      setCountsBanner('');
+      updateState((prev) => {
+        const canonical = preset.matrix.map((row) => [...row]);
+        const displayed =
+          prev.actualAxis === 'rows'
+            ? canonical
+            : Array.from({ length: preset.size }, (_, r) =>
+                Array.from({ length: preset.size }, (_, c) => canonical[c][r]),
+              );
+        return {
+          ...prev,
+          mode: 'matrix',
+          calcInputTab: 'counts',
+          matrixSize: preset.size,
+          matrix: displayed,
+          labels: [...preset.labels],
+        };
+      });
     },
     [updateState],
   );
+
+  const handleClearMatrix = useCallback(() => {
+    setHoveredSpotlight(null);
+    setPinnedSpotlight(null);
+    setCountsBanner('');
+    updateState((prev) => ({
+      ...prev,
+      matrix: Array.from({ length: prev.matrixSize }, () =>
+        new Array<number>(prev.matrixSize).fill(0),
+      ),
+    }));
+  }, [updateState]);
+
+  const handleResetMatrix = useCallback(() => {
+    setHoveredSpotlight(null);
+    setPinnedSpotlight(null);
+    setCountsBanner('');
+    updateState((prev) => ({
+      ...prev,
+      actualAxis: 'rows',
+      matrix: DEFAULT_MATRICES_BY_SIZE[prev.matrixSize],
+      labels: DEFAULT_LABELS_BY_SIZE[prev.matrixSize],
+    }));
+  }, [updateState]);
 
   const handleCellChange = useCallback(
     (r: number, c: number, rawVal: string) => {
@@ -1361,33 +1955,153 @@ export function ConfusionMatrixPlayground({
     setPasteError('');
     setPasteOpen(false);
     setPasteRaw('');
+    setCountsBanner(`Loaded pasted ${nextSize}x${nextSize} matrix.`);
     updateState((prev) => ({
       ...prev,
       mode: 'matrix',
+      calcInputTab: 'counts',
       matrixSize: nextSize,
       matrix: res.matrix!,
       labels:
-        prev.matrixSize === nextSize
-          ? prev.labels
-          : DEFAULT_LABELS_BY_SIZE[nextSize],
+        prev.matrixSize === nextSize ? prev.labels : DEFAULT_LABELS_BY_SIZE[nextSize],
     }));
   }, [pasteRaw, updateState]);
 
-  // Toolbar Actions
-  const handleCopyPython = useCallback(async () => {
-    const activeMatrix =
-      state.mode === 'threshold'
-        ? [
+  // Build matrix from y_true + y_pred
+  const handleBuildFromPredictions = useCallback(() => {
+    const res = parsePredictionsInput(predTrueRaw, predPredRaw);
+    if (!res.ok || !res.matrix || !res.size || !res.labels) {
+      setPredError(res.error ?? 'Could not parse y_true and y_pred.');
+      return;
+    }
+    setPredError('');
+    setHoveredSpotlight(null);
+    setPinnedSpotlight(null);
+    setCountsBanner(
+      `Built ${res.size}x${res.size} confusion matrix from ${res.sampleCount} (y_true, y_pred) samples.`,
+    );
+    updateState((prev) => {
+      const canonical = res.matrix!;
+      const displayed =
+        prev.actualAxis === 'rows'
+          ? canonical
+          : Array.from({ length: res.size! }, (_, r) =>
+              Array.from({ length: res.size! }, (_, c) => canonical[c][r]),
+            );
+      return {
+        ...prev,
+        mode: 'matrix',
+        calcInputTab: 'counts',
+        matrixSize: res.size!,
+        matrix: displayed,
+        labels: res.labels!,
+      };
+    });
+  }, [predTrueRaw, predPredRaw, updateState]);
+
+  // Compute real empirical ROC/PR from y_true + y_score
+  const handleApplyScores = useCallback(
+    (rawT = scoreTrueRaw, rawS = scoreValRaw) => {
+      const res = parseScoresInput(rawT, rawS);
+      if (!res.ok || !res.samples || res.samples.length === 0) {
+        setScoreError(res.error ?? 'Could not parse y_true and y_score.');
+        return;
+      }
+      setScoreError('');
+      setHoveredSpotlight(null);
+      setPinnedSpotlight(null);
+      const minS = res.minScore ?? 0;
+      const maxS = res.maxScore ?? 1;
+      const mid = minS >= 0 && maxS <= 1 ? 0.5 : (minS + maxS) / 2;
+      setActiveScoreDataset({
+        samples: res.samples,
+        positiveLabel: res.positiveLabel ?? 'Positive',
+        negativeLabel: res.negativeLabel ?? 'Negative',
+        minScore: minS,
+        maxScore: maxS,
+      });
+      setScoreThreshold(Number(mid.toFixed(4)));
+    },
+    [scoreTrueRaw, scoreValRaw],
+  );
+
+  // Determine current active export context
+  const isScoresTabActive = state.mode === 'matrix' && state.calcInputTab === 'scores';
+
+  const getActiveExportContext = useCallback(() => {
+    if (state.mode === 'threshold') {
+      return {
+        title: `${thresholdResult.scenario.name} (Cutoff ${Math.round(state.threshold * 100)}%)`,
+        badge: `${thresholdResult.scenario.shortLabel.toUpperCase()} · CUTOFF ${Math.round(state.threshold * 100)}%`,
+        canonicalMatrix: [
+          [thresholdResult.tp, thresholdResult.fn],
+          [thresholdResult.fp, thresholdResult.tn],
+        ],
+        labels: [thresholdResult.scenario.positiveLabel, thresholdResult.scenario.negativeLabel],
+        binary: thresholdResult.metrics,
+        multi: computeMultiClassMetrics(
+          [
             [thresholdResult.tp, thresholdResult.fn],
             [thresholdResult.fp, thresholdResult.tn],
-          ]
-        : state.matrix;
-    const activeLabels =
-      state.mode === 'threshold'
-        ? [thresholdResult.scenario.positiveLabel, thresholdResult.scenario.negativeLabel]
-        : state.labels;
+          ],
+          [thresholdResult.scenario.positiveLabel, thresholdResult.scenario.negativeLabel],
+        ),
+        rocAuc: thresholdResult.rocAuc,
+        prAuc: thresholdResult.prAuc,
+        filename: `seeingml-confusion-matrix-${thresholdResult.scenario.id}-t${Math.round(state.threshold * 100)}.png`,
+      };
+    }
 
-    const snippet = generateSklearnSnippet(activeMatrix, activeLabels);
+    if (isScoresTabActive) {
+      const mat = [
+        [empiricalResult.tp, empiricalResult.fn],
+        [empiricalResult.fp, empiricalResult.tn],
+      ];
+      const lbls = [activeScoreDataset.positiveLabel, activeScoreDataset.negativeLabel];
+      return {
+        title: `Empirical ROC & PR Results (N = ${empiricalResult.sampleCount}, Cutoff ${empiricalResult.threshold.toFixed(2)})`,
+        badge: `EMPIRICAL ROC/PR · N=${empiricalResult.sampleCount}`,
+        canonicalMatrix: mat,
+        labels: lbls,
+        binary: empiricalResult.metrics,
+        multi: computeMultiClassMetrics(mat, lbls),
+        rocAuc: empiricalResult.rocAuc,
+        prAuc: empiricalResult.prAuc,
+        filename: `seeingml-empirical-roc-n${empiricalResult.sampleCount}.png`,
+      };
+    }
+
+    return {
+      title: `${state.matrixSize}x${state.matrixSize} Confusion Matrix Summary`,
+      badge: `CONFUSION MATRIX · ${state.matrixSize}x${state.matrixSize}`,
+      canonicalMatrix: canonicalCountsMatrix,
+      labels: state.labels,
+      binary: directBinaryMetrics,
+      multi: multiMetrics,
+      rocAuc: null,
+      prAuc: null,
+      filename: `seeingml-confusion-matrix-${state.matrixSize}x${state.matrixSize}.png`,
+    };
+  }, [
+    state.mode,
+    state.threshold,
+    state.matrixSize,
+    state.labels,
+    isScoresTabActive,
+    thresholdResult,
+    empiricalResult,
+    activeScoreDataset,
+    canonicalCountsMatrix,
+    directBinaryMetrics,
+    multiMetrics,
+  ]);
+
+  // Toolbar Actions
+  const handleCopyPython = useCallback(async () => {
+    const ctx = getActiveExportContext();
+    const snippet = isScoresTabActive
+      ? generateEmpiricalRocSklearnSnippet(activeScoreDataset.samples, empiricalResult.threshold)
+      : generateSklearnSnippet(ctx.canonicalMatrix, ctx.labels);
     const ok = await copyToClipboard(snippet);
 
     if (pythonTimerRef.current !== null) window.clearTimeout(pythonTimerRef.current);
@@ -1397,7 +2111,51 @@ export function ConfusionMatrixPlayground({
       setPythonState('idle');
       setPythonStatus('');
     }, 2200);
-  }, [state.mode, state.matrix, state.labels, thresholdResult]);
+  }, [getActiveExportContext, isScoresTabActive, activeScoreDataset.samples, empiricalResult.threshold]);
+
+  const handleCopyMarkdownTable = useCallback(async () => {
+    const ctx = getActiveExportContext();
+    const md = generateMetricsMarkdownTable({
+      title: ctx.title,
+      binary: ctx.binary,
+      multi: ctx.multi,
+      rocAuc: ctx.rocAuc,
+      prAuc: ctx.prAuc,
+    });
+    const ok = await copyToClipboard(md);
+
+    if (tableTimerRef.current !== null) window.clearTimeout(tableTimerRef.current);
+    setTableState(ok ? 'copied' : 'failed');
+    setTableStatus(announceUnique(ok ? 'Copied Markdown table' : 'Copy failed'));
+    tableTimerRef.current = window.setTimeout(() => {
+      setTableState('idle');
+      setTableStatus('');
+    }, 2200);
+  }, [getActiveExportContext]);
+
+  const handleDownloadCsv = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    const ctx = getActiveExportContext();
+    const csv = generateMetricsCsv({
+      binary: ctx.binary,
+      multi: ctx.multi,
+      rocAuc: ctx.rocAuc,
+      prAuc: ctx.prAuc,
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = ctx.filename.replace(/\.png$/, '.csv');
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+
+    if (exportTimerRef.current !== null) window.clearTimeout(exportTimerRef.current);
+    setExportStatus(announceUnique('Downloaded CSV report'));
+    exportTimerRef.current = window.setTimeout(() => setExportStatus(''), 2200);
+  }, [getActiveExportContext]);
 
   const handleCopyShareLink = useCallback(async () => {
     if (typeof window === 'undefined') return;
@@ -1415,29 +2173,14 @@ export function ConfusionMatrixPlayground({
   }, [state]);
 
   const handleExportPng = useCallback(() => {
-    const ok = exportConfusionSlidePng(
-      state.mode,
-      thresholdResult,
-      state.matrixSize,
-      state.matrix,
-      state.labels,
-      multiMetrics,
-      directBinaryMetrics,
-    );
+    const ctx = getActiveExportContext();
+    const ok = exportConfusionSlidePng(ctx);
     if (exportTimerRef.current !== null) window.clearTimeout(exportTimerRef.current);
     setExportStatus(announceUnique(ok ? 'Saved PNG slide card' : 'Export unavailable'));
     exportTimerRef.current = window.setTimeout(() => {
       setExportStatus('');
     }, 2400);
-  }, [
-    state.mode,
-    thresholdResult,
-    state.matrixSize,
-    state.matrix,
-    state.labels,
-    multiMetrics,
-    directBinaryMetrics,
-  ]);
+  }, [getActiveExportContext]);
 
   const togglePinSpotlight = useCallback((spot: MatrixSpotlight) => {
     setPinnedSpotlight((prev) => (prev?.id === spot.id ? null : spot));
@@ -1460,7 +2203,13 @@ export function ConfusionMatrixPlayground({
     [activeSpotlight, state.mode],
   );
 
-  // Reusable Binary Metric Section (4 Core Cards + Collapsible 8 Advanced Cards, ALL with InfoTips!)
+  /**
+   * Renders the 5 Essential Binary Score Cards (Precision, Recall/Sensitivity,
+   * Specificity, F1-Score, Accuracy) + Collapsible 12 Diagnostic & Statistical
+   * Metrics (FNR, FPR, NPV, Prevalence, LR+, LR-, Youden's J, MCC, BalAcc,
+   * F0.5, F2, Kappa) with standard terms first, friendly subtitles, 95% Wilson CIs,
+   * InfoTips, and Hover-to-Spotlight.
+   */
   const renderBinaryMetricSection = (
     metrics: BinaryMetrics,
     posLabel: string,
@@ -1472,8 +2221,9 @@ export function ConfusionMatrixPlayground({
     const coreCards: {
       key: BinaryMetricKey;
       name: string;
-      shortQuestion: string;
+      subtitle: string;
       display: string;
+      ciText?: string;
       accentClass: string;
       tipTitle: string;
       tipBody: string;
@@ -1482,155 +2232,226 @@ export function ConfusionMatrixPlayground({
       {
         key: 'precision',
         name: 'Precision',
-        shortQuestion: `When flagged as ${posLow}, how often right?`,
+        subtitle: 'PPV · When flagged, how often right?',
         display: formatPct(metrics.precision),
+        ciText: formatCI(metrics.ci.precision),
         accentClass: 'text-[var(--color-domain-3)]',
-        tipTitle: 'Precision (Positive Predictive Value)',
-        tipBody: `Answers: "When the AI rings the alarm, can I trust it?" High Precision means very few false alarms. Crucial for spam filters and customer blocks.`,
-        tipExample: `Right now: ${metrics.tp} real ${posLow} out of ${metrics.predictedPositives} flagged = ${formatPct(metrics.precision)}.`,
+        tipTitle: 'Precision (Positive Predictive Value · PPV)',
+        tipBody: `When the model predicts ${posLow}, what percentage is truly ${posLow}? High Precision avoids false alarms.`,
+        tipExample: `${metrics.tp} TP out of ${metrics.predictedPositives} predicted positive = ${formatPct(metrics.precision)} (95% CI: ${formatCI(metrics.ci.precision)}).`,
       },
       {
         key: 'recall',
-        name: 'Recall',
-        shortQuestion: `Of all real ${posLow}, how many caught?`,
+        name: 'Recall · Sensitivity',
+        subtitle: 'TPR · Of real positives, how many caught?',
         display: formatPct(metrics.recall),
+        ciText: formatCI(metrics.ci.recall),
         accentClass: 'text-[var(--color-domain-5)]',
-        tipTitle: 'Recall (Sensitivity / True Positive Rate)',
-        tipBody: `Answers: "Out of every real ${posLow} case that existed, how many did we catch?" Crucial when missing a case is dangerous (cancer screening, fraud).`,
-        tipExample: `Right now: caught ${metrics.tp} of ${metrics.actualPositives} real ${posLow} cases = ${formatPct(metrics.recall)}.`,
+        tipTitle: 'Recall · Sensitivity (True Positive Rate · TPR)',
+        tipBody: `Of all genuinely ${posLow} cases, what percentage did the model detect? Critical in medical screening and fraud triage.`,
+        tipExample: `${metrics.tp} TP out of ${metrics.actualPositives} actual positive = ${formatPct(metrics.recall)} (95% CI: ${formatCI(metrics.ci.recall)}).`,
+      },
+      {
+        key: 'specificity',
+        name: 'Specificity',
+        subtitle: 'TNR · Of real negatives, how many cleared?',
+        display: formatPct(metrics.specificity),
+        ciText: formatCI(metrics.ci.specificity),
+        accentClass: 'text-[var(--color-domain-8)]',
+        tipTitle: 'Specificity (True Negative Rate · TNR)',
+        tipBody: `Of all genuinely ${negLow} cases, what percentage was rightly cleared without a false alarm? Paired with Sensitivity in diagnostic tests.`,
+        tipExample: `${metrics.tn} TN out of ${metrics.actualNegatives} actual negative = ${formatPct(metrics.specificity)} (95% CI: ${formatCI(metrics.ci.specificity)}).`,
       },
       {
         key: 'f1',
         name: 'F1-Score',
-        shortQuestion: 'Balance between Precision & Recall',
+        subtitle: 'Harmonic mean of Precision & Recall',
         display: formatScore(metrics.f1),
         accentClass: 'text-[var(--color-domain-4)]',
         tipTitle: 'F1-Score (Harmonic Mean)',
-        tipBody: `Combines Precision and Recall into one score from 0 to 1. Unlike a normal average, if EITHER Precision or Recall crashes near zero, F1 drops sharply too.`,
-        tipExample: `Right now: Precision (${formatPct(metrics.precision)}) and Recall (${formatPct(metrics.recall)}) combine to F1 = ${formatScore(metrics.f1)}.`,
+        tipBody: `Single score from 0 to 1 balancing Precision and Recall. Unlike an arithmetic average, F1 collapses toward 0 if either Precision or Recall fails.`,
+        tipExample: `Precision (${formatPct(metrics.precision)}) and Recall (${formatPct(metrics.recall)}) give F1 = ${formatScore(metrics.f1)}.`,
       },
       {
         key: 'accuracy',
         name: 'Accuracy',
-        shortQuestion: `Total right out of ${metrics.total.toLocaleString()} items`,
+        subtitle: `Overall correct out of ${metrics.total.toLocaleString()}`,
         display: formatPct(metrics.accuracy),
+        ciText: formatCI(metrics.ci.accuracy),
         accentClass: 'text-[var(--color-accent-text)]',
-        tipTitle: 'Overall Accuracy',
-        tipBody: `Percentage of all predictions that were right. Helpful when classes are balanced (50/50), but misleading when one class is rare (the 99% Accuracy Trap).`,
-        tipExample: `Right now: ${metrics.tp + metrics.tn} right out of ${metrics.total} total = ${formatPct(metrics.accuracy)}.`,
+        tipTitle: 'Accuracy',
+        tipBody: `Overall share of right predictions. Reliable on balanced 50/50 classes, but misleading on rare events (the 99% Accuracy Trap).`,
+        tipExample: `${metrics.tp + metrics.tn} right out of ${metrics.total} = ${formatPct(metrics.accuracy)} (95% CI: ${formatCI(metrics.ci.accuracy)}).`,
       },
     ];
 
-    const advancedCards: {
+    const diagnosticCards: {
       key: BinaryMetricKey;
       name: string;
-      acronym: string;
+      friendly: string;
       display: string;
+      ciText?: string;
       tipTitle: string;
       tipBody: string;
       tipExample: string;
     }[] = [
       {
-        key: 'specificity',
-        name: 'Specificity',
-        acronym: 'TNR',
-        display: formatPct(metrics.specificity),
-        tipTitle: 'Specificity (True Negative Rate · TNR)',
-        tipBody: `Of all truly ${negLow} items, what share did the model safely clear without triggering a false alarm? The negative-class mirror of Recall.`,
-        tipExample: `Right now: ${metrics.tn} cleared out of ${metrics.actualNegatives} truly ${negLow} = ${formatPct(metrics.specificity)}.`,
+        key: 'fnr',
+        name: 'FNR',
+        friendly: 'False Negative Rate · Miss rate',
+        display: formatPct(metrics.fnr),
+        ciText: formatCI(metrics.ci.fnr),
+        tipTitle: 'False Negative Rate (FNR · Miss Rate)',
+        tipBody: `Percentage of real ${posLow} cases that slipped past undetected (1 - Sensitivity).`,
+        tipExample: `${metrics.fn} missed out of ${metrics.actualPositives} actual ${posLow} = ${formatPct(metrics.fnr)}.`,
       },
       {
         key: 'fpr',
-        name: 'False Alarm Rate',
-        acronym: 'FPR',
+        name: 'FPR',
+        friendly: 'False Positive Rate · False alarm rate',
         display: formatPct(metrics.fpr),
-        tipTitle: 'False Positive Rate (FPR)',
-        tipBody: `Of all truly ${negLow} items, what percentage triggered a false alarm? Also forms the horizontal X-axis of the ROC curve.`,
-        tipExample: `Right now: ${metrics.fp} false alarms out of ${metrics.actualNegatives} truly ${negLow} = ${formatPct(metrics.fpr)}.`,
-      },
-      {
-        key: 'mcc',
-        name: 'Matthews Corr.',
-        acronym: 'MCC',
-        display: formatScore(metrics.mcc),
-        tipTitle: 'Matthews Correlation Coefficient (MCC)',
-        tipBody: `Ranges from -1 (always wrong) through 0 (random guessing) to +1 (perfect). Uses all 4 boxes simultaneously, so it cannot be tricked by rare classes.`,
-        tipExample: `Right now: MCC = ${formatScore(metrics.mcc)} across TP=${metrics.tp}, FP=${metrics.fp}, FN=${metrics.fn}, TN=${metrics.tn}.`,
-      },
-      {
-        key: 'balancedAccuracy',
-        name: 'Balanced Acc.',
-        acronym: 'BalAcc',
-        display: formatPct(metrics.balancedAccuracy),
-        tipTitle: 'Balanced Accuracy',
-        tipBody: `Simple average of Recall (positive hit rate) and Specificity (negative clearance rate). Fixes the 99% accuracy illusion on rare-event datasets.`,
-        tipExample: `Right now: (${formatPct(metrics.recall)} + ${formatPct(metrics.specificity)}) / 2 = ${formatPct(metrics.balancedAccuracy)}.`,
-      },
-      {
-        key: 'f05',
-        name: 'Precision-Heavy F',
-        acronym: 'F0.5',
-        display: formatScore(metrics.f05),
-        tipTitle: 'F0.5-Score (Precision-Weighted)',
-        tipBody: `A variant of F1 that cares twice as much about avoiding false alarms (Precision) as catching every case (Recall). Popular for spam filters.`,
-        tipExample: `Right now: F0.5 = ${formatScore(metrics.f05)} (vs F1 = ${formatScore(metrics.f1)}).`,
-      },
-      {
-        key: 'f2',
-        name: 'Recall-Heavy F',
-        acronym: 'F2',
-        display: formatScore(metrics.f2),
-        tipTitle: 'F2-Score (Recall-Weighted)',
-        tipBody: `A variant of F1 that cares twice as much about catching real cases (Recall) as avoiding false alarms. Popular for medical screening.`,
-        tipExample: `Right now: F2 = ${formatScore(metrics.f2)} (vs F1 = ${formatScore(metrics.f1)}).`,
+        ciText: formatCI(metrics.ci.fpr),
+        tipTitle: 'False Positive Rate (FPR · 1 - Specificity)',
+        tipBody: `Percentage of genuinely ${negLow} cases wrongly flagged as positive. Forms the X-axis of the ROC curve.`,
+        tipExample: `${metrics.fp} false alarms out of ${metrics.actualNegatives} actual ${negLow} = ${formatPct(metrics.fpr)}.`,
       },
       {
         key: 'npv',
-        name: 'Cleared Trust',
-        acronym: 'NPV',
+        name: 'NPV',
+        friendly: 'Negative Predictive Value · Cleared trust',
         display: formatPct(metrics.npv),
+        ciText: formatCI(metrics.ci.npv),
         tipTitle: 'Negative Predictive Value (NPV)',
-        tipBody: `When the model clears an item as "${negLabel}", how often is it genuinely ${negLow}? The mirror image of Precision for the negative side.`,
-        tipExample: `Right now: ${metrics.tn} truly ${negLow} out of ${metrics.predictedNegatives} cleared = ${formatPct(metrics.npv)}.`,
+        tipBody: `When the model predicts ${negLow}, what percentage is truly ${negLow}? Essential to trust a negative medical test result.`,
+        tipExample: `${metrics.tn} truly ${negLow} out of ${metrics.predictedNegatives} cleared = ${formatPct(metrics.npv)}.`,
+      },
+      {
+        key: 'prevalence',
+        name: 'Prevalence',
+        friendly: 'Actual positive base rate',
+        display: formatPct(metrics.prevalence),
+        ciText: formatCI(metrics.ci.prevalence),
+        tipTitle: 'Prevalence (Base Rate)',
+        tipBody: `Share of the entire dataset that actually belongs to the ${posLow} class. Strongly affects Precision (PPV) and NPV.`,
+        tipExample: `${metrics.actualPositives} actual ${posLow} out of ${metrics.total} total = ${formatPct(metrics.prevalence)}.`,
+      },
+      {
+        key: 'lrPlus',
+        name: 'LR+',
+        friendly: 'Positive Likelihood Ratio',
+        display: formatRatio(metrics.lrPlus, metrics.lrPlusInfinite),
+        tipTitle: 'Positive Likelihood Ratio (LR+)',
+        tipBody: `How much more likely a positive test result is in a truly ${posLow} case than a ${negLow} case. LR+ > 10 gives strong rule-in evidence.`,
+        tipExample: `Sensitivity (${formatPct(metrics.recall)}) / FPR (${formatPct(metrics.fpr)}) = ${formatRatio(metrics.lrPlus, metrics.lrPlusInfinite)}.`,
+      },
+      {
+        key: 'lrMinus',
+        name: 'LR-',
+        friendly: 'Negative Likelihood Ratio',
+        display: formatRatio(metrics.lrMinus, metrics.lrMinusInfinite),
+        tipTitle: 'Negative Likelihood Ratio (LR-)',
+        tipBody: `How much less likely a negative result is in a truly ${posLow} case than a ${negLow} case. LR- < 0.1 gives strong rule-out evidence.`,
+        tipExample: `FNR (${formatPct(metrics.fnr)}) / Specificity (${formatPct(metrics.specificity)}) = ${formatRatio(metrics.lrMinus, metrics.lrMinusInfinite)}.`,
+      },
+      {
+        key: 'youdenJ',
+        name: "Youden's J",
+        friendly: 'Sensitivity + Specificity - 1',
+        display: formatScore(metrics.youdenJ),
+        tipTitle: "Youden's J Statistic (Informedness)",
+        tipBody: `Ranges from -1 to +1 (0 = useless, 1 = perfect). Maximizing Youden's J chooses the cutoff furthest above the ROC coin-flip diagonal.`,
+        tipExample: `${formatScore(metrics.recall)} + ${formatScore(metrics.specificity)} - 1 = ${formatScore(metrics.youdenJ)}.`,
+      },
+      {
+        key: 'mcc',
+        name: 'MCC',
+        friendly: 'Matthews Correlation Coefficient',
+        display: formatScore(metrics.mcc),
+        tipTitle: 'Matthews Correlation Coefficient (MCC)',
+        tipBody: `Correlation between true and predicted labels from -1 to +1 using all 4 quadrants. Immune to majority-class imbalance tricks.`,
+        tipExample: `MCC = ${formatScore(metrics.mcc)}.`,
+      },
+      {
+        key: 'balancedAccuracy',
+        name: 'Balanced Accuracy',
+        friendly: 'Mean of Sensitivity & Specificity',
+        display: formatPct(metrics.balancedAccuracy),
+        tipTitle: 'Balanced Accuracy',
+        tipBody: `Average of Sensitivity (TPR) and Specificity (TNR), giving both classes equal weight regardless of prevalence.`,
+        tipExample: `(${formatPct(metrics.recall)} + ${formatPct(metrics.specificity)}) / 2 = ${formatPct(metrics.balancedAccuracy)}.`,
+      },
+      {
+        key: 'f05',
+        name: 'F0.5-Score',
+        friendly: 'Precision-weighted F (2x Precision)',
+        display: formatScore(metrics.f05),
+        tipTitle: 'F0.5-Score',
+        tipBody: `Weights Precision twice as heavily as Recall. Useful when false alarms hurt more than misses (e.g. spam filtering).`,
+        tipExample: `F0.5 = ${formatScore(metrics.f05)} (vs F1 = ${formatScore(metrics.f1)}).`,
+      },
+      {
+        key: 'f2',
+        name: 'F2-Score',
+        friendly: 'Recall-weighted F (2x Recall)',
+        display: formatScore(metrics.f2),
+        tipTitle: 'F2-Score',
+        tipBody: `Weights Recall twice as heavily as Precision. Useful when misses are costly (e.g. cancer screening).`,
+        tipExample: `F2 = ${formatScore(metrics.f2)} (vs F1 = ${formatScore(metrics.f1)}).`,
       },
       {
         key: 'kappa',
         name: "Cohen's Kappa",
-        acronym: 'κ',
+        friendly: 'Chance-adjusted agreement (κ)',
         display: formatScore(metrics.kappa),
-        tipTitle: "Cohen's Kappa (Chance-Adjusted Agreement)",
-        tipBody: `Measures how much better your model matches reality compared to random guessing with the same class proportions (0 = pure chance, 1 = perfect).`,
-        tipExample: `Right now: Kappa = ${formatScore(metrics.kappa)}.`,
+        tipTitle: "Cohen's Kappa",
+        tipBody: `Agreement beyond what random guessing with the same class proportions would achieve (0 = pure chance, 1 = perfect).`,
+        tipExample: `Kappa = ${formatScore(metrics.kappa)}.`,
       },
     ];
 
     return (
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h2 className="text-base font-bold text-[var(--color-text)]">
-              The 4 Essential Scores
+              5 Core Classification Metrics
             </h2>
-            <span className="hidden text-xs text-[var(--color-text-subtle)] sm:inline">
-              · Hover or click any card to light up the matrix boxes it uses, or tap <strong>i</strong> for plain English
+            <span className="text-xs text-[var(--color-text-subtle)]">
+              Hover or click any card to light up its matrix cells
             </span>
           </div>
-          {pinnedSpotlight && (
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setPinnedSpotlight(null);
-                setHoveredSpotlight(null);
-              }}
-              className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+              aria-pressed={showWilsonCI}
+              onClick={() => setShowWilsonCI((v) => !v)}
+              className={`min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                showWilsonCI
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                  : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+              }`}
             >
-              Clear highlight
+              95% Wilson CI: {showWilsonCI ? 'On' : 'Off'}
             </button>
-          )}
+
+            {pinnedSpotlight && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPinnedSpotlight(null);
+                  setHoveredSpotlight(null);
+                }}
+                className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+              >
+                Clear highlight
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* 4 Core Hero Metric Cards (sibling button + InfoTip so buttons are NEVER nested) */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* 5 Core Cards: Precision, Recall/Sensitivity, Specificity, F1, Accuracy */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
           {coreCards.map((card) => {
             const spot = getBinaryMetricSpotlight(card.key, metrics, posLabel, negLabel);
             const isHighlighted = activeSpotlight?.id === spot.id;
@@ -1647,8 +2468,7 @@ export function ConfusionMatrixPlayground({
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)]/70'
                 }`}
               >
-                {/* Sibling InfoTip positioned cleanly in top-right */}
-                <div className="absolute right-2.5 top-2.5 z-10">
+                <div className="absolute right-2 top-2 z-10">
                   <InfoTip
                     title={card.tipTitle}
                     body={card.tipBody}
@@ -1657,7 +2477,6 @@ export function ConfusionMatrixPlayground({
                   />
                 </div>
 
-                {/* Main spotlight trigger button */}
                 <button
                   type="button"
                   aria-pressed={isPinned}
@@ -1666,10 +2485,10 @@ export function ConfusionMatrixPlayground({
                   onFocus={() => setHoveredSpotlight(spot)}
                   onBlur={() => setHoveredSpotlight(null)}
                   onClick={() => togglePinSpotlight(spot)}
-                  className="flex h-full w-full cursor-pointer flex-col justify-between rounded-[var(--radius-lg)] p-3.5 pr-10 text-left focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  className="flex h-full w-full cursor-pointer flex-col justify-between rounded-[var(--radius-lg)] p-3 pr-9 text-left focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                 >
                   <div>
-                    <span className="text-xs font-bold text-[var(--color-text)]">
+                    <span className="text-xs font-bold leading-snug text-[var(--color-text)]">
                       {card.name}
                     </span>
                     <div className="mt-1 flex items-baseline gap-1.5">
@@ -1682,12 +2501,17 @@ export function ConfusionMatrixPlayground({
                         </span>
                       )}
                     </div>
+                    {showWilsonCI && card.ciText && card.ciText !== 'n/a' && (
+                      <span className="mt-0.5 block font-mono text-[10.5px] text-[var(--color-text-subtle)]">
+                        95% CI: {card.ciText}
+                      </span>
+                    )}
                     <span className="mt-1 block text-[11px] leading-snug text-[var(--color-text-muted)]">
-                      {card.shortQuestion}
+                      {card.subtitle}
                     </span>
                   </div>
 
-                  <div className="mt-2.5 border-t border-[var(--color-border-subtle)] pt-2 font-mono text-[11px] text-[var(--color-text-subtle)]">
+                  <div className="mt-2.5 border-t border-[var(--color-border-subtle)] pt-1.5 font-mono text-[11px] text-[var(--color-text-subtle)]">
                     = <span className="font-semibold text-[var(--color-text)]">{formula.substituted}</span>
                   </div>
                 </button>
@@ -1696,7 +2520,7 @@ export function ConfusionMatrixPlayground({
           })}
         </div>
 
-        {/* Progressive Disclosure Toggle for 8 Advanced Statistical Metrics */}
+        {/* Collapsible Drawer: 12 Diagnostic & Statistical Metrics */}
         <div>
           <button
             type="button"
@@ -1709,14 +2533,14 @@ export function ConfusionMatrixPlayground({
             </span>
             <span>
               {showAdvancedMetrics
-                ? 'Hide 8 advanced statistical metrics'
-                : 'Show 8 advanced metrics (Specificity, FPR, MCC, NPV, F0.5, F2, Kappa)'}
+                ? 'Hide 12 diagnostic & statistical metrics'
+                : 'Show 12 diagnostic & statistical metrics (FNR, FPR, NPV, Prevalence, LR+, LR-, Youden J, MCC, Kappa)'}
             </span>
           </button>
 
           {showAdvancedMetrics && (
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {advancedCards.map((card) => {
+              {diagnosticCards.map((card) => {
                 const spot = getBinaryMetricSpotlight(card.key, metrics, posLabel, negLabel);
                 const isHighlighted = activeSpotlight?.id === spot.id;
                 const isPinned = pinnedSpotlight?.id === spot.id;
@@ -1749,20 +2573,25 @@ export function ConfusionMatrixPlayground({
                       onFocus={() => setHoveredSpotlight(spot)}
                       onBlur={() => setHoveredSpotlight(null)}
                       onClick={() => togglePinSpotlight(spot)}
-                      className="flex min-h-[66px] w-full cursor-pointer flex-col justify-between rounded-[var(--radius-md)] px-3 py-2.5 pr-9 text-left focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                      className="flex min-h-[76px] w-full cursor-pointer flex-col justify-between rounded-[var(--radius-md)] px-3 py-2.5 pr-9 text-left focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-[var(--color-text)]">
+                      <div>
+                        <span className="text-xs font-bold text-[var(--color-text)]">
                           {card.name}
                         </span>
-                        <span className="rounded bg-[var(--color-bg-elevated)] px-1 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--color-text-subtle)]">
-                          {card.acronym}
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[var(--color-text-muted)]">
+                          {card.friendly}
                         </span>
                       </div>
-                      <div className="mt-1 flex items-baseline gap-1.5">
+                      <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-1">
                         <span className="font-mono text-base font-bold tabular-nums text-[var(--color-text)]">
                           {card.display}
                         </span>
+                        {showWilsonCI && card.ciText && card.ciText !== 'n/a' && (
+                          <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
+                            CI {card.ciText}
+                          </span>
+                        )}
                         {isZeroDen && (
                           <span className="font-mono text-[9.5px] text-[var(--color-domain-5)]">
                             0/0
@@ -1793,17 +2622,17 @@ export function ConfusionMatrixPlayground({
     return 'opacity-100';
   };
 
-  const verdictStyle =
-    activeCoachVerdict.tone === 'warning'
+  const verdictStyleFor = (tone: 'warning' | 'good' | 'info') =>
+    tone === 'warning'
       ? 'border-l-[var(--color-domain-5)] bg-[var(--color-warning-subtle)]'
-      : activeCoachVerdict.tone === 'good'
+      : tone === 'good'
         ? 'border-l-[var(--color-domain-4)] bg-[var(--color-tip-subtle)]'
         : 'border-l-[var(--color-accent)] bg-[var(--color-bg-elevated)]';
 
-  const verdictBadgeColor =
-    activeCoachVerdict.tone === 'warning'
+  const verdictBadgeFor = (tone: 'warning' | 'good' | 'info') =>
+    tone === 'warning'
       ? 'text-[var(--color-domain-5)]'
-      : activeCoachVerdict.tone === 'good'
+      : tone === 'good'
         ? 'text-[var(--color-domain-4)]'
         : 'text-[var(--color-accent-text)]';
 
@@ -1811,63 +2640,124 @@ export function ConfusionMatrixPlayground({
   const cutoffPct = Math.round(state.threshold * 100);
   const bestF1Pct = Math.round(thresholdResult.optimalF1Threshold * 100);
 
+  // Scale empirical score slider cleanly across 0..1000 integer steps
+  const scoreSpan = Math.max(1e-6, activeScoreDataset.maxScore - activeScoreDataset.minScore);
+  const scoreSliderInt = Math.max(
+    0,
+    Math.min(1000, Math.round(((scoreThreshold - activeScoreDataset.minScore) / scoreSpan) * 1000)),
+  );
+
   return (
     <section
-      aria-label="Interactive Confusion Matrix, F1 and ROC-AUC Playground"
+      aria-label="Confusion Matrix Calculator and ROC-AUC Playground"
       className="rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 sm:p-6"
     >
-      {/* TOP BAR: Intent-First Mode Switcher + Secondary Utility Actions */}
-      <div className="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] pb-4 lg:flex-row lg:items-center lg:justify-between">
-        <div
-          className="inline-flex w-full rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-1 sm:w-auto"
-          role="group"
-          aria-label="Choose how to use this tool"
+      {/* HERO 2-CARD INTENT SELECTOR: "I have my numbers" vs "Show me how it works" */}
+      <div
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+        role="group"
+        aria-label="Choose calculator or interactive sandbox"
+      >
+        <button
+          type="button"
+          aria-pressed={state.mode === 'matrix'}
+          onClick={() => handleModeSwitch('matrix')}
+          className={`flex cursor-pointer flex-col justify-between rounded-[var(--radius-lg)] border-2 p-4 text-left transition-all focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+            state.mode === 'matrix'
+              ? 'border-[var(--color-accent)] bg-[var(--color-bg)] shadow-sm'
+              : 'border-[var(--color-border)] bg-[var(--color-bg)]/60 hover:border-[var(--color-accent)]/70'
+          }`}
         >
-          {(
-            [
-              { id: 'threshold', label: 'Explore Visually (Cutoffs & Curves)' },
-              { id: 'matrix', label: 'Enter Your Own Matrix (2x2 / 3x3 / 4x4)' },
-            ] as const
-          ).map((tab) => {
-            const active = state.mode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleModeSwitch(tab.id)}
-                className={`min-h-[38px] flex-1 cursor-pointer rounded-[var(--radius-md)] px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:flex-initial ${
-                  active
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-[var(--color-text)]">
+              I Have My Numbers (Calculator)
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
+                state.mode === 'matrix'
+                  ? 'bg-[var(--color-accent)] text-white'
+                  : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+              }`}
+            >
+              {state.mode === 'matrix' ? 'Active' : 'Calculator'}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            Enter 2x2, 3x3, or 4x4 counts, paste <code className="text-[var(--color-text)]">y_true + y_pred</code>, or paste <code className="text-[var(--color-text)]">y_true + y_score</code> for real ROC-AUC &amp; PR-AUC curves.
+          </p>
+        </button>
 
-        {/* Utility Toolbar */}
-        <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={state.mode === 'threshold'}
+          onClick={() => handleModeSwitch('threshold')}
+          className={`flex cursor-pointer flex-col justify-between rounded-[var(--radius-lg)] border-2 p-4 text-left transition-all focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+            state.mode === 'threshold'
+              ? 'border-[var(--color-accent)] bg-[var(--color-bg)] shadow-sm'
+              : 'border-[var(--color-border)] bg-[var(--color-bg)]/60 hover:border-[var(--color-accent)]/70'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-[var(--color-text)]">
+              Show Me How It Works (Visual Sandbox)
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
+                state.mode === 'threshold'
+                  ? 'bg-[var(--color-accent)] text-white'
+                  : 'bg-[var(--color-domain-4)]/18 text-[var(--color-domain-4)]'
+              }`}
+            >
+              {state.mode === 'threshold' ? 'Active' : 'Interactive'}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            Drag a live alarm cutoff across Bank Fraud (1%), Cancer Screening (5%), and Spam stories to feel Precision, Recall, F1, and the 99% Accuracy Trap.
+          </p>
+        </button>
+      </div>
+
+      {/* EXPORT & SHARE UTILITY BAR (Markdown Table, CSV, Python, PNG, Share, Embed) */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] pb-3.5">
+        <span className="font-mono text-[11px] text-[var(--color-text-subtle)]">
+          100% browser-side · Exact scikit-learn math · Wilson 95% CIs
+        </span>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Copy Markdown Table */}
+          <span className="copy-control">
+            <button
+              type="button"
+              onClick={handleCopyMarkdownTable}
+              data-copied={tableState === 'copied' ? '' : undefined}
+              data-failed={tableState === 'failed' ? '' : undefined}
+              className="copy-button inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            >
+              <span>{tableState === 'copied' ? 'Copied Table' : 'Copy Table'}</span>
+            </button>
+            <span className="sr-only" role="status">
+              {tableStatus}
+            </span>
+          </span>
+
+          {/* Export CSV */}
+          <button
+            type="button"
+            onClick={handleDownloadCsv}
+            className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            <span>CSV</span>
+          </button>
+
+          {/* Copy Python */}
           <span className="copy-control">
             <button
               type="button"
               onClick={handleCopyPython}
               data-copied={pythonState === 'copied' ? '' : undefined}
               data-failed={pythonState === 'failed' ? '' : undefined}
-              className="copy-button inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              className="copy-button inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
-              {pythonState === 'copied' ? (
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M3 8.5l3 3 7-7" stroke="var(--color-domain-4)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : (
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="5" y="5" width="8" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
-                  <path d="M3 10.5V3.5A1.5 1.5 0 0 1 4.5 2h7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                </svg>
-              )}
               <span>{pythonState === 'copied' ? 'Copied Python' : 'Copy Python'}</span>
             </button>
             <span className="sr-only" role="status">
@@ -1875,33 +2765,29 @@ export function ConfusionMatrixPlayground({
             </span>
           </span>
 
+          {/* Save PNG */}
           <span className="copy-control">
             <button
               type="button"
               onClick={handleExportPng}
-              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M8 2.5v7.5m0 0L5.25 7.25M8 10l2.75-2.75M2.5 12.5h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span>Save PNG</span>
+              <span>PNG</span>
             </button>
             <span className="sr-only" role="status">
               {exportStatus}
             </span>
           </span>
 
+          {/* Share Link */}
           <span className="copy-control">
             <button
               type="button"
               onClick={handleCopyShareLink}
               data-copied={shareState === 'copied' ? '' : undefined}
               data-failed={shareState === 'failed' ? '' : undefined}
-              className="copy-button inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              className="copy-button inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M6.5 9.5l3-3M5.5 11.5l-1 1a2.12 2.12 0 0 1-3-3l1-1m8-3l1-1a2.12 2.12 0 1 1 3 3l-1 1" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              </svg>
               <span>{shareState === 'copied' ? 'Copied Link' : 'Share'}</span>
             </button>
             <span className="sr-only" role="status">
@@ -1912,7 +2798,7 @@ export function ConfusionMatrixPlayground({
           {!embedMode && (
             <EmbedButton
               embedId="confusion-matrix-calculator"
-              title="Confusion Matrix, F1 & ROC-AUC Playground"
+              title="Confusion Matrix Calculator: Precision, Recall, F1 & ROC-AUC"
               canonicalUrl="https://seeingml.com/tools/confusion-matrix-calculator/"
               compactHeight={760}
               standardHeight={940}
@@ -1923,16 +2809,1392 @@ export function ConfusionMatrixPlayground({
       </div>
 
       {/* ================================================================ */}
-      {/* MODE A: EXPLORE VISUALLY (SIDE-BY-SIDE ABOVE THE FOLD)           */}
+      {/* MODE 1: I HAVE MY NUMBERS (CALCULATOR)                           */}
+      {/* ================================================================ */}
+      {state.mode === 'matrix' && (
+        <div className="mt-4 flex flex-col gap-4">
+          {/* 3-Way Calculator Input Switcher: Counts | y_true + y_pred | y_true + y_score */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div
+              className="inline-flex w-full flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-1 sm:w-auto"
+              role="group"
+              aria-label="Choose input format"
+            >
+              {(
+                [
+                  { id: 'counts', label: '1. Matrix Counts (2x2 / 3x3 / 4x4)' },
+                  { id: 'preds', label: '2. Paste y_true + y_pred' },
+                  { id: 'scores', label: '3. Paste y_true + y_score (Real ROC / PR)' },
+                ] as const
+              ).map((tab) => {
+                const active = state.calcInputTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleCalcTabSwitch(tab.id)}
+                    className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:flex-initial ${
+                      active
+                        ? 'bg-[var(--color-accent)] text-white'
+                        : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ------------------------------------------------------------ */}
+          {/* SUB-TAB 1: DIRECT MATRIX COUNTS                              */}
+          {/* ------------------------------------------------------------ */}
+          {state.calcInputTab === 'counts' && (
+            <div className="flex flex-col gap-4">
+              {/* Controls: Size + Swap Rows/Cols + Paste + Clear + Reset + Presets */}
+              <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Matrix Size */}
+                    <div
+                      className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5"
+                      role="group"
+                      aria-label="Confusion matrix dimensions"
+                    >
+                      {(
+                        [
+                          { size: 2, label: '2x2' },
+                          { size: 3, label: '3x3' },
+                          { size: 4, label: '4x4' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = state.matrixSize === opt.size;
+                        return (
+                          <button
+                            key={opt.size}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleMatrixSizeChange(opt.size)}
+                            className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                              active
+                                ? 'bg-[var(--color-accent)] text-white'
+                                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Swap Rows / Columns Orientation Toggle (Homework & Medical Textbooks!) */}
+                    <button
+                      type="button"
+                      aria-pressed={state.actualAxis === 'cols'}
+                      onClick={handleToggleAxis}
+                      className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                        state.actualAxis === 'cols'
+                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                          : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
+                      }`}
+                    >
+                      <span aria-hidden="true">⇄</span>
+                      <span>
+                        Swap Rows/Cols ({state.actualAxis === 'rows' ? 'Actual = Rows' : 'Actual = Cols'})
+                      </span>
+                    </button>
+                    <InfoTip
+                      title="Row vs Column Orientation"
+                      body="Machine learning libraries like scikit-learn put Actual Truth in Rows and Predictions in Columns. Medical and epidemiology textbooks often put Actual Disease in Columns and Test Results in Rows. Click Swap Rows/Cols to match your textbook or exam!"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-expanded={pasteOpen}
+                      onClick={() => {
+                        setPasteOpen((o) => !o);
+                        setPasteError('');
+                      }}
+                      className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      <span>Paste Matrix</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleClearMatrix}
+                      className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-domain-6)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      Clear (0s)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleResetMatrix}
+                      className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                {/* Sample Presets Strip */}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--color-border-subtle)] pt-2.5">
+                  <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+                    Samples:
+                  </span>
+                  {MATRIX_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => handleMatrixPresetLoad(preset.id)}
+                      title={preset.description}
+                      className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      {preset.name}
+                    </button>
+                  ))}
+                </div>
+
+                {pasteOpen && (
+                  <div className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-bg-subtle)] p-3.5">
+                    <label htmlFor={pasteTextareaId} className="block text-xs font-bold text-[var(--color-text)]">
+                      Paste Python / NumPy 2D array, CSV, or space-separated counts (2x2, 3x3, or 4x4)
+                    </label>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">
+                      Examples: <code className="text-[var(--color-text)]">[[50, 10], [5, 100]]</code> or multiline CSV rows.
+                    </p>
+                    <textarea
+                      id={pasteTextareaId}
+                      rows={4}
+                      value={pasteRaw}
+                      onChange={(e) => {
+                        setPasteRaw(e.target.value);
+                        if (pasteError) setPasteError('');
+                      }}
+                      aria-invalid={pasteError ? 'true' : undefined}
+                      aria-describedby={pasteError ? pasteErrorId : undefined}
+                      placeholder={'[[42, 6, 2],\n [5, 38, 7],\n [3, 9, 38]]'}
+                      className="mt-2 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-2.5 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    />
+                    {pasteError && (
+                      <p id={pasteErrorId} role="alert" className="mt-1.5 text-xs font-medium text-[var(--color-domain-6)]">
+                        {pasteError}
+                      </p>
+                    )}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleApplyPaste}
+                        className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                      >
+                        Apply Matrix
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasteOpen(false);
+                          setPasteError('');
+                        }}
+                        className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {countsBanner && (
+                <div
+                  role="status"
+                  className="rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/45 bg-[var(--color-tip-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--color-text)]"
+                >
+                  {countsBanner}
+                </div>
+              )}
+
+              {/* Editable Heatmap Matrix (Sticky first column + high-contrast cell badges + no truncated headers!) */}
+              <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base font-bold text-[var(--color-text)]">
+                        {state.matrixSize}x{state.matrixSize} Confusion Matrix
+                      </h2>
+                      <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--color-text-muted)]">
+                        {state.actualAxis === 'rows'
+                          ? 'Rows = Actual · Cols = Predicted'
+                          : 'Rows = Predicted · Cols = Actual'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                      Type counts directly into the cells or rename class labels on the left.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Top Axis Super-Header so column headers stay wide and never truncate on mobile */}
+                <div className="overflow-x-auto pb-1">
+                  <div
+                    className="grid gap-2"
+                    style={{
+                      minWidth:
+                        state.matrixSize === 4
+                          ? '620px'
+                          : state.matrixSize === 3
+                            ? '460px'
+                            : '330px',
+                      gridTemplateColumns: `minmax(100px, 128px) repeat(${state.matrixSize}, minmax(94px, 1fr)) 70px`,
+                    }}
+                  >
+                    {/* Axis legend corner (sticky left) */}
+                    <div className="sticky left-0 z-10 flex items-end justify-end bg-[var(--color-bg)] pr-2 text-[11px] font-semibold text-[var(--color-text-muted)]">
+                      {state.actualAxis === 'rows' ? 'Actual ↓' : 'Predicted ↓'}
+                    </div>
+                    <div
+                      style={{ gridColumn: `span ${state.matrixSize} / span ${state.matrixSize}` }}
+                      className="rounded-[var(--radius-sm)] bg-[var(--color-bg-elevated)] px-2 py-1 text-center font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--color-accent-text)]"
+                    >
+                      {state.actualAxis === 'rows' ? 'Predicted Class →' : 'Actual Ground Truth →'}
+                    </div>
+                    <div className="flex items-end justify-center text-[11px] font-semibold text-[var(--color-text-muted)]">
+                      Row Sum
+                    </div>
+
+                    {/* Column Class Names Row */}
+                    <div className="sticky left-0 z-10 bg-[var(--color-bg)]" />
+                    {Array.from({ length: state.matrixSize }, (_, c) => (
+                      <div
+                        key={`col-${c}`}
+                        className="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-1.5 text-center text-xs font-bold text-[var(--color-text)]"
+                      >
+                        {state.labels[c]?.trim() || `Class ${c + 1}`}
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-center font-mono text-[10.5px] font-semibold text-[var(--color-text-subtle)]">
+                      {state.actualAxis === 'rows' ? 'Support' : 'Pred'}
+                    </div>
+
+                    {/* Data Rows */}
+                    {(() => {
+                      let maxCell = 1;
+                      for (let r = 0; r < state.matrixSize; r++) {
+                        for (let c = 0; c < state.matrixSize; c++) {
+                          const v = state.matrix[r]?.[c] ?? 0;
+                          if (v > maxCell) maxCell = v;
+                        }
+                      }
+
+                      // Cell semantic label adapts automatically when Rows & Cols are swapped!
+                      const getBinMeta = (r: number, c: number) => {
+                        const actualIdx = state.actualAxis === 'rows' ? r : c;
+                        const predIdx = state.actualAxis === 'rows' ? c : r;
+                        if (actualIdx === 0 && predIdx === 0) {
+                          return {
+                            code: 'TP',
+                            friendly: 'Caught',
+                            full: 'True Positive (TP)',
+                            desc: `Actually ${state.labels[0] || 'Positive'} and predicted ${state.labels[0] || 'Positive'}.`,
+                          };
+                        }
+                        if (actualIdx === 0 && predIdx === 1) {
+                          return {
+                            code: 'FN',
+                            friendly: 'Missed',
+                            full: 'False Negative (FN)',
+                            desc: `Actually ${state.labels[0] || 'Positive'}, but missed (predicted ${state.labels[1] || 'Negative'}).`,
+                          };
+                        }
+                        if (actualIdx === 1 && predIdx === 0) {
+                          return {
+                            code: 'FP',
+                            friendly: 'False Alarm',
+                            full: 'False Positive (FP)',
+                            desc: `Actually ${state.labels[1] || 'Negative'}, but wrongly flagged as ${state.labels[0] || 'Positive'}.`,
+                          };
+                        }
+                        return {
+                          code: 'TN',
+                          friendly: 'Cleared',
+                          full: 'True Negative (TN)',
+                          desc: `Actually ${state.labels[1] || 'Negative'} and correctly cleared.`,
+                        };
+                      };
+
+                      return Array.from({ length: state.matrixSize }, (_, r) => {
+                        const rowSum = state.matrix[r]
+                          ?.slice(0, state.matrixSize)
+                          .reduce((a, b) => a + b, 0) ?? 0;
+                        const rowLabel = state.labels[r] ?? `Class ${r + 1}`;
+                        return (
+                          <div key={`row-${r}`} className="contents">
+                            {/* Sticky editable row label */}
+                            <div className="sticky left-0 z-10 flex items-center bg-[var(--color-bg)] pr-1">
+                              <input
+                                type="text"
+                                value={rowLabel}
+                                onChange={(e) => handleLabelChange(r, e.target.value)}
+                                aria-label={`Class ${r + 1} label`}
+                                className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
+                              />
+                            </div>
+
+                            {/* Heatmap Numeric Cells (bigger, higher-contrast labels!) */}
+                            {Array.from({ length: state.matrixSize }, (_, c) => {
+                              const val = state.matrix[r]?.[c] ?? 0;
+                              const isDiag = r === c;
+                              const intensity = Math.min(1, val / maxCell);
+                              const role = getDisplayCellRole(
+                                activeSpotlight,
+                                r,
+                                c,
+                                state.actualAxis,
+                              );
+                              const binMeta = state.matrixSize === 2 ? getBinMeta(r, c) : null;
+                              const baseStyle = isDiag
+                                ? {
+                                    backgroundColor: `color-mix(in srgb, var(--color-domain-4) ${Math.round(10 + intensity * 20)}%, var(--color-bg-subtle))`,
+                                  }
+                                : {
+                                    backgroundColor:
+                                      val > 0
+                                        ? `color-mix(in srgb, var(--color-domain-6) ${Math.round(8 + intensity * 18)}%, var(--color-bg-subtle))`
+                                        : 'var(--color-bg-subtle)',
+                                  };
+
+                              return (
+                                <div
+                                  key={`cell-${r}-${c}`}
+                                  style={baseStyle}
+                                  className={`relative flex flex-col items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] p-2 ${spotlightRingClass(role)} ${transitionMotionClass}`}
+                                >
+                                  <div className="flex w-full items-center justify-between gap-1">
+                                    <span className="rounded bg-[var(--color-bg)]/85 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--color-text)]">
+                                      {binMeta
+                                        ? `${binMeta.code} · ${binMeta.friendly}`
+                                        : isDiag
+                                          ? 'Correct'
+                                          : 'Error'}
+                                    </span>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      {role === 'num' && (
+                                        <span className="rounded-full bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none text-white">
+                                          TOP
+                                        </span>
+                                      )}
+                                      {role === 'den' && (
+                                        <span className="rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none text-white">
+                                          +BOT
+                                        </span>
+                                      )}
+                                      {binMeta && (
+                                        <InfoTip title={binMeta.full} body={binMeta.desc} />
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    inputMode="numeric"
+                                    value={val}
+                                    onChange={(e) => handleCellChange(r, c, e.target.value)}
+                                    aria-label={
+                                      state.actualAxis === 'rows'
+                                        ? `Actual ${rowLabel}, Predicted ${state.labels[c] || `Class ${c + 1}`}`
+                                        : `Predicted ${rowLabel}, Actual ${state.labels[c] || `Class ${c + 1}`}`
+                                    }
+                                    className="mt-1 min-h-[36px] w-full rounded-[var(--radius-sm)] bg-transparent text-center font-mono text-xl font-bold tabular-nums text-[var(--color-text)] focus:bg-[var(--color-bg)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)]"
+                                  />
+                                </div>
+                              );
+                            })}
+
+                            {/* Row Sum */}
+                            <div className="flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
+                              {rowSum}
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+
+                    {/* Column Totals Row */}
+                    <div className="sticky left-0 z-10 flex items-center justify-end bg-[var(--color-bg)] pr-2 text-[11px] font-semibold text-[var(--color-text-muted)]">
+                      Col Sum
+                    </div>
+                    {Array.from({ length: state.matrixSize }, (_, c) => {
+                      const colSum = Array.from({ length: state.matrixSize }, (_, r) => state.matrix[r]?.[c] ?? 0).reduce(
+                        (a, b) => a + b,
+                        0,
+                      );
+                      return (
+                        <div
+                          key={`col-tot-${c}`}
+                          className="flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] py-1.5 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]"
+                        >
+                          {colSum}
+                        </div>
+                      );
+                    })}
+                    <div className="flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] py-1.5 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
+                      {multiMetrics.total}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Active Spotlight Explanation */}
+                <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                  {activeSpotlight ? (
+                    <span className="text-[var(--color-text)]">{activeSpotlight.plainEnglish}</span>
+                  ) : (
+                    <span>
+                      <strong className="text-[var(--color-text)]">Tip:</strong> Hover or click any metric card or table cell below to spotlight its numerator (<strong className="text-[var(--color-domain-4)]">TOP</strong>) and denominator (<strong className="text-[var(--color-accent-text)]">+BOT</strong>) boxes.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* RESULT DIAGNOSTIC BANNER (Placed BELOW the matrix, right beside the results!) */}
+              <div
+                id={coachRegionId}
+                aria-live="polite"
+                className={`rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] border-l-4 px-4 py-3 ${verdictStyleFor(countsCoachVerdict.tone)}`}
+              >
+                <div className="text-xs leading-relaxed">
+                  <span className={`font-bold uppercase tracking-wider ${verdictBadgeFor(countsCoachVerdict.tone)}`}>
+                    {countsCoachVerdict.headline}:
+                  </span>{' '}
+                  <span className="text-[var(--color-text)]">{countsCoachVerdict.detail}</span>
+                </div>
+              </div>
+
+              {/* 2x2 Detailed 5 Core Cards + 12 Diagnostic/Statistical Metrics */}
+              {state.matrixSize === 2 && directBinaryMetrics && (
+                <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 p-4">
+                  {renderBinaryMetricSection(
+                    directBinaryMetrics,
+                    state.labels[0] || 'Positive',
+                    state.labels[1] || 'Negative',
+                  )}
+                </div>
+              )}
+
+              {/* Multi-Class Summary Strip (Shown prominently on 3x3 & 4x4, and below 2x2 too) */}
+              {state.matrixSize > 2 && (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+                  {(
+                    [
+                      {
+                        id: 'accuracy',
+                        label: 'Accuracy',
+                        value: formatPct(multiMetrics.accuracy),
+                        sub: showWilsonCI
+                          ? `CI ${formatCI(multiMetrics.accuracyCi)}`
+                          : `${multiMetrics.correct}/${multiMetrics.total}`,
+                        clickable: true,
+                        tipTitle: 'Overall Accuracy',
+                        tipBody: 'Share of all items on the main diagonal (predicted right).',
+                      },
+                      {
+                        id: 'bal-acc',
+                        label: 'Balanced Acc',
+                        value: formatPct(multiMetrics.balancedAccuracy),
+                        sub: 'Mean Recall',
+                        clickable: false,
+                        tipTitle: 'Balanced Accuracy',
+                        tipBody: 'Unweighted mean of each class Recall, treating all classes equally.',
+                      },
+                      {
+                        id: 'macro-f1',
+                        label: 'Macro F1',
+                        value: formatScore(multiMetrics.macroF1),
+                        sub: 'Equal classes',
+                        clickable: false,
+                        tipTitle: 'Macro-Averaged F1',
+                        tipBody: 'Unweighted average of every class F1. Best when minority classes matter equally.',
+                      },
+                      {
+                        id: 'micro-f1',
+                        label: 'Micro F1',
+                        value: formatScore(multiMetrics.microF1),
+                        sub: 'Global pool',
+                        clickable: false,
+                        tipTitle: 'Micro-Averaged F1',
+                        tipBody: 'Pools TP, FP, and FN globally before dividing. Mathematically equals Accuracy for single-label tasks.',
+                      },
+                      {
+                        id: 'weighted-f1',
+                        label: 'Weighted F1',
+                        value: formatScore(multiMetrics.weightedF1),
+                        sub: 'By support',
+                        clickable: false,
+                        tipTitle: 'Support-Weighted F1',
+                        tipBody: 'Averages per-class F1 weighted by each class support count.',
+                      },
+                      {
+                        id: 'mcc',
+                        label: 'MCC',
+                        value: formatScore(multiMetrics.mcc),
+                        sub: '-1 to +1',
+                        clickable: false,
+                        tipTitle: 'Matthews Correlation Coefficient (MCC)',
+                        tipBody: 'Multi-class Gorodkin MCC (-1 to +1, exact scikit-learn formula).',
+                      },
+                      {
+                        id: 'kappa',
+                        label: "Cohen's Kappa",
+                        value: formatScore(multiMetrics.kappa),
+                        sub: 'Chance-adj.',
+                        clickable: false,
+                        tipTitle: "Cohen's Kappa",
+                        tipBody: 'Chance-adjusted agreement across all classes.',
+                      },
+                    ] as const
+                  ).map((card) => {
+                    if (card.clickable) {
+                      const spot = getMultiClassSpotlight('accuracy', state.matrixSize, 0, multiMetrics);
+                      const isPinned = pinnedSpotlight?.id === spot.id;
+                      const isActive = activeSpotlight?.id === spot.id;
+                      return (
+                        <div
+                          key={card.id}
+                          className={`relative rounded-[var(--radius-md)] border transition-colors ${
+                            isActive
+                              ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
+                              : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)]'
+                          }`}
+                        >
+                          <div className="absolute right-1.5 top-1.5 z-10">
+                            <InfoTip title={card.tipTitle} body={card.tipBody} />
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={isPinned}
+                            onMouseEnter={() => setHoveredSpotlight(spot)}
+                            onMouseLeave={() => setHoveredSpotlight(null)}
+                            onFocus={() => setHoveredSpotlight(spot)}
+                            onBlur={() => setHoveredSpotlight(null)}
+                            onClick={() => togglePinSpotlight(spot)}
+                            className="flex h-full w-full cursor-pointer flex-col justify-between rounded-[var(--radius-md)] p-3 pr-8 text-left focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                          >
+                            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--color-accent-text)]">
+                              {card.label}
+                            </span>
+                            <span className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--color-text)]">
+                              {card.value}
+                            </span>
+                            <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                              {card.sub}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={card.id}
+                        className="relative flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 pr-8"
+                      >
+                        <div className="absolute right-1.5 top-1.5 z-10">
+                          <InfoTip title={card.tipTitle} body={card.tipBody} />
+                        </div>
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                          {card.label}
+                        </span>
+                        <span className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--color-text)]">
+                          {card.value}
+                        </span>
+                        <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
+                          {card.sub}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Per-Class Report Table */}
+              <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[var(--color-text)]">
+                    Per-Class Classification Report
+                  </h3>
+                  <span className="text-xs text-[var(--color-text-muted)]">
+                    Hover or click Precision, Recall, or F1 to spotlight matrix cells
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--color-border)] font-mono text-[10.5px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                        <th className="py-2 pr-3">Class</th>
+                        <th className="px-2 py-2">
+                          <span className="inline-flex items-center gap-1">
+                            <span>Precision (PPV)</span>
+                            <InfoTip
+                              title="Per-Class Precision"
+                              body="Out of all items predicted as this class, what percentage truly belonged to this class?"
+                            />
+                          </span>
+                        </th>
+                        <th className="px-2 py-2">
+                          <span className="inline-flex items-center gap-1">
+                            <span>Recall · Sens</span>
+                            <InfoTip
+                              title="Per-Class Recall / Sensitivity"
+                              body="Out of all actual examples of this class, what percentage did the model catch?"
+                            />
+                          </span>
+                        </th>
+                        <th className="px-2 py-2">
+                          <span className="inline-flex items-center gap-1">
+                            <span>F1-Score</span>
+                            <InfoTip
+                              title="Per-Class F1-Score"
+                              body="Harmonic mean of Precision and Recall for this class."
+                            />
+                          </span>
+                        </th>
+                        <th className="px-2 py-2 text-right">TP / FP / FN</th>
+                        <th className="py-2 pl-2 text-right">
+                          <span className="inline-flex items-center justify-end gap-1">
+                            <span>Support</span>
+                            <InfoTip
+                              title="Class Support"
+                              body="Total actual ground-truth count for this class."
+                            />
+                          </span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                      {multiMetrics.perClass.map((cls) => {
+                        const pSpot = getMultiClassSpotlight('precision', state.matrixSize, cls.index, multiMetrics);
+                        const rSpot = getMultiClassSpotlight('recall', state.matrixSize, cls.index, multiMetrics);
+                        const fSpot = getMultiClassSpotlight('f1', state.matrixSize, cls.index, multiMetrics);
+
+                        return (
+                          <tr key={cls.index}>
+                            <td className="py-2.5 pr-3 font-semibold text-[var(--color-text)]">
+                              {cls.label}
+                            </td>
+                            <td className="px-2 py-2">
+                              <button
+                                type="button"
+                                aria-pressed={pinnedSpotlight?.id === pSpot.id}
+                                onMouseEnter={() => setHoveredSpotlight(pSpot)}
+                                onMouseLeave={() => setHoveredSpotlight(null)}
+                                onFocus={() => setHoveredSpotlight(pSpot)}
+                                onBlur={() => setHoveredSpotlight(null)}
+                                onClick={() => togglePinSpotlight(pSpot)}
+                                className={`inline-flex min-h-[32px] cursor-pointer flex-col rounded-[var(--radius-sm)] border px-2.5 py-1 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)] ${
+                                  activeSpotlight?.id === pSpot.id
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
+                                    : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]'
+                                }`}
+                              >
+                                <span className="font-mono font-bold text-[var(--color-domain-3)]">
+                                  {formatPct(cls.precision)}
+                                </span>
+                                <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
+                                  {cls.precisionFormula}
+                                </span>
+                              </button>
+                            </td>
+                            <td className="px-2 py-2">
+                              <button
+                                type="button"
+                                aria-pressed={pinnedSpotlight?.id === rSpot.id}
+                                onMouseEnter={() => setHoveredSpotlight(rSpot)}
+                                onMouseLeave={() => setHoveredSpotlight(null)}
+                                onFocus={() => setHoveredSpotlight(rSpot)}
+                                onBlur={() => setHoveredSpotlight(null)}
+                                onClick={() => togglePinSpotlight(rSpot)}
+                                className={`inline-flex min-h-[32px] cursor-pointer flex-col rounded-[var(--radius-sm)] border px-2.5 py-1 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)] ${
+                                  activeSpotlight?.id === rSpot.id
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
+                                    : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]'
+                                }`}
+                              >
+                                <span className="font-mono font-bold text-[var(--color-domain-5)]">
+                                  {formatPct(cls.recall)}
+                                </span>
+                                <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
+                                  {cls.recallFormula}
+                                </span>
+                              </button>
+                            </td>
+                            <td className="px-2 py-2">
+                              <button
+                                type="button"
+                                aria-pressed={pinnedSpotlight?.id === fSpot.id}
+                                onMouseEnter={() => setHoveredSpotlight(fSpot)}
+                                onMouseLeave={() => setHoveredSpotlight(null)}
+                                onFocus={() => setHoveredSpotlight(fSpot)}
+                                onBlur={() => setHoveredSpotlight(null)}
+                                onClick={() => togglePinSpotlight(fSpot)}
+                                className={`inline-flex min-h-[32px] cursor-pointer flex-col rounded-[var(--radius-sm)] border px-2.5 py-1 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)] ${
+                                  activeSpotlight?.id === fSpot.id
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
+                                    : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]'
+                                }`}
+                              >
+                                <span className="font-mono font-bold text-[var(--color-domain-4)]">
+                                  {formatScore(cls.f1)}
+                                </span>
+                                <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
+                                  harmonic mean
+                                </span>
+                              </button>
+                            </td>
+                            <td className="px-2 py-2 text-right font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
+                              {cls.tp} / {cls.fp} / {cls.fn}
+                            </td>
+                            <td className="py-2 pl-2 text-right font-mono font-semibold tabular-nums text-[var(--color-text)]">
+                              {cls.support}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------ */}
+          {/* SUB-TAB 2: PASTE y_true + y_pred (BUILD MATRIX)              */}
+          {/* ------------------------------------------------------------ */}
+          {state.calcInputTab === 'preds' && (
+            <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-[var(--color-text)]">
+                    Build Confusion Matrix from Raw Predictions (<code className="text-[var(--color-accent-text)]">y_true + y_pred</code>)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                    Paste Python lists, comma/space values, or a 2-column CSV (into <code>y_true</code>) with 2 to 4 unique classes.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {PREDICTION_SAMPLE_DATASETS.map((ds) => (
+                    <button
+                      key={ds.id}
+                      type="button"
+                      onClick={() => {
+                        setPredTrueRaw(ds.yTrue);
+                        setPredPredRaw(ds.yPred);
+                        setPredError('');
+                      }}
+                      className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+                    >
+                      Load {ds.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label htmlFor={predTrueId} className="block text-xs font-bold text-[var(--color-text)]">
+                    y_true (Actual ground truth labels, or 2-column CSV)
+                  </label>
+                  <textarea
+                    id={predTrueId}
+                    rows={4}
+                    value={predTrueRaw}
+                    onChange={(e) => {
+                      setPredTrueRaw(e.target.value);
+                      if (predError) setPredError('');
+                    }}
+                    aria-invalid={predError ? 'true' : undefined}
+                    aria-describedby={predError ? predErrorId : undefined}
+                    placeholder="[1, 1, 0, 1, 0, 0]  or  Cat, Dog, Fox, Cat..."
+                    className="mt-1.5 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={predPredId} className="block text-xs font-bold text-[var(--color-text)]">
+                    y_pred (Model predicted labels)
+                  </label>
+                  <textarea
+                    id={predPredId}
+                    rows={4}
+                    value={predPredRaw}
+                    onChange={(e) => {
+                      setPredPredRaw(e.target.value);
+                      if (predError) setPredError('');
+                    }}
+                    aria-invalid={predError ? 'true' : undefined}
+                    aria-describedby={predError ? predErrorId : undefined}
+                    placeholder="[1, 0, 0, 1, 1, 0]  (leave blank if pasting 2-col CSV above)"
+                    className="mt-1.5 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  />
+                </div>
+              </div>
+
+              {predError && (
+                <p id={predErrorId} role="alert" className="mt-2 text-xs font-semibold text-[var(--color-domain-6)]">
+                  {predError}
+                </p>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleBuildFromPredictions}
+                  className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                >
+                  Build Confusion Matrix &amp; Calculate Metrics
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPredTrueRaw('');
+                    setPredPredRaw('');
+                    setPredError('');
+                  }}
+                  className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                >
+                  Clear Fields
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------ */}
+          {/* SUB-TAB 3: PASTE y_true + y_score (REAL EMPIRICAL ROC & PR)  */}
+          {/* ------------------------------------------------------------ */}
+          {state.calcInputTab === 'scores' && (
+            <div className="flex flex-col gap-4">
+              {/* Data Input Card */}
+              <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-[var(--color-text)]">
+                      Compute Real ROC-AUC &amp; PR-AUC from Model Scores (<code className="text-[var(--color-accent-text)]">y_true + y_score</code>)
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                      Paste binary labels and predicted probabilities (or logits), or a 2-column CSV into <code>y_true</code>. Computes exact tie-aware empirical curves matching <code>scikit-learn</code>.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {SCORE_SAMPLE_DATASETS.map((ds) => (
+                      <button
+                        key={ds.id}
+                        type="button"
+                        onClick={() => {
+                          setScoreTrueRaw(ds.yTrue);
+                          setScoreValRaw(ds.yScore);
+                          handleApplyScores(ds.yTrue, ds.yScore);
+                        }}
+                        title={ds.description}
+                        className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+                      >
+                        Load {ds.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <label htmlFor={scoreTrueId} className="block text-xs font-bold text-[var(--color-text)]">
+                      y_true (Binary 0/1 labels, or 2-column CSV)
+                    </label>
+                    <textarea
+                      id={scoreTrueId}
+                      rows={3}
+                      value={scoreTrueRaw}
+                      onChange={(e) => {
+                        setScoreTrueRaw(e.target.value);
+                        if (scoreError) setScoreError('');
+                      }}
+                      aria-invalid={scoreError ? 'true' : undefined}
+                      aria-describedby={scoreError ? scoreErrorId : undefined}
+                      className="mt-1 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={scoreValId} className="block text-xs font-bold text-[var(--color-text)]">
+                      y_score (Predicted probabilities or decision scores)
+                    </label>
+                    <textarea
+                      id={scoreValId}
+                      rows={3}
+                      value={scoreValRaw}
+                      onChange={(e) => {
+                        setScoreValRaw(e.target.value);
+                        if (scoreError) setScoreError('');
+                      }}
+                      aria-invalid={scoreError ? 'true' : undefined}
+                      aria-describedby={scoreError ? scoreErrorId : undefined}
+                      className="mt-1 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {scoreError && (
+                  <p id={scoreErrorId} role="alert" className="mt-2 text-xs font-semibold text-[var(--color-domain-6)]">
+                    {scoreError}
+                  </p>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleApplyScores()}
+                      className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      Compute Empirical ROC &amp; PR Curves
+                    </button>
+                    <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
+                      Active dataset: N = {empiricalResult.sampleCount} ({empiricalResult.positiveCount} pos, {empiricalResult.negativeCount} neg · {formatPct(empiricalResult.prevalence)} prevalence)
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Side-by-Side Empirical Stage: Active Cutoff + Sample Strip Plot (Left) & Full Live 2x2 Spotlight Matrix (Right) */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                {/* LEFT: Cutoff Slider + Empirical Sample Strip Plot */}
+                <div className="flex flex-col justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4 lg:col-span-6">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-[var(--color-text)]">
+                          Live Cutoff &amp; Sample Scores (N = {empiricalResult.sampleCount})
+                        </h3>
+                        <InfoTip
+                          title="Empirical Score Strip Plot"
+                          body="Each dot is one real sample from your pasted y_true + y_score data. Amber dots on top are actual positives; teal dots below are actual negatives. Samples to the right of the purple cutoff line are predicted positive."
+                          example={`Score range: ${empiricalResult.minScore.toFixed(2)} to ${empiricalResult.maxScore.toFixed(2)}. Cutoff = ${empiricalResult.threshold.toFixed(3)}.`}
+                        />
+                      </div>
+                      <span className="font-mono text-xs font-bold text-[var(--color-accent-text)]">
+                        Cutoff = {empiricalResult.threshold.toFixed(3)}
+                      </span>
+                    </div>
+
+                    {/* Empirical Sample Strip SVG (actual points split by cutoff) */}
+                    {(() => {
+                      const SW = 460;
+                      const SH = 128;
+                      const SP = { left: 16, right: 16, top: 24, bottom: 26 };
+                      const SPW = SW - SP.left - SP.right;
+                      const mapScoreX = (val: number) =>
+                        round2(
+                          SP.left +
+                            Math.max(0, Math.min(1, (val - activeScoreDataset.minScore) / scoreSpan)) *
+                              SPW,
+                        );
+                      const cutX = mapScoreX(empiricalResult.threshold);
+                      // Cap rendered SVG dots cleanly at 300 deterministic samples so huge pastes stay snappy
+                      const step = Math.max(1, Math.ceil(activeScoreDataset.samples.length / 300));
+                      const visibleSamples = activeScoreDataset.samples.filter((_, idx) => idx % step === 0);
+
+                      return (
+                        <div className="mt-2 w-full overflow-hidden select-none">
+                          <svg
+                            viewBox={`0 0 ${SW} ${SH}`}
+                            className="h-auto w-full"
+                            role="img"
+                            aria-label={`Empirical score strip showing ${empiricalResult.positiveCount} positive and ${empiricalResult.negativeCount} negative samples split at cutoff ${empiricalResult.threshold.toFixed(3)}`}
+                          >
+                            <rect
+                              x={SP.left}
+                              y={SP.top}
+                              width={SPW}
+                              height={SH - SP.top - SP.bottom}
+                              rx="6"
+                              fill="var(--color-bg-subtle)"
+                              stroke="var(--color-border-subtle)"
+                              strokeWidth="1"
+                            />
+                            {/* Left (Predicted Negative) vs Right (Predicted Positive) soft zones */}
+                            <rect
+                              x={SP.left}
+                              y={SP.top}
+                              width={Math.max(0, cutX - SP.left)}
+                              height={SH - SP.top - SP.bottom}
+                              fill="var(--color-domain-3)"
+                              opacity="0.08"
+                            />
+                            <rect
+                              x={cutX}
+                              y={SP.top}
+                              width={Math.max(0, SP.left + SPW - cutX)}
+                              height={SH - SP.top - SP.bottom}
+                              fill="var(--color-domain-5)"
+                              opacity="0.09"
+                            />
+
+                            {/* Track dividers & labels */}
+                            <line
+                              x1={SP.left}
+                              y1={63}
+                              x2={SP.left + SPW}
+                              y2={63}
+                              stroke="var(--color-border-subtle)"
+                              strokeWidth="1"
+                              strokeDasharray="3 3"
+                            />
+                            <text
+                              x={SP.left + 6}
+                              y={15}
+                              fill="var(--color-domain-3)"
+                              fontFamily="var(--font-mono)"
+                              fontSize="9"
+                              fontWeight="600"
+                            >
+                              ← Pred {activeScoreDataset.negativeLabel} (&lt; {empiricalResult.threshold.toFixed(2)})
+                            </text>
+                            <text
+                              x={SP.left + SPW - 6}
+                              y={15}
+                              textAnchor="end"
+                              fill="var(--color-domain-5)"
+                              fontFamily="var(--font-mono)"
+                              fontSize="9"
+                              fontWeight="600"
+                            >
+                              Pred {activeScoreDataset.positiveLabel} (&gt;= {empiricalResult.threshold.toFixed(2)}) →
+                            </text>
+
+                            <text x={SP.left + 6} y={37} fill="var(--color-text-subtle)" fontFamily="var(--font-mono)" fontSize="8.5">
+                              Actual +
+                            </text>
+                            <text x={SP.left + 6} y={96} fill="var(--color-text-subtle)" fontFamily="var(--font-mono)" fontSize="8.5">
+                              Actual -
+                            </text>
+
+                            {/* Real sample dots */}
+                            {visibleSamples.map((s, idx) => {
+                              const dx = mapScoreX(s.yScore);
+                              // Deterministic slight vertical jitter so tied scores remain visible
+                              const jitter = ((idx * 17) % 11) - 5;
+                              const dy = s.yTrue === 1 ? 45 + jitter * 1.1 : 80 + jitter * 1.1;
+                              const isPredPos = s.yScore >= empiricalResult.threshold;
+                              const fill =
+                                s.yTrue === 1
+                                  ? isPredPos
+                                    ? 'var(--color-domain-4)'
+                                    : 'var(--color-domain-5)'
+                                  : isPredPos
+                                    ? 'var(--color-domain-6)'
+                                    : 'var(--color-domain-3)';
+                              return (
+                                <circle
+                                  key={idx}
+                                  cx={dx}
+                                  cy={round2(dy)}
+                                  r="3.4"
+                                  fill={fill}
+                                  opacity="0.88"
+                                  stroke="var(--color-bg)"
+                                  strokeWidth="0.7"
+                                />
+                              );
+                            })}
+
+                            {/* Active cutoff line */}
+                            <line
+                              x1={cutX}
+                              y1={SP.top - 2}
+                              x2={cutX}
+                              y2={SH - SP.bottom + 2}
+                              stroke="var(--color-accent)"
+                              strokeWidth="2.4"
+                            />
+                            <circle cx={cutX} cy={SH - SP.bottom} r="4" fill="var(--color-accent)" stroke="var(--color-bg)" strokeWidth="1.4" />
+
+                            {/* Min / Mid / Max score axis ticks */}
+                            <text x={SP.left} y={SH - 8} fill="var(--color-text-subtle)" fontFamily="var(--font-mono)" fontSize="9">
+                              {empiricalResult.minScore.toFixed(2)}
+                            </text>
+                            <text x={SW / 2} y={SH - 8} textAnchor="middle" fill="var(--color-text-subtle)" fontFamily="var(--font-mono)" fontSize="9">
+                              {((empiricalResult.minScore + empiricalResult.maxScore) / 2).toFixed(2)}
+                            </text>
+                            <text x={SP.left + SPW} y={SH - 8} textAnchor="end" fill="var(--color-text-subtle)" fontFamily="var(--font-mono)" fontSize="9">
+                              {empiricalResult.maxScore.toFixed(2)}
+                            </text>
+                          </svg>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Cutoff slider */}
+                    <div className="mt-2">
+                      <label htmlFor={scoreSliderId} className="sr-only">
+                        Active cutoff threshold
+                      </label>
+                      <input
+                        id={scoreSliderId}
+                        type="range"
+                        min={0}
+                        max={1000}
+                        step={1}
+                        value={scoreSliderInt}
+                        aria-valuetext={`Cutoff threshold ${empiricalResult.threshold.toFixed(3)}`}
+                        onChange={(e) => {
+                          const frac = Number(e.target.value) / 1000;
+                          const nextVal = activeScoreDataset.minScore + frac * scoreSpan;
+                          setScoreThreshold(Number(nextVal.toFixed(4)));
+                        }}
+                        className="vdb-range h-6 w-full"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Quick Optimal Snap Buttons */}
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border-subtle)] pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setScoreThreshold(Number(empiricalResult.bestF1Marker.threshold.toFixed(4)))}
+                      className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/55 bg-[var(--color-domain-4)]/12 px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--color-domain-4)] hover:bg-[var(--color-domain-4)]/20"
+                    >
+                      ◆ Snap Max F1 ({empiricalResult.bestF1Marker.threshold.toFixed(2)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScoreThreshold(Number(empiricalResult.bestYoudenMarker.threshold.toFixed(4)))}
+                      className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/55 bg-[var(--color-domain-5)]/12 px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--color-domain-5)] hover:bg-[var(--color-domain-5)]/20"
+                    >
+                      ▲ Snap Max Youden J ({empiricalResult.bestYoudenMarker.threshold.toFixed(2)})
+                    </button>
+                  </div>
+                </div>
+
+                {/* RIGHT: Full Live 2x2 Confusion Matrix at Active Cutoff (with Hover-to-Spotlight!) */}
+                <div className="flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4 lg:col-span-6">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-[var(--color-text)]">
+                          2x2 Confusion Matrix @ Cutoff {empiricalResult.threshold.toFixed(3)}
+                        </h3>
+                        <InfoTip
+                          title="Empirical Confusion Matrix"
+                          body="Exact TP, FN, FP, and TN counts from your pasted y_true + y_score samples at the current cutoff threshold. Drag the slider on the left or click Max F1 / Youden J to watch all 4 cells update."
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const mat = [
+                            [empiricalResult.tp, empiricalResult.fn],
+                            [empiricalResult.fp, empiricalResult.tn],
+                          ];
+                          setCountsBanner(
+                            `Loaded 2x2 counts from y_true + y_score at cutoff ${empiricalResult.threshold.toFixed(3)} (N = ${empiricalResult.sampleCount}).`,
+                          );
+                          updateState((prev) => ({
+                            ...prev,
+                            mode: 'matrix',
+                            calcInputTab: 'counts',
+                            actualAxis: 'rows',
+                            matrixSize: 2,
+                            matrix: mat,
+                            labels: [activeScoreDataset.positiveLabel, activeScoreDataset.negativeLabel],
+                          }));
+                        }}
+                        className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
+                      >
+                        Edit counts in 2x2 →
+                      </button>
+                    </div>
+
+                    {/* Column Headers */}
+                    <div className="mt-3 grid grid-cols-[72px_1fr_1fr] gap-2 text-center">
+                      <div className="flex items-end justify-end pr-1 text-[10.5px] font-semibold text-[var(--color-text-muted)]">
+                        Actual ↓
+                      </div>
+                      <div className="rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-1.5 py-1 text-[11px] font-bold text-[var(--color-text)]">
+                        Pred {activeScoreDataset.positiveLabel}
+                      </div>
+                      <div className="rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-1.5 py-1 text-[11px] font-bold text-[var(--color-text)]">
+                        Pred {activeScoreDataset.negativeLabel}
+                      </div>
+                    </div>
+
+                    {/* 2x2 Matrix Rows */}
+                    {(
+                      [
+                        {
+                          rowIdx: 0,
+                          rowLabel: activeScoreDataset.positiveLabel,
+                          rowTotal: empiricalResult.positiveCount,
+                          cells: [
+                            {
+                              colIdx: 0,
+                              code: 'TP',
+                              fullTerm: 'True Positive',
+                              plain: 'Caught',
+                              count: empiricalResult.tp,
+                              barColor: 'bg-[var(--color-domain-4)]',
+                              baseBg: 'bg-[var(--color-domain-4)]/12 border-[var(--color-domain-4)]/40',
+                              tipBody: `Actual ${activeScoreDataset.positiveLabel} with score >= ${empiricalResult.threshold.toFixed(3)}.`,
+                            },
+                            {
+                              colIdx: 1,
+                              code: 'FN',
+                              fullTerm: 'False Negative',
+                              plain: 'Missed',
+                              count: empiricalResult.fn,
+                              barColor: 'bg-[var(--color-domain-5)]',
+                              baseBg: 'bg-[var(--color-domain-5)]/12 border-[var(--color-domain-5)]/40',
+                              tipBody: `Actual ${activeScoreDataset.positiveLabel} with score < ${empiricalResult.threshold.toFixed(3)}.`,
+                            },
+                          ],
+                        },
+                        {
+                          rowIdx: 1,
+                          rowLabel: activeScoreDataset.negativeLabel,
+                          rowTotal: empiricalResult.negativeCount,
+                          cells: [
+                            {
+                              colIdx: 0,
+                              code: 'FP',
+                              fullTerm: 'False Positive',
+                              plain: 'False Alarm',
+                              count: empiricalResult.fp,
+                              barColor: 'bg-[var(--color-domain-6)]',
+                              baseBg: 'bg-[var(--color-domain-6)]/12 border-[var(--color-domain-6)]/40',
+                              tipBody: `Actual ${activeScoreDataset.negativeLabel} with score >= ${empiricalResult.threshold.toFixed(3)}.`,
+                            },
+                            {
+                              colIdx: 1,
+                              code: 'TN',
+                              fullTerm: 'True Negative',
+                              plain: 'Cleared',
+                              count: empiricalResult.tn,
+                              barColor: 'bg-[var(--color-domain-3)]',
+                              baseBg: 'bg-[var(--color-domain-3)]/12 border-[var(--color-domain-3)]/40',
+                              tipBody: `Actual ${activeScoreDataset.negativeLabel} with score < ${empiricalResult.threshold.toFixed(3)}.`,
+                            },
+                          ],
+                        },
+                      ] as const
+                    ).map((row) => (
+                      <div key={row.rowIdx} className="mt-2 grid grid-cols-[72px_1fr_1fr] items-stretch gap-2">
+                        <div className="flex flex-col items-end justify-center pr-1 text-right">
+                          <span className="text-[11px] font-bold leading-tight text-[var(--color-text)]">
+                            {row.rowLabel}
+                          </span>
+                          <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
+                            n={row.rowTotal}
+                          </span>
+                        </div>
+
+                        {row.cells.map((cell) => {
+                          const role = getDisplayCellRole(activeSpotlight, row.rowIdx, cell.colIdx, 'rows');
+                          const rowShare = row.rowTotal > 0 ? Math.min(100, (cell.count / row.rowTotal) * 100) : 0;
+
+                          return (
+                            <div
+                              key={cell.code}
+                              className={`relative flex min-h-[96px] flex-col justify-between rounded-[var(--radius-md)] border p-2.5 ${cell.baseBg} ${spotlightRingClass(role)} ${transitionMotionClass}`}
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <span className="rounded bg-[var(--color-bg)]/85 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--color-text)]">
+                                  {cell.code} · {cell.plain}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  {role === 'num' && (
+                                    <span className="rounded-full bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none text-white">
+                                      TOP
+                                    </span>
+                                  )}
+                                  {role === 'den' && (
+                                    <span className="rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none text-white">
+                                      +BOT
+                                    </span>
+                                  )}
+                                  <InfoTip title={`${cell.fullTerm} (${cell.code})`} body={cell.tipBody} />
+                                </div>
+                              </div>
+
+                              <div className="my-1 font-mono text-2xl font-bold leading-none tabular-nums text-[var(--color-text)]">
+                                {cell.count}
+                              </div>
+
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
+                                <div
+                                  className={`h-full rounded-full ${cell.barColor}`}
+                                  style={{ width: `${round2(rowShare)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Active Spotlight explanation for empirical matrix */}
+                  <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                    {activeSpotlight ? (
+                      <span className="text-[var(--color-text)]">{activeSpotlight.plainEnglish}</span>
+                    ) : (
+                      <span>
+                        <strong className="text-[var(--color-text)]">Tip:</strong> Hover or click any metric card below to spotlight its boxes (<strong className="text-[var(--color-domain-4)]">TOP</strong> / <strong className="text-[var(--color-accent-text)]">+BOT</strong>).
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 5 Core Metrics + 12 Diagnostic Metrics right below the 2x2 matrix so Spotlight stays in view */}
+              <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 p-4">
+                {renderBinaryMetricSection(
+                  empiricalResult.metrics,
+                  activeScoreDataset.positiveLabel,
+                  activeScoreDataset.negativeLabel,
+                )}
+              </div>
+
+              {/* Exact Empirical Dual ROC & PR Curves */}
+              <DualRocPrCurves
+                heading="Exact Empirical ROC & Precision-Recall Curves (Your Data)"
+                subtitle={`Computed directly from ${empiricalResult.sampleCount} samples. Click either optimal cutoff chip to snap the threshold.`}
+                rocCurve={empiricalResult.rocCurve}
+                prCurve={empiricalResult.prCurve}
+                rocAuc={empiricalResult.rocAuc}
+                prAuc={empiricalResult.prAuc}
+                prevalence={empiricalResult.prevalence}
+                activeRocPoint={empiricalResult.activeRocPoint}
+                activePrPoint={empiricalResult.activePrPoint}
+                bestF1Marker={empiricalResult.bestF1Marker}
+                bestYoudenMarker={empiricalResult.bestYoudenMarker}
+                formatThreshold={(t) => t.toFixed(3)}
+                onSelectThreshold={(t) => setScoreThreshold(Number(t.toFixed(4)))}
+                showImbalancedCallout={empiricalResult.prevalence <= 0.15}
+                actualNegatives={empiricalResult.negativeCount}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* MODE 2: SHOW ME HOW IT WORKS (INTERACTIVE VISUAL SANDBOX)        */}
       {/* ================================================================ */}
       {state.mode === 'threshold' && (
         <div className="mt-4 flex flex-col gap-5">
-          {/* Guided Story Strip: Pick a Real-World Example + 3 Guided "Try This" Experiments */}
+          {/* Guided Story Strip + 3 Guided Experiments */}
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5 sm:p-4">
             <div className="flex flex-col gap-3">
-              {/* Row 1: Real-world story selector */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose a real-world example">
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose a real-world story">
                   <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
                     Story:
                   </span>
@@ -1956,7 +4218,6 @@ export function ConfusionMatrixPlayground({
                   })}
                 </div>
 
-                {/* 3 Guided 1-Click Experiments */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="mr-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
                     Try:
@@ -1985,21 +4246,20 @@ export function ConfusionMatrixPlayground({
                 </div>
               </div>
 
-              {/* Row 2: Friendly 1-sentence start prompt */}
               <p className="border-t border-[var(--color-border-subtle)] pt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
                 <strong className="text-[var(--color-text)]">What to do:</strong>{' '}
                 {thresholdResult.scenario.summary}{' '}
                 <span className="text-[var(--color-text)]">
-                  Drag the purple <strong>Cutoff</strong> line left or right below (or tap one of the 3 experiments above)
+                  Drag the purple <strong>Cutoff</strong> line below (or tap one of the 3 experiments above)
                 </span>{' '}
-                and watch the 4 confusion matrix boxes on the right update in real time.
+                and watch the 4 confusion matrix boxes on the right update live.
               </p>
             </div>
           </div>
 
-          {/* SIDE-BY-SIDE LIVE STAGE: Bell Curves (Left) + Live 2x2 Matrix (Right) visible together! */}
+          {/* SIDE-BY-SIDE LIVE STAGE: Bell Curves (Left) + Live 2x2 Matrix (Right) */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* LEFT STAGE: Draggable Cutoff Curve + Sliders + Live Plain-English Coach */}
+            {/* LEFT STAGE */}
             <div className="flex flex-col justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3.5 sm:p-4 lg:col-span-7">
               <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -2009,24 +4269,24 @@ export function ConfusionMatrixPlayground({
                     </h2>
                     <InfoTip
                       title="How to read these two curves"
-                      body="The AI scores every item from 0% (looks totally safe) to 100% (looks very suspicious). The blue-teal hill shows genuinely safe items; the amber hill shows genuine positive cases. Because the two hills overlap, every cutoff trades false alarms against missed cases."
+                      body="The AI scores every item from 0% (looks safe) to 100% (looks suspicious). The teal hill shows truly safe items; the amber hill shows genuine positive cases. Because they overlap, every cutoff trades false alarms against missed catches."
                       example={`Right now: anything scoring ${cutoffPct}% or higher gets flagged as ${thresholdResult.scenario.positiveLabel}.`}
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-[11px]">
                     <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
                       <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-3)]" aria-hidden="true" />
-                      Really {thresholdResult.scenario.negativeLabel} ({thresholdResult.metrics.actualNegatives})
+                      Actual {thresholdResult.scenario.negativeLabel} ({thresholdResult.metrics.actualNegatives})
                     </span>
                     <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
                       <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
-                      Really {thresholdResult.scenario.positiveLabel} ({thresholdResult.metrics.actualPositives})
+                      Actual {thresholdResult.scenario.positiveLabel} ({thresholdResult.metrics.actualPositives})
                     </span>
                   </div>
                 </div>
 
-                {/* Score Distribution SVG */}
-                <div className="w-full overflow-hidden">
+                {/* Score Distribution SVG (select-none prevents accidental range selection) */}
+                <div className="w-full overflow-hidden select-none">
                   <svg
                     ref={distSvgRef}
                     viewBox={`0 0 ${DIST_W} ${DIST_H}`}
@@ -2074,7 +4334,6 @@ export function ConfusionMatrixPlayground({
                       );
                     })}
 
-                    {/* Plain-English Side Prediction Labels */}
                     <text
                       x={DIST_PAD.left + 4}
                       y={14}
@@ -2097,7 +4356,6 @@ export function ConfusionMatrixPlayground({
                       AI Flags ({thresholdResult.scenario.positiveLabel}) →
                     </text>
 
-                    {/* 4 Exact Shaded Outcome Zones */}
                     <g clipPath={`url(#${distClipId})`} pointerEvents="none">
                       <path
                         d={distPaths.tnArea}
@@ -2136,7 +4394,6 @@ export function ConfusionMatrixPlayground({
                       />
                     </g>
 
-                    {/* Plain-English Region Callouts */}
                     <g pointerEvents="none" fontFamily="var(--font-mono)" fontSize="9.5" fontWeight="700">
                       {state.threshold >= 0.16 && (
                         <g>
@@ -2150,16 +4407,16 @@ export function ConfusionMatrixPlayground({
                             opacity="0.9"
                           />
                           <text x={DIST_PAD.left + 14} y={DIST_BASE_Y - 11} fill="var(--color-domain-3)">
-                            Cleared: {thresholdResult.tn}
+                            TN: {thresholdResult.tn}
                           </text>
                         </g>
                       )}
                       {state.threshold <= 0.84 && (
                         <g>
                           <rect
-                            x={DIST_PAD.left + DIST_PLOT_W - 92}
+                            x={DIST_PAD.left + DIST_PLOT_W - 84}
                             y={DIST_BASE_Y - 23}
-                            width="84"
+                            width="76"
                             height="18"
                             rx="5"
                             fill="var(--color-bg)"
@@ -2171,7 +4428,7 @@ export function ConfusionMatrixPlayground({
                             textAnchor="end"
                             fill="var(--color-domain-4)"
                           >
-                            Caught: {thresholdResult.tp}
+                            TP: {thresholdResult.tp}
                           </text>
                         </g>
                       )}
@@ -2182,7 +4439,7 @@ export function ConfusionMatrixPlayground({
                           textAnchor="end"
                           fill="var(--color-domain-5)"
                         >
-                          Missed: {thresholdResult.fn}
+                          FN: {thresholdResult.fn}
                         </text>
                       )}
                       {state.threshold <= 0.75 && (
@@ -2192,12 +4449,11 @@ export function ConfusionMatrixPlayground({
                           textAnchor="start"
                           fill="var(--color-domain-6)"
                         >
-                          False Alarms: {thresholdResult.fp}
+                          FP: {thresholdResult.fp}
                         </text>
                       )}
                     </g>
 
-                    {/* X-Axis */}
                     <line
                       x1={DIST_PAD.left}
                       y1={DIST_BASE_Y}
@@ -2240,7 +4496,7 @@ export function ConfusionMatrixPlayground({
                       fontSize="10"
                       fontWeight="500"
                     >
-                      AI Suspicion Score (0% = Looks Safe, 100% = Looks Positive)
+                      Model Predicted Probability Score (0% = Safe, 100% = Positive)
                     </text>
 
                     {/* Draggable Vertical Cutoff Gate (touch-action: none on handle ONLY) */}
@@ -2337,17 +4593,17 @@ export function ConfusionMatrixPlayground({
                   </svg>
                 </div>
 
-                {/* Dual Compact Sliders directly below curve */}
+                {/* Dual Sliders */}
                 <div className="mt-2 grid grid-cols-1 gap-3 border-t border-[var(--color-border-subtle)] pt-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="inline-flex items-center gap-1.5">
                         <label htmlFor={thresholdSliderId} className="font-semibold text-[var(--color-text)]">
-                          Alarm Cutoff
+                          Decision Cutoff (τ)
                         </label>
                         <InfoTip
                           title="Decision Threshold (Cutoff τ)"
-                          body="The minimum suspicion score needed for the AI to flag an item. Lowering it catches more real cases (higher Recall) but triggers more false alarms (lower Precision)."
+                          body="Minimum suspicion score needed to flag an item positive. Lowering it boosts Recall/Sensitivity; raising it boosts Precision and Specificity."
                           example={`Current cutoff: ${cutoffPct}% (τ = ${state.threshold.toFixed(2)}).`}
                         />
                       </span>
@@ -2362,7 +4618,7 @@ export function ConfusionMatrixPlayground({
                       max={99}
                       step={1}
                       value={cutoffPct}
-                      aria-valuetext={`Alarm cutoff ${cutoffPct} percent`}
+                      aria-valuetext={`Decision cutoff ${cutoffPct} percent`}
                       onChange={(e) => {
                         const nextT = round2(Number(e.target.value) / 100);
                         updateState((prev) => ({ ...prev, threshold: nextT }));
@@ -2378,9 +4634,9 @@ export function ConfusionMatrixPlayground({
                           Model Quality
                         </label>
                         <InfoTip
-                          title="Model Quality (Class Separation d')"
-                          body="Controls how cleanly the underlying AI separates real positives from negatives. Moving this right pulls the two hills apart, making every threshold easier and lifting ROC-AUC."
-                          example={`Current separation: d' = ${state.skill.toFixed(2)}σ (ROC-AUC = ${thresholdResult.rocAuc.toFixed(3)}).`}
+                          title="Model Quality (Separation d')"
+                          body="Controls how cleanly the classifier separates actual positives from negatives. Higher separation pulls the two hills apart and raises ROC-AUC."
+                          example={`Separation d' = ${state.skill.toFixed(2)}σ · ROC-AUC = ${formatScore(thresholdResult.rocAuc)}.`}
                         />
                       </span>
                       <span className="font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
@@ -2394,7 +4650,7 @@ export function ConfusionMatrixPlayground({
                       max={360}
                       step={5}
                       value={Math.round(state.skill * 100)}
-                      aria-valuetext={`Model quality ${skillQualityLabel(state.skill)}, separation ${state.skill.toFixed(2)}`}
+                      aria-valuetext={`Model quality ${skillQualityLabel(state.skill)}`}
                       onChange={(e) => {
                         const nextSkill = round2(Number(e.target.value) / 100);
                         updateState((prev) => ({ ...prev, skill: nextSkill }));
@@ -2405,17 +4661,17 @@ export function ConfusionMatrixPlayground({
                 </div>
               </div>
 
-              {/* Live Plain-English Coach Verdict directly beneath sliders */}
+              {/* Live Plain-English Coach Verdict */}
               <div
                 id={coachRegionId}
                 aria-live="polite"
-                className={`rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] border-l-4 px-3.5 py-2.5 ${verdictStyle}`}
+                className={`rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] border-l-4 px-3.5 py-2.5 ${verdictStyleFor(thresholdResult.coachVerdict.tone)}`}
               >
                 <div className="text-xs leading-relaxed">
-                  <span className={`font-bold uppercase tracking-wider ${verdictBadgeColor}`}>
-                    {activeCoachVerdict.headline}:
+                  <span className={`font-bold uppercase tracking-wider ${verdictBadgeFor(thresholdResult.coachVerdict.tone)}`}>
+                    {thresholdResult.coachVerdict.headline}:
                   </span>{' '}
-                  <span className="text-[var(--color-text)]">{activeCoachVerdict.detail}</span>
+                  <span className="text-[var(--color-text)]">{thresholdResult.coachVerdict.detail}</span>
                 </div>
               </div>
             </div>
@@ -2423,67 +4679,60 @@ export function ConfusionMatrixPlayground({
             {/* RIGHT STAGE: Live 2x2 Confusion Matrix RIGHT BESIDE THE CURVE */}
             <div className="flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3.5 sm:p-4 lg:col-span-5">
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold text-[var(--color-text)]">
-                      Live 2x2 Confusion Matrix
-                    </h2>
-                    <InfoTip
-                      title="What is a Confusion Matrix?"
-                      body="A 2x2 scoreboard sorting all 1,000 items by what really happened (rows) vs what the AI predicted (columns). Good calls sit on the diagonal; mistakes sit off the diagonal."
-                      example="Click any score card below to see exactly which boxes go in the top (numerator) and bottom (denominator)."
-                    />
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold text-[var(--color-text)]">
+                    Live 2x2 Confusion Matrix
+                  </h2>
+                  <InfoTip
+                    title="What is a Confusion Matrix?"
+                    body="A 2x2 scoreboard sorting all 1,000 items by actual truth (rows) vs model prediction (columns). Correct calls sit on the diagonal; errors sit off the diagonal."
+                  />
+                </div>
+
+                <div className="mt-3 grid grid-cols-[68px_1fr_1fr] gap-2 text-center">
+                  <div className="flex items-end justify-end pr-1 text-[10.5px] font-semibold text-[var(--color-text-muted)]">
+                    Actual ↓
+                  </div>
+                  <div className="rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-1.5 py-1 text-[11px] font-bold text-[var(--color-text)]">
+                    Pred {thresholdResult.scenario.positiveLabel}
+                  </div>
+                  <div className="rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-1.5 py-1 text-[11px] font-bold text-[var(--color-text)]">
+                    Pred {thresholdResult.scenario.negativeLabel}
                   </div>
                 </div>
 
-                {/* Human Column Headers */}
-                <div className="mt-3 grid grid-cols-[66px_1fr_1fr] gap-2 text-center">
-                  <div className="flex items-end justify-end pr-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                    Reality ↓
-                  </div>
-                  <div className="rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-1.5 py-1 text-[11px] font-semibold text-[var(--color-text-muted)]">
-                    AI Flagged
-                  </div>
-                  <div className="rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-1.5 py-1 text-[11px] font-semibold text-[var(--color-text-muted)]">
-                    AI Cleared
-                  </div>
-                </div>
-
-                {/* 4 Tactile Quadrant Boxes (Plain English FIRST + InfoTip on every term!) */}
                 {(
                   [
                     {
                       rowIdx: 0,
-                      rowLabel: `Really ${thresholdResult.scenario.positiveLabel}`,
+                      rowLabel: thresholdResult.scenario.positiveLabel,
                       rowTotal: thresholdResult.metrics.actualPositives,
                       cells: [
                         {
                           colIdx: 0,
                           code: 'TP',
                           fullTerm: 'True Positive',
-                          plain: `Caught ${thresholdResult.scenario.positiveLabel}`,
+                          plain: `Caught`,
                           count: thresholdResult.tp,
                           barColor: 'bg-[var(--color-domain-4)]',
-                          codeColor: 'text-[var(--color-domain-4)]',
-                          baseBg: 'bg-[var(--color-domain-4)]/10 border-[var(--color-domain-4)]/35',
-                          tipBody: `It really was ${thresholdResult.scenario.positiveLabel.toLowerCase()}, and the AI correctly flagged it. Good catch!`,
+                          baseBg: 'bg-[var(--color-domain-4)]/12 border-[var(--color-domain-4)]/40',
+                          tipBody: `Really ${thresholdResult.scenario.positiveLabel.toLowerCase()}, and the model correctly caught it.`,
                         },
                         {
                           colIdx: 1,
                           code: 'FN',
                           fullTerm: 'False Negative',
-                          plain: `Missed ${thresholdResult.scenario.positiveLabel}`,
+                          plain: `Missed`,
                           count: thresholdResult.fn,
                           barColor: 'bg-[var(--color-domain-5)]',
-                          codeColor: 'text-[var(--color-domain-5)]',
-                          baseBg: 'bg-[var(--color-domain-5)]/10 border-[var(--color-domain-5)]/35',
-                          tipBody: `It really was ${thresholdResult.scenario.positiveLabel.toLowerCase()}, but the AI missed it and cleared it. Also called a Type II error.`,
+                          baseBg: 'bg-[var(--color-domain-5)]/12 border-[var(--color-domain-5)]/40',
+                          tipBody: `Really ${thresholdResult.scenario.positiveLabel.toLowerCase()}, but missed (Type II error).`,
                         },
                       ],
                     },
                     {
                       rowIdx: 1,
-                      rowLabel: `Really ${thresholdResult.scenario.negativeLabel}`,
+                      rowLabel: thresholdResult.scenario.negativeLabel,
                       rowTotal: thresholdResult.metrics.actualNegatives,
                       cells: [
                         {
@@ -2493,20 +4742,18 @@ export function ConfusionMatrixPlayground({
                           plain: 'False Alarm',
                           count: thresholdResult.fp,
                           barColor: 'bg-[var(--color-domain-6)]',
-                          codeColor: 'text-[var(--color-domain-6)]',
-                          baseBg: 'bg-[var(--color-domain-6)]/10 border-[var(--color-domain-6)]/35',
-                          tipBody: `It was actually ${thresholdResult.scenario.negativeLabel.toLowerCase()}, but the AI wrongly flagged it. Also called a Type I error.`,
+                          baseBg: 'bg-[var(--color-domain-6)]/12 border-[var(--color-domain-6)]/40',
+                          tipBody: `Really ${thresholdResult.scenario.negativeLabel.toLowerCase()}, but wrongly flagged (Type I error).`,
                         },
                         {
                           colIdx: 1,
                           code: 'TN',
                           fullTerm: 'True Negative',
-                          plain: 'Safely Cleared',
+                          plain: 'Cleared',
                           count: thresholdResult.tn,
                           barColor: 'bg-[var(--color-domain-3)]',
-                          codeColor: 'text-[var(--color-domain-3)]',
-                          baseBg: 'bg-[var(--color-domain-3)]/10 border-[var(--color-domain-3)]/35',
-                          tipBody: `It really was ${thresholdResult.scenario.negativeLabel.toLowerCase()}, and the AI correctly let it pass.`,
+                          baseBg: 'bg-[var(--color-domain-3)]/12 border-[var(--color-domain-3)]/40',
+                          tipBody: `Really ${thresholdResult.scenario.negativeLabel.toLowerCase()}, and rightly cleared.`,
                         },
                       ],
                     },
@@ -2514,19 +4761,19 @@ export function ConfusionMatrixPlayground({
                 ).map((row) => (
                   <div
                     key={row.rowIdx}
-                    className="mt-2 grid grid-cols-[66px_1fr_1fr] items-stretch gap-2"
+                    className="mt-2 grid grid-cols-[68px_1fr_1fr] items-stretch gap-2"
                   >
                     <div className="flex flex-col items-end justify-center pr-1 text-right">
-                      <span className="text-[11px] font-semibold leading-tight text-[var(--color-text)]">
+                      <span className="text-[11px] font-bold leading-tight text-[var(--color-text)]">
                         {row.rowLabel}
                       </span>
-                      <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                        {row.rowTotal}
+                      <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
+                        n={row.rowTotal}
                       </span>
                     </div>
 
                     {row.cells.map((cell) => {
-                      const role = getCellRole(activeSpotlight, row.rowIdx, cell.colIdx);
+                      const role = getDisplayCellRole(activeSpotlight, row.rowIdx, cell.colIdx, 'rows');
                       const rowShare =
                         row.rowTotal > 0 ? Math.min(100, (cell.count / row.rowTotal) * 100) : 0;
 
@@ -2535,37 +4782,35 @@ export function ConfusionMatrixPlayground({
                           key={cell.code}
                           className={`relative flex min-h-[112px] flex-col justify-between rounded-[var(--radius-lg)] border p-2.5 sm:p-3 ${cell.baseBg} ${spotlightRingClass(role)} ${transitionMotionClass}`}
                         >
-                          {/* Top row: Plain-English Outcome + InfoTip or Spotlight badge */}
                           <div className="flex items-start justify-between gap-1">
-                            <span className={`text-[11px] font-bold leading-tight ${cell.codeColor}`}>
-                              {cell.plain}
+                            <span className="rounded bg-[var(--color-bg)]/85 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--color-text)]">
+                              {cell.code} · {cell.plain}
                             </span>
                             <div className="flex shrink-0 items-center gap-1">
                               {role === 'num' && (
-                                <span className="rounded-full bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase leading-none text-white">
+                                <span className="rounded-full bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none text-white">
                                   TOP
                                 </span>
                               )}
                               {role === 'den' && (
-                                <span className="rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase leading-none text-white">
+                                <span className="rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none text-white">
                                   +BOT
                                 </span>
                               )}
                               <InfoTip
-                                title={`${cell.plain} (${cell.fullTerm} · ${cell.code})`}
+                                title={`${cell.fullTerm} (${cell.code})`}
                                 body={cell.tipBody}
-                                example={`Current count: ${cell.count} out of ${row.rowTotal} (${Math.round(rowShare)}% of this row).`}
+                                example={`Count: ${cell.count} of ${row.rowTotal} (${Math.round(rowShare)}% of row).`}
                               />
                             </div>
                           </div>
 
-                          {/* Center: Big Tabular Count + Technical Name */}
                           <div className="my-1">
                             <div className="font-mono text-2xl font-bold leading-none tabular-nums text-[var(--color-text)]">
                               {cell.count}
                             </div>
-                            <div className="mt-1 font-mono text-[10px] text-[var(--color-text-subtle)]">
-                              {cell.fullTerm} ({cell.code})
+                            <div className="mt-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+                              {cell.fullTerm}
                             </div>
                           </div>
 
@@ -2582,8 +4827,7 @@ export function ConfusionMatrixPlayground({
                 ))}
               </div>
 
-              {/* Plain-English Live Spotlight Sentence directly below the 2x2 matrix */}
-              <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2.5 text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
+              <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
                 {activeSpotlight ? (
                   <div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -2596,20 +4840,20 @@ export function ConfusionMatrixPlayground({
                         +BOT (Denominator)
                       </span>
                     </div>
-                    <p className="mt-1 text-[11.5px] text-[var(--color-text)]">
+                    <p className="mt-1 text-xs text-[var(--color-text)]">
                       {activeSpotlight.plainEnglish}
                     </p>
                   </div>
                 ) : (
                   <span>
-                    <strong className="text-[var(--color-text)]">See how the math works:</strong> hover or click any score card below to light up which boxes it divides (<strong className="text-[var(--color-domain-4)]">green = top</strong>, <strong className="text-[var(--color-accent-text)]">purple = bottom</strong>).
+                    <strong className="text-[var(--color-text)]">See the formula live:</strong> hover or click any score card below to light up its boxes (<strong className="text-[var(--color-domain-4)]">green = TOP</strong>, <strong className="text-[var(--color-accent-text)]">purple = +BOT</strong>).
                   </span>
                 )}
               </div>
             </div>
           </div>
 
-          {/* STRIP 3: The 4 Essential Scores + Expandable 8 Advanced Metrics */}
+          {/* 5 Core Scores + Collapsible 12 Diagnostic & Statistical Metrics */}
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 p-4">
             {renderBinaryMetricSection(
               thresholdResult.metrics,
@@ -2618,982 +4862,24 @@ export function ConfusionMatrixPlayground({
             )}
           </div>
 
-          {/* STRIP 4: Synced ROC & Precision-Recall Curves (Plain-English Guided) */}
-          <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold text-[var(--color-text)]">
-                    How Good Is This Model Across Every Cutoff?
-                  </h2>
-                  <InfoTip
-                    title="Why look at ROC and Precision-Recall curves?"
-                    body="A confusion matrix only tests ONE cutoff (like 56%). These two curves trace every possible cutoff from 100% down to 0%, so you can judge overall model quality independently of one setting."
-                    example={`The glowing dot shows where your current ${cutoffPct}% cutoff sits on both curves.`}
-                  />
-                </div>
-                <p className="mt-0.5 text-xs text-[var(--color-text-subtle)]">
-                  The glowing dot tracks your current <strong>{cutoffPct}% cutoff</strong> as you drag the line above.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                <span className="rounded-full border border-[var(--color-accent)]/50 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-bold text-[var(--color-accent-text)]">
-                  ROC-AUC {thresholdResult.rocAuc.toFixed(3)}
-                </span>
-                <span className="rounded-full border border-[var(--color-domain-4)]/50 bg-[var(--color-domain-4)]/15 px-2.5 py-0.5 font-bold text-[var(--color-domain-4)]">
-                  PR-AUC {thresholdResult.prAuc.toFixed(3)}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {/* ROC Curve */}
-              <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-3">
-                <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-text)]">
-                    <span>ROC Curve (Overall Ranking)</span>
-                    <InfoTip
-                      title="ROC Curve & ROC-AUC"
-                      body="Plots Caught Rate (Recall) vs False Alarm Rate (FPR) across every cutoff. Curves hugging the top-left corner are stronger. 0.50 = random coin flip; 1.00 = perfect."
-                      example={`ROC-AUC = ${thresholdResult.rocAuc.toFixed(3)} means: if you pick one random positive and one random negative, the model ranks the positive higher ${formatPct(thresholdResult.rocAuc)} of the time.`}
-                    />
-                  </span>
-                  <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                    FPR {thresholdResult.activeRocPoint.fpr.toFixed(2)} · TPR {thresholdResult.activeRocPoint.tpr.toFixed(2)}
-                  </span>
-                </div>
-
-                <svg
-                  viewBox={`0 0 ${CURVE_W} ${CURVE_H}`}
-                  className="h-auto w-full"
-                  role="img"
-                  aria-label={`ROC curve with area under curve ${thresholdResult.rocAuc.toFixed(3)}. Active cutoff at false positive rate ${thresholdResult.activeRocPoint.fpr.toFixed(2)} and true positive rate ${thresholdResult.activeRocPoint.tpr.toFixed(2)}.`}
-                >
-                  <defs>
-                    <clipPath id={rocClipId}>
-                      <rect x={CURVE_PAD.left} y={CURVE_PAD.top} width={CURVE_PW} height={CURVE_PH} />
-                    </clipPath>
-                  </defs>
-
-                  <rect
-                    x={CURVE_PAD.left}
-                    y={CURVE_PAD.top}
-                    width={CURVE_PW}
-                    height={CURVE_PH}
-                    fill="var(--color-bg)"
-                    stroke="var(--color-border)"
-                    strokeWidth="1"
-                  />
-
-                  {[0.25, 0.5, 0.75].map((t) => (
-                    <g key={t}>
-                      <line
-                        x1={curveX(t)}
-                        y1={CURVE_PAD.top}
-                        x2={curveX(t)}
-                        y2={CURVE_PAD.top + CURVE_PH}
-                        stroke="var(--color-border-subtle)"
-                        strokeWidth="0.9"
-                        strokeDasharray="2 3"
-                      />
-                      <line
-                        x1={CURVE_PAD.left}
-                        y1={curveY(t)}
-                        x2={CURVE_PAD.left + CURVE_PW}
-                        y2={curveY(t)}
-                        stroke="var(--color-border-subtle)"
-                        strokeWidth="0.9"
-                        strokeDasharray="2 3"
-                      />
-                    </g>
-                  ))}
-
-                  <line
-                    x1={curveX(0)}
-                    y1={curveY(0)}
-                    x2={curveX(1)}
-                    y2={curveY(1)}
-                    stroke="var(--color-text-subtle)"
-                    strokeWidth="1.2"
-                    strokeDasharray="4 4"
-                    opacity="0.7"
-                  />
-                  <text
-                    x={curveX(0.56)}
-                    y={curveY(0.42)}
-                    fill="var(--color-text-subtle)"
-                    fontFamily="var(--font-mono)"
-                    fontSize="9"
-                  >
-                    Coin Flip (0.50)
-                  </text>
-
-                  <g clipPath={`url(#${rocClipId})`}>
-                    <path d={rocGeometry.area} fill="var(--color-accent)" opacity="0.16" />
-                    <path
-                      d={rocGeometry.stroke}
-                      fill="none"
-                      stroke="var(--color-accent)"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-                  </g>
-
-                  <line
-                    x1={rocGeometry.dotX}
-                    y1={rocGeometry.dotY}
-                    x2={rocGeometry.dotX}
-                    y2={curveY(0)}
-                    stroke="var(--color-accent)"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    opacity="0.75"
-                  />
-                  <line
-                    x1={CURVE_PAD.left}
-                    y1={rocGeometry.dotY}
-                    x2={rocGeometry.dotX}
-                    y2={rocGeometry.dotY}
-                    stroke="var(--color-accent)"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    opacity="0.75"
-                  />
-                  <circle cx={rocGeometry.dotX} cy={rocGeometry.dotY} r="9" fill="var(--color-accent)" opacity="0.25" />
-                  <circle
-                    cx={rocGeometry.dotX}
-                    cy={rocGeometry.dotY}
-                    r="4.5"
-                    fill="var(--color-accent)"
-                    stroke="var(--color-bg)"
-                    strokeWidth="1.8"
-                  />
-
-                  {[0, 0.5, 1].map((tick) => (
-                    <g key={tick} fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--color-text-subtle)">
-                      <text x={curveX(tick)} y={CURVE_H - 22} textAnchor="middle">
-                        {tick.toFixed(1)}
-                      </text>
-                      <text x={CURVE_PAD.left - 8} y={curveY(tick) + 3} textAnchor="end">
-                        {tick.toFixed(1)}
-                      </text>
-                    </g>
-                  ))}
-                  <text
-                    x={CURVE_PAD.left + CURVE_PW / 2}
-                    y={CURVE_H - 6}
-                    textAnchor="middle"
-                    fill="var(--color-text-muted)"
-                    fontSize="10"
-                    fontWeight="600"
-                  >
-                    False Alarm Rate (FPR)
-                  </text>
-                  <text
-                    x={14}
-                    y={CURVE_PAD.top + CURVE_PH / 2}
-                    textAnchor="middle"
-                    fill="var(--color-text-muted)"
-                    fontSize="10"
-                    fontWeight="600"
-                    transform={`rotate(-90 14 ${CURVE_PAD.top + CURVE_PH / 2})`}
-                  >
-                    Caught Rate (Recall)
-                  </text>
-                </svg>
-              </div>
-
-              {/* Precision-Recall Curve */}
-              <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-3">
-                <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-text)]">
-                    <span>Precision-Recall Curve (Rare-Event Truth)</span>
-                    <InfoTip
-                      title="Precision-Recall Curve & PR-AUC"
-                      body="Plots Alert Quality (Precision) vs Caught Rate (Recall). Curves hugging the top-right corner are stronger. Always check this curve when positives are rare (like 1% fraud)."
-                      example={`Orange dashed line = ${formatPct(thresholdResult.scenario.prevalence, 0)} random baseline. Current PR-AUC = ${thresholdResult.prAuc.toFixed(3)}.`}
-                    />
-                  </span>
-                  <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                    Rec {thresholdResult.activePrPoint.recall.toFixed(2)} · Prec {thresholdResult.activePrPoint.precision.toFixed(2)}
-                  </span>
-                </div>
-
-                <svg
-                  viewBox={`0 0 ${CURVE_W} ${CURVE_H}`}
-                  className="h-auto w-full"
-                  role="img"
-                  aria-label={`Precision-Recall curve with area under curve ${thresholdResult.prAuc.toFixed(3)} against baseline ${formatPct(thresholdResult.scenario.prevalence)}.`}
-                >
-                  <defs>
-                    <clipPath id={prClipId}>
-                      <rect x={CURVE_PAD.left} y={CURVE_PAD.top} width={CURVE_PW} height={CURVE_PH} />
-                    </clipPath>
-                  </defs>
-
-                  <rect
-                    x={CURVE_PAD.left}
-                    y={CURVE_PAD.top}
-                    width={CURVE_PW}
-                    height={CURVE_PH}
-                    fill="var(--color-bg)"
-                    stroke="var(--color-border)"
-                    strokeWidth="1"
-                  />
-
-                  {[0.25, 0.5, 0.75].map((t) => (
-                    <g key={t}>
-                      <line
-                        x1={curveX(t)}
-                        y1={CURVE_PAD.top}
-                        x2={curveX(t)}
-                        y2={CURVE_PAD.top + CURVE_PH}
-                        stroke="var(--color-border-subtle)"
-                        strokeWidth="0.9"
-                        strokeDasharray="2 3"
-                      />
-                      <line
-                        x1={CURVE_PAD.left}
-                        y1={curveY(t)}
-                        x2={CURVE_PAD.left + CURVE_PW}
-                        y2={curveY(t)}
-                        stroke="var(--color-border-subtle)"
-                        strokeWidth="0.9"
-                        strokeDasharray="2 3"
-                      />
-                    </g>
-                  ))}
-
-                  <line
-                    x1={CURVE_PAD.left}
-                    y1={prGeometry.baselineY}
-                    x2={CURVE_PAD.left + CURVE_PW}
-                    y2={prGeometry.baselineY}
-                    stroke="var(--color-domain-5)"
-                    strokeWidth="1.3"
-                    strokeDasharray="4 3"
-                    opacity="0.9"
-                  />
-                  <text
-                    x={CURVE_PAD.left + CURVE_PW - 6}
-                    y={Math.max(CURVE_PAD.top + 14, prGeometry.baselineY - 6)}
-                    textAnchor="end"
-                    fill="var(--color-domain-5)"
-                    fontFamily="var(--font-mono)"
-                    fontSize="9"
-                    fontWeight="600"
-                  >
-                    Baseline ({formatPct(thresholdResult.scenario.prevalence, 0)})
-                  </text>
-
-                  <g clipPath={`url(#${prClipId})`}>
-                    <path d={prGeometry.area} fill="var(--color-domain-4)" opacity="0.16" />
-                    <path
-                      d={prGeometry.stroke}
-                      fill="none"
-                      stroke="var(--color-domain-4)"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-                  </g>
-
-                  <line
-                    x1={prGeometry.dotX}
-                    y1={prGeometry.dotY}
-                    x2={prGeometry.dotX}
-                    y2={curveY(0)}
-                    stroke="var(--color-domain-4)"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    opacity="0.75"
-                  />
-                  <line
-                    x1={CURVE_PAD.left}
-                    y1={prGeometry.dotY}
-                    x2={prGeometry.dotX}
-                    y2={prGeometry.dotY}
-                    stroke="var(--color-domain-4)"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    opacity="0.75"
-                  />
-                  <circle cx={prGeometry.dotX} cy={prGeometry.dotY} r="9" fill="var(--color-domain-4)" opacity="0.25" />
-                  <circle
-                    cx={prGeometry.dotX}
-                    cy={prGeometry.dotY}
-                    r="4.5"
-                    fill="var(--color-domain-4)"
-                    stroke="var(--color-bg)"
-                    strokeWidth="1.8"
-                  />
-
-                  {[0, 0.5, 1].map((tick) => (
-                    <g key={tick} fontFamily="var(--font-mono)" fontSize="9.5" fill="var(--color-text-subtle)">
-                      <text x={curveX(tick)} y={CURVE_H - 22} textAnchor="middle">
-                        {tick.toFixed(1)}
-                      </text>
-                      <text x={CURVE_PAD.left - 8} y={curveY(tick) + 3} textAnchor="end">
-                        {tick.toFixed(1)}
-                      </text>
-                    </g>
-                  ))}
-                  <text
-                    x={CURVE_PAD.left + CURVE_PW / 2}
-                    y={CURVE_H - 6}
-                    textAnchor="middle"
-                    fill="var(--color-text-muted)"
-                    fontSize="10"
-                    fontWeight="600"
-                  >
-                    Caught Rate (Recall)
-                  </text>
-                  <text
-                    x={14}
-                    y={CURVE_PAD.top + CURVE_PH / 2}
-                    textAnchor="middle"
-                    fill="var(--color-text-muted)"
-                    fontSize="10"
-                    fontWeight="600"
-                    transform={`rotate(-90 14 ${CURVE_PAD.top + CURVE_PH / 2})`}
-                  >
-                    Alert Trust (Precision)
-                  </text>
-                </svg>
-              </div>
-            </div>
-
-            {thresholdResult.scenario.prevalence <= 0.1 && (
-              <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/40 bg-[var(--color-warning-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                <strong className="text-[var(--color-domain-5)]">
-                  Why ROC-AUC ({thresholdResult.rocAuc.toFixed(2)}) looks rosy while PR-AUC ({thresholdResult.prAuc.toFixed(2)}) looks strict:
-                </strong>{' '}
-                Because {thresholdResult.metrics.actualNegatives} out of 1,000 items are safe, even dozens of false alarms look tiny as a percentage of {thresholdResult.metrics.actualNegatives}. The Precision-Recall curve ignores safe items completely and reveals how noisy your alerts actually feel!
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ================================================================ */}
-      {/* MODE B: ENTER YOUR OWN MATRIX (2x2, 3x3 & 4x4 MULTI-CLASS)       */}
-      {/* ================================================================ */}
-      {state.mode === 'matrix' && (
-        <div className="mt-4 flex flex-col gap-5">
-          {/* Plain-English Live Coach Verdict */}
-          <div
-            id={coachRegionId}
-            aria-live="polite"
-            className={`rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] border-l-4 px-4 py-3 ${verdictStyle}`}
-          >
-            <div className="text-xs leading-relaxed">
-              <span className={`font-bold uppercase tracking-wider ${verdictBadgeColor}`}>
-                {activeCoachVerdict.headline}:
-              </span>{' '}
-              <span className="text-[var(--color-text)]">{activeCoachVerdict.detail}</span>
-            </div>
-          </div>
-
-          {/* Matrix Controls: Size + Presets + Paste Python/CSV */}
-          <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div
-                className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5"
-                role="group"
-                aria-label="Confusion matrix dimensions"
-              >
-                {(
-                  [
-                    { size: 2, label: '2x2 Binary' },
-                    { size: 3, label: '3x3 Multi-Class' },
-                    { size: 4, label: '4x4 Multi-Class' },
-                  ] as const
-                ).map((opt) => {
-                  const active = state.matrixSize === opt.size;
-                  return (
-                    <button
-                      key={opt.size}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleMatrixSizeChange(opt.size)}
-                      className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                        active
-                          ? 'bg-[var(--color-accent)] text-white'
-                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                aria-expanded={pasteOpen}
-                onClick={() => {
-                  setPasteOpen((o) => !o);
-                  setPasteError('');
-                }}
-                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-              >
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M5.5 3.5H4A1.5 1.5 0 0 0 2.5 5v8A1.5 1.5 0 0 0 4 14.5h8a1.5 1.5 0 0 0 1.5-1.5V5A1.5 1.5 0 0 0 12 3.5h-1.5M5.5 2h5v2.5h-5V2z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                </svg>
-                <span>Paste Python / CSV</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--color-border-subtle)] pt-3">
-              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Try a sample:
-              </span>
-              {MATRIX_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleMatrixPresetLoad(preset.id)}
-                  title={preset.description}
-                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  {preset.name}
-                </button>
-              ))}
-            </div>
-
-            {pasteOpen && (
-              <div className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-bg-subtle)] p-3.5">
-                <label htmlFor={pasteTextareaId} className="block text-xs font-bold text-[var(--color-text)]">
-                  Paste Python / NumPy array, CSV, or space-separated rows (2x2, 3x3, or 4x4)
-                </label>
-                <p className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">
-                  Examples: <code className="text-[var(--color-text)]">[[50, 10], [5, 100]]</code> or multiline CSV rows.
-                </p>
-                <textarea
-                  id={pasteTextareaId}
-                  rows={4}
-                  value={pasteRaw}
-                  onChange={(e) => {
-                    setPasteRaw(e.target.value);
-                    if (pasteError) setPasteError('');
-                  }}
-                  aria-invalid={pasteError ? 'true' : undefined}
-                  aria-describedby={pasteError ? pasteErrorId : undefined}
-                  placeholder={'[[42, 6, 2],\n [5, 38, 7],\n [3, 9, 38]]'}
-                  className="mt-2 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-2.5 font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                />
-                {pasteError && (
-                  <p id={pasteErrorId} role="alert" className="mt-1.5 text-xs font-medium text-[var(--color-domain-6)]">
-                    {pasteError}
-                  </p>
-                )}
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleApplyPaste}
-                    className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                  >
-                    Apply Matrix
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPasteOpen(false);
-                      setPasteError('');
-                    }}
-                    className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Editable Heatmap Matrix */}
-          <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold text-[var(--color-text)]">
-                    Type Your {state.matrixSize}x{state.matrixSize} Counts
-                  </h2>
-                  <InfoTip
-                    title="How to enter your numbers"
-                    body="Each row is the real ground-truth label; each column is what your model predicted. Green boxes along the diagonal are correct predictions; red boxes off the diagonal are mix-ups."
-                    example="You can also rename any class label on the left and the matching column header updates automatically."
-                  />
-                </div>
-                <p className="text-xs text-[var(--color-text-subtle)]">
-                  Click any box to edit its count, or rename class labels along the left.
-                </p>
-              </div>
-              {pinnedSpotlight && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPinnedSpotlight(null);
-                    setHoveredSpotlight(null);
-                  }}
-                  className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
-                >
-                  Clear highlight
-                </button>
-              )}
-            </div>
-
-            <div className="overflow-x-auto pb-1">
-              <div
-                className="grid gap-2"
-                style={{
-                  minWidth: state.matrixSize === 4 ? '540px' : state.matrixSize === 3 ? '430px' : '320px',
-                  gridTemplateColumns: `minmax(94px, 126px) repeat(${state.matrixSize}, minmax(78px, 1fr)) 66px`,
-                }}
-              >
-                <div className="flex items-end justify-end pr-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                  Reality ↓ / AI →
-                </div>
-                {Array.from({ length: state.matrixSize }, (_, c) => (
-                  <div
-                    key={`col-${c}`}
-                    className="truncate rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-2 py-1.5 text-center text-xs font-semibold text-[var(--color-text-muted)]"
-                    title={`Predicted ${state.labels[c] || `Class ${c + 1}`}`}
-                  >
-                    Pred: {state.labels[c]?.trim() || `Class ${c + 1}`}
-                  </div>
-                ))}
-                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                  <span>Total</span>
-                </div>
-
-                {(() => {
-                  let maxCell = 1;
-                  for (let r = 0; r < state.matrixSize; r++) {
-                    for (let c = 0; c < state.matrixSize; c++) {
-                      const v = state.matrix[r]?.[c] ?? 0;
-                      if (v > maxCell) maxCell = v;
-                    }
-                  }
-                  const binCellMeta = [
-                    [
-                      { tag: 'Caught · TP', full: 'True Positive (TP)', desc: 'Actually class 1 and predicted class 1.' },
-                      { tag: 'Missed · FN', full: 'False Negative (FN)', desc: 'Actually class 1, but model predicted class 2.' },
-                    ],
-                    [
-                      { tag: 'False Alarm · FP', full: 'False Positive (FP)', desc: 'Actually class 2, but model wrongly predicted class 1.' },
-                      { tag: 'Cleared · TN', full: 'True Negative (TN)', desc: 'Actually class 2 and correctly predicted class 2.' },
-                    ],
-                  ];
-
-                  return Array.from({ length: state.matrixSize }, (_, r) => {
-                    const rowInfo = multiMetrics.perClass[r];
-                    const rowLabel = state.labels[r] ?? `Class ${r + 1}`;
-                    return (
-                      <div key={`row-${r}`} className="contents">
-                        <div className="flex items-center">
-                          <input
-                            type="text"
-                            value={rowLabel}
-                            onChange={(e) => handleLabelChange(r, e.target.value)}
-                            aria-label={`Class ${r + 1} label`}
-                            className="min-h-[42px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-                          />
-                        </div>
-
-                        {Array.from({ length: state.matrixSize }, (_, c) => {
-                          const val = state.matrix[r]?.[c] ?? 0;
-                          const isDiag = r === c;
-                          const intensity = Math.min(1, val / maxCell);
-                          const role = getCellRole(activeSpotlight, r, c);
-                          const baseStyle = isDiag
-                            ? {
-                                backgroundColor: `color-mix(in srgb, var(--color-domain-4) ${Math.round(10 + intensity * 24)}%, var(--color-bg-subtle))`,
-                              }
-                            : {
-                                backgroundColor:
-                                  val > 0
-                                    ? `color-mix(in srgb, var(--color-domain-6) ${Math.round(8 + intensity * 22)}%, var(--color-bg-subtle))`
-                                    : 'var(--color-bg-subtle)',
-                              };
-
-                          return (
-                            <div
-                              key={`cell-${r}-${c}`}
-                              style={baseStyle}
-                              className={`relative flex flex-col items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] p-1.5 ${spotlightRingClass(role)} ${transitionMotionClass}`}
-                            >
-                              <div className="flex w-full items-center justify-between gap-1 px-1">
-                                <span
-                                  className={`truncate font-mono text-[9px] font-bold ${
-                                    isDiag
-                                      ? 'text-[var(--color-domain-4)]'
-                                      : 'text-[var(--color-text-subtle)]'
-                                  }`}
-                                >
-                                  {state.matrixSize === 2
-                                    ? binCellMeta[r][c].tag
-                                    : isDiag
-                                      ? 'Correct'
-                                      : 'Mix-up'}
-                                </span>
-                                <div className="flex shrink-0 items-center gap-1">
-                                  {role === 'num' && (
-                                    <span className="rounded-full bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[8px] font-bold leading-none text-white">
-                                      TOP
-                                    </span>
-                                  )}
-                                  {role === 'den' && (
-                                    <span className="rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[8px] font-bold leading-none text-white">
-                                      +BOT
-                                    </span>
-                                  )}
-                                  {state.matrixSize === 2 && (
-                                    <InfoTip
-                                      title={binCellMeta[r][c].full}
-                                      body={binCellMeta[r][c].desc}
-                                    />
-                                  )}
-                                </div>
-                              </div>
-
-                              <input
-                                type="number"
-                                min={0}
-                                step={1}
-                                inputMode="numeric"
-                                value={val}
-                                onChange={(e) => handleCellChange(r, c, e.target.value)}
-                                aria-label={`Actual ${rowLabel}, Predicted ${state.labels[c] || `Class ${c + 1}`}`}
-                                className="mt-0.5 min-h-[34px] w-full rounded-[var(--radius-sm)] bg-transparent text-center font-mono text-lg font-bold tabular-nums text-[var(--color-text)] focus:bg-[var(--color-bg)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)]"
-                              />
-                            </div>
-                          );
-                        })}
-
-                        <div className="flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] font-mono text-xs font-semibold tabular-nums text-[var(--color-text-muted)]">
-                          {rowInfo?.support ?? 0}
-                        </div>
-                      </div>
-                    );
-                  });
-                })()}
-
-                <div className="flex items-center justify-end pr-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                  Predicted
-                </div>
-                {multiMetrics.perClass.map((cls) => (
-                  <div
-                    key={`pred-tot-${cls.index}`}
-                    className="flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] py-1 font-mono text-xs font-semibold tabular-nums text-[var(--color-text-muted)]"
-                  >
-                    {cls.predicted}
-                  </div>
-                ))}
-                <div className="flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] py-1 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
-                  {multiMetrics.total}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-              {activeSpotlight ? (
-                <span className="text-[var(--color-text)]">{activeSpotlight.plainEnglish}</span>
-              ) : (
-                <span>
-                  <strong className="text-[var(--color-text)]">Tip:</strong> Hover or click any Precision, Recall, or F1 button below (or Accuracy) to spotlight its exact column or row in the matrix.
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Summary Strip (Every metric has a plain-English InfoTip!) */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
-            {(
-              [
-                {
-                  id: 'accuracy',
-                  label: 'Accuracy',
-                  value: formatPct(multiMetrics.accuracy),
-                  sub: `${multiMetrics.correct}/${multiMetrics.total}`,
-                  clickable: true,
-                  tipTitle: 'Overall Accuracy',
-                  tipBody: 'Percentage of all items that landed on the green diagonal (predicted right).',
-                },
-                {
-                  id: 'bal-acc',
-                  label: 'Balanced Acc',
-                  value: formatPct(multiMetrics.balancedAccuracy),
-                  sub: 'Mean Recall',
-                  clickable: false,
-                  tipTitle: 'Balanced Accuracy',
-                  tipBody: 'Unweighted average of each class Recall, so tiny rare classes count just as much as big ones.',
-                },
-                {
-                  id: 'macro-f1',
-                  label: 'Macro F1',
-                  value: formatScore(multiMetrics.macroF1),
-                  sub: 'Equal classes',
-                  clickable: false,
-                  tipTitle: 'Macro-Averaged F1',
-                  tipBody: 'Averages every class F1 equally regardless of how many examples each class has. Best when every class matters equally.',
-                },
-                {
-                  id: 'micro-f1',
-                  label: 'Micro F1',
-                  value: formatScore(multiMetrics.microF1),
-                  sub: 'Global pool',
-                  clickable: false,
-                  tipTitle: 'Micro-Averaged F1',
-                  tipBody: 'Pools every True Positive, False Positive, and False Negative across all classes before dividing. Equals Accuracy for single-label tasks.',
-                },
-                {
-                  id: 'weighted-f1',
-                  label: 'Weighted F1',
-                  value: formatScore(multiMetrics.weightedF1),
-                  sub: 'By support',
-                  clickable: false,
-                  tipTitle: 'Support-Weighted F1',
-                  tipBody: 'Averages per-class F1 weighted by how many real examples each class has. Larger classes influence this score more.',
-                },
-                {
-                  id: 'mcc',
-                  label: 'MCC',
-                  value: formatScore(multiMetrics.mcc),
-                  sub: '-1 to +1',
-                  clickable: false,
-                  tipTitle: 'Matthews Correlation Coefficient (MCC)',
-                  tipBody: 'Multi-class Gorodkin MCC (-1 to +1, exact scikit-learn formula). Only scores high when predictions correlate well across every class.',
-                },
-                {
-                  id: 'kappa',
-                  label: "Cohen's Kappa",
-                  value: formatScore(multiMetrics.kappa),
-                  sub: 'Chance-adj.',
-                  clickable: false,
-                  tipTitle: "Cohen's Kappa",
-                  tipBody: 'Measures agreement between predictions and truth after subtracting agreement you would get by random guessing.',
-                },
-              ] as const
-            ).map((card) => {
-              if (card.clickable) {
-                const spot = getMultiClassSpotlight('accuracy', state.matrixSize, 0, multiMetrics);
-                const isPinned = pinnedSpotlight?.id === spot.id;
-                const isActive = activeSpotlight?.id === spot.id;
-                return (
-                  <div
-                    key={card.id}
-                    className={`relative rounded-[var(--radius-md)] border transition-colors ${
-                      isActive
-                        ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)]'
-                    }`}
-                  >
-                    <div className="absolute right-1.5 top-1.5 z-10">
-                      <InfoTip title={card.tipTitle} body={card.tipBody} />
-                    </div>
-                    <button
-                      type="button"
-                      aria-pressed={isPinned}
-                      onMouseEnter={() => setHoveredSpotlight(spot)}
-                      onMouseLeave={() => setHoveredSpotlight(null)}
-                      onFocus={() => setHoveredSpotlight(spot)}
-                      onBlur={() => setHoveredSpotlight(null)}
-                      onClick={() => togglePinSpotlight(spot)}
-                      className="flex h-full w-full cursor-pointer flex-col justify-between rounded-[var(--radius-md)] p-3 pr-8 text-left focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                    >
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                        {card.label}
-                      </span>
-                      <span className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--color-text)]">
-                        {card.value}
-                      </span>
-                      <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                        {card.sub}
-                      </span>
-                    </button>
-                  </div>
-                );
-              }
-              return (
-                <div
-                  key={card.id}
-                  className="relative flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 pr-8"
-                >
-                  <div className="absolute right-1.5 top-1.5 z-10">
-                    <InfoTip title={card.tipTitle} body={card.tipBody} />
-                  </div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                    {card.label}
-                  </span>
-                  <span className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--color-text)]">
-                    {card.value}
-                  </span>
-                  <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                    {card.sub}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* 2x2 Detailed Binary Cards when in 2x2 mode */}
-          {state.matrixSize === 2 && directBinaryMetrics && (
-            <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 p-4">
-              {renderBinaryMetricSection(
-                directBinaryMetrics,
-                state.labels[0] || 'Positive',
-                state.labels[1] || 'Negative',
-              )}
-            </div>
-          )}
-
-          {/* Per-Class Report Table (with InfoTips on headers + Spotlight buttons!) */}
-          <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[var(--color-text)]">
-                Score Breakdown by Class
-              </h3>
-              <span className="text-xs text-[var(--color-text-subtle)]">
-                Hover or click Precision (column), Recall (row), or F1 to spotlight matrix boxes
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[540px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--color-border)] font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-                    <th className="py-2 pr-3">Class</th>
-                    <th className="px-2 py-2">
-                      <span className="inline-flex items-center gap-1">
-                        <span>Precision (Col)</span>
-                        <InfoTip
-                          title="Per-Class Precision"
-                          body="When the model predicted this class (its vertical column), what percentage was actually this class?"
-                        />
-                      </span>
-                    </th>
-                    <th className="px-2 py-2">
-                      <span className="inline-flex items-center gap-1">
-                        <span>Recall (Row)</span>
-                        <InfoTip
-                          title="Per-Class Recall"
-                          body="Out of all real examples of this class (its horizontal row), what percentage did the model catch?"
-                        />
-                      </span>
-                    </th>
-                    <th className="px-2 py-2">
-                      <span className="inline-flex items-center gap-1">
-                        <span>F1-Score</span>
-                        <InfoTip
-                          title="Per-Class F1-Score"
-                          body="Harmonic mean balancing Precision and Recall for this individual class."
-                        />
-                      </span>
-                    </th>
-                    <th className="px-2 py-2 text-right">Hit / False / Miss</th>
-                    <th className="py-2 pl-2 text-right">
-                      <span className="inline-flex items-center justify-end gap-1">
-                        <span>Support</span>
-                        <InfoTip
-                          title="Class Support"
-                          body="Total number of actual real-world examples belonging to this class in your dataset (the row total)."
-                        />
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-border-subtle)]">
-                  {multiMetrics.perClass.map((cls) => {
-                    const pSpot = getMultiClassSpotlight('precision', state.matrixSize, cls.index, multiMetrics);
-                    const rSpot = getMultiClassSpotlight('recall', state.matrixSize, cls.index, multiMetrics);
-                    const fSpot = getMultiClassSpotlight('f1', state.matrixSize, cls.index, multiMetrics);
-
-                    return (
-                      <tr key={cls.index}>
-                        <td className="py-2.5 pr-3 font-semibold text-[var(--color-text)]">
-                          {cls.label}
-                        </td>
-                        <td className="px-2 py-2">
-                          <button
-                            type="button"
-                            aria-pressed={pinnedSpotlight?.id === pSpot.id}
-                            onMouseEnter={() => setHoveredSpotlight(pSpot)}
-                            onMouseLeave={() => setHoveredSpotlight(null)}
-                            onFocus={() => setHoveredSpotlight(pSpot)}
-                            onBlur={() => setHoveredSpotlight(null)}
-                            onClick={() => togglePinSpotlight(pSpot)}
-                            className={`inline-flex min-h-[32px] cursor-pointer flex-col rounded-[var(--radius-sm)] border px-2.5 py-1 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)] ${
-                              activeSpotlight?.id === pSpot.id
-                                ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
-                                : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]'
-                            }`}
-                          >
-                            <span className="font-mono font-bold text-[var(--color-domain-3)]">
-                              {formatPct(cls.precision)}
-                            </span>
-                            <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                              {cls.precisionFormula}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-2 py-2">
-                          <button
-                            type="button"
-                            aria-pressed={pinnedSpotlight?.id === rSpot.id}
-                            onMouseEnter={() => setHoveredSpotlight(rSpot)}
-                            onMouseLeave={() => setHoveredSpotlight(null)}
-                            onFocus={() => setHoveredSpotlight(rSpot)}
-                            onBlur={() => setHoveredSpotlight(null)}
-                            onClick={() => togglePinSpotlight(rSpot)}
-                            className={`inline-flex min-h-[32px] cursor-pointer flex-col rounded-[var(--radius-sm)] border px-2.5 py-1 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)] ${
-                              activeSpotlight?.id === rSpot.id
-                                ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
-                                : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]'
-                            }`}
-                          >
-                            <span className="font-mono font-bold text-[var(--color-domain-5)]">
-                              {formatPct(cls.recall)}
-                            </span>
-                            <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                              {cls.recallFormula}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-2 py-2">
-                          <button
-                            type="button"
-                            aria-pressed={pinnedSpotlight?.id === fSpot.id}
-                            onMouseEnter={() => setHoveredSpotlight(fSpot)}
-                            onMouseLeave={() => setHoveredSpotlight(null)}
-                            onFocus={() => setHoveredSpotlight(fSpot)}
-                            onBlur={() => setHoveredSpotlight(null)}
-                            onClick={() => togglePinSpotlight(fSpot)}
-                            className={`inline-flex min-h-[32px] cursor-pointer flex-col rounded-[var(--radius-sm)] border px-2.5 py-1 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)] ${
-                              activeSpotlight?.id === fSpot.id
-                                ? 'border-[var(--color-accent)] bg-[var(--color-bg-elevated)]'
-                                : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]'
-                            }`}
-                          >
-                            <span className="font-mono font-bold text-[var(--color-domain-4)]">
-                              {formatScore(cls.f1)}
-                            </span>
-                            <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                              harmonic mean
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
-                          {cls.tp} / {cls.fp} / {cls.fn}
-                        </td>
-                        <td className="py-2 pl-2 text-right font-mono font-semibold tabular-nums text-[var(--color-text)]">
-                          {cls.support}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          {/* Synced Dual ROC & PR Curves with Best F1 & Best Youden's J Markers */}
+          <DualRocPrCurves
+            heading="ROC Curve vs Precision-Recall Curve Across Every Cutoff"
+            subtitle={`The purple dot uses your exact 2x2 matrix rates at ${cutoffPct}% cutoff. Click either optimal cutoff chip to snap there.`}
+            rocCurve={thresholdResult.rocCurve}
+            prCurve={thresholdResult.prCurve}
+            rocAuc={thresholdResult.rocAuc}
+            prAuc={thresholdResult.prAuc}
+            prevalence={thresholdResult.scenario.prevalence}
+            activeRocPoint={thresholdResult.activeRocPoint}
+            activePrPoint={thresholdResult.activePrPoint}
+            bestF1Marker={thresholdResult.bestF1Marker}
+            bestYoudenMarker={thresholdResult.bestYoudenMarker}
+            formatThreshold={(t) => `${Math.round(t * 100)}%`}
+            onSelectThreshold={(t) => updateState((prev) => ({ ...prev, threshold: round2(t) }))}
+            showImbalancedCallout={thresholdResult.scenario.prevalence <= 0.1}
+            actualNegatives={thresholdResult.metrics.actualNegatives}
+          />
         </div>
       )}
     </section>

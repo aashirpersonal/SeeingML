@@ -10,6 +10,44 @@ if (!tool) throw new Error('Tool registry missing llm-vram-calculator');
 
 const canonicalUrl = 'https://seeingml.com/tools/llm-vram-calculator/';
 const pageJsonLd = toolJsonLd(tool, canonicalUrl);
+
+const GPU_TIERS = [
+  {
+    tier: '8 GB (RTX 4060)',
+    model: 'Llama 3.1 8B / Qwen 3 8B / Gemma 3 4B',
+    format: 'Q4_K_M + FP8 KV',
+    vram: '~5.8 GB',
+    bestFor: 'Fast local chat and coding at 8K to 16K context',
+  },
+  {
+    tier: '16 GB (RTX 5070 Ti / 4060 Ti)',
+    model: 'Qwen 3 14B / Phi-4 14B / Gemma 3 12B',
+    format: 'Q4_K_M / Q6_K',
+    vram: '~9.5 to 14.2 GB',
+    bestFor: 'Strong 14B reasoning or 8B QLoRA fine-tuning',
+  },
+  {
+    tier: '24 to 32 GB (RTX 3090 / 4090 / 5090)',
+    model: 'Qwen 3 32B / Qwen 3 30B-A3B / gpt-oss-20b',
+    format: 'Q4_K_M / NVFP4',
+    vram: '~13.8 to 21.7 GB',
+    bestFor: 'Flagship local 30B dense or 120+ tok/s sparse MoE',
+  },
+  {
+    tier: '96 to 128 GB (RTX PRO 6000 / DGX Spark / M4 Max / Strix Halo)',
+    model: 'gpt-oss-120b / Qwen 3.5 122B / Llama 4 Scout 109B',
+    format: 'NVFP4 / Q4_K_M',
+    vram: '~64 to 76 GB',
+    bestFor: '100B+ MoE models on a single desktop or Mac Studio',
+  },
+  {
+    tier: '8x H200 / B200 (1.1 to 1.5 TB)',
+    model: 'DeepSeek R1 671B / V4 1T / Kimi K2 1T',
+    format: 'FP8 / NVFP4',
+    vram: '~386 to 680 GB',
+    bestFor: 'High-concurrency frontier MoE + MLA production serving',
+  },
+] as const;
 ---
 
 <BaseLayout
@@ -21,33 +59,24 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
   keywords={[...tool.seo.keywords]}
   jsonLd={pageJsonLd}
 >
-  <div class="mx-auto max-w-6xl px-[var(--spacing-page)] pb-24 pt-8 lg:px-[var(--spacing-page-lg)]">
-    <!-- Breadcrumb -->
-    <nav aria-label="Breadcrumb" class="mb-4 flex items-center gap-2 text-xs text-[var(--color-text-subtle)]">
+  <div class="mx-auto max-w-7xl px-[var(--spacing-page)] pb-24 pt-6 lg:px-[var(--spacing-page-lg)]">
+    <!-- Compact Breadcrumb + Header so Controls and Sticky Tank Both Fit Above the Fold -->
+    <nav aria-label="Breadcrumb" class="mb-2.5 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
       <a href="/" class="no-underline transition-colors hover:text-[var(--color-text)]">Home</a>
       <span aria-hidden="true">/</span>
       <a href="/tools/" class="no-underline transition-colors hover:text-[var(--color-text)]">Tools</a>
       <span aria-hidden="true">/</span>
-      <span class="font-medium text-[var(--color-text-muted)]">LLM VRAM Calculator</span>
+      <span class="font-medium text-[var(--color-text)]">LLM VRAM Calculator</span>
     </nav>
 
-    <!-- Editorial Header -->
-    <header class="mb-7 max-w-3xl">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
-          Interactive GPU Planner
-        </span>
-        <span class="font-mono text-[11px] text-[var(--color-text-subtle)]">
-          Inference · llama.cpp GGUF · vLLM FP8 · LoRA &amp; QLoRA
-        </span>
-      </div>
-      <h1 class="mt-2.5 text-[var(--color-text)]">LLM VRAM, KV Cache &amp; GPU Planner</h1>
-      <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
-        Inspect exactly where every gigabyte of GPU memory goes: model weights, growing KV cache cliffs, and training activations across consumer GPUs, Apple Silicon Macs, and H100 clusters.
+    <header class="mb-4 max-w-3xl">
+      <h1 class="text-[var(--color-text)]">LLM VRAM, KV Cache &amp; GPU Planner</h1>
+      <p class="mt-1 text-sm leading-relaxed text-[var(--color-text-muted)]">
+        Pick your model and GPU to see exact weights, context cliffs, and speed, or import any Hugging Face model.
       </p>
     </header>
 
-    <!-- Live Flagship Interactive Tool -->
+    <!-- Live Flagship Interactive Tool (2-Column Sticky Workbench on Desktop) -->
     <LlmVramCalculator client:load />
 
     <!-- Plain-English Visual Explainers (Beginner-Friendly & SEO Rich) -->
@@ -56,14 +85,14 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
       class="mt-16 border-t border-[var(--color-border-subtle)] pt-12"
     >
       <div class="max-w-3xl">
-        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+        <span class="text-xs font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
           Mental Model in 60 Seconds
         </span>
         <h2 id="how-vram-works-heading" class="mt-1.5 text-[var(--color-text)]">
           How Much VRAM Do You Need for LLMs?
         </h2>
         <p class="mt-2.5 text-sm leading-relaxed text-[var(--color-text-muted)]">
-          Every local or cloud deployment is governed by three memory buckets competing for the same VRAM pool. Once you understand how each bucket scales, sizing an <strong>8GB VRAM LLM</strong>, tuning <strong>llama.cpp</strong> layers, or configuring a <strong>QLoRA</strong> fine-tuning run stops feeling like guesswork.
+          Every local or cloud deployment is governed by three memory buckets competing for the same usable GPU pool. Once you understand how each bucket scales, sizing an <strong>8GB VRAM LLM</strong>, tuning <strong>llama.cpp</strong> layers, planning a <strong>DGX Spark</strong> or <strong>Mac Studio</strong> build, or configuring a <strong>QLoRA</strong> or <strong>Full Fine-Tuning</strong> cluster stops feeling like guesswork.
         </p>
       </div>
 
@@ -71,99 +100,87 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
         <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
           <div class="flex items-center gap-2">
             <span class="h-3 w-3 rounded-[3px] bg-[var(--color-accent)]" aria-hidden="true"></span>
-            <h3 class="text-sm font-bold text-[var(--color-text)]">1. Model Weights: Q4_K_M and FP8 vs FP16</h3>
+            <h3 class="text-sm font-bold text-[var(--color-text)]">1. Model Weights: Q4_K_M, NVFP4 &amp; FP8 vs FP16</h3>
           </div>
           <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            Weights form the flat floor of the cutaway tank above. In <strong>FP16 / BF16</strong>, each parameter takes 2 bytes (~15 GB for an 8B model). Comparing <strong>FP8 vs FP16</strong> cuts weight VRAM in half to 1 byte per parameter, while <strong>llama.cpp</strong> calculates VRAM for <strong>Q4_K_M</strong> at ~4.85 bits per weight (~4.5 GB for Llama 3.1 8B, easily fitting an 8 GB VRAM LLM card).
+            Weights form the flat floor of the cutaway tank above. In <strong>FP16 / BF16</strong>, each parameter takes 2 bytes (~15 GB for an 8B model). Comparing <strong>FP8 vs FP16</strong> halves weight VRAM to 1 byte per parameter, native <strong>NVFP4 / MXFP4</strong> averages ~4.25 bpw, and <strong>llama.cpp</strong> calculates VRAM for <strong>Q4_K_M</strong> at ~4.85 bpw (~4.5 GB for Llama 3.1 8B, easily fitting an 8 GB VRAM LLM card).
           </p>
         </article>
 
         <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
           <div class="flex items-center gap-2">
             <span class="h-3 w-3 rounded-[3px] bg-[var(--color-domain-3)]" aria-hidden="true"></span>
-            <h3 class="text-sm font-bold text-[var(--color-text)]">2. KV Cache Calculator: GQA vs MHA and MLA</h3>
+            <h3 class="text-sm font-bold text-[var(--color-text)]">2. KV Cache Calculator: GQA vs MHA, SWA &amp; MLA</h3>
           </div>
           <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            As conversations stretch from 4K to 128K tokens, the KV cache grows linearly with context length and concurrent users. Toggle the Context Cliff curve above to compare <strong>GQA vs MHA</strong>: sharing KV heads cuts cache memory 4x to 8x, and DeepSeek <strong>MLA</strong> compresses K and V into a 576-element latent vector for over 50x savings. See how API providers persist this KV prefix across turns in{' '}
-            <a href="/learn/prompt-caching/" class="font-medium text-[var(--color-accent-text)] underline">Prompt Caching Explained Visually</a>.
+            As conversations stretch from 4K to 1M tokens, the KV cache grows with context length and concurrent users. Toggle the Context Cliff curve above to compare <strong>GQA vs MHA</strong> (4x to 8x smaller), <strong>Sliding Window Attention (SWA)</strong> on Gemma 3/4 and Llama 4 (capping local layers at a fixed window), and DeepSeek <strong>MLA</strong> (576-dim latent cache for 50x+ savings).
           </p>
         </article>
 
         <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
           <div class="flex items-center gap-2">
             <span class="h-3 w-3 rounded-[3px] bg-[var(--color-domain-5)]" aria-hidden="true"></span>
-            <h3 class="text-sm font-bold text-[var(--color-text)]">3. LLM Training Calculator: LoRA &amp; QLoRA</h3>
+            <h3 class="text-sm font-bold text-[var(--color-text)]">3. LLM Training Calculator: LoRA, QLoRA &amp; Full FT</h3>
           </div>
           <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            Switch the top mode bar to <strong>LoRA</strong> or <strong>QLoRA</strong> to inspect fine-tuning memory. Freezing the base weights in 4-bit NF4 and training only low-rank adapters slashes AdamW optimizer memory, while turning on <strong>Gradient Checkpointing</strong> shrinks forward activations by 5x to 8x so 8B fine-tuning fits on a single 12 GB GPU.
+            Switch the top mode bar to <strong>LoRA</strong>, <strong>QLoRA</strong>, or <strong>Full Fine-Tune</strong> to inspect separate Weights, Gradients, Optimizer States, and Activations. Compare <strong>AdamW FP32 vs 8-bit AdamW vs SGD</strong>, shard across multi-GPU clusters with <strong>ZeRO-2</strong> or <strong>ZeRO-3 / FSDP</strong>, and toggle <strong>Gradient Checkpointing</strong> for 5x to 8x lower activation memory.
           </p>
         </article>
       </div>
 
-      <!-- Practical Reference Table -->
-      <div class="mt-8 overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]">
-        <table class="w-full min-w-[600px] border-collapse text-left text-xs">
+      <!-- Mobile Stacked Reference Cards (Zero hidden columns at 390px!) -->
+      <div class="mt-8 grid grid-cols-1 gap-3 md:hidden">
+        {GPU_TIERS.map((row) => (
+          <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 class="text-sm font-bold text-[var(--color-text)]">{row.tier}</h3>
+              <span class="font-mono text-xs font-semibold text-[var(--color-accent-text)]">{row.vram}</span>
+            </div>
+            <p class="mt-1.5 text-xs font-medium text-[var(--color-text)]">{row.model}</p>
+            <p class="mt-1 font-mono text-xs text-[var(--color-text-muted)]">Format: {row.format}</p>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">{row.bestFor}</p>
+          </article>
+        ))}
+      </div>
+
+      <!-- Desktop Practical Reference Table -->
+      <div class="mt-8 hidden overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] md:block">
+        <table class="w-full border-collapse text-left text-xs">
           <thead>
-            <tr class="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-subtle)]">
+            <tr class="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
               <th class="px-4 py-3">Target GPU Tier</th>
-              <th class="px-4 py-3">Sweet-Spot Local Model</th>
+              <th class="px-4 py-3">Sweet-Spot Local / Cloud Models</th>
               <th class="px-4 py-3">Format</th>
               <th class="px-4 py-3">Est. VRAM @ 8K</th>
               <th class="px-4 py-3">What Runs Best</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--color-border-subtle)] text-[var(--color-text-muted)]">
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">8 GB (RTX 4060)</td>
-              <td class="px-4 py-3">Llama 3.1 8B / Qwen 2.5 7B</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">Q4_K_M + FP8 KV</td>
-              <td class="px-4 py-3 font-mono">~6.0 GB</td>
-              <td class="px-4 py-3">Fast coding &amp; chat with 8K to 16K context</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">16 GB (RTX 4060 Ti)</td>
-              <td class="px-4 py-3">Gemma 3 12B / Mistral Small 24B</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">Q4_K_M / Q6_K</td>
-              <td class="px-4 py-3 font-mono">~9.5 to 15.2 GB</td>
-              <td class="px-4 py-3">Higher-precision 12B or compact 24B + QLoRA 8B</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">24 GB (RTX 4090)</td>
-              <td class="px-4 py-3">Qwen 2.5 32B / Qwen 3 30B-A3B</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">Q4_K_M</td>
-              <td class="px-4 py-3 font-mono">~19.1 to 21.7 GB</td>
-              <td class="px-4 py-3">32B dense reasoning or blazing-fast 30B MoE (~300 tok/s)</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">48 to 64 GB (M4 Pro/Max, L40S)</td>
-              <td class="px-4 py-3">Llama 3.3 70B / Qwen 2.5 32B</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">Q4_K_M / Q8_0</td>
-              <td class="px-4 py-3 font-mono">~43.5 GB (70B)</td>
-              <td class="px-4 py-3">Full 70B local models without CPU offload</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">8x H100 (640 GB)</td>
-              <td class="px-4 py-3">DeepSeek R1 / V3 671B (MoE + MLA)</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">Q4_K_M / FP8</td>
-              <td class="px-4 py-3 font-mono">~386 GB (Q4_K_M)</td>
-              <td class="px-4 py-3">Frontier 671B reasoning with huge 128K MLA context</td>
-            </tr>
+            {GPU_TIERS.map((row) => (
+              <tr>
+                <td class="px-4 py-3 font-semibold text-[var(--color-text)]">{row.tier}</td>
+                <td class="px-4 py-3">{row.model}</td>
+                <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">{row.format}</td>
+                <td class="px-4 py-3 font-mono">{row.vram}</td>
+                <td class="px-4 py-3">{row.bestFor}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
-      <!-- Optional Formal Math DeepDive (KaTeX MathBlock, never $...$) -->
+      <!-- Optional Formal Math DeepDive (KaTeX MathBlock with String.raw, never $...$) -->
       <div class="mt-8 max-w-4xl">
-        <DeepDive title="See the exact LLM VRAM, KV Cache, Speed & QLoRA formulas" tag="Optional Math">
+        <DeepDive title="See the exact LLM VRAM, KV Cache, SWA, Speed & Training formulas" tag="Optional Math">
           <p class="text-sm leading-relaxed text-[var(--color-text-muted)]">
-            GPU memory specifications are measured in binary gibibytes (<InlineMath latex={String.raw`1\,\text{GiB} = 2^{30}\,\text{bytes}`} />, commonly written GB on hardware spec sheets). All four components in this <strong>LLM VRAM calculator</strong> follow exact first-principles byte counts:
+            GPU memory specifications are measured in binary gibibytes (<InlineMath latex={String.raw`1\,\text{GiB} = 2^{30}\,\text{bytes}`} />, commonly written GB on hardware spec sheets). All memory buckets in this <strong>LLM VRAM calculator</strong> follow exact first-principles byte counts:
           </p>
 
           <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
-            1. Quantized Model Weights (GGUF, FP8, FP16)
+            1. Quantized Model Weights (GGUF, NVFP4, AWQ, FP8, FP16)
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            Given total parameter count <InlineMath latex={String.raw`P`} /> and effective bits per weight <InlineMath latex={String.raw`b_{\text{eff}}`} /> (including block scale constants, e.g. <InlineMath latex={String.raw`4.85`} /> bpw for Q4_K_M and <InlineMath latex={String.raw`16`} /> bpw for FP16), with <InlineMath latex={String.raw`L_{\text{off}}`} /> of <InlineMath latex={String.raw`L`} /> layers offloaded to CPU RAM:
+            Given total parameter count <InlineMath latex={String.raw`P`} /> and effective bits per weight <InlineMath latex={String.raw`b_{\text{eff}}`} /> (including block scale constants, e.g. <InlineMath latex={String.raw`4.85`} /> bpw for Q4_K_M, <InlineMath latex={String.raw`4.25`} /> bpw for NVFP4/MXFP4, and <InlineMath latex={String.raw`16`} /> bpw for FP16), with <InlineMath latex={String.raw`L_{\text{off}}`} /> of <InlineMath latex={String.raw`L`} /> layers offloaded to CPU RAM:
           </p>
           <MathBlock
             latex={String.raw`\text{VRAM}_{\text{weights}} = \frac{P \cdot b_{\text{eff}}}{8 \cdot 2^{30}} \left(1 - \frac{L_{\text{off}}}{L}\right)`}
@@ -171,13 +188,13 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
           />
 
           <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
-            2. KV Cache for MHA, GQA, MQA, and DeepSeek MLA
+            2. KV Cache for MHA, GQA, Sliding Window Attention (SWA), and DeepSeek MLA
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            For sequence length <InlineMath latex={String.raw`S`} />, concurrent batch size <InlineMath latex={String.raw`B`} />, <InlineMath latex={String.raw`L`} /> layers, <InlineMath latex={String.raw`n_{\text{kv}}`} /> Key/Value heads of width <InlineMath latex={String.raw`d_{\text{head}}`} />, and KV element width <InlineMath latex={String.raw`b_{\text{kv}}`} /> bytes (2 for FP16, 1 for FP8, 0.56 for Q4_0):
+            For sequence length <InlineMath latex={String.raw`S`} />, concurrent batch size <InlineMath latex={String.raw`B`} />, <InlineMath latex={String.raw`L_{\text{global}}`} /> full-attention layers, <InlineMath latex={String.raw`L_{\text{local}}`} /> sliding-window layers capped at window <InlineMath latex={String.raw`W`} /> (e.g. Gemma 3/4 5:1 ratio at <InlineMath latex={String.raw`W = 1024`} />), <InlineMath latex={String.raw`n_{\text{kv}}`} /> Key/Value heads of width <InlineMath latex={String.raw`d_{\text{head}}`} />, and KV element width <InlineMath latex={String.raw`b_{\text{kv}}`} /> bytes:
           </p>
           <MathBlock
-            latex={String.raw`\text{VRAM}_{\text{KV}} = \frac{2 \cdot L \cdot n_{\text{kv}} \cdot d_{\text{head}} \cdot S \cdot B \cdot b_{\text{kv}}}{2^{30}}`}
+            latex={String.raw`\text{VRAM}_{\text{KV}} = \frac{2 \cdot \big(L_{\text{global}} S + L_{\text{local}} \min(S, W)\big) \cdot n_{\text{kv}} \cdot d_{\text{head}} \cdot B \cdot b_{\text{kv}}}{2^{30}}`}
             label="(2)"
           />
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
@@ -189,24 +206,24 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
           />
 
           <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
-            3. Memory-Bandwidth Ceiling (Estimated Tokens per Second)
+            3. Decode Speed (Memory-Bandwidth Ceiling + Kernel/Router Floor)
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            Single-stream autoregressive decoding is memory-bandwidth bound: each generated token streams all <em>active</em> parameters (<InlineMath latex={String.raw`P_{\text{active}}`} />, much smaller than <InlineMath latex={String.raw`P`} /> for Mixture-of-Experts models) plus the cached KV tensors across GPU memory bandwidth <InlineMath latex={String.raw`\text{BW}_{\text{eff}}`} />:
+            Single-stream decoding streams all <em>active</em> parameters (<InlineMath latex={String.raw`P_{\text{active}}`} />) plus the KV cache across effective memory bandwidth <InlineMath latex={String.raw`\text{BW}_{\text{eff}}`} />, plus a small per-layer kernel launch and MoE router dispatch overhead <InlineMath latex={String.raw`t_{\text{overhead}}`} />:
           </p>
           <MathBlock
-            latex={String.raw`\text{tok/s}_{\text{ceiling}} \approx \frac{\text{BW}_{\text{eff}}}{\text{VRAM}_{\text{active weights}} + \text{VRAM}_{\text{KV}}}`}
+            latex={String.raw`\text{tok/s} \approx \left(\frac{\text{VRAM}_{\text{active weights}} + \text{VRAM}_{\text{KV}}}{\text{BW}_{\text{eff}}} + t_{\text{overhead}}\right)^{-1}`}
             label="(4)"
           />
 
           <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
-            4. LoRA and QLoRA Fine-Tuning Footprint
+            4. LoRA, QLoRA &amp; Full Fine-Tuning with ZeRO-2 / ZeRO-3 Sharding
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            LoRA keeps frozen base weights in BF16 (<InlineMath latex={String.raw`16`} /> bpw) while QLoRA stores them in 4-bit NF4 (<InlineMath latex={String.raw`\approx 4.5`} /> bpw) with 8-bit paged AdamW optimizer states. Gradient checkpointing shrinks stored activation layers from <InlineMath latex={String.raw`L`} /> down to <InlineMath latex={String.raw`\mathcal{O}(\sqrt{L})`} />:
+            Across <InlineMath latex={String.raw`N`} /> GPUs, ZeRO-2 shards gradients and optimizer states by <InlineMath latex={String.raw`N`} />, while ZeRO-3 / FSDP shards base weights by <InlineMath latex={String.raw`N`} /> too. Gradient checkpointing shrinks stored activation layers from <InlineMath latex={String.raw`L`} /> down to <InlineMath latex={String.raw`\mathcal{O}(\sqrt{L})`} />:
           </p>
           <MathBlock
-            latex={String.raw`\text{VRAM}_{\text{train}} = \text{VRAM}_{\text{base}} + \frac{P_{\text{LoRA}} \cdot c_{\text{opt}}}{2^{30}} + \text{VRAM}_{\text{activations}}(L_{\text{eff}}, B, S, d_{\text{model}})`}
+            latex={String.raw`\text{VRAM}_{\text{train/GPU}} = \frac{\text{VRAM}_{\text{base}}}{s_w} + \frac{\text{VRAM}_{\text{grads}} + \text{VRAM}_{\text{optim}}}{s_g} + \text{VRAM}_{\text{activations}}(L_{\text{eff}}, B, S, d_{\text{model}})`}
             label="(5)"
           />
         </DeepDive>
@@ -219,7 +236,7 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
       aria-labelledby="faq-heading"
       class="mt-14 border-t border-[var(--color-border-subtle)] pt-12"
     >
-      <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+      <span class="text-xs font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
         Common Questions
       </span>
       <h2 id="faq-heading" class="mt-1.5 text-[var(--color-text)]">
@@ -247,7 +264,7 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
     >
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-7)]">
+          <span class="text-xs font-semibold uppercase tracking-widest text-[var(--color-domain-7)]">
             Learn the Visual Intuition
           </span>
           <h2 id="related-guides-heading" class="mt-1 text-[var(--color-text)]">
@@ -255,7 +272,7 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
           </h2>
         </div>
         <a href="/learn/" class="text-xs font-medium text-[var(--color-accent-text)] no-underline hover:underline">
-          Browse all 40 guides →
+          Browse all 39 guides →
         </a>
       </div>
 

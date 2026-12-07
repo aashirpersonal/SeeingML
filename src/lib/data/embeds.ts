@@ -36,12 +36,12 @@ export const EMBEDS: readonly EmbedDefinition[] = [
   },
   {
     id: 'confusion-matrix-calculator',
-    title: 'Confusion Matrix, F1 & ROC-AUC Playground',
+    title: 'Confusion Matrix Calculator: Precision, Recall, F1 & ROC-AUC',
     parentTitle: 'Confusion Matrix Calculator',
     parentPath: '/tools/confusion-matrix-calculator/',
     canonicalUrl: 'https://seeingml.com/tools/confusion-matrix-calculator/',
     description:
-      'Interactive confusion matrix, F1 score, precision, recall, and ROC-AUC playground with live threshold dragging, hover-to-spotlight formulas, and 2x2/3x3/4x4 multi-class support.',
+      'Interactive confusion matrix, F1 score, sensitivity, specificity, Wilson 95% CI, and real ROC-AUC / Precision-Recall calculator with 2x2/3x3/4x4 and y_true/y_score support.',
     heights: {
       compact: 760,
       standard: 940,

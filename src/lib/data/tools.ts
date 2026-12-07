@@ -51,10 +51,10 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     accent: 'var(--color-domain-7)',
     embedId: 'llm-vram-calculator',
     highlights: [
-      'Live GPU VRAM cutaway tank with 1-click Make It Fit fixes',
-      'Interactive Context Cliff curve comparing MHA vs GQA vs MLA',
-      'Bandwidth-bound tok/s speed estimates for dense and MoE models',
-      'Inference, LoRA, and QLoRA modes + shareable URLs and PNG spec cards',
+      '29 modern LLMs (Llama 4, gpt-oss, Qwen 3/3.5, Gemma 4, DeepSeek V4) + Hugging Face config.json import',
+      '36 GPUs & unified AI desktops (RTX 3090/5090, M3 Ultra, M5 Max, DGX Spark, Strix Halo, H200/B200)',
+      'Usable unified-memory caps, Gemma/Llama 4 SWA, MHA vs GQA vs MLA context cliffs up to 1M tokens',
+      'Inference (llama.cpp/Ollama/vLLM/SGLang), LoRA, QLoRA & Full Fine-Tuning + 1-click Copy Run Command',
     ],
     relatedGuides: [
       {
@@ -134,22 +134,22 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
   },
   {
     slug: 'confusion-matrix-calculator',
-    title: 'Confusion Matrix, F1 & ROC-AUC Playground',
+    title: 'Confusion Matrix Calculator: Precision, Recall, F1 & ROC-AUC',
     shortTitle: 'Confusion Matrix Calculator',
     tagline:
-      'Drag live decision thresholds across real-world scenarios, spotlight exact Precision, Recall, and F1 cells on hover, and analyze 2x2, 3x3, or 4x4 matrices.',
+      'Calculate Precision, Recall/Sensitivity, Specificity, F1, MCC, LR+/LR-, and 95% Wilson CIs from counts or y_true/y_pred, or paste y_true/y_score for real ROC & PR curves.',
     description:
-      'Visual confusion matrix, F1 score, precision, recall, MCC, and ROC-AUC / Precision-Recall curve calculator with interactive threshold control, Python sklearn export, and slide-ready PNGs.',
+      'Visual confusion matrix, F1 score, sensitivity, specificity, MCC, Wilson 95% CI, and real empirical ROC-AUC / Precision-Recall calculator with interactive threshold sandbox and Markdown/CSV/Python/PNG exports.',
     category: 'Evaluation & Metrics',
     badge: 'Live Tool · Embeddable',
     status: 'live',
     accent: 'var(--color-domain-4)',
     embedId: 'confusion-matrix-calculator',
     highlights: [
-      'Draggable Threshold Theatre with Fraud, Cancer, and Spam presets',
-      'Hover-to-Spotlight 2x2, 3x3, and 4x4 numerator/denominator cells',
-      'Synced ROC-AUC and Precision-Recall curves exposing the Accuracy Paradox',
-      '1-click Python sklearn export, paste NumPy/CSV, and PNG slide cards',
+      'Direct 2x2, 3x3 & 4x4 calculator with Swap Rows/Cols + y_true/y_pred builder',
+      'Paste y_true + y_score for real empirical ROC-AUC, PR-AUC, Max F1 & Youden J',
+      'Sensitivity, Specificity, LR+/LR-, Prevalence & 95% Wilson confidence intervals',
+      'Interactive Visual Sandbox + Copy Table (MD), CSV, Python sklearn & PNG export',
     ],
     relatedGuides: [
       {
@@ -176,13 +176,14 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     seo: {
       title: 'Confusion Matrix & F1 Score Calculator | SeeingML',
       description:
-        'Free visual confusion matrix, F1 score, precision, recall & ROC-AUC calculator. Drag live thresholds, test 2x2 and 3x3 matrices, and export slide-ready PNGs.',
+        'Free confusion matrix, F1, sensitivity, specificity & ROC-AUC calculator. Paste y_true/y_score or 2x2/3x3/4x4 counts for Wilson CIs, PR curves, CSV & Python.',
       keywords: [
         'confusion matrix calculator',
         'f1 score calculator',
         'f1 score calculation',
         'precision calculator',
         'recall calculator',
+        'sensitivity specificity calculator',
         'accuracy calculator',
         '3x3 confusion matrix',
         'roc auc calculator',
@@ -191,18 +192,33 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
         'how to read a roc curve',
       ],
       ogImage: 'https://seeingml.com/og/confusion-matrix-calculator.png',
-      ogImageAlt: 'Confusion Matrix, F1 & ROC-AUC Playground: interactive 2x2 matrix and ROC curve on SeeingML',
+      ogImageAlt: 'Confusion Matrix Calculator: interactive 2x2 matrix, F1 score, and ROC-AUC curve on SeeingML',
     },
     faq: [
       {
+        question: 'How do I calculate F1 score from a confusion matrix step by step?',
+        answer:
+          'First find Precision = TP / (TP + FP) and Recall = TP / (TP + FN). Then take their harmonic mean: F1 = 2 * (Precision * Recall) / (Precision + Recall), which simplifies directly to 2 * TP / (2 * TP + FP + FN). For example, if TP = 45, FP = 5, and FN = 10, Precision = 45/50 = 90.0%, Recall = 45/55 = 81.8%, and F1 = 90 / 105 = 0.857.',
+      },
+      {
+        question: 'What is a good F1 score or ROC-AUC score?',
+        answer:
+          'It depends heavily on domain difficulty and class imbalance. As a rule of thumb, ROC-AUC of 0.50 is random guessing, 0.70 to 0.80 is fair, 0.80 to 0.90 is strong, and above 0.90 is excellent. For F1 on balanced data, above 0.80 is typically solid; on rare events (such as 1% fraud), an F1 of 0.45 to 0.65 can already represent high business value. Always compare against a simple baseline and report 95% confidence intervals on small test sets.',
+      },
+      {
+        question: 'What is the difference between Sensitivity and Specificity?',
+        answer:
+          'Sensitivity (also called Recall or True Positive Rate) measures how well a test catches actual positives: TP / (TP + FN). Specificity (True Negative Rate) measures how well a test clears actual negatives without false alarms: TN / (TN + FP). High-sensitivity tests are used to rule out disease when negative (low LR-), while high-specificity tests help confirm disease when positive (high LR+).',
+      },
+      {
         question: 'What is a confusion matrix and how do you read it?',
         answer:
-          'A confusion matrix is a table that compares what a classifier predicted (columns) against what actually happened in ground truth (rows). In a binary 2x2 matrix, correct calls sit on the main diagonal (True Positives and True Negatives), while mistakes sit off the diagonal (False Positives are false alarms, and False Negatives are missed detections).',
+          'A confusion matrix compares what a classifier predicted against ground truth. Machine learning tools like scikit-learn place Actual Truth in rows and Predictions in columns, while some medical textbooks place Actual Disease in columns and Test Results in rows (use the Swap Rows/Cols button above to match your convention). Correct calls always sit on the main diagonal (TP and TN), while mistakes sit off the diagonal (FP and FN).',
       },
       {
         question: 'What is the difference between Precision and Recall?',
         answer:
-          'Precision asks: out of every item the model flagged as positive, what fraction was genuinely positive (TP / (TP + FP))? Recall (Sensitivity or True Positive Rate) asks: out of every real positive case in the dataset, what fraction did the model catch (TP / (TP + FN))? Raising the decision threshold usually increases Precision while lowering Recall.',
+          'Precision (PPV) asks: out of every item flagged positive, what fraction was genuinely positive (TP / (TP + FP))? Recall (Sensitivity / TPR) asks: out of every real positive case in the dataset, what fraction did the model catch (TP / (TP + FN))? Raising the decision cutoff usually increases Precision while lowering Recall.',
       },
       {
         question: 'Why does F1 score use the harmonic mean instead of a simple average?',
@@ -212,7 +228,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
       {
         question: 'When should I use ROC-AUC vs a Precision-Recall curve on imbalanced data?',
         answer:
-          'Use ROC-AUC when classes are roughly balanced or when both False Positive Rate and True Positive Rate matter equally. When positives are rare (such as 1% bank fraud), huge True Negative counts keep FPR artificially tiny, making ROC-AUC look overly optimistic (~0.95). A Precision-Recall curve ignores True Negatives and immediately exposes true alert quality against the class prevalence baseline.',
+          'Use ROC-AUC when classes are roughly balanced or when both False Positive Rate and True Positive Rate matter equally. When positives are rare (such as 1% bank fraud), huge True Negative counts keep FPR artificially tiny, making ROC-AUC look optimistic (~0.95). A Precision-Recall curve ignores True Negatives and immediately exposes true alert quality against the class prevalence baseline.',
       },
       {
         question: 'How do Macro, Micro, and Weighted F1 differ on a 3x3 or 4x4 confusion matrix?',
@@ -226,7 +242,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
       },
     ],
     publishedAt: '2026-12-06T00:00:00Z',
-    updatedAt: '2026-12-06T00:00:00Z',
+    updatedAt: '2026-12-07T00:00:00Z',
   },
   {
     slug: 'token-context-budgeter',
