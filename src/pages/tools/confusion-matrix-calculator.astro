@@ -1,15 +1,89 @@
 ---
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
+import { getCollection } from 'astro:content';
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { ConfusionMatrixPlayground } from '@components/tools/ConfusionMatrixPlayground';
 import { DeepDive, MathBlock, InlineMath } from '@components/mdx';
 import { getToolBySlug } from '@lib/data/tools';
 import { toolJsonLd } from '@lib/seo/jsonld';
 
+const allChapters = await getCollection('chapters');
+const totalGuides = allChapters.length;
+
 const tool = getToolBySlug('confusion-matrix-calculator');
 if (!tool) throw new Error('Tool registry missing confusion-matrix-calculator');
 
 const canonicalUrl = 'https://seeingml.com/tools/confusion-matrix-calculator/';
 const pageJsonLd = toolJsonLd(tool, canonicalUrl);
+
+const METRIC_ROWS = [
+  {
+    name: 'Precision (PPV)',
+    color: 'text-[var(--color-domain-3)]',
+    question: 'When we flag a positive, how often is it truly positive?',
+    formula: 'TP / (TP + FP)',
+    bestFor: 'False alarms are costly (spam filters, moderation, ad targeting)',
+  },
+  {
+    name: 'Recall · Sensitivity (TPR)',
+    color: 'text-[var(--color-domain-5)]',
+    question: 'Of all real positives, how many did we catch?',
+    formula: 'TP / (TP + FN)',
+    bestFor: 'Missing a positive is dangerous (cancer screening, fraud triage)',
+  },
+  {
+    name: 'Specificity (TNR)',
+    color: 'text-[var(--color-domain-8)]',
+    question: 'Of all real negatives, how many were safely cleared?',
+    formula: 'TN / (TN + FP)',
+    bestFor: 'Confirming diagnostic tests and controlling false positive rates',
+  },
+  {
+    name: 'F1-Score',
+    color: 'text-[var(--color-domain-4)]',
+    question: 'Are Precision and Recall both strong at this cutoff?',
+    formula: '2·TP / (2·TP + FP + FN)',
+    bestFor: 'Single-cutoff balance on imbalanced data (F2 for recall, F0.5 for precision)',
+  },
+  {
+    name: 'Accuracy',
+    color: 'text-[var(--color-accent-text)]',
+    question: 'What fraction of all predictions were right?',
+    formula: '(TP + TN) / N',
+    bestFor: 'Balanced classes where FP and FN carry equal cost',
+  },
+  {
+    name: 'ROC-AUC',
+    color: 'text-[var(--color-accent-text)]',
+    question: 'Does a random positive outrank a random negative?',
+    formula: 'Area(TPR vs FPR)',
+    bestFor: 'Threshold-free model comparison on balanced or moderately skewed data',
+  },
+  {
+    name: 'PR-AUC',
+    color: 'text-[var(--color-domain-4)]',
+    question: 'Does Precision hold up as Recall rises?',
+    formula: 'Area(Prec vs Rec)',
+    bestFor: 'Severe class imbalance (0.1% to 5% rare positives)',
+  },
+  {
+    name: "LR+ / LR- & Youden's J",
+    color: 'text-[var(--color-text)]',
+    question: 'How strongly does a positive/negative result shift odds?',
+    formula: 'Sens/(1-Spec), Sens+Spec-1',
+    bestFor: 'Clinical diagnostic evaluation and choosing ROC operating points',
+  },
+  {
+    name: 'MCC',
+    color: 'text-[var(--color-text)]',
+    question: 'How tightly do predictions correlate across all 4 cells?',
+    formula: 'All 4 quadrants (-1 to +1)',
+    bestFor: 'Strict binary or multi-class summary immune to majority-class gaming',
+  },
+] as const;
 ---
 
 <BaseLayout
@@ -60,7 +134,7 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
           Mental Model in 60 Seconds
         </span>
         <h2 id="metrics-cheat-sheet-heading" class="mt-1.5 text-[var(--color-text)]">
-          Precision vs Recall vs Specificity vs F1 &amp; ROC-AUC
+          Accuracy, Precision, Recall, Specificity &amp; F1 Score Formulas
         </h2>
         <p class="mt-2.5 text-sm leading-relaxed text-[var(--color-text-muted)]">
           Every classification and diagnostic metric reads a different slice of the same four counts: <strong>True Positives (TP)</strong>, <strong>False Positives (FP)</strong>, <strong>False Negatives (FN)</strong>, and <strong>True Negatives (TN)</strong>. Choose the metric that reflects which error costs most in your real problem.
@@ -84,7 +158,7 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
             <h3 class="text-sm font-bold text-[var(--color-text)]">2. Why F1 Score Beats Accuracy on Rare Events</h3>
           </div>
           <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            On 1% bank fraud, a lazy model that predicts "Legitimate" for every transaction hits <strong>99% Accuracy</strong> yet catches zero fraud. Because <strong>F1 score</strong> takes the harmonic mean of Precision and Recall, a collapse in either pulls F1 straight toward zero. Open <strong>Show Me How It Works</strong> and click <strong>1. 99% Accuracy Trap</strong> above to see it live.
+            On 1% bank fraud, a lazy model that predicts &quot;Legitimate&quot; for every transaction hits <strong>99% Accuracy</strong> yet catches zero fraud. Because <strong>F1 score</strong> takes the harmonic mean of Precision and Recall, a collapse in either pulls F1 straight toward zero. Open <strong>Show Me How It Works</strong> and click <strong>1. 99% Accuracy Trap</strong> above to see it live.
           </p>
         </article>
 
@@ -99,72 +173,66 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
         </article>
       </div>
 
-      <!-- Quick Reference Cheat Sheet Table -->
-      <div class="mt-8 overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]">
+      <!-- Concrete Worked Example & scikit-learn Reference -->
+      <article class="mt-6 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-[var(--color-text)]">
+            Step-by-Step 2x2 Confusion Matrix Calculation &amp; scikit-learn Parity
+          </h3>
+          <span class="font-mono text-[11px] text-[var(--color-text-subtle)]">
+            Example: TP = 45, FP = 5, FN = 10, TN = 140 (N = 200)
+          </span>
+        </div>
+        <p class="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          <strong>Accuracy</strong> = (45 + 140) / 200 = <strong>92.5%</strong>.{' '}
+          <strong>Precision (PPV)</strong> = 45 / (45 + 5) = <strong>90.0%</strong>.{' '}
+          <strong>Recall / Sensitivity</strong> = 45 / (45 + 10) = <strong>81.8%</strong>.{' '}
+          <strong>Specificity</strong> = 140 / (140 + 5) = <strong>96.6%</strong>.{' '}
+          <strong>F1 Score</strong> = 2 &times; 45 / (90 + 5 + 10) = <strong>0.857</strong>.{' '}
+          Every value matches Python <code class="font-mono text-[var(--color-text)]">sklearn.metrics.confusion_matrix</code> and{' '}
+          <code class="font-mono text-[var(--color-text)]">precision_recall_fscore_support</code>, including 3x3 and 4x4 Macro, Weighted, and Micro F1 averages.
+        </p>
+      </article>
+
+      <!-- Mobile Stacked Reference Cards (Zero horizontal overflow at 390px) -->
+      <div class="mt-8 grid grid-cols-1 gap-3 md:hidden">
+        {METRIC_ROWS.map((row) => (
+          <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 class={`text-sm font-bold ${row.color}`}>{row.name}</h3>
+              <span class="font-mono text-xs text-[var(--color-text)]">{row.formula}</span>
+            </div>
+            <p class="mt-1.5 text-xs text-[var(--color-text)]">{row.question}</p>
+            <p class="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)]">{row.bestFor}</p>
+          </article>
+        ))}
+      </div>
+
+      <!-- Desktop Quick Reference Cheat Sheet Table -->
+      <div
+        tabindex="0"
+        role="region"
+        aria-labelledby="metrics-cheat-sheet-heading"
+        class="mt-8 hidden overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] md:block"
+      >
         <table class="w-full min-w-[660px] border-collapse text-left text-xs">
           <thead>
             <tr class="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              <th class="px-4 py-3">Metric</th>
-              <th class="px-4 py-3">Plain-English Question</th>
-              <th class="px-4 py-3">Formula</th>
-              <th class="px-4 py-3">Best Used When</th>
+              <th scope="col" class="px-4 py-3">Metric</th>
+              <th scope="col" class="px-4 py-3">Plain-English Question</th>
+              <th scope="col" class="px-4 py-3">Formula</th>
+              <th scope="col" class="px-4 py-3">Best Used When</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--color-border-subtle)] text-[var(--color-text-muted)]">
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-domain-3)]">Precision (PPV)</td>
-              <td class="px-4 py-3">When we flag a positive, how often is it truly positive?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">TP / (TP + FP)</td>
-              <td class="px-4 py-3">False alarms are costly (spam filters, moderation, ad targeting)</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-domain-5)]">Recall · Sensitivity (TPR)</td>
-              <td class="px-4 py-3">Of all real positives, how many did we catch?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">TP / (TP + FN)</td>
-              <td class="px-4 py-3">Missing a positive is dangerous (cancer screening, fraud triage)</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-domain-8)]">Specificity (TNR)</td>
-              <td class="px-4 py-3">Of all real negatives, how many were safely cleared?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">TN / (TN + FP)</td>
-              <td class="px-4 py-3">Confirming diagnostic tests and controlling false positive rates</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-domain-4)]">F1-Score</td>
-              <td class="px-4 py-3">Are Precision and Recall both strong at this cutoff?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">2·TP / (2·TP + FP + FN)</td>
-              <td class="px-4 py-3">Single-cutoff balance on imbalanced data (F2 for recall, F0.5 for precision)</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-accent-text)]">Accuracy</td>
-              <td class="px-4 py-3">What fraction of all predictions were right?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">(TP + TN) / N</td>
-              <td class="px-4 py-3">Balanced classes where FP and FN carry equal cost</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-accent-text)]">ROC-AUC</td>
-              <td class="px-4 py-3">Does a random positive outrank a random negative?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">Area(TPR vs FPR)</td>
-              <td class="px-4 py-3">Threshold-free model comparison on balanced or moderately skewed data</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-domain-4)]">PR-AUC</td>
-              <td class="px-4 py-3">Does Precision hold up as Recall rises?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">Area(Prec vs Rec)</td>
-              <td class="px-4 py-3">Severe class imbalance (0.1% to 5% rare positives)</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">LR+ / LR- &amp; Youden&apos;s J</td>
-              <td class="px-4 py-3">How strongly does a positive/negative result shift odds?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">Sens/(1-Spec), Sens+Spec-1</td>
-              <td class="px-4 py-3">Clinical diagnostic evaluation and choosing ROC operating points</td>
-            </tr>
-            <tr>
-              <td class="px-4 py-3 font-semibold text-[var(--color-text)]">MCC</td>
-              <td class="px-4 py-3">How tightly do predictions correlate across all 4 cells?</td>
-              <td class="px-4 py-3 font-mono text-[var(--color-text)]">All 4 quadrants (-1 to +1)</td>
-              <td class="px-4 py-3">Strict binary or multi-class summary immune to majority-class gaming</td>
-            </tr>
+            {METRIC_ROWS.map((row) => (
+              <tr>
+                <th scope="row" class={`px-4 py-3 font-semibold ${row.color}`}>{row.name}</th>
+                <td class="px-4 py-3">{row.question}</td>
+                <td class="px-4 py-3 font-mono text-[var(--color-text)]">{row.formula}</td>
+                <td class="px-4 py-3">{row.bestFor}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -280,7 +348,7 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
           </h2>
         </div>
         <a href="/learn/" class="text-xs font-medium text-[var(--color-accent-text)] no-underline hover:underline">
-          Browse all 40 guides →
+          Browse all {totalGuides} guides →
         </a>
       </div>
 
@@ -304,6 +372,40 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
             </span>
           </a>
         ))}
+      </div>
+    </section>
+
+    <!-- Sibling Tool Cross-Link -->
+    <section
+      aria-labelledby="more-tools-heading"
+      class="mt-12 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-6"
+    >
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="max-w-xl">
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-7)]">
+            More SeeingML Calculators
+          </span>
+          <h2 id="more-tools-heading" class="mt-1 text-base font-bold text-[var(--color-text)]">
+            Planning Local or Cloud LLM Hardware? Try the LLM VRAM Calculator
+          </h2>
+          <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            Size exact VRAM, CPU RAM, KV cache cliffs, MoE expert streaming, and LoRA/QLoRA budgets across 145+ 2026 models (or any Hugging Face repo) and 74 GPUs, Macs, and clusters.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2.5">
+          <a
+            href="/tools/llm-vram-calculator/"
+            class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline transition-opacity hover:opacity-90"
+          >
+            Open LLM VRAM Calculator →
+          </a>
+          <a
+            href="/tools/"
+            class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)]"
+          >
+            All ML Tools
+          </a>
+        </div>
       </div>
     </section>
   </div>

@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
 import type { EmbedId } from './embeds';
 
 export interface ToolFaqItem {
@@ -18,6 +22,7 @@ export interface InteractiveTool {
   readonly tagline: string;
   readonly description: string;
   readonly category: string;
+  readonly applicationCategory: 'DeveloperApplication' | 'EducationalApplication';
   readonly badge: string;
   readonly status: 'live' | 'planned';
   readonly accent: string;
@@ -39,22 +44,23 @@ export interface InteractiveTool {
 export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
   {
     slug: 'llm-vram-calculator',
-    title: 'LLM VRAM, KV Cache & GPU Planner',
+    title: 'LLM VRAM Calculator, KV Cache & GPU Planner',
     shortTitle: 'LLM VRAM Calculator',
     tagline:
-      'See exact model weights, growing KV cache cliffs, and estimated tokens/sec across RTX GPUs, Apple Silicon Macs, and H100 clusters.',
+      'Size exact VRAM, CPU RAM, KV cache cliffs, and tok/s across 145+ 2026 models (or any Hugging Face repo), 74 GPUs/Macs/CPUs, clusters, MoE streaming, and LoRA/QLoRA training.',
     description:
-      'Interactive LLM VRAM calculator and KV cache memory planner for local inference (llama.cpp GGUF, vLLM FP8/FP16) and LoRA or QLoRA fine-tuning.',
+      'Interactive LLM VRAM calculator, KV cache cliff visualizer, and GPU cluster planner for 145+ curated models plus live Hugging Face safetensors import, llama.cpp GGUF, Strata MoE streaming, vLLM/SGLang/TensorRT-LLM, and LoRA/QLoRA/Full Fine-Tuning.',
     category: 'LLM Systems & Hardware',
+    applicationCategory: 'DeveloperApplication',
     badge: 'Live Tool · Embeddable',
     status: 'live',
     accent: 'var(--color-domain-7)',
     embedId: 'llm-vram-calculator',
     highlights: [
-      '29 modern LLMs (Llama 4, gpt-oss, Qwen 3/3.5, Gemma 4, DeepSeek V4) + Hugging Face config.json import',
-      '36 GPUs & unified AI desktops (RTX 3090/5090, M3 Ultra, M5 Max, DGX Spark, Strix Halo, H200/B200)',
-      'Usable unified-memory caps, Gemma/Llama 4 SWA, MHA vs GQA vs MLA context cliffs up to 1M tokens',
-      'Inference (llama.cpp/Ollama/vLLM/SGLang), LoRA, QLoRA & Full Fine-Tuning + 1-click Copy Run Command',
+      '145+ curated 2026 models across 11 families (Llama 4, Qwen 3.5/4, Gemma 4, DeepSeek V4, Nemotron 3.5, gpt-oss) + live Hugging Face config.json & safetensors header import',
+      '74 hardware targets across RTX/AMD GPUs, Apple Silicon & Mac mini clusters (up to 64 nodes), DGX Spark, Strix Halo, CPU-only DDR5 & H200/B200/MI355X',
+      '14 quantizations (GGUF Q4_K_M/IQ2_S, NVFP4, MXFP4, FP8, AWQ), 6 runtimes with 1-click CLI commands, plus Strata & llama.cpp ClassLRU MoE streaming',
+      'Exact MHA, GQA, SWA, Hybrid SSM/DeltaNet & MLA context cliffs up to 1M tokens, plus LoRA, QLoRA & Full Fine-Tuning with ZeRO-2/ZeRO-3 sharding',
     ],
     relatedGuides: [
       {
@@ -81,56 +87,86 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     seo: {
       title: 'LLM VRAM Calculator: KV Cache & GPU Planner | SeeingML',
       description:
-        'Calculate LLM VRAM, KV cache, and tokens/sec for Llama, Qwen, DeepSeek, and llama.cpp GGUF models. Visualize memory cliffs across RTX, Mac, and H100 GPUs.',
+        'Free LLM VRAM & GPU calculator for 145+ models + any Hugging Face repo. Size GGUF, NVFP4, KV cache cliffs, MoE streaming, CPU RAM, clusters & QLoRA.',
       keywords: [
         'llm vram calculator',
+        'vram calculator',
+        'vram calculator for llm',
         'llama.cpp calculate vram',
         'kv cache calculator',
+        'ai model gpu calculator',
+        'gpu llm calculator',
+        'what llm can i run locally calculator',
         'how much vram do i need for llms',
         '8gb vram llm',
         'llm training calculator',
+        'llm ram calculator',
         'Q4_K_M vram',
+        'NVFP4 MXFP4 vram',
         'FP8 vs FP16 vram',
-        'GQA vs MHA kv cache',
+        'GQA vs MHA vs MLA kv cache',
         'QLoRA vram calculator',
+        'MoE expert offloading calculator',
+        'Hugging Face safetensors vram calculator',
+        'Mac mini LLM cluster calculator',
       ],
       ogImage: 'https://seeingml.com/og/llm-vram-calculator.png',
-      ogImageAlt: 'LLM VRAM Calculator: live GPU memory cutaway tank and KV cache cliff chart on SeeingML',
+      ogImageAlt: 'LLM VRAM Calculator: live GPU memory tank, 145+ models, Hugging Face safetensors import, and KV cache cliff chart on SeeingML',
     },
     faq: [
       {
         question: 'How much VRAM do I need to run an LLM locally?',
         answer:
-          'Start with model weights: divide total parameters (in billions) by 2 for 4-bit GGUF quantization (roughly 0.6 GB per billion parameters including block overhead), or multiply by 2 for FP16/BF16. Then add KV cache for your context length plus 0.5 to 1.5 GB for CUDA or Metal runtime buffers. A 7B to 8B model in Q4_K_M needs roughly 6 to 7 GB of VRAM at 8K context, while a 70B model in Q4_K_M needs around 42 to 46 GB.',
+          'Start with model weights: for 4-bit GGUF Q4_K_M, estimate roughly 0.57 to 0.61 GB per billion parameters including block scales (or 0.53 GB/B for native MXFP4/NVFP4, 1.0 GB/B for FP8, and 2.0 GB/B for FP16/BF16). Then add KV cache for your target context length and batch size, plus 0.5 to 1.5 GB for CUDA or Metal compute buffers. An 8B to 9B dense model in Q4_K_M takes roughly 5.8 to 7.4 GB at 8K context, while a 70B dense model takes roughly 42 to 46 GB.',
       },
       {
-        question: 'How does llama.cpp calculate VRAM for GGUF formats like Q4_K_M?',
+        question: 'What LLM can I run locally on an 8 GB, 16 GB, or 24 GB GPU?',
         answer:
-          'GGUF formats pack weights into small quantized blocks alongside scale constants, so effective bits per weight (bpw) are slightly higher than the nominal bit count. For example, Q4_K_M averages about 4.85 bpw, Q5_K_M about 5.7 bpw, Q6_K about 6.6 bpw, and Q8_0 about 8.5 bpw. Total VRAM equals loaded GPU layer weights plus KV cache (FP16, Q8_0, or Q4_0) plus compute scratch buffers.',
+          'On an 8 GB VRAM GPU (RTX 4060 / 4070 Laptop), 8B to 9B dense models like Llama 3.1 8B or Qwen 3.5 9B fit comfortably in Q4_K_M, and sparse 35B MoE models can stream via llama.cpp --moe-cache-mib with 16+ GB system RAM. On 16 GB (RTX 4060 Ti / 5070 Ti), 12B to 14B models (Qwen 3 14B, Phi-4 14B, Gemma 3 12B) run fast with long context or 8B QLoRA training. On 24 GB to 32 GB (RTX 3090 / 4090 / 5090), 30B to 32B dense models fit cleanly, and 125B to 180B ultra-sparse MoEs can stream hot experts using Strata or llama.cpp --n-cpu-moe with 64+ GB DDR5 RAM.',
       },
       {
-        question: 'Why does the KV cache explode at long context lengths, and how do GQA and MLA help?',
+        question: 'How does llama.cpp calculate VRAM for GGUF formats and MoE offloading?',
         answer:
-          'Every token in your conversation stores Key and Value tensors across every Transformer layer so the model avoids recomputing past tokens. Classic Multi-Head Attention (MHA) stores full K and V heads for every query head. Grouped-Query Attention (GQA) shares one KV head across 4 to 8 query heads (cutting KV cache 4x to 8x), and DeepSeek Multi-head Latent Attention (MLA) compresses K and V into a tiny shared 576-element latent vector, cutting 128K context cache by over 50x.',
+          'GGUF stores weights in quantized super-blocks with per-block scale constants, so effective bits per weight (bpw) exceed the nominal bit width: Q4_K_M averages ~4.85 bpw, Q5_K_M ~5.7 bpw, Q6_K ~6.6 bpw, Q8_0 ~8.5 bpw, and dynamic 2-bit IQ2_S ~2.9 bpw (while keeping attention and shared tensors near 4.8 bpw). Total GPU VRAM equals GPU-resident layers (-ngl) plus KV cache (FP16, Q8_0, or Q4_0) plus scratch buffers. On MoE models, llama.cpp supports selective expert offloading (--n-cpu-moe) and mainline v1.0+ ClassLRU GPU expert caching (--moe-cache-mib), both modeled automatically here with copy-ready CLI commands.',
       },
       {
-        question: 'Can I run a capable LLM on an 8 GB VRAM GPU?',
+        question: 'How does Hugging Face Repo ID and safetensors auto-import work?',
         answer:
-          'Yes. On an 8 GB GPU such as an RTX 4060, 7B to 8B models like Llama 3.1 8B or Qwen 2.5 7B fit comfortably in GGUF Q4_K_M (~4.5 GB weights) with room for 8K to 16K context. Switching KV cache quantization to FP8 or Q8_0 pushes safe context even further without noticeable quality loss.',
+          'Paste any Hugging Face model Repo ID (such as Qwen/Qwen3.5-35B-A3B), a full huggingface.co URL, or raw config.json text. The planner reads config.json alongside Hub metadata and multi-shard safetensors headers directly in your browser to detect logical parameter counts, packed FP4x2 uint8 tensors and companion scale tensors, exact per-layer byte sizes, routed MoE expert pools, hybrid SSM/SWA/MLA attention geometry, and CPU-offloadable sparse lookup tables (such as Engram, N-gram, or Gemma 4 Per-Layer Embeddings).',
       },
       {
-        question: 'Why do MoE models like Qwen 3 30B-A3B and DeepSeek R1 generate tokens faster than dense models?',
+        question: 'Why does the KV cache explode at long context, and how do GQA, SWA, Hybrid SSM, and MLA stop it?',
         answer:
-          'Single-user LLM decoding is memory-bandwidth bound: generating one token requires reading the active weights from VRAM. Mixture-of-Experts (MoE) models must hold all total parameters in memory, yet each token activates only a small subset of experts (for example 3.3B active out of 30.5B total in Qwen 3 30B-A3B). Reading 8x fewer bytes per token produces dramatically higher tokens per second on the exact same GPU.',
+          'Every token in a conversation caches Key and Value tensors across attention layers so the model avoids recomputing earlier tokens. Classic Multi-Head Attention (MHA) stores full KV heads for every query head and hits a steep VRAM cliff. Grouped-Query Attention (GQA) shares KV heads across 4 to 8 query heads (4x to 8x smaller). Sliding Window Attention (SWA, used in Gemma 3/4 and Llama 4) caps local layers to a fixed window. Hybrid SSM / Linear Attention models (Nemotron 3, Granite 4 H, Qwen 3.5/4, Kimi Linear) replace 75% to 90% of KV layers with constant O(1) recurrent state, and DeepSeek MLA compresses Keys and Values into a 576-element latent vector.',
       },
       {
-        question: 'How much extra VRAM do LoRA and QLoRA fine-tuning need compared to inference?',
+        question: 'Can I run large LLMs on CPU-only System RAM, Unified Memory Macs, or multi-node clusters?',
         answer:
-          'Fine-tuning adds trainable adapter weights, gradients, AdamW optimizer states, and forward activations saved for backpropagation. Standard LoRA keeps the base model in 16-bit BF16, while QLoRA quantizes the frozen base weights to 4-bit NF4 and uses 8-bit paged AdamW, cutting base weight memory by nearly 4x. Turning on gradient checkpointing shrinks activation memory by roughly 5x to 8x so an 8B model can be QLoRA fine-tuned on a single 12 GB or 16 GB consumer GPU.',
+          'Yes. Because sparse MoE models activate only a small fraction of parameters per token (such as 3B active out of 30B total), DDR5 system RAM can decode 15 to 60+ tok/s without a discrete GPU. On Apple Silicon Macs, AMD Strix Halo, and NVIDIA DGX Spark, the OS reserves a slice of unified memory by default (roughly 15% to 28%, tunable via macOS sysctl iogpu.wired_limit_mb or BIOS GTT settings). This planner also models multi-node clusters up to 64x Mac mini M4/M4 Pro (Exo / MLX over Thunderbolt 4/5 RDMA), 4x DGX Spark (200G ConnectX-7), and up to 64x x86 mini-PC DDR5 nodes.',
+      },
+      {
+        question: 'How do Strata and llama.cpp ClassLRU dynamic MoE expert streaming work?',
+        answer:
+          'In ultra-sparse MoE architectures where 90% to 97% of weights live in routed experts, Strata and mainline llama.cpp ClassLRU (--moe-cache-mib) pin only the always-active non-expert backbone, resident KV cache, and reserve buffer inside GPU VRAM. Leftover VRAM becomes a dynamic cache holding the hottest routed experts; under Zipfian token-routing locality, cache hits execute at full GPU bandwidth while misses stream from pinned DDR5 Host RAM (or spill to NVMe if RAM is undersized).',
+      },
+      {
+        question: 'How do NVFP4, MXFP4, FP8, AWQ, and GGUF Q4_K_M compare for VRAM and speed?',
+        answer:
+          'FP16/BF16 uses 16 bits per weight (2 bytes). FP8 halves weight memory to 8 bpw with near-lossless accuracy on Hopper, Ada, and Blackwell GPUs. Native 4-bit floating-point formats shrink further: OCP MXFP4 averages ~4.25 bpw (32-element microscaling, used natively by gpt-oss) and NVIDIA Blackwell NVFP4 averages ~4.5 bpw (16-element FP8 scales), while GPU serving quantizations AWQ and GPTQ-Int4 average ~4.5 bpw and llama.cpp GGUF Q4_K_M averages ~4.85 bpw. Hardware without native FP8 or FP4 tensor cores must dequantize to higher precision, which this calculator flags automatically.',
+      },
+      {
+        question: 'Why do MoE models like Qwen 3 30B-A3B and DeepSeek V4 decode faster than dense models?',
+        answer:
+          'Single-stream LLM token generation is memory-bandwidth bound: each generated token requires streaming every active parameter plus the KV cache from memory. Mixture-of-Experts (MoE) models must hold all total parameters in VRAM or Host RAM, yet each token activates only a small subset of experts (for example 3.3B active out of 30.5B total in Qwen 3 30B-A3B, or 16B active out of 763B in DeepSeek V4.1 Flash). Reading 8x to 40x fewer bytes per token produces dramatically higher tokens per second on the exact same hardware.',
+      },
+      {
+        question: 'How much extra VRAM do LoRA, QLoRA, and Full Fine-Tuning need with ZeRO-2 or ZeRO-3?',
+        answer:
+          'Training adds gradients, optimizer states (AdamW FP32 uses 8 bytes per trainable parameter, 8-bit AdamW uses 2 bytes, SGD uses 4 bytes), and saved forward activations. QLoRA freezes transformer linear layers in 4-bit NF4 while keeping embed_tokens, lm_head, and norms in BF16, cutting base weights nearly 4x compared to standard LoRA. Turning on Gradient Checkpointing and FlashAttention / Chunked Cross-Entropy cuts activation memory 5x to 8x, and multi-GPU ZeRO-2 or ZeRO-3 / FSDP shards optimizer states, gradients, and weights across GPUs while accounting for NCCL and all-gather overhead.',
       },
     ],
     publishedAt: '2026-12-06T00:00:00Z',
-    updatedAt: '2026-12-06T00:00:00Z',
+    updatedAt: '2026-12-08T00:00:00Z',
   },
   {
     slug: 'confusion-matrix-calculator',
@@ -141,15 +177,16 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     description:
       'Visual confusion matrix, F1 score, sensitivity, specificity, MCC, Wilson 95% CI, and real empirical ROC-AUC / Precision-Recall calculator with interactive threshold sandbox and Markdown/CSV/Python/PNG exports.',
     category: 'Evaluation & Metrics',
+    applicationCategory: 'EducationalApplication',
     badge: 'Live Tool · Embeddable',
     status: 'live',
     accent: 'var(--color-domain-4)',
     embedId: 'confusion-matrix-calculator',
     highlights: [
-      'Direct 2x2, 3x3 & 4x4 calculator with Swap Rows/Cols + y_true/y_pred builder',
-      'Paste y_true + y_score for real empirical ROC-AUC, PR-AUC, Max F1 & Youden J',
-      'Sensitivity, Specificity, LR+/LR-, Prevalence & 95% Wilson confidence intervals',
-      'Interactive Visual Sandbox + Copy Table (MD), CSV, Python sklearn & PNG export',
+      'Direct 2x2, 3x3 & 4x4 calculator with Swap Rows/Cols + raw y_true/y_pred paste builder',
+      'Paste y_true + y_score for exact empirical ROC-AUC, PR-AUC, Max F1 & Youden J cutoffs',
+      'Sensitivity, Specificity, LR+/LR-, Gorodkin MCC, Prevalence & 95% Wilson confidence intervals',
+      'Hover-to-Spotlight cell formulas, Visual Cutoff Sandbox + Markdown, CSV, Python sklearn & PNG export',
     ],
     relatedGuides: [
       {
@@ -181,18 +218,23 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
         'confusion matrix calculator',
         'f1 score calculator',
         'f1 score calculation',
+        'how to calculate f1 score',
         'precision calculator',
         'recall calculator',
         'sensitivity specificity calculator',
         'accuracy calculator',
+        'confusion matrix accuracy',
         '3x3 confusion matrix',
         'roc auc calculator',
         'precision recall calculator',
         'accuracy precision recall f1 score formula',
+        'precision_recall_fscore_support',
+        'matthews correlation coefficient calculator',
+        'youden j calculator',
         'how to read a roc curve',
       ],
       ogImage: 'https://seeingml.com/og/confusion-matrix-calculator.png',
-      ogImageAlt: 'Confusion Matrix Calculator: interactive 2x2 matrix, F1 score, and ROC-AUC curve on SeeingML',
+      ogImageAlt: 'Confusion Matrix Calculator: interactive 2x2/3x3/4x4 matrix, F1 score, Wilson CI, and ROC-AUC curve on SeeingML',
     },
     faq: [
       {
@@ -240,9 +282,14 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
         answer:
           'MCC produces a single correlation score between -1 (total disagreement), 0 (random guessing), and +1 (perfect predictions) using all four quadrants of the confusion matrix (TP, FP, FN, TN). Unlike Accuracy or even F1, MCC only scores high when the classifier performs well on both positive and negative classes simultaneously, making it one of the most reliable summaries for imbalanced datasets.',
       },
+      {
+        question: 'How do I reproduce these confusion matrix metrics in Python scikit-learn?',
+        answer:
+          'Use sklearn.metrics.confusion_matrix(y_true, y_pred) to build the matrix and precision_recall_fscore_support(y_true, y_pred, average=None) or classification_report(y_true, y_pred) for per-class Precision, Recall, F1, and support. For probability scores, call roc_auc_score(y_true, y_score) and average_precision_score(y_true, y_score). Click Copy Python inside the tool above to copy a runnable script pre-filled with your exact numbers.',
+      },
     ],
     publishedAt: '2026-12-06T00:00:00Z',
-    updatedAt: '2026-12-07T00:00:00Z',
+    updatedAt: '2026-12-08T00:00:00Z',
   },
   {
     slug: 'token-context-budgeter',
@@ -251,6 +298,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     tagline: 'Compare BPE tokenization cost, system prompt overhead, and RAG context budgets side by side.',
     description: 'Interactive token counter and API context window cost visualizer.',
     category: 'LLM Systems & Hardware',
+    applicationCategory: 'DeveloperApplication',
     badge: 'Coming Next',
     status: 'planned',
     accent: 'var(--color-domain-3)',
@@ -265,7 +313,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     },
     faq: [],
     publishedAt: '2026-12-06T00:00:00Z',
-    updatedAt: '2026-12-06T00:00:00Z',
+    updatedAt: '2026-12-08T00:00:00Z',
   },
   {
     slug: 'vector-ram-estimator',
@@ -274,6 +322,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     tagline: 'Size HNSW, IVF-Flat, SQ8, and Product Quantization memory budgets from 100K to 100M embeddings.',
     description: 'Interactive memory sizing calculator for Qdrant, pgvector, Milvus, and FAISS.',
     category: 'RAG & Search Infrastructure',
+    applicationCategory: 'DeveloperApplication',
     badge: 'Coming Next',
     status: 'planned',
     accent: 'var(--color-domain-4)',
@@ -288,7 +337,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     },
     faq: [],
     publishedAt: '2026-12-06T00:00:00Z',
-    updatedAt: '2026-12-06T00:00:00Z',
+    updatedAt: '2026-12-08T00:00:00Z',
   },
 ] as const;
 

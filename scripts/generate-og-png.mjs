@@ -332,11 +332,11 @@ function main() {
   const siteCards = [
     {
       filename: 'default.png',
-      badgeLabel: `${totalGuides} GUIDES · ${totalLabs} INTERACTIVE LABS`,
+      badgeLabel: `${totalGuides} GUIDES · ${totalLabs} LABS · ML TOOLS`,
       accent: '#7c6fcd',
       title: 'Machine Learning, Explained Visually.',
-      subtitle: 'Drag prediction lines, paint decision boundaries, and explore live self-attention. Free, beginner-first, zero signup.',
-      footerMeta: '5 Core Paths + Visual Math Toolkit · Free & open-access',
+      subtitle: 'Interactive ML guides, 3D labs, and browser engineering tools: LLM VRAM & GPU Planner plus Confusion Matrix & ROC-AUC.',
+      footerMeta: '5 Core Paths + Math Toolkit + Free ML Tools · Zero signup',
       footerUrl: 'seeingml.com',
       rightPanelSvg: buildVisualPanel({
         visualInner: variants.get('how-machines-learn') ?? '',
@@ -394,9 +394,9 @@ function main() {
       filename: 'tools.png',
       badgeLabel: 'INTERACTIVE ML TOOLS',
       accent: '#7c6fcd',
-      title: 'Visual ML Tools & Planners',
-      subtitle: 'Hands-on browser calculators for LLM VRAM & KV cache cliffs plus Confusion Matrix, F1 & ROC-AUC analysis. Free & embeddable.',
-      footerMeta: 'Zero signup · Shareable URLs · Embed anywhere',
+      title: 'Interactive ML Tools & Calculators',
+      subtitle: 'Browser calculators for 145+ model LLM VRAM, KV cache & GPU clusters plus Confusion Matrix, F1, Sensitivity & ROC-AUC.',
+      footerMeta: '100% client-side · Shareable URLs · Embed anywhere',
       footerUrl: 'seeingml.com/tools',
       rightPanelSvg: buildVisualPanel({
         visualInner: variants.get('llm-vram-calculator') ?? '',
@@ -406,11 +406,11 @@ function main() {
     },
     {
       filename: 'llm-vram-calculator.png',
-      badgeLabel: 'INTERACTIVE TOOL · EMBEDDABLE',
+      badgeLabel: '145+ MODELS · 74 GPUS & CPUS',
       accent: '#c45c99',
-      title: 'LLM VRAM, KV Cache & GPU Planner',
-      subtitle: 'Visualize model weights, MHA vs GQA vs MLA context cliffs, and bandwidth-bound tok/s across RTX, Apple Silicon, and H100 GPUs.',
-      footerMeta: 'Llama 3 · Qwen 3 · DeepSeek R1 · GGUF · QLoRA',
+      title: 'LLM VRAM Calculator & GPU Planner',
+      subtitle: 'Size exact VRAM, CPU RAM, KV cache cliffs, MoE streaming, multi-node clusters & QLoRA across 145+ models or any Hugging Face repo.',
+      footerMeta: 'HF Safetensors · GGUF · NVFP4 · Strata/ClassLRU · QLoRA',
       footerUrl: 'seeingml.com/tools/llm-vram-calculator',
       rightPanelSvg: buildVisualPanel({
         visualInner: variants.get('llm-vram-calculator') ?? '',

@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
 // Pure deterministic LLM VRAM, KV Cache, SWA/MLA/Hybrid SSM, CPU RAM, Speed, Training & Run Command Engine.
 // Zero React or DOM imports so Node SSR and browser hydration stay identical.
 

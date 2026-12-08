@@ -63,9 +63,9 @@ Browse the complete visual library at: `https://seeingml.com/learn/`
 
 ## Interactive Tools
 
-- [SeeingML Tools Hub](https://seeingml.com/tools/): Free, browser-based interactive ML calculators and hardware planners.
-- [LLM VRAM, KV Cache & GPU Planner](https://seeingml.com/tools/llm-vram-calculator/): Calculate LLM VRAM, KV cache cliffs (MHA vs GQA vs MLA), GGUF quantization memory, LoRA/QLoRA fine-tuning budgets, and tokens/sec across RTX, Apple Silicon, and H100 GPUs.
-- [Confusion Matrix, F1 & ROC-AUC Playground](https://seeingml.com/tools/confusion-matrix-calculator/): Interactive confusion matrix, F1 score, precision, recall, MCC, and synced ROC-AUC / Precision-Recall curve playground with live draggable thresholds, hover-to-spotlight cell formulas, 2x2/3x3/4x4 multi-class support, Python sklearn snippets, and PNG slide export.
+- [SeeingML Tools Hub](https://seeingml.com/tools/): Free, client-side interactive ML calculators and hardware planners.
+- [LLM VRAM Calculator, KV Cache & GPU Planner](https://seeingml.com/tools/llm-vram-calculator/): Size exact VRAM, CPU System RAM, KV cache cliffs (MHA, GQA, SWA, Hybrid SSM/DeltaNet, MLA up to 1M tokens), MoE expert streaming (Strata & llama.cpp ClassLRU --moe-cache-mib / --n-cpu-moe), LoRA/QLoRA/Full Fine-Tuning with ZeRO-2/ZeRO-3, and tokens/sec across 145+ 2026 models (plus live Hugging Face config.json & safetensors header import) and 74 GPUs, Apple Silicon Macs, DGX Spark, CPU-only DDR5 systems, and up to 64-node clusters, with 1-click CLI run commands.
+- [Confusion Matrix Calculator: Precision, Recall, F1 & ROC-AUC](https://seeingml.com/tools/confusion-matrix-calculator/): Interactive 2x2, 3x3, and 4x4 confusion matrix, F1 score, precision, recall, sensitivity, specificity, LR+/LR-, Gorodkin MCC, Wilson 95% confidence intervals, raw y_true/y_pred and y_true/y_score empirical ROC-AUC / PR-AUC curves with Max F1 and Youden J cutoffs, hover-to-spotlight cell formulas, Markdown/CSV/Python sklearn exports, and slide PNG cards.
 
 ## Reference Pages
 

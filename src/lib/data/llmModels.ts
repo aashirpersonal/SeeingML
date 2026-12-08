@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
 // Curated 2025-2026 Open-Weight Model Catalog (Dense, MoE, MLA, SWA, Hybrid Mamba/SSM & Linear Attention).
 // Pure data module with zero React/DOM imports.
 

@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
 // Pure Hugging Face config.json + Hub API parser for auto-configuring any open-weight LLM.
 // Supports dense Transformers, MoE (Mixtral, Qwen3/3.5/4 MoE, Llama 4, DeepSeek V2/V3/V4/R1,
 // gpt-oss, Unlimited-SVG), MLA (kv_lora_rank + qk_rope_head_dim), Sliding Window Attention

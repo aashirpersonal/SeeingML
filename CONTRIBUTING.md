@@ -49,4 +49,8 @@ npm run build && npm run generate:og
 
 ## Licensing
 
-By contributing, you agree that your **code** contributions are licensed under the [MIT License](./LICENSE) and your **educational prose and visual artwork** contributions are licensed under [CC BY-NC-SA 4.0](./LICENSE-CONTENT).
+SeeingML uses a three-tier license:
+
+- **Platform & guide code** contributions are licensed under the [MIT License](./LICENSE).
+- **Educational prose and visual artwork** contributions are licensed under [CC BY-NC-SA 4.0](./LICENSE-CONTENT).
+- **Interactive Tools & calculation engines** (`src/components/tools/`, `src/pages/tools/`, `src/lib/utils/llmVramEngine.ts`, `src/lib/utils/hfConfigParser.ts`, `src/lib/utils/confusionMatrixEngine.ts`, `src/lib/data/llmModels.ts`, `src/lib/data/tools.ts`, `src/components/ui/ToolVisual.astro`) are strictly proprietary (**All Rights Reserved**; see [LICENSE-TOOLS](./LICENSE-TOOLS)). By submitting a pull request touching those files, you grant Muhammad Aashir Irshad (SeeingML) permission to include your contribution under `LICENSE-TOOLS`.

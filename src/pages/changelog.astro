@@ -12,6 +12,19 @@ interface ReleaseEntry {
 
 const entries: ReleaseEntry[] = [
   {
+    version: 'v2.11',
+    date: 'December 2026',
+    title: 'LLM VRAM Planner v2 (145+ Models, Live HF Safetensors & MoE Streaming) + Homepage Tools Showcase',
+    tag: 'Major Release',
+    highlights: [
+      'Expanded the LLM VRAM Calculator (/tools/llm-vram-calculator/) to 145+ curated 2026 models across 11 families plus a live Hugging Face Repo ID & multi-shard safetensors header analyzer detecting packed FP4x2 weights, scale tensors, routed MoE experts, and sparse lookup tables (Engram, N-gram, Gemma 4 PLE).',
+      'Added 74 hardware targets across consumer desktop/laptop GPUs, Apple Silicon Mac Studio & up to 64-node Mac mini clusters (Exo/MLX), NVIDIA DGX Spark 200G clusters, AMD Strix Halo, CPU-only DDR5 & N150 mini-PC clusters, and H200/B200/B300/MI355X racks.',
+      'Engineered 14 quantization formats (including Blackwell NVFP4, OCP MXFP4, AWQ, GPTQ, GGUF Q4_K_M to IQ2_S), 6 runtimes with 1-click CLI commands (llama.cpp, Ollama, Strata, vLLM, SGLang, TensorRT-LLM), Strata & llama.cpp ClassLRU dynamic MoE expert streaming, and LoRA/QLoRA/Full FT ZeRO-2/ZeRO-3 memory modeling.',
+      'Featured both Flagship Interactive Tools directly on the SeeingML homepage alongside refreshed SEO, structured data, and OG preview cards.',
+    ],
+    link: { href: '/tools/llm-vram-calculator/', label: 'Launch LLM VRAM Planner v2 →' },
+  },
+  {
     version: 'v2.10',
     date: 'December 2026',
     title: 'Flagship Tool #2: Interactive Confusion Matrix, F1 & ROC-AUC Playground',

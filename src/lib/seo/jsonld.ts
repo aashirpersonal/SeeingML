@@ -226,7 +226,7 @@ export function siteJsonLd() {
     alternateName: ['See ML', 'See Machine Learning'],
     url: 'https://seeingml.com/',
     description:
-      'Interactive visual learning platform for machine learning across 40 flagship guides and 160 hands-on labs.',
+      'Interactive visual learning platform for machine learning across 40 flagship guides, 160 hands-on labs, and free browser ML calculators.',
     inLanguage: 'en',
     publisher: { '@id': 'https://seeingml.com/#publisher' },
     author: { '@id': 'https://seeingml.com/about/#author' },
@@ -245,7 +245,8 @@ export function toolJsonLd(tool: InteractiveTool, rawUrl: string) {
       alternateName: tool.shortTitle,
       description: tool.seo.description,
       url,
-      applicationCategory: 'EducationalApplication',
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+      applicationCategory: tool.applicationCategory,
       operatingSystem: 'Any',
       browserRequirements: 'Requires JavaScript',
       isAccessibleForFree: true,
@@ -254,7 +255,14 @@ export function toolJsonLd(tool: InteractiveTool, rawUrl: string) {
         price: '0',
         priceCurrency: 'USD',
       },
+      featureList: [...tool.highlights],
       image: {
+        '@type': 'ImageObject',
+        url: tool.seo.ogImage,
+        width: 1200,
+        height: 630,
+      },
+      screenshot: {
         '@type': 'ImageObject',
         url: tool.seo.ogImage,
         width: 1200,
@@ -313,9 +321,9 @@ export function toolsHubJsonLd(tools: readonly InteractiveTool[]) {
         {
           '@type': 'CollectionPage',
           '@id': `${url}#collection`,
-          name: 'Interactive Machine Learning Tools | SeeingML',
+          name: 'Interactive Machine Learning Tools & Calculators | SeeingML',
           description:
-            'Free, browser-based interactive ML calculators and visual planners including the LLM VRAM, KV Cache & GPU Planner and the Confusion Matrix, F1 & ROC-AUC Playground.',
+            'Free browser ML calculators: 145+ model LLM VRAM, KV cache & GPU cluster planner plus Confusion Matrix, F1, Sensitivity & ROC-AUC playground.',
           url,
           inLanguage: 'en',
           isAccessibleForFree: true,

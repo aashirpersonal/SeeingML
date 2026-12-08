@@ -1,0 +1,65 @@
+Proprietary License: All Rights Reserved (SeeingML Interactive Tools & Calculation Engines)
+
+Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+
+Scope
+-----
+This proprietary license governs all SeeingML Interactive Tools, calculation
+and math engines, hardware/model parameter catalogs, binary header parsers,
+and tool user interfaces, including but not limited to:
+
+  - src/components/tools/**            (Interactive tool UIs, pickers, overlays)
+  - src/pages/tools/**                 (Tools hub and individual tool pages)
+  - src/lib/utils/llmVramEngine.ts     (LLM VRAM, KV cache, MoE streaming, cluster,
+                                        speed, training & CLI calculation engine)
+  - src/lib/utils/hfConfigParser.ts    (Hugging Face config.json & safetensors
+                                        multi-shard binary header analyzer)
+  - src/lib/utils/confusionMatrixEngine.ts (Classification metrics, Wilson 95% CI,
+                                        empirical ROC/PR & multi-class MCC engine)
+  - src/lib/data/llmModels.ts          (Curated LLM architecture & parameter catalog)
+  - src/lib/data/tools.ts              (Interactive tool registry, metadata & FAQs)
+  - src/components/ui/ToolVisual.astro (Interactive tool SVG visual previews)
+  - Any other file in this repository carrying a "LICENSE-TOOLS" or
+    "All Rights Reserved" proprietary notice.
+
+All files listed above are EXPRESSLY EXCLUDED from the MIT License in LICENSE
+and from the CC BY-NC-SA 4.0 license in LICENSE-CONTENT.
+
+Permissions
+-----------
+You MAY:
+  - View the source code in this repository for educational inspection,
+    transparency, and bug reporting.
+  - Run the repository locally on your own machine solely for personal,
+    non-commercial evaluation or to submit bug fixes/improvements via pull
+    request to https://github.com/aashirpersonal/SeeingML.
+  - Link to https://seeingml.com/tools/ or embed SeeingML tools on websites,
+    blogs, docs, and courses using the official https://seeingml.com/embed/*
+    iframe URLs with SeeingML attribution preserved.
+
+Restrictions
+------------
+WITHOUT PRIOR WRITTEN PERMISSION FROM MUHAMMAD AASHIR IRSHAD (hello@seeingml.com),
+YOU MAY NOT:
+  - Copy, reproduce, fork for redistribution, republish, host, mirror, or
+    deploy any part of the covered tools, calculation engines, formulas/engine
+    implementations, parsers, hardware/model catalogs, or tool UI components.
+  - Modify, adapt, port, translate, or create derivative software, websites,
+    APIs, CLI tools, calculators, SaaS products, or commercial/non-commercial
+    tools based on or derived from the covered files.
+  - Extract, scrape, repackage, or reuse the model/hardware preset tables,
+    VRAM/KV/MoE/training math engine logic, safetensors parser logic, or
+    confusion matrix/ROC-PR engine logic in another project.
+  - Sublicense, sell, rent, lease, or distribute the covered files in source
+    or compiled form.
+
+Disclaimer
+----------
+THE COVERED SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+
+Commercial Licensing & Inquiries
+--------------------------------
+For commercial licensing, enterprise deployments, API/SDK access, or custom
+integrations, contact Muhammad Aashir Irshad at hello@seeingml.com.

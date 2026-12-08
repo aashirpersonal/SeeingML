@@ -1,4 +1,36 @@
-MIT License
+SeeingML Three-Tier License Notice & MIT License (Platform Code Only)
+
+Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML)
+
+Scope and Exclusions (READ CAREFULLY)
+-------------------------------------
+The MIT License below applies ONLY to SeeingML's general platform source code
+(Astro site layouts, non-tool pages, stylesheets, build scripts, and interactive
+guide lab components under src/layouts/, src/styles/, scripts/, src/components/labs/,
+src/components/sections/, src/components/figures/, src/components/mdx/, and
+non-tool files under src/pages/, src/components/ui/, and src/lib/).
+
+THE MIT LICENSE BELOW EXPRESSLY EXCLUDES:
+
+1. Interactive Tools, Calculation/Math Engines & Model Catalogs (ALL RIGHTS RESERVED):
+   All files under src/components/tools/, src/pages/tools/,
+   src/components/ui/ToolVisual.astro, src/lib/data/llmModels.ts,
+   src/lib/data/tools.ts, src/lib/utils/llmVramEngine.ts,
+   src/lib/utils/hfConfigParser.ts, src/lib/utils/confusionMatrixEngine.ts,
+   and any file carrying a "LICENSE-TOOLS" or "All Rights Reserved" header are
+   PROPRIETARY and governed exclusively by LICENSE-TOOLS (All Rights Reserved).
+   No MIT rights are granted to copy, redistribute, host, or derive from them.
+
+2. Educational Content & Original Artwork (CC BY-NC-SA 4.0):
+   All original written guides, stories, FAQs, checkpoints, curriculum copy,
+   PathVisual concept illustrations (src/components/ui/PathVisual.astro), and
+   Open Graph artwork (public/og/) under src/content/ and public/og/ are
+   governed by LICENSE-CONTENT (Creative Commons Attribution-NonCommercial-
+   ShareAlike 4.0 International).
+
+-------------------------------------------------------------------------------
+
+MIT License (Applicable ONLY to the non-excluded platform code defined above)
 
 Copyright (c) 2026 Muhammad Aashir Irshad
 

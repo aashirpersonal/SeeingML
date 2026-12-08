@@ -1,7 +1,7 @@
 {
   "name": "seeingml",
-  "version": "2.6.0",
-  "description": "Interactive visual learning platform for machine learning: 40 guides and 160 hands-on labs.",
+  "version": "2.11.0",
+  "description": "Interactive visual ML learning platform & engineering tools: 40 visual guides, 160 hands-on labs, LLM VRAM & GPU Planner (145+ models), and Confusion Matrix / ROC-AUC Calculator.",
   "homepage": "https://seeingml.com",
   "repository": {
     "type": "git",
@@ -22,6 +22,9 @@
   "keywords": [
     "machine-learning",
     "deep-learning",
+    "llm-vram-calculator",
+    "kv-cache",
+    "confusion-matrix",
     "interactive-learning",
     "data-visualization",
     "astro",
@@ -29,7 +32,7 @@
     "education"
   ],
   "author": "Muhammad Aashir Irshad",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "@astrojs/mdx": "^4.3.14",
     "@astrojs/react": "^4.4.2",

@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
 /**
  * Pure classification metrics, Wilson 95% confidence intervals, medical
  * diagnostic ratios (LR+, LR-, Youden's J), multi-class N x N analysis,

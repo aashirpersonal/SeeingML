@@ -22,12 +22,12 @@ export interface EmbedDefinition {
 export const EMBEDS: readonly EmbedDefinition[] = [
   {
     id: 'llm-vram-calculator',
-    title: 'LLM VRAM, KV Cache & GPU Planner',
+    title: 'LLM VRAM Calculator, KV Cache & GPU Planner',
     parentTitle: 'LLM VRAM Calculator',
     parentPath: '/tools/llm-vram-calculator/',
     canonicalUrl: 'https://seeingml.com/tools/llm-vram-calculator/',
     description:
-      'Interactive LLM VRAM, KV cache, and GPU speed planner for Llama, Qwen, DeepSeek, Gemma, and llama.cpp GGUF models.',
+      'Interactive LLM VRAM, KV cache, MoE streaming, and GPU cluster planner for 145+ models plus live Hugging Face safetensors import across 74 GPUs, Macs, and CPUs.',
     heights: {
       compact: 640,
       standard: 780,

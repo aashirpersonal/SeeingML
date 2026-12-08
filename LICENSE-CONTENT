@@ -5,16 +5,23 @@ Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML)
 
 Scope
 -----
-SeeingML uses a dual license:
+SeeingML uses a three-tier license:
 
-1. Source Code (MIT License, see LICENSE):
-   All software, Astro pages and layouts, React interactive lab components,
-   deterministic simulation utilities, stylesheets, and build scripts under
-   src/pages/, src/layouts/, src/components/ (excluding bespoke editorial
-   artwork noted below), src/lib/, src/styles/, and scripts/ are licensed
-   under the MIT License.
+1. Platform & Guide Source Code (MIT License, see LICENSE):
+   General site layouts, stylesheets, build scripts, and interactive guide
+   lab components (excluding the proprietary Interactive Tools & Calculation
+   Engines listed in LICENSE-TOOLS and the editorial artwork noted below) are
+   licensed under the MIT License.
 
-2. Educational Content & Original Artwork (CC BY-NC-SA 4.0, this file):
+2. Interactive Tools & Calculation Engines (All Rights Reserved, see LICENSE-TOOLS):
+   All interactive tools, math/calculation engines, Hugging Face safetensors
+   parsers, hardware/model catalogs, and tool pages under src/components/tools/,
+   src/pages/tools/, src/components/ui/ToolVisual.astro, src/lib/data/llmModels.ts,
+   src/lib/data/tools.ts, src/lib/utils/llmVramEngine.ts,
+   src/lib/utils/hfConfigParser.ts, and src/lib/utils/confusionMatrixEngine.ts
+   are strictly proprietary (All Rights Reserved).
+
+3. Educational Content & Original Artwork (CC BY-NC-SA 4.0, this file):
    All original written guides, stories, FAQs, checkpoints, curriculum copy,
    bespoke concept illustrations (src/components/ui/PathVisual.astro), and
    social preview artwork (public/og/) under src/content/ and public/og/ are

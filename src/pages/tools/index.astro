@@ -1,27 +1,55 @@
 ---
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
+import { getCollection } from 'astro:content';
 import BaseLayout from '@layouts/BaseLayout.astro';
+import ToolVisual from '@components/ui/ToolVisual.astro';
 import { LIVE_TOOLS, PLANNED_TOOLS } from '@lib/data/tools';
 import { toolsHubJsonLd } from '@lib/seo/jsonld';
 
+const allChapters = await getCollection('chapters');
+const totalGuides = allChapters.length;
 const hubJsonLd = toolsHubJsonLd(LIVE_TOOLS);
 
 const TOOL_FOOTER_TAGS: Record<string, string> = {
-  'llm-vram-calculator': 'Llama 3 · Qwen 3 · DeepSeek R1 · GGUF · QLoRA',
-  'confusion-matrix-calculator': '2x2 · 3x3 · 4x4 · F1 · ROC-AUC · PR-AUC · sklearn',
+  'llm-vram-calculator': '145+ Models · 74 GPUs/CPUs · HF Import · GGUF · NVFP4 · MoE · QLoRA',
+  'confusion-matrix-calculator': '2x2/3x3/4x4 · y_true/y_score · F1 · Sensitivity · Wilson CI · ROC/PR',
 };
+
+const TOOL_PILLARS = [
+  {
+    title: '100% Client-Side & Private',
+    body: 'Every memory estimate, safetensors header check, and confusion matrix calculation runs locally in your browser with zero accounts and zero data uploads.',
+  },
+  {
+    title: 'First-Principles Engineering Math',
+    body: 'Exact byte-level VRAM, KV cache, MoE streaming, Wilson 95% confidence intervals, and empirical ROC/PR curves backed by runnable CLI commands and Python scripts.',
+  },
+  {
+    title: 'Shareable, Exportable & Embeddable',
+    body: 'Copy URL-synced configurations, export slide-ready PNG cards in warm dark or warm light themes, or embed any tool on your blog, docs, or course site.',
+  },
+] as const;
 ---
 
 <BaseLayout
   title="Interactive Machine Learning Tools & Calculators | SeeingML"
-  description="Free visual ML calculators running in your browser: LLM VRAM & KV cache GPU planner plus interactive Confusion Matrix, F1 & ROC-AUC playground."
+  description="Free browser ML calculators: 145+ model LLM VRAM, KV cache & GPU cluster planner plus Confusion Matrix, F1, Sensitivity & ROC-AUC playground."
   canonicalUrl="https://seeingml.com/tools/"
   ogImage="https://seeingml.com/og/tools.png"
-  ogImageAlt="SeeingML Interactive Tools: LLM VRAM calculator and Confusion Matrix, F1 & ROC-AUC playground"
+  ogImageAlt="SeeingML Interactive ML Tools: 145+ model LLM VRAM & GPU planner plus Confusion Matrix, F1 & ROC-AUC calculator"
   keywords={[
     'machine learning tools',
+    'machine learning calculators',
     'llm vram calculator',
+    'vram calculator',
+    'llama.cpp calculate vram',
+    'ai model gpu calculator',
     'confusion matrix calculator',
     'f1 score calculator',
+    'sensitivity specificity calculator',
     'roc auc calculator',
     'kv cache calculator',
     'interactive ml calculators',
@@ -29,17 +57,24 @@ const TOOL_FOOTER_TAGS: Record<string, string> = {
   ]}
   jsonLd={hubJsonLd}
 >
-  <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-12 lg:px-[var(--spacing-page-lg)]">
+  <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-10 lg:px-[var(--spacing-page-lg)] lg:py-12">
+    <!-- Visible Breadcrumb matching BreadcrumbList JSON-LD -->
+    <nav aria-label="Breadcrumb" class="mb-4 flex items-center gap-2 text-xs text-[var(--color-text-subtle)]">
+      <a href="/" class="no-underline transition-colors hover:text-[var(--color-text)]">Home</a>
+      <span aria-hidden="true">/</span>
+      <span class="font-medium text-[var(--color-text-muted)]">Tools</span>
+    </nav>
+
     <!-- Hero header -->
-    <div class="border-b border-[var(--color-border-subtle)] pb-8">
+    <header class="border-b border-[var(--color-border-subtle)] pb-8">
       <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
         Interactive ML Tools · Free &amp; Zero Signup
       </span>
-      <h1 class="mt-2 text-[var(--color-text)]">Visual ML Tools &amp; Planners</h1>
+      <h1 class="mt-2 text-[var(--color-text)]">Interactive Machine Learning Tools &amp; Calculators</h1>
       <p class="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
-        Hands-on engineering calculators built with the same visual clarity as our interactive guides. Explore GPU memory cliffs, decision thresholds, and metric trade-offs live, then export slide cards or embed any tool on your blog or course site.
+        Hands-on engineering calculators built with the same visual clarity as our interactive guides. Plan GPU and CPU memory for 145+ modern LLMs or audit classification thresholds, Wilson confidence intervals, and ROC/PR curves live, then export CLI commands, Python scripts, slide PNGs, or iframe embeds.
       </p>
-    </div>
+    </header>
 
     <!-- Live Flagship Tools Grid -->
     {LIVE_TOOLS.length > 0 && (
@@ -47,7 +82,7 @@ const TOOL_FOOTER_TAGS: Record<string, string> = {
         <div class="mb-5 flex items-center justify-between gap-4">
           <div>
             <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-4)]">
-              Live Now · {LIVE_TOOLS.length} Interactive {LIVE_TOOLS.length === 1 ? 'Tool' : 'Tools'}
+              Live Now · {LIVE_TOOLS.length} Flagship Interactive {LIVE_TOOLS.length === 1 ? 'Tool' : 'Tools'}
             </span>
             <h2 id="live-tools-heading" class="mt-1 text-lg font-bold text-[var(--color-text)]">
               Flagship Interactive Tools
@@ -66,104 +101,8 @@ const TOOL_FOOTER_TAGS: Record<string, string> = {
             >
               <!-- Bespoke mini visual preview (also extracted by generate-og-png.mjs) -->
               <div class="flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 sm:p-5">
-                {tool.slug === 'llm-vram-calculator' && (
-                  <svg
-                    viewBox="0 0 320 160"
-                    class="h-44 w-full max-w-[380px]"
-                    fill="none"
-                    aria-hidden="true"
-                    data-visual-variant="llm-vram-calculator"
-                  >
-                    <rect x="10" y="10" width="300" height="140" rx="12" fill="var(--color-bg-subtle)" stroke="var(--color-border)" stroke-width="1.2" />
-
-                    <text x="24" y="30" fill="var(--color-text-subtle)" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600">RTX 4090 · 24 GB VRAM TANK</text>
-                    <text x="296" y="30" text-anchor="end" fill="var(--color-domain-4)" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600">18.4 / 24 GB · FITS</text>
-
-                    <rect x="24" y="38" width="272" height="22" rx="6" fill="var(--color-bg-elevated)" stroke="var(--color-border)" stroke-width="1" />
-                    <rect x="25" y="39" width="142" height="20" rx="5" fill="var(--color-accent)" />
-                    <rect x="169" y="39" width="48" height="20" rx="3" fill="var(--color-domain-3)" />
-                    <rect x="219" y="39" width="18" height="20" rx="3" fill="var(--color-domain-5)" />
-                    <line x1="295" y1="35" x2="295" y2="63" stroke="var(--color-domain-6)" stroke-width="1.5" stroke-dasharray="3 2" />
-
-                    <circle cx="29" cy="73" r="3" fill="var(--color-accent)" />
-                    <text x="36" y="76" fill="var(--color-text-muted)" font-family="Inter, sans-serif" font-size="8">Weights</text>
-                    <circle cx="88" cy="73" r="3" fill="var(--color-domain-3)" />
-                    <text x="95" y="76" fill="var(--color-text-muted)" font-family="Inter, sans-serif" font-size="8">KV Cache</text>
-                    <circle cx="152" cy="73" r="3" fill="var(--color-domain-5)" />
-                    <text x="159" y="76" fill="var(--color-text-muted)" font-family="Inter, sans-serif" font-size="8">Runtime</text>
-
-                    <rect x="24" y="86" width="272" height="54" rx="7" fill="var(--color-bg)" stroke="var(--color-border-subtle)" stroke-width="1" />
-                    <line x1="32" y1="109" x2="288" y2="109" stroke="var(--color-domain-6)" stroke-width="1.2" stroke-dasharray="4 3" />
-                    <text x="286" y="121" text-anchor="end" fill="var(--color-domain-6)" font-family="JetBrains Mono, monospace" font-size="7.5">GPU LIMIT (24 GB)</text>
-
-                    <path d="M 32 133 L 106 119 L 154 91" stroke="var(--color-domain-5)" stroke-width="1.5" stroke-dasharray="3 2" opacity="0.9" />
-                    <path d="M 32 133 L 128 126 L 214 109 L 284 95 L 284 136 L 32 136 Z" fill="var(--color-domain-3)" opacity="0.16" />
-                    <path d="M 32 133 L 128 126 L 214 109 L 284 95" stroke="var(--color-domain-3)" stroke-width="2" stroke-linecap="round" />
-
-                    <circle cx="214" cy="109" r="6" fill="var(--color-domain-6)" opacity="0.25" />
-                    <circle cx="214" cy="109" r="3.2" fill="var(--color-domain-6)" stroke="var(--color-bg)" stroke-width="1.2" />
-                    <text x="34" y="99" fill="var(--color-text-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">CONTEXT CLIFF · MHA vs GQA</text>
-                  </svg>
-                )}
-
-                {tool.slug === 'confusion-matrix-calculator' && (
-                  <svg
-                    viewBox="0 0 320 160"
-                    class="h-44 w-full max-w-[380px]"
-                    fill="none"
-                    aria-hidden="true"
-                    data-visual-variant="confusion-matrix-calculator"
-                  >
-                    <rect x="10" y="10" width="300" height="140" rx="12" fill="var(--color-bg-subtle)" stroke="var(--color-border)" stroke-width="1.2" />
-
-                    <!-- Header Strip -->
-                    <text x="22" y="29" fill="var(--color-text-subtle)" font-family="JetBrains Mono, monospace" font-size="8" font-weight="600">2x2 SPOTLIGHT MATRIX</text>
-                    <text x="298" y="29" text-anchor="end" fill="var(--color-domain-4)" font-family="JetBrains Mono, monospace" font-size="8" font-weight="600">F1 0.857 · AUC 0.948</text>
-
-                    <!-- Left: Glowing 2x2 Matrix -->
-                    <!-- TP (Emerald NUM spotlight) -->
-                    <rect x="22" y="38" width="60" height="46" rx="7" fill="var(--color-domain-4)" fill-opacity="0.22" stroke="var(--color-domain-4)" stroke-width="1.8" />
-                    <text x="28" y="50" fill="var(--color-domain-4)" font-family="JetBrains Mono, monospace" font-size="7.5" font-weight="700">TP</text>
-                    <rect x="57" y="42" width="21" height="10" rx="5" fill="var(--color-domain-4)" />
-                    <text x="67.5" y="49.5" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="6" font-weight="700">NUM</text>
-                    <text x="52" y="73" text-anchor="middle" fill="var(--color-text)" font-family="JetBrains Mono, monospace" font-size="15" font-weight="700">42</text>
-
-                    <!-- FN (Dimmed) -->
-                    <rect x="88" y="38" width="60" height="46" rx="7" fill="var(--color-bg)" stroke="var(--color-border)" stroke-width="1" opacity="0.65" />
-                    <text x="94" y="50" fill="var(--color-domain-5)" font-family="JetBrains Mono, monospace" font-size="7.5" font-weight="700">FN</text>
-                    <text x="118" y="73" text-anchor="middle" fill="var(--color-text-muted)" font-family="JetBrains Mono, monospace" font-size="15" font-weight="700">8</text>
-
-                    <!-- FP (Violet dashed DEN spotlight) -->
-                    <rect x="22" y="90" width="60" height="46" rx="7" fill="var(--color-domain-1)" fill-opacity="0.18" stroke="var(--color-domain-1)" stroke-width="1.6" stroke-dasharray="4 2.5" />
-                    <text x="28" y="102" fill="var(--color-domain-6)" font-family="JetBrains Mono, monospace" font-size="7.5" font-weight="700">FP</text>
-                    <rect x="57" y="94" width="21" height="10" rx="5" fill="var(--color-domain-1)" />
-                    <text x="67.5" y="101.5" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="6" font-weight="700">DEN</text>
-                    <text x="52" y="125" text-anchor="middle" fill="var(--color-text)" font-family="JetBrains Mono, monospace" font-size="15" font-weight="700">6</text>
-
-                    <!-- TN (Dimmed) -->
-                    <rect x="88" y="90" width="60" height="46" rx="7" fill="var(--color-bg)" stroke="var(--color-border)" stroke-width="1" opacity="0.65" />
-                    <text x="94" y="102" fill="var(--color-domain-3)" font-family="JetBrains Mono, monospace" font-size="7.5" font-weight="700">TN</text>
-                    <text x="118" y="125" text-anchor="middle" fill="var(--color-text-muted)" font-family="JetBrains Mono, monospace" font-size="15" font-weight="700">144</text>
-
-                    <!-- Right: Synced ROC Curve Mini Card -->
-                    <rect x="162" y="38" width="136" height="98" rx="8" fill="var(--color-bg)" stroke="var(--color-border-subtle)" stroke-width="1" />
-                    <text x="171" y="51" fill="var(--color-text-subtle)" font-family="JetBrains Mono, monospace" font-size="7.2" font-weight="600">ROC CURVE · LIVE τ</text>
-
-                    <!-- Axes -->
-                    <line x1="174" y1="58" x2="174" y2="124" stroke="var(--color-border)" stroke-width="1" />
-                    <line x1="174" y1="124" x2="288" y2="124" stroke="var(--color-border)" stroke-width="1" />
-                    <!-- Random diagonal -->
-                    <line x1="174" y1="124" x2="288" y2="58" stroke="var(--color-text-subtle)" stroke-width="1" stroke-dasharray="3 3" opacity="0.6" />
-                    <!-- Shaded ROC area & curve -->
-                    <path d="M 174 124 Q 180 68 214 62 Q 248 58 288 58 L 288 124 Z" fill="var(--color-domain-1)" opacity="0.18" />
-                    <path d="M 174 124 Q 180 68 214 62 Q 248 58 288 58" stroke="var(--color-domain-1)" stroke-width="2.2" stroke-linecap="round" />
-
-                    <!-- Active threshold glowing dot -->
-                    <line x1="201" y1="67" x2="201" y2="124" stroke="var(--color-domain-4)" stroke-width="1" stroke-dasharray="2.5 2.5" opacity="0.8" />
-                    <circle cx="201" cy="67" r="7" fill="var(--color-domain-4)" opacity="0.26" />
-                    <circle cx="201" cy="67" r="3.5" fill="var(--color-domain-4)" stroke="var(--color-bg)" stroke-width="1.3" />
-                    <text x="285" y="119" text-anchor="end" fill="var(--color-accent-text)" font-family="JetBrains Mono, monospace" font-size="7.5" font-weight="700">PRECISION = 42/48</text>
-                  </svg>
+                {(tool.slug === 'llm-vram-calculator' || tool.slug === 'confusion-matrix-calculator') && (
+                  <ToolVisual variant={tool.slug} />
                 )}
               </div>
 
@@ -213,6 +152,25 @@ const TOOL_FOOTER_TAGS: Record<string, string> = {
       </section>
     )}
 
+    <!-- Engineering & Trust Pillars -->
+    <section aria-labelledby="tool-pillars-heading" class="mt-14 border-t border-[var(--color-border-subtle)] pt-10">
+      <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+        Built for Engineers, Students &amp; Educators
+      </span>
+      <h2 id="tool-pillars-heading" class="mt-1 text-base font-bold text-[var(--color-text)]">
+        Why SeeingML Calculators Go Further
+      </h2>
+
+      <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+        {TOOL_PILLARS.map((pillar) => (
+          <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
+            <h3 class="text-sm font-bold text-[var(--color-text)]">{pillar.title}</h3>
+            <p class="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">{pillar.body}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
     <!-- Planned Tools Roadmap (Non-link preview cards) -->
     {PLANNED_TOOLS.length > 0 && (
       <section aria-labelledby="planned-tools-heading" class="mt-14 border-t border-[var(--color-border-subtle)] pt-10">
@@ -229,7 +187,7 @@ const TOOL_FOOTER_TAGS: Record<string, string> = {
             href="/learn/"
             class="text-xs font-medium text-[var(--color-accent-text)] no-underline hover:underline"
           >
-            Explore all 40 visual guides →
+            Explore all {totalGuides} visual guides →
           </a>
         </div>
 
@@ -269,16 +227,16 @@ const TOOL_FOOTER_TAGS: Record<string, string> = {
         </div>
         <div class="flex flex-wrap gap-2.5">
           <a
-            href="/tools/confusion-matrix-calculator/"
+            href="/tools/llm-vram-calculator/"
             class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline transition-opacity hover:opacity-90"
           >
-            Try Confusion Matrix Playground →
+            Launch LLM VRAM Calculator →
           </a>
           <a
-            href="/tools/llm-vram-calculator/"
+            href="/tools/confusion-matrix-calculator/"
             class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)]"
           >
-            Try LLM VRAM Calculator
+            Try Confusion Matrix Playground
           </a>
         </div>
       </div>

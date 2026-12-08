@@ -4,7 +4,9 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import { HeroCanvas } from '@components/ui/HeroCanvas';
 import { HeroInteractivePreview } from '@components/ui/HeroInteractivePreview';
 import PathVisual from '@components/ui/PathVisual.astro';
+import ToolVisual from '@components/ui/ToolVisual.astro';
 import { DOMAINS } from '@lib/data/domains';
+import { LIVE_TOOLS } from '@lib/data/tools';
 import { siteJsonLd, authorJsonLd, publisherJsonLd } from '@lib/seo/jsonld';
 import type { Chapter, Topic } from '@lib/types';
 
@@ -63,6 +65,21 @@ const spotlightGuides = SPOTLIGHT_SLUGS
   })
   .filter((x): x is { ch: Chapter; badge: string; accent: string } => Boolean(x));
 
+const HOME_TOOL_CHIPS: Record<string, readonly string[]> = {
+  'llm-vram-calculator': [
+    '145+ Models + HF Safetensors',
+    '74 GPUs, Macs, CPUs & Clusters',
+    'GGUF, NVFP4 & MoE Streaming',
+    'LoRA / QLoRA / ZeRO-3',
+  ],
+  'confusion-matrix-calculator': [
+    '2x2 / 3x3 / 4x4 Matrix',
+    'y_true / y_score ROC & PR',
+    'Sensitivity, Specificity & Wilson CI',
+    'sklearn, CSV & PNG Export',
+  ],
+};
+
 const PILLARS = [
   {
     num: '01',
@@ -84,15 +101,18 @@ const PILLARS = [
 
 <BaseLayout
   title="SeeingML | Machine Learning Explained Visually"
-  description="Interactive visual ML guides and 160 live labs: Linear Regression, Decision Trees, Gradient Descent, Neural Networks, Transformers, Prompt Caching & 3D HNSW."
+  description="Interactive visual ML guides, 160 live labs, and free ML tools: LLM VRAM & GPU Planner (145+ models) plus Confusion Matrix, F1 & ROC-AUC Calculator."
   canonicalUrl="https://seeingml.com/"
   ogImage="https://seeingml.com/og/default.png"
-  ogImageAlt="SeeingML: Machine Learning, Explained Visually across 40 interactive guides and 160 hands-on labs"
+  ogImageAlt="SeeingML: Machine Learning, Explained Visually across 40 interactive guides, 160 hands-on labs, and flagship ML tools"
   keywords={[
     'machine learning explained visually',
     'interactive machine learning',
     'visual machine learning',
     'ml visualization',
+    'machine learning tools',
+    'llm vram calculator',
+    'confusion matrix calculator',
     'neural network visualization',
     'decision tree visualization',
     'gradient descent visualization',
@@ -118,7 +138,7 @@ const PILLARS = [
           class="inline-flex items-center gap-2 rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)]/70 px-3 py-1 text-[11px] font-semibold tracking-wide text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
         >
           <span aria-hidden="true">✦</span>
-          <span>Complete Library Live · {totalGuides} Guides · {totalLabs} Labs</span>
+          <span>Complete Library Live · {totalGuides} Guides · {totalLabs} Labs · {LIVE_TOOLS.length} ML Tools</span>
         </a>
 
         <h1
@@ -146,6 +166,12 @@ const PILLARS = [
           >
             Browse All {totalGuides} Guides
           </a>
+          <a
+            href="/tools/"
+            class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-sm font-medium text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]"
+          >
+            Explore ML Tools
+          </a>
         </div>
 
         <p class="mt-6 text-xs tracking-wide text-[var(--color-text-subtle)]">
@@ -171,13 +197,86 @@ const PILLARS = [
         <span class="block font-mono text-2xl font-bold text-[var(--color-accent-text)]">{totalLabs}</span>
         <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Bespoke Interactive Labs</span>
       </div>
-      <div>
-        <span class="block font-mono text-2xl font-bold text-[var(--color-text)]">5 + 1</span>
-        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Core Paths &amp; Math Toolkit</span>
-      </div>
+      <a href="#tools" class="group block no-underline">
+        <span class="block font-mono text-2xl font-bold text-[var(--color-domain-7)] transition-colors group-hover:text-[var(--color-accent-text)]">{LIVE_TOOLS.length} Live</span>
+        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)] group-hover:text-[var(--color-text)]">Interactive ML Tools →</span>
+      </a>
       <div>
         <span class="block font-mono text-2xl font-bold text-[var(--color-domain-4)]">~{Math.round(totalMinutes / 60)} hrs</span>
         <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Self-Paced Interactive Curriculum</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Flagship Interactive ML Tools Showcase -->
+  <section id="tools" aria-labelledby="home-tools-heading" class="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]/35">
+    <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-14 lg:px-[var(--spacing-page-lg)] lg:py-16">
+      <div class="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-4">
+        <div>
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-7)]">
+            Interactive ML Tools · Free, Client-Side &amp; Embeddable
+          </span>
+          <h2 id="home-tools-heading" class="mt-1 text-2xl font-bold text-[var(--color-text)]">
+            Visual Engineering Calculators
+          </h2>
+          <p class="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
+            Hands-on browser tools for sizing real LLM hardware and auditing classification metrics, with zero signup and 1-click exports.
+          </p>
+        </div>
+        <a href="/tools/" class="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
+          Explore tools hub ({LIVE_TOOLS.length} live) →
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {LIVE_TOOLS.map((tool) => (
+          <a
+            href={`/tools/${tool.slug}/`}
+            class="group flex flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            <div class="flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-4">
+              {(tool.slug === 'llm-vram-calculator' || tool.slug === 'confusion-matrix-calculator') && (
+                <ToolVisual variant={tool.slug} class="h-40 w-full max-w-[360px]" />
+              )}
+            </div>
+
+            <div class="flex flex-1 flex-col justify-between p-5 sm:p-6">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+                    {tool.badge}
+                  </span>
+                  <span class="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
+                    {tool.category}
+                  </span>
+                </div>
+
+                <h3 class="mt-3 text-lg font-bold tracking-tight text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                  {tool.title}
+                </h3>
+                <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm">
+                  {tool.tagline}
+                </p>
+
+                <div class="mt-4 flex flex-wrap gap-1.5">
+                  {(HOME_TOOL_CHIPS[tool.slug] ?? []).map((chip) => (
+                    <span class="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2 py-1 font-mono text-[10.5px] text-[var(--color-text-muted)]">
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div class="mt-5 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3.5 text-xs">
+                <span class="text-[var(--color-text-subtle)]">100% browser-based · Zero signup</span>
+                <span class="inline-flex items-center gap-1 font-semibold text-[var(--color-accent-text)]">
+                  <span>Launch tool</span>
+                  <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+                </span>
+              </div>
+            </div>
+          </a>
+        ))}
       </div>
     </div>
   </section>
@@ -352,6 +451,12 @@ const PILLARS = [
           class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
         >
           Start Path 01 →
+        </a>
+        <a
+          href="/tools/"
+          class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-sm font-medium text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
+        >
+          Explore ML Tools
         </a>
         <a
           href="/learn/"

@@ -1,9 +1,17 @@
 ---
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+// Unauthorized copying, redistribution, or derivative use is prohibited.
+
+import { getCollection } from 'astro:content';
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { LlmVramCalculator } from '@components/tools/LlmVramCalculator';
 import { DeepDive, MathBlock, InlineMath } from '@components/mdx';
 import { getToolBySlug } from '@lib/data/tools';
 import { toolJsonLd } from '@lib/seo/jsonld';
+
+const allChapters = await getCollection('chapters');
+const totalGuides = allChapters.length;
 
 const tool = getToolBySlug('llm-vram-calculator');
 if (!tool) throw new Error('Tool registry missing llm-vram-calculator');
@@ -14,7 +22,7 @@ const pageJsonLd = toolJsonLd(tool, canonicalUrl);
 const GPU_TIERS = [
   {
     tier: 'CPU-Only RAM (16 to 32 GB DDR5)',
-    model: 'Gemma 4 E2B/E4B / Unlimited-SVG / Qwen 3.5 4B / Qwen 3 30B-A3B',
+    model: 'Gemma 4 E2B/E4B / Qwen 3.5 4B / Qwen 3 30B-A3B',
     format: 'Q4_K_M (-ngl 0)',
     vram: '~2.8 to 18 GB RAM',
     bestFor: 'GPU-free edge models & sparse MoEs at 15 to 60+ tok/s',
@@ -24,7 +32,7 @@ const GPU_TIERS = [
     model: 'Llama 3.1 8B / Qwen 3.5 9B / Qwen4-35B-A3B (IQ2_S)',
     format: 'Q4_K_M / IQ2_S LRU',
     vram: '~5.8 to 7.4 GB',
-    bestFor: 'Fast 8B–9B dense chat or 35B MoEs via llama.cpp --moe-cache-mib (+16 GB RAM)',
+    bestFor: 'Fast 8B to 9B dense chat or 35B MoEs via llama.cpp --moe-cache-mib (+16 GB RAM)',
   },
   {
     tier: '16 GB (RTX 5070 Ti / 4060 Ti)',
@@ -38,14 +46,14 @@ const GPU_TIERS = [
     model: 'Qwen 3 32B / Qwen3.8-Flash-Next (QFN 180B) / gpt-oss-20b',
     format: 'Q4_K_M / Strata MoE',
     vram: '~14 to 24 GB (+64 GB RAM for QFN)',
-    bestFor: 'Flagship 30B dense or 125B–180B MoEs streamed via Strata / --n-cpu-moe',
+    bestFor: 'Flagship 30B dense or 125B to 180B MoEs streamed via Strata / --n-cpu-moe',
   },
   {
     tier: '96 to 128 GB (RTX PRO 6000 / DGX Spark / M4 Max / Strix Halo)',
     model: 'gpt-oss-120b / Qwen 3.5 122B / Llama 4 Scout 109B',
     format: 'NVFP4 / Q4_K_M',
     vram: '~64 to 76 GB',
-    bestFor: '100B+ MoE models on a single desktop or Mac Studio',
+    bestFor: '100B+ MoE models on a single desktop or Mac Studio (or 2x to 4x DGX Spark cluster)',
   },
   {
     tier: '8x H200 / B200 (1.1 to 1.5 TB)',
@@ -53,6 +61,29 @@ const GPU_TIERS = [
     format: 'FP8 / NVFP4',
     vram: '~386 to 680 GB',
     bestFor: 'High-concurrency frontier MoE + MLA production serving',
+  },
+] as const;
+
+const CAPABILITY_PILLARS = [
+  {
+    badge: '145+ Models · 11 Families',
+    title: 'Curated 2026 Catalog + Live Hugging Face Safetensors Inspector',
+    body: 'Compare Meta Llama 3/4, Alibaba Qwen 3/3.5/3.8/4, Google Gemma 3/4, DeepSeek R1/V3/V4, NVIDIA Nemotron 3/3.5, Mistral Small 4, Kimi K2/K3.1, OpenAI gpt-oss, Phi-4, and Hybrid SSM models. Or paste any Hugging Face Repo ID, URL, or config.json to inspect live multi-shard safetensors headers for packed FP4x2 weights, scale tensors, MoE routed experts, and sparse lookup tables (Engram / N-gram / Gemma 4 PLE).',
+  },
+  {
+    badge: '74 Hardware Presets · Up to 64 Nodes',
+    title: 'GPUs, Unified Memory Caps, CPU-Only DDR5 & Multi-Node Clusters',
+    body: 'Size across desktop & laptop RTX/AMD GPUs, Apple Silicon Mac Studio & Mac mini M4/M4 Pro clusters (up to 64x over Thunderbolt 4/5 RDMA via Exo/MLX), NVIDIA DGX Spark (up to 4x ConnectX-7 200GbE), AMD Strix Halo, Intel N150 & Ryzen DDR5 mini-PC clusters, Dual EPYC 1 TB RAM servers, and H100/H200/B200/B300/MI355X racks with real OS unified-memory limits and interconnect latency modeling.',
+  },
+  {
+    badge: '14 Quantizations · 6 Runtimes',
+    title: 'GGUF, NVFP4, MXFP4, FP8 & 1-Click CLI Run Commands',
+    body: 'Switch between FP32, FP16/BF16, FP8, Blackwell NVFP4, OCP MXFP4, AWQ, GPTQ-Int4, and GGUF Q8_0 down to Unsloth IQ2_S with automatic hardware precision warnings. Copy ready-to-paste launch flags for llama.cpp, Ollama, Strata, vLLM, SGLang, and TensorRT-LLM tailored to your exact model, quantization, KV precision, prefix cache share, and offload settings.',
+  },
+  {
+    badge: 'MoE Streaming & Training',
+    title: 'Strata / ClassLRU Offloading + LoRA, QLoRA & ZeRO-3 Training',
+    body: 'Model ultra-sparse MoE expert streaming with Strata and mainline llama.cpp ClassLRU (--moe-cache-mib) including Zipfian hit rates, Host DDR5 RAM floors, NVMe spill penalties, and sparse table offloading. Switch to LoRA, QLoRA, or Full Fine-Tuning to size Weights, Gradients, Optimizer States (AdamW FP32, 8-bit AdamW, SGD), Activations, Gradient Checkpointing, FlashAttention chunked CE, and ZeRO-2 / ZeRO-3 sharding.',
   },
 ] as const;
 ---
@@ -77,9 +108,9 @@ const GPU_TIERS = [
     </nav>
 
     <header class="mb-4 max-w-3xl">
-      <h1 class="text-[var(--color-text)]">LLM VRAM, KV Cache &amp; GPU Planner</h1>
+      <h1 class="text-[var(--color-text)]">LLM VRAM Calculator, KV Cache &amp; GPU Planner</h1>
       <p class="mt-1 text-sm leading-relaxed text-[var(--color-text-muted)]">
-        Pick from 145+ 2026 models (or import any Hugging Face repo) and size exact VRAM, CPU system RAM, context cliffs, and speed.
+        Pick from 145+ curated 2026 models (or import any Hugging Face repo) across 74 GPUs, Macs, CPUs &amp; clusters to size exact VRAM, CPU RAM, context cliffs, speed, and run commands.
       </p>
     </header>
 
@@ -99,7 +130,7 @@ const GPU_TIERS = [
           How Much VRAM Do You Need for LLMs?
         </h2>
         <p class="mt-2.5 text-sm leading-relaxed text-[var(--color-text-muted)]">
-          Every local or cloud deployment is governed by three memory buckets competing for the same usable GPU pool. Once you understand how each bucket scales, sizing an <strong>8GB VRAM LLM</strong>, tuning <strong>llama.cpp</strong> layers, planning a <strong>DGX Spark</strong> or <strong>Mac Studio</strong> build, or configuring a <strong>QLoRA</strong> or <strong>Full Fine-Tuning</strong> cluster stops feeling like guesswork.
+          Every local or cloud deployment is governed by three memory buckets competing for the same usable GPU or unified RAM pool. Once you understand how each bucket scales, sizing an <strong>8GB VRAM LLM</strong>, calculating <strong>llama.cpp VRAM</strong> and expert offload flags, planning a <strong>DGX Spark</strong>, <strong>Mac mini cluster</strong>, or <strong>CPU-only DDR5</strong> build, or configuring a <strong>QLoRA</strong> or <strong>Full Fine-Tuning</strong> cluster stops feeling like guesswork.
         </p>
       </div>
 
@@ -110,7 +141,7 @@ const GPU_TIERS = [
             <h3 class="text-sm font-bold text-[var(--color-text)]">1. Model Weights: Q4_K_M, NVFP4 &amp; FP8 vs FP16</h3>
           </div>
           <p class="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            Weights form the flat floor of the cutaway tank above. In <strong>FP16 / BF16</strong>, each parameter takes 2 bytes (~15 GB for an 8B model). Comparing <strong>FP8 vs FP16</strong> halves weight VRAM to 1 byte per parameter, native <strong>NVFP4 / MXFP4</strong> averages ~4.25 bpw, and <strong>llama.cpp</strong> calculates VRAM for <strong>Q4_K_M</strong> at ~4.85 bpw (~4.5 GB for Llama 3.1 8B, easily fitting an 8 GB VRAM LLM card).
+            Weights form the flat floor of the cutaway tank above. In <strong>FP16 / BF16</strong>, each parameter takes 2 bytes (~15 GB for an 8B model). Comparing <strong>FP8 vs FP16</strong> halves weight VRAM to 1 byte per parameter, native <strong>NVFP4 / MXFP4</strong> averages ~4.25 to 4.5 bpw, and <strong>llama.cpp</strong> calculates VRAM for <strong>Q4_K_M</strong> at ~4.85 bpw (~4.5 GB for Llama 3.1 8B, easily fitting an 8 GB VRAM LLM card).
           </p>
         </article>
 
@@ -135,45 +166,81 @@ const GPU_TIERS = [
         </article>
       </div>
 
-      <!-- Mobile Stacked Reference Cards (Zero hidden columns at 390px!) -->
-      <div class="mt-8 grid grid-cols-1 gap-3 md:hidden">
-        {GPU_TIERS.map((row) => (
-          <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-4">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 class="text-sm font-bold text-[var(--color-text)]">{row.tier}</h3>
-              <span class="font-mono text-xs font-semibold text-[var(--color-accent-text)]">{row.vram}</span>
-            </div>
-            <p class="mt-1.5 text-xs font-medium text-[var(--color-text)]">{row.model}</p>
-            <p class="mt-1 font-mono text-xs text-[var(--color-text-muted)]">Format: {row.format}</p>
-            <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">{row.bestFor}</p>
-          </article>
-        ))}
+      <!-- Engineering Capabilities Grid (Indexes full feature breadth cleanly) -->
+      <div class="mt-10">
+        <span class="text-xs font-semibold uppercase tracking-widest text-[var(--color-domain-4)]">
+          What This AI Model GPU Calculator Models
+        </span>
+        <h2 id="planner-capabilities-heading" class="mt-1.5 text-lg font-bold text-[var(--color-text)]">
+          Engineered for Modern Local Inference, Clusters &amp; Training
+        </h2>
+        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {CAPABILITY_PILLARS.map((item) => (
+            <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-5">
+              <span class="inline-block rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
+                {item.badge}
+              </span>
+              <h3 class="mt-2.5 text-sm font-bold text-[var(--color-text)]">{item.title}</h3>
+              <p class="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">{item.body}</p>
+            </article>
+          ))}
+        </div>
       </div>
 
-      <!-- Desktop Practical Reference Table -->
-      <div class="mt-8 hidden overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] md:block">
-        <table class="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr class="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
-              <th class="px-4 py-3">Target GPU Tier</th>
-              <th class="px-4 py-3">Sweet-Spot Local / Cloud Models</th>
-              <th class="px-4 py-3">Format</th>
-              <th class="px-4 py-3">Est. VRAM @ 8K</th>
-              <th class="px-4 py-3">What Runs Best</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[var(--color-border-subtle)] text-[var(--color-text-muted)]">
-            {GPU_TIERS.map((row) => (
-              <tr>
-                <td class="px-4 py-3 font-semibold text-[var(--color-text)]">{row.tier}</td>
-                <td class="px-4 py-3">{row.model}</td>
-                <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">{row.format}</td>
-                <td class="px-4 py-3 font-mono">{row.vram}</td>
-                <td class="px-4 py-3">{row.bestFor}</td>
+      <!-- Practical Hardware Tier Cheat Sheet -->
+      <div class="mt-10">
+        <h2 id="gpu-tiers-heading" class="text-lg font-bold text-[var(--color-text)]">
+          What LLM Can I Run Locally? Quick GPU &amp; RAM Reference
+        </h2>
+        <p class="mt-1.5 max-w-3xl text-xs leading-relaxed text-[var(--color-text-muted)]">
+          Typical sweet-spot models at 8K context across common consumer GPUs, unified-memory workstations, CPU-only DDR5 systems, and multi-GPU servers. Use the hardware matrix inside the calculator above to compare all 74 presets for your exact model.
+        </p>
+
+        <!-- Mobile Stacked Reference Cards (Zero horizontal overflow at 390px) -->
+        <div class="mt-5 grid grid-cols-1 gap-3 md:hidden">
+          {GPU_TIERS.map((row) => (
+            <article class="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-4">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="text-sm font-bold text-[var(--color-text)]">{row.tier}</h3>
+                <span class="font-mono text-xs font-semibold text-[var(--color-accent-text)]">{row.vram}</span>
+              </div>
+              <p class="mt-1.5 text-xs font-medium text-[var(--color-text)]">{row.model}</p>
+              <p class="mt-1 font-mono text-xs text-[var(--color-text-muted)]">Format: {row.format}</p>
+              <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">{row.bestFor}</p>
+            </article>
+          ))}
+        </div>
+
+        <!-- Desktop Practical Reference Table -->
+        <div
+          tabindex="0"
+          role="region"
+          aria-labelledby="gpu-tiers-heading"
+          class="mt-5 hidden overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] md:block"
+        >
+          <table class="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr class="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                <th scope="col" class="px-4 py-3">Target GPU / RAM Tier</th>
+                <th scope="col" class="px-4 py-3">Sweet-Spot Local / Cloud Models</th>
+                <th scope="col" class="px-4 py-3">Format</th>
+                <th scope="col" class="px-4 py-3">Est. VRAM @ 8K</th>
+                <th scope="col" class="px-4 py-3">What Runs Best</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody class="divide-y divide-[var(--color-border-subtle)] text-[var(--color-text-muted)]">
+              {GPU_TIERS.map((row) => (
+                <tr>
+                  <th scope="row" class="px-4 py-3 font-semibold text-[var(--color-text)]">{row.tier}</th>
+                  <td class="px-4 py-3">{row.model}</td>
+                  <td class="px-4 py-3 font-mono text-[var(--color-accent-text)]">{row.format}</td>
+                  <td class="px-4 py-3 font-mono">{row.vram}</td>
+                  <td class="px-4 py-3">{row.bestFor}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <!-- Optional Formal Math DeepDive (KaTeX MathBlock with String.raw, never $...$) -->
@@ -184,10 +251,10 @@ const GPU_TIERS = [
           </p>
 
           <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
-            1. Quantized Model Weights (GGUF, NVFP4, AWQ, FP8, FP16)
+            1. Quantized Model Weights (GGUF, NVFP4, MXFP4, AWQ, FP8, FP16)
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            Given total parameter count <InlineMath latex={String.raw`P`} /> and effective bits per weight <InlineMath latex={String.raw`b_{\text{eff}}`} /> (including block scale constants, e.g. <InlineMath latex={String.raw`4.85`} /> bpw for Q4_K_M, <InlineMath latex={String.raw`4.25`} /> bpw for NVFP4/MXFP4, and <InlineMath latex={String.raw`16`} /> bpw for FP16), with <InlineMath latex={String.raw`L_{\text{off}}`} /> of <InlineMath latex={String.raw`L`} /> layers offloaded to CPU RAM:
+            Given total parameter count <InlineMath latex={String.raw`P`} /> and effective bits per weight <InlineMath latex={String.raw`b_{\text{eff}}`} /> (including block scale constants, e.g. <InlineMath latex={String.raw`4.85`} /> bpw for Q4_K_M, <InlineMath latex={String.raw`4.25`} /> bpw for MXFP4, <InlineMath latex={String.raw`4.5`} /> bpw for NVFP4, and <InlineMath latex={String.raw`16`} /> bpw for FP16), with <InlineMath latex={String.raw`L_{\text{off}}`} /> of <InlineMath latex={String.raw`L`} /> layers offloaded to CPU RAM:
           </p>
           <MathBlock
             latex={String.raw`\text{VRAM}_{\text{weights}} = \frac{P \cdot b_{\text{eff}}}{8 \cdot 2^{30}} \left(1 - \frac{L_{\text{off}}}{L}\right)`}
@@ -238,7 +305,7 @@ const GPU_TIERS = [
             5. MoE Expert Streaming (Strata, llama.cpp --moe-cache-mib &amp; --n-cpu-moe)
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            In ultra-sparse MoE architectures (such as Qwen3.8-Flash-Next / QFN or Qwen4-35B-A3B, where <InlineMath latex={String.raw`90\%\text{–}97\%`} /> of layer weights are routed experts), dynamic caching engines (<strong>Strata</strong> and mainline <strong>llama.cpp v1.0+ ClassLRU</strong> <code class="font-mono">--moe-cache-mib</code>) pin only the always-active non-expert backbone <InlineMath latex={String.raw`W_{\text{nonexp}}`} /> (kept at <InlineMath latex={String.raw`\ge 4.8`} /> bpw even in 2-bit/3-bit GGUFs), resident KV cache, and reserve in GPU VRAM, then fill leftover VRAM with a hot-expert cache of fraction <InlineMath latex={String.raw`f = W_{\text{cache}} / W_{\text{routed}}`} />. Under Zipfian expert locality (<InlineMath latex={String.raw`h = f^{\gamma}`} />), only cache-missed active routed experts <InlineMath latex={String.raw`(1 - h) W_{\text{active,routed}}`} /> execute from Host RAM (or spill to NVMe if RAM is undersized), plus per-layer CPU–GPU miss sync overhead:
+            In ultra-sparse MoE architectures (such as Qwen3.8-Flash-Next / QFN or Qwen4-35B-A3B, where <InlineMath latex={String.raw`90\%\text{ to }97\%`} /> of layer weights are routed experts), dynamic caching engines (<strong>Strata</strong> and mainline <strong>llama.cpp v1.0+ ClassLRU</strong> <code class="font-mono">--moe-cache-mib</code>) pin only the always-active non-expert backbone <InlineMath latex={String.raw`W_{\text{nonexp}}`} /> (kept at <InlineMath latex={String.raw`\ge 4.8`} /> bpw even in 2-bit/3-bit GGUFs), resident KV cache, and reserve in GPU VRAM, then fill leftover VRAM with a hot-expert cache of fraction <InlineMath latex={String.raw`f = W_{\text{cache}} / W_{\text{routed}}`} />. Under Zipfian expert locality (<InlineMath latex={String.raw`h = f^{\gamma}`} />), only cache-missed active routed experts <InlineMath latex={String.raw`(1 - h) W_{\text{active,routed}}`} /> execute from Host RAM (or spill to NVMe if RAM is undersized), plus per-layer CPU to GPU miss sync overhead:
           </p>
           <MathBlock
             latex={String.raw`\text{VRAM}_{\text{floor}} = W_{\text{nonexp}} + \text{KV}_{\text{res}} + \text{VRAM}_{\text{reserve}}, \qquad h(f) = f^{\gamma}, \qquad \text{RAM}_{\text{pinned}} = W_{\text{routed}} + \text{KV}_{\text{streamed}}`}
@@ -258,7 +325,7 @@ const GPU_TIERS = [
         Common Questions
       </span>
       <h2 id="faq-heading" class="mt-1.5 text-[var(--color-text)]">
-        LLM VRAM &amp; KV Cache FAQ
+        LLM VRAM, KV Cache &amp; GPU Sizing FAQ
       </h2>
 
       <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -290,7 +357,7 @@ const GPU_TIERS = [
           </h2>
         </div>
         <a href="/learn/" class="text-xs font-medium text-[var(--color-accent-text)] no-underline hover:underline">
-          Browse all 39 guides →
+          Browse all {totalGuides} guides →
         </a>
       </div>
 
@@ -314,6 +381,40 @@ const GPU_TIERS = [
             </span>
           </a>
         ))}
+      </div>
+    </section>
+
+    <!-- Sibling Tool Cross-Link -->
+    <section
+      aria-labelledby="more-tools-heading"
+      class="mt-12 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-6"
+    >
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="max-w-xl">
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-4)]">
+            More SeeingML Calculators
+          </span>
+          <h2 id="more-tools-heading" class="mt-1 text-base font-bold text-[var(--color-text)]">
+            Evaluating a Classifier? Try the Confusion Matrix &amp; ROC-AUC Playground
+          </h2>
+          <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            Calculate Precision, Recall, Sensitivity, Specificity, F1, Gorodkin MCC, Wilson 95% confidence intervals, and empirical ROC/PR curves from 2x2/3x3/4x4 counts or pasted y_true/y_score arrays.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2.5">
+          <a
+            href="/tools/confusion-matrix-calculator/"
+            class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline transition-opacity hover:opacity-90"
+          >
+            Open Confusion Matrix Calculator →
+          </a>
+          <a
+            href="/tools/"
+            class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)]"
+          >
+            All ML Tools
+          </a>
+        </div>
       </div>
     </section>
   </div>
