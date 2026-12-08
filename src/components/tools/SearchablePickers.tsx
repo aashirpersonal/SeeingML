@@ -626,7 +626,7 @@ export function GpuPicker({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search RTX 5090, Mac mini, N150 Mini PC, 3090, CPU RAM, DGX Spark, H200..."
+              placeholder="Search RTX 5090, 4070 Laptop, Mac mini, N150 Mini PC, 3090, CPU RAM, DGX Spark, H200..."
               className="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap gap-1">

@@ -20,11 +20,11 @@ const GPU_TIERS = [
     bestFor: 'GPU-free edge models & sparse MoEs at 15 to 60+ tok/s',
   },
   {
-    tier: '8 GB (RTX 4060)',
-    model: 'Llama 3.1 8B / Qwen 3.5 9B / Gemma 4 E4B',
-    format: 'Q4_K_M + FP8 KV',
-    vram: '~5.8 GB',
-    bestFor: 'Fast local chat and coding at 8K to 16K context',
+    tier: '8 GB (RTX 4060 / 4070 Laptop)',
+    model: 'Llama 3.1 8B / Qwen 3.5 9B / Qwen4-35B-A3B (IQ2_S)',
+    format: 'Q4_K_M / IQ2_S LRU',
+    vram: '~5.8 to 7.4 GB',
+    bestFor: 'Fast 8B–9B dense chat or 35B MoEs via llama.cpp --moe-cache-mib (+16 GB RAM)',
   },
   {
     tier: '16 GB (RTX 5070 Ti / 4060 Ti)',
@@ -235,10 +235,10 @@ const GPU_TIERS = [
           />
 
           <p class="mt-4 text-sm font-semibold text-[var(--color-text)]">
-            5. MoE Expert Streaming (Strata Hot-Expert Cache &amp; llama.cpp --n-cpu-moe)
+            5. MoE Expert Streaming (Strata, llama.cpp --moe-cache-mib &amp; --n-cpu-moe)
           </p>
           <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-            In ultra-sparse MoE architectures (such as Qwen3.8-Flash-Next / QFN, where <InlineMath latex={String.raw`97\%`} /> of layer weights are routed experts), streaming engines pin only the small non-expert backbone <InlineMath latex={String.raw`W_{\text{nonexp}}`} /> (attention/SSM, shared experts, routers, embeddings), resident KV cache, and reserve in GPU VRAM, then fill remaining VRAM with a dynamic hot-expert cache of fraction <InlineMath latex={String.raw`f = W_{\text{cache}} / W_{\text{routed}}`} />. Under Zipfian expert locality (<InlineMath latex={String.raw`h = f^{\gamma}`} />), only cache-missed active routed experts <InlineMath latex={String.raw`(1 - h) W_{\text{active,routed}}`} /> execute on pinned Host DDR5 RAM (or spill to NVMe if Host RAM is undersized):
+            In ultra-sparse MoE architectures (such as Qwen3.8-Flash-Next / QFN or Qwen4-35B-A3B, where <InlineMath latex={String.raw`90\%\text{–}97\%`} /> of layer weights are routed experts), dynamic caching engines (<strong>Strata</strong> and mainline <strong>llama.cpp v1.0+ ClassLRU</strong> <code class="font-mono">--moe-cache-mib</code>) pin only the always-active non-expert backbone <InlineMath latex={String.raw`W_{\text{nonexp}}`} /> (kept at <InlineMath latex={String.raw`\ge 4.8`} /> bpw even in 2-bit/3-bit GGUFs), resident KV cache, and reserve in GPU VRAM, then fill leftover VRAM with a hot-expert cache of fraction <InlineMath latex={String.raw`f = W_{\text{cache}} / W_{\text{routed}}`} />. Under Zipfian expert locality (<InlineMath latex={String.raw`h = f^{\gamma}`} />), only cache-missed active routed experts <InlineMath latex={String.raw`(1 - h) W_{\text{active,routed}}`} /> execute from Host RAM (or spill to NVMe if RAM is undersized), plus per-layer CPU–GPU miss sync overhead:
           </p>
           <MathBlock
             latex={String.raw`\text{VRAM}_{\text{floor}} = W_{\text{nonexp}} + \text{KV}_{\text{res}} + \text{VRAM}_{\text{reserve}}, \qquad h(f) = f^{\gamma}, \qquad \text{RAM}_{\text{pinned}} = W_{\text{routed}} + \text{KV}_{\text{streamed}}`}
