@@ -36,7 +36,45 @@ export type QuantId =
   | 'q2_k'
   | 'iq2_s';
 export type MoeStreamingEngine = 'strata' | 'llamacpp_lru' | null;
+export type SystemRamType = 'ddr5' | 'ddr4' | 'ddr3';
+export type StorageTierId = 'nvme4' | 'nvme3' | 'sata';
 export type KvPrecisionId = 'fp16' | 'fp8' | 'q8' | 'q4';
+
+export interface RamTypeSpec {
+  readonly id: SystemRamType;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly bwScale: number;
+  readonly typicalBwLabel: string;
+}
+
+export const SYSTEM_RAM_TYPES: readonly RamTypeSpec[] = [
+  { id: 'ddr5', label: 'DDR5', shortLabel: 'DDR5', bwScale: 1.0, typicalBwLabel: '55–90 GB/s' },
+  { id: 'ddr4', label: 'DDR4', shortLabel: 'DDR4', bwScale: 0.58, typicalBwLabel: '36–44 GB/s' },
+  { id: 'ddr3', label: 'DDR3', shortLabel: 'DDR3', bwScale: 0.30, typicalBwLabel: '18–23 GB/s' },
+] as const;
+
+export function getRamTypeSpec(id: SystemRamType): RamTypeSpec {
+  return SYSTEM_RAM_TYPES.find((r) => r.id === id) ?? SYSTEM_RAM_TYPES[0];
+}
+
+export interface StorageTierSpec {
+  readonly id: StorageTierId;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly sparseLookupLatencyMs: number;
+  readonly spillReadBwGBs: number;
+}
+
+export const STORAGE_TIERS: readonly StorageTierSpec[] = [
+  { id: 'nvme4', label: 'NVMe Gen4+', shortLabel: 'NVMe Gen4+', sparseLookupLatencyMs: 0.35, spillReadBwGBs: 3.2 },
+  { id: 'nvme3', label: 'NVMe Gen3', shortLabel: 'NVMe Gen3', sparseLookupLatencyMs: 0.75, spillReadBwGBs: 1.8 },
+  { id: 'sata', label: 'SATA SSD', shortLabel: 'SATA SSD', sparseLookupLatencyMs: 4.5, spillReadBwGBs: 0.35 },
+] as const;
+
+export function getStorageTierSpec(id: StorageTierId): StorageTierSpec {
+  return STORAGE_TIERS.find((s) => s.id === id) ?? STORAGE_TIERS[0];
+}
 export type GpuCategory =
   | 'Consumer GPU'
   | 'Unified Memory'
@@ -205,6 +243,8 @@ export interface CalculatorState {
   readonly llamaMoeCache: boolean; // Mainline llama.cpp v1.0+ ClassLRU GPU MoE cache (-cmoe --moe-cache-mib)
   readonly offloadTables: boolean;
   readonly hostRamGB: number; // 0 = Auto (report required System RAM), or explicit 16/32/64/96/128/256 GB
+  readonly ramType: SystemRamType; // System RAM generation ('ddr5' default = 1.0x calibrated baseline)
+  readonly storageType: StorageTierId; // Storage tier ('nvme4' default = existing baseline)
   readonly kvStreaming: boolean; // Strata --kv-streaming on --kv-resident 32768
 }
 
@@ -240,6 +280,14 @@ export interface VramBreakdown {
   readonly gpuWeightsGB: number;
   readonly ramOffloadGB: number;
   readonly offloadedTableGB: number;
+  readonly ssdOffloadedTableGB: number;
+  readonly displaySsdOffloadedTableGB: number;
+  readonly isSsdTableActive: boolean;
+  readonly ramType: SystemRamType;
+  readonly storageType: StorageTierId;
+  readonly showRamTypeSelector: boolean;
+  readonly showStorageTierSelector: boolean;
+  readonly effectiveHostRamBwGBs: number;
   readonly sparseTableGB: number;
   readonly transformerLayersGB: number;
   readonly nonLayerGB: number;
@@ -656,6 +704,8 @@ export const DEFAULT_CALCULATOR_STATE: CalculatorState = {
   llamaMoeCache: false,
   offloadTables: false,
   hostRamGB: 0,
+  ramType: 'ddr5',
+  storageType: 'nvme4',
   kvStreaming: false,
 };
 
@@ -831,6 +881,28 @@ export function getValidGpuCounts(gpu: GpuPreset): readonly number[] {
 
 export function isSingleNodeCpuOnly(gpu: GpuPreset): boolean {
   return Boolean(gpu.isCpuOnly) && !gpu.isClusterableCpu;
+}
+
+export function isServerMultiChannelCpu(gpu: GpuPreset): boolean {
+  return (
+    Boolean(gpu.isCpuOnly) &&
+    (gpu.id === 'cpu-ram-256' ||
+      gpu.id === 'cpu-ram-512' ||
+      gpu.id === 'cpu-ram-1024' ||
+      /epyc|8-ch|12-ch|dual epyc/i.test(gpu.name))
+  );
+}
+
+export function isConsumerCpuPreset(gpu: GpuPreset): boolean {
+  return Boolean(gpu.isCpuOnly) && !isServerMultiChannelCpu(gpu) && gpu.id !== 'custom';
+}
+
+export function getEffectiveRamBandwidthGBs(gpu: GpuPreset, ramType: SystemRamType): number {
+  const scale = getRamTypeSpec(ramType).bwScale;
+  if (isConsumerCpuPreset(gpu)) {
+    return Math.round(gpu.bandwidthGBs * scale);
+  }
+  return gpu.bandwidthGBs;
 }
 
 export function getKvPrecision(id: KvPrecisionId): KvPrecisionFormat {
@@ -1819,9 +1891,18 @@ export function estimateDecodeTokPerSec(
   contextLength = 0,
   interconnectId: ClusterInterconnectId = 'auto',
   moeStreamingOpts?: MoeStreamingSpeedOpts,
+  ramType: SystemRamType = 'ddr5',
+  storageType: StorageTierId = 'nvme4',
+  ssdTableOffload = false,
 ): number {
   const activeParamsB = useDenseActive ? model.totalParamsB : model.activeParamsB;
   const effectiveNodes = isSingleNodeCpuOnly(gpu) ? 1 : Math.max(1, gpuCount);
+  const ramSpec = getRamTypeSpec(ramType);
+  const storageSpec = getStorageTierSpec(storageType);
+  const ramScale = ramSpec.bwScale;
+  const effectiveCpuPresetBwGBs = isConsumerCpuPreset(gpu)
+    ? gpu.bandwidthGBs * ramScale
+    : gpu.bandwidthGBs;
 
   // Coupon-collector MoE multi-batch active routed-expert scaling:
   // Across batchSize > 1 concurrent sequences, non-expert weights are shared 1x while distinct routed experts
@@ -1880,9 +1961,20 @@ export function estimateDecodeTokPerSec(
   // rather than streaming the entire 1M-token KV cache on every generated token!
   let effectiveKvReadGB = kvCacheGB;
   let dsaIndexerComputeSeconds = 0;
+  const cpuComputeScale =
+    isConsumerCpuPreset(gpu)
+      ? ramType === 'ddr3'
+        ? 0.55
+        : ramType === 'ddr4'
+          ? 0.85
+          : 1.0
+      : 1.0;
   const nodeGflops =
-    gpu.gflopsPerNode ??
-    (gpu.isCpuOnly ? Math.max(55, gpu.bandwidthGBs * 2) : Math.max(4000, gpu.bandwidthGBs * 20));
+    gpu.gflopsPerNode !== undefined
+      ? gpu.gflopsPerNode * cpuComputeScale
+      : gpu.isCpuOnly
+        ? Math.max(30, effectiveCpuPresetBwGBs * 2)
+        : Math.max(4000, gpu.bandwidthGBs * 20);
   const clusterGflops = nodeGflops * effectiveNodes * (gpu.isCpuOnly ? 0.9 : 0.65);
 
   if (model.sparseAttnTopK && contextLength > model.sparseAttnTopK && kvCacheGB > 0) {
@@ -1913,19 +2005,17 @@ export function estimateDecodeTokPerSec(
 
   if (gpu.isCpuOnly && !useDistributedInterconnectModel) {
     // Single-node CPU + System RAM inference (llama.cpp -ngl 0): decimal GB/s -> binary GiB/s * 0.72 stream eff
-    const effectiveCpuBWGiBs = gpu.bandwidthGBs * GB_TO_GIB * 0.72;
+    const effectiveCpuBWGiBs = effectiveCpuPresetBwGBs * GB_TO_GIB * 0.72;
     const readSeconds = (activeWeightsGB + effectiveKvReadGB) / effectiveCpuBWGiBs;
     const batchComputeSeconds =
       batchSize > 1 ? (2 * activeParamsB * batchSize) / Math.max(10, clusterGflops) : 0;
     const perLayerOverheadMs = model.isMoE && !useDenseActive ? 0.095 : 0.065;
     const overheadSeconds = (model.layers * perLayerOverheadMs) / 1000;
-    return (
-      1 /
-      Math.max(
-        0.002,
-        readSeconds + dsaIndexerComputeSeconds + batchComputeSeconds + overheadSeconds,
-      )
-    );
+    const baseStepSec =
+      readSeconds + dsaIndexerComputeSeconds + batchComputeSeconds + overheadSeconds;
+    const ssdFactor = ssdTableOffload ? (storageType === 'nvme4' ? 1.03 : 1.05) : 1.0;
+    const ssdLatencySec = ssdTableOffload ? storageSpec.sparseLookupLatencyMs / 1000 : 0;
+    return 1 / Math.max(0.002, baseStepSec * ssdFactor + ssdLatencySec);
   }
 
   if (useDistributedInterconnectModel) {
@@ -1941,8 +2031,9 @@ export function estimateDecodeTokPerSec(
       model.isMoE && !useDenseActive
         ? 1 + Math.min(0.65, 0.105 * Math.log2(effectiveNodes))
         : 1.0;
+    const nodeBwForCluster = gpu.isCpuOnly ? effectiveCpuPresetBwGBs : gpu.bandwidthGBs;
     const aggregateEffBWGiBs =
-      (gpu.bandwidthGBs * GB_TO_GIB * streamEff * effectiveNodes) / moeImbalance;
+      (nodeBwForCluster * GB_TO_GIB * streamEff * effectiveNodes) / moeImbalance;
 
     const readSeconds = (activeWeightsGB + effectiveKvReadGB) / aggregateEffBWGiBs;
 
@@ -1983,8 +2074,14 @@ export function estimateDecodeTokPerSec(
         ? 0.016 + 0.026 * Math.pow(routedBatchScale, 0.7)
         : 0.016;
     const overheadSeconds = (model.layers * perLayerOverheadMs) / 1000;
-    const sparseLookupPenalty =
-      offloadTables && !gpu.isUnified && !gpu.isCpuOnly ? 1.03 : 1.0;
+    const sparseLookupPenalty = ssdTableOffload
+      ? storageType === 'nvme4'
+        ? 1.03
+        : 1.05
+      : offloadTables && !gpu.isUnified && !gpu.isCpuOnly
+        ? 1.03
+        : 1.0;
+    const ssdLatencySec = ssdTableOffload ? storageSpec.sparseLookupLatencyMs / 1000 : 0;
 
     const totalStepSeconds = Math.max(
       0.001,
@@ -1992,7 +2089,8 @@ export function estimateDecodeTokPerSec(
         dsaIndexerComputeSeconds +
         syncSeconds +
         overheadSeconds) *
-        sparseLookupPenalty,
+        sparseLookupPenalty +
+        ssdLatencySec,
     );
     return 1 / totalStepSeconds;
   }
@@ -2054,8 +2152,10 @@ export function estimateDecodeTokPerSec(
       activeNonExpertGB / (effectiveGpuBWGiBs * nonExpDequantEff) +
       gpuRoutedGB / (effectiveGpuBWGiBs * dequantEff) +
       vramKvReadGB / effectiveGpuBWGiBs;
+    const pcieKvBwGBs =
+      ramType === 'ddr3' ? 13 : ramType === 'ddr4' ? 20 : PCIE_GEN4_STREAM_BW_GBS;
     pcieKvSeconds =
-      pcieKvReadGB > 0 ? pcieKvReadGB / (PCIE_GEN4_STREAM_BW_GBS * GB_TO_GIB) : 0;
+      pcieKvReadGB > 0 ? pcieKvReadGB / (pcieKvBwGBs * GB_TO_GIB) : 0;
 
     if (moeStreamingOpts.mode === 'strata' || moeStreamingOpts.mode === 'llamacpp_lru') {
       const isLru = moeStreamingOpts.mode === 'llamacpp_lru';
@@ -2066,13 +2166,14 @@ export function estimateDecodeTokPerSec(
       const hotFrac = moeStreamingOpts.hotExpertFraction ?? hitRate;
       const isTightCache = effVramGB <= 12.5 || hotFrac < 0.08;
 
-      const missBwGBs = isLru
+      const baseMissBwGBs = isLru
         ? isTightCache
           ? LLAMACPP_LRU_TIGHT_MISS_BW_GBS
           : LLAMACPP_LRU_MISS_BW_GBS
         : isTightCache
           ? STRATA_TIGHT_MISS_BW_GBS
           : STRATA_MISS_HYBRID_BW_GBS;
+      const missBwGBs = baseMissBwGBs * ramScale;
       const rawRamMissSec =
         ramMissGB > 0 ? ramMissGB / (missBwGBs * GB_TO_GIB * dequantEff) : 0;
 
@@ -2097,23 +2198,27 @@ export function estimateDecodeTokPerSec(
         missLayers > 0
           ? Math.max(overlappedRamMissSec, missSyncSec) + overlappedRamMissSec * 0.18
           : overlappedRamMissSec;
+      const spillReadBwGBs =
+        storageType === 'nvme4' ? NVME_RANDOM_EXPERT_BW_GBS : storageSpec.spillReadBwGBs;
       const nvmeMissSec =
-        nvmeMissGB > 0 ? nvmeMissGB / (NVME_RANDOM_EXPERT_BW_GBS * GB_TO_GIB) : 0;
+        nvmeMissGB > 0 ? nvmeMissGB / (spillReadBwGBs * GB_TO_GIB) : 0;
       cpuReadSeconds = ramWithSyncSec + nvmeMissSec;
       if (isLru && missLayers > 0) {
         moeEngineMultiplier = 1.07;
       }
     } else {
-      // llama.cpp --n-cpu-moe: static CPU DDR5 compute for offloaded routed-expert layers
+      // llama.cpp --n-cpu-moe: static CPU DDR compute for offloaded routed-expert layers
+      const hostRamBwGBs = CPU_DDR_BANDWIDTH_GBS * ramScale;
       cpuReadSeconds =
-        missRoutedGB > 0 ? missRoutedGB / (CPU_DDR_BANDWIDTH_GBS * GB_TO_GIB * dequantEff) : 0;
+        missRoutedGB > 0 ? missRoutedGB / (hostRamBwGBs * GB_TO_GIB * dequantEff) : 0;
     }
   } else {
     const dequantEff = !useDenseActive && bpw < 3.5 ? 0.8 : 1.0;
+    const hostRamBwGBs = CPU_DDR_BANDWIDTH_GBS * ramScale;
     gpuReadSeconds =
       gpuActiveGB / (effectiveGpuBWGiBs * dequantEff) + effectiveKvReadGB / effectiveGpuBWGiBs;
     cpuReadSeconds =
-      cpuActiveGB > 0 ? cpuActiveGB / (CPU_DDR_BANDWIDTH_GBS * GB_TO_GIB * dequantEff) : 0;
+      cpuActiveGB > 0 ? cpuActiveGB / (hostRamBwGBs * GB_TO_GIB * dequantEff) : 0;
   }
 
   // Arithmetic intensity compute-roofline dampening for large serving batches (>= 16)
@@ -2146,14 +2251,34 @@ export function estimateDecodeTokPerSec(
   }
   const overheadSeconds = (model.layers * perLayerOverheadMs + syncOverheadMs) / 1000;
 
-  // Offloading O(1) sparse lookup tables (N-gram / Engram / PLE) to Host RAM performs a single row gather per token:
-  // ~3% latency overhead in RAM (~5% via NVMe OS mmap) instead of streaming weights over PCIe/DDR5!
-  const sparseLookupPenalty =
-    moeStreamingOpts?.nvmeTableMmap && !gpu.isUnified && !gpu.isCpuOnly
-      ? 1.05
-      : offloadTables && !gpu.isUnified && !gpu.isCpuOnly
-        ? 1.03
-        : 1.0;
+  // Offloading O(1) sparse lookup tables (N-gram / Engram / PLE):
+  // - Host RAM on discrete GPUs: ~3% row-gather overhead
+  // - NVMe / SATA SSD streaming (Direct I/O on Unified/CPU or OS mmap on discrete GPU streaming):
+  //   NVMe Gen4+ (~0.35 ms/tok), NVMe Gen3 (~0.75 ms/tok), SATA AHCI SSD (~4.5 ms/tok)
+  let sparseLookupPenalty = 1.0;
+  let ssdLookupExtraSec = 0;
+  if (ssdTableOffload) {
+    sparseLookupPenalty = storageType === 'nvme4' ? 1.03 : 1.05;
+    ssdLookupExtraSec = storageSpec.sparseLookupLatencyMs / 1000;
+  } else if (moeStreamingOpts?.nvmeTableMmap && !gpu.isUnified && !gpu.isCpuOnly) {
+    if (storageType === 'nvme4') {
+      sparseLookupPenalty = 1.05;
+    } else {
+      sparseLookupPenalty = 1.07;
+      ssdLookupExtraSec = Math.max(0, storageSpec.sparseLookupLatencyMs - 0.35) / 1000;
+    }
+  } else if (
+    moeStreamingOpts &&
+    !gpu.isUnified &&
+    !gpu.isCpuOnly &&
+    offloadTables &&
+    storageType !== 'nvme4'
+  ) {
+    sparseLookupPenalty = 1.07;
+    ssdLookupExtraSec = Math.max(0, storageSpec.sparseLookupLatencyMs - 0.35) / 1000;
+  } else if (offloadTables && !gpu.isUnified && !gpu.isCpuOnly) {
+    sparseLookupPenalty = 1.03;
+  }
 
   const totalSecondsPerTok = Math.max(
     0.001,
@@ -2164,7 +2289,8 @@ export function estimateDecodeTokPerSec(
       batchComputeSeconds +
       overheadSeconds) *
       sparseLookupPenalty *
-      moeEngineMultiplier,
+      moeEngineMultiplier +
+      ssdLookupExtraSec,
   );
   return 1 / totalSecondsPerTok;
 }
@@ -2290,6 +2416,7 @@ function buildRunCommand(
   moeOffloadLayers: number,
   offloadedTableGB: number,
   sparseTableGB: number,
+  ssdOffloadedTableGB: number,
   strataMeta?: {
     readonly status: FitStatus;
     readonly moeStreamingEngine: MoeStreamingEngine;
@@ -2311,6 +2438,7 @@ function buildRunCommand(
 ): { label: string; command: string } {
   const repo = model.hfRepoId ?? `<org/${model.id}>`;
   const ollamaTag = model.ollamaTag ?? model.id;
+  const storageSpec = getStorageTierSpec(state.storageType ?? 'nvme4');
 
   if (state.mode !== 'inference') {
     // Apple Silicon uses MLX (bitsandbytes NF4 and DeepSpeed/NCCL are CUDA-only)
@@ -2392,6 +2520,11 @@ function buildRunCommand(
 
   // Pure CPU + System RAM inference (single node OR distributed mini-PC CPU cluster)
   if (gpu.isCpuOnly) {
+    const dioFlag = ssdOffloadedTableGB > 0 ? ' --load-mode dio --lazy-mode on' : '';
+    const dioNote =
+      ssdOffloadedTableGB > 0
+        ? `# Direct I/O (--load-mode dio --lazy-mode on) streams the ~${round1(ssdOffloadedTableGB)} GB O(1) sparse table lazily from ${storageSpec.shortLabel}, avoiding OS page-cache RAM bloat\n`
+        : '';
     if (gpu.isClusterableCpu && state.gpuCount > 1) {
       const linkSpec = getInterconnectSpec(
         state.clusterInterconnect !== 'auto'
@@ -2404,25 +2537,33 @@ function buildRunCommand(
           : quantTag;
       return {
         label: `Distributed CPU Cluster CLI (${state.gpuCount}x)`,
-        command: `# Distributed across ${state.gpuCount}x ${gpu.shortName} (${round1(gpu.vramGB * state.gpuCount)} GB RAM, ${linkSpec.label})\n# Start rpc-server (or distributed CPU worker) on each worker node, then run coordinator:\nllama-cli -hf ${repo}:${nativeTag} --rpc <worker1:50052,...,worker${state.gpuCount - 1}:50052> -ngl 0 -c ${state.contextLength}${kvFlag} -fa on`,
+        command: `# Distributed across ${state.gpuCount}x ${gpu.shortName} (${round1(gpu.vramGB * state.gpuCount)} GB RAM, ${linkSpec.label})\n# Start rpc-server (or distributed CPU worker) on each worker node, then run coordinator:\n${dioNote}llama-cli -hf ${repo}:${nativeTag} --rpc <worker1:50052,...,worker${state.gpuCount - 1}:50052> -ngl 0${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
       };
     }
     if (state.runtime === 'ollama') {
+      const ollamaSsdNote =
+        ssdOffloadedTableGB > 0
+          ? `# Note: Direct I/O SSD table streaming (--load-mode dio --lazy-mode on) requires mainline llama.cpp\n`
+          : '';
       return {
         label: 'Ollama CPU-Only Command',
-        command: `OLLAMA_NUM_GPU=0 OLLAMA_NUM_CTX=${state.contextLength} ollama run ${ollamaTag}`,
+        command: `${ollamaSsdNote}OLLAMA_NUM_GPU=0 OLLAMA_NUM_CTX=${state.contextLength} ollama run ${ollamaTag}`,
       };
     }
     return {
       label: 'llama.cpp CPU-Only Command',
-      command: `llama-cli -hf ${repo}:${quantTag} -ngl 0 -t $(nproc) -c ${state.contextLength}${kvFlag} -fa on`,
+      command: `${dioNote}llama-cli -hf ${repo}:${quantTag} -ngl 0 -t $(nproc)${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
     };
   }
 
   if (state.runtime === 'ollama') {
+    const ollamaSsdNote =
+      ssdOffloadedTableGB > 0
+        ? `# Note: Direct I/O SSD table streaming (--load-mode dio --lazy-mode on) requires mainline llama.cpp\n`
+        : '';
     return {
       label: 'Ollama Command',
-      command: `OLLAMA_NUM_CTX=${state.contextLength} ollama run ${ollamaTag}`,
+      command: `${ollamaSsdNote}OLLAMA_NUM_CTX=${state.contextLength} ollama run ${ollamaTag}`,
     };
   }
 
@@ -2482,12 +2623,16 @@ function buildRunCommand(
       );
       summaryParts.push(`~${round1(strataMeta.requiredHostRamGB)} GB pinned RAM`);
       if (strataMeta.nvmeTableGB > 0.05) {
-        summaryParts.push(`${round1(strataMeta.nvmeTableGB)} GB table NVMe mmap`);
+        summaryParts.push(`${round1(strataMeta.nvmeTableGB)} GB table ${storageSpec.shortLabel} mmap`);
       } else if (offloadedTableGB > 0) {
-        summaryParts.push(`${round1(offloadedTableGB)} GB lookup table RAM/NVMe`);
+        summaryParts.push(`${round1(offloadedTableGB)} GB lookup table RAM/${storageSpec.shortLabel}`);
       }
       if (strataMeta.nvmeExpertSpillGB > 0.05) {
-        summaryParts.push(`WARNING: ${round1(strataMeta.nvmeExpertSpillGB)} GB experts spill to NVMe`);
+        summaryParts.push(
+          state.storageType === 'sata'
+            ? `WARNING: ${round1(strataMeta.nvmeExpertSpillGB)} GB experts spill to SATA SSD (severe <3 tok/s bottleneck)`
+            : `WARNING: ${round1(strataMeta.nvmeExpertSpillGB)} GB experts spill to ${storageSpec.shortLabel}`,
+        );
       }
     } else {
       summaryParts.push('All routed experts fit in GPU VRAM (100% cache hit)');
@@ -2523,7 +2668,9 @@ function buildRunCommand(
     const vllmTableNote =
       sparseTableGB > 0
         ? gpu.isUnified
-          ? `\n# Unified Memory shares GPU & RAM pool (~${round1(sparseTableGB)} GB sparse table stays in unified memory; use NVMe mmap for SSD paging)`
+          ? ssdOffloadedTableGB > 0
+            ? `\n# Note: Direct I/O SSD table streaming (--load-mode dio --lazy-mode on) for the ~${round1(ssdOffloadedTableGB)} GB sparse table requires mainline llama.cpp`
+            : `\n# Unified Memory shares GPU & RAM pool (~${round1(sparseTableGB)} GB sparse table stays in unified memory; use llama.cpp --load-mode dio --lazy-mode on for SSD streaming)`
           : `\n# N-gram/Engram sparse tables offload to host RAM by default in vLLM (~${round1(sparseTableGB)} GB host RAM required)`
         : '';
     return {
@@ -2602,12 +2749,16 @@ function buildRunCommand(
       );
       summaryParts.push(`~${round1(strataMeta.requiredHostRamGB)} GB RAM mmap`);
       if (strataMeta.nvmeTableGB > 0.05) {
-        summaryParts.push(`${round1(strataMeta.nvmeTableGB)} GB table NVMe mmap`);
+        summaryParts.push(`${round1(strataMeta.nvmeTableGB)} GB table ${storageSpec.shortLabel} mmap`);
       } else if (offloadedTableGB > 0) {
-        summaryParts.push(`${round1(offloadedTableGB)} GB lookup table RAM/NVMe`);
+        summaryParts.push(`${round1(offloadedTableGB)} GB lookup table RAM/${storageSpec.shortLabel}`);
       }
       if (strataMeta.nvmeExpertSpillGB > 0.05) {
-        summaryParts.push(`WARNING: ${round1(strataMeta.nvmeExpertSpillGB)} GB experts spill to NVMe`);
+        summaryParts.push(
+          state.storageType === 'sata'
+            ? `WARNING: ${round1(strataMeta.nvmeExpertSpillGB)} GB experts spill to SATA SSD (severe <3 tok/s bottleneck)`
+            : `WARNING: ${round1(strataMeta.nvmeExpertSpillGB)} GB experts spill to ${storageSpec.shortLabel}`,
+        );
       }
     } else {
       summaryParts.push('All routed experts fit in GPU VRAM (100% cache hit; --moe-cache-mib optional)');
@@ -2633,8 +2784,16 @@ function buildRunCommand(
     gpu.isAppleSilicon && state.gpuCount > 1
       ? `# Clustered across ${state.gpuCount}x ${gpu.shortName} via Exo / MLX / llama.cpp RPC (${gpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'})\n`
       : '';
+  const unifiedSsdDioHeader =
+    gpu.isUnified && ssdOffloadedTableGB > 0
+      ? `# Direct I/O (--load-mode dio --lazy-mode on) streams the ~${round1(ssdOffloadedTableGB)} GB O(1) sparse table lazily from ${storageSpec.shortLabel}, avoiding OS page-cache RAM bloat\n`
+      : '';
+  const unifiedSsdFlags =
+    gpu.isUnified && ssdOffloadedTableGB > 0
+      ? ` --load-mode dio --lazy-mode on ${formatLlamaCppOtFlag(model.sparseTableCliPattern)}`
+      : '';
   const unifiedMmapNote =
-    gpu.isUnified && sparseTableGB > 0
+    gpu.isUnified && sparseTableGB > 0 && ssdOffloadedTableGB <= 0
       ? `\n# Unified Memory shares GPU & RAM; keep --mmap enabled for NVMe-backed paging of the ~${round1(sparseTableGB)} GB sparse table`
       : '';
   return {
@@ -2642,7 +2801,7 @@ function buildRunCommand(
       gpu.isAppleSilicon && state.gpuCount > 1
         ? `Clustered Mac CLI (${state.gpuCount}x)`
         : 'llama.cpp CLI Command',
-    command: `${macClusterHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag} -c ${state.contextLength}${kvFlag} -fa on${unifiedMmapNote}`,
+    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on${unifiedMmapNote}`,
   };
 }
 
@@ -2807,6 +2966,43 @@ function buildSmartFixes(
       );
     }
 
+    // 1a. Priority Step 1 (Pure CPU & Unified Memory): Stream O(1) sparse lookup tables lazily from SSD (--load-mode dio --lazy-mode on)
+    if (breakdown.sparseTableGB > 0 && !state.offloadTables && !canHostRamOffloadTable) {
+      const simAfterSsd = calculateVramBreakdownInternal({ ...state, offloadTables: true }, true);
+      if (simAfterSsd.status !== 'oom') {
+        considerFix(
+          'ssd-stream-table',
+          (_sim, saved) => `Stream ${shortTableName} from SSD (-${round1(saved)} GB)`,
+          'Streams O(1) sparse lookup tables lazily from SSD via Direct I/O (--load-mode dio --lazy-mode on)',
+          { offloadTables: true },
+        );
+      } else {
+        // Still slightly over capacity after SSD table offload: check verified combo fixes!
+        if (!state.unifiedOverride && gpu.maxUsableRatio && gpu.defaultUsableRatio) {
+          considerFix(
+            'ssd-stream-table-raise-ram',
+            () =>
+              `SSD ${shortTableName} + Raise ${gpu.isCpuOnly ? 'RAM' : 'pool'} to ${Math.round((gpu.maxUsableRatio ?? 0.85) * 100)}%`,
+            'Combines O(1) SSD table streaming with higher usable RAM / wired GPU limit',
+            { offloadTables: true, unifiedOverride: true },
+          );
+        }
+        if (state.kvPrecisionId === 'fp16' && breakdown.kvCacheGB >= 0.35) {
+          const kvComboPatch: Partial<CalculatorState> =
+            !state.unifiedOverride && gpu.maxUsableRatio
+              ? { offloadTables: true, kvPrecisionId: 'q4', unifiedOverride: true }
+              : { offloadTables: true, kvPrecisionId: 'q4' };
+          considerFix(
+            'ssd-stream-table-kv-q4',
+            (_sim, saved) =>
+              `SSD ${shortTableName} + Q4 KV${kvComboPatch.unifiedOverride ? ` + ${Math.round((gpu.maxUsableRatio ?? 0.85) * 100)}% RAM` : ''} (-${round1(saved)} GB)`,
+            'Streams O(1) lookup table from SSD and quantizes KV cache to Q4',
+            kvComboPatch,
+          );
+        }
+      }
+    }
+
     // 1b. Strata Dynamic MoE Expert Streaming (discrete GPUs + sparse MoE):
     // Pins only the tiny non-expert backbone + KV in VRAM and caches hot experts dynamically while streaming cold experts from RAM!
     if (canHostRamOffloadTable && model.isMoE && breakdown.routedExpertsGB > 0.5) {
@@ -2955,6 +3151,54 @@ function buildSmartFixes(
           { quantId: qId },
         );
         break;
+      }
+    }
+
+    // Combo fix on CPU/Unified when SSD table alone wasn't enough: pair SSD table streaming with smaller quant
+    if (
+      breakdown.sparseTableGB > 0 &&
+      !state.offloadTables &&
+      !canHostRamOffloadTable &&
+      !candidates.some((c) => c.id === 'ssd-stream-table')
+    ) {
+      let foundSsdQuantCombo = false;
+      for (const qId of candidateQuants) {
+        const simCombo = calculateVramBreakdownInternal(
+          { ...state, offloadTables: true, quantId: qId },
+          true,
+        );
+        if (simCombo.status !== 'oom') {
+          const labelText =
+            qId === nativeId ? `Native ${simCombo.effectiveQuantLabel}` : simCombo.effectiveQuantLabel;
+          considerFix(
+            `ssd-stream-quant-${qId}`,
+            (_s, saved) => `SSD ${shortTableName} + ${labelText} (-${round1(saved)} GB)`,
+            'Streams O(1) sparse table lazily from SSD paired with a more compact quantization',
+            { offloadTables: true, quantId: qId },
+          );
+          foundSsdQuantCombo = true;
+          break;
+        }
+      }
+      if (!foundSsdQuantCombo && !state.unifiedOverride && gpu.maxUsableRatio) {
+        for (const qId of candidateQuants) {
+          const simCombo = calculateVramBreakdownInternal(
+            { ...state, offloadTables: true, quantId: qId, unifiedOverride: true },
+            true,
+          );
+          if (simCombo.status !== 'oom') {
+            const labelText =
+              qId === nativeId ? `Native ${simCombo.effectiveQuantLabel}` : simCombo.effectiveQuantLabel;
+            considerFix(
+              `ssd-stream-quant-ram-${qId}`,
+              (_s, saved) =>
+                `SSD ${shortTableName} + ${labelText} + ${Math.round((gpu.maxUsableRatio ?? 0.85) * 100)}% (-${round1(saved)} GB)`,
+              'Combines SSD sparse-table streaming, compact quantization, and raised RAM pool',
+              { offloadTables: true, quantId: qId, unifiedOverride: true },
+            );
+            break;
+          }
+        }
       }
     }
 
@@ -3321,6 +3565,18 @@ function calculateVramBreakdownInternal(
 ): VramBreakdown {
   const model = resolveModel(state.modelId, state.customModel);
   const gpu = getGpuPreset(state.gpuId, state.customGpu);
+  const ramType: SystemRamType = state.ramType ?? 'ddr5';
+  const storageType: StorageTierId = state.storageType ?? 'nvme4';
+  const ramSpec = getRamTypeSpec(ramType);
+  const storageSpec = getStorageTierSpec(storageType);
+  const displayGpu: GpuPreset =
+    isConsumerCpuPreset(gpu) && ramType !== 'ddr5'
+      ? {
+          ...gpu,
+          name: gpu.name.replace(/DDR5/g, ramSpec.shortLabel),
+          bandwidthGBs: Math.round(gpu.bandwidthGBs * ramSpec.bwScale),
+        }
+      : gpu;
   const effectiveGpuCount = isSingleNodeCpuOnly(gpu) ? 1 : Math.max(1, state.gpuCount);
   const isDistributedCpuCluster = Boolean(gpu.isClusterableCpu) && effectiveGpuCount > 1;
   const resolvedInterconnect: ClusterInterconnectSpec | null =
@@ -3367,6 +3623,7 @@ function calculateVramBreakdownInternal(
   let gpuWeightsGB = 0;
   let ramOffloadGB = 0;
   let offloadedTableGB = 0;
+  let ssdOffloadedTableGB = 0;
   let sparseTableGB = 0;
   let transformerLayersGB = 0;
   let nonLayerGB = 0;
@@ -3632,7 +3889,10 @@ function calculateVramBreakdownInternal(
         requiredHostRamGB = pinnedExpertsAndKvRamGB;
         if (nvmeExpertSpillGB > 0.1) {
           const recRamGB = Math.max(16, Math.ceil(pinnedExpertsAndKvRamGB / 0.85 / 16) * 16);
-          strataRamWarning = `Pinned expert pool (~${round1(pinnedExpertsAndKvRamGB)} GB) exceeds ~${round1(usableHostRamGB)} GB usable of your ${state.hostRamGB} GB Host RAM — ~${round1(nvmeExpertSpillGB)} GB spills to NVMe SSD (major decode slowdown). Use a smaller quant or ≥${recRamGB} GB RAM.`;
+          strataRamWarning =
+            storageType === 'sata'
+              ? `SATA SPILL — Severe Bottleneck (<3 tok/s): Pinned expert pool (~${round1(pinnedExpertsAndKvRamGB)} GB) exceeds ~${round1(usableHostRamGB)} GB usable of your ${state.hostRamGB} GB Host RAM — ~${round1(nvmeExpertSpillGB)} GB spills to SATA SSD (~0.35 GB/s random read). Use a smaller quant, NVMe SSD, or ≥${recRamGB} GB RAM.`
+              : `Pinned expert pool (~${round1(pinnedExpertsAndKvRamGB)} GB) exceeds ~${round1(usableHostRamGB)} GB usable of your ${state.hostRamGB} GB Host RAM — ~${round1(nvmeExpertSpillGB)} GB spills to ${storageSpec.shortLabel} SSD (major decode slowdown). Use a smaller quant or ≥${recRamGB} GB RAM.`;
         }
       } else {
         // Auto mode: report minimum pinned RAM for experts + streamed KV (lookup tables can live in RAM or fast NVMe O(1) mmap)
@@ -3689,6 +3949,11 @@ function calculateVramBreakdownInternal(
     } else {
       offloadedTableGB =
         canHostRamOffloadTable && state.offloadTables && sparseTableGB > 0 ? sparseTableGB : 0;
+      ssdOffloadedTableGB =
+        !canHostRamOffloadTable && state.offloadTables && sparseTableGB > 0 ? sparseTableGB : 0;
+      if (ssdOffloadedTableGB > 0) {
+        nvmeTableGB = ssdOffloadedTableGB;
+      }
 
       // Exact per-layer offloading using ONLY transformer layer bytes (excludes sparse tables, embeds, lm_head, vision, MTP)
       const layerOffloadGB =
@@ -3698,11 +3963,12 @@ function calculateVramBreakdownInternal(
             ? transformerLayersGB + nonLayerGB
             : weightPerLayerGB * clampedOffload;
       ramOffloadGB = offloadedTableGB + layerOffloadGB;
-      gpuWeightsGB = Math.max(0, totalWeightsGB - ramOffloadGB);
+      gpuWeightsGB = Math.max(0, totalWeightsGB - ramOffloadGB - ssdOffloadedTableGB);
       requiredHostRamGB = ramOffloadGB;
       ramResidentTableGB = offloadedTableGB;
     }
 
+    const isSsdTableOffloadActive = ssdOffloadedTableGB > 0.05;
     estimatedTokPerSec = round1(
       estimateDecodeTokPerSec(
         model,
@@ -3717,6 +3983,9 @@ function calculateVramBreakdownInternal(
         state.contextLength,
         state.clusterInterconnect,
         moeSpeedOpts,
+        ramType,
+        storageType,
+        isSsdTableOffloadActive,
       ),
     );
 
@@ -3734,6 +4003,10 @@ function calculateVramBreakdownInternal(
           offloadedTableGB > 0,
           state.contextLength,
           state.clusterInterconnect,
+          undefined,
+          ramType,
+          storageType,
+          isSsdTableOffloadActive,
         ),
       );
     }
@@ -3912,6 +4185,26 @@ function calculateVramBreakdownInternal(
   const roundedOverflowGB = round2(overflowGB);
   const roundedRamOffloadGB = round2(ramOffloadGB);
   const roundedOffloadedTableGB = round2(offloadedTableGB);
+  const roundedSsdOffloadedTableGB = round2(ssdOffloadedTableGB);
+  const displaySsdOffloadedTableGB = round1(roundedSsdOffloadedTableGB);
+  const isSsdTableActive = ssdOffloadedTableGB > 0.05;
+  const showRamTypeSelector =
+    state.mode === 'inference' &&
+    (isConsumerCpuPreset(gpu) ||
+      (!gpu.isCpuOnly &&
+        !gpu.isUnified &&
+        (clampedOffload > 0 ||
+          clampedMoeOffload > 0 ||
+          isMoeStreamingActive ||
+          ramStreamedKvGB > 0.05)));
+  const showStorageTierSelector =
+    state.mode === 'inference' &&
+    (isSsdTableActive ||
+      nvmeExpertSpillGB > 0.1 ||
+      (isMoeStreamingMode && nvmeTableGB > 0.1));
+  const effectiveHostRamBwGBs = isConsumerCpuPreset(gpu)
+    ? displayGpu.bandwidthGBs
+    : Math.round(CPU_DDR_BANDWIDTH_GBS * ramSpec.bwScale);
 
   // Single-source-of-truth 1-decimal display values so headline, badge, verdict, offload card, slider, and PNG card never contradict
   const displayOverflowGB =
@@ -3944,19 +4237,20 @@ function calculateVramBreakdownInternal(
     const comfort = status === 'tight' ? 'Fits tightly' : 'Fits comfortably';
     const isKvStreamNvmeBound =
       moeStreamingEngine === 'strata' && state.kvStreaming && nvmeExpertSpillGB > 0.1;
+    const diskBoundTag = storageType === 'sata' ? 'SATA-bound' : 'NVMe-bound';
     const ctxNote =
       maxSafeContextTokens >= 1048576
         ? isKvStreamNvmeBound
-          ? '1M+ max context (NVMe-bound)'
+          ? `1M+ max context (${diskBoundTag})`
           : '1M+ max context'
         : isContextArchCapped
           ? isKvStreamNvmeBound
-            ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (streamed ~${formatContextLabel(maxVramContextTokens)}, NVMe-bound)`
+            ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (streamed ~${formatContextLabel(maxVramContextTokens)}, ${diskBoundTag})`
             : moeStreamingEngine === 'strata' && state.kvStreaming
               ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (RAM-streamed KV ~${formatContextLabel(maxVramContextTokens)})`
               : `model native cap ${formatContextLabel(maxSafeContextTokens)} (VRAM allows ~${formatContextLabel(maxVramContextTokens)})`
           : isKvStreamNvmeBound
-            ? `room for ~${formatContextLabel(maxSafeContextTokens)} max context (NVMe-bound)`
+            ? `room for ~${formatContextLabel(maxSafeContextTokens)} max context (${diskBoundTag})`
             : `room for ~${formatContextLabel(maxSafeContextTokens)} max context`;
     const speedNote =
       estimatedTokPerSec !== null
@@ -3966,23 +4260,38 @@ function calculateVramBreakdownInternal(
         : '';
     const streamEngineLabel =
       moeStreamingEngine === 'llamacpp_lru' ? 'llama.cpp ClassLRU MoE cache' : 'Strata MoE streaming';
+    const ramTierSuffix = ramType !== 'ddr5' ? ` ${ramSpec.shortLabel}` : '';
     const ramPoolLabel =
-      moeStreamingEngine === 'llamacpp_lru' ? 'Host RAM mmap' : 'pinned Host RAM';
+      moeStreamingEngine === 'llamacpp_lru'
+        ? `Host${ramTierSuffix} RAM mmap`
+        : `pinned Host${ramTierSuffix} RAM`;
+    const spillTag =
+      nvmeExpertSpillGB > 0.1
+        ? storageType === 'sata'
+          ? ` · ${round1(nvmeExpertSpillGB)} GB SATA SPILL — Severe Bottleneck (<3 tok/s)`
+          : ` · ${round1(nvmeExpertSpillGB)} GB ${storageSpec.shortLabel} spill`
+        : '';
     const offloadNote = isDistributedCpuCluster
-      ? ` (distributed across ${effectiveGpuCount} CPU nodes via ${resolvedInterconnect?.shortLabel ?? '10G USB3 / Ethernet'})`
+      ? ` (distributed across ${effectiveGpuCount} CPU nodes via ${resolvedInterconnect?.shortLabel ?? '10G USB3 / Ethernet'}${isSsdTableActive ? ` · ${displaySsdOffloadedTableGB} GB table on ${storageSpec.shortLabel}` : ''})`
       : gpu.isCpuOnly
-        ? ' (pure CPU + system RAM, no GPU required)'
-        : isMoeStreamingActive
-          ? ` (${streamEngineLabel}: ${displayHotExpertCacheGB} GB VRAM hot cache · ~${Math.round(expertCacheHitRate * 100)}% est. hit · ~${round1(requiredHostRamGB)} GB ${ramPoolLabel}${offloadedTableGB > 0 ? ` + ${displayOffloadedTableGB} GB lookup table RAM/NVMe` : ''}${nvmeExpertSpillGB > 0.1 ? ` · ${round1(nvmeExpertSpillGB)} GB NVMe spill` : ''})`
-          : isMoeExpertOffloadActive
-            ? ` (${clampedMoeOffload}/${model.layers} MoE expert layers in ${displayRamOffloadGB} GB Host RAM; attention & KV stay on GPU)`
-            : offloadedTableGB > 0 && clampedOffload > 0
-              ? ` (${displayOffloadedTableGB} GB sparse table + ${clampedOffload} layers in ${displayRamOffloadGB} GB host RAM)`
-              : offloadedTableGB > 0
-                ? ` (${displayOffloadedTableGB} GB sparse table in host RAM)`
-                : clampedOffload > 0
-                  ? ` (${clampedOffload} layers in ${displayRamOffloadGB} GB system RAM)`
-                  : '';
+        ? isSsdTableActive
+          ? ` (pure CPU + ${ramType !== 'ddr5' ? `${ramSpec.shortLabel} ` : ''}system RAM · ${displaySsdOffloadedTableGB} GB sparse table streamed from ${storageSpec.shortLabel} O(1) lazy)`
+          : ramType !== 'ddr5' && isConsumerCpuPreset(gpu)
+            ? ` (pure CPU + ${ramSpec.shortLabel} system RAM, no GPU required)`
+            : ' (pure CPU + system RAM, no GPU required)'
+        : isSsdTableActive
+          ? ` (${displaySsdOffloadedTableGB} GB sparse table streamed from ${storageSpec.shortLabel} O(1) lazy)`
+          : isMoeStreamingActive
+            ? ` (${streamEngineLabel}: ${displayHotExpertCacheGB} GB VRAM hot cache · ~${Math.round(expertCacheHitRate * 100)}% est. hit · ~${round1(requiredHostRamGB)} GB ${ramPoolLabel}${offloadedTableGB > 0 ? ` + ${displayOffloadedTableGB} GB lookup table RAM/${storageSpec.shortLabel}` : ''}${spillTag})`
+            : isMoeExpertOffloadActive
+              ? ` (${clampedMoeOffload}/${model.layers} MoE expert layers in ${displayRamOffloadGB} GB Host${ramTierSuffix} RAM; attention & KV stay on GPU)`
+              : offloadedTableGB > 0 && clampedOffload > 0
+                ? ` (${displayOffloadedTableGB} GB sparse table + ${clampedOffload} layers in ${displayRamOffloadGB} GB host${ramTierSuffix} RAM)`
+                : offloadedTableGB > 0
+                  ? ` (${displayOffloadedTableGB} GB sparse table in host RAM)`
+                  : clampedOffload > 0
+                    ? ` (${clampedOffload} layers in ${displayRamOffloadGB} GB${ramTierSuffix} system RAM)`
+                    : '';
     const leadWord = isMoeStreamingActive
       ? status === 'tight'
         ? 'Streams tightly'
@@ -4015,11 +4324,12 @@ function calculateVramBreakdownInternal(
   const runCmd = buildRunCommand(
     state,
     model,
-    gpu,
+    displayGpu,
     clampedOffload,
     clampedMoeOffload,
     offloadedTableGB,
     sparseTableGB,
+    ssdOffloadedTableGB,
     isMoeStreamingMode
       ? {
           status,
@@ -4046,7 +4356,7 @@ function calculateVramBreakdownInternal(
 
   return {
     resolvedModel: model,
-    resolvedGpu: gpu,
+    resolvedGpu: displayGpu,
     nativeQuantId,
     effectiveQuantLabel,
     upcastWarning,
@@ -4058,6 +4368,14 @@ function calculateVramBreakdownInternal(
     gpuWeightsGB: round2(gpuWeightsGB),
     ramOffloadGB: roundedRamOffloadGB,
     offloadedTableGB: roundedOffloadedTableGB,
+    ssdOffloadedTableGB: roundedSsdOffloadedTableGB,
+    displaySsdOffloadedTableGB,
+    isSsdTableActive,
+    ramType,
+    storageType,
+    showRamTypeSelector,
+    showStorageTierSelector,
+    effectiveHostRamBwGBs,
     sparseTableGB: round2(sparseTableGB),
     transformerLayersGB: round2(transformerLayersGB),
     nonLayerGB: round2(nonLayerGB),
@@ -4411,14 +4729,18 @@ export function buildContextCliffSeries(
 
 export function evaluateHardwareMatrix(state: CalculatorState): readonly HardwareMatrixRow[] {
   const model = resolveModel(state.modelId, state.customModel);
+  const sourceGpu = getGpuPreset(state.gpuId, state.customGpu);
+  const sourceIsCpuOrUnified = Boolean(sourceGpu.isCpuOnly || sourceGpu.isUnified);
 
   return GPU_PRESETS.map((gpu) => {
+    const targetIsCpuOrUnified = Boolean(gpu.isCpuOnly || gpu.isUnified);
     const singleGpuState: CalculatorState = {
       ...state,
       gpuId: gpu.id,
       gpuCount: 1,
       offloadLayers: 0,
       moeOffloadLayers: 0,
+      offloadTables: sourceIsCpuOrUnified === targetIsCpuOrUnified ? state.offloadTables : false,
     };
     const res = calculateVramBreakdownInternal(singleGpuState, true);
     const cluster = getGpuClusterSpec(gpu);
@@ -4488,6 +4810,10 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
                 res.offloadedTableGB > 0,
                 state.contextLength,
                 'auto',
+                undefined,
+                state.ramType,
+                state.storageType,
+                res.isSsdTableActive,
               ),
             )
         : null;
@@ -4501,7 +4827,7 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
         : null;
 
     return {
-      gpu,
+      gpu: res.resolvedGpu,
       usableVramGB: res.usableGpuCapacityGB,
       status: res.status,
       utilizationPct: res.utilizationPct,
@@ -4690,6 +5016,16 @@ export function buildSpecCardViewModel(
     if (breakdown.isMoeStreamingActive) {
       archParts.push(`~${round1(breakdown.requiredHostRamGB)} GB RAM`);
     }
+    if (breakdown.showRamTypeSelector && breakdown.ramType !== 'ddr5') {
+      archParts.push(getRamTypeSpec(breakdown.ramType).shortLabel);
+    }
+    if (breakdown.isSsdTableActive) {
+      archParts.push(
+        `SSD Table (-${breakdown.displaySsdOffloadedTableGB} GB · ${getStorageTierSpec(breakdown.storageType).shortLabel})`,
+      );
+    } else if (breakdown.showStorageTierSelector && breakdown.storageType !== 'nvme4') {
+      archParts.push(getStorageTierSpec(breakdown.storageType).shortLabel);
+    }
   } else {
     const engineLabel = gpu.isAppleSilicon ? 'MLX' : gpu.isCpuOnly ? 'PyTorch CPU' : 'PyTorch';
     const optLabel = gpu.isAppleSilicon
@@ -4719,7 +5055,9 @@ export function buildSpecCardViewModel(
       ? `OOM OVERFLOW (+${displayOverflowGB} GB)`
       : breakdown.isMoeStreamingActive
         ? breakdown.nvmeExpertSpillGB > 0.1
-          ? `STREAM · NVME SPILL`
+          ? breakdown.storageType === 'sata'
+            ? `SATA SPILL (<3 TOK/S)`
+            : `STREAM · NVME SPILL`
           : breakdown.hotExpertFraction < 0.02
             ? `TIGHT / LOW CACHE`
             : `STREAMING (${Math.round(breakdown.expertCacheHitRate * 100)}% HIT)`
@@ -4795,6 +5133,7 @@ export function buildSpecCardViewModel(
     breakdown.moeStreamingEngine === 'strata' &&
     state.kvStreaming &&
     breakdown.nvmeExpertSpillGB > 0.1;
+  const cardDiskBoundTag = breakdown.storageType === 'sata' ? 'SATA-bound' : 'NVMe-bound';
 
   const kpis = [
     {
@@ -4802,19 +5141,19 @@ export function buildSpecCardViewModel(
       value:
         breakdown.maxSafeContextTokens >= 1048576
           ? isKvStreamNvmeBound
-            ? '1M+ (NVMe-bound)'
+            ? `1M+ (${cardDiskBoundTag})`
             : '1M+ tokens'
           : breakdown.maxSafeContextTokens > 0
             ? `~${formatContextLabel(breakdown.maxSafeContextTokens)} tokens`
             : 'Weights exceed VRAM',
       sublabel: breakdown.isContextArchCapped
         ? isKvStreamNvmeBound
-          ? `Model cap (1M+ NVMe-bound)`
+          ? `Model cap (1M+ ${cardDiskBoundTag})`
           : state.mode === 'inference' && breakdown.moeStreamingEngine === 'strata' && state.kvStreaming
             ? `Model cap (RAM KV ~${formatContextLabel(breakdown.maxVramContextTokens)})`
             : `Model cap (VRAM ~${formatContextLabel(breakdown.maxVramContextTokens)})`
         : isKvStreamNvmeBound
-          ? 'NVMe-bound (spills from RAM)'
+          ? `${cardDiskBoundTag} (spills from RAM)`
           : state.mode === 'inference' && breakdown.minExpertCacheFloorGB > 0.05
             ? `Keeps ≥${round1(breakdown.minExpertCacheFloorGB)} GB GPU cache`
             : undefined,
@@ -4973,6 +5312,8 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (state.moeOffloadLayers > 0) params.set('moff', String(state.moeOffloadLayers));
     if (state.llamaMoeCache) params.set('lmc', '1');
     if (state.hostRamGB > 0) params.set('hram', String(state.hostRamGB));
+    if (state.ramType && state.ramType !== 'ddr5') params.set('ramt', state.ramType);
+    if (state.storageType && state.storageType !== 'nvme4') params.set('ssd', state.storageType);
     if (state.kvStreaming) params.set('kvstr', '1');
     if (state.prefixCacheShare > 0) params.set('pcache', String(Math.round(state.prefixCacheShare * 100)));
   }
@@ -5222,6 +5563,17 @@ export function parseStateFromSearch(search: string): CalculatorState {
       ? Math.round(hostRamNum)
       : 0;
 
+  const ramtRaw = params.get('ramt');
+  const validRamType: SystemRamType =
+    ramtRaw === 'ddr5' || ramtRaw === 'ddr4' || ramtRaw === 'ddr3'
+      ? ramtRaw
+      : DEFAULT_CALCULATOR_STATE.ramType;
+  const ssdRaw = params.get('ssd');
+  const validStorageType: StorageTierId =
+    ssdRaw === 'nvme4' || ssdRaw === 'nvme3' || ssdRaw === 'sata'
+      ? ssdRaw
+      : DEFAULT_CALCULATOR_STATE.storageType;
+
   return {
     modelId: validModel,
     customModel,
@@ -5249,6 +5601,8 @@ export function parseStateFromSearch(search: string): CalculatorState {
     llamaMoeCache: params.get('lmc') === '1',
     offloadTables: params.get('otab') === '1',
     hostRamGB: validHostRam,
+    ramType: validRamType,
+    storageType: validStorageType,
     kvStreaming: params.get('kvstr') === '1',
   };
 }
