@@ -1260,110 +1260,49 @@ export function computeZipfianExpertHitRate(
 }
 
 /**
- * Splits model inference weights into 4 physically distinct buckets at the selected quant:
+ * Splits model inference weights into physically distinct buckets at the selected quant and sums them bottom-up:
  * 1. sparseTableGB: O(1) sparse lookup tables (N-gram, Engram, Gemma-4 PLE, >1.5B 2D tables)
- * 2. transformerLayersGB: ONLY transformer layer weights (layers.0..L-1) for exact per-layer offloading
- * 3. nonLayerGB: embed_tokens, lm_head, vision/audio encoders, MTP heads, and final norms
- * Guarantees weightPerLayerGB = transformerLayersGB / layers (never uniform totalWeights / layers!).
+ * 2. routedExpertsGB: Routed MoE experts (streamable via Strata / llama.cpp ClassLRU / --n-cpu-moe)
+ * 3. nonExpertLayerGB: Always-active transformer layer weights (attention, SSM/DeltaNet, shared experts, routers)
+ * 4. nonLayerGB: embed_tokens, lm_head, vision/audio encoders, MTP heads, and final norms
+ *
+ * Strictly computes each bucket at its own precision and sums bottom-up so higher-bpw sparse lookup tables
+ * (e.g. FP8 N-gram/Engram tables in NVFP4/AWQ/GPTQ checkpoints) NEVER steal bytes from core weights.
  */
 export function computeInferenceWeightBuckets(
   model: ModelPreset,
   quantId: QuantId,
 ): WeightBuckets {
-  const wCalc = computeInferenceWeightsGB(model, quantId);
-  const totalWeightsGB = wCalc.weightsGB;
   const nativeId = getModelNativeQuantId(model);
   const isAtNativeQuant = quantId === 'native' || quantId === nativeId;
+  const effectiveQuantId = quantId === 'native' ? 'fp16' : quantId;
+  const quant = getQuantFormat(effectiveQuantId);
 
-  const sparseParamsB = model.sparseTableParamsB ?? model.pleParamsB ?? 0;
-  let rawTableGB = 0;
+  // Exact parameter partition (strictly sums to model.totalParamsB)
+  const sparseParamsB = Math.min(
+    model.totalParamsB * 0.65,
+    Math.max(0, model.sparseTableParamsB ?? model.pleParamsB ?? 0),
+  );
+  const nonTableParamsB = Math.max(0.05, model.totalParamsB - sparseParamsB);
+  const estEmbedParamsB =
+    (model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2)) / 1e9;
 
-  if (isAtNativeQuant && model.offloadableTableGB && model.offloadableTableGB > 0) {
-    rawTableGB = model.offloadableTableGB;
-  } else if (sparseParamsB > 0) {
-    let tableBpw: number;
-    if (isAtNativeQuant && model.sparseTableNativeBpw) {
-      tableBpw = model.sparseTableNativeBpw;
-    } else if (quantId === 'fp32') {
-      tableBpw = 32;
-    } else if (quantId === 'fp16') {
-      tableBpw = 16;
-    } else if (quantId === 'fp8') {
-      tableBpw = 8;
-    } else if (isGpuOnlyQuant(quantId)) {
-      // Sparse nn.Embedding lookup tables in 4-bit GPU checkpoints stay in FP8 (or native table precision), not 4-bit GEMM
-      tableBpw = model.sparseTableNativeBpw ? Math.min(model.sparseTableNativeBpw, 16) : 8;
-    } else {
-      const qBpw = getQuantFormat(quantId).bpw;
-      // Small PLE tables (<= 5B, e.g. Gemma 4 E2B/E4B) follow llama.cpp Q6_K embedding retention in low-bit GGUFs
-      tableBpw = model.pleParamsB && sparseParamsB <= 5 ? Math.max(qBpw, 6.6) : qBpw;
-    }
-    rawTableGB = (sparseParamsB * 1e9 * (tableBpw / 8)) / GIB;
-  } else if (model.offloadableTableGB && model.offloadableTableGB > 0) {
-    const nativeBpw = model.nativeWeightsBpw ?? getNominalQuantBpw(nativeId, model);
-    rawTableGB = model.offloadableTableGB * (wCalc.effectiveBpw / Math.max(1, nativeBpw));
-  }
-
-  const sparseTableGB = rawTableGB > 0 ? Math.min(rawTableGB, totalWeightsGB * 0.65) : 0;
-  const nonTableWeightsGB = Math.max(0, totalWeightsGB - sparseTableGB);
-
-  let transformerLayersGB = 0;
-  let nonLayerGB = 0;
-
-  if (
-    isAtNativeQuant &&
-    model.transformerLayersNativeGB &&
-    model.transformerLayersNativeGB > 0
-  ) {
-    transformerLayersGB = Math.min(nonTableWeightsGB, model.transformerLayersNativeGB);
-    nonLayerGB = Math.max(0, nonTableWeightsGB - transformerLayersGB);
+  let layerParamsB: number;
+  let nonLayerParamsB: number;
+  if (model.transformerLayersParamsB && model.transformerLayersParamsB > 0) {
+    layerParamsB = Math.min(nonTableParamsB, model.transformerLayersParamsB);
+    nonLayerParamsB = Math.max(0, nonTableParamsB - layerParamsB);
+  } else if (model.nonLayerParamsB !== undefined && model.nonLayerParamsB >= 0) {
+    nonLayerParamsB = Math.min(nonTableParamsB * 0.45, model.nonLayerParamsB);
+    layerParamsB = Math.max(0, nonTableParamsB - nonLayerParamsB);
   } else {
-    const nonTableParamsB = Math.max(0.05, model.totalParamsB - sparseParamsB);
-    const estEmbedParamsB =
-      (model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2)) / 1e9;
-    const nonLayerParamsB =
-      model.nonLayerParamsB ??
-      (model.transformerLayersParamsB
-        ? Math.max(0, nonTableParamsB - model.transformerLayersParamsB)
-        : Math.min(nonTableParamsB * 0.45, estEmbedParamsB));
-
-    if (
-      isAtNativeQuant &&
-      isGpuOnlyQuant(quantId) &&
-      wCalc.effectiveBpw < 10 &&
-      nonLayerParamsB > 0
-    ) {
-      // In native 4-bit/FP8 checkpoints, embeddings/lm_head/vision/MTP typically remain BF16 (2 B/param)
-      nonLayerGB = Math.min(nonTableWeightsGB * 0.45, (nonLayerParamsB * 1e9 * 2) / GIB);
-      transformerLayersGB = Math.max(0, nonTableWeightsGB - nonLayerGB);
-    } else {
-      const layerParamsB =
-        model.transformerLayersParamsB ??
-        Math.max(nonTableParamsB * 0.55, nonTableParamsB - nonLayerParamsB);
-      const layerShare = Math.min(0.998, Math.max(0.2, layerParamsB / nonTableParamsB));
-      transformerLayersGB = nonTableWeightsGB * layerShare;
-      nonLayerGB = Math.max(0, nonTableWeightsGB - transformerLayersGB);
-    }
+    nonLayerParamsB = Math.min(nonTableParamsB * 0.45, estEmbedParamsB);
+    layerParamsB = Math.max(0, nonTableParamsB - nonLayerParamsB);
   }
 
-  const weightPerLayerGB = transformerLayersGB / Math.max(1, model.layers);
-
-  // Separate routed MoE expert pool from the always-resident non-expert backbone (strictly conserving mass!)
-  let routedExpertsGB = 0;
+  let routedParamsB = 0;
   let activeRoutedShare = 0;
-  if (model.isMoE && transformerLayersGB > 0) {
-    const nonTableParamsB = Math.max(0.05, model.totalParamsB - sparseParamsB);
-    const estEmbedParamsB =
-      (model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2)) / 1e9;
-    const estNonLayerParamsB =
-      model.nonLayerParamsB ??
-      (model.transformerLayersParamsB
-        ? Math.max(0, nonTableParamsB - model.transformerLayersParamsB)
-        : Math.min(nonTableParamsB * 0.45, estEmbedParamsB));
-    const layerParamsB =
-      model.transformerLayersParamsB ??
-      Math.max(nonTableParamsB * 0.55, nonTableParamsB - estNonLayerParamsB);
-
+  if (model.isMoE && layerParamsB > 0) {
     const E = Math.max(4, model.numExperts ?? 64);
     const k = Math.max(
       1,
@@ -1375,29 +1314,14 @@ export function computeInferenceWeightBuckets(
     );
     const maxAnalyticalRoutedShare = E >= 128 ? 0.985 : 0.965;
 
-    if (
-      isAtNativeQuant &&
-      model.routedExpertsNativeGB &&
-      model.routedExpertsNativeGB > 0
-    ) {
-      routedExpertsGB = Math.min(transformerLayersGB * 0.99, model.routedExpertsNativeGB);
-    } else if (model.routedExpertsParamsB && model.routedExpertsParamsB > 0) {
-      const routedShareOfLayers = Math.min(
-        0.985,
-        Math.max(0.1, model.routedExpertsParamsB / Math.max(0.1, layerParamsB)),
-      );
-      routedExpertsGB = transformerLayersGB * routedShareOfLayers;
+    if (model.routedExpertsParamsB && model.routedExpertsParamsB > 0) {
+      routedParamsB = Math.min(layerParamsB * 0.985, model.routedExpertsParamsB);
     } else {
       const inactiveParamsB = Math.max(0, nonTableParamsB - model.activeParamsB);
-      const estRoutedB = Math.min(
+      routedParamsB = Math.min(
         layerParamsB * maxAnalyticalRoutedShare,
-        inactiveParamsB * (E / Math.max(1, E - k)),
+        Math.max(layerParamsB * 0.15, inactiveParamsB * (E / Math.max(1, E - k))),
       );
-      const routedShareOfLayers = Math.min(
-        maxAnalyticalRoutedShare,
-        Math.max(0.15, estRoutedB / Math.max(0.1, layerParamsB)),
-      );
-      routedExpertsGB = transformerLayersGB * routedShareOfLayers;
     }
 
     if (model.activeRoutedParamsB && model.activeRoutedParamsB > 0) {
@@ -1406,66 +1330,172 @@ export function computeInferenceWeightBuckets(
         Math.max(0.05, model.activeRoutedParamsB / Math.max(0.1, model.activeParamsB)),
       );
     } else {
-      const estRoutedParamsB =
-        model.routedExpertsParamsB ??
-        Math.min(
-          layerParamsB * maxAnalyticalRoutedShare,
-          Math.max(0, nonTableParamsB - model.activeParamsB) * (E / Math.max(1, E - k)),
-        );
-      const estActiveRoutedB = estRoutedParamsB * (k / E);
+      const estActiveRoutedB = routedParamsB * (k / E);
       activeRoutedShare = Math.min(
         0.92,
         Math.max(0.15, estActiveRoutedB / Math.max(0.1, model.activeParamsB)),
       );
     }
   }
+  const nonExpertLayerParamsB = Math.max(0, layerParamsB - routedParamsB);
 
-  let nonExpertWeightsGB = Math.max(0, totalWeightsGB - sparseTableGB - routedExpertsGB);
-  let finalTotalWeightsGB = totalWeightsGB;
-  let finalEffectiveBpw = wCalc.effectiveBpw;
+  // Branch A: Exact measured native safetensors checkpoint ground truth (e.g. live HF safetensors headers or DeepSeek-V4.1 MXFP4+FP8)
+  if (isAtNativeQuant && model.nativeWeightsBpw) {
+    const wCalc = computeInferenceWeightsGB(model, quantId);
+    const totalWeightsGB = wCalc.weightsGB;
+    let rawTableGB = 0;
+    if (model.offloadableTableGB && model.offloadableTableGB > 0) {
+      rawTableGB = model.offloadableTableGB;
+    } else if (sparseParamsB > 0) {
+      const tBpw = model.sparseTableNativeBpw ?? wCalc.effectiveBpw;
+      rawTableGB = (sparseParamsB * 1e9 * (tBpw / 8)) / GIB;
+    }
+    const sparseTableGB = rawTableGB > 0 ? Math.min(rawTableGB, totalWeightsGB * 0.65) : 0;
+    const nonTableWeightsGB = Math.max(0, totalWeightsGB - sparseTableGB);
 
-  // Sub-4-bit GGUF K/IQ quants (Q3_K_M, Q2_K, IQ2_S) keep always-active non-expert layers
-  // (attention, SSM/DeltaNet, shared experts, routers, embeddings/lm_head) at higher precision (~4.8 bpw)
-  // rather than compressing them down to 2.9-3.9 bpw.
-  const sub4BackboneFloorBpw =
-    model.isMoE && !isAtNativeQuant && !isGpuOnlyQuant(quantId) && wCalc.activeBpw < 4.5
-      ? 4.8
-      : wCalc.activeBpw;
-  const baseNonExpertBpw = Math.max(wCalc.activeBpw, wCalc.effectiveBpw);
+    let transformerLayersGB = 0;
+    let nonLayerGB = 0;
+    if (model.transformerLayersNativeGB && model.transformerLayersNativeGB > 0) {
+      transformerLayersGB = Math.min(nonTableWeightsGB, model.transformerLayersNativeGB);
+      nonLayerGB = Math.max(0, nonTableWeightsGB - transformerLayersGB);
+    } else if (isGpuOnlyQuant(quantId) && wCalc.effectiveBpw < 10 && nonLayerParamsB > 0) {
+      nonLayerGB = Math.min(nonTableWeightsGB * 0.45, (nonLayerParamsB * 1e9 * 2) / GIB);
+      transformerLayersGB = Math.max(0, nonTableWeightsGB - nonLayerGB);
+    } else {
+      const layerShare = Math.min(0.998, Math.max(0.2, layerParamsB / nonTableParamsB));
+      transformerLayersGB = nonTableWeightsGB * layerShare;
+      nonLayerGB = Math.max(0, nonTableWeightsGB - transformerLayersGB);
+    }
 
-  if (sub4BackboneFloorBpw > baseNonExpertBpw && nonExpertWeightsGB > 0) {
-    const scale = sub4BackboneFloorBpw / Math.max(0.5, baseNonExpertBpw);
-    const upgradedNonExpertGB = nonExpertWeightsGB * scale;
-    const deltaGB = upgradedNonExpertGB - nonExpertWeightsGB;
-    const nonExpertInLayersGB = Math.max(0, transformerLayersGB - routedExpertsGB);
-    const layerRatio =
-      nonExpertWeightsGB > 0 ? Math.min(1, nonExpertInLayersGB / nonExpertWeightsGB) : 0.5;
-    transformerLayersGB += deltaGB * layerRatio;
-    nonLayerGB += deltaGB * (1 - layerRatio);
-    nonExpertWeightsGB = upgradedNonExpertGB;
-    finalTotalWeightsGB = totalWeightsGB + deltaGB;
-    finalEffectiveBpw = round2(
-      (finalTotalWeightsGB * GIB * 8) / Math.max(1, model.totalParamsB * 1e9),
-    );
+    let routedExpertsGB = 0;
+    if (model.isMoE && transformerLayersGB > 0) {
+      if (model.routedExpertsNativeGB && model.routedExpertsNativeGB > 0) {
+        routedExpertsGB = Math.min(transformerLayersGB * 0.99, model.routedExpertsNativeGB);
+      } else {
+        const routedShare = Math.min(0.985, Math.max(0.1, routedParamsB / Math.max(0.05, layerParamsB)));
+        routedExpertsGB = transformerLayersGB * routedShare;
+      }
+    }
+    const nonExpertWeightsGB = Math.max(0, totalWeightsGB - sparseTableGB - routedExpertsGB);
+    return {
+      totalWeightsGB,
+      sparseTableGB,
+      transformerLayersGB,
+      nonLayerGB,
+      routedExpertsGB,
+      nonExpertWeightsGB,
+      routedExpertPerLayerGB: routedExpertsGB / Math.max(1, model.layers),
+      activeRoutedShare,
+      weightPerLayerGB: transformerLayersGB / Math.max(1, model.layers),
+      effectiveBpw: wCalc.effectiveBpw,
+      activeBpw: wCalc.activeBpw,
+      nonExpertActiveBpw: wCalc.activeBpw,
+      label: wCalc.label,
+    };
   }
 
-  const finalWeightPerLayerGB = transformerLayersGB / Math.max(1, model.layers);
-  const routedExpertPerLayerGB = routedExpertsGB / Math.max(1, model.layers);
+  // Branch B: Independent bottom-up per-bucket sizing (never subtracts a higher-bpw sparse table from a flat total!)
+  const isGpu4Bit =
+    quant.id === 'nvfp4' ||
+    quant.id === 'mxfp4' ||
+    quant.id === 'awq' ||
+    quant.id === 'gptq';
+  const isLowBitGguf =
+    quant.id === 'q4_k_m' ||
+    quant.id === 'q3_k_m' ||
+    quant.id === 'q2_k' ||
+    quant.id === 'iq2_s';
+
+  // 1. Sparse Lookup Table bucket (N-gram / Engram / PLE)
+  let sparseTableGB = 0;
+  if (isAtNativeQuant && model.offloadableTableGB && model.offloadableTableGB > 0) {
+    sparseTableGB = model.offloadableTableGB;
+  } else if (sparseParamsB > 0) {
+    let tableBpw: number;
+    if (isAtNativeQuant && model.sparseTableNativeBpw) {
+      tableBpw = model.sparseTableNativeBpw;
+    } else if (quant.id === 'fp32') {
+      tableBpw = 32;
+    } else if (quant.id === 'fp16') {
+      tableBpw = 16;
+    } else if (quant.id === 'fp8') {
+      tableBpw = 8;
+    } else if (isGpu4Bit) {
+      // Sparse nn.Embedding lookup tables in 4-bit GPU formats (NVFP4/MXFP4/AWQ/GPTQ) stay in FP8/Q8 (~8 bpw), not 4-bit GEMM
+      tableBpw = model.sparseTableNativeBpw ? Math.min(model.sparseTableNativeBpw, 8) : 8;
+    } else {
+      // Small PLE tables (<= 5B, e.g. Gemma 4 E2B/E4B) follow llama.cpp Q6_K embedding retention in low-bit GGUFs
+      tableBpw = model.pleParamsB && sparseParamsB <= 5 ? Math.max(quant.bpw, 6.6) : quant.bpw;
+    }
+    sparseTableGB = (sparseParamsB * 1e9 * (tableBpw / 8)) / GIB;
+  } else if (model.offloadableTableGB && model.offloadableTableGB > 0) {
+    const nativeBpw = getNominalQuantBpw(nativeId, model);
+    sparseTableGB = model.offloadableTableGB * (quant.bpw / Math.max(1, nativeBpw));
+  }
+
+  // 2. Routed MoE Experts bucket
+  const expertBpw = quant.bpw;
+  const routedExpertsGB = (routedParamsB * 1e9 * (expertBpw / 8)) / GIB;
+
+  // 3. Always-active Non-Expert Transformer Layers bucket (attention, SSM/DeltaNet, shared experts, routers)
+  // Sub-4-bit GGUF K/IQ quants (Q3_K_M, Q2_K, IQ2_S) keep always-active MoE backbone at ~4.8 bpw
+  const isSub4GgufMoE =
+    model.isMoE && !isAtNativeQuant && !isGpuOnlyQuant(quantId) && quant.bpw < 4.5;
+  const nonExpertLayerBpw = isSub4GgufMoE ? 4.8 : quant.bpw;
+  const nonExpertLayerGB = (nonExpertLayerParamsB * 1e9 * (nonExpertLayerBpw / 8)) / GIB;
+
+  // 4. Non-Layer Weights bucket (embed_tokens, lm_head, vision/audio encoders, MTP heads)
+  const embedParamsInNonLayer = Math.min(nonLayerParamsB, estEmbedParamsB);
+  const otherNonLayerParams = Math.max(0, nonLayerParamsB - embedParamsInNonLayer);
+  const embedFractionOfTotal = estEmbedParamsB / Math.max(0.05, model.totalParamsB);
+
+  let embedBpw = quant.bpw;
+  let otherNonLayerBpw = quant.bpw;
+
+  if (isAtNativeQuant && isGpuOnlyQuant(quantId) && quant.bpw < 10) {
+    // Native FP8/MXFP4/NVFP4 checkpoints keep embed_tokens & lm_head in BF16 (16 bpw)
+    embedBpw = 16;
+    otherNonLayerBpw = quant.bpw;
+  } else if (isGpu4Bit) {
+    // 4-bit GPU checkpoints (NVFP4/MXFP4/AWQ/GPTQ) keep embed_tokens & lm_head at ~8 bpw (FP8/Q8)
+    embedBpw = 8;
+    otherNonLayerBpw = quant.bpw;
+  } else if (isLowBitGguf) {
+    if (embedFractionOfTotal > 0.14) {
+      // Small, huge-vocab models (e.g. Gemma 256K 1B-4B) keep token_embd/lm_head in Q6_K (~6.6 bpw)
+      embedBpw = 6.6;
+    } else if (isSub4GgufMoE) {
+      embedBpw = 4.8;
+    }
+    otherNonLayerBpw = isSub4GgufMoE ? 4.8 : quant.bpw;
+  }
+
+  const nonLayerGB =
+    (embedParamsInNonLayer * 1e9 * (embedBpw / 8) +
+      otherNonLayerParams * 1e9 * (otherNonLayerBpw / 8)) /
+    GIB;
+
+  // Bottom-up totals (strictly conserving mass across all buckets!)
+  const transformerLayersGB = routedExpertsGB + nonExpertLayerGB;
+  const nonExpertWeightsGB = nonExpertLayerGB + nonLayerGB;
+  const totalWeightsGB = nonExpertWeightsGB + routedExpertsGB + sparseTableGB;
+  const effectiveBpw = round2((totalWeightsGB * GIB * 8) / Math.max(1, model.totalParamsB * 1e9));
+  const nonExpertActiveBpw = isSub4GgufMoE ? 4.8 : quant.bpw;
 
   return {
-    totalWeightsGB: finalTotalWeightsGB,
+    totalWeightsGB,
     sparseTableGB,
     transformerLayersGB,
     nonLayerGB,
     routedExpertsGB,
     nonExpertWeightsGB,
-    routedExpertPerLayerGB,
+    routedExpertPerLayerGB: routedExpertsGB / Math.max(1, model.layers),
     activeRoutedShare,
-    weightPerLayerGB: finalWeightPerLayerGB,
-    effectiveBpw: finalEffectiveBpw,
-    activeBpw: wCalc.activeBpw,
-    nonExpertActiveBpw: Math.max(wCalc.activeBpw, sub4BackboneFloorBpw),
-    label: wCalc.label,
+    weightPerLayerGB: transformerLayersGB / Math.max(1, model.layers),
+    effectiveBpw,
+    activeBpw: quant.bpw,
+    nonExpertActiveBpw,
+    label: quant.shortLabel,
   };
 }
 
@@ -1482,11 +1512,11 @@ function computeUpcastWarning(model: ModelPreset, selectedQuantId: QuantId): str
   const selectedNominalBpw = getNominalQuantBpw(selectedQuantId, model);
   if (selectedNominalBpw <= nativeNominalBpw + 0.1) return null;
 
-  const nativeWeights = computeInferenceWeightsGB(model, nativeId);
-  const selectedWeights = computeInferenceWeightsGB(model, selectedQuantId);
-  if (selectedWeights.weightsGB <= nativeWeights.weightsGB * 1.04) return null;
+  const nativeWeights = computeInferenceWeightBuckets(model, nativeId);
+  const selectedWeights = computeInferenceWeightBuckets(model, selectedQuantId);
+  if (selectedWeights.totalWeightsGB <= nativeWeights.totalWeightsGB * 1.04) return null;
 
-  const ratio = selectedWeights.weightsGB / Math.max(0.01, nativeWeights.weightsGB);
+  const ratio = selectedWeights.totalWeightsGB / Math.max(0.01, nativeWeights.totalWeightsGB);
   const ratioRounded = round1(ratio);
   const ratioStr = Number.isInteger(ratioRounded) ? String(Math.round(ratioRounded)) : String(ratioRounded);
   return `Upcasting from native ${nativeWeights.label} to ${selectedWeights.label} uses ~${ratioStr}× more VRAM with no quality gain.`;
@@ -1791,8 +1821,60 @@ export function estimateDecodeTokPerSec(
   moeStreamingOpts?: MoeStreamingSpeedOpts,
 ): number {
   const activeParamsB = useDenseActive ? model.totalParamsB : model.activeParamsB;
-  const activeWeightsGB = (activeParamsB * 1e9 * (bpw / 8)) / GIB;
   const effectiveNodes = isSingleNodeCpuOnly(gpu) ? 1 : Math.max(1, gpuCount);
+
+  // Coupon-collector MoE multi-batch active routed-expert scaling:
+  // Across batchSize > 1 concurrent sequences, non-expert weights are shared 1x while distinct routed experts
+  // activated per layer grow as E * (1 - (1 - k/E)^batchSize), preventing unrealistic 2.0x linear MoE scaling!
+  const sparseParamsBForRouting = Math.min(
+    model.totalParamsB * 0.65,
+    Math.max(0, model.sparseTableParamsB ?? model.pleParamsB ?? 0),
+  );
+  const nonTableParamsBForRouting = Math.max(0.05, model.totalParamsB - sparseParamsBForRouting);
+  const moeE = Math.max(4, model.numExperts ?? 64);
+  const moeK = Math.max(
+    1,
+    Math.min(
+      moeE - 1,
+      model.expertsPerTok ??
+        Math.max(1, Math.round(moeE * Math.min(0.35, model.activeParamsB / nonTableParamsBForRouting))),
+    ),
+  );
+  const uniqueBatchExperts =
+    model.isMoE && !useDenseActive && batchSize > 1
+      ? moeE * (1 - Math.pow(1 - moeK / moeE, batchSize))
+      : moeK;
+  const routedBatchScale = uniqueBatchExperts / moeK;
+
+  let resolvedActiveRoutedShare = 0;
+  if (model.isMoE && !useDenseActive) {
+    if (moeStreamingOpts) {
+      resolvedActiveRoutedShare = Math.max(0, Math.min(0.95, moeStreamingOpts.activeRoutedShare));
+    } else if (model.activeRoutedParamsB && model.activeRoutedParamsB > 0) {
+      resolvedActiveRoutedShare = Math.max(
+        0.05,
+        Math.min(0.95, model.activeRoutedParamsB / Math.max(0.1, model.activeParamsB)),
+      );
+    } else {
+      const estRoutedB =
+        model.routedExpertsParamsB ??
+        Math.min(
+          nonTableParamsBForRouting * (moeE >= 128 ? 0.985 : 0.965),
+          Math.max(0, nonTableParamsBForRouting - model.activeParamsB) * (moeE / Math.max(1, moeE - moeK)),
+        );
+      resolvedActiveRoutedShare = Math.max(
+        0.15,
+        Math.min(0.92, (estRoutedB * (moeK / moeE)) / Math.max(0.1, model.activeParamsB)),
+      );
+    }
+  }
+
+  const singleStreamActiveNonExpertGB =
+    (activeParamsB * (1 - resolvedActiveRoutedShare) * 1e9 * (bpw / 8)) / GIB;
+  const singleStreamActiveRoutedGB =
+    (activeParamsB * resolvedActiveRoutedShare * 1e9 * (bpw / 8)) / GIB;
+  const activeWeightsGB =
+    singleStreamActiveNonExpertGB + singleStreamActiveRoutedGB * routedBatchScale;
 
   // DSA (DeepSeek Sparse Attention / Lightning Indexer): decode reads ONLY top-K attended tokens + pooled indexer keys
   // rather than streaming the entire 1M-token KV cache on every generated token!
@@ -1883,7 +1965,7 @@ export function estimateDecodeTokPerSec(
     const perAllReduceMs = roundTripHops * link.hopLatencyMs + serializationMs;
     const syncSeconds = (2 * model.layers * perAllReduceMs) / 1000;
 
-    // On low-power CPU clusters (e.g. Intel N150), batch > 1 shifts decode from memory-bound to AVX2 compute-bound
+    // On low-power CPU clusters (e.g. Intel N150), batch > 1 shifts decode into DDR5/AVX2 roofline overlap
     // (producing realistic batched ceilings like ~40 tok/s aggregate on 40x N150!)
     const batchComputeSeconds =
       gpu.isCpuOnly && batchSize > 1
@@ -1891,17 +1973,23 @@ export function estimateDecodeTokPerSec(
         : !gpu.isCpuOnly && batchSize >= 16
           ? (batchSize * activeParamsB * 0.00012) / Math.max(1, Math.min(effectiveNodes, 8))
           : 0;
+    const readAndComputeSeconds =
+      gpu.isCpuOnly && batchSize > 1
+        ? Math.max(readSeconds, batchComputeSeconds) + 0.25 * Math.min(readSeconds, batchComputeSeconds)
+        : readSeconds + batchComputeSeconds;
 
-    const perLayerOverheadMs = model.isMoE && !useDenseActive ? 0.042 : 0.016;
+    const perLayerOverheadMs =
+      model.isMoE && !useDenseActive
+        ? 0.016 + 0.026 * Math.pow(routedBatchScale, 0.7)
+        : 0.016;
     const overheadSeconds = (model.layers * perLayerOverheadMs) / 1000;
     const sparseLookupPenalty =
       offloadTables && !gpu.isUnified && !gpu.isCpuOnly ? 1.03 : 1.0;
 
     const totalStepSeconds = Math.max(
       0.001,
-      (readSeconds +
+      (readAndComputeSeconds +
         dsaIndexerComputeSeconds +
-        batchComputeSeconds +
         syncSeconds +
         overheadSeconds) *
         sparseLookupPenalty,
@@ -1942,13 +2030,14 @@ export function estimateDecodeTokPerSec(
   let moeEngineMultiplier = 1.0;
 
   if (moeStreamingOpts && !useDenseActive && model.isMoE) {
-    // Non-expert backbone (attention/SSM + shared experts + lm_head) runs 100% on GPU;
-    // routed experts split between VRAM hot cache / GPU layers and RAM/NVMe cold misses!
+    // Non-expert backbone (attention/SSM + shared experts + lm_head) runs 100% on GPU (shared 1x across batch);
+    // routed experts scale by coupon-collector uniqueExperts/k across batchSize > 1 and split between VRAM cache & RAM/NVMe!
     const routedShare = Math.max(0, Math.min(0.95, moeStreamingOpts.activeRoutedShare));
     const nonExpertBpw = moeStreamingOpts.nonExpertBpw ?? bpw;
     const activeNonExpertGB =
       (activeParamsB * (1 - routedShare) * 1e9 * (nonExpertBpw / 8)) / GIB;
-    const activeRoutedGB = (activeParamsB * routedShare * 1e9 * (bpw / 8)) / GIB;
+    const activeRoutedGB =
+      ((activeParamsB * routedShare * 1e9 * (bpw / 8)) / GIB) * routedBatchScale;
     const hitRate = Math.max(0, Math.min(1, moeStreamingOpts.expertCacheHitRate));
     const gpuRoutedGB = activeRoutedGB * hitRate;
     const missRoutedGB = activeRoutedGB * (1 - hitRate);
@@ -1997,9 +2086,9 @@ export function estimateDecodeTokPerSec(
           : 0;
 
       // Per-layer CPU-GPU miss dispatch & synchronization floor:
-      // Each layer with >=1 cache miss (prob 1 - hitRate^expertsPerTok) pays dispatch/sync latency
-      const effectiveK = Math.max(1, model.expertsPerTok ?? 8);
-      const missLayers = hitRate < 0.999 ? model.layers * (1 - Math.pow(hitRate, effectiveK)) : 0;
+      // Each layer with >=1 cache miss (prob 1 - hitRate^uniqueBatchExperts) pays dispatch/sync latency
+      const missLayers =
+        hitRate < 0.999 ? model.layers * (1 - Math.pow(hitRate, uniqueBatchExperts)) : 0;
       const tightCacheExtraMs = isTightCache ? (isLru ? 0.085 : 0.055) : 0;
       const baseMissSyncMs = (isLru ? 0.125 : 0.105) + tightCacheExtraMs;
       const missSyncSec = missLayers > 0 ? (missLayers * (baseMissSyncMs / dequantEff)) / 1000 : 0;
@@ -2031,14 +2120,17 @@ export function estimateDecodeTokPerSec(
   const batchComputeSeconds =
     batchSize >= 16 ? (batchSize * activeParamsB * 0.00012) / Math.max(1, multiGpuFactor) : 0;
 
-  // Kernel launch + MoE router dispatch + inter-GPU / inter-node sync latency floor per token
+  // Kernel launch + MoE router/expert dispatch + inter-GPU / inter-node sync latency floor per token
+  // On MoE models at batchSize > 1, extra unique experts scale the MoE dispatch portion sub-linearly
+  const moeDispatchScale =
+    model.isMoE && !useDenseActive && batchSize > 1 ? Math.pow(routedBatchScale, 0.7) : 1.0;
   const perLayerOverheadMs =
     moeStreamingOpts?.mode === 'llamacpp_lru' && !useDenseActive
-      ? 0.058
+      ? 0.016 + 0.042 * moeDispatchScale
       : moeStreamingOpts?.mode === 'strata' && !useDenseActive
-        ? 0.052
+        ? 0.016 + 0.036 * moeDispatchScale
         : model.isMoE && !useDenseActive
-          ? 0.042
+          ? 0.016 + 0.026 * moeDispatchScale
           : 0.016;
   let syncOverheadMs = 0;
   if (effectiveNodes > 1) {
@@ -2574,10 +2666,10 @@ function computeCpuFriendlyHint(
     true,
   );
   const gpuOnlyCurrentQuant = isGpuOnlyQuant(state.quantId);
-  const currentWeightsGB = (model.totalParamsB * 1e9 * (currentBpw / 8)) / GIB;
-  const q4Calc = computeInferenceWeightsGB(model, 'q4_k_m');
+  const currentWeightsGB = computeInferenceWeightBuckets(model, state.quantId).totalWeightsGB;
+  const q4Calc = computeInferenceWeightBuckets(model, 'q4_k_m');
   const q4Bpw = q4Calc.effectiveBpw;
-  const q4WeightsGB = q4Calc.weightsGB;
+  const q4WeightsGB = q4Calc.totalWeightsGB;
 
   const currentRamGB = currentWeightsGB + kvCacheGB + cpuRuntimeGB;
   const q4RamGB = q4WeightsGB + kvCacheGB + cpuRuntimeGB;
@@ -2803,7 +2895,7 @@ function buildSmartFixes(
       nativeId === 'mxfp4' ||
       nativeId === 'awq' ||
       nativeId === 'gptq';
-    const currentEffectiveBpw = computeInferenceWeightsGB(model, state.quantId).effectiveBpw;
+    const currentEffectiveBpw = computeInferenceWeightBuckets(model, state.quantId).effectiveBpw;
 
     const isHardwareCompatibleQuant = (qId: QuantId): boolean => {
       if (qId === 'nvfp4') return Boolean(gpu.supportsNvfp4);
