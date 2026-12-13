@@ -8,10 +8,19 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import { LlmVramCalculator } from '@components/tools/LlmVramCalculator';
 import { DeepDive, MathBlock, InlineMath } from '@components/mdx';
 import { getToolBySlug } from '@lib/data/tools';
+import { GPU_PRESETS } from '@lib/data/hardwareCatalog';
+import { INFERENCE_ENGINE_CATALOG } from '@lib/data/inferenceEngines';
+import { MODEL_PRESETS } from '@lib/data/llmModels';
+import { VPS_PROVIDERS } from '@lib/data/vpsCatalog';
 import { toolJsonLd } from '@lib/seo/jsonld';
 
 const allChapters = await getCollection('chapters');
 const totalGuides = allChapters.length;
+
+const GPU_COUNT = GPU_PRESETS.length;
+const MODEL_COUNT_LABEL = `${MODEL_PRESETS.length}+`;
+const ENGINE_COUNT = INFERENCE_ENGINE_CATALOG.length;
+const VPS_PROVIDER_COUNT = VPS_PROVIDERS.length;
 
 const tool = getToolBySlug('llm-vram-calculator');
 if (!tool) throw new Error('Tool registry missing llm-vram-calculator');
@@ -66,12 +75,12 @@ const GPU_TIERS = [
 
 const CAPABILITY_PILLARS = [
   {
-    badge: '145+ Models · 11 Families',
+    badge: `${MODEL_COUNT_LABEL} Models · 11 Families`,
     title: 'Curated 2026 Catalog + Live Hugging Face Safetensors Inspector',
     body: 'Compare Meta Llama 3/4, Alibaba Qwen 3/3.5/3.8/4, Google Gemma 3/4, DeepSeek R1/V3/V4, NVIDIA Nemotron 3/3.5, Mistral Small 4, Kimi K2/K3.1, OpenAI gpt-oss, Phi-4, and Hybrid SSM models. Or paste any Hugging Face Repo ID, URL, or config.json to inspect live multi-shard safetensors headers for packed FP4x2 weights, scale tensors, MoE routed experts, and sparse lookup tables (Engram / N-gram / Gemma 4 PLE).',
   },
   {
-    badge: '74 Hardware Presets · Up to 64 Nodes',
+    badge: `${GPU_COUNT} Hardware Presets · Up to 64 Nodes`,
     title: 'GPUs, Unified Memory Caps, CPU-Only DDR5 & Multi-Node Clusters',
     body: 'Size across desktop & laptop RTX/AMD GPUs, Apple Silicon Mac Studio & Mac mini M4/M4 Pro clusters (up to 64x over Thunderbolt 4/5 RDMA via Exo/MLX), NVIDIA DGX Spark (up to 4x ConnectX-7 200GbE), AMD Strix Halo, Intel N150 & Ryzen DDR5 mini-PC clusters, Dual EPYC 1 TB RAM servers, and H100/H200/B200/B300/MI355X racks with real OS unified-memory limits and interconnect latency modeling.',
   },
@@ -107,11 +116,19 @@ const CAPABILITY_PILLARS = [
       <span class="font-medium text-[var(--color-text)]">LLM VRAM Calculator</span>
     </nav>
 
-    <header class="mb-4 max-w-3xl">
-      <h1 class="text-[var(--color-text)]">LLM VRAM Calculator, KV Cache &amp; GPU Planner</h1>
-      <p class="mt-1 text-sm leading-relaxed text-[var(--color-text-muted)]">
-        Pick from 145+ curated 2026 models (or import any Hugging Face repo) across 74 GPUs, Macs, CPUs &amp; clusters to size exact VRAM, CPU RAM, context cliffs, speed, and run commands.
-      </p>
+    <header class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div class="max-w-3xl">
+        <h1 class="text-[var(--color-text)]">LLM VRAM Calculator, KV Cache &amp; GPU Planner</h1>
+        <p class="mt-1 text-sm leading-relaxed text-[var(--color-text-muted)]">
+          Pick from {MODEL_COUNT_LABEL} curated 2026 models (or import any Hugging Face repo) across {GPU_COUNT} GPUs, Macs, CPUs &amp; clusters to size exact VRAM, CPU RAM, context cliffs, speed, and run commands.
+        </p>
+      </div>
+      <a
+        href="/tools/llm-rig-lab/"
+        class="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 self-start rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/50 bg-[var(--color-bg-subtle)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-domain-5)] no-underline transition-colors hover:border-[var(--color-domain-5)] hover:bg-[var(--color-bg-elevated)] sm:self-end"
+      >
+        <span>Mixed GPU Rig or VPS vs Buy? Open LLM Simulation Lab →</span>
+      </a>
     </header>
 
     <!-- Live Flagship Interactive Tool (2-Column Sticky Workbench on Desktop) -->
@@ -193,7 +210,7 @@ const CAPABILITY_PILLARS = [
           What LLM Can I Run Locally? Quick GPU &amp; RAM Reference
         </h2>
         <p class="mt-1.5 max-w-3xl text-xs leading-relaxed text-[var(--color-text-muted)]">
-          Typical sweet-spot models at 8K context across common consumer GPUs, unified-memory workstations, CPU-only DDR5 systems, and multi-GPU servers. Use the hardware matrix inside the calculator above to compare all 74 presets for your exact model.
+          Typical sweet-spot models at 8K context across common consumer GPUs, unified-memory workstations, CPU-only DDR5 systems, and multi-GPU servers. Use the hardware matrix inside the calculator above to compare all {GPU_COUNT} presets for your exact model.
         </p>
 
         <!-- Mobile Stacked Reference Cards (Zero horizontal overflow at 390px) -->
@@ -381,6 +398,34 @@ const CAPABILITY_PILLARS = [
             </span>
           </a>
         ))}
+      </div>
+    </section>
+
+    <!-- Prominent Reciprocal Cross-Link to LLM Simulation Lab -->
+    <section
+      aria-labelledby="rig-lab-crosslink-heading"
+      class="mt-12 rounded-[var(--radius-xl)] border border-[var(--color-domain-5)]/45 bg-[var(--color-bg-subtle)] p-6"
+    >
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="max-w-xl">
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-5)]">
+            Companion Rig Optimizer &amp; Rent-vs-Buy Simulator
+          </span>
+          <h2 id="rig-lab-crosslink-heading" class="mt-1 text-base font-bold text-[var(--color-text)]">
+            Simulating Mixed GPUs, PCIe/eGPU Limits, or 24/7 VPS vs Buying Hardware?
+          </h2>
+          <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            Try the <strong>LLM Simulation Lab</strong> to build custom multi-GPU or mixed-vendor rigs across {GPU_COUNT} hardware presets, solve optimal flags across {ENGINE_COUNT} inference engines, rank all {MODEL_COUNT_LABEL} local models on your rig, and compare {VPS_PROVIDER_COUNT} monthly VPS providers against buying hardware.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2.5">
+          <a
+            href="/tools/llm-rig-lab/"
+            class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] bg-[var(--color-domain-5)] px-4 py-2 text-xs font-semibold text-white no-underline transition-opacity hover:opacity-90"
+          >
+            Open LLM Simulation Lab →
+          </a>
+        </div>
       </div>
     </section>
 

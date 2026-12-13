@@ -256,6 +256,12 @@ export function toolJsonLd(tool: InteractiveTool, rawUrl: string) {
         priceCurrency: 'USD',
       },
       featureList: [...tool.highlights],
+      ...(tool.relatedLinks && tool.relatedLinks.length > 0
+        ? {
+            relatedLink:
+              tool.relatedLinks.length === 1 ? tool.relatedLinks[0] : [...tool.relatedLinks],
+          }
+        : {}),
       image: {
         '@type': 'ImageObject',
         url: tool.seo.ogImage,
@@ -323,7 +329,7 @@ export function toolsHubJsonLd(tools: readonly InteractiveTool[]) {
           '@id': `${url}#collection`,
           name: 'Interactive Machine Learning Tools & Calculators | SeeingML',
           description:
-            'Free browser ML calculators: 145+ model LLM VRAM, KV cache & GPU cluster planner plus Confusion Matrix, F1, Sensitivity & ROC-AUC playground.',
+            'Free browser ML tools: LLM Simulation Lab (rig optimizer, 145+ model ranker & VPS vs buy planner), LLM VRAM & KV Cache Calculator, and Confusion Matrix & ROC-AUC Playground.',
           url,
           inLanguage: 'en',
           isAccessibleForFree: true,

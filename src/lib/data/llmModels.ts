@@ -6,6 +6,21 @@
 // Pure data module with zero React/DOM imports.
 
 import type { AttentionType, QuantId } from '../utils/llmVramEngine';
+import {
+  MODEL_AUDIT_OVERLAY,
+  type CapabilityTier,
+  type ModelLicenseTier,
+  type ModelReleaseStatus,
+  type ModelUseCase,
+} from './llmModelAuditMeta';
+
+export {
+  MODEL_AUDIT_OVERLAY,
+  type CapabilityTier,
+  type ModelLicenseTier,
+  type ModelReleaseStatus,
+  type ModelUseCase,
+};
 
 export interface ModelPreset {
   readonly id: string;
@@ -74,6 +89,16 @@ export interface ModelPreset {
   readonly routedExpertsParamsB?: number;
   readonly routedExpertsNativeGB?: number;
   readonly activeRoutedParamsB?: number;
+  // Multi-Token Prediction (MTP) & speculative decoding metadata
+  readonly mtpHeads: number;
+  readonly mtpParamsB?: number;
+  readonly supportsDflash: boolean;
+  // Audited Simulation Lab ranking & discovery metadata
+  readonly useCases: readonly ModelUseCase[];
+  readonly capabilityTier: CapabilityTier;
+  readonly releaseYear: number;
+  readonly releaseStatus: ModelReleaseStatus;
+  readonly licenseTier: ModelLicenseTier;
   readonly defaultContext: number;
   readonly maxContext: number;
   readonly defaultQuantId?: QuantId;
@@ -135,6 +160,14 @@ interface CompactModelInput {
   routedExpertsParamsB?: number;
   routedExpertsNativeGB?: number;
   activeRoutedParamsB?: number;
+  mtpHeads?: number;
+  mtpParamsB?: number;
+  supportsDflash?: boolean;
+  useCases?: readonly ModelUseCase[];
+  capabilityTier?: CapabilityTier;
+  releaseYear?: number;
+  releaseStatus?: ModelReleaseStatus;
+  licenseTier?: ModelLicenseTier;
   maxCtx?: number;
   defCtx?: number;
   defQuant?: QuantId;
@@ -143,6 +176,7 @@ interface CompactModelInput {
 
 function defaultVocabForFamily(family: string, id: string): number {
   if (family === 'Google Gemma' || id.includes('gemma')) return 262144;
+  if (/^qwen-(3\.5|3\.6|3\.8|4)-/.test(id)) return 248320;
   if (family === 'Alibaba Qwen' || id.includes('qwen')) return 151936;
   if (family === 'Meta Llama' || id.includes('llama')) return 128256;
   if (family === 'DeepSeek' || id.includes('deepseek')) return 129280;
@@ -161,6 +195,7 @@ function defaultTiedForModel(family: string, id: string, totalB: number): boolea
 }
 
 function m(x: CompactModelInput): ModelPreset {
+  const overlay = MODEL_AUDIT_OVERLAY[x.id];
   const activeB = x.activeB ?? x.totalB;
   const isMoE = activeB < x.totalB * 0.95 && !x.pleParamsB;
   const headDim = x.headDim ?? Math.max(64, Math.round(x.hidden / x.heads));
@@ -183,6 +218,59 @@ function m(x: CompactModelInput): ModelPreset {
       intermediateSize = Math.max(1024, Math.round((x.hidden * 3.5) / 128) * 128);
     }
   }
+
+  const sparseTableParamsB = x.sparseTableParamsB ?? x.pleParamsB;
+  const numExperts = isMoE ? (x.numExperts ?? overlay?.numExperts) : undefined;
+  const expertsPerTok = isMoE ? (x.expertsPerTok ?? overlay?.expertsPerTok) : undefined;
+
+  let routedExpertsParamsB = x.routedExpertsParamsB;
+  let activeRoutedParamsB = x.activeRoutedParamsB;
+  if (isMoE) {
+    const sparseParamsB = Math.min(x.totalB * 0.65, Math.max(0, sparseTableParamsB ?? 0));
+    const nonTableParamsB = Math.max(0.05, x.totalB - sparseParamsB);
+    const estEmbedParamsB = (vocabSize * x.hidden * (tieWordEmbeddings ? 1 : 2)) / 1e9;
+    let layerParamsB: number;
+    if (x.transformerLayersParamsB && x.transformerLayersParamsB > 0) {
+      layerParamsB = Math.min(nonTableParamsB, x.transformerLayersParamsB);
+    } else if (x.nonLayerParamsB !== undefined && x.nonLayerParamsB >= 0) {
+      layerParamsB = Math.max(0, nonTableParamsB - Math.min(nonTableParamsB * 0.45, x.nonLayerParamsB));
+    } else {
+      layerParamsB = Math.max(0, nonTableParamsB - Math.min(nonTableParamsB * 0.45, estEmbedParamsB));
+    }
+    const E = Math.max(4, numExperts ?? 64);
+    const k = Math.max(
+      1,
+      Math.min(
+        E - 1,
+        expertsPerTok ?? Math.max(1, Math.round(E * Math.min(0.35, activeB / nonTableParamsB))),
+      ),
+    );
+    const maxAnalyticalRoutedShare = E >= 128 ? 0.985 : 0.965;
+    if (!routedExpertsParamsB || routedExpertsParamsB <= 0) {
+      const inactiveParamsB = Math.max(0, nonTableParamsB - activeB);
+      const rawRouted = Math.min(
+        layerParamsB * maxAnalyticalRoutedShare,
+        Math.max(layerParamsB * 0.15, inactiveParamsB * (E / Math.max(1, E - k))),
+      );
+      routedExpertsParamsB = Number(rawRouted.toFixed(3));
+    }
+    if (!activeRoutedParamsB || activeRoutedParamsB <= 0) {
+      const clampedShare = Math.min(
+        0.92,
+        Math.max(0.15, (routedExpertsParamsB * (k / E)) / Math.max(0.1, activeB)),
+      );
+      activeRoutedParamsB = Number((clampedShare * activeB).toFixed(3));
+    }
+  }
+
+  const mtpHeads = x.mtpHeads ?? overlay?.mtpHeads ?? 0;
+  const mtpParamsB = x.mtpParamsB ?? overlay?.mtpParamsB;
+  const supportsDflash = x.supportsDflash ?? overlay?.supportsDflash ?? false;
+  const useCases = x.useCases ?? overlay?.useCases ?? (['general'] as const);
+  const capabilityTier = x.capabilityTier ?? overlay?.capabilityTier ?? 'capable';
+  const releaseYear = x.releaseYear ?? overlay?.releaseYear ?? 2025;
+  const releaseStatus = x.releaseStatus ?? overlay?.releaseStatus ?? 'stable';
+  const licenseTier = x.licenseTier ?? overlay?.licenseTier ?? 'open_weight';
 
   return {
     id: x.id,
@@ -227,18 +315,26 @@ function m(x: CompactModelInput): ModelPreset {
     nativeActiveBpw: x.nativeActiveBpw,
     offloadableTableGB: x.offloadableTableGB,
     offloadableTableLabel: x.offloadableTableLabel,
-    sparseTableParamsB: x.sparseTableParamsB ?? x.pleParamsB,
+    sparseTableParamsB,
     sparseTableNativeBpw: x.sparseTableNativeBpw,
     sparseTableLayerIds: x.sparseTableLayerIds,
     sparseTableCliPattern: x.sparseTableCliPattern ?? (x.pleParamsB ? 'per_layer_token_embd' : undefined),
     transformerLayersParamsB: x.transformerLayersParamsB,
     transformerLayersNativeGB: x.transformerLayersNativeGB,
     nonLayerParamsB: x.nonLayerParamsB,
-    numExperts: x.numExperts,
-    expertsPerTok: x.expertsPerTok,
-    routedExpertsParamsB: x.routedExpertsParamsB,
+    numExperts,
+    expertsPerTok,
+    routedExpertsParamsB,
     routedExpertsNativeGB: x.routedExpertsNativeGB,
-    activeRoutedParamsB: x.activeRoutedParamsB,
+    activeRoutedParamsB,
+    mtpHeads,
+    mtpParamsB,
+    supportsDflash,
+    useCases,
+    capabilityTier,
+    releaseYear,
+    releaseStatus,
+    licenseTier,
     defaultContext: x.defCtx ?? Math.min(16384, maxCtx),
     maxContext: maxCtx,
     defaultQuantId: x.defQuant,
@@ -631,6 +727,48 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     note: 'Omni MoE 30.5B / 3.3B active · Text + Vision + Audio',
   }),
   m({
+    id: 'qwen-3-235b-a22b',
+    name: 'Qwen 3 235B-A22B (MoE)',
+    family: 'Alibaba Qwen',
+    aliases: 'Qwen3 235B A22B 2507 Instruct Thinking',
+    hf: 'Qwen/Qwen3-235B-A22B',
+    ollama: 'qwen3:235b',
+    totalB: 235.1,
+    activeB: 22,
+    layers: 94,
+    hidden: 4096,
+    heads: 64,
+    kvHeads: 4,
+    headDim: 128,
+    attn: 'gqa',
+    numExperts: 128,
+    expertsPerTok: 8,
+    maxCtx: 262144,
+    defCtx: 32768,
+    note: 'Flagship MoE 235.1B / 22B active · 128E top-8 · 16x GQA · 256K ctx',
+  }),
+  m({
+    id: 'qwen-3.6-27b',
+    name: 'Qwen3.6 27B (Dense)',
+    shortName: 'Qwen3.6 27B',
+    family: 'Alibaba Qwen',
+    aliases: 'Qwen3.6 27B Qwen3.8 27B Qwen3.5 27B Dense',
+    hf: 'Qwen/Qwen3.6-27B',
+    totalB: 27.8,
+    vision: true,
+    layers: 64,
+    hidden: 5120,
+    heads: 24,
+    kvHeads: 4,
+    headDim: 256,
+    vocab: 248320,
+    ffn: 17408,
+    attn: 'gqa',
+    attnRatio: 0.25,
+    maxCtx: 524288,
+    note: 'Dense 27.8B · 3:1 Gated DeltaNet hybrid · MTP · 512K ctx',
+  }),
+  m({
     id: 'qwen-3.6-35b-a3b',
     name: 'Qwen3.6 35B-A3B (MoE)',
     family: 'Alibaba Qwen',
@@ -689,6 +827,26 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     maxCtx: 1048576,
     defCtx: 32768,
     note: 'MoE 56.8B (35B MoE + 20.5B N-gram table) / 3B active · 3:1 DeltaNet + QSA · 1M ctx',
+  }),
+  m({
+    id: 'qwen-2.5-72b',
+    name: 'Qwen 2.5 72B',
+    shortName: 'Qwen 2.5 72B',
+    family: 'Alibaba Qwen',
+    aliases: 'Qwen2.5 72B Instruct',
+    hf: 'Qwen/Qwen2.5-72B-Instruct',
+    ollama: 'qwen2.5:72b',
+    totalB: 72.7,
+    layers: 80,
+    hidden: 8192,
+    heads: 64,
+    kvHeads: 8,
+    headDim: 128,
+    vocab: 152064,
+    ffn: 29568,
+    attn: 'gqa',
+    maxCtx: 131072,
+    note: 'Dense 72.7B · 8x GQA · 128K ctx',
   }),
   m({
     id: 'qwen-3-next-80b-a3b',
@@ -903,6 +1061,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     kvLocalLayers: 12,
     swaRatio: 12 / 15,
     swaWin: 512,
+    sparseTableNativeBpw: 16,
     offloadableTableGB: 4.38,
     offloadableTableLabel: 'Per-Layer Embeddings (PLE, 2.35B)',
     maxCtx: 131072,
@@ -933,6 +1092,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     kvLocalLayers: 20,
     swaRatio: 20 / 24,
     swaWin: 512,
+    sparseTableNativeBpw: 16,
     offloadableTableGB: 5.25,
     offloadableTableLabel: 'Per-Layer Embeddings (PLE, 2.82B)',
     maxCtx: 131072,
@@ -1215,17 +1375,29 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     aliases: 'Nemotron 3.5 Bolt E4B (Q4_K_M) 64K Context 4GB Reasoning',
     hf: 'nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B',
     totalB: 8.0,
-    activeB: 4.0,
+    activeB: 4.5,
+    pleParamsB: 2.82,
     vision: true,
     layers: 42,
     hidden: 2560,
-    heads: 20,
-    kvHeads: 4,
+    ffn: 10240,
+    heads: 8,
+    kvHeads: 2,
+    headDim: 256,
+    globalHeadDim: 512,
+    vocab: 262144,
+    tied: true,
     attn: 'gqa',
-    attnRatio: 0.14,
+    kvGlobalLayers: 4,
+    kvLocalLayers: 20,
+    swaRatio: 20 / 24,
+    swaWin: 512,
+    sparseTableNativeBpw: 16,
+    offloadableTableGB: 5.25,
+    offloadableTableLabel: 'Per-Layer Embeddings (PLE, 2.82B)',
     maxCtx: 131072,
     defQuant: 'q4_k_m',
-    note: 'Mamba-2 Hybrid Edge · ~4GB target in Q4_K_M @ 64K ctx',
+    note: 'Gemma-4-E4B PLE Edge 8B / 4.5B active (2.82B PLE) · ~4GB target in Q4_K_M @ 64K ctx',
   }),
   m({
     id: 'nemotron-nano-9b-v2',
@@ -1466,6 +1638,27 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     note: 'Dense 14.4B multimodal · Fits 24 GB in FP8 · 256K ctx',
   }),
   m({
+    id: 'mixtral-8x7b',
+    name: 'Mixtral 8x7B (MoE)',
+    shortName: 'Mixtral 8x7B',
+    family: 'Mistral AI',
+    aliases: 'Mixtral 8x7B Instruct v0.1',
+    hf: 'mistralai/Mixtral-8x7B-Instruct-v0.1',
+    ollama: 'mixtral:8x7b',
+    totalB: 46.7,
+    activeB: 12.9,
+    layers: 32,
+    hidden: 4096,
+    heads: 32,
+    kvHeads: 8,
+    headDim: 128,
+    vocab: 32000,
+    ffn: 14336,
+    attn: 'gqa',
+    maxCtx: 32768,
+    note: 'Classic 8x7B sparse MoE (46.7B / 12.9B active) · 4x GQA',
+  }),
+  m({
     id: 'mistral-small-24b',
     name: 'Mistral Small 24B',
     family: 'Mistral AI',
@@ -1517,6 +1710,23 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     maxCtx: 262144,
     defQuant: 'fp8',
     note: 'MoE 119B / 6.5B active · Native FP8 · Pixtral vision',
+  }),
+  m({
+    id: 'mistral-large-2-123b',
+    name: 'Mistral Large 2 (123B)',
+    family: 'Mistral AI',
+    aliases: 'Mistral Large 2 123B 2407 2411 Instruct',
+    hf: 'mistralai/Mistral-Large-Instruct-2411',
+    ollama: 'mistral-large:123b',
+    totalB: 122.6,
+    layers: 88,
+    hidden: 12288,
+    heads: 96,
+    kvHeads: 8,
+    headDim: 128,
+    attn: 'gqa',
+    maxCtx: 131072,
+    note: 'Dense 122.6B · 12x GQA · 128K ctx',
   }),
   m({
     id: 'mistral-medium-3.5',
@@ -1620,7 +1830,8 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     attnRatio: 0.25,
     maxCtx: 1048576,
     defCtx: 65536,
-    defQuant: 'nvfp4',
+    nativeQuant: 'mxfp4',
+    defQuant: 'mxfp4',
     note: 'Frontier MoE 2.8T / 104B active · KDA linear + MLA · MXFP4',
   }),
   m({
@@ -1936,8 +2147,13 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     headDim: 128,
     attn: 'mla',
     mlaDim: 576,
+    sparseTableParamsB: 31.4,
+    sparseTableNativeBpw: 16,
+    sparseTableCliPattern: 'per_layer_token_embd',
+    offloadableTableGB: 58.49,
+    offloadableTableLabel: 'N-gram embedding table (31.4B)',
     maxCtx: 262144,
-    note: 'MoE 68.5B / 3B active (+30B N-gram embed) · MLA',
+    note: 'MoE 68.5B / 3B active (+31.4B N-gram embed) · MLA',
   }),
   m({
     id: 'longcat-2.0',
@@ -1953,6 +2169,11 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     headDim: 128,
     attn: 'mla',
     mlaDim: 576,
+    sparseTableParamsB: 135,
+    sparseTableNativeBpw: 8,
+    sparseTableCliPattern: 'per_layer_token_embd',
+    offloadableTableGB: 125.73,
+    offloadableTableLabel: 'N-gram embedding table (135B)',
     maxCtx: 1048576,
     defCtx: 65536,
     defQuant: 'fp8',
@@ -2035,13 +2256,18 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     family: 'Frontier MoE',
     hf: 'IFM/K2-Horizon-0.9B',
     totalB: 1.08,
+    activeB: 0.9,
+    pleParamsB: 0.18,
     layers: 24,
     hidden: 1536,
     heads: 12,
     kvHeads: 4,
     attn: 'gqa',
+    sparseTableNativeBpw: 16,
+    offloadableTableGB: 0.34,
+    offloadableTableLabel: 'Stored embedding table (0.18B)',
     maxCtx: 262144,
-    note: 'Edge 1.08B stored (0.9B core) · CPU friendly',
+    note: 'Edge 1.08B stored (0.9B core + 0.18B PLE) · CPU friendly',
   }),
   m({
     id: 'k2-horizon-3.7b',
@@ -2049,13 +2275,18 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
     family: 'Frontier MoE',
     hf: 'IFM/K2-Horizon-3.7B',
     totalB: 5.06,
+    activeB: 3.7,
+    pleParamsB: 1.36,
     layers: 32,
     hidden: 3072,
     heads: 24,
     kvHeads: 8,
     attn: 'gqa',
+    sparseTableNativeBpw: 16,
+    offloadableTableGB: 2.53,
+    offloadableTableLabel: 'Stored embedding table (1.36B)',
     maxCtx: 524288,
-    note: 'Dense 5.06B stored (3.7B core) · 512K ctx',
+    note: 'Dense 5.06B stored (3.7B core + 1.36B PLE) · 512K ctx',
   }),
   m({
     id: 'k2-horizon-7b',

@@ -8,10 +8,14 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 import { ConfusionMatrixPlayground } from '@components/tools/ConfusionMatrixPlayground';
 import { DeepDive, MathBlock, InlineMath } from '@components/mdx';
 import { getToolBySlug } from '@lib/data/tools';
+import { GPU_PRESETS } from '@lib/data/hardwareCatalog';
+import { MODEL_PRESETS } from '@lib/data/llmModels';
 import { toolJsonLd } from '@lib/seo/jsonld';
 
 const allChapters = await getCollection('chapters');
 const totalGuides = allChapters.length;
+const GPU_COUNT = GPU_PRESETS.length;
+const MODEL_COUNT_LABEL = `${MODEL_PRESETS.length}+`;
 
 const tool = getToolBySlug('confusion-matrix-calculator');
 if (!tool) throw new Error('Tool registry missing confusion-matrix-calculator');
@@ -386,18 +390,24 @@ const METRIC_ROWS = [
             More SeeingML Calculators
           </span>
           <h2 id="more-tools-heading" class="mt-1 text-base font-bold text-[var(--color-text)]">
-            Planning Local or Cloud LLM Hardware? Try the LLM VRAM Calculator
+            Planning Local or Cloud LLM Hardware? Explore Our LLM Hardware Suite
           </h2>
           <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            Size exact VRAM, CPU RAM, KV cache cliffs, MoE expert streaming, and LoRA/QLoRA budgets across 145+ 2026 models (or any Hugging Face repo) and 74 GPUs, Macs, and clusters.
+            Size exact VRAM, CPU RAM, KV cache cliffs, and QLoRA budgets across {MODEL_COUNT_LABEL} models and {GPU_COUNT} GPUs, Macs, and clusters, or simulate mixed-GPU rigs and 24/7 VPS vs buy hardware costs in the LLM Simulation Lab.
           </p>
         </div>
         <div class="flex flex-wrap gap-2.5">
           <a
-            href="/tools/llm-vram-calculator/"
+            href="/tools/llm-rig-lab/"
             class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline transition-opacity hover:opacity-90"
           >
-            Open LLM VRAM Calculator →
+            Open LLM Rig Lab →
+          </a>
+          <a
+            href="/tools/llm-vram-calculator/"
+            class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)]"
+          >
+            LLM VRAM Calculator
           </a>
           <a
             href="/tools/"

@@ -6,7 +6,11 @@ import { HeroInteractivePreview } from '@components/ui/HeroInteractivePreview';
 import PathVisual from '@components/ui/PathVisual.astro';
 import ToolVisual from '@components/ui/ToolVisual.astro';
 import { DOMAINS } from '@lib/data/domains';
+import { GPU_PRESETS } from '@lib/data/hardwareCatalog';
+import { INFERENCE_ENGINE_CATALOG } from '@lib/data/inferenceEngines';
+import { MODEL_PRESETS } from '@lib/data/llmModels';
 import { LIVE_TOOLS } from '@lib/data/tools';
+import { VPS_PROVIDERS } from '@lib/data/vpsCatalog';
 import { siteJsonLd, authorJsonLd, publisherJsonLd } from '@lib/seo/jsonld';
 import type { Chapter, Topic } from '@lib/types';
 
@@ -65,12 +69,33 @@ const spotlightGuides = SPOTLIGHT_SLUGS
   })
   .filter((x): x is { ch: Chapter; badge: string; accent: string } => Boolean(x));
 
+const GPU_COUNT = GPU_PRESETS.length;
+const MODEL_COUNT_LABEL = `${MODEL_PRESETS.length}+`;
+const ENGINE_COUNT = INFERENCE_ENGINE_CATALOG.length;
+const VPS_PROVIDER_COUNT = VPS_PROVIDERS.length;
+
+type ToolVisualVariant = 'llm-vram-calculator' | 'llm-rig-lab' | 'confusion-matrix-calculator';
+const TOOL_VISUAL_VARIANTS = new Set<ToolVisualVariant>([
+  'llm-vram-calculator',
+  'llm-rig-lab',
+  'confusion-matrix-calculator',
+]);
+function asToolVisualVariant(slug: string): ToolVisualVariant | null {
+  return TOOL_VISUAL_VARIANTS.has(slug as ToolVisualVariant) ? (slug as ToolVisualVariant) : null;
+}
+
 const HOME_TOOL_CHIPS: Record<string, readonly string[]> = {
   'llm-vram-calculator': [
-    '145+ Models + HF Safetensors',
-    '74 GPUs, Macs, CPUs & Clusters',
+    `${MODEL_COUNT_LABEL} Models + HF Safetensors`,
+    `${GPU_COUNT} GPUs, Macs, CPUs & Clusters`,
     'GGUF, NVFP4 & MoE Streaming',
     'LoRA / QLoRA / ZeRO-3',
+  ],
+  'llm-rig-lab': [
+    `${GPU_COUNT} Hardware Presets & Mixed GPUs`,
+    `${ENGINE_COUNT} Audited Inference Engines`,
+    `Rank ${MODEL_COUNT_LABEL} Local LLMs`,
+    `${VPS_PROVIDER_COUNT} VPS Providers vs Buy TCO`,
   ],
   'confusion-matrix-calculator': [
     '2x2 / 3x3 / 4x4 Matrix',
@@ -101,7 +126,7 @@ const PILLARS = [
 
 <BaseLayout
   title="SeeingML | Machine Learning Explained Visually"
-  description="Interactive visual ML guides, 160 live labs, and free ML tools: LLM VRAM & GPU Planner (145+ models) plus Confusion Matrix, F1 & ROC-AUC Calculator."
+  description="Interactive visual ML guides, 160 live labs, and free ML tools: LLM Rig Lab, LLM VRAM Calculator (145+ models), and Confusion Matrix & ROC-AUC."
   canonicalUrl="https://seeingml.com/"
   ogImage="https://seeingml.com/og/default.png"
   ogImageAlt="SeeingML: Machine Learning, Explained Visually across 40 interactive guides, 160 hands-on labs, and flagship ML tools"
@@ -111,6 +136,7 @@ const PILLARS = [
     'visual machine learning',
     'ml visualization',
     'machine learning tools',
+    'llm rig lab',
     'llm vram calculator',
     'confusion matrix calculator',
     'neural network visualization',
@@ -228,17 +254,17 @@ const PILLARS = [
         </a>
       </div>
 
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {LIVE_TOOLS.map((tool) => (
-          <a
-            href={`/tools/${tool.slug}/`}
-            class="group flex flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            <div class="flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-4">
-              {(tool.slug === 'llm-vram-calculator' || tool.slug === 'confusion-matrix-calculator') && (
-                <ToolVisual variant={tool.slug} class="h-40 w-full max-w-[360px]" />
-              )}
-            </div>
+      <div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {LIVE_TOOLS.map((tool) => {
+          const visualVariant = asToolVisualVariant(tool.slug);
+          return (
+            <a
+              href={`/tools/${tool.slug}/`}
+              class="group flex flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            >
+              <div class="flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-4">
+                {visualVariant && <ToolVisual variant={visualVariant} class="h-40 w-full max-w-[360px]" />}
+              </div>
 
             <div class="flex flex-1 flex-col justify-between p-5 sm:p-6">
               <div>
@@ -275,8 +301,9 @@ const PILLARS = [
                 </span>
               </div>
             </div>
-          </a>
-        ))}
+            </a>
+          );
+        })}
       </div>
     </div>
   </section>

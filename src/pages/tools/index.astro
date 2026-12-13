@@ -7,14 +7,34 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '@layouts/BaseLayout.astro';
 import ToolVisual from '@components/ui/ToolVisual.astro';
 import { LIVE_TOOLS, PLANNED_TOOLS } from '@lib/data/tools';
+import { GPU_PRESETS } from '@lib/data/hardwareCatalog';
+import { INFERENCE_ENGINE_CATALOG } from '@lib/data/inferenceEngines';
+import { MODEL_PRESETS } from '@lib/data/llmModels';
+import { VPS_PROVIDERS } from '@lib/data/vpsCatalog';
 import { toolsHubJsonLd } from '@lib/seo/jsonld';
 
 const allChapters = await getCollection('chapters');
 const totalGuides = allChapters.length;
 const hubJsonLd = toolsHubJsonLd(LIVE_TOOLS);
 
+const GPU_COUNT = GPU_PRESETS.length;
+const MODEL_COUNT_LABEL = `${MODEL_PRESETS.length}+`;
+const ENGINE_COUNT = INFERENCE_ENGINE_CATALOG.length;
+const VPS_PROVIDER_COUNT = VPS_PROVIDERS.length;
+
+type ToolVisualVariant = 'llm-vram-calculator' | 'llm-rig-lab' | 'confusion-matrix-calculator';
+const TOOL_VISUAL_VARIANTS = new Set<ToolVisualVariant>([
+  'llm-vram-calculator',
+  'llm-rig-lab',
+  'confusion-matrix-calculator',
+]);
+function asToolVisualVariant(slug: string): ToolVisualVariant | null {
+  return TOOL_VISUAL_VARIANTS.has(slug as ToolVisualVariant) ? (slug as ToolVisualVariant) : null;
+}
+
 const TOOL_FOOTER_TAGS: Record<string, string> = {
-  'llm-vram-calculator': '145+ Models · 74 GPUs/CPUs · HF Import · GGUF · NVFP4 · MoE · QLoRA',
+  'llm-vram-calculator': `${MODEL_COUNT_LABEL} Models · ${GPU_COUNT} GPUs/CPUs · HF Import · GGUF · NVFP4 · MoE · QLoRA`,
+  'llm-rig-lab': `${GPU_COUNT} Presets · ${ENGINE_COUNT} Engines · Mixed GPUs · ${MODEL_COUNT_LABEL} Models · ${VPS_PROVIDER_COUNT} VPS Providers`,
   'confusion-matrix-calculator': '2x2/3x3/4x4 · y_true/y_score · F1 · Sensitivity · Wilson CI · ROC/PR',
 };
 
@@ -36,13 +56,16 @@ const TOOL_PILLARS = [
 
 <BaseLayout
   title="Interactive Machine Learning Tools & Calculators | SeeingML"
-  description="Free browser ML calculators: 145+ model LLM VRAM, KV cache & GPU cluster planner plus Confusion Matrix, F1, Sensitivity & ROC-AUC playground."
+  description="Free browser ML tools: LLM Simulation Lab (rig optimizer & VPS vs buy), 145+ model LLM VRAM Calculator, and Confusion Matrix & ROC-AUC Playground."
   canonicalUrl="https://seeingml.com/tools/"
   ogImage="https://seeingml.com/og/tools.png"
-  ogImageAlt="SeeingML Interactive ML Tools: 145+ model LLM VRAM & GPU planner plus Confusion Matrix, F1 & ROC-AUC calculator"
+  ogImageAlt="SeeingML Interactive ML Tools: LLM Simulation Lab, 145+ model LLM VRAM Planner, and Confusion Matrix & ROC-AUC Calculator"
   keywords={[
     'machine learning tools',
     'machine learning calculators',
+    'llm rig lab',
+    'llm simulation lab',
+    'local llm hardware planner',
     'llm vram calculator',
     'vram calculator',
     'llama.cpp calculate vram',
@@ -72,7 +95,7 @@ const TOOL_PILLARS = [
       </span>
       <h1 class="mt-2 text-[var(--color-text)]">Interactive Machine Learning Tools &amp; Calculators</h1>
       <p class="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
-        Hands-on engineering calculators built with the same visual clarity as our interactive guides. Plan GPU and CPU memory for 145+ modern LLMs or audit classification thresholds, Wilson confidence intervals, and ROC/PR curves live, then export CLI commands, Python scripts, slide PNGs, or iframe embeds.
+        Hands-on engineering simulators and calculators built with the same visual clarity as our interactive guides. Simulate multi-GPU LLM rigs and VPS vs hardware TCO, size exact VRAM across {MODEL_COUNT_LABEL} models and {GPU_COUNT} presets, or audit classification thresholds, Wilson CIs, and ROC/PR curves live.
       </p>
     </header>
 
@@ -93,18 +116,18 @@ const TOOL_PILLARS = [
           </span>
         </div>
 
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {LIVE_TOOLS.map((tool) => (
-            <a
-              href={`/tools/${tool.slug}/`}
-              class="group flex flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              <!-- Bespoke mini visual preview (also extracted by generate-og-png.mjs) -->
-              <div class="flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 sm:p-5">
-                {(tool.slug === 'llm-vram-calculator' || tool.slug === 'confusion-matrix-calculator') && (
-                  <ToolVisual variant={tool.slug} />
-                )}
-              </div>
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {LIVE_TOOLS.map((tool) => {
+            const visualVariant = asToolVisualVariant(tool.slug);
+            return (
+              <a
+                href={`/tools/${tool.slug}/`}
+                class="group flex flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              >
+                <!-- Bespoke mini visual preview (also extracted by generate-og-png.mjs) -->
+                <div class="flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 sm:p-5">
+                  {visualVariant && <ToolVisual variant={visualVariant} />}
+                </div>
 
               <!-- Card Details -->
               <div class="flex flex-1 flex-col justify-between p-6">
@@ -146,8 +169,9 @@ const TOOL_PILLARS = [
                   </span>
                 </div>
               </div>
-            </a>
-          ))}
+              </a>
+            );
+          })}
         </div>
       </section>
     )}
@@ -227,16 +251,22 @@ const TOOL_PILLARS = [
         </div>
         <div class="flex flex-wrap gap-2.5">
           <a
-            href="/tools/llm-vram-calculator/"
+            href="/tools/llm-rig-lab/"
             class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline transition-opacity hover:opacity-90"
           >
-            Launch LLM VRAM Calculator →
+            Launch LLM Rig Lab →
+          </a>
+          <a
+            href="/tools/llm-vram-calculator/"
+            class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)]"
+          >
+            LLM VRAM Calculator
           </a>
           <a
             href="/tools/confusion-matrix-calculator/"
             class="inline-flex min-h-[38px] items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)]"
           >
-            Try Confusion Matrix Playground
+            Confusion Matrix Playground
           </a>
         </div>
       </div>

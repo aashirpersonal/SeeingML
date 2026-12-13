@@ -14,6 +14,7 @@ import {
   round3,
   type AttentionType,
   type CustomModelSpec,
+  type LabQuantId,
   type QuantId,
 } from './llmVramEngine';
 
@@ -50,6 +51,9 @@ export interface SafetensorsHeaderAnalysis {
     readonly routedExperts: SafetensorsBucketSummary;
     readonly other: SafetensorsBucketSummary;
   };
+  readonly mtp?: SafetensorsBucketSummary & {
+    readonly detectedHeads: number;
+  };
 }
 
 export interface HfHubMetadata {
@@ -65,6 +69,7 @@ export interface HfParseResult {
   readonly spec: CustomModelSpec;
   readonly maxContext?: number;
   readonly detectedQuantId?: QuantId;
+  readonly detectedLabQuantId?: LabQuantId;
   readonly detectedNotes: readonly string[];
 }
 
@@ -111,7 +116,7 @@ export function validateHfRepoInput(input: string): { ok: true; repoId: string }
     return {
       ok: false,
       error:
-        'That looks like raw JSON — click "Paste config.json instead" below to import a config file.',
+        'That looks like raw JSON. Click "Paste config.json instead" below to import a config file.',
     };
   }
   if (/^https?:\/\//i.test(raw) && !/^https?:\/\/(www\.)?huggingface\.co\//i.test(raw)) {
@@ -127,7 +132,7 @@ export function validateHfRepoInput(input: string): { ok: true; repoId: string }
     return {
       ok: false,
       error:
-        'That looks like a Hugging Face dataset, space, or docs link — paste a model Repo ID in org/model format instead.',
+        'That looks like a Hugging Face dataset, space, or docs link. Paste a model Repo ID in org/model format instead.',
     };
   }
   if (/\s/.test(clean)) {
@@ -144,8 +149,8 @@ export function validateHfRepoInput(input: string): { ok: true; repoId: string }
       ok: false,
       error:
         parts.length < 2
-          ? `Incomplete Repo ID "${raw}" — include both owner and model name (org/model), e.g. Qwen/Qwen3.5-35B-A3B.`
-          : `Invalid Repo ID "${raw}" — expected org/model format (e.g. nvidia/Gemma-4-26B-A4B-NVFP4).`,
+          ? `Incomplete Repo ID "${raw}": include both owner and model name (org/model), e.g. Qwen/Qwen3.5-35B-A3B.`
+          : `Invalid Repo ID "${raw}": expected org/model format (e.g. nvidia/Gemma-4-26B-A4B-NVFP4).`,
     };
   }
 
@@ -162,7 +167,7 @@ export function validateHfRepoInput(input: string): { ok: true; repoId: string }
   ) {
     return {
       ok: false,
-      error: `Invalid Repo ID "${clean}" — check for missing or stray characters (expected org/model, e.g. Qwen/Qwen3.5-35B-A3B).`,
+      error: `Invalid Repo ID "${clean}": check for missing or stray characters (expected org/model, e.g. Qwen/Qwen3.5-35B-A3B).`,
     };
   }
 
@@ -311,6 +316,12 @@ export function analyzeSafetensorsHeader(
   let otherParams = 0;
   let otherBytes = 0;
 
+  let mtpParams = 0;
+  let mtpBytes = 0;
+  const mtpHeadIndices = new Set<number>();
+  const MTP_TENSOR_RE = /(?:^|\.)(mtp|nextn)(?:\.|$)/i;
+  const MTP_INDEX_RE = /(?:^|\.)(?:mtp|nextn)\.(?:layers\.)?(\d+)\./i;
+
   for (const [name, meta] of entries) {
     if (!meta || !Array.isArray(meta.shape) || typeof meta.dtype !== 'string') continue;
     const elems = meta.shape.reduce(
@@ -362,6 +373,12 @@ export function analyzeSafetensorsHeader(
     } else if (NON_LAYER_TENSOR_RE.test(name)) {
       nonLayerParams += addedLogical;
       nonLayerBytes += bytes;
+      if (MTP_TENSOR_RE.test(name)) {
+        mtpParams += addedLogical;
+        mtpBytes += bytes;
+        const mm = name.match(MTP_INDEX_RE);
+        mtpHeadIndices.add(mm ? Number(mm[1]) : 0);
+      }
     } else {
       const lm = name.match(TRANSFORMER_LAYER_INDEX_RE);
       if (lm) {
@@ -444,6 +461,15 @@ export function analyzeSafetensorsHeader(
         bytes: otherBytes,
       },
     },
+    ...(mtpParams > 0 || mtpBytes > 0
+      ? {
+          mtp: {
+            params: mtpParams,
+            bytes: mtpBytes,
+            detectedHeads: Math.max(1, mtpHeadIndices.size),
+          },
+        }
+      : {}),
   };
 }
 
@@ -457,6 +483,11 @@ interface QuantInspection {
   readonly isGptq: boolean;
   readonly isAwq: boolean;
   readonly isFp8: boolean;
+  readonly isExl3: boolean;
+  readonly exl3Bpw?: number;
+  readonly isMlxQuant: boolean;
+  readonly mlxBits?: number;
+  readonly mlxGroupSize?: number;
   readonly fp4GroupSize: number;
 }
 
@@ -467,6 +498,8 @@ function inspectQuantizationSignals(
   headerAnalysis?: SafetensorsHeaderAnalysis,
 ): QuantInspection {
   const qCfg = asObj(cfg.quantization_config) ?? asObj(root.quantization_config);
+  const mlxQuantCfg = asObj(root.quantization) ?? asObj(cfg.quantization);
+  const exl3Cfg = asObj(root.exl3_config) ?? asObj(qCfg?.exl3);
   const hfQuantRoot = asObj(hubMeta?.hfQuantConfig);
   const hfQuantInner = asObj(hfQuantRoot?.quantization) ?? hfQuantRoot;
 
@@ -475,6 +508,17 @@ function inspectQuantizationSignals(
   const scaleFmt = typeof qCfg?.scale_fmt === 'string' ? qCfg.scale_fmt.toLowerCase() : '';
   const topFormat = typeof qCfg?.format === 'string' ? qCfg.format.toLowerCase() : '';
   const quantAlgo = String(qCfg?.quant_algo ?? hfQuantInner?.quant_algo ?? '').toLowerCase();
+  const mlxMode = typeof mlxQuantCfg?.mode === 'string' ? mlxQuantCfg.mode.toLowerCase() : '';
+  const mlxBits = posNum(mlxQuantCfg?.bits);
+  const mlxGroupSize = posNum(mlxQuantCfg?.group_size);
+  const isMlxMxfp4 = Boolean(mlxQuantCfg && mlxMode.includes('mxfp4'));
+  const isMlxQuant = Boolean(mlxQuantCfg && mlxBits && !isMlxMxfp4);
+  const isExl3 = Boolean(qMethod.includes('exl3') || topFormat.includes('exl3') || exl3Cfg);
+  const exl3Bpw =
+    posNum(qCfg?.bpw) ??
+    posNum(exl3Cfg?.bpw) ??
+    posNum(qCfg?.bits) ??
+    posNum(exl3Cfg?.bits);
 
   let groupFormatNvfp4 = false;
   let groupFormatMxfp4 = false;
@@ -561,6 +605,7 @@ function inspectQuantizationSignals(
       topFormat.includes('mxfp4') ||
       groupFormatMxfp4 ||
       quantizedLayerMxfp4 ||
+      isMlxMxfp4 ||
       (groupFloat4 && block32));
 
   const isPackedFp4 =
@@ -586,6 +631,11 @@ function inspectQuantizationSignals(
     isGptq,
     isAwq,
     isFp8,
+    isExl3,
+    exl3Bpw,
+    isMlxQuant,
+    mlxBits,
+    mlxGroupSize,
     fp4GroupSize,
   };
 }
@@ -597,14 +647,29 @@ function detectNativeQuant(
   exactTotalBytes?: number,
 ): {
   quantId?: QuantId;
+  labQuantId?: LabQuantId;
   nativeQuantLabel?: string;
   nativeWeightsBpw?: number;
   expertBpw?: number;
   nonExpertBpw?: number;
   note?: string;
 } {
-  const { qMethod, expertDtype, block32, isNvfp4, isMxfp4, isPackedFp4, isGptq, isAwq, isFp8 } =
-    qSignals;
+  const {
+    qMethod,
+    expertDtype,
+    block32,
+    isNvfp4,
+    isMxfp4,
+    isPackedFp4,
+    isGptq,
+    isAwq,
+    isFp8,
+    isExl3,
+    exl3Bpw,
+    isMlxQuant,
+    mlxBits,
+    mlxGroupSize,
+  } = qSignals;
 
   // Exact effective bits-per-weight from summed safetensors byte sizes (including all scale tensors)
   let exactAvgBpw: number | undefined;
@@ -623,6 +688,43 @@ function detectNativeQuant(
   const f32Count = dt ? dt['F32'] ?? 0 : 0;
   const fp8Count = dt ? (dt['F8_E4M3'] ?? 0) + (dt['F8_E5M2'] ?? 0) : 0;
   const packedIntCount = dt ? (dt['I8'] ?? 0) + (dt['U8'] ?? 0) + (dt['FP4'] ?? 0) + (dt['F4'] ?? 0) : 0;
+
+  // 0. Explicit MLX affine quantization (config.json top-level "quantization": { bits, group_size }) & EXL3
+  if (isMlxQuant && mlxBits) {
+    const gSize = mlxGroupSize ?? 64;
+    const estMlxBpw = exactAvgBpw ?? round2(mlxBits + 32 / Math.max(16, gSize));
+    const labQuantId: LabQuantId =
+      mlxBits >= 8 ? 'mlx_8bit' : mlxBits >= 6 ? 'mlx_6bit' : 'mlx_4bit';
+    return {
+      quantId: 'native',
+      labQuantId,
+      nativeQuantLabel: `MLX ${mlxBits}-bit`,
+      nativeWeightsBpw: estMlxBpw,
+      expertBpw: estMlxBpw,
+      nonExpertBpw: estMlxBpw,
+      note:
+        exactAvgBpw && exactGiB
+          ? `Native MLX ${mlxBits}-bit (g=${gSize}, ${exactGiB} GiB exact safetensors · ${exactAvgBpw} bpw)`
+          : `Native MLX ${mlxBits}-bit (g=${gSize}, ~${estMlxBpw} bpw)`,
+    };
+  }
+  if (isExl3) {
+    const resolvedBpw = round2(exl3Bpw ?? exactAvgBpw ?? 4.0);
+    const labQuantId: LabQuantId =
+      resolvedBpw >= 5.2 ? 'exl3_6bpw' : resolvedBpw >= 3.5 ? 'exl3_4bpw' : 'exl3_3bpw';
+    return {
+      quantId: 'native',
+      labQuantId,
+      nativeQuantLabel: `EXL3 ${round1(resolvedBpw)}bpw`,
+      nativeWeightsBpw: resolvedBpw,
+      expertBpw: resolvedBpw,
+      nonExpertBpw: Math.max(resolvedBpw, 6.0),
+      note:
+        exactAvgBpw && exactGiB
+          ? `Native EXL3 (${exactGiB} GiB exact safetensors · ${resolvedBpw} bpw)`
+          : `Native EXL3 QTIP trellis weights (~${resolvedBpw} bpw)`,
+    };
+  }
 
   // 1. Explicit NVFP4 checkpoints (ModelOpt NVFP4 / MIXED_PRECISION NVFP4, compressed-tensors nvfp4-pack-quantized, or *_weight_scale_2 pattern)
   if (isNvfp4) {
@@ -1479,18 +1581,22 @@ export function parseHuggingFaceConfigJson(
     dsparkTotalParams;
 
   // Auxiliary Multi-Token Prediction (MTP) / NextN draft layers belong to nonLayer, not the L main transformer layers
-  const mtpLayersCount = Math.max(
+  const configMtpLayersCount = Math.max(
     0,
     Math.round(
       num(cfg.mtp_num_hidden_layers) ??
         num(cfg.num_nextn_predict_layers) ??
+        num(cfg.num_mtp_layers) ??
         num(root.mtp_num_hidden_layers) ??
         num(root.num_nextn_predict_layers) ??
+        num(root.num_mtp_layers) ??
         0,
     ),
   );
   const mtpParams =
-    mtpLayersCount > 0 ? mtpLayersCount * (estTransformerLayerParams / Math.max(1, layers)) : 0;
+    configMtpLayersCount > 0
+      ? configMtpLayersCount * (estTransformerLayerParams / Math.max(1, layers))
+      : 0;
 
   const rawEstTotal =
     totalEmbedParams +
@@ -1825,6 +1931,45 @@ export function parseHuggingFaceConfigJson(
     Array.isArray(root.architectures) && typeof root.architectures[0] === 'string'
       ? root.architectures[0].replace(/ForCausalLM|ForConditionalGeneration$/i, '')
       : undefined;
+  const rawArchName =
+    Array.isArray(root.architectures) && typeof root.architectures[0] === 'string'
+      ? root.architectures[0]
+      : '';
+
+  // Detect MTP heads from config keys or safetensors headers (including extra layers idx >= layers like DeepSeek V3 layer 61)
+  const extraLayerMtpCount = headerLayers
+    ? Object.keys(headerLayers.perLayerBytes).filter((k) => Number(k) >= layers).length
+    : 0;
+  const detectedMtpHeads = Math.max(
+    configMtpLayersCount,
+    headerAnalysis?.mtp?.detectedHeads ?? 0,
+    extraLayerMtpCount,
+  );
+  const detectedMtpParamsB =
+    detectedMtpHeads > 0
+      ? round2(
+          headerAnalysis?.mtp && headerAnalysis.mtp.params > 1e7
+            ? headerAnalysis.mtp.params / 1e9
+            : mtpParams > 1e7
+              ? mtpParams / 1e9
+              : (detectedMtpHeads * (estTransformerLayerParams / Math.max(1, layers))) / 1e9,
+        )
+      : undefined;
+  if (detectedMtpHeads > 0) {
+    notes.push(
+      `Native MTP (${detectedMtpHeads} draft head${detectedMtpHeads > 1 ? 's' : ''}${detectedMtpParamsB ? `, ~${detectedMtpParamsB}B` : ''})`,
+    );
+  }
+
+  const isVision = Boolean(
+    asObj(root.vision_config) ||
+      asObj(thinkerCfg?.vision_config) ||
+      visionParams > 0 ||
+      /ForConditionalGeneration|VL|Vision/i.test(rawArchName),
+  );
+  const isAudio = Boolean(
+    asObj(root.audio_config) || asObj(thinkerCfg?.audio_config) || audioParams > 0,
+  );
 
   const cleanRepo = repoLabel ? normalizeHfRepoId(repoLabel) : undefined;
   const shortRepo = cleanRepo ? cleanRepo.split('/').pop() ?? cleanRepo : undefined;
@@ -1837,6 +1982,9 @@ export function parseHuggingFaceConfigJson(
       totalParamsB: finalTotalParamsB,
       activeParamsB: finalActiveParamsB,
       isMoE,
+      ...(isVision ? { isVision: true } : {}),
+      ...(isAudio ? { isAudio: true } : {}),
+      ...(detectedMtpHeads > 0 ? { mtpHeads: detectedMtpHeads, mtpParamsB: detectedMtpParamsB } : {}),
       layers,
       hiddenDim,
       numHeads,
@@ -1882,6 +2030,7 @@ export function parseHuggingFaceConfigJson(
     },
     maxContext,
     detectedQuantId: nativeQuant.quantId,
+    detectedLabQuantId: nativeQuant.labQuantId ?? nativeQuant.quantId,
     detectedNotes: notes,
   };
 }
@@ -2014,6 +2163,46 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
     );
   }
   if (response.status === 404) {
+    if (apiOk && apiSettled.status === 'fulfilled') {
+      try {
+        const apiJson = (await apiSettled.value.json()) as Record<string, unknown>;
+        const siblings = Array.isArray(apiJson.siblings)
+          ? (apiJson.siblings as Record<string, unknown>[])
+          : [];
+        const ggufFiles = siblings.filter(
+          (s) => typeof s.rfilename === 'string' && s.rfilename.toLowerCase().endsWith('.gguf'),
+        );
+        const cardData = asObj(apiJson.cardData);
+        const rawBaseModel = cardData?.base_model;
+        const baseModelId =
+          typeof rawBaseModel === 'string'
+            ? rawBaseModel
+            : Array.isArray(rawBaseModel) && typeof rawBaseModel[0] === 'string'
+              ? rawBaseModel[0]
+              : undefined;
+        if (ggufFiles.length > 0) {
+          const sampleFiles = ggufFiles
+            .slice(0, 3)
+            .map((f) => {
+              const name = String(f.rfilename).split('/').pop() ?? String(f.rfilename);
+              const lfs = asObj(f.lfs);
+              const sz = posNum(f.size) ?? posNum(lfs?.size);
+              return sz ? `${name} (${round1(sz / 1024 ** 3)} GiB)` : name;
+            })
+            .join(', ');
+          const baseHint = baseModelId
+            ? ` Paste its base model Repo ID "${baseModelId}" to load the architecture, then select your GGUF quant.`
+            : ' Paste the base model Repo ID instead to load the architecture, then select your GGUF quant.';
+          throw new Error(
+            `Repo "${repoId}" is a GGUF-only repo (${ggufFiles.length} GGUF file${ggufFiles.length > 1 ? 's' : ''}, e.g. ${sampleFiles}) with no config.json.${baseHint}`,
+          );
+        }
+      } catch (innerErr) {
+        if (innerErr instanceof Error && innerErr.message.includes('GGUF-only repo')) {
+          throw innerErr;
+        }
+      }
+    }
     throw new Error(
       `No config.json found in "${repoId}". If this is a GGUF-only repo, paste the base model Repo ID instead (or use "Paste config.json instead" below).`,
     );

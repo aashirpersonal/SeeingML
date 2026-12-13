@@ -3,6 +3,18 @@
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
 import type { EmbedId } from './embeds';
+import { CPU_FAMILIES, GPU_PRESETS } from './hardwareCatalog';
+import { INFERENCE_ENGINE_CATALOG } from './inferenceEngines';
+import { MODEL_PRESETS } from './llmModels';
+import { RETAIL_HARDWARE_BUILDS, VPS_CATALOG, VPS_PROVIDERS } from './vpsCatalog';
+
+const GPU_PRESET_COUNT = GPU_PRESETS.length;
+const CPU_FAMILY_COUNT = CPU_FAMILIES.length;
+const MODEL_COUNT_LABEL = `${MODEL_PRESETS.length}+`;
+const ENGINE_COUNT = INFERENCE_ENGINE_CATALOG.length;
+const VPS_PROVIDER_COUNT = VPS_PROVIDERS.length;
+const VPS_PLAN_COUNT = VPS_CATALOG.length;
+const RETAIL_BUILD_COUNT = RETAIL_HARDWARE_BUILDS.length;
 
 export interface ToolFaqItem {
   readonly question: string;
@@ -27,6 +39,7 @@ export interface InteractiveTool {
   readonly status: 'live' | 'planned';
   readonly accent: string;
   readonly embedId?: EmbedId;
+  readonly relatedLinks?: readonly string[];
   readonly highlights: readonly string[];
   readonly relatedGuides: readonly ToolRelatedGuide[];
   readonly seo: {
@@ -46,19 +59,18 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     slug: 'llm-vram-calculator',
     title: 'LLM VRAM Calculator, KV Cache & GPU Planner',
     shortTitle: 'LLM VRAM Calculator',
-    tagline:
-      'Size exact VRAM, CPU RAM, KV cache cliffs, and tok/s across 145+ 2026 models (or any Hugging Face repo), 74 GPUs/Macs/CPUs, clusters, MoE streaming, and LoRA/QLoRA training.',
-    description:
-      'Interactive LLM VRAM calculator, KV cache cliff visualizer, and GPU cluster planner for 145+ curated models plus live Hugging Face safetensors import, llama.cpp GGUF, Strata MoE streaming, vLLM/SGLang/TensorRT-LLM, and LoRA/QLoRA/Full Fine-Tuning.',
+    tagline: `Size exact VRAM, CPU RAM, KV cache cliffs, and tok/s across ${MODEL_COUNT_LABEL} 2026 models (or any Hugging Face repo), ${GPU_PRESET_COUNT} GPUs/Macs/CPUs, clusters, MoE streaming, and LoRA/QLoRA training.`,
+    description: `Interactive LLM VRAM calculator, KV cache cliff visualizer, and GPU cluster planner for ${MODEL_COUNT_LABEL} curated models plus live Hugging Face safetensors import, llama.cpp GGUF, Strata MoE streaming, vLLM/SGLang/TensorRT-LLM, and LoRA/QLoRA/Full Fine-Tuning.`,
     category: 'LLM Systems & Hardware',
     applicationCategory: 'DeveloperApplication',
     badge: 'Live Tool · Embeddable',
     status: 'live',
     accent: 'var(--color-domain-7)',
     embedId: 'llm-vram-calculator',
+    relatedLinks: ['https://seeingml.com/tools/llm-rig-lab/'],
     highlights: [
-      '145+ curated 2026 models across 11 families (Llama 4, Qwen 3.5/4, Gemma 4, DeepSeek V4, Nemotron 3.5, gpt-oss) + live Hugging Face config.json & safetensors header import',
-      '74 hardware targets across RTX/AMD GPUs, Apple Silicon & Mac mini clusters (up to 64 nodes), DGX Spark, Strix Halo, CPU-only DDR5 & H200/B200/MI355X',
+      `${MODEL_COUNT_LABEL} curated 2026 models across 11 families (Llama 4, Qwen 3.5/4, Gemma 4, DeepSeek V4, Nemotron 3.5, gpt-oss) + live Hugging Face config.json & safetensors header import`,
+      `${GPU_PRESET_COUNT} hardware targets across RTX/AMD GPUs, Apple Silicon & Mac mini clusters (up to 64 nodes), DGX Spark, Strix Halo, CPU-only DDR5 & H200/B200/MI355X`,
       '14 quantizations (GGUF Q4_K_M/IQ2_S, NVFP4, MXFP4, FP8, AWQ), 6 runtimes with 1-click CLI commands, plus Strata & llama.cpp ClassLRU MoE streaming',
       'Exact MHA, GQA, SWA, Hybrid SSM/DeltaNet & MLA context cliffs up to 1M tokens, plus LoRA, QLoRA & Full Fine-Tuning with ZeRO-2/ZeRO-3 sharding',
     ],
@@ -166,7 +178,116 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
       },
     ],
     publishedAt: '2026-12-06T00:00:00Z',
-    updatedAt: '2026-12-08T00:00:00Z',
+    updatedAt: '2026-12-10T00:00:00Z',
+  },
+  {
+    slug: 'llm-rig-lab',
+    title: 'LLM Simulation Lab: Rig Builder, Optimizer & Cost Planner',
+    shortTitle: 'LLM Simulation Lab',
+    tagline: `Simulate any GPU, multi-GPU, Mac, CPU, or mixed rig across ${GPU_PRESET_COUNT} hardware presets and ${ENGINE_COUNT} engines, rank ${MODEL_COUNT_LABEL} local LLMs, and compare 24/7 VPS vs buying new hardware.`,
+    description: `Interactive local LLM hardware simulator, ${ENGINE_COUNT}-engine inference optimizer, ${MODEL_COUNT_LABEL} model catalog ranker, and 24/7 monthly VPS vs new retail hardware TCO planner across ${GPU_PRESET_COUNT} hardware presets, ${CPU_FAMILY_COUNT} everyday CPU families, and ${VPS_PROVIDER_COUNT} verified VPS providers.`,
+    category: 'LLM Systems & Hardware',
+    applicationCategory: 'DeveloperApplication',
+    badge: 'Live Tool · Embeddable',
+    status: 'live',
+    accent: 'var(--color-domain-5)',
+    embedId: 'llm-rig-lab',
+    relatedLinks: ['https://seeingml.com/tools/llm-vram-calculator/'],
+    highlights: [
+      `${ENGINE_COUNT} audited inference engines (llama.cpp, Ollama, ik_llama.cpp, Strata, Basalt, MLX, ExLlamaV3, KTransformers, vLLM, SGLang, TensorRT-LLM) with 1-click CLI flags`,
+      `${GPU_PRESET_COUNT} hardware presets and ${CPU_FAMILY_COUNT} everyday CPU families modeling mixed GPUs, Vulkan fallback, PCIe/OCuLink/eGPU clamping, and NUMA RAM`,
+      `Rank ${MODEL_COUNT_LABEL} audited models (or any Hugging Face repo) on your rig with Pareto-optimal Speed, Quality, and Max Context recipes plus live latency waterfalls`,
+      `Compare 24/7 monthly costs across ${VPS_PROVIDER_COUNT} verified VPS providers (${VPS_PLAN_COUNT} plans) against ${RETAIL_BUILD_COUNT} new-retail builds with electricity and payback timelines`,
+    ],
+    relatedGuides: [
+      {
+        slug: 'transformers',
+        title: 'Transformer Architecture & KV Cache',
+        reason: 'See why prefill scales quadratically while cached decode becomes memory-bandwidth bound on local GPUs.',
+      },
+      {
+        slug: 'prompt-caching',
+        title: 'Prompt Caching Explained Visually',
+        reason: 'Understand prefix KV cache reuse, TTFT savings, and how local prefix caching compares to cloud API bills.',
+      },
+      {
+        slug: 'self-attention',
+        title: 'Self-Attention & the Attention Mechanism',
+        reason: 'Connect Query, Key, and Value head counts directly to GQA, SWA, and MLA cache sizing in your rig simulation.',
+      },
+      {
+        slug: 'fine-tuning-lora-rlhf',
+        title: 'LoRA Fine-Tuning, RLHF & DPO',
+        reason: 'Explore how adapter rank and quantized base weights shape workstation GPU memory budgets.',
+      },
+    ],
+    seo: {
+      title: 'LLM Rig Lab: Local Hardware Optimizer & Planner | SeeingML',
+      description:
+        'Simulate any GPU, multi-GPU, Mac, CPU, or mixed rig. Find optimal inference settings, rank 145+ local LLMs, and compare 24/7 VPS vs buying new hardware.',
+      keywords: [
+        'llm rig lab',
+        'llm simulation lab',
+        'local llm hardware planner',
+        'llm inference optimizer',
+        'multi gpu llm simulator',
+        'mixed gpu llama.cpp tensor split',
+        'what llm can my pc run',
+        'local llm vs vps cost calculator',
+        '24/7 gpu vps vs buy hardware llm',
+        'llama.cpp vs vllm vs sglang vs mlx',
+        'egpu llm pcie bottleneck',
+        'moe speculative decoding mtp',
+        'ik_llama.cpp vs ktransformers',
+        'strata basalt moe streaming',
+      ],
+      ogImage: 'https://seeingml.com/og/llm-rig-lab.png',
+      ogImageAlt: 'LLM Simulation Lab: multi-GPU rig builder, 11-engine optimizer, 145+ local LLM ranker, and 24/7 VPS vs buy planner on SeeingML',
+    },
+    faq: [
+      {
+        question: 'What is the difference between the LLM Simulation Lab and the LLM VRAM Calculator?',
+        answer:
+          'The LLM VRAM Calculator focuses on single-model memory anatomy, interactive KV cache context cliffs up to 1M tokens, and LoRA/QLoRA/ZeRO-3 training budgets. The LLM Simulation Lab starts from your exact hardware rig (single GPU, heterogeneous multi-GPU, Mac, CPU-only, or mixed-vendor PCIe/eGPU setup) to solve for the fastest inference engine and flags across 11 engines, rank all 145+ local models on your rig, and compare 24/7 monthly VPS plans against buying new hardware.',
+      },
+      {
+        question: 'Can I simulate mixed GPUs like an RTX 5090 paired with an RTX 3090 or an AMD card?',
+        answer:
+          'Yes. Add up to 8 identical or heterogeneous GPUs with per-slot PCIe, OCuLink, Thunderbolt eGPU, or NVLink connections. Same-vendor mixed cards (such as RTX 5090 + RTX 3090) compute exact --tensor-split layer shares and precision intersection warnings, while mixed-vendor combinations (such as NVIDIA + AMD) automatically detect that CUDA/ROCm engines cannot span across vendors and evaluate llama.cpp Vulkan fallback with realistic efficiency factors.',
+      },
+      {
+        question: 'Why does the optimizer sometimes recommend using only my fastest GPU instead of all GPUs?',
+        answer:
+          'When pipeline-splitting layers sequentially across mismatched cards, effective decode bandwidth follows the weighted harmonic mean across active GPUs. If a model already fits comfortably inside a fast primary card (for example a 1,792 GB/s RTX 5090), spilling layers onto a slower secondary GPU (such as a 360 GB/s card) drags down tokens per second and adds inter-GPU transfer hops. The fastest-GPU-first packer keeps idle secondary cards out of the hot path unless extra VRAM is genuinely required.',
+      },
+      {
+        question: 'How do PCIe lane clamps, OCuLink, and Thunderbolt eGPUs affect local LLM performance?',
+        answer:
+          'Each GPU slot is clamped to the physical minimum of the motherboard slot, the card hardware limit (for example an RTX 4060 wired for PCIe 4.0 x8), and the host CPU PCIe generation (such as older Xeon E5 hosts capped at PCIe 3.0). Pure in-VRAM models mostly pay a brief startup load penalty, whereas MoE expert streaming, CPU layer offloading, or multi-GPU activation hops over Thunderbolt 4 (~3.2 GB/s) or PCIe 3.0 x4 hit severe DMA latency walls shown directly in the latency waterfall.',
+      },
+      {
+        question: 'Which of the 11 inference engines should I choose for my hardware?',
+        answer:
+          'Use llama.cpp for universal GGUF compatibility across NVIDIA, AMD, Intel, Apple, and CPU rigs (including mixed-vendor Vulkan and ClassLRU MoE caching). Pick MLX on Apple Silicon Macs for zero-copy Metal speed, Basalt or Strata for dynamic MoE expert streaming on NVIDIA/Blackwell GPUs, ExLlamaV3 for high-quality 2.5 to 4.5 bpw CUDA quants, ik_llama.cpp or KTransformers for hybrid AVX-512/AMX CPU+GPU MoE servers, and vLLM, SGLang, or TensorRT-LLM for batched Linux serving.',
+      },
+      {
+        question: 'Why can Multi-Token Prediction (MTP) slow down MoE streaming on an 8 GB or 12 GB GPU?',
+        answer:
+          'Speculative decoding verifies d+1 tokens in parallel, which produces great speedups when a model sits comfortably in VRAM. On a tight VRAM MoE cache, however, the MTP draft head consumes 0.35 to 2.4 GB of VRAM directly out of the hot-expert cache pool, and verifying multiple tokens triggers the coupon-collector effect across routed experts. That expands unique expert reads per step and amplifies slow PCIe/RAM cache misses, which the Simulation Lab models and flags automatically.',
+      },
+      {
+        question: 'How does the 24/7 Monthly VPS vs Buy New Hardware comparison calculate break-even?',
+        answer:
+          'Mode 3 runs the exact same physics engine across 29 verified monthly VPS and bare-metal plans from 5 providers (Database Mart, Contabo, Hostinger, Cherry Servers, and AlphaVPS) alongside 20 new-retail hardware builds. It models shared vCPU contention derating, legacy host PCIe/DDR ceilings, promotional vs renewal billing rates, upfront hardware cost, and continuous idle/load electricity at your $/kWh rate to show real cost per million tokens and exact break-even months.',
+      },
+      {
+        question: 'How do I pick my CPU if I do not know whether it supports AVX-512 or AMX?',
+        answer:
+          'You never need to guess ISA flags or memory channels manually. Pick one of 9 everyday CPU families (such as Modern Standard Desktop, AMD Ryzen 7000/9000, Intel Core 12th to 14th Gen, or AMD EPYC Server), or type your exact processor name (like 7950X, i7-13700K, 5800X, or Xeon E5-2690 v2) into the Smart Chip Search box to infer DDR generation, channel count, PCIe host generation, SIMD class, and realistic host RAM bandwidth automatically.',
+      },
+    ],
+    publishedAt: '2026-12-10T00:00:00Z',
+    updatedAt: '2026-12-10T00:00:00Z',
   },
   {
     slug: 'confusion-matrix-calculator',

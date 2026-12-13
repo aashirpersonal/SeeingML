@@ -6,12 +6,106 @@
 // Zero React or DOM imports so Node SSR and browser hydration stay identical.
 
 import {
+  MODEL_AUDIT_OVERLAY,
   MODEL_FAMILY_TABS,
   MODEL_PRESETS,
+  type CapabilityTier,
+  type ModelLicenseTier,
   type ModelPreset,
+  type ModelReleaseStatus,
+  type ModelUseCase,
 } from '../data/llmModels';
+import {
+  CPU_FAMILIES,
+  GPU_PRESETS,
+  LAB_STORAGE_TIERS,
+  OS_ENVIRONMENTS,
+  PCIE_HOST_LINKS,
+  RAM_GENERATIONS,
+  computeEffectiveSystemRamBwGBs,
+  getCpuFamily,
+  getHostLinkSpec,
+  getLabStorageTierSpec,
+  getOsEnvSpec,
+  getRamGenSpec,
+  matchCpuFamilyFromQuery,
+  type CpuFamilyId,
+  type CpuFamilySpec,
+  type CpuFamilyMatchResult,
+  type CpuSimdClass,
+  type GpuPreset,
+  type HardwareArch,
+  type HardwareFormFactor,
+  type HardwareVendor,
+  type HostLinkId,
+  type HostLinkSpec,
+  type LabStorageTierId,
+  type LabStorageTierSpec,
+  type NumaModeId,
+  type OsEnvId,
+  type OsEnvSpec,
+  type RamGenId,
+  type RamGenSpec,
+} from '../data/hardwareCatalog';
+import {
+  INFERENCE_ENGINE_CATALOG,
+  getInferenceEngine,
+  type EngineKind,
+  type InferenceEngineId,
+  type InferenceEngineSpec,
+  type KvCacheMode,
+  type QuantFormatFamily,
+  type SpeculativeSupport,
+} from '../data/inferenceEngines';
 
-export { MODEL_FAMILY_TABS, MODEL_PRESETS, type ModelPreset };
+export {
+  MODEL_AUDIT_OVERLAY,
+  MODEL_FAMILY_TABS,
+  MODEL_PRESETS,
+  type CapabilityTier,
+  type ModelLicenseTier,
+  type ModelPreset,
+  type ModelReleaseStatus,
+  type ModelUseCase,
+  CPU_FAMILIES,
+  GPU_PRESETS,
+  LAB_STORAGE_TIERS,
+  OS_ENVIRONMENTS,
+  PCIE_HOST_LINKS,
+  RAM_GENERATIONS,
+  computeEffectiveSystemRamBwGBs,
+  getCpuFamily,
+  getHostLinkSpec,
+  getLabStorageTierSpec,
+  getOsEnvSpec,
+  getRamGenSpec,
+  matchCpuFamilyFromQuery,
+  type CpuFamilyId,
+  type CpuFamilySpec,
+  type CpuFamilyMatchResult,
+  type CpuSimdClass,
+  type GpuPreset,
+  type HardwareArch,
+  type HardwareFormFactor,
+  type HardwareVendor,
+  type HostLinkId,
+  type HostLinkSpec,
+  type LabStorageTierId,
+  type LabStorageTierSpec,
+  type NumaModeId,
+  type OsEnvId,
+  type OsEnvSpec,
+  type RamGenId,
+  type RamGenSpec,
+  INFERENCE_ENGINE_CATALOG,
+  getInferenceEngine,
+  type EngineKind,
+  type InferenceEngineId,
+  type InferenceEngineSpec,
+  type KvCacheMode,
+  type QuantFormatFamily,
+  type SpeculativeSupport,
+};
 
 export type AttentionType = 'mha' | 'gqa' | 'mqa' | 'mla';
 export type CalculatorMode = 'inference' | 'lora' | 'qlora' | 'full_ft';
@@ -49,8 +143,8 @@ export interface RamTypeSpec {
 }
 
 export const SYSTEM_RAM_TYPES: readonly RamTypeSpec[] = [
-  { id: 'ddr5', label: 'DDR5', shortLabel: 'DDR5', bwScale: 1.0, typicalBwLabel: '55–90 GB/s' },
-  { id: 'ddr4', label: 'DDR4', shortLabel: 'DDR4', bwScale: 0.58, typicalBwLabel: '36–44 GB/s' },
+  { id: 'ddr5', label: 'DDR5', shortLabel: 'DDR5', bwScale: 1.0, typicalBwLabel: '55–85 GB/s' },
+  { id: 'ddr4', label: 'DDR4', shortLabel: 'DDR4', bwScale: 0.50, typicalBwLabel: '34–42 GB/s' },
   { id: 'ddr3', label: 'DDR3', shortLabel: 'DDR3', bwScale: 0.30, typicalBwLabel: '18–23 GB/s' },
 ] as const;
 
@@ -164,6 +258,10 @@ export interface CustomModelSpec {
   readonly routedExpertsParamsB?: number;
   readonly routedExpertsNativeGB?: number;
   readonly activeRoutedParamsB?: number;
+  readonly mtpHeads?: number;
+  readonly mtpParamsB?: number;
+  readonly isVision?: boolean;
+  readonly isAudio?: boolean;
 }
 
 export interface CustomGpuSpec {
@@ -190,30 +288,25 @@ export interface KvPrecisionFormat {
   readonly bytesPerElement: number;
 }
 
-export interface GpuPreset {
-  readonly id: string;
-  readonly name: string;
-  readonly shortName: string;
-  readonly vramGB: number;
-  readonly bandwidthGBs: number;
-  readonly category: GpuCategory;
-  readonly isUnified?: boolean;
-  readonly isCpuOnly?: boolean;
-  readonly isClusterableCpu?: boolean;
-  readonly isAppleSilicon?: boolean;
-  readonly supportsFp8?: boolean;
-  readonly supportsNvfp4?: boolean;
-  readonly defaultUsableRatio?: number;
-  readonly maxUsableRatio?: number;
-  readonly unifiedOsNote?: string;
-  readonly clusterLinkLabel?: string;
-  readonly defaultInterconnect?: Exclude<ClusterInterconnectId, 'auto'>;
-  readonly gflopsPerNode?: number;
-  readonly maxClusterNodes?: number;
-  readonly validClusterCounts?: readonly number[];
-  readonly priceUsd?: number;
-  readonly cloudUsdPerHr?: number;
-  readonly extraNote?: string;
+export type LabQuantId =
+  | QuantId
+  | 'iq4_xs'
+  | 'iq3_xxs'
+  | 'exl3_6bpw'
+  | 'exl3_4bpw'
+  | 'exl3_3bpw'
+  | 'mlx_8bit'
+  | 'mlx_6bit'
+  | 'mlx_4bit';
+
+export interface LabQuantFormat {
+  readonly id: LabQuantId;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly bpw: number;
+  readonly qualityNote: string;
+  readonly runtimeTag: string;
+  readonly quantFamily: QuantFormatFamily;
 }
 
 export interface CalculatorState {
@@ -407,14 +500,14 @@ export interface HardwareMatrixRow {
   readonly nvmeExpertSpillGB: number;
 }
 
-const GIB = 1024 ** 3;
+export const GIB = 1024 ** 3;
 // Converts decimal hardware bandwidth specs (GB/s = 10^9 B/s) into binary GiB/s so GiB / (GiB/s) stays unit-consistent
-const GB_TO_GIB = 1e9 / GIB;
+export const GB_TO_GIB = 1e9 / GIB;
 const CPU_DDR_BANDWIDTH_GBS = 55;
 const STRATA_MISS_HYBRID_BW_GBS = 95;
-const STRATA_TIGHT_MISS_BW_GBS = 75;
+const STRATA_TIGHT_MISS_BW_GBS = 46;
 const LLAMACPP_LRU_MISS_BW_GBS = 78;
-const LLAMACPP_LRU_TIGHT_MISS_BW_GBS = 58;
+const LLAMACPP_LRU_TIGHT_MISS_BW_GBS = 36;
 const PCIE_GEN4_STREAM_BW_GBS = 26;
 const NVME_RANDOM_EXPERT_BW_GBS = 3.2;
 export const STRATA_VRAM_RESERVE_GB = 1.0;
@@ -548,6 +641,116 @@ export const QUANT_FORMATS: readonly QuantFormat[] = [
   },
 ] as const;
 
+function mapQuantIdToFamily(id: QuantId): QuantFormatFamily {
+  if (id === 'fp32') return 'fp32';
+  if (id === 'fp16') return 'fp16';
+  if (id === 'fp8') return 'fp8';
+  if (id === 'nvfp4') return 'nvfp4';
+  if (id === 'mxfp4') return 'mxfp4';
+  if (id === 'awq') return 'awq';
+  if (id === 'gptq') return 'gptq';
+  return 'gguf';
+}
+
+export const LAB_QUANT_FORMATS: readonly LabQuantFormat[] = [
+  ...QUANT_FORMATS.map((q) => ({
+    ...q,
+    id: q.id as LabQuantId,
+    quantFamily: mapQuantIdToFamily(q.id),
+  })),
+  {
+    id: 'iq4_xs',
+    label: 'GGUF IQ4_XS (~4.25 bpw)',
+    shortLabel: 'IQ4_XS',
+    bpw: 4.25,
+    qualityNote: 'Non-linear 4-bit lookup quant (strong quality per GB)',
+    runtimeTag: 'llama.cpp / ik_llama',
+    quantFamily: 'iqk',
+  },
+  {
+    id: 'iq3_xxs',
+    label: 'GGUF IQ3_XXS (~3.15 bpw)',
+    shortLabel: 'IQ3_XXS',
+    bpw: 3.15,
+    qualityNote: 'Aggressive 3-bit importance-matrix quant',
+    runtimeTag: 'llama.cpp / ik_llama',
+    quantFamily: 'iqk',
+  },
+  {
+    id: 'exl3_6bpw',
+    label: 'EXL3 6.0 bpw (~6.0 bpw)',
+    shortLabel: 'EXL3 6bpw',
+    bpw: 6.0,
+    qualityNote: 'QTIP trellis 6-bit GPU quant (near-FP16 fidelity)',
+    runtimeTag: 'ExLlamaV3',
+    quantFamily: 'exl3',
+  },
+  {
+    id: 'exl3_4bpw',
+    label: 'EXL3 4.0 bpw (~4.0 bpw)',
+    shortLabel: 'EXL3 4bpw',
+    bpw: 4.0,
+    qualityNote: 'QTIP trellis 4-bit GPU quant (beats Q4_K_M perplexity)',
+    runtimeTag: 'ExLlamaV3',
+    quantFamily: 'exl3',
+  },
+  {
+    id: 'exl3_3bpw',
+    label: 'EXL3 3.0 bpw (~3.0 bpw)',
+    shortLabel: 'EXL3 3bpw',
+    bpw: 3.0,
+    qualityNote: 'QTIP trellis 3-bit GPU quant for tight VRAM budgets',
+    runtimeTag: 'ExLlamaV3',
+    quantFamily: 'exl3',
+  },
+  {
+    id: 'mlx_8bit',
+    label: 'MLX 8-bit (~8.5 bpw)',
+    shortLabel: 'MLX 8-bit',
+    bpw: 8.5,
+    qualityNote: 'Apple Silicon Metal native 8-bit affine quant',
+    runtimeTag: 'MLX',
+    quantFamily: 'mlx_quant',
+  },
+  {
+    id: 'mlx_6bit',
+    label: 'MLX 6-bit (~6.5 bpw)',
+    shortLabel: 'MLX 6-bit',
+    bpw: 6.5,
+    qualityNote: 'Apple Silicon Metal native 6-bit high-quality quant',
+    runtimeTag: 'MLX',
+    quantFamily: 'mlx_quant',
+  },
+  {
+    id: 'mlx_4bit',
+    label: 'MLX 4-bit (~4.5 bpw)',
+    shortLabel: 'MLX 4-bit',
+    bpw: 4.5,
+    qualityNote: 'Apple Silicon Metal native 4-bit (g=64) sweet spot',
+    runtimeTag: 'MLX',
+    quantFamily: 'mlx_quant',
+  },
+] as const;
+
+export function getLabQuantFormat(id: LabQuantId): LabQuantFormat {
+  if (id === 'native') {
+    return {
+      id: 'native',
+      label: 'Native Mixed Precision',
+      shortLabel: 'Native Mixed',
+      bpw: 5.35,
+      qualityNote: 'Exact mixed-dtype safetensors checkpoint',
+      runtimeTag: 'vLLM / SGLang',
+      quantFamily: 'mxfp4',
+    };
+  }
+  return (
+    LAB_QUANT_FORMATS.find((q) => q.id === id) ??
+    LAB_QUANT_FORMATS.find((q) => q.id === 'q4_k_m') ??
+    LAB_QUANT_FORMATS[0]
+  );
+}
+
 export const KV_PRECISIONS: readonly KvPrecisionFormat[] = [
   { id: 'fp16', label: 'FP16 (Default)', shortLabel: 'FP16', bytesPerElement: 2.0 },
   { id: 'fp8', label: 'FP8 (2x smaller)', shortLabel: 'FP8', bytesPerElement: 1.0 },
@@ -570,85 +773,7 @@ export const RUNTIME_ENGINES: readonly {
   { id: 'trtllm', label: 'TensorRT-LLM', shortLabel: 'TRT-LLM', note: 'Compiled FP8 / NVFP4 NVIDIA serving', isServing: true },
 ] as const;
 
-export const GPU_PRESETS: readonly GpuPreset[] = [
-  // Consumer GPUs (Desktop & Laptop)
-  { id: 'rtx-4060-laptop-8', name: 'RTX 4060 Laptop (8 GB)', shortName: 'RTX 4060 Laptop', vramGB: 8, bandwidthGBs: 256, category: 'Consumer GPU', supportsFp8: true, maxClusterNodes: 1, validClusterCounts: [1], extraNote: 'Laptop GPU (Ada, 8 GB GDDR6)' },
-  { id: 'rtx-4070-laptop-8', name: 'RTX 4070 Laptop (8 GB)', shortName: 'RTX 4070 Laptop', vramGB: 8, bandwidthGBs: 256, category: 'Consumer GPU', supportsFp8: true, maxClusterNodes: 1, validClusterCounts: [1], extraNote: 'Laptop GPU (Ada, 8 GB GDDR6)' },
-  { id: 'rtx-4060-8', name: 'RTX 4060 (8 GB)', shortName: 'RTX 4060 (8 GB)', vramGB: 8, bandwidthGBs: 272, category: 'Consumer GPU', supportsFp8: true, priceUsd: 299 },
-  { id: 'rtx-3060-12', name: 'RTX 3060 (12 GB)', shortName: 'RTX 3060 (12 GB)', vramGB: 12, bandwidthGBs: 360, category: 'Consumer GPU', priceUsd: 280 },
-  { id: 'rtx-4080-laptop-12', name: 'RTX 4080 Laptop (12 GB)', shortName: 'RTX 4080 Laptop', vramGB: 12, bandwidthGBs: 432, category: 'Consumer GPU', supportsFp8: true, maxClusterNodes: 1, validClusterCounts: [1], extraNote: 'Laptop GPU (Ada, 12 GB GDDR6)' },
-  { id: 'rtx-5070-ti-laptop-12', name: 'RTX 5070 Ti Laptop (12 GB)', shortName: 'RTX 5070 Ti Laptop', vramGB: 12, bandwidthGBs: 672, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, maxClusterNodes: 1, validClusterCounts: [1], extraNote: 'Laptop GPU (Blackwell, 12 GB GDDR7)' },
-  { id: 'rtx-4060-ti-16', name: 'RTX 4060 Ti (16 GB)', shortName: 'RTX 4060 Ti (16 GB)', vramGB: 16, bandwidthGBs: 288, category: 'Consumer GPU', supportsFp8: true, priceUsd: 449 },
-  { id: 'rtx-5060-ti-16', name: 'RTX 5060 Ti (16 GB)', shortName: 'RTX 5060 Ti (16 GB)', vramGB: 16, bandwidthGBs: 448, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 429 },
-  { id: 'rtx-4090-laptop-16', name: 'RTX 4090 Laptop (16 GB)', shortName: 'RTX 4090 Laptop', vramGB: 16, bandwidthGBs: 576, category: 'Consumer GPU', supportsFp8: true, maxClusterNodes: 1, validClusterCounts: [1], extraNote: 'Laptop GPU (Ada, 16 GB GDDR6)' },
-  { id: 'rtx-4070-ti-super-16', name: 'RTX 4070 Ti Super (16 GB)', shortName: 'RTX 4070 Ti Super', vramGB: 16, bandwidthGBs: 672, category: 'Consumer GPU', supportsFp8: true, priceUsd: 799 },
-  { id: 'rtx-5070-ti-16', name: 'RTX 5070 Ti (16 GB)', shortName: 'RTX 5070 Ti (16 GB)', vramGB: 16, bandwidthGBs: 896, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 749 },
-  { id: 'rtx-4080-super-16', name: 'RTX 4080 Super (16 GB)', shortName: 'RTX 4080 Super', vramGB: 16, bandwidthGBs: 736, category: 'Consumer GPU', supportsFp8: true, priceUsd: 999 },
-  { id: 'rtx-5080-16', name: 'RTX 5080 (16 GB)', shortName: 'RTX 5080 (16 GB)', vramGB: 16, bandwidthGBs: 960, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 999 },
-  { id: 'rx-9070-xt-16', name: 'AMD RX 9070 XT (16 GB)', shortName: 'RX 9070 XT (16 GB)', vramGB: 16, bandwidthGBs: 640, category: 'Consumer GPU', supportsFp8: true, priceUsd: 599 },
-  { id: 'rtx-5090-laptop-24', name: 'RTX 5090 Laptop (24 GB)', shortName: 'RTX 5090 Laptop', vramGB: 24, bandwidthGBs: 896, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, maxClusterNodes: 1, validClusterCounts: [1], extraNote: 'Laptop GPU (Blackwell, 24 GB GDDR7)' },
-  { id: 'rtx-3090-24', name: 'RTX 3090 (24 GB)', shortName: 'RTX 3090 (24 GB)', vramGB: 24, bandwidthGBs: 936, category: 'Consumer GPU', priceUsd: 750, extraNote: 'Budget local-LLM favorite' },
-  { id: 'rx-7900-xtx-24', name: 'AMD RX 7900 XTX (24 GB)', shortName: 'RX 7900 XTX (24 GB)', vramGB: 24, bandwidthGBs: 960, category: 'Consumer GPU', priceUsd: 899 },
-  { id: 'rtx-4090-24', name: 'RTX 4090 (24 GB)', shortName: 'RTX 4090 (24 GB)', vramGB: 24, bandwidthGBs: 1008, category: 'Consumer GPU', supportsFp8: true, priceUsd: 1799 },
-  { id: 'rtx-5090-32', name: 'RTX 5090 (32 GB)', shortName: 'RTX 5090 (32 GB)', vramGB: 32, bandwidthGBs: 1792, category: 'Consumer GPU', supportsFp8: true, supportsNvfp4: true, priceUsd: 1999 },
-
-  // Unified Memory (Apple Mac mini Clusters + Mac Studio/Book + AI Desktops)
-  { id: 'mac-mini-m4-16', name: 'Apple Mac mini M4 (16 GB Unified)', shortName: 'Mac mini M4 (16 GB)', vramGB: 16, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.72, maxUsableRatio: 0.84, priceUsd: 599, clusterLinkLabel: 'Thunderbolt 4 / 10GbE (Exo / MLX)', defaultInterconnect: 'tb4_40g', maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Compact $599 cluster node (stack up to 64x via Exo / MLX)' },
-  { id: 'mac-mini-m4-24', name: 'Apple Mac mini M4 (24 GB Unified)', shortName: 'Mac mini M4 (24 GB)', vramGB: 24, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.86, priceUsd: 799, clusterLinkLabel: 'Thunderbolt 4 / 10GbE (Exo / MLX)', defaultInterconnect: 'tb4_40g', maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Compact Mac mini cluster node (stack up to 64x)' },
-  { id: 'mac-mini-m4-32', name: 'Apple Mac mini M4 (32 GB Unified)', shortName: 'Mac mini M4 (32 GB)', vramGB: 32, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.87, priceUsd: 999, clusterLinkLabel: 'Thunderbolt 4 / 10GbE (Exo / MLX)', defaultInterconnect: 'tb4_40g', maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Budget 32 GB Mac mini cluster node (stack up to 64x)' },
-  { id: 'mac-mini-m4-pro-24', name: 'Apple Mac mini M4 Pro (24 GB Unified)', shortName: 'Mac mini M4 Pro (24 GB)', vramGB: 24, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.86, priceUsd: 1399, clusterLinkLabel: 'Thunderbolt 5 / 10GbE (Exo / MLX)', defaultInterconnect: 'tb5_120g', maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Thunderbolt 5 Mac mini cluster node (stack up to 64x)' },
-  { id: 'mac-mini-m4-pro-48', name: 'Apple Mac mini M4 Pro (48 GB Unified)', shortName: 'Mac mini M4 Pro (48 GB)', vramGB: 48, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 1799, clusterLinkLabel: 'Thunderbolt 5 / 10GbE (Exo / MLX)', defaultInterconnect: 'tb5_120g', maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Thunderbolt 5 48 GB cluster node (stack up to 64x)' },
-  { id: 'mac-mini-m4-pro-64', name: 'Apple Mac mini M4 Pro (64 GB Unified)', shortName: 'Mac mini M4 Pro (64 GB)', vramGB: 64, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 1999, clusterLinkLabel: 'Thunderbolt 5 / 10GbE (Exo / MLX)', defaultInterconnect: 'tb5_120g', maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 10, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Popular home AI cluster node (stack 4x–64x for 256 GB–4 TB unified)' },
-  { id: 'mac-m4-16', name: 'Apple M4 (16 GB Unified)', shortName: 'M4 (16 GB)', vramGB: 16, bandwidthGBs: 120, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.72, maxUsableRatio: 0.84, priceUsd: 999, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'mac-m4-24', name: 'Apple M4 Pro (24 GB Unified)', shortName: 'M4 Pro (24 GB)', vramGB: 24, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.86, priceUsd: 1599, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'mac-m4-max-36', name: 'Apple M4 Max (36 GB Unified)', shortName: 'M4 Max (36 GB)', vramGB: 36, bandwidthGBs: 410, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.87, priceUsd: 3199, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm4-pro-48', name: 'Apple M4 Pro (48 GB Unified)', shortName: 'M4 Pro (48 GB)', vramGB: 48, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 2399, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm4-max-64', name: 'Apple M4 Max (64 GB Unified)', shortName: 'M4 Max (64 GB)', vramGB: 64, bandwidthGBs: 546, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 3699, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm5-max-64', name: 'Apple M5 Max (64 GB Unified)', shortName: 'M5 Max (64 GB)', vramGB: 64, bandwidthGBs: 614, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 3799, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm3-ultra-96', name: 'Apple M3 Ultra (96 GB Unified)', shortName: 'M3 Ultra (96 GB)', vramGB: 96, bandwidthGBs: 800, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 3999, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm4-max-128', name: 'Apple M4 Max (128 GB Unified)', shortName: 'M4 Max (128 GB)', vramGB: 128, bandwidthGBs: 546, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 4699, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm5-max-128', name: 'Apple M5 Max (128 GB Unified)', shortName: 'M5 Max (128 GB)', vramGB: 128, bandwidthGBs: 614, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.88, priceUsd: 4799, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm3-ultra-256', name: 'Apple M3 Ultra (256 GB Unified)', shortName: 'M3 Ultra (256 GB)', vramGB: 256, bandwidthGBs: 800, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.89, priceUsd: 5599, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'm3-ultra-512', name: 'Apple M3 Ultra (512 GB Unified)', shortName: 'M3 Ultra (512 GB)', vramGB: 512, bandwidthGBs: 800, category: 'Unified Memory', isUnified: true, isAppleSilicon: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.90, priceUsd: 9499, clusterLinkLabel: 'RDMA / Thunderbolt' },
-  { id: 'strix-halo-128', name: 'AMD Ryzen AI Max+ 395 Strix Halo (128 GB)', shortName: 'Strix Halo (128 GB)', vramGB: 128, bandwidthGBs: 256, category: 'Unified Memory', isUnified: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.875, unifiedOsNote: 'BIOS / GTT GPU memory split (~96 GB default, up to 112 GB tuned)', priceUsd: 2199, clusterLinkLabel: 'LAN Cluster' },
-  { id: 'dgx-spark-128', name: 'NVIDIA DGX Spark GB10 (128 GB)', shortName: 'DGX Spark (128 GB)', vramGB: 128, bandwidthGBs: 273, category: 'Unified Memory', isUnified: true, supportsFp8: true, supportsNvfp4: true, defaultUsableRatio: 0.85, maxUsableRatio: 0.90, unifiedOsNote: 'DGX OS reserves ~12 to 19 GB of unified LPDDR5X; cluster up to 4x (2x direct ConnectX-7 cable · 3x direct ring · 4x via 200G QSFP switch)', priceUsd: 3999, clusterLinkLabel: 'ConnectX-7 200GbE' },
-
-  // CPU / System RAM (Pure CPU Inference + Clusterable x86 Mini-PC Nodes)
-  { id: 'n150-mini-12', name: 'Intel N150 Mini PC (12 GB DDR5)', shortName: 'N150 Mini PC (12 GB)', vramGB: 12, bandwidthGBs: 33, category: 'CPU / System RAM', isCpuOnly: true, isClusterableCpu: true, defaultUsableRatio: 0.88, maxUsableRatio: 0.94, unifiedOsNote: 'Minimal Linux reserves ~1.4 GB/node (~88% usable); diskless netboot clusters free up to ~94% (~11.3 GB/node).', priceUsd: 125, clusterLinkLabel: '10 Gbps USB 3.2 DbC / Ethernet', defaultInterconnect: 'usb3_10g', gflopsPerNode: 65, maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Ultra-budget x86 cluster node (40x = 480 GB / 1,320 GB/s for ~$5K)' },
-  { id: 'n150-mini-16', name: 'Intel N150 Mini PC (16 GB DDR5)', shortName: 'N150 Mini PC (16 GB)', vramGB: 16, bandwidthGBs: 33, category: 'CPU / System RAM', isCpuOnly: true, isClusterableCpu: true, defaultUsableRatio: 0.88, maxUsableRatio: 0.94, unifiedOsNote: 'Minimal Linux reserves ~1.9 GB/node (~88% usable); diskless netboot clusters free up to ~94% (~15 GB/node).', priceUsd: 169, clusterLinkLabel: '10 Gbps USB 3.2 DbC / Ethernet', defaultInterconnect: 'usb3_10g', gflopsPerNode: 65, maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Budget x86 DDR5 mini-PC cluster node (stack up to 64x)' },
-  { id: 'ryzen-mini-32', name: 'AMD Ryzen Mini PC (32 GB DDR5)', shortName: 'Ryzen Mini PC (32 GB)', vramGB: 32, bandwidthGBs: 76, category: 'CPU / System RAM', isCpuOnly: true, isClusterableCpu: true, defaultUsableRatio: 0.88, maxUsableRatio: 0.94, unifiedOsNote: 'Minimal Linux reserves ~3.8 GB/node (~88% usable); diskless netboot clusters free up to ~94% (~30 GB/node).', priceUsd: 499, clusterLinkLabel: '10GbE / USB4 (40 Gbps)', defaultInterconnect: 'usb3_10g', gflopsPerNode: 420, maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 64], extraNote: 'Dual-channel DDR5-5600 mini-PC cluster node (AVX-512)' },
-  { id: 'ryzen-mini-64', name: 'AMD Ryzen Mini PC (64 GB DDR5)', shortName: 'Ryzen Mini PC (64 GB)', vramGB: 64, bandwidthGBs: 76, category: 'CPU / System RAM', isCpuOnly: true, isClusterableCpu: true, defaultUsableRatio: 0.90, maxUsableRatio: 0.95, unifiedOsNote: 'Minimal Linux reserves ~6.4 GB/node (~90% usable); diskless netboot clusters free up to ~95% (~60.8 GB/node).', priceUsd: 699, clusterLinkLabel: '10GbE / USB4 (40 Gbps)', defaultInterconnect: 'usb3_10g', gflopsPerNode: 420, maxClusterNodes: 64, validClusterCounts: [1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 64], extraNote: 'High-RAM dual-channel DDR5 mini-PC cluster node (stack up to 64x)' },
-  { id: 'cpu-ram-16', name: 'CPU + 16 GB RAM (Laptop DDR5)', shortName: 'CPU 16 GB RAM', vramGB: 16, bandwidthGBs: 55, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.75, maxUsableRatio: 0.85, unifiedOsNote: 'OS & browser reserve ~4 GB of 16 GB system RAM by default (~12 GB free for CPU inference).', priceUsd: 700, extraNote: 'Edge models (0.3B to 4B) & sparse VLMs GPU-free' },
-  { id: 'cpu-ram-32', name: 'CPU + 32 GB RAM (Desktop DDR5)', shortName: 'CPU 32 GB RAM', vramGB: 32, bandwidthGBs: 75, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.80, maxUsableRatio: 0.90, unifiedOsNote: 'OS & background apps reserve ~6.4 GB of 32 GB RAM by default (~25.6 GB free).', priceUsd: 1100, extraNote: 'Runs 30B-A3B MoE & 8B to 14B Q4 models GPU-free' },
-  { id: 'cpu-ram-64', name: 'CPU + 64 GB RAM (Dual-Ch DDR5)', shortName: 'CPU 64 GB RAM', vramGB: 64, bandwidthGBs: 90, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.85, maxUsableRatio: 0.92, unifiedOsNote: 'OS reserves ~9.6 GB of 64 GB system RAM by default (~54.4 GB free).', priceUsd: 1500, extraNote: 'Runs 30B to 80B MoE models purely on CPU' },
-  { id: 'cpu-ram-128', name: 'CPU + 128 GB RAM (Quad-Ch DDR5)', shortName: 'CPU 128 GB RAM', vramGB: 128, bandwidthGBs: 220, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.88, maxUsableRatio: 0.94, unifiedOsNote: 'OS reserves ~15 GB of 128 GB system RAM by default (~112.6 GB free).', priceUsd: 3200, extraNote: 'Threadripper / Xeon 4-channel DDR5 workstation' },
-  { id: 'cpu-ram-256', name: 'CPU + 256 GB RAM (8-Ch EPYC DDR5)', shortName: 'CPU 256 GB RAM', vramGB: 256, bandwidthGBs: 380, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.90, maxUsableRatio: 0.95, unifiedOsNote: 'OS reserves ~25 GB of 256 GB server RAM (~230 GB usable).', priceUsd: 6500, extraNote: 'Runs 300B to 400B sparse MoEs without GPUs' },
-  { id: 'cpu-ram-512', name: 'CPU + 512 GB RAM (12-Ch EPYC DDR5)', shortName: 'CPU 512 GB RAM', vramGB: 512, bandwidthGBs: 520, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.92, maxUsableRatio: 0.96, unifiedOsNote: 'OS reserves ~41 GB of 512 GB server RAM (~471 GB usable).', priceUsd: 11000, extraNote: 'Runs DeepSeek R1 671B Q4 CPU-only (~15 tok/s)' },
-  { id: 'cpu-ram-1024', name: 'CPU + 1 TB RAM (Dual EPYC DDR5)', shortName: 'CPU 1 TB RAM', vramGB: 1024, bandwidthGBs: 920, category: 'CPU / System RAM', isCpuOnly: true, defaultUsableRatio: 0.94, maxUsableRatio: 0.97, unifiedOsNote: 'OS reserves ~61 GB of 1 TB server RAM (~962 GB usable).', priceUsd: 19500, extraNote: 'Runs 1T to 2.8T frontier MoEs purely in RAM' },
-
-  // Workstation GPUs
-  { id: 'arc-pro-b60-24', name: 'Intel Arc Pro B60 (24 GB)', shortName: 'Arc Pro B60 (24 GB)', vramGB: 24, bandwidthGBs: 456, category: 'Workstation', supportsFp8: true, priceUsd: 599 },
-  { id: 'arc-pro-b60-dual-48', name: 'Intel Arc Pro B60 Dual (48 GB)', shortName: 'Arc Pro B60 Dual (48 GB)', vramGB: 48, bandwidthGBs: 912, category: 'Workstation', supportsFp8: true, priceUsd: 1199 },
-  { id: 'radeon-ai-pro-r9700-32', name: 'AMD Radeon AI PRO R9700 (32 GB)', shortName: 'Radeon R9700 (32 GB)', vramGB: 32, bandwidthGBs: 640, category: 'Workstation', supportsFp8: true, priceUsd: 1299 },
-  { id: 'rtx-6000-ada-48', name: 'NVIDIA RTX 6000 Ada (48 GB)', shortName: 'RTX 6000 Ada (48 GB)', vramGB: 48, bandwidthGBs: 960, category: 'Workstation', supportsFp8: true, priceUsd: 6800 },
-  { id: 'rtx-pro-6000-96', name: 'NVIDIA RTX PRO 6000 Blackwell (96 GB)', shortName: 'RTX PRO 6000 (96 GB)', vramGB: 96, bandwidthGBs: 1792, category: 'Workstation', supportsFp8: true, supportsNvfp4: true, priceUsd: 8500 },
-  { id: 'dgx-station-gb300', name: 'NVIDIA DGX Station GB300 (252 GB HBM3e)', shortName: 'DGX Station GB300', vramGB: 252, bandwidthGBs: 8000, category: 'Workstation', supportsFp8: true, supportsNvfp4: true, priceUsd: 35000, extraNote: '252 GB HBM3e GPU + 496 GB coherent Grace LPDDR5X' },
-
-  // Data Center / Cloud GPUs
-  { id: 't4-16', name: 'NVIDIA T4 (16 GB)', shortName: 'T4 (16 GB)', vramGB: 16, bandwidthGBs: 320, category: 'Data Center', cloudUsdPerHr: 0.35 },
-  { id: 'l4-24', name: 'NVIDIA L4 (24 GB)', shortName: 'L4 (24 GB)', vramGB: 24, bandwidthGBs: 300, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 0.65 },
-  { id: 'a10g-24', name: 'NVIDIA A10G (24 GB)', shortName: 'A10G (24 GB)', vramGB: 24, bandwidthGBs: 600, category: 'Data Center', cloudUsdPerHr: 0.75 },
-  { id: 'a100-40', name: 'NVIDIA A100 (40 GB)', shortName: 'A100 (40 GB)', vramGB: 40, bandwidthGBs: 1555, category: 'Data Center', cloudUsdPerHr: 1.15 },
-  { id: 'l40s-48', name: 'NVIDIA L40S (48 GB)', shortName: 'L40S (48 GB)', vramGB: 48, bandwidthGBs: 864, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 1.10 },
-  { id: 'a100-80', name: 'NVIDIA A100 (80 GB)', shortName: 'A100 (80 GB)', vramGB: 80, bandwidthGBs: 2039, category: 'Data Center', cloudUsdPerHr: 1.65 },
-  { id: 'h100-80', name: 'NVIDIA H100 (80 GB)', shortName: 'H100 (80 GB)', vramGB: 80, bandwidthGBs: 3350, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 2.65 },
-  { id: 'h200-141', name: 'NVIDIA H200 (141 GB)', shortName: 'H200 (141 GB)', vramGB: 141, bandwidthGBs: 4800, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 3.60 },
-  { id: 'b200-192', name: 'NVIDIA B200 (192 GB)', shortName: 'B200 (192 GB)', vramGB: 192, bandwidthGBs: 8000, category: 'Data Center', supportsFp8: true, supportsNvfp4: true, cloudUsdPerHr: 5.50 },
-  { id: 'b300-288', name: 'NVIDIA B300 (288 GB)', shortName: 'B300 (288 GB)', vramGB: 288, bandwidthGBs: 8000, category: 'Data Center', supportsFp8: true, supportsNvfp4: true, cloudUsdPerHr: 7.25 },
-  { id: 'mi300x-192', name: 'AMD MI300X (192 GB)', shortName: 'MI300X (192 GB)', vramGB: 192, bandwidthGBs: 5300, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 2.80 },
-  { id: 'mi325x-256', name: 'AMD MI325X (256 GB)', shortName: 'MI325X (256 GB)', vramGB: 256, bandwidthGBs: 6000, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 3.50 },
-  { id: 'mi355x-288', name: 'AMD MI355X (288 GB)', shortName: 'MI355X (288 GB)', vramGB: 288, bandwidthGBs: 8000, category: 'Data Center', supportsFp8: true, cloudUsdPerHr: 4.80 },
-] as const;
+// GPU_PRESETS is imported & re-exported from ../data/hardwareCatalog (single source of truth).
 
 export const CONTEXT_STEPS: readonly number[] = [
   512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
@@ -868,8 +993,7 @@ export function getGpuClusterSpec(gpu: GpuPreset): { maxNodes: number; hasNvlink
     return { maxNodes: gpu.id === 'dgx-station-gb300' ? 1 : 8, hasNvlink: false };
   }
   // Data center PCIe accelerators vs NVLink / Infinity Fabric HGX/DGX nodes
-  const isPcieDc = gpu.id === 't4-16' || gpu.id === 'l4-24' || gpu.id === 'a10g-24' || gpu.id === 'l40s-48';
-  return isPcieDc ? { maxNodes: 8, hasNvlink: false } : { maxNodes: 64, hasNvlink: true };
+  return gpu.supportsNvlink ? { maxNodes: 64, hasNvlink: true } : { maxNodes: 8, hasNvlink: false };
 }
 
 export function getValidGpuCounts(gpu: GpuPreset): readonly number[] {
@@ -921,6 +1045,21 @@ export function getGpuPreset(id: string, customGpu?: CustomGpuSpec): GpuPreset {
       vramGB: round1(vram),
       bandwidthGBs: Math.round(bw),
       category: isCpu ? 'CPU / System RAM' : customGpu.isUnified ? 'Unified Memory' : 'Consumer GPU',
+      vendor: isCpu ? 'cpu' : 'nvidia',
+      arch: isCpu ? 'x86_cpu' : 'ada',
+      computeCapability: isCpu ? 'x86_64' : 'custom',
+      fp16Tflops: isCpu ? Math.max(0.5, round1(bw * 0.008)) : Math.max(10, Math.round(bw * 0.14)),
+      tdpWatts: isCpu ? 65 : customGpu.isUnified ? 90 : 250,
+      idleWatts: isCpu ? 15 : 20,
+      pcieGen: 4,
+      pcieMaxLanes: 16,
+      supportsBf16: true,
+      supportsFp8: !isCpu && bw >= 256,
+      supportsNvfp4: false,
+      supportsMxfp4: false,
+      supportsNvlink: false,
+      formFactor: isCpu ? 'cpu_node' : customGpu.isUnified ? 'unified_desktop' : 'desktop',
+      isNewRetailAvailable: false,
       isUnified: !isCpu && customGpu.isUnified,
       isCpuOnly: isCpu,
       isClusterableCpu: isCpu,
@@ -1008,6 +1147,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     totalParamsB: round2(totalParamsB),
     activeParamsB: round2(activeParamsB),
     isMoE,
+    isVision: custom.isVision,
     layers,
     hiddenDim,
     numHeads,
@@ -1051,6 +1191,29 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     routedExpertsParamsB: custom.routedExpertsParamsB,
     routedExpertsNativeGB: custom.routedExpertsNativeGB,
     activeRoutedParamsB: custom.activeRoutedParamsB,
+    mtpHeads: custom.mtpHeads ?? 0,
+    mtpParamsB: custom.mtpParamsB,
+    supportsDflash: false,
+    useCases: custom.isVision
+      ? custom.isAudio
+        ? (['general', 'vision', 'audio'] as const)
+        : (['general', 'vision'] as const)
+      : custom.isAudio
+        ? (['general', 'audio'] as const)
+        : (['general'] as const),
+    capabilityTier:
+      totalParamsB >= 200
+        ? 'frontier'
+        : totalParamsB >= 60
+          ? 'flagship'
+          : totalParamsB >= 20
+            ? 'strong'
+            : totalParamsB >= 7
+              ? 'capable'
+              : 'compact',
+    releaseYear: 2026,
+    releaseStatus: 'stable',
+    licenseTier: 'open_weight',
     defaultContext: Math.min(16384, maxContext),
     maxContext,
     architectureNote: `${isMoE ? `MoE ${round1(activeParamsB)}B active` : `Dense${plePart}`} · ${layers}L · ${numHeads}Q/${numKvHeads}KV (d=${headDim}) · ${custom.attentionType.toUpperCase()}${hybridPart}${swaPart}`,
@@ -1598,17 +1761,17 @@ function computeHardwarePrecisionWarning(gpu: GpuPreset, selectedQuantId: QuantI
   if (gpu.id === 'custom') return null;
 
   if (selectedQuantId === 'nvfp4' && !gpu.supportsNvfp4) {
-    return `${gpu.shortName} lacks native Blackwell NVFP4 Tensor Cores — falls back to software dequantization or emulation with no FP4 speedup.`;
+    return `${gpu.shortName} lacks native Blackwell NVFP4 Tensor Cores; falls back to software dequantization or emulation with no FP4 speedup.`;
   }
   if (selectedQuantId === 'fp8' && !gpu.supportsFp8) {
     if (gpu.isCpuOnly) {
       return `${gpu.shortName} runs native FP8 via software CPU dequantization (no FP8 Tensor Cores; GGUF Q8_0 / Q4_K_M is an alternative for llama.cpp).`;
     }
-    return `${gpu.shortName} lacks native FP8 Tensor Cores (requires Ada/Hopper/Blackwell or newer) — falls back to software dequantization.`;
+    return `${gpu.shortName} lacks native FP8 Tensor Cores (requires Ada/Hopper/Blackwell or newer); falls back to software dequantization.`;
   }
   if (gpu.isCpuOnly && isGpuOnlyQuant(selectedQuantId)) {
     const label = getQuantFormat(selectedQuantId).shortLabel;
-    return `${gpu.shortName} cannot run GPU-only ${label} kernels — switch to a GGUF format like Q4_K_M.`;
+    return `${gpu.shortName} cannot run GPU-only ${label} kernels; switch to a GGUF format like Q4_K_M.`;
   }
   return null;
 }
@@ -1878,6 +2041,186 @@ export interface MoeStreamingSpeedOpts {
  * - Models distributed CPU / mini-PC clusters (e.g. 40x Intel N150 over 10 Gbps USB 3.2 DbC tree or 1 Gbps LAN)
  *   using aggregate sharded DDR bandwidth, MoE load imbalance, and 2*L AllReduce tree/ring collective latency
  */
+export interface HardwareDecodeCalibration {
+  readonly bwEfficiencyScale: number;
+  readonly extraPerLayerOhMs: number;
+}
+
+/**
+ * Shared hardware-architecture decode calibration reused identically by BOTH the VRAM Calculator
+ * (llmVramEngine.ts) and the Simulation Lab (rigPhysicsEngine.ts):
+ * - Apple Silicon Metal: accounts for realistic Metal stream efficiency and higher per-layer
+ *   command-buffer / MoE / 3:1 Gated DeltaNet dispatch overhead on llama.cpp Metal vs native MLX.
+ * - Consumer AMD RDNA 3 / RDNA 4 (RX 7000 / RX 9000): accounts for ROCm / Vulkan sparse MoE
+ *   stream efficiency and dispatch overhead while leaving CDNA datacenter and Strix Halo untouched.
+ * - Grace Blackwell Unified LPDDR5X (DGX Spark GB10): reflects shared 256-bit coherent LPDDR5X
+ *   stream efficiency relative to discrete GDDR.
+ * - Fine-grained MoE (>=128 experts) and 3:1 Gated DeltaNet hybrid architectures: models scattered
+ *   small-expert GEMV stream efficiency and per-token recurrent state read/write overhead.
+ */
+export function computeHardwareDecodeCalibration(opts: {
+  readonly gpu: Pick<GpuPreset, 'vendor' | 'arch' | 'isAppleSilicon' | 'isCpuOnly' | 'isUnified'>;
+  readonly model: Pick<ModelPreset, 'isMoE' | 'attentionLayerRatio' | 'numExperts'>;
+  readonly engineKind: 'mlx' | 'strata_basalt' | 'standard';
+  readonly useDenseActive?: boolean;
+}): HardwareDecodeCalibration {
+  const { gpu, model, engineKind, useDenseActive = false } = opts;
+  if (gpu.isCpuOnly) {
+    return { bwEfficiencyScale: 1.0, extraPerLayerOhMs: 0 };
+  }
+  const effectiveIsMoE = model.isMoE && !useDenseActive;
+  const isFineGrainedMoE = effectiveIsMoE && (model.numExperts ?? 0) >= 128;
+  const isHybrid =
+    Boolean(model.attentionLayerRatio) &&
+    (model.attentionLayerRatio ?? 1) > 0 &&
+    (model.attentionLayerRatio ?? 1) < 1;
+
+  if (gpu.isAppleSilicon) {
+    const isLegacyApple = gpu.arch === 'apple_m1' || gpu.arch === 'apple_m2';
+    if (engineKind === 'mlx') {
+      return {
+        bwEfficiencyScale: (isLegacyApple ? 0.9 : 1.0) * (isFineGrainedMoE ? 0.91 : 1.0),
+        extraPerLayerOhMs:
+          (effectiveIsMoE ? (isFineGrainedMoE ? 0.095 : 0.08) : 0) +
+          (isHybrid ? (isLegacyApple ? 0.06 : 0.025) : 0),
+      };
+    }
+    return {
+      bwEfficiencyScale: isLegacyApple ? 0.88 : 0.9,
+      extraPerLayerOhMs:
+        (effectiveIsMoE ? 0.19 : 0) + (isHybrid ? (isLegacyApple ? 0.34 : 0.065) : 0),
+    };
+  }
+
+  if (gpu.vendor === 'amd' && (gpu.arch === 'rdna3' || gpu.arch === 'rdna4') && effectiveIsMoE) {
+    return {
+      bwEfficiencyScale: engineKind === 'strata_basalt' ? 0.88 : 0.8,
+      extraPerLayerOhMs: engineKind === 'strata_basalt' ? 0.035 : 0.085,
+    };
+  }
+
+  // Strata and Basalt already model fused MoE routing & streaming overhead directly in their engine kernels
+  if (engineKind === 'strata_basalt') {
+    return {
+      bwEfficiencyScale: gpu.arch === 'grace_blackwell' && gpu.isUnified ? 0.88 : 1.0,
+      extraPerLayerOhMs: 0,
+    };
+  }
+
+  let bwEfficiencyScale = 1.0;
+  let extraPerLayerOhMs = 0;
+
+  if (gpu.arch === 'grace_blackwell' && gpu.isUnified) {
+    bwEfficiencyScale *= 0.86;
+  }
+
+  if (isFineGrainedMoE) {
+    bwEfficiencyScale *= 0.89;
+    extraPerLayerOhMs += 0.008;
+  }
+
+  if (isHybrid) {
+    extraPerLayerOhMs += 0.006;
+  }
+
+  return { bwEfficiencyScale, extraPerLayerOhMs };
+}
+
+/**
+ * Determines whether sparse top-K attention skipping (DSA / QSA) is active during decode.
+ * MLA+DSA models (DeepSeek V3.2 / V4) are sparse across engines; on ultra-long >128K filled contexts,
+ * mainline llama.cpp / Ollama / ik_llama.cpp evaluate non-MLA GQA layers with dense FlashAttention.
+ */
+export function hasNativeSparseAttnKernel(
+  model: Pick<ModelPreset, 'attentionType' | 'sparseAttnTopK'>,
+  engineId?: string,
+  contextLength = 0,
+): boolean {
+  if (!model.sparseAttnTopK || model.sparseAttnTopK <= 0) return false;
+  if (model.attentionType === 'mla') return true;
+  if (
+    contextLength > 131072 &&
+    (engineId === 'llamacpp' || engineId === 'ollama' || engineId === 'ik_llamacpp')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Shared low-occupancy FlashAttention decode compute time for long-context sweeps (>= 24K ctx).
+ * Reused identically by both llmVramEngine.ts and rigPhysicsEngine.ts so 1K -> 1M context
+ * decay curves reflect real GQA FlashAttention vector/softmax compute alongside KV bandwidth.
+ * Speculative verification amortizes the shared KV scan across verifyTokens via higher MMA occupancy.
+ */
+export function computeDecodeAttentionComputeSec(opts: {
+  readonly model: ModelPreset;
+  readonly contextLength: number;
+  readonly batchSize: number;
+  readonly verifyTokens?: number;
+  readonly totalFp16Tflops: number;
+  readonly sparseAttnActive: boolean;
+}): number {
+  const {
+    model,
+    contextLength,
+    batchSize,
+    verifyTokens = 1,
+    totalFp16Tflops,
+    sparseAttnActive,
+  } = opts;
+  if (contextLength < 24576 || totalFp16Tflops <= 0) return 0;
+
+  let globalAttnLayers = 0;
+  let globalHeadDim = model.headDim;
+  let localSwaLayers = 0;
+  const swaWin = model.swaWindow ?? contextLength;
+
+  if (model.kvGlobalLayers !== undefined && model.kvLocalLayers !== undefined) {
+    globalAttnLayers = model.kvGlobalLayers;
+    globalHeadDim = model.globalHeadDim ?? model.headDim;
+    localSwaLayers = model.kvLocalLayers;
+  } else {
+    const isHybrid =
+      Boolean(model.attentionLayerRatio) &&
+      (model.attentionLayerRatio ?? 1) > 0 &&
+      (model.attentionLayerRatio ?? 1) < 1;
+    const attnLayers = isHybrid
+      ? Math.max(1, Math.round(model.layers * (model.attentionLayerRatio as number)))
+      : model.layers;
+    if (model.swaLocalRatio && model.swaWindow && model.swaLocalRatio > 0) {
+      localSwaLayers = Math.round(attnLayers * model.swaLocalRatio);
+      globalAttnLayers =
+        model.swaLocalRatio >= 0.99 ? 0 : Math.max(1, attnLayers - localSwaLayers);
+    } else {
+      globalAttnLayers = attnLayers;
+    }
+  }
+
+  const effectiveGlobalCtx =
+    sparseAttnActive && model.sparseAttnTopK
+      ? Math.min(contextLength, model.sparseAttnTopK)
+      : contextLength;
+  const effectiveLocalCtx = Math.min(contextLength, swaWin);
+
+  // Speculative draft verification shares the KV load across verifyTokens inside a tiled FA pass
+  const effectiveBatchFlopsScale =
+    Math.max(1, batchSize) * (1 + (Math.max(1, verifyTokens) - 1) * 0.12);
+  const decodeAttnFlops =
+    4 *
+    (globalAttnLayers * effectiveGlobalCtx * globalHeadDim +
+      localSwaLayers * effectiveLocalCtx * model.headDim) *
+    model.numHeads *
+    effectiveBatchFlopsScale;
+
+  const gqaRatio = Math.max(1, model.numHeads / Math.max(1, model.numKvHeads));
+  const attnTflopsEff =
+    batchSize >= 8 ? 0.34 : batchSize >= 4 ? 0.28 : gqaRatio >= 8 ? 0.22 : 0.26;
+
+  const effectiveAttnFlopsPerSec = Math.max(1e10, totalFp16Tflops * 1e12 * attnTflopsEff);
+  return decodeAttnFlops / effectiveAttnFlopsPerSec;
+}
+
 export function estimateDecodeTokPerSec(
   model: ModelPreset,
   bpw: number,
@@ -1894,6 +2237,9 @@ export function estimateDecodeTokPerSec(
   ramType: SystemRamType = 'ddr5',
   storageType: StorageTierId = 'nvme4',
   ssdTableOffload = false,
+  runtime: RuntimeEngine = 'llamacpp',
+  streamedKvRatioFallback = 0,
+  nonExpertActiveBpw?: number,
 ): number {
   const activeParamsB = useDenseActive ? model.totalParamsB : model.activeParamsB;
   const effectiveNodes = isSingleNodeCpuOnly(gpu) ? 1 : Math.max(1, gpuCount);
@@ -1950,17 +2296,24 @@ export function estimateDecodeTokPerSec(
     }
   }
 
+  const nonExpBpwEff =
+    !useDenseActive && model.isMoE && nonExpertActiveBpw !== undefined
+      ? nonExpertActiveBpw
+      : bpw;
   const singleStreamActiveNonExpertGB =
-    (activeParamsB * (1 - resolvedActiveRoutedShare) * 1e9 * (bpw / 8)) / GIB;
+    (activeParamsB * (1 - resolvedActiveRoutedShare) * 1e9 * (nonExpBpwEff / 8)) / GIB;
   const singleStreamActiveRoutedGB =
     (activeParamsB * resolvedActiveRoutedShare * 1e9 * (bpw / 8)) / GIB;
   const activeWeightsGB =
     singleStreamActiveNonExpertGB + singleStreamActiveRoutedGB * routedBatchScale;
 
-  // DSA (DeepSeek Sparse Attention / Lightning Indexer): decode reads ONLY top-K attended tokens + pooled indexer keys
-  // rather than streaming the entire 1M-token KV cache on every generated token!
+  // DSA / QSA sparse attention: decode skips full KV reads only when the engine natively supports sparse top-K kernels
   let effectiveKvReadGB = kvCacheGB;
   let dsaIndexerComputeSeconds = 0;
+  const sparseAttnActive =
+    hasNativeSparseAttnKernel(model, runtime, contextLength) &&
+    Boolean(model.sparseAttnTopK) &&
+    contextLength > (model.sparseAttnTopK ?? 0);
   const cpuComputeScale =
     isConsumerCpuPreset(gpu)
       ? ramType === 'ddr3'
@@ -1977,7 +2330,7 @@ export function estimateDecodeTokPerSec(
         : Math.max(4000, gpu.bandwidthGBs * 20);
   const clusterGflops = nodeGflops * effectiveNodes * (gpu.isCpuOnly ? 0.9 : 0.65);
 
-  if (model.sparseAttnTopK && contextLength > model.sparseAttnTopK && kvCacheGB > 0) {
+  if (sparseAttnActive && model.sparseAttnTopK && kvCacheGB > 0) {
     const fixedSsmGB = computeFixedSsmStateGB(model, batchSize);
     const pool = model.sparseAttnIndexerPool ?? 4;
     const idxDim = model.sparseAttnIndexerDim ?? 128;
@@ -1998,10 +2351,24 @@ export function estimateDecodeTokPerSec(
     dsaIndexerComputeSeconds = totalIndexerGflops / Math.max(10, clusterGflops);
   }
 
-  // Distributed x86 Mini-PC / CPU Cluster OR explicit user-selected network interconnect on multi-node cluster
+  const totalGpuFp16Tflops = gpu.isCpuOnly
+    ? 0
+    : Math.max(4, gpu.fp16Tflops * effectiveNodes);
+  const decodeAttnComputeSeconds =
+    !gpu.isCpuOnly && contextLength >= 24576
+      ? computeDecodeAttentionComputeSec({
+          model,
+          contextLength,
+          batchSize: Math.max(1, batchSize),
+          totalFp16Tflops: totalGpuFp16Tflops,
+          sparseAttnActive,
+        })
+      : 0;
+
+  // Distributed x86 Mini-PC / CPU Cluster, multi-node Unified AI Boxes/Macs, OR explicit network interconnect
   const useDistributedInterconnectModel =
     effectiveNodes > 1 &&
-    (Boolean(gpu.isClusterableCpu) || interconnectId !== 'auto');
+    (Boolean(gpu.isClusterableCpu) || Boolean(gpu.isUnified) || interconnectId !== 'auto');
 
   if (gpu.isCpuOnly && !useDistributedInterconnectModel) {
     // Single-node CPU + System RAM inference (llama.cpp -ngl 0): decimal GB/s -> binary GiB/s * 0.72 stream eff
@@ -2026,14 +2393,33 @@ export function estimateDecodeTokPerSec(
           (gpu.isAppleSilicon ? 'tb5_120g' : gpu.isCpuOnly ? 'usb3_10g' : 'nic_200g'));
     const link = getInterconnectSpec(resolvedLinkId);
     const streamEff = gpu.isCpuOnly ? 0.72 : 0.78;
-    // MoE routing across many nodes creates straggler load imbalance (some nodes run 2-3 experts while others run 0-1)
+    const distHwCal = computeHardwareDecodeCalibration({
+      gpu,
+      model,
+      engineKind: runtime === 'strata' ? 'strata_basalt' : 'standard',
+      useDenseActive,
+    });
+    // MoE routing across many distributed CPU/EP nodes creates straggler load imbalance;
+    // unified multi-node boxes/Macs use Tensor Parallel (balanced expert shards) or Pipeline Split (1 node/layer).
     const moeImbalance =
-      model.isMoE && !useDenseActive
+      model.isMoE && !useDenseActive && !gpu.isUnified
         ? 1 + Math.min(0.65, 0.105 * Math.log2(effectiveNodes))
         : 1.0;
     const nodeBwForCluster = gpu.isCpuOnly ? effectiveCpuPresetBwGBs : gpu.bandwidthGBs;
+    const isPipelineLlamaUnified =
+      Boolean(gpu.isUnified) && (runtime === 'llamacpp' || runtime === 'ollama');
+    const unifiedNodeBwScale = isPipelineLlamaUnified
+      ? 1.0
+      : gpu.isUnified
+        ? 1 + (Math.min(effectiveNodes, 8) - 1) * (gpu.isAppleSilicon ? 0.68 : 0.72)
+        : effectiveNodes;
     const aggregateEffBWGiBs =
-      (nodeBwForCluster * GB_TO_GIB * streamEff * effectiveNodes) / moeImbalance;
+      (nodeBwForCluster *
+        GB_TO_GIB *
+        streamEff *
+        distHwCal.bwEfficiencyScale *
+        unifiedNodeBwScale) /
+      moeImbalance;
 
     const readSeconds = (activeWeightsGB + effectiveKvReadGB) / aggregateEffBWGiBs;
 
@@ -2049,12 +2435,13 @@ export function estimateDecodeTokPerSec(
       roundTripHops = 2 * Math.max(1, Math.ceil(Math.log2(effectiveNodes) - 1e-9));
     }
 
-    // 2 collective AllReduces per layer (attention + MLP/MoE); hop latency is fixed per step (amortizes across batch!)
-    // while payload serialization scales with batchSize * hiddenDim * 2 bytes (BF16 residual)
+    // Pipeline split pays (N - 1) stage boundary hops; Tensor Parallel pays 2 collective AllReduces per layer
     const payloadBytes = model.hiddenDim * 2 * Math.max(1, Math.min(batchSize, 32));
     const serializationMs = (payloadBytes * 2) / (link.bandwidthGBs * 1e6);
     const perAllReduceMs = roundTripHops * link.hopLatencyMs + serializationMs;
-    const syncSeconds = (2 * model.layers * perAllReduceMs) / 1000;
+    const syncSeconds = isPipelineLlamaUnified
+      ? ((effectiveNodes - 1) * (link.hopLatencyMs + serializationMs * 0.5)) / 1000
+      : (2 * model.layers * perAllReduceMs) / 1000;
 
     // On low-power CPU clusters (e.g. Intel N150), batch > 1 shifts decode into DDR5/AVX2 roofline overlap
     // (producing realistic batched ceilings like ~40 tok/s aggregate on 40x N150!)
@@ -2070,9 +2457,9 @@ export function estimateDecodeTokPerSec(
         : readSeconds + batchComputeSeconds;
 
     const perLayerOverheadMs =
-      model.isMoE && !useDenseActive
+      (model.isMoE && !useDenseActive
         ? 0.016 + 0.026 * Math.pow(routedBatchScale, 0.7)
-        : 0.016;
+        : 0.016) + distHwCal.extraPerLayerOhMs;
     const overheadSeconds = (model.layers * perLayerOverheadMs) / 1000;
     const sparseLookupPenalty = ssdTableOffload
       ? storageType === 'nvme4'
@@ -2086,6 +2473,7 @@ export function estimateDecodeTokPerSec(
     const totalStepSeconds = Math.max(
       0.001,
       (readAndComputeSeconds +
+        decodeAttnComputeSeconds +
         dsaIndexerComputeSeconds +
         syncSeconds +
         overheadSeconds) *
@@ -2103,9 +2491,10 @@ export function estimateDecodeTokPerSec(
 
   // Physically realistic multi-GPU interconnect scaling:
   // - NVLink DC nodes scale TP up to 8x intra-node; >8x switches to Pipeline Parallelism (single-stream BW plateaus at 8x)
-  // - PCIe consumer/workstation GPUs lack NVLink: TP saturates by 4x (~2.15x) and plateaus into PP beyond 4x
-  // - Apple Silicon / Mac mini clusters scale modestly up to 4x over TB/RDMA, then pipeline-parallel across 8x–64x nodes
+  // - llama.cpp / Ollama on non-NVLink PCIe consumer/workstation GPUs default to layer-split pipeline execution (1.0x single-stream BW)
+  // - Serving engines (vLLM / SGLang / TRT-LLM) on PCIe GPUs run Tensor Parallelism (saturating ~2.15x-2.25x over PCIe AllReduce)
   const cluster = getGpuClusterSpec(gpu);
+  const isPipelineOnlyRuntime = runtime === 'llamacpp' || runtime === 'ollama';
   let multiGpuFactor = 1;
   if (effectiveNodes > 1) {
     if (gpu.isAppleSilicon) {
@@ -2115,12 +2504,24 @@ export function estimateDecodeTokPerSec(
     } else if (cluster.hasNvlink) {
       const intraNodeTp = Math.min(effectiveNodes, 8);
       multiGpuFactor = 1 + (intraNodeTp - 1) * 0.72;
+    } else if (isPipelineOnlyRuntime) {
+      multiGpuFactor = 1.0;
     } else {
-      // PCIe cards (no NVLink): all-reduce overhead caps single-stream TP speedup around 2.2x
+      // PCIe cards (no NVLink): all-reduce overhead caps single-stream TP speedup around 2.25x
       multiGpuFactor = effectiveNodes === 2 ? 1.55 : effectiveNodes <= 4 ? 2.15 : 2.25;
     }
   }
-  const effectiveGpuBWGiBs = gpu.bandwidthGBs * GB_TO_GIB * 0.78 * multiGpuFactor;
+  const hwCal = computeHardwareDecodeCalibration({
+    gpu,
+    model,
+    engineKind:
+      runtime === 'strata' || moeStreamingOpts?.mode === 'llamacpp_lru'
+        ? 'strata_basalt'
+        : 'standard',
+    useDenseActive,
+  });
+  const effectiveGpuBWGiBs =
+    gpu.bandwidthGBs * GB_TO_GIB * 0.78 * hwCal.bwEfficiencyScale * multiGpuFactor;
 
   let gpuReadSeconds = 0;
   let cpuReadSeconds = 0;
@@ -2186,17 +2587,25 @@ export function estimateDecodeTokPerSec(
             : Math.max(rawRamMissSec * 0.35, rawRamMissSec - gpuHotOnlySec * 0.6)
           : 0;
 
-      // Per-layer CPU-GPU miss dispatch & synchronization floor:
-      // Each layer with >=1 cache miss (prob 1 - hitRate^uniqueBatchExperts) pays dispatch/sync latency
+      // Per-layer CPU-GPU miss dispatch & synchronization floor (aligned with rigPhysicsEngine.ts):
+      // Each layer with >=1 cache miss pays dispatch/sync latency plus per-cold-expert scatter cost on tight caches
       const missLayers =
         hitRate < 0.999 ? model.layers * (1 - Math.pow(hitRate, uniqueBatchExperts)) : 0;
       const tightCacheExtraMs = isTightCache ? (isLru ? 0.085 : 0.055) : 0;
       const baseMissSyncMs = (isLru ? 0.125 : 0.105) + tightCacheExtraMs;
-      const missSyncSec = missLayers > 0 ? (missLayers * (baseMissSyncMs / dequantEff)) / 1000 : 0;
+      const uniqueColdEst = Math.max(0, uniqueBatchExperts * (1 - hitRate));
+      const perColdExpertMs = isTightCache ? (isLru ? 0.072 : 0.06) : 0;
+      const missSyncSec =
+        missLayers > 0
+          ? (missLayers * (baseMissSyncMs / dequantEff) +
+              model.layers * uniqueColdEst * (perColdExpertMs / dequantEff)) /
+            1000
+          : 0;
 
       const ramWithSyncSec =
         missLayers > 0
-          ? Math.max(overlappedRamMissSec, missSyncSec) + overlappedRamMissSec * 0.18
+          ? Math.max(overlappedRamMissSec, missSyncSec) +
+            Math.min(overlappedRamMissSec, missSyncSec) * (isTightCache ? 0.45 : 0.18)
           : overlappedRamMissSec;
       const spillReadBwGBs =
         storageType === 'nvme4' ? NVME_RANDOM_EXPERT_BW_GBS : storageSpec.spillReadBwGBs;
@@ -2215,8 +2624,15 @@ export function estimateDecodeTokPerSec(
   } else {
     const dequantEff = !useDenseActive && bpw < 3.5 ? 0.8 : 1.0;
     const hostRamBwGBs = CPU_DDR_BANDWIDTH_GBS * ramScale;
+    const streamedKvFrac = Math.max(0, Math.min(0.98, streamedKvRatioFallback));
+    const vramKvReadGB = effectiveKvReadGB * (1 - streamedKvFrac);
+    const pcieKvReadGB = effectiveKvReadGB * streamedKvFrac;
+    const pcieKvBwGBs =
+      ramType === 'ddr3' ? 13 : ramType === 'ddr4' ? 20 : PCIE_GEN4_STREAM_BW_GBS;
     gpuReadSeconds =
-      gpuActiveGB / (effectiveGpuBWGiBs * dequantEff) + effectiveKvReadGB / effectiveGpuBWGiBs;
+      gpuActiveGB / (effectiveGpuBWGiBs * dequantEff) + vramKvReadGB / effectiveGpuBWGiBs;
+    pcieKvSeconds =
+      pcieKvReadGB > 0 ? pcieKvReadGB / (pcieKvBwGBs * GB_TO_GIB) : 0;
     cpuReadSeconds =
       cpuActiveGB > 0 ? cpuActiveGB / (hostRamBwGBs * GB_TO_GIB * dequantEff) : 0;
   }
@@ -2229,7 +2645,7 @@ export function estimateDecodeTokPerSec(
   // On MoE models at batchSize > 1, extra unique experts scale the MoE dispatch portion sub-linearly
   const moeDispatchScale =
     model.isMoE && !useDenseActive && batchSize > 1 ? Math.pow(routedBatchScale, 0.7) : 1.0;
-  const perLayerOverheadMs =
+  const basePerLayerOverheadMs =
     moeStreamingOpts?.mode === 'llamacpp_lru' && !useDenseActive
       ? 0.016 + 0.042 * moeDispatchScale
       : moeStreamingOpts?.mode === 'strata' && !useDenseActive
@@ -2237,12 +2653,20 @@ export function estimateDecodeTokPerSec(
         : model.isMoE && !useDenseActive
           ? 0.016 + 0.026 * moeDispatchScale
           : 0.016;
+  const appliedExtraOhMs =
+    moeStreamingOpts?.mode === 'llamacpp_lru' && !gpu.isAppleSilicon && !(gpu.vendor === 'amd' && (gpu.arch === 'rdna3' || gpu.arch === 'rdna4'))
+      ? 0
+      : hwCal.extraPerLayerOhMs;
+  const perLayerOverheadMs = basePerLayerOverheadMs + appliedExtraOhMs;
   let syncOverheadMs = 0;
   if (effectiveNodes > 1) {
     if (gpu.isAppleSilicon) {
       // Pipeline-parallel Mac mini clusters (> 4 nodes) add ~1.1 ms per extra Thunderbolt/10GbE hop
       syncOverheadMs =
         3.5 * Math.log2(Math.min(effectiveNodes, 4)) + Math.max(0, effectiveNodes - 4) * 1.1;
+    } else if (isPipelineOnlyRuntime && !cluster.hasNvlink) {
+      // Layer-split pipeline parallelism only crosses (N - 1) stage boundaries per token (~0.04 ms/hop over PCIe)
+      syncOverheadMs = (effectiveNodes - 1) * 0.04;
     } else {
       const extraNodes = effectiveNodes > 8 ? Math.ceil(effectiveNodes / 8) - 1 : 0;
       syncOverheadMs =
@@ -2285,6 +2709,7 @@ export function estimateDecodeTokPerSec(
     (gpuReadSeconds +
       cpuReadSeconds +
       pcieKvSeconds +
+      decodeAttnComputeSeconds +
       dsaIndexerComputeSeconds +
       batchComputeSeconds +
       overheadSeconds) *
@@ -2593,7 +3018,7 @@ function buildRunCommand(
 
     if (!model.isMoE || gpu.isUnified) {
       const reason = !model.isMoE
-        ? 'Dense model (no routed MoE experts to stream) — Strata targets sparse MoEs; use llama.cpp or vLLM instead.'
+        ? 'Dense model (no routed MoE experts to stream). Strata targets sparse MoEs; use llama.cpp or vLLM instead.'
         : 'Unified Memory shares GPU and System RAM; MoE RAM streaming is designed for discrete GPUs (use llama.cpp / MLX instead).';
       return {
         label: 'Strata Launch Command',
@@ -2604,8 +3029,8 @@ function buildRunCommand(
     if (strataMeta?.status === 'oom') {
       const oomDetail =
         strataMeta.nonExpertWeightsGB > strataMeta.usableVramGB
-          ? `Pinned non-expert backbone (${round1(strataMeta.nonExpertWeightsGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB) — use a smaller quant or more VRAM`
-          : `Pinned non-expert backbone + KV/runtime (${round1(strataMeta.pinnedFloorGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB) — ${state.contextLength > STRATA_KV_RESIDENT_TOKENS && !state.kvStreaming ? 'enable --kv-streaming, ' : ''}use a smaller quant, or add VRAM`;
+          ? `Pinned non-expert backbone (${round1(strataMeta.nonExpertWeightsGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB): use a smaller quant or more VRAM`
+          : `Pinned non-expert backbone + KV/runtime (${round1(strataMeta.pinnedFloorGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB): ${state.contextLength > STRATA_KV_RESIDENT_TOKENS && !state.kvStreaming ? 'enable --kv-streaming, ' : ''}use a smaller quant, or add VRAM`;
       const ramLine =
         strataMeta.requiredHostRamGB > 0.05
           ? `\n# Routed expert pool requires ~${round1(strataMeta.requiredHostRamGB)} GB pinned Host RAM${offloadedTableGB > 0 ? ` (+ ${round1(offloadedTableGB)} GB lookup table RAM/NVMe)` : ''}`
@@ -2725,13 +3150,17 @@ function buildRunCommand(
       model.attentionLayerRatio && model.attentionLayerRatio > 0 && model.attentionLayerRatio < 1,
     );
     const npVal = isHybridModel ? 1 : state.batchSize;
-    const baseCmd = `llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} -c ${state.contextLength}${kvFlag} -fa on`;
+    const kvOffloadFlag =
+      state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS
+        ? ' --kv-offload'
+        : '';
+    const baseCmd = `llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} -c ${state.contextLength}${kvFlag}${kvOffloadFlag} -fa on`;
 
     if (strataMeta.status === 'oom') {
       const oomDetail =
         strataMeta.nonExpertWeightsGB > strataMeta.usableVramGB
-          ? `Pinned non-expert backbone (${round1(strataMeta.nonExpertWeightsGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB) — use a smaller quant or more VRAM`
-          : `Pinned non-expert backbone + KV/runtime (${round1(strataMeta.pinnedFloorGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB) — use a smaller quant, shorter context, or more VRAM`;
+          ? `Pinned non-expert backbone (${round1(strataMeta.nonExpertWeightsGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB): use a smaller quant or more VRAM`
+          : `Pinned non-expert backbone + KV/runtime (${round1(strataMeta.pinnedFloorGB)} GB) exceeds GPU VRAM (${round1(strataMeta.usableVramGB)} GB): use a smaller quant, shorter context, or more VRAM`;
       const ramLine =
         strataMeta.requiredHostRamGB > 0.05
           ? `\n# Routed expert pool requires ~${round1(strataMeta.requiredHostRamGB)} GB Host RAM mmap`
@@ -2796,12 +3225,19 @@ function buildRunCommand(
     gpu.isUnified && sparseTableGB > 0 && ssdOffloadedTableGB <= 0
       ? `\n# Unified Memory shares GPU & RAM; keep --mmap enabled for NVMe-backed paging of the ~${round1(sparseTableGB)} GB sparse table`
       : '';
+  const llamaKvOffloadFlag =
+    !gpu.isUnified &&
+    !gpu.isCpuOnly &&
+    state.kvStreaming &&
+    state.contextLength > STRATA_KV_RESIDENT_TOKENS
+      ? ' --kv-offload'
+      : '';
   return {
     label:
       gpu.isAppleSilicon && state.gpuCount > 1
         ? `Clustered Mac CLI (${state.gpuCount}x)`
         : 'llama.cpp CLI Command',
-    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on${unifiedMmapNote}`,
+    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag}${llamaKvOffloadFlag} -fa on${unifiedMmapNote}`,
   };
 }
 
@@ -3580,7 +4016,8 @@ function calculateVramBreakdownInternal(
   const effectiveGpuCount = isSingleNodeCpuOnly(gpu) ? 1 : Math.max(1, state.gpuCount);
   const isDistributedCpuCluster = Boolean(gpu.isClusterableCpu) && effectiveGpuCount > 1;
   const resolvedInterconnect: ClusterInterconnectSpec | null =
-    effectiveGpuCount > 1 && (Boolean(gpu.isClusterableCpu) || state.clusterInterconnect !== 'auto')
+    effectiveGpuCount > 1 &&
+    (Boolean(gpu.isClusterableCpu) || Boolean(gpu.isUnified) || state.clusterInterconnect !== 'auto')
       ? getInterconnectSpec(
           state.clusterInterconnect !== 'auto'
             ? state.clusterInterconnect
@@ -3664,22 +4101,19 @@ function calculateVramBreakdownInternal(
   let swaSavedPct = 0;
   let hybridSavedPct = 0;
 
-  // Tensor parallelism replicates KV heads across discrete GPUs whenever TP > num_key_value_heads (non-MLA).
-  // Apple Silicon clusters run Pipeline Parallelism / MLX ring over Thunderbolt/Ethernet, so they do NOT replicate KV heads.
-  const tpKvReplicationFactor =
+  // Serving engines (vLLM / SGLang / TRT-LLM) run Tensor Parallelism and incur ~4% PagedAttention block fragmentation slack.
+  // Pipeline layer-split engines (llama.cpp / Ollama) and Apple Silicon rings do NOT replicate KV heads across GPUs.
+  const isServingInference =
     state.mode === 'inference' &&
     !gpu.isCpuOnly &&
+    (state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm');
+  const tpKvReplicationFactor =
+    isServingInference &&
     !gpu.isAppleSilicon &&
     model.attentionType !== 'mla' &&
     effectiveGpuCount > model.numKvHeads
       ? effectiveGpuCount / model.numKvHeads
       : 1;
-
-  // Serving engines (vLLM / SGLang / TRT-LLM) incur ~4% PagedAttention block fragmentation slack
-  const isServingInference =
-    state.mode === 'inference' &&
-    !gpu.isCpuOnly &&
-    (state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm');
   const kvOverheadMultiplier = tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
 
   if (state.mode === 'inference') {
@@ -3778,7 +4212,7 @@ function calculateVramBreakdownInternal(
           'Strata accelerates sparse MoE models via dynamic hot-expert caching. On dense models, all weights stay resident in VRAM.';
       } else if (gpu.isUnified) {
         strataUnsupportedReason =
-          'Unified Memory shares GPU and System RAM in one physical pool — Strata VRAM-to-RAM expert streaming is designed for discrete GPUs.';
+          'Unified Memory shares GPU and System RAM in one physical pool; Strata VRAM-to-RAM expert streaming is designed for discrete GPUs.';
       } else if (gpu.isCpuOnly) {
         strataUnsupportedReason =
           'Pure CPU RAM mode has no discrete GPU VRAM tier for Strata hot-expert caching.';
@@ -3806,8 +4240,12 @@ function calculateVramBreakdownInternal(
       // Dynamic MoE caching (Strata & llama.cpp ClassLRU) always offloads O(1) sparse lookup tables to Host RAM / NVMe mmap
       offloadedTableGB = sparseTableGB > 0 ? sparseTableGB : 0;
 
-      // Optional Strata KV streaming (--kv-streaming on --kv-resident 32768) keeps active window in VRAM and streams cold KV from RAM
-      if (isStrataMoeMode && state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS) {
+      // Optional KV streaming (--kv-streaming / --kv-offload) keeps active 32K window in VRAM and streams cold KV from RAM
+      if (
+        (isStrataMoeMode || isLlamaLruMoeMode) &&
+        state.kvStreaming &&
+        state.contextLength > STRATA_KV_RESIDENT_TOKENS
+      ) {
         const residentKvGB =
           computeKvCacheGB(
             model,
@@ -3891,8 +4329,8 @@ function calculateVramBreakdownInternal(
           const recRamGB = Math.max(16, Math.ceil(pinnedExpertsAndKvRamGB / 0.85 / 16) * 16);
           strataRamWarning =
             storageType === 'sata'
-              ? `SATA SPILL — Severe Bottleneck (<3 tok/s): Pinned expert pool (~${round1(pinnedExpertsAndKvRamGB)} GB) exceeds ~${round1(usableHostRamGB)} GB usable of your ${state.hostRamGB} GB Host RAM — ~${round1(nvmeExpertSpillGB)} GB spills to SATA SSD (~0.35 GB/s random read). Use a smaller quant, NVMe SSD, or ≥${recRamGB} GB RAM.`
-              : `Pinned expert pool (~${round1(pinnedExpertsAndKvRamGB)} GB) exceeds ~${round1(usableHostRamGB)} GB usable of your ${state.hostRamGB} GB Host RAM — ~${round1(nvmeExpertSpillGB)} GB spills to ${storageSpec.shortLabel} SSD (major decode slowdown). Use a smaller quant or ≥${recRamGB} GB RAM.`;
+              ? `SATA SPILL (Severe Bottleneck, <3 tok/s): Pinned expert pool (~${round1(pinnedExpertsAndKvRamGB)} GB) exceeds ~${round1(usableHostRamGB)} GB usable of your ${state.hostRamGB} GB Host RAM, spilling ~${round1(nvmeExpertSpillGB)} GB to SATA SSD (~0.35 GB/s random read). Use a smaller quant, NVMe SSD, or ≥${recRamGB} GB RAM.`
+              : `Pinned expert pool (~${round1(pinnedExpertsAndKvRamGB)} GB) exceeds ~${round1(usableHostRamGB)} GB usable of your ${state.hostRamGB} GB Host RAM, spilling ~${round1(nvmeExpertSpillGB)} GB to ${storageSpec.shortLabel} SSD (major decode slowdown). Use a smaller quant or ≥${recRamGB} GB RAM.`;
         }
       } else {
         // Auto mode: report minimum pinned RAM for experts + streamed KV (lookup tables can live in RAM or fast NVMe O(1) mmap)
@@ -3955,6 +4393,26 @@ function calculateVramBreakdownInternal(
         nvmeTableGB = ssdOffloadedTableGB;
       }
 
+      // Optional KV streaming on llama.cpp / Strata dense models: keep 32K resident KV in VRAM and stream cold KV from Host RAM
+      if (
+        canHostRamOffloadTable &&
+        (state.runtime === 'llamacpp' || state.runtime === 'strata') &&
+        state.kvStreaming &&
+        state.contextLength > STRATA_KV_RESIDENT_TOKENS
+      ) {
+        const residentKvGB =
+          computeKvCacheGB(
+            model,
+            STRATA_KV_RESIDENT_TOKENS,
+            state.batchSize,
+            state.kvPrecisionId,
+            undefined,
+            effectivePrefixShare,
+          ) * kvOverheadMultiplier;
+        vramKvGB = Math.min(kvCacheGB, residentKvGB);
+        ramStreamedKvGB = Math.max(0, kvCacheGB - vramKvGB);
+      }
+
       // Exact per-layer offloading using ONLY transformer layer bytes (excludes sparse tables, embeds, lm_head, vision, MTP)
       const layerOffloadGB =
         clampedOffload <= 0
@@ -3962,13 +4420,15 @@ function calculateVramBreakdownInternal(
           : clampedOffload >= model.layers
             ? transformerLayersGB + nonLayerGB
             : weightPerLayerGB * clampedOffload;
-      ramOffloadGB = offloadedTableGB + layerOffloadGB;
-      gpuWeightsGB = Math.max(0, totalWeightsGB - ramOffloadGB - ssdOffloadedTableGB);
+      ramOffloadGB = offloadedTableGB + layerOffloadGB + ramStreamedKvGB;
+      gpuWeightsGB = Math.max(0, totalWeightsGB - offloadedTableGB - layerOffloadGB - ssdOffloadedTableGB);
       requiredHostRamGB = ramOffloadGB;
       ramResidentTableGB = offloadedTableGB;
     }
 
     const isSsdTableOffloadActive = ssdOffloadedTableGB > 0.05;
+    const streamedKvRatioFallback =
+      !moeSpeedOpts && kvCacheGB > 0 ? Math.min(0.98, ramStreamedKvGB / kvCacheGB) : 0;
     estimatedTokPerSec = round1(
       estimateDecodeTokPerSec(
         model,
@@ -3986,6 +4446,9 @@ function calculateVramBreakdownInternal(
         ramType,
         storageType,
         isSsdTableOffloadActive,
+        state.runtime,
+        streamedKvRatioFallback,
+        buckets.nonExpertActiveBpw,
       ),
     );
 
@@ -4007,6 +4470,8 @@ function calculateVramBreakdownInternal(
           ramType,
           storageType,
           isSsdTableOffloadActive,
+          state.runtime,
+          streamedKvRatioFallback,
         ),
       );
     }
@@ -4074,9 +4539,11 @@ function calculateVramBreakdownInternal(
       ? state.prefixCacheShare
       : 0;
 
-  const isActiveStrataKvStream =
+  const isActiveKvStream =
     state.mode === 'inference' &&
-    moeStreamingEngine === 'strata' &&
+    !gpu.isCpuOnly &&
+    !gpu.isUnified &&
+    (state.runtime === 'strata' || state.runtime === 'llamacpp') &&
     state.kvStreaming &&
     status !== 'oom';
   // Protect a sensible minimum hot-expert cache floor + VRAM reserve when solving MAX CONTEXT
@@ -4084,17 +4551,17 @@ function calculateVramBreakdownInternal(
   minExpertCacheFloorGB =
     state.mode === 'inference' &&
     isMoeStreamingActive &&
-    !isActiveStrataKvStream &&
+    !isActiveKvStream &&
     status !== 'oom'
       ? Math.min(routedExpertsGB * 0.15, 1.5, hotExpertCacheGB)
       : 0;
   const fixedBaseForMaxCtx =
     state.mode === 'inference' && isMoeStreamingMode
-      ? isMoeStreamingActive && !isActiveStrataKvStream && status !== 'oom'
+      ? isMoeStreamingActive && !isActiveKvStream && status !== 'oom'
         ? nonExpertWeightsGB + runtimeOverheadGB + vramReserveGB + minExpertCacheFloorGB
         : nonExpertWeightsGB + runtimeOverheadGB
       : gpuWeightsGB + runtimeOverheadGB;
-  const maxVramContextTokens = isActiveStrataKvStream
+  const maxVramContextTokens = isActiveKvStream
     ? 1048576
     : solveMaxContextForCapacity(
         state,
@@ -4236,7 +4703,9 @@ function calculateVramBreakdownInternal(
   } else if (state.mode === 'inference') {
     const comfort = status === 'tight' ? 'Fits tightly' : 'Fits comfortably';
     const isKvStreamNvmeBound =
-      moeStreamingEngine === 'strata' && state.kvStreaming && nvmeExpertSpillGB > 0.1;
+      (state.runtime === 'strata' || state.runtime === 'llamacpp') &&
+      state.kvStreaming &&
+      nvmeExpertSpillGB > 0.1;
     const diskBoundTag = storageType === 'sata' ? 'SATA-bound' : 'NVMe-bound';
     const ctxNote =
       maxSafeContextTokens >= 1048576
@@ -4246,7 +4715,7 @@ function calculateVramBreakdownInternal(
         : isContextArchCapped
           ? isKvStreamNvmeBound
             ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (streamed ~${formatContextLabel(maxVramContextTokens)}, ${diskBoundTag})`
-            : moeStreamingEngine === 'strata' && state.kvStreaming
+            : isActiveKvStream
               ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (RAM-streamed KV ~${formatContextLabel(maxVramContextTokens)})`
               : `model native cap ${formatContextLabel(maxSafeContextTokens)} (VRAM allows ~${formatContextLabel(maxVramContextTokens)})`
           : isKvStreamNvmeBound
@@ -4268,7 +4737,7 @@ function calculateVramBreakdownInternal(
     const spillTag =
       nvmeExpertSpillGB > 0.1
         ? storageType === 'sata'
-          ? ` · ${round1(nvmeExpertSpillGB)} GB SATA SPILL — Severe Bottleneck (<3 tok/s)`
+          ? ` · ${round1(nvmeExpertSpillGB)} GB SATA SPILL (Severe Bottleneck, <3 tok/s)`
           : ` · ${round1(nvmeExpertSpillGB)} GB ${storageSpec.shortLabel} spill`
         : '';
     const offloadNote = isDistributedCpuCluster
@@ -4529,7 +4998,10 @@ export function buildContextCliffSeries(
         Boolean(gpu.isCpuOnly),
       );
       const effectiveCtxForVramKv =
-        breakdown.moeStreamingEngine === 'strata' && state.kvStreaming
+        !gpu.isCpuOnly &&
+        !gpu.isUnified &&
+        (state.runtime === 'strata' || state.runtime === 'llamacpp') &&
+        state.kvStreaming
           ? Math.min(ctx, STRATA_KV_RESIDENT_TOKENS)
           : ctx;
       const activeKv =
@@ -4601,6 +5073,7 @@ export function buildContextCliffSeries(
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
       state.offloadTables,
+      Boolean(gpu.isAppleSilicon),
     );
     const trainNoCkpt = estimateTrainingMemory(
       model,
@@ -4617,6 +5090,7 @@ export function buildContextCliffSeries(
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
       state.offloadTables,
+      Boolean(gpu.isAppleSilicon),
     );
     const trainWithCkpt = estimateTrainingMemory(
       model,
@@ -4633,6 +5107,7 @@ export function buildContextCliffSeries(
       Boolean(gpu.isUnified),
       Boolean(gpu.isCpuOnly),
       state.offloadTables,
+      Boolean(gpu.isAppleSilicon),
     );
 
     return {
@@ -4646,21 +5121,23 @@ export function buildContextCliffSeries(
     };
   });
 
-  const isActiveStrataKvStreamCliff =
+  const isActiveKvStreamCliff =
     state.mode === 'inference' &&
-    breakdown.moeStreamingEngine === 'strata' &&
+    !gpu.isCpuOnly &&
+    !gpu.isUnified &&
+    (state.runtime === 'strata' || state.runtime === 'llamacpp') &&
     state.kvStreaming &&
     breakdown.status !== 'oom';
   const fixedInferenceBase =
     (state.mode === 'inference' && breakdown.isMoeStreamingMode
-      ? breakdown.isMoeStreamingActive && !isActiveStrataKvStreamCliff && breakdown.status !== 'oom'
+      ? breakdown.isMoeStreamingActive && !isActiveKvStreamCliff && breakdown.status !== 'oom'
         ? breakdown.nonExpertWeightsGB +
           breakdown.vramReserveGB +
           breakdown.minExpertCacheFloorGB
         : breakdown.nonExpertWeightsGB
       : breakdown.gpuWeightsGB) + breakdown.runtimeOverheadGB;
 
-  const activeCliffTokens = isActiveStrataKvStreamCliff
+  const activeCliffTokens = isActiveKvStreamCliff
     ? 1048576
     : solveMaxContextForCapacity(
         state,
@@ -4814,6 +5291,7 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
                 state.ramType,
                 state.storageType,
                 res.isSsdTableActive,
+                state.runtime,
               ),
             )
         : null;
@@ -5281,6 +5759,10 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (cm.routedExpertsParamsB) params.set('rexpb', String(cm.routedExpertsParamsB));
     if (cm.routedExpertsNativeGB) params.set('rexgb', String(cm.routedExpertsNativeGB));
     if (cm.activeRoutedParamsB) params.set('aexpb', String(cm.activeRoutedParamsB));
+    if (cm.mtpHeads) params.set('mtp', String(cm.mtpHeads));
+    if (cm.mtpParamsB) params.set('mtpb', String(cm.mtpParamsB));
+    if (cm.isVision) params.set('vis', '1');
+    if (cm.isAudio) params.set('aud', '1');
   }
   params.set('quant', state.quantId);
   params.set('ctx', String(state.contextLength));
@@ -5325,7 +5807,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
   const params = new URLSearchParams(search);
   if (Array.from(params.keys()).length === 0) return DEFAULT_CALCULATOR_STATE;
 
-  const modelParam = params.get('model') ?? DEFAULT_CALCULATOR_STATE.modelId;
+  const modelParam = params.get('model') ?? params.get('m') ?? DEFAULT_CALCULATOR_STATE.modelId;
   const validModel =
     modelParam === 'custom' || MODEL_PRESETS.some((m) => m.id === modelParam)
       ? modelParam
@@ -5442,9 +5924,13 @@ export function parseStateFromSearch(search: string): CalculatorState {
     ...(posParam('rexpb') ? { routedExpertsParamsB: posParam('rexpb') } : {}),
     ...(posParam('rexgb') ? { routedExpertsNativeGB: posParam('rexgb') } : {}),
     ...(posParam('aexpb') ? { activeRoutedParamsB: posParam('aexpb') } : {}),
+    ...(posParam('mtp') ? { mtpHeads: Math.round(posParam('mtp')!) } : {}),
+    ...(posParam('mtpb') ? { mtpParamsB: posParam('mtpb') } : {}),
+    ...(params.get('vis') === '1' ? { isVision: true } : {}),
+    ...(params.get('aud') === '1' ? { isAudio: true } : {}),
   };
 
-  const quantParam = params.get('quant') as QuantId | null;
+  const quantParam = (params.get('quant') ?? params.get('q')) as QuantId | null;
   const validQuant: QuantId =
     quantParam === 'native' || (quantParam && QUANT_FORMATS.some((q) => q.id === quantParam))
       ? quantParam
@@ -5462,7 +5948,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
       ? Math.round(ctxNum)
       : DEFAULT_CALCULATOR_STATE.contextLength;
 
-  const batchNum = Number(params.get('batch'));
+  const batchNum = Number(params.get('batch') ?? params.get('b'));
   const validBatch =
     Number.isFinite(batchNum) && batchNum >= 1 && batchNum <= 512
       ? Math.round(batchNum)
@@ -5529,7 +6015,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
     isCpuOnly: params.get('gcpu') === '1',
   };
 
-  const gpusNum = Number(params.get('gpus'));
+  const gpusNum = Number(params.get('gpus') ?? params.get('n'));
   const validGpus =
     Number.isFinite(gpusNum) && gpusNum >= 1 && gpusNum <= 128
       ? Math.round(gpusNum)

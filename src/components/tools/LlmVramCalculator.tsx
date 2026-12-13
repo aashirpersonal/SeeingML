@@ -711,7 +711,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       if (state.offloadLayers > 0) parts.push(`Offload ${state.offloadLayers}L`);
       if (state.moeOffloadLayers > 0) parts.push(`MoE ${state.moeOffloadLayers}L`);
       if (state.llamaMoeCache && state.runtime === 'llamacpp') parts.push('MoE LRU');
-      if (state.kvStreaming && state.runtime === 'strata') parts.push('KV Stream');
+      if (state.kvStreaming && (state.runtime === 'strata' || state.runtime === 'llamacpp')) {
+        parts.push(state.runtime === 'llamacpp' ? 'KV Offload' : 'KV Stream');
+      }
       if (
         state.hostRamGB > 0 &&
         (state.runtime === 'strata' || (state.runtime === 'llamacpp' && state.llamaMoeCache))
@@ -1653,7 +1655,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     </span>
                     <InfoTip
                       label="System RAM Generation"
-                      body="Dual-channel effective bandwidth: DDR5 (~55–90 GB/s baseline), DDR4 (~0.58x, 36–44 GB/s), DDR3 (~0.30x, 18–23 GB/s). Shown only when System RAM actively streams weights or experts during decode."
+                      body="Dual-channel effective bandwidth: DDR5 (~55–85 GB/s baseline), DDR4 (~0.50x, 34–42 GB/s), DDR3 (~0.30x, 18–23 GB/s). Shown only when System RAM actively streams weights or experts during decode."
                     />
                   </div>
                   <div className="flex gap-1" role="group" aria-label="System RAM generation">
@@ -1685,10 +1687,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </div>
             )}
 
-            {/* Contextual Cluster Interconnect Selector (ONLY when multi-node mini-PC / Mac / Custom cluster is active) */}
+            {/* Contextual Cluster Interconnect Selector (ONLY when multi-node mini-PC / Unified AI Box / Mac / Custom cluster is active) */}
             {!isSingleNodeCpuOnly(activeGpu) &&
               state.gpuCount > 1 &&
-              (activeGpu.isClusterableCpu || activeGpu.isAppleSilicon || state.gpuId === 'custom') && (
+              (activeGpu.isClusterableCpu || activeGpu.isUnified || state.gpuId === 'custom') && (
                 <div className="mt-2 flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs">
                   <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
                     <label htmlFor={interconnectSelectId} className="font-medium text-[var(--color-text)]">
@@ -1710,7 +1712,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     <option value="auto">
                       Auto ({activeGpu.defaultInterconnect
                         ? CLUSTER_INTERCONNECTS.find((l) => l.id === activeGpu.defaultInterconnect)?.shortLabel
-                        : activeGpu.isAppleSilicon
+                        : activeGpu.isUnified
                           ? 'TB / RDMA'
                           : 'Default'})
                     </option>
@@ -1907,7 +1909,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 </div>
               )}
 
-              {/* Guardrail Warnings (Warn, don't hard-disable — keeps what-if planning open!) */}
+              {/* Guardrail Warnings (Warn, don't hard-disable - keeps what-if planning open!) */}
               {breakdown.upcastWarning && (
                 <p
                   role="status"
@@ -2173,8 +2175,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                             : {}),
                                         }
                                       : {
-                                          kvStreaming: false,
-                                          ...(rt.id !== 'llamacpp' ? { moeOffloadLayers: 0, llamaMoeCache: false } : {}),
+                                          ...(rt.id !== 'llamacpp'
+                                            ? { kvStreaming: false, moeOffloadLayers: 0, llamaMoeCache: false }
+                                            : {}),
                                         }),
                                 })
                               }
@@ -2320,7 +2323,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                       </label>
                                       <InfoTip
                                         label="llama.cpp mmap Host RAM Pool"
-                                        body="With --load-mode mmap --lazy-mode on (PAGE_READONLY), 16 GB RAM provides ~13.5 GB usable OS page cache — keeping ~11-12 GB IQ2_S/Q2_K experts resident in RAM while lazily paging O(1) lookup tables from NVMe."
+                                        body="With --load-mode mmap --lazy-mode on (PAGE_READONLY), 16 GB RAM provides ~13.5 GB usable OS page cache, keeping ~11-12 GB IQ2_S/Q2_K experts resident in RAM while lazily paging O(1) lookup tables from NVMe."
                                       />
                                     </div>
                                     <select
@@ -2430,6 +2433,36 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                               }
                               className="vdb-range mt-1.5 w-full"
                             />
+                          </div>
+                        )}
+
+                        {state.runtime === 'llamacpp' && !activeGpu.isUnified && !activeGpu.isCpuOnly && (
+                          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-2 text-xs">
+                            <div className="min-w-0">
+                              <span className="font-semibold text-[var(--color-text)]">
+                                KV Offload to RAM{' '}
+                                <code className="font-mono text-[11px] font-normal text-[var(--color-accent-text)]">
+                                  --kv-offload
+                                </code>
+                              </span>
+                              <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                                {state.contextLength > STRATA_KV_RESIDENT_TOKENS
+                                  ? `Keeps ${formatContextLabel(STRATA_KV_RESIDENT_TOKENS)} KV in VRAM and offloads older KV pages to System RAM for long context.`
+                                  : `Activates automatically above ${formatContextLabel(STRATA_KV_RESIDENT_TOKENS)} context to stretch long-context fit.`}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              aria-pressed={state.kvStreaming}
+                              onClick={() => updateState({ kvStreaming: !state.kvStreaming })}
+                              className={`min-h-[28px] min-w-[48px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
+                                state.kvStreaming
+                                  ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-white'
+                                  : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
+                              }`}
+                            >
+                              {state.kvStreaming ? 'ON' : 'OFF'}
+                            </button>
                           </div>
                         )}
                       </div>
@@ -2893,7 +2926,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 const hitPct = Math.round(breakdown.expertCacheHitRate * 100);
                 const vramSharePct = Math.round(breakdown.hotExpertFraction * 100);
                 const cliPreview = isLlamaLru
-                  ? `--moe-cache-mib ${breakdown.llamaMoeCacheMib} --moe-cache-cpu-share ${breakdown.llamaMoeCacheCpuShare.toFixed(2)}`
+                  ? `--moe-cache-mib ${breakdown.llamaMoeCacheMib} --moe-cache-cpu-share ${breakdown.llamaMoeCacheCpuShare.toFixed(2)}${state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS ? ' --kv-offload' : ''}`
                   : state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS
                     ? `--expert-cache auto --kv-streaming on`
                     : `--expert-cache auto`;
@@ -3004,7 +3037,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                             >
                               {breakdown.nvmeExpertSpillGB > 0.1
                                 ? state.storageType === 'sata'
-                                  ? 'SATA SPILL — Severe Bottleneck (<3 tok/s)'
+                                  ? 'SATA SPILL: Severe Bottleneck (<3 tok/s)'
                                   : `${getStorageTierSpec(state.storageType).shortLabel} Spill (+${round1(breakdown.nvmeExpertSpillGB)} GB)`
                                 : isLlamaLru
                                   ? state.ramType !== 'ddr5'
@@ -3058,7 +3091,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                             </span>
                           </div>
                           <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                            Read once per token (O(1)) — streams cleanly from Host RAM or OS {getStorageTierSpec(state.storageType).shortLabel} file cache ({state.storageType === 'sata' ? '~4.5 ms/tok SATA AHCI latency' : state.storageType === 'nvme3' ? '~0.75 ms/tok' : '~0.35 ms/tok'}).
+                            Read once per token (O(1)): streams cleanly from Host RAM or OS {getStorageTierSpec(state.storageType).shortLabel} file cache ({state.storageType === 'sata' ? '~4.5 ms/tok SATA AHCI latency' : state.storageType === 'nvme3' ? '~0.75 ms/tok' : '~0.35 ms/tok'}).
                           </p>
                         </div>
                       </div>
@@ -3226,7 +3259,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                         <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
                           {isSsdTableTarget ? (
                             <>
-                              Read once per token (O(1)) — stream lazily from SSD via Direct I/O (
+                              Read once per token (O(1)): stream lazily from SSD via Direct I/O (
                               <code className="font-mono text-[var(--color-accent-text)]">--load-mode dio --lazy-mode on</code>
                               ) to free {displaySparseTableGB} GB of {activeGpu.isCpuOnly ? 'System RAM' : 'Unified Memory'} without OS page-cache bloat.
                             </>
@@ -3235,7 +3268,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                               Unified Memory shares GPU and System RAM, so Host RAM offload won&apos;t free pool space during training.
                             </>
                           ) : (
-                            'Read once per token (O(1)) — move to System RAM first with almost no slowdown.'
+                            'Read once per token (O(1)): move to System RAM first with almost no slowdown.'
                           )}
                         </p>
                       </div>
@@ -3374,7 +3407,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           </span>
                         </div>
                         <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                          Runs these layers on CPU RAM — keep as few here as possible.
+                          Runs these layers on CPU RAM; keep as few here as possible.
                         </p>
                       </div>
                       <button
@@ -3493,7 +3526,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </strong>
               . Decode is bounded by per-layer AllReduce tree latency + per-node DDR5 bandwidth
               {!state.unifiedOverride && activeGpu.maxUsableRatio
-                ? ` — toggle "Raise to ${Math.round(activeGpu.maxUsableRatio * 100)}%" above for diskless netboot Linux.`
+                ? ` (toggle "Raise to ${Math.round(activeGpu.maxUsableRatio * 100)}%" above for diskless netboot Linux).`
                 : '.'}
             </div>
           )}
@@ -3524,10 +3557,14 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 Max Context
               </span>
               {(() => {
-                const isKvStreamNvmeBound =
+                const isActiveKvStreamUi =
                   state.mode === 'inference' &&
-                  breakdown.moeStreamingEngine === 'strata' &&
                   state.kvStreaming &&
+                  !activeGpu.isUnified &&
+                  !activeGpu.isCpuOnly &&
+                  (state.runtime === 'strata' || state.runtime === 'llamacpp');
+                const isKvStreamNvmeBound =
+                  isActiveKvStreamUi &&
                   breakdown.nvmeExpertSpillGB > 0.1;
                 const diskBoundLabel = state.storageType === 'sata' ? 'SATA-bound' : 'NVMe-bound';
                 return (
@@ -3545,7 +3582,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       <span className="block text-[11px] font-medium text-[var(--color-domain-5)]">
                         {isKvStreamNvmeBound
                           ? `Model cap (1M+ ${diskBoundLabel})`
-                          : state.mode === 'inference' && breakdown.moeStreamingEngine === 'strata' && state.kvStreaming
+                          : isActiveKvStreamUi
                             ? `Model cap (RAM KV ~${formatContextLabel(breakdown.maxVramContextTokens)})`
                             : `Model cap (VRAM ~${formatContextLabel(breakdown.maxVramContextTokens)})`}
                       </span>

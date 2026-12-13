@@ -392,7 +392,7 @@ export function ModelPicker({
             </span>
           </div>
           <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            Just paste the <strong className="text-[var(--color-text)]">Repo ID</strong> (<code className="font-mono text-[11px] text-[var(--color-accent-text)]">org/model</code>) or full Hugging Face URL — no file download needed. We fetch architecture &amp; exact safetensors sizes automatically.
+            Just paste the <strong className="text-[var(--color-text)]">Repo ID</strong> (<code className="font-mono text-[11px] text-[var(--color-accent-text)]">org/model</code>) or full Hugging Face URL; no file download needed. We fetch architecture &amp; exact safetensors sizes automatically.
           </p>
           <p className="mt-1.5 flex items-start gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
             <svg

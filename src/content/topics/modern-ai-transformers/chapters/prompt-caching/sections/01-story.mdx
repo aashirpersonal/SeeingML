@@ -38,7 +38,7 @@ The answer lives inside [Self-Attention](/learn/self-attention/) and the [Transf
 
 Change **Token 2 (`Time`)**, and Token 1 (`Sys`) never even sees it, so Token 1's Key and Value tensors stay bit-for-bit identical and reusable. Every token *after* Token 2 (`Rules`, `Tools`, `Docs`, `Chat`, `Ask`) attends back to `Time`, so its attention weights shift and every downstream Key and Value vector changes across deep layers! That is why **prompt caching is strictly prefix-only**: it is a mathematical consequence of causal attention, not an arbitrary billing quirk.
 
-*(Curious how many gigabytes of GPU memory those cached Key and Value tensors actually occupy? Test any model and context length in our interactive [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/).)*
+*(Curious how many gigabytes of GPU memory those cached Key and Value tensors actually occupy, or whether self-hosting beats API bills? Test any model in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/) or simulate local rigs vs 24/7 monthly VPS plans in the [LLM Simulation Lab](/tools/llm-rig-lab/).)*
 
 Click any token below to mutate that single word and watch the exact causal cascade ripple across the attention triangle:
 
@@ -139,4 +139,4 @@ print("Cached tokens:", oai_resp.usage.input_tokens_details.cached_tokens)`}</Co
 
 From drawing your first prediction line in [Path 01: How Machines Learn](/learn/linear-regression/), cleaning messy data in [Path 02: Working With Data](/learn/descriptive-statistics/), mastering tree ensembles in [Path 03: Core ML Models](/learn/k-nearest-neighbors/), training deep neural nets in [Path 04: Neural Networks & Deep Learning](/learn/neural-networks/), all the way to Tokens, Self-Attention, Transformers, LoRA/RLHF, 3D Vector Databases, RAG, AI Agents, and **Prompt Caching** here in **Path 05**!
 
-Next, inspect how big that KV cache gets on real GPUs in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/), or browse the complete [Visual Library](/learn/) anytime.
+Next, inspect how big that KV cache gets on real GPUs in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/), simulate local rigs vs 24/7 VPS hosting in the [LLM Simulation Lab](/tools/llm-rig-lab/), or browse the complete [Visual Library](/learn/) anytime.

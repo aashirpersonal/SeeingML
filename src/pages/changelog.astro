@@ -12,6 +12,18 @@ interface ReleaseEntry {
 
 const entries: ReleaseEntry[] = [
   {
+    version: 'v2.12',
+    date: 'December 2026',
+    title: 'Flagship Tool #3: LLM Simulation Lab (Rig Builder, 11-Engine Optimizer & VPS vs Buy TCO)',
+    tag: 'Major Release',
+    highlights: [
+      'Launched the interactive LLM Simulation Lab (/tools/llm-rig-lab/) with a modular Rig Builder supporting single GPUs, heterogeneous multi-GPU rigs (up to 8 cards), mixed-vendor Vulkan fallback, PCIe/OCuLink/Thunderbolt eGPU link clamping, 9 everyday CPU families with Smart Chip Search, and NUMA RAM modeling.',
+      'Expanded the shared hardware catalog from 74 to 125 audited GPUs, Apple Silicon Macs, unified AI desktops, and CPU nodes across both the Simulation Lab and the LLM VRAM Calculator.',
+      'Built 3 integrated workflows: Mode 1 Pareto-optimal inference solver across 11 engines (llama.cpp, Ollama, ik_llama.cpp, Strata, Basalt, MLX, ExLlamaV3, KTransformers, vLLM, SGLang, TensorRT-LLM) with live data-flow diagrams and latency waterfalls; Mode 2 full catalog ranker for 145+ local LLMs; and Mode 3 24/7 monthly VPS vs new retail hardware TCO comparison across 5 verified providers.',
+    ],
+    link: { href: '/tools/llm-rig-lab/', label: 'Launch LLM Simulation Lab →' },
+  },
+  {
     version: 'v2.11',
     date: 'December 2026',
     title: 'LLM VRAM Planner v2 (145+ Models, Live HF Safetensors & MoE Streaming) + Homepage Tools Showcase',

@@ -1,5 +1,16 @@
+import { GPU_PRESETS } from './hardwareCatalog';
+import { MODEL_PRESETS } from './llmModels';
+import { INFERENCE_ENGINE_CATALOG } from './inferenceEngines';
+import { VPS_PROVIDERS } from './vpsCatalog';
+
+const GPU_PRESET_COUNT = GPU_PRESETS.length;
+const MODEL_COUNT_LABEL = `${MODEL_PRESETS.length}+`;
+const ENGINE_COUNT = INFERENCE_ENGINE_CATALOG.length;
+const VPS_PROVIDER_COUNT = VPS_PROVIDERS.length;
+
 export type EmbedId =
   | 'llm-vram-calculator'
+  | 'llm-rig-lab'
   | 'confusion-matrix-calculator'
   | 'vector-db-3d'
   | 'gradient-descent-3d'
@@ -26,12 +37,24 @@ export const EMBEDS: readonly EmbedDefinition[] = [
     parentTitle: 'LLM VRAM Calculator',
     parentPath: '/tools/llm-vram-calculator/',
     canonicalUrl: 'https://seeingml.com/tools/llm-vram-calculator/',
-    description:
-      'Interactive LLM VRAM, KV cache, MoE streaming, and GPU cluster planner for 145+ models plus live Hugging Face safetensors import across 74 GPUs, Macs, and CPUs.',
+    description: `Interactive LLM VRAM, KV cache, MoE streaming, and GPU cluster planner for ${MODEL_COUNT_LABEL} models plus live Hugging Face safetensors import across ${GPU_PRESET_COUNT} GPUs, Macs, and CPUs.`,
     heights: {
       compact: 640,
       standard: 780,
       tall: 940,
+    },
+  },
+  {
+    id: 'llm-rig-lab',
+    title: 'LLM Simulation Lab: Rig Builder, Optimizer & Cost Planner',
+    parentTitle: 'LLM Simulation Lab',
+    parentPath: '/tools/llm-rig-lab/',
+    canonicalUrl: 'https://seeingml.com/tools/llm-rig-lab/',
+    description: `Simulate any GPU, multi-GPU, Mac, CPU, or mixed rig across ${GPU_PRESET_COUNT} hardware presets, ${ENGINE_COUNT} inference engines, ${MODEL_COUNT_LABEL} local LLMs, and ${VPS_PROVIDER_COUNT} verified monthly VPS providers.`,
+    heights: {
+      compact: 720,
+      standard: 880,
+      tall: 1060,
     },
   },
   {
