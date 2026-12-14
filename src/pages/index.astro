@@ -5,13 +5,13 @@ import { HeroCanvas } from '@components/ui/HeroCanvas';
 import { HeroInteractivePreview } from '@components/ui/HeroInteractivePreview';
 import PathVisual from '@components/ui/PathVisual.astro';
 import ToolVisual from '@components/ui/ToolVisual.astro';
-import { DOMAINS } from '@lib/data/domains';
+import { DOMAINS, LEARNING_PATHS, TOOLKIT_DOMAINS } from '@lib/data/domains';
 import { GPU_PRESETS } from '@lib/data/hardwareCatalog';
 import { INFERENCE_ENGINE_CATALOG } from '@lib/data/inferenceEngines';
 import { MODEL_PRESETS } from '@lib/data/llmModels';
 import { LIVE_TOOLS } from '@lib/data/tools';
 import { VPS_PROVIDERS } from '@lib/data/vpsCatalog';
-import { siteJsonLd, authorJsonLd, publisherJsonLd } from '@lib/seo/jsonld';
+import { homepageJsonLd } from '@lib/seo/jsonld';
 import type { Chapter, Topic } from '@lib/types';
 
 const [allTopics, allChapters] = await Promise.all([
@@ -31,10 +31,8 @@ const totalLabs = chapters.reduce(
   (sum, c) => sum + (c.interactiveCount ?? c.sections.filter((s) => s.type === 'playground').length),
   0,
 );
-const totalMinutes = chapters.reduce((sum, c) => sum + c.estimatedMinutes, 0);
 
-// Structured roadmap cards for all 5 learning paths + optional Visual Math Toolkit
-const curriculumPaths = DOMAINS.map((domain) => {
+function buildPathEntry(domain: (typeof DOMAINS)[number]) {
   const domainChapters = chapters
     .filter((c) => c.domainId === domain.id)
     .sort((a, b) => {
@@ -52,99 +50,121 @@ const curriculumPaths = DOMAINS.map((domain) => {
     mins,
     firstGuideHref: domain.flagshipHref ?? (domainChapters[0] ? `/learn/${domainChapters[0].slug}/` : '/learn/'),
   };
-});
+}
 
-// 4 iconic guides spanning the full breadth of SeeingML (Beginner -> Classical -> Deep Learning -> 3D Modern AI)
-const SPOTLIGHT_SLUGS: { slug: string; badge: string; accent: string }[] = [
-  { slug: 'linear-regression', badge: 'Start Here', accent: 'var(--color-domain-1)' },
-  { slug: 'gradient-boosting', badge: 'Core ML', accent: 'var(--color-domain-3)' },
-  { slug: 'backpropagation', badge: 'Deep Learning', accent: 'var(--color-domain-5)' },
-  { slug: 'vector-databases', badge: '✦ 3D Flagship', accent: 'var(--color-domain-7)' },
-];
-
-const spotlightGuides = SPOTLIGHT_SLUGS
-  .map((item) => {
-    const ch = chapters.find((c) => c.slug === item.slug);
-    return ch ? { ch, badge: item.badge, accent: item.accent } : null;
-  })
-  .filter((x): x is { ch: Chapter; badge: string; accent: string } => Boolean(x));
+// 6 core learning paths (balanced 3x2 grid) + optional Visual Math Toolkit companion band
+const corePaths = LEARNING_PATHS.map(buildPathEntry);
+const mathToolkit = TOOLKIT_DOMAINS[0] ? buildPathEntry(TOOLKIT_DOMAINS[0]) : null;
 
 const GPU_COUNT = GPU_PRESETS.length;
 const MODEL_COUNT_LABEL = `${MODEL_PRESETS.length}+`;
 const ENGINE_COUNT = INFERENCE_ENGINE_CATALOG.length;
 const VPS_PROVIDER_COUNT = VPS_PROVIDERS.length;
 
-type ToolVisualVariant = 'llm-vram-calculator' | 'llm-rig-lab' | 'confusion-matrix-calculator';
-const TOOL_VISUAL_VARIANTS = new Set<ToolVisualVariant>([
-  'llm-vram-calculator',
-  'llm-rig-lab',
-  'confusion-matrix-calculator',
-]);
-function asToolVisualVariant(slug: string): ToolVisualVariant | null {
-  return TOOL_VISUAL_VARIANTS.has(slug as ToolVisualVariant) ? (slug as ToolVisualVariant) : null;
-}
+const rigLabTool = LIVE_TOOLS.find((t) => t.slug === 'llm-rig-lab');
+const vramTool = LIVE_TOOLS.find((t) => t.slug === 'llm-vram-calculator');
+const cmTool = LIVE_TOOLS.find((t) => t.slug === 'confusion-matrix-calculator');
 
-const HOME_TOOL_CHIPS: Record<string, readonly string[]> = {
-  'llm-vram-calculator': [
-    `${MODEL_COUNT_LABEL} Models + HF Safetensors`,
-    `${GPU_COUNT} GPUs, Macs, CPUs & Clusters`,
-    'GGUF, NVFP4 & MoE Streaming',
-    'LoRA / QLoRA / ZeRO-3',
-  ],
-  'llm-rig-lab': [
-    `${GPU_COUNT} Hardware Presets & Mixed GPUs`,
-    `${ENGINE_COUNT} Audited Inference Engines`,
-    `Rank ${MODEL_COUNT_LABEL} Local LLMs`,
-    `${VPS_PROVIDER_COUNT} VPS Providers vs Buy TCO`,
-  ],
-  'confusion-matrix-calculator': [
-    '2x2 / 3x3 / 4x4 Matrix',
-    'y_true / y_score ROC & PR',
-    'Sensitivity, Specificity & Wilson CI',
-    'sklearn, CSV & PNG Export',
-  ],
-};
+// 4 playful geometric entry doors targeting core ML + high-demand local LLM intents
+type DoorShape = 'regression' | 'quant' | 'kv' | 'hnsw';
+const ENTRY_DOORS: {
+  slug: string;
+  prompt: string;
+  hook: string;
+  accent: string;
+  shape: DoorShape;
+}[] = [
+  {
+    slug: 'linear-regression',
+    prompt: 'Brand new to ML?',
+    hook: 'Drag a line through real home prices and watch squared error shrink live.',
+    accent: 'var(--color-domain-1)',
+    shape: 'regression',
+  },
+  {
+    slug: 'llm-quantization',
+    prompt: 'Running LLMs locally?',
+    hook: 'Compare GGUF Q4_K_M, IQ4_XS, AWQ, and NVFP4 visually so models fit your GPU.',
+    accent: 'var(--color-domain-8)',
+    shape: 'quant',
+  },
+  {
+    slug: 'kv-cache-context-window',
+    prompt: 'Hitting OOM on long prompts?',
+    hook: 'Watch KV cache grow with context length and see how GQA and MLA save VRAM.',
+    accent: 'var(--color-domain-7)',
+    shape: 'kv',
+  },
+  {
+    slug: 'vector-databases',
+    prompt: 'Curious about AI search?',
+    hook: 'Explore 3D meaning space and trace express jumps through an HNSW graph.',
+    accent: 'var(--color-domain-5)',
+    shape: 'hnsw',
+  },
+];
 
-const PILLARS = [
+const quickDoors = ENTRY_DOORS
+  .map((item) => {
+    const ch = chapters.find((c) => c.slug === item.slug);
+    return ch ? { ...item, ch } : null;
+  })
+  .filter((x): x is (typeof ENTRY_DOORS)[number] & { ch: Chapter } => Boolean(x));
+
+const PILLARS: { num: string; title: string; body: string; accent: string; kind: 'story' | 'touch' | 'depth' }[] = [
   {
     num: '01',
-    title: 'Real-world stories before symbols',
-    body: 'Every guide opens with a concrete scenario (London house prices, loan fraud, pronoun disambiguation) so the intuition clicks before you ever see an equation.',
+    title: 'Story before symbols',
+    body: 'Real scenarios come first. House prices, GPU memory cliffs, and search graphs build intuition before equations appear.',
+    accent: 'var(--color-domain-1)',
+    kind: 'story',
   },
   {
     num: '02',
-    title: 'Direct manipulation on live math',
-    body: 'Drag regression lines, tune SVM margins, watch gradients flow backward through neurons, and switch LLM sampling temperatures across 4 to 5 bespoke labs per guide.',
+    title: 'Touch every concept',
+    body: 'Move sliders, swap quant formats, and break models on purpose. Every interactive lab updates instantly in your browser.',
+    accent: 'var(--color-domain-8)',
+    kind: 'touch',
   },
   {
     num: '03',
-    title: 'Optional thesis-grade rigor',
-    body: 'Open collapsible Deep Dive drawers for formal mathematical derivations, clean Python / NumPy / PyTorch code, and one-click BibTeX and APA citations.',
+    title: 'Rigor on demand',
+    body: 'Keep it intuitive, or pop open collapsible Deep Dive drawers for proofs, PyTorch code, and BibTeX citations.',
+    accent: 'var(--color-domain-5)',
+    kind: 'depth',
   },
 ];
 ---
 
 <BaseLayout
-  title="SeeingML | Machine Learning Explained Visually"
-  description="Interactive visual ML guides, 160 live labs, and free ML tools: LLM Rig Lab, LLM VRAM Calculator (145+ models), and Confusion Matrix & ROC-AUC."
+  title="SeeingML | Machine Learning & Local LLMs Explained Visually"
+  description="48 interactive visual ML & local LLM guides, 176 live labs, and free tools: LLM Simulation Lab, LLM VRAM Calculator (150+ models), and Confusion Matrix."
   canonicalUrl="https://seeingml.com/"
   ogImage="https://seeingml.com/og/default.png"
-  ogImageAlt="SeeingML: Machine Learning, Explained Visually across 40 interactive guides, 160 hands-on labs, and flagship ML tools"
+  ogImageAlt="SeeingML: Machine Learning and Local LLMs Explained Visually across 48 interactive guides, 176 hands-on labs, and flagship ML tools"
   keywords={[
     'machine learning explained visually',
     'interactive machine learning',
     'visual machine learning',
-    'ml visualization',
-    'machine learning tools',
+    'run llm locally',
+    'llm quantization',
+    'gguf quantization',
+    'kv cache',
+    'ollama vs lm studio',
+    'vllm vs sglang',
     'llm rig lab',
     'llm vram calculator',
     'confusion matrix calculator',
     'neural network visualization',
-    'decision tree visualization',
-    'gradient descent visualization',
+    'transformer visualization',
     'SeeingML',
   ]}
-  jsonLd={[siteJsonLd(), publisherJsonLd(), authorJsonLd()]}
+  jsonLd={homepageJsonLd({
+    totalGuides,
+    totalLabs,
+    domains: DOMAINS,
+    tools: LIVE_TOOLS,
+  })}
 >
   <!-- Split Interactive Hero -->
   <section class="relative overflow-hidden border-b border-[var(--color-border-subtle)] pb-16 pt-14 sm:pt-20 lg:pb-24 lg:pt-24">
@@ -212,167 +232,322 @@ const PILLARS = [
     </div>
   </section>
 
-  <!-- Crisp Platform Proof Strip -->
-  <section aria-label="Platform highlights" class="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]/55">
-    <div class="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-[var(--spacing-page)] py-7 sm:grid-cols-4 lg:px-[var(--spacing-page-lg)]">
-      <div>
-        <span class="block font-mono text-2xl font-bold text-[var(--color-text)]">{totalGuides}</span>
-        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Flagship Visual Guides</span>
-      </div>
-      <div>
-        <span class="block font-mono text-2xl font-bold text-[var(--color-accent-text)]">{totalLabs}</span>
-        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Bespoke Interactive Labs</span>
-      </div>
-      <a href="#tools" class="group block no-underline">
-        <span class="block font-mono text-2xl font-bold text-[var(--color-domain-7)] transition-colors group-hover:text-[var(--color-accent-text)]">{LIVE_TOOLS.length} Live</span>
-        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)] group-hover:text-[var(--color-text)]">Interactive ML Tools →</span>
+  <!-- 1. Playful 2D Geometric Proof Ribbon -->
+  <section class="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]/55">
+    <div class="mx-auto grid max-w-6xl grid-cols-2 gap-4 px-[var(--spacing-page)] py-6 sm:grid-cols-4 lg:gap-6 lg:px-[var(--spacing-page-lg)]">
+      <a
+        href="#curriculum"
+        class="group flex items-center gap-3.5 rounded-[var(--radius-lg)] px-2.5 py-2 no-underline transition-colors hover:bg-[var(--color-bg-elevated)]/70 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+      >
+        <svg aria-hidden="true" viewBox="0 0 36 36" class="geo-shape-float block h-9 w-9 shrink-0">
+          <circle cx="18" cy="18" r="14" fill="var(--color-domain-1)" fill-opacity="0.16" stroke="var(--color-domain-1)" stroke-width="2" />
+          <circle cx="18" cy="18" r="5" fill="var(--color-domain-1)" />
+        </svg>
+        <div class="min-w-0">
+          <span class="block font-mono text-xl font-bold tracking-tight text-[var(--color-text)] sm:text-2xl">{totalGuides}</span>
+          <span class="block text-xs text-[var(--color-text-subtle)] group-hover:text-[var(--color-text-muted)]">Visual Guides</span>
+        </div>
       </a>
-      <div>
-        <span class="block font-mono text-2xl font-bold text-[var(--color-domain-4)]">~{Math.round(totalMinutes / 60)} hrs</span>
-        <span class="mt-0.5 block text-xs text-[var(--color-text-subtle)]">Self-Paced Interactive Curriculum</span>
-      </div>
+
+      <a
+        href="/learn/"
+        class="group flex items-center gap-3.5 rounded-[var(--radius-lg)] px-2.5 py-2 no-underline transition-colors hover:bg-[var(--color-bg-elevated)]/70 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+      >
+        <svg aria-hidden="true" viewBox="0 0 36 36" class="geo-shape-float block h-9 w-9 shrink-0">
+          <polygon points="18,4 32,29 4,29" fill="var(--color-domain-5)" fill-opacity="0.18" stroke="var(--color-domain-5)" stroke-width="2" stroke-linejoin="round" />
+          <circle cx="18" cy="21" r="3.5" fill="var(--color-domain-5)" />
+        </svg>
+        <div class="min-w-0">
+          <span class="block font-mono text-xl font-bold tracking-tight text-[var(--color-text)] sm:text-2xl">{totalLabs}</span>
+          <span class="block text-xs text-[var(--color-text-subtle)] group-hover:text-[var(--color-text-muted)]">Hands-On Labs</span>
+        </div>
+      </a>
+
+      <a
+        href="#curriculum"
+        class="group flex items-center gap-3.5 rounded-[var(--radius-lg)] px-2.5 py-2 no-underline transition-colors hover:bg-[var(--color-bg-elevated)]/70 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+      >
+        <svg aria-hidden="true" viewBox="0 0 36 36" class="geo-shape-float block h-9 w-9 shrink-0">
+          <rect x="5" y="6" width="11" height="11" rx="3" fill="var(--color-domain-8)" fill-opacity="0.22" stroke="var(--color-domain-8)" stroke-width="1.8" />
+          <rect x="20" y="6" width="11" height="11" rx="5.5" fill="var(--color-domain-8)" />
+          <rect x="5" y="20" width="26" height="10" rx="5" fill="var(--color-domain-8)" fill-opacity="0.14" stroke="var(--color-domain-8)" stroke-width="1.8" />
+        </svg>
+        <div class="min-w-0">
+          <span class="block font-mono text-xl font-bold tracking-tight text-[var(--color-text)] sm:text-2xl">{LEARNING_PATHS.length} + 1</span>
+          <span class="block text-xs text-[var(--color-text-subtle)] group-hover:text-[var(--color-text-muted)]">Paths &amp; Math</span>
+        </div>
+      </a>
+
+      <a
+        href="#tools"
+        class="group flex items-center gap-3.5 rounded-[var(--radius-lg)] px-2.5 py-2 no-underline transition-colors hover:bg-[var(--color-bg-elevated)]/70 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+      >
+        <svg aria-hidden="true" viewBox="0 0 36 36" class="geo-shape-float block h-9 w-9 shrink-0">
+          <rect x="9" y="9" width="18" height="18" rx="3" transform="rotate(45 18 18)" fill="var(--color-domain-7)" fill-opacity="0.18" stroke="var(--color-domain-7)" stroke-width="2" />
+          <circle cx="18" cy="18" r="3.5" fill="var(--color-domain-7)" />
+        </svg>
+        <div class="min-w-0">
+          <span class="block font-mono text-xl font-bold tracking-tight text-[var(--color-domain-7)] sm:text-2xl">{LIVE_TOOLS.length} Free</span>
+          <span class="block text-xs text-[var(--color-text-subtle)] group-hover:text-[var(--color-text)]">ML Tools →</span>
+        </div>
+      </a>
     </div>
   </section>
 
-  <!-- Flagship Interactive ML Tools Showcase -->
-  <section id="tools" aria-labelledby="home-tools-heading" class="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]/35">
-    <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-14 lg:px-[var(--spacing-page-lg)] lg:py-16">
-      <div class="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-4">
-        <div>
-          <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-7)]">
-            Interactive ML Tools · Free, Client-Side &amp; Embeddable
-          </span>
-          <h2 id="home-tools-heading" class="mt-1 text-2xl font-bold text-[var(--color-text)]">
-            Visual Engineering Calculators
+  <!-- 2. Asymmetric 2D Bento Tools Showcase -->
+  <section id="tools" aria-labelledby="home-tools-heading" class="border-b border-[var(--color-border-subtle)]">
+    <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)] lg:py-20">
+      <div class="mb-9 flex flex-wrap items-end justify-between gap-4">
+        <div class="max-w-2xl">
+          <div class="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-domain-8)]">
+            <span class="inline-block h-2 w-2 rotate-45 bg-[var(--color-domain-8)]" aria-hidden="true"></span>
+            <span>Interactive Browser Tools · Zero Signup</span>
+          </div>
+          <h2 id="home-tools-heading" class="mt-2 text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-3xl">
+            Test real hardware &amp; models right here
           </h2>
-          <p class="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
-            Hands-on browser tools for sizing real LLM hardware and auditing classification metrics, with zero signup and 1-click exports.
+          <p id="home-summary" class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
+            Simulate local LLM rigs, size VRAM and KV cache across {MODEL_COUNT_LABEL} models, or audit ROC curves directly in your browser.
           </p>
         </div>
-        <a href="/tools/" class="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
-          Explore tools hub ({LIVE_TOOLS.length} live) →
+        <a
+          href="/tools/"
+          class="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-1.5 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
+          <span>All {LIVE_TOOLS.length} tools</span>
+          <span aria-hidden="true">→</span>
         </a>
       </div>
 
-      <div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-        {LIVE_TOOLS.map((tool) => {
-          const visualVariant = asToolVisualVariant(tool.slug);
-          return (
-            <a
-              href={`/tools/${tool.slug}/`}
-              class="group flex flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              <div class="flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-4">
-                {visualVariant && <ToolVisual variant={visualVariant} class="h-40 w-full max-w-[360px]" />}
-              </div>
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Bento 1: LLM Simulation Lab (7 cols) */}
+        {rigLabTool && (
+          <a
+            href={`/tools/${rigLabTool.slug}/`}
+            class="geo-card-lift group relative flex flex-col justify-between overflow-clip rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-colors hover:border-[var(--color-domain-8)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] lg:col-span-7"
+          >
+            <div class="geo-dot-bg relative flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-6 py-6">
+              <span
+                class="pointer-events-none absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-8)]/40 bg-[var(--color-bg-subtle)]/90 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-domain-8)]"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-domain-8)]" aria-hidden="true"></span>
+                Flagship Simulator
+              </span>
+              <svg aria-hidden="true" viewBox="0 0 40 40" class="pointer-events-none absolute right-4 top-4 block h-8 w-8 opacity-45">
+                <circle cx="20" cy="20" r="14" stroke="var(--color-domain-8)" stroke-width="1.5" stroke-dasharray="4 4" fill="none" />
+                <circle cx="20" cy="20" r="3" fill="var(--color-domain-8)" />
+              </svg>
+              <ToolVisual variant="llm-rig-lab" class="block h-44 w-full max-w-[400px]" />
+            </div>
 
-            <div class="flex flex-1 flex-col justify-between p-5 sm:p-6">
+            <div class="flex flex-1 flex-col justify-between p-6">
               <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
-                    {tool.badge}
-                  </span>
-                  <span class="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
-                    {tool.category}
-                  </span>
-                </div>
-
-                <h3 class="mt-3 text-lg font-bold tracking-tight text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
-                  {tool.title}
+                <h3 class="text-xl font-bold tracking-tight text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                  {rigLabTool.title}
                 </h3>
-                <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm">
-                  {tool.tagline}
+                <p class="mt-2 max-w-xl text-sm leading-relaxed text-[var(--color-text-muted)]">
+                  Configure GPUs, Apple Silicon, or AI boxes. Compare {ENGINE_COUNT} engines, rank {MODEL_COUNT_LABEL} local models, and weigh VPS vs. buying hardware.
                 </p>
-
-                <div class="mt-4 flex flex-wrap gap-1.5">
-                  {(HOME_TOOL_CHIPS[tool.slug] ?? []).map((chip) => (
-                    <span class="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2 py-1 font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                      {chip}
-                    </span>
-                  ))}
+                <div class="wrap-balance mt-4 flex gap-2">
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">{GPU_COUNT} GPUs &amp; Macs</span>
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">{ENGINE_COUNT} Engines</span>
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">{VPS_PROVIDER_COUNT} VPS vs Buy TCO</span>
                 </div>
               </div>
 
-              <div class="mt-5 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3.5 text-xs">
-                <span class="text-[var(--color-text-subtle)]">100% browser-based · Zero signup</span>
-                <span class="inline-flex items-center gap-1 font-semibold text-[var(--color-accent-text)]">
-                  <span>Launch tool</span>
-                  <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+              <div class="mt-6 flex items-center justify-between pt-1 text-xs font-semibold">
+                <span class="text-[var(--color-text-subtle)]">3 interactive modes · Instant CLI</span>
+                <span class="inline-flex items-center gap-1.5 text-[var(--color-accent-text)]">
+                  <span>Launch Simulation Lab</span>
+                  <span class="transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
                 </span>
               </div>
             </div>
-            </a>
-          );
-        })}
+          </a>
+        )}
+
+        {/* Bento 2: LLM VRAM Calculator (5 cols) */}
+        {vramTool && (
+          <a
+            href={`/tools/${vramTool.slug}/`}
+            class="geo-card-lift group relative flex flex-col justify-between overflow-clip rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-colors hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] lg:col-span-5"
+          >
+            <div class="geo-dot-bg relative flex items-center justify-center border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-6">
+              <span
+                class="pointer-events-none absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-bg-subtle)]/90 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true"></span>
+                Memory &amp; Speed
+              </span>
+              <ToolVisual variant="llm-vram-calculator" class="block h-44 w-full max-w-[340px]" />
+            </div>
+
+            <div class="flex flex-1 flex-col justify-between p-6">
+              <div>
+                <h3 class="text-xl font-bold tracking-tight text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                  {vramTool.title}
+                </h3>
+                <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
+                  Calculate exact VRAM, KV cache growth, and tokens/sec across GGUF, NVFP4, MoE streaming, and LoRA/QLoRA.
+                </p>
+                <div class="wrap-balance mt-4 flex gap-2">
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">{MODEL_COUNT_LABEL} Models</span>
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">GGUF &amp; NVFP4</span>
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">LoRA / QLoRA</span>
+                </div>
+              </div>
+
+              <div class="mt-6 flex items-center justify-between pt-1 text-xs font-semibold">
+                <span class="text-[var(--color-text-subtle)]">HF config.json ready</span>
+                <span class="inline-flex items-center gap-1.5 text-[var(--color-accent-text)]">
+                  <span>Open Calculator</span>
+                  <span class="transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+                </span>
+              </div>
+            </div>
+          </a>
+        )}
+
+        {/* Bento 3: Confusion Matrix & ROC-AUC Horizontal Banner (12 cols) */}
+        {cmTool && (
+          <a
+            href={`/tools/${cmTool.slug}/`}
+            class="geo-card-lift group grid grid-cols-1 items-center overflow-clip rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] no-underline transition-colors hover:border-[var(--color-domain-5)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] md:grid-cols-12 lg:col-span-12"
+          >
+            <div class="flex flex-col justify-between p-6 md:col-span-7 md:p-7">
+              <div>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-5)]/40 bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-domain-5)]">
+                  <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true"></span>
+                  Model Evaluation
+                </span>
+                <h3 class="mt-3 text-xl font-bold tracking-tight text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                  {cmTool.title}
+                </h3>
+                <p class="mt-1.5 max-w-xl text-sm leading-relaxed text-[var(--color-text-muted)]">
+                  Edit 2x2 to 4x4 matrices, drag thresholds across live ROC and PR curves, inspect Wilson confidence intervals, and export sklearn or PNG.
+                </p>
+                <div class="wrap-balance mt-4 flex gap-2">
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">2x2 / 3x3 / 4x4</span>
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">Live ROC &amp; PR</span>
+                  <span class="rounded-full bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-muted)]">CSV, sklearn &amp; PNG</span>
+                </div>
+              </div>
+              <div class="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-accent-text)]">
+                <span>Launch Evaluation Playground</span>
+                <span class="transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+              </div>
+            </div>
+
+            <div class="geo-dot-bg flex h-full items-center justify-center border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-6 py-5 md:col-span-5 md:border-l md:border-t-0">
+              <ToolVisual variant="confusion-matrix-calculator" class="block h-36 w-full max-w-[340px]" />
+            </div>
+          </a>
+        )}
       </div>
     </div>
   </section>
 
-  <!-- Complete Curriculum Map: All 5 Core Learning Paths + Visual Math Toolkit -->
-  <section id="curriculum" class="mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)] lg:py-20">
-    <div class="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-4">
-      <div>
-        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-          Complete Curriculum · From Zero to Modern AI
-        </span>
-        <h2 class="mt-1 text-2xl font-bold text-[var(--color-text)]">
-          Five Learning Paths + Visual Math Toolkit
+  <!-- 3. Six Learning Paths (Balanced 3x2 Grid) + Visual Math Toolkit Companion Strip -->
+  <section id="curriculum" aria-labelledby="home-curriculum-heading" class="mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)] lg:py-20">
+    <div class="mb-9 flex flex-wrap items-end justify-between gap-4">
+      <div class="max-w-2xl">
+        <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-accent-text)]">
+          <span class="inline-block h-2 w-2 rounded-full bg-[var(--color-domain-1)]" aria-hidden="true"></span>
+          <span class="inline-block h-2 w-2 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true"></span>
+          <span class="inline-block h-2 w-2 rounded-full bg-[var(--color-domain-8)]" aria-hidden="true"></span>
+          <span class="ml-1">Complete Visual Curriculum</span>
+        </div>
+        <h2 id="home-curriculum-heading" class="mt-2 text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-3xl">
+          Six paths from first line to local LLMs
         </h2>
-        <p class="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
-          Follow the numbered paths in order, or jump straight into any concept in one click.
+        <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
+          Follow Paths 01 to 06 in sequence, or jump straight into any topic that solves what you are building today.
         </p>
       </div>
-      <a href="/learn/" class="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
-        Open searchable library ({totalGuides} guides) →
+      <a
+        href="/learn/"
+        class="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-1.5 text-xs font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+      >
+        <span>Search all {totalGuides} guides</span>
+        <span aria-hidden="true">→</span>
       </a>
     </div>
 
     <div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-      {curriculumPaths.map(({ domain, chapters: pChapters, labs, mins, firstGuideHref }) => {
-        const isToolkit = domain.category === 'toolkit';
+      {corePaths.map(({ domain, chapters: pChapters, labs, mins, firstGuideHref }) => {
+        const previewChapters = pChapters.slice(0, 3);
+        const remainingCount = Math.max(0, pChapters.length - previewChapters.length);
+        const isNewPath = domain.slug === 'local-llm-systems';
+        const pathNum = String(domain.order).padStart(2, '0');
         return (
-          <article class="flex flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] transition-colors hover:border-[var(--color-accent)]/70">
-            <a href={firstGuideHref} class="group relative block h-36 w-full overflow-hidden border-b border-[var(--color-border-subtle)]">
+          <article
+            class="geo-card-lift group flex flex-col overflow-clip rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] transition-colors hover:border-[var(--color-accent)]/75"
+          >
+            <a
+              href={firstGuideHref}
+              class="relative block h-32 w-full overflow-clip border-b border-[var(--color-border-subtle)] focus-visible:outline-[2px] focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+            >
               <PathVisual variant={domain.slug} accent={domain.color} />
-              <span
-                class="absolute left-3 top-3 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)]/90 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text)]"
-              >
-                {isToolkit ? 'Optional Toolkit' : `Path ${String(domain.order).padStart(2, '0')}`}
-              </span>
-              <span class="absolute right-3 top-3 rounded-full bg-[var(--color-bg)]/85 px-2 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">
+              <div class="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5">
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)]/90 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-text)]">
+                  <span class="h-1.5 w-1.5 rounded-full" style={`background-color: ${domain.color}`} aria-hidden="true"></span>
+                  Path {pathNum}
+                </span>
+                {isNewPath && (
+                  <span
+                    class="rounded-full px-2 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider text-white"
+                    style={`background-color: ${domain.color}`}
+                  >
+                    New
+                  </span>
+                )}
+              </div>
+              <span class="pointer-events-none absolute right-3 top-3 rounded-full bg-[var(--color-bg)]/85 px-2.5 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">
                 {pChapters.length} guides · {labs} labs
               </span>
             </a>
 
             <div class="flex flex-1 flex-col p-5">
-              <h3 class="text-base font-bold text-[var(--color-text)]">
-                <a href={`/learn/#${domain.slug}`} class="hover:text-[var(--color-accent-text)]">
+              <h3 class="text-base font-bold tracking-tight text-[var(--color-text)]">
+                <a
+                  href={`/learn/#${domain.slug}`}
+                  class="no-underline transition-colors hover:text-[var(--color-accent-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                >
                   {domain.title}
                 </a>
               </h3>
-              <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+              <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
                 {domain.tagline}
               </p>
 
-              {/* Direct 1-click guide chips inside each path */}
-              <div class="mt-4 flex flex-wrap gap-1.5">
-                {pChapters.map((ch) => (
+              {/* Curated 3-topic preview + clean +N overflow link */}
+              <div class="wrap-balance mb-5 mt-4 flex items-center gap-1.5">
+                {previewChapters.map((ch) => (
                   <a
                     href={`/learn/${ch.slug}/`}
-                    class="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2 py-1 text-[11px] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)]"
+                    class="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                   >
                     {ch.shortTitle}
                   </a>
                 ))}
+                {remainingCount > 0 && (
+                  <a
+                    href={`/learn/#${domain.slug}`}
+                    class="rounded-full px-2 py-1 font-mono text-[11px] font-medium text-[var(--color-text-subtle)] no-underline transition-colors hover:text-[var(--color-accent-text)]"
+                  >
+                    +{remainingCount} more
+                  </a>
+                )}
               </div>
 
-              <div class="mt-5 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3.5 text-xs">
-                <span class="text-[var(--color-text-subtle)]">{mins} min total</span>
+              <div class="mt-auto flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3.5 text-xs">
+                <span class="font-mono text-[11px] text-[var(--color-text-subtle)]">{mins} min</span>
                 <a
                   href={firstGuideHref}
-                  class="font-semibold text-[var(--color-accent-text)] hover:underline"
+                  class="inline-flex items-center gap-1 font-semibold text-[var(--color-accent-text)] no-underline hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                 >
-                  {isToolkit ? 'Open toolkit →' : `Start Path ${String(domain.order).padStart(2, '0')} →`}
+                  <span>Start Path {pathNum}</span>
+                  <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
                 </a>
               </div>
             </div>
@@ -380,118 +555,288 @@ const PILLARS = [
         );
       })}
     </div>
-  </section>
 
-  <!-- Pick Your Entry Point (4 Flagship Guides Across All Skill Levels) -->
-  <section class="deferred-section mx-auto max-w-6xl border-t border-[var(--color-border-subtle)] px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)]">
-    <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-          Featured Guides · 1 Click Straight Into Interactive Labs
-        </span>
-        <h2 class="mt-1 text-xl font-bold text-[var(--color-text)]">
-          Jump In at Your Level
-        </h2>
-      </div>
-      <a href="/learn/" class="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
-        See all {totalGuides} guides →
-      </a>
-    </div>
+    {/* Optional Visual Math Toolkit Horizontal Companion Strip (eliminates 7-card orphan row) */}
+    {mathToolkit && (
+      <div class="mt-6 grid grid-cols-1 items-center gap-5 overflow-clip rounded-2xl border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 p-5 md:grid-cols-12 md:p-6">
+        <a
+          href={mathToolkit.firstGuideHref}
+          class="relative block h-28 w-full overflow-clip rounded-xl border border-[var(--color-border-subtle)] md:col-span-3 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          aria-label="Open Visual Math Toolkit"
+        >
+          <PathVisual variant={mathToolkit.domain.slug} accent={mathToolkit.domain.color} />
+        </a>
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {spotlightGuides.map(({ ch, badge, accent }) => {
-        const labs = ch.interactiveCount ?? 4;
-        return (
-          <a
-            href={`/learn/${ch.slug}/`}
-            class="group flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
-          >
-            <div class="relative h-40 w-full overflow-hidden border-b border-[var(--color-border-subtle)]">
-              <PathVisual variant={ch.slug} accent={accent} />
-              <span class="absolute left-2.5 top-2.5 rounded-full bg-[var(--color-bg)]/90 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text)] border border-[var(--color-border)]">
-                {badge}
+        <div class="md:col-span-9">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span
+                class="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-domain-4)]"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true"></span>
+                Optional Sidekick · {mathToolkit.chapters.length} Refreshers
               </span>
-            </div>
-            <div class="flex flex-1 flex-col p-4">
-              <h3 class="text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
-                {ch.title}
+              <h3 class="text-base font-bold text-[var(--color-text)]">
+                <a href="/learn/#math-toolkit" class="no-underline hover:text-[var(--color-accent-text)]">
+                  {mathToolkit.domain.title}
+                </a>
               </h3>
-              <p class="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                {ch.tagline}
-              </p>
-              <div class="mt-4 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-[11px] text-[var(--color-text-subtle)]">
-                <span>{ch.estimatedMinutes} min · {labs} labs</span>
-                <span class="font-medium text-[var(--color-accent-text)]">Open →</span>
-              </div>
             </div>
-          </a>
-        );
-      })}
-    </div>
+            <a
+              href={mathToolkit.firstGuideHref}
+              class="text-xs font-semibold text-[var(--color-accent-text)] no-underline hover:underline"
+            >
+              Open toolkit →
+            </a>
+          </div>
+          <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            Dip in anytime for visual intuition on vectors, matrices, eigenvectors, gradients, and the chain rule.
+          </p>
+          <div class="wrap-balance mt-3.5 flex gap-1.5">
+            {mathToolkit.chapters.map((ch) => (
+              <a
+                href={`/learn/${ch.slug}/`}
+                class="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-1 text-[11px] font-medium text-[var(--color-text-muted)] no-underline transition-colors hover:border-[var(--color-domain-4)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              >
+                {ch.shortTitle}
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    )}
   </section>
 
-  <!-- How Every SeeingML Guide Works (3-Pillar Philosophy) -->
+  <!-- 4. Pick Your Door (Playful 2x2 Geometric Entry Grid) -->
   <section class="deferred-section border-y border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]/45">
     <div class="mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)]">
-      <div class="mb-8 max-w-2xl">
-        <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-          The SeeingML Approach
-        </span>
-        <h2 class="mt-1 text-xl font-bold text-[var(--color-text)]">
-          Built for deep intuition, without dumbing down the science
-        </h2>
-      </div>
-
-      <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
-        {PILLARS.map((pillar) => (
-          <div class="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-6">
-            <span class="font-mono text-xs font-bold text-[var(--color-accent-text)]">
-              {pillar.num}
-            </span>
-            <h3 class="mt-2 text-base font-semibold text-[var(--color-text)]">
-              {pillar.title}
-            </h3>
-            <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
-              {pillar.body}
-            </p>
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div class="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-domain-7)]">
+            <span class="inline-block h-2 w-2 rounded-sm bg-[var(--color-domain-7)]" aria-hidden="true"></span>
+            <span>One Click Into a Live Lab</span>
           </div>
-        ))}
+          <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-[var(--color-text)]">
+            Not sure where to start? Pick a door.
+          </h2>
+        </div>
+        <a href="/learn/" class="text-xs font-semibold text-[var(--color-accent-text)] no-underline hover:underline">
+          Browse all {totalGuides} guides →
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {quickDoors.map(({ ch, prompt, hook, accent, shape }) => {
+          const labs = ch.interactiveCount ?? 2;
+          return (
+            <a
+              href={`/learn/${ch.slug}/`}
+              class="geo-card-lift group flex items-center gap-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg)] p-5 no-underline transition-colors hover:border-[var(--color-accent)] sm:p-6 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            >
+              {/* Bespoke 2D Geometric Shape Emblem */}
+              <div
+                class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)]"
+              >
+                {shape === 'regression' && (
+                  <svg aria-hidden="true" viewBox="0 0 48 48" class="geo-shape-float block h-11 w-11">
+                    <line x1="8" y1="36" x2="40" y2="12" stroke={accent} stroke-width="2.5" stroke-linecap="round" />
+                    <circle cx="13" cy="27" r="3.5" fill={accent} fill-opacity="0.35" stroke={accent} stroke-width="1.6" />
+                    <circle cx="24" cy="26" r="3.5" fill={accent} />
+                    <circle cx="34" cy="14" r="3.5" fill={accent} fill-opacity="0.35" stroke={accent} stroke-width="1.6" />
+                  </svg>
+                )}
+                {shape === 'quant' && (
+                  <svg aria-hidden="true" viewBox="0 0 48 48" class="geo-shape-float block h-11 w-11">
+                    <rect x="7" y="8" width="16" height="32" rx="4" fill={accent} fill-opacity="0.18" stroke={accent} stroke-width="2" />
+                    <rect x="27" y="8" width="14" height="9" rx="2.5" fill={accent} />
+                    <rect x="27" y="20" width="14" height="9" rx="2.5" fill={accent} fill-opacity="0.65" />
+                    <rect x="27" y="32" width="14" height="8" rx="2.5" fill={accent} fill-opacity="0.35" />
+                  </svg>
+                )}
+                {shape === 'kv' && (
+                  <svg aria-hidden="true" viewBox="0 0 48 48" class="geo-shape-float block h-11 w-11">
+                    <rect x="8" y="28" width="8" height="12" rx="2" fill={accent} fill-opacity="0.35" />
+                    <rect x="20" y="20" width="8" height="20" rx="2" fill={accent} fill-opacity="0.65" />
+                    <rect x="32" y="9" width="8" height="31" rx="2" fill={accent} />
+                    <circle cx="12" cy="21" r="3" fill={accent} />
+                  </svg>
+                )}
+                {shape === 'hnsw' && (
+                  <svg aria-hidden="true" viewBox="0 0 48 48" class="geo-shape-float block h-11 w-11">
+                    <line x1="12" y1="34" x2="24" y2="14" stroke={accent} stroke-width="2" />
+                    <line x1="24" y1="14" x2="37" y2="28" stroke={accent} stroke-width="2" />
+                    <line x1="12" y1="34" x2="37" y2="28" stroke={accent} stroke-width="1.5" stroke-dasharray="3 3" />
+                    <circle cx="12" cy="34" r="4.5" fill={accent} fill-opacity="0.25" stroke={accent} stroke-width="2" />
+                    <circle cx="24" cy="14" r="5" fill={accent} />
+                    <circle cx="37" cy="28" r="4.5" fill={accent} fill-opacity="0.25" stroke={accent} stroke-width="2" />
+                  </svg>
+                )}
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <span
+                  class="block font-mono text-[10.5px] font-semibold uppercase tracking-wider"
+                  style={`color: ${accent}`}
+                >
+                  {prompt}
+                </span>
+                <h3 class="mt-0.5 text-base font-bold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                  {ch.title}
+                </h3>
+                <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                  {hook}
+                </p>
+                <div class="mt-2.5 flex items-center justify-between text-[11px] text-[var(--color-text-subtle)]">
+                  <span class="font-mono">{ch.estimatedMinutes} min · {labs} labs</span>
+                  <span class="font-semibold text-[var(--color-accent-text)] transition-transform group-hover:translate-x-0.5">
+                    Open →
+                  </span>
+                </div>
+              </div>
+            </a>
+          );
+        })}
       </div>
     </div>
   </section>
 
-  <!-- Clean Closing CTA -->
+  <!-- 5. Why It Clicks (Open 3-Column 2D Geometric Trio) -->
   <section class="deferred-section mx-auto max-w-6xl px-[var(--spacing-page)] py-16 lg:px-[var(--spacing-page-lg)] lg:py-20">
-    <div class="flex flex-col items-start justify-between gap-6 rounded-[var(--radius-xl)] border border-[var(--color-accent)]/40 bg-[var(--color-bg-subtle)] p-8 sm:flex-row sm:items-center sm:p-10">
-      <div class="max-w-xl">
-        <h2 class="text-xl font-bold text-[var(--color-text)] sm:text-2xl">
-          Ready to see how machine learning actually works?
-        </h2>
-        <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
-          Open your first guide in one click. Every visual, proof, and interactive lab across all {totalGuides} guides is completely free.
-        </p>
+    <div class="mb-10 max-w-2xl">
+      <div class="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-domain-5)]">
+        <span class="inline-block h-2 w-2 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true"></span>
+        <span>How SeeingML Works</span>
       </div>
+      <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-3xl">
+        Visual first. Real science underneath.
+      </h2>
+    </div>
 
-      <div class="flex flex-wrap items-center gap-3">
-        <a
-          href="/learn/linear-regression/"
-          class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
-        >
-          Start Path 01 →
-        </a>
-        <a
-          href="/tools/"
-          class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-sm font-medium text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
-        >
-          Explore ML Tools
-        </a>
-        <a
-          href="/learn/"
-          class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-sm font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
-        >
-          Explore Library
-        </a>
+    <div class="grid grid-cols-1 gap-8 md:grid-cols-3 md:gap-10">
+      {PILLARS.map((pillar) => (
+        <div class="border-t border-[var(--color-border-subtle)] pt-6">
+          <div class="mb-5 flex items-center justify-between">
+            {pillar.kind === 'story' && (
+              <svg aria-hidden="true" viewBox="0 0 56 40" class="block h-10 w-14">
+                <path d="M6 34 A16 16 0 0 1 38 34 Z" fill={pillar.accent} fill-opacity="0.22" stroke={pillar.accent} stroke-width="2" />
+                <circle cx="42" cy="14" r="7" fill={pillar.accent} />
+              </svg>
+            )}
+            {pillar.kind === 'touch' && (
+              <svg aria-hidden="true" viewBox="0 0 56 40" class="block h-10 w-14">
+                <line x1="6" y1="20" x2="50" y2="20" stroke={pillar.accent} stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.4" />
+                <line x1="6" y1="20" x2="34" y2="20" stroke={pillar.accent} stroke-width="3" stroke-linecap="round" />
+                <circle cx="34" cy="20" r="8" fill="var(--color-bg)" stroke={pillar.accent} stroke-width="3" />
+                <circle cx="34" cy="20" r="3" fill={pillar.accent} />
+              </svg>
+            )}
+            {pillar.kind === 'depth' && (
+              <svg aria-hidden="true" viewBox="0 0 56 40" class="block h-10 w-14">
+                <rect x="6" y="16" width="24" height="18" rx="4" fill={pillar.accent} fill-opacity="0.16" stroke={pillar.accent} stroke-width="2" />
+                <rect x="16" y="10" width="24" height="18" rx="4" fill={pillar.accent} fill-opacity="0.34" stroke={pillar.accent} stroke-width="2" />
+                <rect x="26" y="4" width="24" height="18" rx="4" fill={pillar.accent} />
+              </svg>
+            )}
+            <span class="font-mono text-xs font-bold text-[var(--color-text-subtle)]">{pillar.num}</span>
+          </div>
+
+          <h3 class="text-base font-bold text-[var(--color-text)]">
+            {pillar.title}
+          </h3>
+          <p class="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
+            {pillar.body}
+          </p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- 6. Playful 2D Geometric Closing Poster CTA -->
+  <section class="deferred-section mx-auto max-w-6xl px-[var(--spacing-page)] pb-20 lg:px-[var(--spacing-page-lg)]">
+    <div class="geo-dot-bg relative overflow-clip rounded-3xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-8 sm:p-12">
+      {/* Playful non-interactive 2D geometric corner artwork */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 220 220"
+        class="pointer-events-none absolute -bottom-10 -right-10 hidden h-56 w-56 opacity-75 sm:block"
+      >
+        <circle cx="150" cy="150" r="78" fill="var(--color-accent)" fill-opacity="0.12" stroke="var(--color-accent)" stroke-width="2" />
+        <rect x="62" y="54" width="38" height="38" rx="8" transform="rotate(18 81 73)" fill="var(--color-domain-8)" fill-opacity="0.22" stroke="var(--color-domain-8)" stroke-width="2" />
+        <polygon points="154,32 178,74 130,74" fill="var(--color-domain-5)" fill-opacity="0.25" stroke="var(--color-domain-5)" stroke-width="2" stroke-linejoin="round" />
+        <circle cx="52" cy="154" r="9" fill="var(--color-domain-7)" />
+      </svg>
+
+      <div class="relative z-10 max-w-2xl">
+        <span class="inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--color-text-muted)]">
+          <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true"></span>
+          100% Free Forever · Zero Accounts or Paywalls
+        </span>
+
+        <h2 class="mt-4 text-3xl font-black tracking-tight text-[var(--color-text)] sm:text-4xl">
+          Stop reading about ML. Play with it.
+        </h2>
+        <p class="mt-3 max-w-xl text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
+          Jump straight into any of our {totalGuides} visual guides, {totalLabs} hands-on labs, or {LIVE_TOOLS.length} browser hardware &amp; evaluation tools.
+        </p>
+
+        <div class="mt-7 flex flex-wrap items-center gap-3">
+          <a
+            href="/learn/linear-regression/"
+            class="rounded-[var(--radius-md)] bg-[var(--color-accent)] px-6 py-3 text-sm font-semibold text-white no-underline transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            Start Path 01 →
+          </a>
+          <a
+            href="/learn/local-llm-hardware/"
+            class="inline-flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-domain-8)]/60 bg-[var(--color-bg)] px-5 py-3 text-sm font-semibold text-[var(--color-text)] no-underline transition-colors hover:border-[var(--color-domain-8)] hover:bg-[var(--color-bg-elevated)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            <span class="h-2 w-2 rounded-full bg-[var(--color-domain-8)]" aria-hidden="true"></span>
+            <span>Explore Local LLMs →</span>
+          </a>
+          <a
+            href="/tools/"
+            class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-sm font-medium text-[var(--color-text-muted)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            Open ML Tools
+          </a>
+        </div>
       </div>
     </div>
   </section>
+
+  <style>
+    .geo-dot-bg {
+      background-image: radial-gradient(
+        color-mix(in srgb, var(--color-border) 55%, transparent) 1px,
+        transparent 1px
+      );
+      background-size: 16px 16px;
+    }
+
+    .wrap-balance {
+      flex-wrap: wrap;
+      flex-wrap: balance;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .geo-card-lift {
+        transition:
+          transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 180ms ease,
+          background-color 180ms ease;
+      }
+
+      .geo-card-lift:hover {
+        transform: translateY(-3px);
+      }
+
+      .geo-shape-float {
+        transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .group:hover .geo-shape-float {
+        transform: rotate(6deg) scale(1.06);
+      }
+    }
+  </style>
 </BaseLayout>

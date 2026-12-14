@@ -1,0 +1,53 @@
+{
+  "id": "llm-quantization-checkpoint",
+  "chapterId": "llm-quantization",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Three quick real-world scenarios. No scores, just test your quantization intuition.",
+  "questions": [
+    {
+      "id": "lq-q1",
+      "type": "multiple-choice",
+      "question": "Suppose 14 neural weights in a block sit neatly between -0.8 and +0.8, while 2 outlier weights spike to +3.8 and -3.6. What happens if you apply naive uniform 4-bit quantization with one single global scale across all 16 weights?",
+      "options": [
+        "The two outliers stretch all 16 grid ticks across [-3.8, +3.8], starving the 14 normal weights near zero so they collapse onto only 2 or 3 coarse buckets and lose accuracy",
+        "The GPU automatically deletes the two outlier weights and speeds up by 10x",
+        "The file size doubles from 4-bit to 8-bit because of the negative sign",
+        "Nothing changes, because 4-bit quantization always preserves 65,536 decimal levels"
+      ],
+      "correct": 0,
+      "explanation": "A single global scale must span the largest outlier, wasting most of its 16 buckets on empty space between 0.8 and 3.8. Modern formats (K-quants, IQ4_XS, AWQ, NVFP4, MXFP4) use tiny sub-blocks, non-linear codebooks, or salient channel scaling to rescue normal weights.",
+      "linkedObjective": "lq-obj-2"
+    },
+    {
+      "id": "lq-q2",
+      "type": "multiple-choice",
+      "question": "You want to run a 32B dense model (Qwen 3 32B) on a single 24 GB RTX 4090 with room left over for a long context window. In GGUF, Q4_K_M weights take 19.9 GB while IQ4_XS weights take 17.4 GB. Which trade-off accurately describes switching from Q4_K_M to IQ4_XS?",
+      "options": [
+        "IQ4_XS saves ~2.5 GB of VRAM (~12% smaller) using an imatrix-calibrated non-linear codebook while keeping nearly identical quality (97.2% vs 97.5%)",
+        "IQ4_XS converts the GGUF file into Safetensors so it only works inside vLLM",
+        "IQ4_XS uses 1-bit weights, causing the 32B model to lose almost all coding ability",
+        "IQ4_XS requires an NVIDIA Blackwell RTX 5090 and cannot run in llama.cpp"
+      ],
+      "correct": 0,
+      "explanation": "IQ4_XS averages ~4.25 bits per weight versus Q4_K_M's ~4.85 bpw, freeing ~12% more VRAM for KV cache with almost zero perceptual quality loss when calibrated with an Importance Matrix (imatrix).",
+      "linkedObjective": "lq-obj-3"
+    },
+    {
+      "id": "lq-q3",
+      "type": "multiple-choice",
+      "question": "Match the hardware setup to its strongest quantization choice: you just bought a Blackwell RTX 5090 (32 GB) for single-user local speed, while your teammate runs a Mac Studio M4 Max (128 GB) and your company serves 30 concurrent API users on 2x H100 GPUs in vLLM. What should each pick?",
+      "options": [
+        "RTX 5090: NVFP4 (or EXL3 4bpw / Q4_K_M); Mac Studio: MLX 4-bit or 8-bit; 2x H100 vLLM server: FP8 (or AWQ in Safetensors)",
+        "All three should run FP32 Safetensors because 32-bit floats always give smarter chat replies",
+        "RTX 5090: MLX 4-bit; Mac Studio: EXL3 CUDA trellis; 2x H100 vLLM: Q2_K GGUF",
+        "All three should download a tiny 8B model at Q2_K to save hard drive space"
+      ],
+      "correct": 0,
+      "explanation": "Blackwell unlocks hardware-native NVFP4 Tensor Cores (and EXL3/GGUF work great too); Apple Silicon runs zero-copy MLX 15% to 25% faster than Metal GGUF; and multi-user vLLM/SGLang production fleets thrive on Safetensors FP8 or AWQ.",
+      "linkedObjective": "lq-obj-5"
+    }
+  ]
+}

@@ -11,3 +11,6 @@ export { RealWorldNote } from './RealWorldNote';
 export { CommonMistake } from './CommonMistake';
 export { QuickRecap } from './QuickRecap';
 export { DeepDive } from './DeepDive';
+export { VersusCard } from './VersusCard';
+export { ConceptStrip } from './ConceptStrip';
+export { VisualStepFlow } from './VisualStepFlow';

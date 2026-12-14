@@ -15,6 +15,7 @@ import {
   KeyTerm, MathBlock, InlineMath, Callout,
   Figure, CodeBlock, ComparisonTable,
   RealWorldNote, CommonMistake, QuickRecap, DeepDive,
+  VersusCard, ConceptStrip, VisualStepFlow,
 } from '@components/mdx';
 
 type NavGuide = {
@@ -184,6 +185,7 @@ const mdxComponents = {
   KeyTerm, MathBlock, InlineMath, Callout,
   Figure, CodeBlock, ComparisonTable,
   RealWorldNote, CommonMistake, QuickRecap, DeepDive,
+  VersusCard, ConceptStrip, VisualStepFlow,
 };
 
 const isVisualStory = chapter.layout === 'visual-story';
@@ -238,7 +240,18 @@ const chapterTerms = (glossaryData as GlossaryEntry[]).filter(
 );
 
 const pageUrl = `https://seeingml.com/learn/${chapter.slug}/`;
-const pageJsonLd = chapterJsonLd(chapter, pageUrl);
+const relatedToolUrls =
+  chapter.domainId === 'local-llm-systems'
+    ? [
+        'https://seeingml.com/tools/llm-vram-calculator/',
+        'https://seeingml.com/tools/llm-rig-lab/',
+      ]
+    : undefined;
+const pageJsonLd = chapterJsonLd(chapter, pageUrl, {
+  terms: chapterTerms,
+  domain,
+  relatedToolUrls,
+});
 
 const updatedDate = new Date(chapter.updatedAt || '2026-11-29T00:00:00Z');
 const updatedYear = updatedDate.getUTCFullYear();
@@ -541,6 +554,69 @@ const QUICK_JUMPS_BY_SLUG: Record<string, { href: string; label: string }[]> = {
     { href: '#formula-and-code', label: 'Math & Code' },
     { href: '#common-questions', label: 'FAQ & Cite' },
   ],
+  'local-llm-hardware': [
+    { href: '#parameters-vram', label: '1. Desk & VRAM' },
+    { href: '#quants-preview', label: '2. Quick Quants Preview' },
+    { href: '#vram-ram-unified', label: '3. VRAM vs Unified' },
+    { href: '#bandwidth-race', label: '4. Bandwidth Highway' },
+    { href: '#hardware-matcher', label: '5. Hardware Guide' },
+    { href: '#formula-and-code', label: 'Math & CLI' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'llm-quantization': [
+    { href: '#how-quantization-works', label: '1. Paint-Swatch Lab' },
+    { href: '#decode-quant-names', label: '2. Badge Exploder' },
+    { href: '#gguf-vs-safetensors', label: '3. Format Matchups' },
+    { href: '#quant-variants-matrix', label: '4. All 20+ Quants' },
+    { href: '#formula-and-code', label: 'Math & CLI' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'kv-cache-context-window': [
+    { href: '#sticky-note-kv', label: '1. Sticky Notes & Cliff' },
+    { href: '#mha-gqa-swa-mla', label: '2. GQA, SWA & MLA' },
+    { href: '#kv-quant-flash', label: '3. FlashAttention & Flags' },
+    { href: '#formula-and-code', label: 'Math & Flags' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'llm-inference-prefill-decode': [
+    { href: '#prefill-vs-decode', label: '1. Prefill vs Decode' },
+    { href: '#continuous-batching', label: '2. Batching Belt' },
+    { href: '#speculative-decoding', label: '3. Speculative Race' },
+    { href: '#formula-and-code', label: 'Math & CLI' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'mixture-of-experts-moe': [
+    { href: '#dense-vs-moe', label: '1. Hospital Router' },
+    { href: '#three-tier-streaming', label: '2. 3-Floor Cache' },
+    { href: '#moe-model-map', label: '3. 2026 MoE Table' },
+    { href: '#formula-and-code', label: 'Math & CLI' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'gpu-offloading-parallelism': [
+    { href: '#gpu-offloading', label: '1. Offload Bridge' },
+    { href: '#tp-vs-pp', label: '2. TP vs PP Traffic' },
+    { href: '#mixed-gpu-clusters', label: '3. Mixed GPUs & Clusters' },
+    { href: '#formula-and-code', label: 'Math & CLI' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'local-llm-engines': [
+    { href: '#local-stack-xray', label: '1. Stack X-Ray' },
+    { href: '#ollama-vs-lm-studio', label: '2. Ollama vs LM Studio' },
+    { href: '#ollama-vs-llama-cpp', label: '3. Ollama vs llama.cpp' },
+    { href: '#specialist-engines', label: '4. MLX, Strata & Basalt' },
+    { href: '#engine-comparison-table', label: '5. Full Matrix' },
+    { href: '#formula-and-code', label: 'Commands' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
+  'llm-serving-engines': [
+    { href: '#paged-attention', label: '1. Paged Lockers' },
+    { href: '#radix-attention', label: '2. Radix Tree' },
+    { href: '#vllm-vs-ollama', label: '3. vLLM vs Ollama' },
+    { href: '#vllm-vs-sglang', label: '4. vLLM vs SGLang' },
+    { href: '#serving-comparison-table', label: '5. Engine Matrix' },
+    { href: '#formula-and-code', label: 'Deploy CLI' },
+    { href: '#common-questions', label: 'FAQ & Cite' },
+  ],
   'vectors-dot-products': [
     { href: '#vector-arrow', label: '1. Arrow = Feature List' },
     { href: '#vector-add-scale', label: '2. Add & Scale' },
@@ -742,7 +818,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
           </div>
 
           <h1 class="mt-3 font-bold text-[var(--color-text)]">{chapter.title}</h1>
-          <p class="mt-3 max-w-[65ch] text-base leading-relaxed text-[var(--color-text-muted)]">
+          <p class="ai-tldr-summary mt-3 max-w-[65ch] text-base leading-relaxed text-[var(--color-text-muted)]">
             {chapter.tagline}
           </p>
 
@@ -767,7 +843,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
             class="scroll-mt-24 border-t border-[var(--color-border-subtle)]"
           >
             <div class={`mx-auto ${chapter.wideStage ? 'max-w-6xl' : 'max-w-4xl'} px-6 py-10 lg:px-10`}>
-              <div class="[&_h2]:mb-3 [&_h2]:mt-12 [&_h2]:max-w-[65ch] [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-[var(--color-text)] [&_h2:first-child]:mt-0 [&_p]:mb-5 [&_p]:max-w-[65ch] [&_p]:text-[1.03rem] [&_p]:leading-[1.78] [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&_ul]:mb-5 [&_ul]:ml-5 [&_ul]:max-w-[65ch] [&_ul]:list-disc [&_ul]:text-[1.01rem] [&_ul]:text-[var(--color-text-muted)] [&_ol]:mb-5 [&_ol]:ml-5 [&_ol]:max-w-[65ch] [&_ol]:list-decimal [&_ol]:text-[1.01rem] [&_ol]:text-[var(--color-text-muted)] [&_li]:mb-2 [&_hr]:my-10 [&_hr]:border-[var(--color-border-subtle)]">
+              <div class="guide-prose [&_h2]:mb-3 [&_h2]:mt-12 [&_h2]:max-w-[65ch] [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-[var(--color-text)] [&_h2:first-child]:mt-0 [&_p]:mb-5 [&_p]:max-w-[65ch] [&_p]:text-[1.03rem] [&_p]:leading-[1.78] [&_p]:text-[var(--color-text-muted)] [&_strong]:font-semibold [&_strong]:text-[var(--color-text)] [&_ul]:mb-5 [&_ul]:ml-5 [&_ul]:max-w-[65ch] [&_ul]:list-disc [&_ul]:text-[1.01rem] [&_ul]:text-[var(--color-text-muted)] [&_ol]:mb-5 [&_ol]:ml-5 [&_ol]:max-w-[65ch] [&_ol]:list-decimal [&_ol]:text-[1.01rem] [&_ol]:text-[var(--color-text-muted)] [&_li]:mb-2 [&_hr]:my-10 [&_hr]:border-[var(--color-border-subtle)]">
                 {NarrativeContent
                   ? <NarrativeContent components={mdxComponents} />
                   : <p class="text-sm text-[var(--color-text-subtle)]">Content coming soon</p>
@@ -775,7 +851,7 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
               </div>
 
               {keyPoints.length > 0 && (
-                <aside class="mt-12 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-6">
+                <aside class="ai-tldr-summary mt-12 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-6">
                   <span class="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
                     What to Remember
                   </span>
@@ -850,26 +926,26 @@ const quickJumps = QUICK_JUMPS_BY_SLUG[chapter.slug] ?? [];
               <h2 id="related-guides-heading" class="mt-1 text-lg font-semibold text-[var(--color-text)]">
                 Related Visual Guides
               </h2>
-              <div class={`mt-5 grid grid-cols-1 gap-4 ${relatedGuides.length >= 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                {relatedGuides.map((rel) => (
+              <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
+                {relatedGuides.slice(0, 3).map((rel) => (
                   <a
                     href={`/learn/${rel.slug}/`}
-                    class="group flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
+                    class="group flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-elevated)]"
                   >
                     <div>
                       <span class="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
                         <span class="h-1.5 w-1.5 rounded-full" style={`background: ${rel.domainColor}`} aria-hidden="true" />
                         {rel.domainTitle}
                       </span>
-                      <h3 class="mt-2 text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
+                      <h3 class="mt-2.5 text-[15px] font-semibold leading-snug text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
                         {rel.title}
                       </h3>
-                      <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                      <p class="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
                         {rel.tagline}
                       </p>
                     </div>
-                    <span class="mt-3 text-[11px] font-medium text-[var(--color-accent-text)]">
-                      {rel.interactiveCount} labs · {rel.estimatedMinutes} min →
+                    <span class="mt-4 text-xs font-medium text-[var(--color-accent-text)]">
+                      {rel.interactiveCount} {rel.interactiveCount === 1 ? 'lab' : 'labs'} · {rel.estimatedMinutes} min →
                     </span>
                   </a>
                 ))}

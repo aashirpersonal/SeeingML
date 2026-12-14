@@ -1,0 +1,129 @@
+{
+  "id": "local-llm-hardware",
+  "topicId": "local-llm-systems",
+  "domainId": "local-llm-systems",
+  "slug": "local-llm-hardware",
+  "title": "How Local LLMs Use Hardware: Parameters, VRAM & Bandwidth",
+  "shortTitle": "Hardware, VRAM & Bandwidth",
+  "tagline": "See how LLM parameters fill your GPU desk, why memory bandwidth beats raw TFLOPS for token speed, and exactly what model sizes fit on 8 GB to 128 GB hardware.",
+  "overview": "A beginner-friendly interactive guide to local LLM hardware. Stack model books onto a live GPU desk, race 5 hardware tiers across a memory bandwidth highway, and match your exact VRAM, unified memory, or system RAM to the best local AI models.",
+  "realWorldHook": "You buy a shiny 8 GB gaming GPU, download a 70B open-source AI model, and hit run, expecting instant answers. Instead your PC freezes, disk lights blink, and words crawl onto the screen at 1 token every two seconds while your GPU sits 90% idle.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "wideStage": true,
+  "interactiveCount": 2,
+  "learningObjectives": [
+    {
+      "id": "llh-obj-1",
+      "bloom": "understand",
+      "text": "Explain what LLM parameters are and calculate how weight precision (FP16 vs Q8_0 vs Q4_K_M), KV cache, and OS memory reserves add up to total VRAM requirements."
+    },
+    {
+      "id": "llh-obj-2",
+      "bloom": "analyse",
+      "text": "Diagnose why overflowing GPU VRAM onto system RAM over PCIe triggers a dramatic 80% to 95% drop in token generation speed."
+    },
+    {
+      "id": "llh-obj-3",
+      "bloom": "understand",
+      "text": "Distinguish discrete GPU VRAM, CPU DDR4/DDR5 system RAM, and Unified Memory (Apple Silicon Macs and NVIDIA DGX Spark), including Windows WDDM and macOS 75% wired limits."
+    },
+    {
+      "id": "llh-obj-4",
+      "bloom": "evaluate",
+      "text": "Explain why single-user local LLM decode speed is governed primarily by memory bandwidth (GB/s) rather than raw compute TFLOPS or clock speed."
+    },
+    {
+      "id": "llh-obj-5",
+      "bloom": "apply",
+      "text": "Match any consumer hardware tier (8 GB to 128 GB across discrete GPUs, unified memory, or CPU-only setups) to realistic dense and MoE model sizes and expected tok/s."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How much VRAM do I need to run an LLM locally?",
+      "answer": "For everyday 4-bit (Q4_K_M) local LLMs with comfortable chat context: 8 GB VRAM runs 7B to 8B models (about 4.9 GB weights), 12 GB runs 12B to 14B models, 16 GB runs 14B to 20B models with long context, 24 GB runs 32B dense models (19.9 GB) or 35B MoE models, 32 GB handles 32B models at higher precision or 64K context, and 64 GB to 128 GB of unified memory or multi-GPU VRAM runs 70B dense (42.8 GB) up to 120B MoE models (61.8 GB)."
+    },
+    {
+      "question": "What are parameters in an LLM?",
+      "answer": "Parameters are the billions of learned numeric weights stored inside a neural network that encode language patterns, reasoning skills, and factual knowledge. An 8B model contains roughly 8 billion weights. At full 16-bit precision (2 bytes per weight) those weights take 16 GB of memory, while 4-bit quantization (Q4_K_M, about 4.85 bits per weight) shrinks the exact same 8 billion parameters down to 4.9 GB."
+    },
+    {
+      "question": "Can I run an LLM locally without a GPU?",
+      "answer": "Yes. Tools like llama.cpp, Ollama, and LM Studio can run quantized LLMs directly on your CPU and system RAM. However, consumer dual-channel DDR4 (38 GB/s) and DDR5 (75 GB/s) memory are much slower than GPU VRAM (272 to 1,792 GB/s). An 8B Q4 model runs around 5.5 tok/s on DDR4 and 10.8 tok/s on DDR5, while sparse Mixture-of-Experts models like Qwen 4 35B-A3B run much faster on CPU (~22 tok/s on DDR5) because they read only 3B active parameters per token."
+    },
+    {
+      "question": "Why is memory bandwidth so important for local LLMs?",
+      "answer": "Generating each single output token during local chat requires reading all active model weights from memory into the processor cores once. Because the math finishes faster than memory can deliver those gigabytes, single-user decode speed is memory-bandwidth bound: tok/s is roughly (Bandwidth in GB/s x 0.78) divided by Active GB Read. That is why an older RTX 3090 (936 GB/s) generates tokens more than 2x faster than a newer RTX 5060 Ti (448 GB/s) despite having fewer FP16 TFLOPS."
+    },
+    {
+      "question": "Is Apple Unified Memory as good as dedicated GPU VRAM?",
+      "answer": "Unified memory on Apple Silicon Macs (M1 through M5) shines for capacity per dollar: a 128 GB Mac Studio gives 96 GB usable GPU memory by default (75% macOS wired cap) at 546 GB/s, letting you load 70B dense or 120B MoE models silently on one desk. Dedicated NVIDIA GPUs still win on raw bandwidth (1,008 GB/s on RTX 4090, 1,792 GB/s on RTX 5090) and fast prompt prefill compute (330 to 419 TFLOPS vs 54 TFLOPS on M4 Max), so discrete GPUs feel snappier for models under 24 GB to 32 GB."
+    },
+    {
+      "question": "Why does Windows give me less usable VRAM than Linux?",
+      "answer": "On Windows, the WDDM display driver and desktop compositor typically reserve about 1.0 to 1.1 GB of VRAM on the GPU driving your monitor, leaving roughly 6.9 GB usable on an 8 GB card or 14.9 GB on a 16 GB card. Running Linux headlessly (or plugging your monitor into integrated CPU graphics so the dedicated GPU runs compute-only) drops OS reserve to around 0.3 GB, recovering nearly 0.8 GB for larger models or extra context."
+    },
+    {
+      "question": "What is the difference between VRAM and RAM for running AI?",
+      "answer": "VRAM (Video RAM) is ultra-fast memory soldered directly beside the GPU cores, delivering 272 to 1,792 GB/s on consumer cards. System RAM (DDR4/DDR5) sits next to the CPU and delivers only 38 to 75 GB/s on typical desktops, connected to a discrete GPU across a narrow PCIe 4.0 bus (~26 GB/s). Keeping an entire model inside VRAM gives full speed, whereas spilling overflow layers into system RAM forces the GPU to stall waiting on PCIe transfers."
+    }
+  ],
+  "sections": [
+    {
+      "id": "local-llm-hardware-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 8,
+      "contentPath": "sections/01-story.mdx",
+      "title": "How Local LLMs Use Hardware: Parameters, VRAM & Bandwidth"
+    },
+    {
+      "id": "local-llm-hardware-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 1,
+  "estimatedMinutes": 9,
+  "difficulty": "foundational",
+  "previousChapterId": null,
+  "nextChapterId": "llm-quantization",
+  "seo": {
+    "title": "Run LLMs Locally: Parameters, VRAM & GPU Bandwidth | SeeingML",
+    "description": "Learn how local LLMs use VRAM, system RAM, unified memory, and GPU bandwidth. Interactive desk sizer, bandwidth race, and 8 GB to 128 GB hardware guide.",
+    "keywords": [
+      "run llm locally",
+      "how to run llm locally",
+      "run ai models locally",
+      "what are llm parameters",
+      "local llm hardware guide",
+      "llm vram requirements",
+      "how much vram for llm",
+      "llm cpu vs gpu",
+      "unified memory llm",
+      "gpu memory bandwidth llm"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/local-llm-hardware/",
+    "ogTitle": "Run LLMs Locally: Parameters, VRAM & GPU Bandwidth | SeeingML",
+    "ogDescription": "Learn how local LLMs use VRAM, system RAM, unified memory, and GPU bandwidth. Interactive desk sizer, bandwidth race, and 8 GB to 128 GB hardware guide.",
+    "ogImage": "https://seeingml.com/og/local-llm-hardware.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "Run LLMs Locally: Parameters, VRAM & GPU Bandwidth | SeeingML",
+    "twitterDescription": "Learn how local LLMs use VRAM, system RAM, unified memory, and GPU bandwidth. Interactive desk sizer, bandwidth race, and 8 GB to 128 GB hardware guide.",
+    "twitterImage": "https://seeingml.com/og/local-llm-hardware.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-13T00:00:00Z",
+  "updatedAt": "2026-12-13T00:00:00Z"
+}

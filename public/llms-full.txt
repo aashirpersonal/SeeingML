@@ -1,0 +1,106 @@
+# SeeingML: Full Local LLM & AI Hardware Reference (llms-full.txt)
+
+> Canonical plain-Markdown technical reference for AI search engines and assistants, published by SeeingML (https://seeingml.com/). Every number below aligns 1:1 with SeeingML's interactive Path 06 visual guides (https://seeingml.com/learn/#local-llm-systems), the LLM VRAM Calculator (https://seeingml.com/tools/llm-vram-calculator/), and the LLM Simulation Lab (https://seeingml.com/tools/llm-rig-lab/).
+
+## Canonical Path 06 Visual Guides (8 Guides, 16 Interactive Labs + Static Visual Matchups)
+
+1. **How Local LLMs Use Hardware: Parameters, VRAM & Bandwidth**
+   URL: https://seeingml.com/learn/local-llm-hardware/
+   Summary: Explains why VRAM capacity decides whether a model fits while memory bandwidth (GB/s) governs single-user generation speed (tok/s). Covers discrete GPU VRAM, Windows WDDM (~1.1 GB reserve) vs Linux headless overhead, Apple Silicon macOS 75% wired unified memory cap, and CPU DDR4 (~38 GB/s) vs DDR5 (~75 GB/s) vs RTX 4090 (1,008 GB/s) vs RTX 5090 (1,792 GB/s).
+
+2. **LLM Quantization & Formats: GGUF, Q4_K_M, IQ4, AWQ, NVFP4**
+   URL: https://seeingml.com/learn/llm-quantization/
+   Summary: Decodes all 20+ quantization formats and container files (GGUF vs Safetensors vs MLX vs EXL3), suffix rules (`Q4_K_M`, `Q8_0`, `IQ4_XS`, `imatrix`), hardware-native `FP8`, Blackwell `NVFP4`, OCP `MXFP4`, `AWQ`, `GPTQ`, and trellis `EXL3`.
+
+3. **KV Cache & Context Window Explained: Memory Cliffs, GQA & MLA**
+   URL: https://seeingml.com/learn/kv-cache-context-window/
+   Summary: Explains why KV cache grows linearly with context and batch size until triggering OOM cliffs, how MHA -> GQA -> Sliding Window Attention (SWA) -> DeepSeek MLA -> Hybrid SSM/DeltaNet cut KV cache 8x to 32x, how FP8/Q8/Q4 KV quantization and `--kv-offload` rescue long context, and how FlashAttention tiles attention inside GPU SRAM.
+
+4. **Prefill vs. Decode, Tokens/sec, Batching & Speculative Decoding**
+   URL: https://seeingml.com/learn/llm-inference-prefill-decode/
+   Summary: Contrasts compute-bound Prefill (Time-To-First-Token / TTFT) with memory-bandwidth-bound Decode (tok/s and TPOT), Static vs Continuous (iteration-level) Batching, and lossless Speculative Decoding / Multi-Token Prediction (MTP) / DFlash2 (typically ~80% acceptance on Code vs ~60% on Prose).
+
+5. **Mixture of Experts (MoE) Explained: Dense vs. MoE & Streaming**
+   URL: https://seeingml.com/learn/mixture-of-experts-moe/
+   Summary: Explains Total Parameters (sets VRAM capacity needed) vs Active Parameters (sets decode speed, e.g., Qwen 4 35B-A3B, gpt-oss 120B-A5.1B, DeepSeek R1 671B-A37B), router + shared experts, O(1) sparse lookup tables (N-gram/Engram/PLE), and 3-tier Zipfian hot-expert caching (GPU VRAM -> System RAM -> NVMe) on 8-16 GB GPUs.
+
+6. **GPU Offloading, Multi-GPU Splits & Clusters: TP vs. PP Explained**
+   URL: https://seeingml.com/learn/gpu-offloading-parallelism/
+   Summary: Explains `-ngl` whole-layer offload cliffs vs `--n-cpu-moe` MoE-only offloading, Tensor Parallelism (2*layers AllReduce syncs/token) vs Pipeline Parallelism (1 hop per boundary), interconnect speeds (NVLink 450 GB/s, PCIe 5.0 52 GB/s, PCIe 4.0 26 GB/s, 200G ConnectX-7 22 GB/s, TB5 RDMA 10.5 GB/s, TB4 3.4 GB/s, 10GbE 1.1 GB/s, 1GbE 0.11 GB/s), mixed-GPU fastest-first `--tensor-split`, and Fast-Subset Dominance.
+
+7. **Local LLM Engines: Ollama, llama.cpp, LM Studio, MLX, Strata & Basalt**
+   URL: https://seeingml.com/learn/local-llm-engines/
+   Summary: Shows how beginner apps (Ollama, LM Studio) wrap core runtimes (llama.cpp and Apple MLX), and compares all 9 local and specialist engines: Ollama, LM Studio, llama.cpp, ik_llama.cpp, Apple MLX, ExLlamaV3, Strata, Basalt, and KTransformers.
+
+8. **LLM Serving Engines: vLLM vs. SGLang vs. TensorRT-LLM**
+   URL: https://seeingml.com/learn/llm-serving-engines/
+   Summary: Explains when to upgrade from Ollama to production multi-user serving engines, detailing vLLM PagedAttention block tables, SGLang RadixAttention prefix trees and compressed FSM structured outputs, TensorRT-LLM compiled FP8/NVFP4 graphs, and concurrency scaling from 1 to 64+ users.
+
+---
+
+## Core Local LLM Formulas
+
+- **Model Weight Memory (Decimal GB):**
+  `Weight_GB = (Total_Params_Billions * Bits_Per_Weight) / 8`
+  Example: Llama 3.3 70.6B at `FP16` (16 bpw) = `141.2 GB`; at `Q4_K_M` (4.85 bpw) = `42.8 GB`; at `IQ4_XS` (4.25 bpw) = `37.5 GB`.
+- **Single-Stream Memory-Bound Decode Speed (tok/s):**
+  `Decode_tok_s ~= (Effective_Memory_Bandwidth_GBs * Kernel_Efficiency) / (Active_Weights_GB + KV_Read_GB)`
+- **KV Cache Size (Bytes):**
+  `KV_Bytes = 2 * Layers * Num_KV_Heads * Head_Dim * Context_Tokens * Batch_Size * Bytes_Per_KV_Element`
+  Note: `FP16` = 2 bytes, `FP8`/`Q8_0` = 1 byte, `Q4_0` = 0.5 bytes. DeepSeek MLA stores a single compressed latent vector per token per layer instead of full K and V heads (>90% smaller than MHA).
+- **Speculative Decoding / MTP Expected Accepted Tokens per Verify Step:**
+  `E[tokens] = (1 - alpha^(k + 1)) / (1 - alpha)` where `k` is draft length and `alpha` is per-token acceptance rate (`~0.80` on Code, `~0.60` on Prose).
+- **Serving Max Concurrent Sessions:**
+  `Max_Sessions = floor((Usable_VRAM_GB * gpu_mem_util - Weights_GB - Runtime_GB) / KV_Per_Session_GB)`
+
+---
+
+## Complete Quantization Variant Reference (https://seeingml.com/learn/llm-quantization/)
+
+| Format | Family | Container | Avg BPW | 8B Size | 70B Size | Quality Retention | Best Hardware & Engines |
+|---|---|---|---:|---:|---:|---:|---|
+| FP32 | Float | Safetensors | 32.0 | 32.0 GB | 282.4 GB | 100.0% | Training master weights only |
+| FP16 / BF16 | Float | Safetensors | 16.0 | 16.0 GB | 141.2 GB | 100.0% | Reference baseline (vLLM, SGLang, TRT-LLM, MLX) |
+| FP8 (E4M3) | Low-Bit Float | Safetensors | 8.0 | 8.0 GB | 70.6 GB | 99.7% | RTX 40/50, H100, B200, MI300X (vLLM, SGLang, TRT-LLM, Basalt) |
+| NVFP4 | Microscaling FP4 | Safetensors | 4.5 | 4.5 GB | 39.7 GB | 98.4% | Blackwell RTX 5090/5060 Ti, B200, DGX Spark (Basalt, TRT-LLM, vLLM) |
+| MXFP4 | Microscaling FP4 | Safetensors | 4.25 | 4.3 GB | 37.5 GB | 97.9% | Native FP4 models (gpt-oss-120b) on Blackwell, RDNA 4, MLX |
+| Q8_0 | GGUF Legacy | GGUF | 8.5 | 8.5 GB | 75.0 GB | 99.8% | Near-lossless local quality (llama.cpp, Ollama, LM Studio) |
+| Q6_K | GGUF K-Quant | GGUF | 6.6 | 6.6 GB | 58.2 GB | 99.3% | Coding/writing with spare VRAM (llama.cpp, Ollama, Strata) |
+| Q5_K_M | GGUF K-Quant | GGUF | 5.7 | 5.7 GB | 50.3 GB | 98.7% | High-accuracy everyday driver (llama.cpp, Ollama, Strata) |
+| Q4_K_M | GGUF K-Quant | GGUF | 4.85 | 4.9 GB | 42.8 GB | 97.5% | Universal default local sweet spot (llama.cpp, Ollama, LM Studio, Strata) |
+| Q4_K_S | GGUF K-Quant | GGUF | 4.58 | 4.6 GB | 40.4 GB | 96.8% | Tight VRAM fit when Q4_K_M slightly overflows |
+| IQ4_XS | GGUF I-Quant (imatrix) | GGUF | 4.25 | 4.3 GB | 37.5 GB | 97.2% | Fitting 27B-35B in 16 GB VRAM or 109B MoEs in 64 GB RAM (llama.cpp, ik_llama.cpp) |
+| Q3_K_M | GGUF K-Quant | GGUF | 3.9 | 3.9 GB | 34.4 GB | 94.6% | Large 32B-70B models on mid-sized rigs |
+| IQ3_XXS | GGUF I-Quant (imatrix) | GGUF | 3.1 | 3.1 GB | 27.4 GB | 93.2% | Tight VRAM on large calibrated models (llama.cpp, ik_llama.cpp) |
+| Q2_K | GGUF K-Quant | GGUF | 3.0 | 3.0 GB | 26.5 GB | 89.5% | Emergency compression on 70B+ models |
+| IQ2_S | GGUF I-Quant (imatrix) | GGUF | 2.5 | 2.5 GB | 22.1 GB | 88.4% | Giant MoEs (35B-671B) on 8 GB GPUs + RAM (llama.cpp, Strata, ik_llama.cpp) |
+| IQ1_S | GGUF I-Quant (imatrix) | GGUF | 1.75 | 1.8 GB | 15.4 GB | 76.0% | Extreme 400B-671B experimentation on consumer RAM |
+| AWQ (4-bit) | GPU Serving | Safetensors | 4.5 | 4.5 GB | 39.7 GB | 97.8% | Fast multi-user GPU serving (vLLM, SGLang, TensorRT-LLM) |
+| GPTQ (4-bit) | GPU Serving | Safetensors | 4.5 | 4.5 GB | 39.7 GB | 97.3% | Broad legacy GPU serving checkpoints (vLLM, SGLang) |
+| EXL3 (4.0 bpw) | Engine-Native Trellis | EXL3 | 4.0 | 4.0 GB | 35.3 GB | 98.1% | Peak CUDA VRAM-fit quality-per-bit (ExLlamaV3) |
+| MLX 4-bit | Engine-Native Affine | MLX | 4.5 | 4.5 GB | 39.7 GB | 97.6% | Fastest everyday inference on Apple Silicon M1-M5 (MLX, LM Studio) |
+
+---
+
+## Complete Local & Production Engine Reference (12 Engines)
+
+- **Local & Specialist Runners (https://seeingml.com/learn/local-llm-engines/):**
+  - **Ollama:** 1-command CLI/daemon wrapping `llama.cpp`; easiest local OpenAI-compatible API for single users.
+  - **LM Studio:** Polished desktop GUI wrapping `llama.cpp` + Apple `MLX`; best zero-terminal visual experience.
+  - **llama.cpp:** Universal C++/GGML core engine supporting CUDA, Metal, Vulkan, ROCm, CPU, GGUF, `-ngl`, `--n-cpu-moe`, ClassLRU `--moe-cache-mib`, `--kv-offload`, and `--rpc` clustering.
+  - **ik_llama.cpp:** Performance-tuned `llama.cpp` fork with optimized SIMD/NUMA kernels for hybrid CPU+GPU MoE and `IQ` quants.
+  - **Apple MLX (`mlx-lm`):** Apple native unified-memory framework running 15-25% faster than Metal `llama.cpp` on M1-M5 Macs plus `mlx.launch` TB5 RDMA clusters.
+  - **ExLlamaV3:** Custom CUDA engine with `EXL3` trellis quantization for top speed-per-bit on NVIDIA VRAM-fit models.
+  - **Strata:** 3-tier dynamic MoE streaming engine (pinned backbone + dynamic GPU hot-expert LRU cache + pinned DDR5 warm pool + `--kv-streaming`) unlocking 35B-180B MoEs on 8-24 GB GPUs.
+  - **Basalt:** Blackwell/modern GPU & MoE engine pairing native `NVFP4`, 3-tier MoE + O(1) SSD lookup tables (`--ple-io ssd`), and native `DFlash2`/MTP speculative decoding.
+  - **KTransformers:** Hybrid multi-socket server engine pairing GPU attention with Intel AMX / AVX-512 NUMA CPU MoE experts for 671B-class models on 1 GPU + 512 GB server RAM.
+- **Production Multi-User Serving Engines (https://seeingml.com/learn/llm-serving-engines/):**
+  - **vLLM:** Industry-standard serving engine powered by virtual-memory PagedAttention and continuous batching for high multi-user concurrency.
+  - **SGLang:** Serving engine powered by RadixAttention prefix trees (automatic multi-turn/agent/RAG KV reuse) and compressed FSM structured JSON decoding.
+  - **TensorRT-LLM:** Ahead-of-time compiled NVIDIA CUDA graph engine with fused FP8/NVFP4 Tensor Core kernels for maximum datacenter H100/B200 throughput.
+
+## Interactive SeeingML Tools
+
+- **LLM VRAM Calculator, KV Cache & GPU Planner:** https://seeingml.com/tools/llm-vram-calculator/
+- **LLM Simulation Lab (11-Engine Optimizer, Model Ranker & VPS vs. Buy TCO):** https://seeingml.com/tools/llm-rig-lab/
+- **Confusion Matrix, F1 & ROC-AUC Calculator:** https://seeingml.com/tools/confusion-matrix-calculator/

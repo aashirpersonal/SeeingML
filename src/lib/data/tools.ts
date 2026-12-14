@@ -76,24 +76,24 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     ],
     relatedGuides: [
       {
-        slug: 'transformers',
-        title: 'Transformer Architecture & KV Cache',
-        reason: 'See visually how attention blocks reuse cached Key and Value vectors instead of recomputing past tokens.',
+        slug: 'kv-cache-context-window',
+        title: 'KV Cache & Context Window Explained',
+        reason: 'See visually why long contexts hit sudden OOM cliffs and how GQA, SWA, MLA, FlashAttention, and Q4 KV shrink memory.',
       },
       {
-        slug: 'prompt-caching',
-        title: 'Prompt Caching Explained Visually',
-        reason: 'See how API providers reuse precomputed KV cache prefixes across turns to cut LLM bills up to 90% and avoid TTL cliffs.',
+        slug: 'llm-quantization',
+        title: 'LLM Quantization & All 20+ Formats',
+        reason: 'Decode Q4_K_M, IQ4_XS, NVFP4, MXFP4, AWQ, GPTQ, EXL3, MLX, and GGUF vs. Safetensors interactively.',
       },
       {
-        slug: 'self-attention',
-        title: 'Self-Attention & the Attention Mechanism',
-        reason: 'Understand why Queries, Keys, and Values scale with sequence length and head count.',
+        slug: 'local-llm-hardware',
+        title: 'How Local LLMs Use Hardware: VRAM & Bandwidth',
+        reason: 'Understand why memory bandwidth (GB/s) governs tokens/sec and how VRAM, CPU RAM, and Apple Unified Memory compare.',
       },
       {
-        slug: 'fine-tuning-lora-rlhf',
-        title: 'LoRA Fine-Tuning, RLHF & DPO',
-        reason: 'See how low-rank adapter matrices shrink trainable weights and AdamW optimizer memory by over 95%.',
+        slug: 'mixture-of-experts-moe',
+        title: 'Mixture of Experts (MoE) & Expert Streaming',
+        reason: 'Learn why 35B-A3B and 671B-A37B MoEs run fast and how 3-tier hot-expert caching fits them on 8-16 GB GPUs.',
       },
     ],
     seo: {
@@ -201,24 +201,24 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     ],
     relatedGuides: [
       {
-        slug: 'transformers',
-        title: 'Transformer Architecture & KV Cache',
-        reason: 'See why prefill scales quadratically while cached decode becomes memory-bandwidth bound on local GPUs.',
+        slug: 'local-llm-engines',
+        title: 'Local LLM Engines: Ollama, llama.cpp, MLX, Strata & Basalt',
+        reason: 'Compare all 9 local and specialist runners visually, see what wraps llama.cpp, and pick the best engine for your rig.',
       },
       {
-        slug: 'prompt-caching',
-        title: 'Prompt Caching Explained Visually',
-        reason: 'Understand prefix KV cache reuse, TTFT savings, and how local prefix caching compares to cloud API bills.',
+        slug: 'llm-serving-engines',
+        title: 'Production Serving: vLLM vs. SGLang vs. TensorRT-LLM',
+        reason: 'See PagedAttention, RadixAttention prefix trees, and why serving engines crush single-user runners at 16+ users.',
       },
       {
-        slug: 'self-attention',
-        title: 'Self-Attention & the Attention Mechanism',
-        reason: 'Connect Query, Key, and Value head counts directly to GQA, SWA, and MLA cache sizing in your rig simulation.',
+        slug: 'gpu-offloading-parallelism',
+        title: 'GPU Offloading, Multi-GPU Splits & Clusters',
+        reason: 'Visualize -ngl offload cliffs, Tensor vs. Pipeline Parallelism wire traffic, mixed-GPU splits, and 200G/TB5 clusters.',
       },
       {
-        slug: 'fine-tuning-lora-rlhf',
-        title: 'LoRA Fine-Tuning, RLHF & DPO',
-        reason: 'Explore how adapter rank and quantized base weights shape workstation GPU memory budgets.',
+        slug: 'llm-inference-prefill-decode',
+        title: 'Prefill vs. Decode, Batching & Speculative Decoding',
+        reason: 'Understand TTFT vs. tok/s rooflines, continuous batching, and how MTP / DFlash2 accelerates decode without quality loss.',
       },
     ],
     seo: {

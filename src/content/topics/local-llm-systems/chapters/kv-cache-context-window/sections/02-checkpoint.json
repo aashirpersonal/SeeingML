@@ -1,0 +1,53 @@
+{
+  "id": "kv-cache-context-window-checkpoint",
+  "chapterId": "kv-cache-context-window",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Three quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "kvc-q1",
+      "type": "multiple-choice",
+      "question": "You run Qwen 3 32B Q4_K_M (19.9 GB weights) smoothly at 4K context on a 24 GB RTX 4090 (23.0 GB usable VRAM). The moment you raise context length to 32K in FP16, the server crashes with CUDA Out-Of-Memory. Why?",
+      "options": [
+        "Model weights grew larger as you pasted more text into the chat box",
+        "FP16 KV cache scales linearly with context length (256 MB per 1K tokens = 8.0 GB at 32K), pushing total VRAM to ~28.4 GB past the 23.0 GB limit",
+        "RTX 4090 hardware cannot decode prompts longer than 8,192 tokens",
+        "Turning on Q4_K_M weights automatically disables GPU memory caching"
+      ],
+      "correct": 1,
+      "explanation": "Model weights stay fixed at 19.9 GB, leaving only ~2.6 GB of usable VRAM after runtime buffers. At 256 MB per 1K tokens in FP16, a 32K context allocates 8.0 GB of KV sticky notes, pushing total memory to ~28.4 GB and triggering an OOM cliff.",
+      "linkedObjective": "kvc-obj-2"
+    },
+    {
+      "id": "kvc-q2",
+      "type": "multiple-choice",
+      "question": "Why does a massive 671B DeepSeek R1 model (MLA) or a 35B Qwen 4 model (Hybrid SSM) use far less KV VRAM at 128K context than a much smaller 13B Llama 2 model (MHA)?",
+      "options": [
+        "MHA stores one separate Key and Value head for every Query head (100 GB at 128K), whereas MLA caches a single compressed 512-dim latent vector (8.6 GB) and Hybrid SSM keeps 75% of layers at constant O(1) recurrent state (2.65 GB)",
+        "Larger parameter models never need a KV cache during generation",
+        "Llama 2 stores every token in uncompressed 64-bit audio format",
+        "DeepSeek R1 and Qwen 4 automatically delete the prompt after 512 tokens"
+      ],
+      "correct": 0,
+      "explanation": "KV cache size depends on attention architecture, not just total parameter count! Classic MHA duplicates K and V for every Query head, while GQA, Sliding Window Attention, MLA latent bottlenecks, and Hybrid SSM recurrent states shrink per-token KV storage by 8x to 38x.",
+      "linkedObjective": "kvc-obj-3"
+    },
+    {
+      "id": "kvc-q3",
+      "type": "multiple-choice",
+      "question": "Your 16 GB GPU crashes with OOM when loading Llama 3.1 8B Q8_0 (8.5 GB weights) at 128K context with default FP16 KV cache (16.0 GB KV). Which runtime change rescues it at full GPU speed with minimal effort?",
+      "options": [
+        "Disable FlashAttention so the GPU builds the full N x N attention matrix in HBM",
+        "Increase batch size from 1 to 4 so the GPU shares memory across chats",
+        "Enable FlashAttention (-fa on) and quantize the KV cache to Q4_0 (-ctk q4_0 -ctv q4_0), shrinking KV VRAM from 16.0 GB down to ~4.5 GB so everything fits inside 14.9 GB usable VRAM",
+        "Switch model weights from Q8_0 up to FP16 so the GPU runs faster"
+      ],
+      "correct": 2,
+      "explanation": "Quantizing KV cache to Q4_0 (which requires FlashAttention -fa on for V-cache in llama.cpp) shrinks the 16.0 GB KV buffer by ~3.6x to ~4.5 GB. Combined with 8.5 GB weights and ~0.6 GB runtime buffers (~13.6 GB total), it fits cleanly inside 14.9 GB usable VRAM at full GPU bandwidth!",
+      "linkedObjective": "kvc-obj-5"
+    }
+  ]
+}

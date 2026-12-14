@@ -1,0 +1,53 @@
+{
+  "id": "llm-serving-engines-checkpoint",
+  "chapterId": "llm-serving-engines",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Three practical production-serving scenarios. Test your intuition across vLLM, SGLang, TensorRT-LLM, and Ollama.",
+  "questions": [
+    {
+      "id": "lse-q1",
+      "type": "multiple-choice",
+      "question": "Your team deploys Qwen 3 32B on an H100 80 GB with vLLM (--gpu-memory-utilization 0.90) to replace a sluggish Ollama endpoint. With zero users connected, nvidia-smi immediately reports 72 GB of VRAM used! A teammate panics and thinks there is a memory leak. What is actually happening?",
+      "options": [
+        "Normal behavior: vLLM loads the 32.8 GB FP8 weights and pre-allocates the remaining VRAM up to 90% into its PagedAttention KV block pool so 30+ users can grab 16-token pages instantly with zero fragmentation",
+        "vLLM accidentally loaded three duplicate copies of Qwen 3 32B into VRAM",
+        "PagedAttention leaked memory because no GGUF file was supplied",
+        "You must lower --gpu-memory-utilization to 0.10 so VRAM stays mostly empty"
+      ],
+      "correct": 0,
+      "explanation": "vLLM intentionally claims the full --gpu-memory-utilization budget up front at boot so its PagedAttention manager owns a clean pool of fixed-size KV lockers ready for continuous batching.",
+      "linkedObjective": "lse-obj-1"
+    },
+    {
+      "id": "lse-q2",
+      "type": "multiple-choice",
+      "question": "You host a multi-user coding agent API where 40 concurrent developers share the exact same 14,000-token system prompt and JSON tool definitions, and every response must follow a strict JSON tool schema. Which serving engine feature directly cuts both TTFT latency and duplicate KV VRAM?",
+      "options": [
+        "SGLang RadixAttention prefix tree (sharing one cached KV copy of the 14K prefix across all 40 agents) paired with compressed FSM jump-forward JSON decoding",
+        "Lowering Ollama's context window to 512 tokens and disabling batching",
+        "Converting the Safetensors FP8 weights into 2-bit GGUF for CPU-only execution",
+        "Pre-allocating 40 separate contiguous 32K worst-case KV slabs in VRAM"
+      ],
+      "correct": 0,
+      "explanation": "RadixAttention stores shared prompt prefixes as reusable branches in a live VRAM tree, avoiding 39 duplicate prefills and freeing huge KV headroom, while SGLang's compressed FSM skips fixed JSON punctuation tokens in single forward passes.",
+      "linkedObjective": "lse-obj-2"
+    },
+    {
+      "id": "lse-q3",
+      "type": "multiple-choice",
+      "question": "A solo developer wants to run an 8B coding model privately on an 8 GB Windows laptop, while an enterprise team needs maximum compiled FP8/NVFP4 throughput across an 8x NVIDIA H100 fleet serving 64 concurrent users. What is the best engine pairing?",
+      "options": [
+        "Ollama, LM Studio, or llama.cpp on the 8 GB Windows laptop; TensorRT-LLM (or vLLM/SGLang) on the 8x H100 Linux datacenter fleet",
+        "TensorRT-LLM on the 8 GB Windows laptop; Ollama with default settings on the 8x H100 fleet",
+        "vLLM with --tensor-parallel-size 8 on the 8 GB Windows laptop",
+        "CPU-only DDR4 GGUF serving for both setups"
+      ],
+      "correct": 0,
+      "explanation": "Single-user desktop tools like Ollama and llama.cpp win on Windows/Mac laptops with zero friction, whereas Linux production servers (vLLM, SGLang, and compiled TensorRT-LLM on NVIDIA datacenter fleets) are purpose-built for high-concurrency multi-user APIs.",
+      "linkedObjective": "lse-obj-5"
+    }
+  ]
+}

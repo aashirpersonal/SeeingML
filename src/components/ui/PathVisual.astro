@@ -118,6 +118,25 @@ const ROSE = '#c45c99';
       </g>
     )}
 
+    {variant === 'local-llm-systems' && (
+      <g>
+        {/* GPU silicon die + 3-tier memory bars (VRAM -> RAM -> NVMe) + data highway */}
+        <rect x="34" y="30" width="112" height="100" rx="10" fill="var(--color-bg)" stroke={accent} stroke-width="2.2" />
+        <rect x="46" y="42" width="88" height="44" rx="6" fill={accent} fill-opacity="0.16" stroke={accent} stroke-width="1.4" />
+        <text x="90" y="68" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">GPU VRAM</text>
+        <rect x="46" y="96" width="54" height="10" rx="4" fill={accent} />
+        <rect x="102" y="96" width="22" height="10" rx="4" fill={AMBER} />
+        <rect x="126" y="96" width="8" height="10" rx="4" fill={ROSE} />
+        <text x="90" y="121" text-anchor="middle" font-size="9" font-family="var(--font-mono)" fill="var(--color-text-muted)">1,008 GB/s</text>
+        <line x1="146" y1="64" x2="188" y2="64" stroke={accent} stroke-width="2.2" stroke-dasharray="5 3" />
+        <line x1="146" y1="100" x2="188" y2="100" stroke={AMBER} stroke-width="1.8" stroke-dasharray="4 3" />
+        <rect x="188" y="34" width="98" height="40" rx="8" fill="var(--color-bg)" stroke={TEAL} stroke-width="1.8" />
+        <text x="237" y="58" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">Q4 / NVFP4</text>
+        <rect x="188" y="86" width="98" height="40" rx="8" fill="var(--color-bg)" stroke={AMBER} stroke-width="1.8" />
+        <text x="237" y="110" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">KV + MoE</text>
+      </g>
+    )}
+
     {variant === 'math-toolkit' && (
       <g>
         <g stroke={accent} stroke-opacity="0.28" stroke-width="1.1">
@@ -1011,6 +1030,154 @@ const ROSE = '#c45c99';
         ))}
         <line x1="108" y1="80" x2="130" y2="80" stroke="var(--color-text-muted)" stroke-width="2" stroke-dasharray="3 2" />
         <line x1="190" y1="80" x2="216" y2="80" stroke="var(--color-text-muted)" stroke-width="2" stroke-dasharray="3 2" />
+      </g>
+    )}
+
+    {/* ================================================================
+        PATH 06: LOCAL LLMS & AI HARDWARE (8 CHAPTER VISUALS)
+       ================================================================ */}
+
+    {variant === 'local-llm-hardware' && (
+      <g>
+        {/* Desk VRAM capacity bars vs memory bandwidth highway */}
+        <rect x="34" y="28" width="118" height="104" rx="10" fill="var(--color-bg)" stroke={accent} stroke-width="2" />
+        <text x="93" y="48" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">VRAM DESK</text>
+        <rect x="46" y="60" width="94" height="22" rx="5" fill={accent} fill-opacity="0.28" stroke={accent} stroke-width="1.5" />
+        <text x="93" y="75" text-anchor="middle" font-size="9" font-family="var(--font-mono)" fill="var(--color-text)">WEIGHTS</text>
+        <rect x="46" y="88" width="60" height="16" rx="4" fill={TEAL} fill-opacity="0.3" stroke={TEAL} stroke-width="1.4" />
+        <text x="76" y="99" text-anchor="middle" font-size="8.5" font-family="var(--font-mono)" fill="var(--color-text)">KV</text>
+        <rect x="110" y="88" width="30" height="16" rx="4" fill={AMBER} fill-opacity="0.28" stroke={AMBER} stroke-width="1.4" />
+        <text x="125" y="99" text-anchor="middle" font-size="8" font-family="var(--font-mono)" fill="var(--color-text)">OS</text>
+        <rect x="174" y="34" width="112" height="26" rx="6" fill={GREEN} fill-opacity="0.18" stroke={GREEN} stroke-width="1.8" />
+        <text x="230" y="51" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">RTX 5090 · 1792 GB/s</text>
+        <rect x="174" y="68" width="82" height="26" rx="6" fill={TEAL} fill-opacity="0.18" stroke={TEAL} stroke-width="1.8" />
+        <text x="215" y="85" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">M4 Max · 546</text>
+        <rect x="174" y="102" width="54" height="26" rx="6" fill={CORAL} fill-opacity="0.18" stroke={CORAL} stroke-width="1.8" />
+        <text x="201" y="119" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">DDR5 · 75</text>
+      </g>
+    )}
+
+    {variant === 'llm-quantization' && (
+      <g>
+        {/* FP16 dense bar compressing into Q4_K_M / NVFP4 / IQ4 discrete buckets */}
+        <rect x="34" y="28" width="252" height="26" rx="6" fill={ROSE} fill-opacity="0.2" stroke={ROSE} stroke-width="1.8" />
+        <text x="160" y="45" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">FP16 · 16 bits/weight (140 GB)</text>
+        <path d="M 160 56 L 160 72" stroke="var(--color-text-muted)" stroke-width="2" />
+        <rect x="34" y="76" width="126" height="24" rx="6" fill={AMBER} fill-opacity="0.22" stroke={AMBER} stroke-width="1.8" />
+        <text x="97" y="92" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">FP8 / Q8_0 (70 GB)</text>
+        <rect x="34" y="108" width="76" height="24" rx="6" fill={accent} fill-opacity="0.28" stroke={accent} stroke-width="2" />
+        <text x="72" y="124" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">Q4_K_M</text>
+        <rect x="118" y="108" width="68" height="24" rx="6" fill={GREEN} fill-opacity="0.25" stroke={GREEN} stroke-width="2" />
+        <text x="152" y="124" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">NVFP4</text>
+        <rect x="194" y="108" width="92" height="24" rx="6" fill={TEAL} fill-opacity="0.22" stroke={TEAL} stroke-width="1.8" />
+        <text x="240" y="124" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">IQ4 / EXL3</text>
+      </g>
+    )}
+
+    {variant === 'kv-cache-context-window' && (
+      <g>
+        {/* Growing KV sticky notes hitting horizontal GPU ceiling (MHA vs GQA vs MLA) */}
+        <line x1="36" y1="130" x2="286" y2="130" stroke="var(--color-border)" stroke-width="1.4" />
+        <line x1="36" y1="48" x2="286" y2="48" stroke={CORAL} stroke-width="1.6" stroke-dasharray="5 3" />
+        <text x="282" y="42" text-anchor="end" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={CORAL}>24 GB OOM CLIFF</text>
+        <path d="M 42 118 L 122 86 L 178 28" stroke={CORAL} stroke-width="2.6" stroke-linecap="round" />
+        <path d="M 42 122 L 154 102 L 274 66" stroke={AMBER} stroke-width="2.4" stroke-linecap="round" />
+        <path d="M 42 126 L 160 120 L 278 106" stroke={accent} stroke-width="2.8" stroke-linecap="round" />
+        <circle cx="152" cy="48" r="4.5" fill={CORAL} />
+        <text x="108" y="64" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={CORAL}>MHA</text>
+        <text x="244" y="84" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={AMBER}>GQA</text>
+        <text x="234" y="122" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={accent}>MLA / SWA</text>
+      </g>
+    )}
+
+    {variant === 'llm-inference-prefill-decode' && (
+      <g>
+        {/* Left: Prefill parallel compute block -> Right: Decode memory stream + MTP green draft */}
+        <rect x="30" y="34" width="110" height="92" rx="8" fill={AMBER} fill-opacity="0.14" stroke={AMBER} stroke-width="1.8" />
+        <text x="85" y="54" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill={AMBER}>PREFILL (TTFT)</text>
+        {[0, 1, 2, 3].map((i) => (
+          <rect x={42 + i * 22} y="66" width="16" height="44" rx="4" fill={AMBER} fill-opacity="0.4" stroke={AMBER} stroke-width="1.2" />
+        ))}
+        <path d="M 146 80 L 170 80" stroke="var(--color-text-muted)" stroke-width="2.2" />
+        <rect x="176" y="34" width="116" height="92" rx="8" fill={accent} fill-opacity="0.14" stroke={accent} stroke-width="1.8" />
+        <text x="234" y="54" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill={accent}>DECODE (tok/s)</text>
+        <rect x="188" y="68" width="22" height="18" rx="4" fill={accent} fill-opacity="0.35" stroke={accent} stroke-width="1.4" />
+        <rect x="216" y="68" width="22" height="18" rx="4" fill={GREEN} fill-opacity="0.35" stroke={GREEN} stroke-width="1.4" />
+        <rect x="244" y="68" width="22" height="18" rx="4" fill={GREEN} fill-opacity="0.35" stroke={GREEN} stroke-width="1.4" />
+        <text x="234" y="108" text-anchor="middle" font-size="8.5" font-family="var(--font-mono)" fill="var(--color-text-muted)">Batch + MTP 1.8x</text>
+      </g>
+    )}
+
+    {variant === 'mixture-of-experts-moe' && (
+      <g>
+        {/* Router node activating 2 of 6 specialist experts */}
+        <rect x="30" y="62" width="66" height="36" rx="8" fill="var(--color-bg)" stroke={accent} stroke-width="2" />
+        <text x="63" y="84" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">ROUTER</text>
+        {[26, 52, 78, 104, 130].map((y, idx) => {
+          const active = idx === 1 || idx === 3;
+          return (
+            <g>
+              <line x1="96" y1="80" x2="176" y2={y} stroke={active ? accent : 'var(--color-border)'} stroke-width={active ? '2.4' : '1.1'} stroke-dasharray={active ? undefined : '3 3'} />
+              <rect x="178" y={y - 10} width="106" height="20" rx="5" fill={active ? accent : 'var(--color-bg)'} fill-opacity={active ? 0.25 : 1} stroke={active ? accent : 'var(--color-border)'} stroke-width={active ? '1.8' : '1.2'} />
+              <text x="231" y={y + 3.5} text-anchor="middle" font-size="9" font-weight={active ? '700' : '500'} font-family="var(--font-mono)" fill={active ? 'var(--color-text)' : 'var(--color-text-subtle)'}>
+                {active ? `EXPERT ${idx + 1} · ON` : `Expert ${idx + 1} · idle`}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    )}
+
+    {variant === 'gpu-offloading-parallelism' && (
+      <g>
+        {/* Two GPU cards + high-speed fabric + CPU RAM spill lane */}
+        <rect x="30" y="30" width="96" height="58" rx="8" fill={accent} fill-opacity="0.18" stroke={accent} stroke-width="2" />
+        <text x="78" y="56" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">GPU 0</text>
+        <text x="78" y="72" text-anchor="middle" font-size="8.5" font-family="var(--font-mono)" fill="var(--color-text-muted)">Layers 1-40</text>
+        <rect x="194" y="30" width="96" height="58" rx="8" fill={TEAL} fill-opacity="0.18" stroke={TEAL} stroke-width="2" />
+        <text x="242" y="56" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">GPU 1</text>
+        <text x="242" y="72" text-anchor="middle" font-size="8.5" font-family="var(--font-mono)" fill="var(--color-text-muted)">Layers 41-80</text>
+        <line x1="126" y1="59" x2="194" y2="59" stroke={GREEN} stroke-width="3" stroke-dasharray="6 3" />
+        <text x="160" y="48" text-anchor="middle" font-size="8.5" font-weight="700" font-family="var(--font-mono)" fill={GREEN}>TP / PP</text>
+        <rect x="82" y="106" width="156" height="28" rx="6" fill="var(--color-bg)" stroke={AMBER} stroke-width="1.6" />
+        <text x="160" y="124" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={AMBER}>CPU RAM OFFLOAD (-ngl)</text>
+        <line x1="110" y1="88" x2="132" y2="106" stroke={AMBER} stroke-width="1.6" stroke-dasharray="3 2" />
+      </g>
+    )}
+
+    {variant === 'local-llm-engines' && (
+      <g>
+        {/* 3-layer stack: Wrapper (Ollama/LM Studio) -> Core (llama.cpp/MLX/Strata/Basalt) -> Hardware */}
+        <rect x="44" y="24" width="232" height="30" rx="7" fill={ROSE} fill-opacity="0.18" stroke={ROSE} stroke-width="1.8" />
+        <text x="160" y="43" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">Ollama · LM Studio (Wrappers)</text>
+        <rect x="44" y="64" width="232" height="34" rx="7" fill={accent} fill-opacity="0.22" stroke={accent} stroke-width="2" />
+        <text x="160" y="85" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--color-text)">llama.cpp · MLX · Strata · Basalt</text>
+        <rect x="44" y="108" width="232" height="28" rx="7" fill="var(--color-bg)" stroke={AMBER} stroke-width="1.6" />
+        <text x="160" y="126" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={AMBER}>CUDA · Metal · Vulkan · AVX-512</text>
+      </g>
+    )}
+
+    {variant === 'llm-serving-engines' && (
+      <g>
+        {/* Left: PagedAttention grid blocks -> Right: Radix prefix tree */}
+        <rect x="28" y="28" width="118" height="104" rx="8" fill="var(--color-bg)" stroke={accent} stroke-width="1.8" />
+        <text x="87" y="46" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={accent}>vLLM PAGED KV</text>
+        {[0, 1, 2, 3].map((r) =>
+          [0, 1, 2, 3].map((c) => {
+            const palette = [accent, TEAL, AMBER, GREEN];
+            const col = palette[(r + c) % 4];
+            return (
+              <rect x={40 + c * 24} y={56 + r * 17} width="19" height="12" rx="3" fill={col} fill-opacity="0.34" stroke={col} stroke-width="1.1" />
+            );
+          }),
+        )}
+        <rect x="174" y="28" width="118" height="104" rx="8" fill="var(--color-bg)" stroke={GREEN} stroke-width="1.8" />
+        <text x="233" y="46" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--font-mono)" fill={GREEN}>SGLang RADIX</text>
+        <circle cx="233" cy="66" r="10" fill={GREEN} fill-opacity="0.3" stroke={GREEN} stroke-width="1.8" />
+        <line x1="226" y1="74" x2="202" y2="104" stroke={GREEN} stroke-width="1.8" />
+        <line x1="240" y1="74" x2="264" y2="104" stroke={TEAL} stroke-width="1.8" />
+        <circle cx="202" cy="110" r="9" fill={GREEN} fill-opacity="0.22" stroke={GREEN} stroke-width="1.6" />
+        <circle cx="264" cy="110" r="9" fill={TEAL} fill-opacity="0.22" stroke={TEAL} stroke-width="1.6" />
       </g>
     )}
   </svg>

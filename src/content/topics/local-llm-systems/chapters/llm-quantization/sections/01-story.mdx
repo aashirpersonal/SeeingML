@@ -1,0 +1,344 @@
+---
+id: "llm-quantization-story"
+chapterId: "llm-quantization"
+type: "narrative"
+order: 1
+title: "LLM Quantization & Formats: GGUF, Q4_K_M, IQ4, AWQ, NVFP4"
+estimatedMinutes: 10
+keyPoints:
+  - "A bit is a single 0/1 switch: dropping weights from 16-bit FP16 (65,536 shades) to 4-bit Q4_K_M (16 notches) shrinks a 70B model from 141.2 GB down to 42.8 GB and speeds up generation ~3x while keeping ~97.5% quality."
+  - "Naive rounding fails because a few large VIP outlier weights stretch the scale and crush normal weights; modern K-quants, imatrix I-quants, AWQ, NVFP4, and MXFP4 use tight mini-room block scales and outlier protection."
+  - "GGUF and Safetensors are container file formats, not quant algorithms: GGUF powers universal local engines (llama.cpp, Ollama, LM Studio), while Safetensors powers multi-user GPU servers (vLLM, SGLang, TensorRT-LLM) storing BF16, FP8, AWQ, GPTQ, NVFP4, and MXFP4."
+  - "Match the format to your chip: Q4_K_M or IQ4_XS for universal GGUF, Q8_0 when you have spare memory, NVFP4/MXFP4 on Blackwell RTX 50 or DGX Spark, MLX 4-bit/8-bit on Apple Silicon, EXL3 4bpw on CUDA VRAM-fit, and FP8/AWQ on vLLM/SGLang."
+---
+
+import { BitPrecisionSnapLab } from '@components/labs/llm-quantization/BitPrecisionSnapLab';
+import { QuantNameDecoderLab } from '@components/labs/llm-quantization/QuantNameDecoderLab';
+
+Imagine restoring a giant museum mural made of 70 billion tiny brushstrokes. In its original studio file (`FP16`), every brushstroke is recorded to four decimal places of color precision, demanding **141.2 GB** of shelf space before you even open the canvas. That is far too huge for a home graphics card.
+
+Now imagine grouping brushstrokes into tiny mini-rooms of 16 or 32 neighbors, giving each mini-room its own custom 16-color paint-swatch ruler (`4-bit`), and keeping a few extra-bright highlights on a finer ruler. Suddenly the entire 70-billion-parameter masterpiece shrinks from **141.2 GB down to 42.8 GB** (`Q4_K_M`), yet when you step back and talk to the model, it reads almost identically!
+
+That clever paint-swatch compression is <KeyTerm id="llm-quantization">LLM quantization</KeyTerm>. If you just read [Local LLM Hardware](/learn/local-llm-hardware/), you already know why shrinking weights pays off twice: fitting inside <KeyTerm id="vram">VRAM</KeyTerm> (the ultra-fast memory built directly onto your graphics card) keeps your model off slow `PCIe` motherboard cables, and smaller weights let your GPU's <KeyTerm id="memory-bandwidth">memory bandwidth</KeyTerm> (how many gigabytes per second it can stream into its math cores) generate each output word roughly **3x faster**.
+
+---
+
+<div id="how-quantization-works" class="scroll-mt-24"></div>
+
+## What Is LLM Quantization? (And How 4-Bit Cuts VRAM by 4x)
+
+**LLM quantization compresses a language model's neural weights from 16-bit floating-point numbers (`FP16` or `BF16`, 2 bytes each) into compact 8-bit, 4-bit, or 2-bit codes.** Dropping from 16 bits down to `Q4_K_M` cuts a 70B model from 141.2 GB to 42.8 GB, saves ~70% VRAM, and speeds up single-user generation ~3x while preserving ~97.5% accuracy.
+
+First, what is a **bit**? A bit is a single tiny on/off switch (`0` or `1`), and every extra bit doubles how many distinct numbers a weight can hold: **16 bits** gives **65,536** fine paint shades, **8 bits** gives **256** shades, **4 bits** gives **16** shades, and **2 bits** gives just **4**! In quantization guides you will often see **`bpw`** (**bits per weight**), which is the true average memory cost of each weight once you add the tiny ruler-scale numbers stored alongside each group.
+
+To see how a neural network survives losing three-quarters of its bits, think about what a Transformer's weights actually look like inside [Transformers](/learn/transformers/). Nearly all weights in any layer cluster tightly near zero (say between `-0.8` and `+0.8`). Replacing an exact 16-bit number like `0.4813` with its nearest notch on a 16-notch ruler (`0.47`) introduces a tiny `0.01` nudge that barely moves the final word probabilities.
+
+So why can't we just round an entire layer with one single ruler? Because of **outlier weights**. In real LLMs, roughly 1% of channels carry huge VIP spikes (like `+3.0` or `-2.9`) that steer core grammar and reasoning. If you stretch a single 16-notch ruler all the way from `-3.0` to `+3.0`, almost every notch gets wasted on empty air between `0.8` and `3.0`, crushing the normal weights near zero onto just two or three clunky steps!
+
+Modern quantization solves the outlier trap with three simple tricks:
+
+<VisualStepFlow
+  title="How Modern 4-Bit Quantization Keeps 97.5% Intelligence"
+  steps={[
+    {
+      step: 'Step 1',
+      icon: 'layers',
+      accent: 'violet',
+      title: 'Slice Into Mini-Rooms',
+      caption: 'Group weights into tiny blocks of 16 or 32 neighbors (block scaling) so each mini-room gets its own custom ruler.',
+    },
+    {
+      step: 'Step 2',
+      icon: 'shield',
+      accent: 'emerald',
+      title: 'Shield VIP Outliers',
+      caption: 'Keep the rare 1% spike weights on higher-bit rulers (6-bit or FP8 scales) so they never stretch and crush normal neighbors.',
+    },
+    {
+      step: 'Step 3',
+      icon: 'sparkles',
+      accent: 'amber',
+      title: 'Calibrate With imatrix',
+      caption: 'Run a quick test pass on sample text (an Importance Matrix) to highlight which weights move real answers most.',
+    },
+  ]}
+/>
+
+- **Block Scaling (Mini-Room Rulers):** Instead of one giant ruler for a million weights, slice weights into tiny rooms of 16, 32, or 64 neighbors (`NVFP4` uses 16-weight micro-blocks; `Q8_0` and `MXFP4` use 32-weight blocks; `Q4_K_M` nests sub-blocks inside 256-weight super-blocks). Only a mini-room holding a spike stretches its ruler; every other room stays razor-sharp.
+- **Outlier Protection & Non-Linear Rulers:** Promote the most sensitive layers to 6-bit (`Q4_K_M`), scale up VIP channels before rounding (`AWQ`), or pack discrete ruler notches densely near zero where neural weights actually live (`IQ4_XS` and `FP8`).
+- **Importance Matrix (`imatrix`):** A quick test run over diverse sample text that watches which weights actually shift the model's replies, flagging those VIP weights so the quantizer guards them first.
+
+Try this live in **Lab 1** below! Step down from `16-bit FP16` to `4-bit Q4_K_M` and `2-bit IQ2`, and flip **Outlier Shield** OFF and ON to watch the 2 amber VIP spikes stretch the ruler and trigger red snap errors on the 8 normal weights:
+
+<BitPrecisionSnapLab client:load />
+
+---
+
+<div id="decode-quant-names" class="scroll-mt-24"></div>
+
+## Decoding GGUF Quant Names: What Do Q4_K_M, Q8_0, and IQ4_XS Actually Mean?
+
+**GGUF quant filenames follow a simple 3-part recipe: bit width (`Q4`, `Q8`, `IQ4`), scaling family (`_0` legacy blocks, `_K` super-blocks, or `IQ` importance-calibrated codebooks), and mixed-precision size (`_S`, `_M`, `_L`, `_XS`).** For example, `Q4_K_M` averages `4.85 bpw` by storing bulk weights at 4-bit while upgrading sensitive attention and output layers to 6-bit.
+
+When you open Hugging Face for any popular model in <KeyTerm id="gguf">GGUF</KeyTerm> format, you see 15 to 25 files with cryptic tags. Every single suffix belongs to one of four easy-to-read generations:
+
+1. **Legacy Quants (`_0` and `_1`, like `Q8_0` or `Q4_0`):** The original fixed-block scheme (32 weights sharing one `FP16` scale, where `_0` centers symmetrically around zero and `_1` adds a minimum offset). While `Q4_0` is mostly retired, **`Q8_0`** (`8.5 bpw`, `99.8%` quality) remains the gold-standard near-lossless GGUF option whenever you have plenty of spare memory.
+2. **K-Quants (`_K_S`, `_K_M`, `_K_L`, like `Q4_K_M`, `Q5_K_M`, `Q6_K`):** The `_K` stands for **K-quant super-blocks** (256 weights split into smaller sub-blocks whose scales are themselves compressed to save bits). The final letter shows how generously sensitive layers (`attn_v`, `ffn_down`, output head) get upgraded to higher precision: `_S` (Small, fewer upgrades), **`_M`** (Medium, the universal sweet spot like <KeyTerm id="q4-k-m">Q4_K_M</KeyTerm>), and `_L` (Large, extra upgrades).
+3. **I-Quants (`IQ4_XS`, `IQ3_XXS`, `IQ2_S`, `IQ1_S`) + `imatrix`:** The `I` stands for **Importance-aware non-linear lookup tables** (inspired by vector codebooks). Instead of evenly spaced notches, `IQ4_XS` (`4.25 bpw`) packs extra notches tightly near zero where weights cluster, shrinking file size ~12% below `Q4_K_M` with nearly identical quality (`97.2%` vs. `97.5%`). I-quants shine brightest when calibrated with an <KeyTerm id="imatrix">Importance Matrix (imatrix)</KeyTerm>.
+4. **Dynamic / Unsloth Mixed-Bit Quants (e.g., `UD-Q4_K_XL` or `UD-IQ2_XXS`):** A newer mixed-bit GGUF recipe built for giant reasoning and `MoE` models (Mixture-of-Experts models that store dozens of specialist sub-networks but only wake up a tiny fraction per word, covered in [Mixture of Experts (MoE)](/learn/mixture-of-experts-moe/)). Dynamic quants protect delicate router gates (the traffic directors picking experts), embeddings, and first/last layers at 6-bit to 16-bit while shrinking bulk feed-forward layers down to 2-bit or 4-bit.
+
+Click any of the 12 iconic filename tags in **Lab 2** below to explode every letter into plain-English puzzle tiles and compare its 70B weight size against `FP16`:
+
+<QuantNameDecoderLab client:load />
+
+*(Want to verify whether `Q4_K_M` plus your full chat <KeyTerm id="kv-cache">KV cache</KeyTerm> (the GPU's conversation notepad for earlier chat tokens, explored in [KV Cache & Context Windows](/learn/kv-cache-context-window/)) fits on two 24 GB GPUs? Open the pre-filled [Llama 3.3 70B Q4_K_M VRAM Calculator](/tools/llm-vram-calculator/?m=llama-3.3-70b&q=q4_k_m&ctx=8192&gpu=rtx-3090-24&n=2).)*
+
+---
+
+<div id="gguf-vs-safetensors" class="scroll-mt-24"></div>
+
+## Head-to-Head Format Matchups: GGUF vs. Safetensors, Q4_K_M vs. IQ4_XS, and FP4 vs. INT4
+
+A huge source of confusion vanishes the moment you separate **container file formats** (the shipping box on your disk) from **quantization algorithms** (the math packing the weights inside). Here are the three head-to-head matchups every local LLM builder hits on Hugging Face.
+
+### GGUF vs. Safetensors
+
+**GGUF and Safetensors are file containers, not quantization algorithms.** GGUF packs quantized weights, tokenizer vocabulary, and chat templates into one portable file for `llama.cpp`, `Ollama`, and `LM Studio`, with seamless GPU+CPU offloading. Safetensors is Hugging Face's zero-copy multi-file format for PyTorch, `vLLM`, `SGLang`, and `TensorRT-LLM` holding `BF16`, `FP8`, `AWQ`, `GPTQ`, `NVFP4`, or `MXFP4`.
+
+<VersusCard
+  left={{
+    name: 'GGUF',
+    badge: 'Single-File Universal Local Container',
+    icon: 'box',
+    accent: 'amber',
+    pickIf: 'you run llama.cpp, Ollama, or LM Studio on a personal PC, Mac, AMD GPU, or hybrid GPU + CPU RAM rig.',
+  }}
+  right={{
+    name: 'Safetensors',
+    badge: 'Zero-Copy GPU Server & Training Standard',
+    icon: 'layers',
+    accent: 'violet',
+    pickIf: 'you serve multiple concurrent users in vLLM, SGLang, or TensorRT-LLM, or run native FP8, NVFP4, AWQ, or GPTQ weights.',
+  }}
+  metrics={[
+    { label: 'Setup Simplicity', leftLabel: '1 file, plug & play', leftScore: 5, rightLabel: 'Sharded folder', rightScore: 3 },
+    { label: 'GPU + CPU Split', leftLabel: 'Seamless offload', leftScore: 5, rightLabel: 'VRAM-first only', rightScore: 2 },
+    { label: 'Multi-User API', leftLabel: 'Light batching', leftScore: 3, rightLabel: 'Peak throughput', rightScore: 5 },
+    { label: 'Hardware Reach', leftLabel: 'CUDA, Metal, CPU', leftScore: 5, rightLabel: 'NVIDIA / ROCm GPUs', rightScore: 4 },
+  ]}
+  verdict="Use GGUF for personal local engines (see Local LLM Engines) and Safetensors for production GPU servers (see LLM Serving Engines)."
+/>
+
+Want to see which runtime pairs best with each container? Jump ahead anytime to [Local LLM Engines](/learn/local-llm-engines/) for GGUF and MLX apps, or [LLM Serving Engines](/learn/llm-serving-engines/) for `vLLM`, `SGLang`, and `TensorRT-LLM`.
+
+### Q4_K_M vs. IQ4_XS vs. Q8_0 (Best GGUF Quant)
+
+**Choose `Q4_K_M` (`4.85 bpw`, `97.5%` quality) as your universal GGUF default, `IQ4_XS` (`4.25 bpw`, `97.2%` quality) when you need ~12% smaller weights to squeeze into tight VRAM, and `Q8_0` (`8.5 bpw`, `99.8%` quality) whenever you have generous GPU VRAM or unified Mac memory for near-lossless accuracy.**
+
+<VersusCard
+  left={{
+    name: 'Q4_K_M',
+    badge: '4.85 bpw K-Quant Sweet Spot (42.8 GB at 70B)',
+    icon: 'shield',
+    accent: 'amber',
+    pickIf: 'you want the safest all-around default with fast CPU/GPU kernels and comfortable VRAM headroom.',
+  }}
+  right={{
+    name: 'IQ4_XS',
+    badge: '4.25 bpw imatrix Codebook (37.5 GB at 70B)',
+    icon: 'sparkles',
+    accent: 'teal',
+    pickIf: 'Q4_K_M barely spills out of VRAM (for example fitting a 32B model on 24 GB with long context) and an imatrix file is available.',
+  }}
+  metrics={[
+    { label: '70B Weight Size', leftLabel: '42.8 GB', leftScore: 4, rightLabel: '37.5 GB (-12%)', rightScore: 5 },
+    { label: 'Quality Kept', leftLabel: '97.5% retained', leftScore: 5, rightLabel: '97.2% retained', rightScore: 4 },
+    { label: 'CPU / Old GPU', leftLabel: 'Fastest dequant', leftScore: 5, rightLabel: 'Slightly heavier', rightScore: 4 },
+    { label: 'Tight VRAM Fit', leftLabel: 'Standard 4-bit', leftScore: 4, rightLabel: 'Extra context room', rightScore: 5 },
+  ]}
+  verdict="Start with Q4_K_M, drop to IQ4_XS when ~12% savings keeps you inside VRAM, and step up to Q8_0 (75.0 GB at 70B, 99.8% quality) whenever spare memory lets you run near-lossless."
+/>
+
+### NVFP4 & MXFP4 vs. AWQ & GPTQ
+
+**`NVFP4` and `MXFP4` are 2026 microscaling 4-bit floating-point formats (`E2M1`) that run natively on Blackwell Tensor Cores (specialized GPU matrix math units) with top 4-bit accuracy (`97.9%` to `98.4%`), whereas `AWQ` and `GPTQ` are proven 4-bit integer formats inside `Safetensors` built for RTX 30/40, H100, and AMD GPU servers.**
+
+<VersusCard
+  left={{
+    name: 'NVFP4 / MXFP4',
+    badge: '4.25-4.5 bpw Microscaling Float (E2M1)',
+    icon: 'chip',
+    accent: 'emerald',
+    pickIf: 'you run NVIDIA Blackwell (RTX 5090, 5060 Ti, B200, DGX Spark) or natively trained MXFP4 models like gpt-oss-120b.',
+  }}
+  right={{
+    name: 'AWQ / GPTQ',
+    badge: '4.5 bpw GPU-Serving INT4 (Safetensors)',
+    icon: 'server',
+    accent: 'violet',
+    pickIf: 'you serve models in vLLM or SGLang on RTX 30/40, A100, H100, or AMD ROCm GPUs without native FP4 Tensor Cores.',
+  }}
+  metrics={[
+    { label: '4-Bit Accuracy', leftLabel: '97.9%-98.4%', leftScore: 5, rightLabel: '97.3%-97.8%', rightScore: 4 },
+    { label: 'Blackwell Speed', leftLabel: 'Native FP4 cores', leftScore: 5, rightLabel: 'Software dequant', rightScore: 3 },
+    { label: 'RTX 30/40 Fit', leftLabel: 'Fallback / slower', leftScore: 2, rightLabel: 'Fast Marlin CUDA', rightScore: 5 },
+    { label: 'Open Ecosystem', leftLabel: 'Growing fast', leftScore: 4, rightLabel: 'Huge checkpoint lib', rightScore: 5 },
+  ]}
+  verdict="Pick NVFP4 (16-weight FP8 micro-blocks) or open MXFP4 (32-weight shared exponents) on Blackwell hardware; pick AWQ (or GPTQ as fallback) on pre-Blackwell vLLM and SGLang GPU fleets."
+/>
+
+---
+
+<div id="quant-variants-matrix" class="scroll-mt-24"></div>
+
+## All 20+ Quantization Formats Compared (Complete Reference)
+
+**Every modern local LLM weight file belongs to one of six quantization families: uncompressed floats (`FP32`, `FP16/BF16`), native 8-bit float (`FP8`), 2026 microscaling FP4 (`NVFP4`, `MXFP4`), GGUF K-quants & Legacy (`Q8_0` to `Q2_K`), GGUF imatrix I-quants (`IQ4_XS` to `IQ1_S`), GPU-serving INT4 (`AWQ`, `GPTQ`), and engine-native formats (`EXL3`, `Apple MLX`).**
+
+Here is how all six quantization families fit together across `GGUF`, `Safetensors`, `EXL3`, and `MLX`:
+
+1. **Uncompressed Floats (`FP32`, `FP16`, `BF16`):** Full 32-bit (`FP32`, training master weights only, never needed for local chat) or 16-bit (`FP16`/`BF16`, 2 bytes per parameter, `100%` baseline precision).
+2. **Native Low-Bit Float (`FP8 E4M3`):** 8-bit floating point (1 byte per weight, `99.7%` quality) executed natively on NVIDIA RTX 40/50, H100, B200, and AMD MI300X Tensor Cores. Cuts VRAM in half with virtually zero loss in **perplexity** (a standard test score measuring how surprised a model is by real text, where lower is sharper).
+3. **2026 Microscaling FP4 (<KeyTerm id="nvfp4">NVFP4</KeyTerm> & <KeyTerm id="mxfp4">MXFP4</KeyTerm>):** Instead of rounding to evenly spaced integers, 4-bit floating point (`E2M1`) keeps denser steps near zero with micro-block scales. `MXFP4` (`4.25 bpw`, `97.9%` quality) is the Open Compute Project (OCP) standard sharing one 8-bit power-of-two exponent per 32 weights (used natively by `gpt-oss-120b` across Blackwell, AMD, and MLX). `NVFP4` (`4.5 bpw`, `98.4%` quality) is NVIDIA Blackwell's hardware-native format using tighter 16-weight micro-blocks with `FP8` block scales plus a global `FP32` scale.
+4. **GGUF Legacy, K-Quants & I-Quants (`Q8_0`, `Q6_K`, `Q5_K_M`, `Q4_K_M`, `Q4_K_S`, `IQ4_XS`, `Q3_K_M`, `IQ3_XXS`, `Q2_K`, `IQ2_S`, `IQ1_S`):** The universal portable workhorses for `llama.cpp`, `Ollama`, `LM Studio`, `ik_llama.cpp`, and hybrid GPU+CPU offloading.
+5. **GPU-Serving INT4 (<KeyTerm id="awq">AWQ</KeyTerm> & <KeyTerm id="gptq">GPTQ</KeyTerm>):** Stored inside `Safetensors` for high-concurrency servers (`vLLM`, `SGLang`, `TensorRT-LLM`). `AWQ` (Activation-Aware Weight Quantization, `4.5 bpw`, `97.8%` quality) protects the top ~1% most active channels before rounding to INT4 so fast Marlin CUDA kernels (hand-tuned GPU math routines that unpack 4-bit weights on the fly) run at peak speed. `GPTQ` (`4.5 bpw`, `97.3%` quality) adjusts neighboring weights layer by layer to cancel out rounding errors.
+6. **Engine-Native Formats (<KeyTerm id="exl3">EXL3</KeyTerm> & <KeyTerm id="apple-mlx">Apple MLX</KeyTerm>):** `ExLlamaV3` (`EXL3`) uses trellis-coded quantization to hit exact fractional bit rates (`3.0`, `4.0`, `6.0 bpw`) with standout quality-per-bit (`98.1%` at `4.0 bpw`) when 100% of the model fits inside NVIDIA VRAM. `Apple MLX` (`MLX 4-bit` at `4.5 bpw` and `MLX 8-bit` at `8.5 bpw`) uses zero-copy unified memory shaders built specifically for Apple Silicon, typically running **15% to 25% faster** than Metal `llama.cpp` on M1 through M5 Macs.
+
+Here is the complete side-by-side reference covering all **21 quantization variants** using exact SeeingML weight sizing (`Llama 3.1 8B` at 8.0B parameters and `Llama 3.3 70B` at 70.6B parameters):
+
+<ComparisonTable
+  columns={["Format", "Family", "Container", "Eff. BPW", "8B Size", "70B Size", "Quality", "Best Engine / Hardware"]}
+  rows={[
+    ["FP32", "Uncompressed Float", "Safetensors", "32.0", "32.0 GB", "282.4 GB", "100%", "Training only (avoid for local chat)"],
+    ["FP16 / BF16", "Uncompressed Float", "Safetensors", "16.0", "16.0 GB", "141.2 GB", "100%", "vLLM / SGLang datacenter baseline"],
+    ["Q8_0", "GGUF Legacy", "GGUF", "8.5", "8.5 GB", "75.0 GB", "99.8%", "llama.cpp / Ollama / LM Studio (near-lossless)"],
+    ["MLX 8-bit", "Engine-Native", "MLX", "8.5", "8.5 GB", "75.0 GB", "99.8%", "Apple MLX on 64-128 GB+ Macs (near-lossless)"],
+    ["FP8 (E4M3)", "Native Low-Bit Float", "Safetensors", "8.0", "8.0 GB", "70.6 GB", "99.7%", "vLLM / SGLang / TRT-LLM on RTX 40/50 & H100"],
+    ["Q6_K", "GGUF K-Quant", "GGUF", "6.6", "6.6 GB", "58.2 GB", "99.3%", "llama.cpp / LM Studio (high-precision coding)"],
+    ["Q5_K_M", "GGUF K-Quant", "GGUF", "5.7", "5.7 GB", "50.3 GB", "98.7%", "llama.cpp / Ollama when extra VRAM exists"],
+    ["Q4_K_M", "GGUF K-Quant", "GGUF", "4.85", "4.9 GB", "42.8 GB", "97.5%", "Universal default (llama.cpp / Ollama / LM Studio)"],
+    ["Q4_K_S", "GGUF K-Quant", "GGUF", "4.58", "4.6 GB", "40.4 GB", "96.8%", "GGUF tight fit when Q4_K_M misses by ~5%"],
+    ["NVFP4", "Microscaling FP4", "Safetensors", "4.5", "4.5 GB", "39.7 GB", "98.4%", "Basalt / TRT-LLM / vLLM on Blackwell RTX 50 & DGX Spark"],
+    ["AWQ (4-bit)", "GPU Serving Quant", "Safetensors", "4.5", "4.5 GB", "39.7 GB", "97.8%", "vLLM / SGLang multi-user CUDA & ROCm servers"],
+    ["MLX 4-bit", "Engine-Native", "MLX", "4.5", "4.5 GB", "39.7 GB", "97.6%", "Apple MLX / LM Studio on M1-M5 Macs (+15-25% speed)"],
+    ["GPTQ (4-bit)", "GPU Serving Quant", "Safetensors", "4.5", "4.5 GB", "39.7 GB", "97.3%", "vLLM / SGLang when AWQ or FP8 is unavailable"],
+    ["MXFP4", "Microscaling FP4", "Safetensors", "4.25", "4.3 GB", "37.5 GB", "97.9%", "Native FP4 models (gpt-oss-120b) on Blackwell, AMD & MLX"],
+    ["IQ4_XS", "GGUF I-Quant (imatrix)", "GGUF", "4.25", "4.3 GB", "37.5 GB", "97.2%", "llama.cpp / ik_llama.cpp tight VRAM fit (-12% vs Q4_K_M)"],
+    ["EXL3 (4.0 bpw)", "Engine-Native", "EXL3", "4.0", "4.0 GB", "35.3 GB", "98.1%", "ExLlamaV3 when 100% fits inside NVIDIA CUDA VRAM"],
+    ["Q3_K_M", "GGUF K-Quant", "GGUF", "3.9", "3.9 GB", "34.4 GB", "94.6%", "Squeezing 32B-70B models when 4-bit barely spills"],
+    ["IQ3_XXS", "GGUF I-Quant (imatrix)", "GGUF", "3.1", "3.1 GB", "27.4 GB", "93.2%", "llama.cpp / ik_llama.cpp large 70B-235B tight budgets"],
+    ["Q2_K", "GGUF K-Quant", "GGUF", "3.0", "3.0 GB", "26.5 GB", "89.5%", "Legacy 2-bit fallback (usually beaten by IQ2_S/IQ3_XXS)"],
+    ["IQ2_S", "GGUF I-Quant (imatrix)", "GGUF", "2.5", "2.5 GB", "22.1 GB", "88.4%", "Giant 100B-671B MoE models only (avoid on 8B)"],
+    ["IQ1_S", "GGUF I-Quant (imatrix)", "GGUF", "1.75", "1.8 GB", "15.4 GB", "76.0%", "Extreme 400B-671B experimentation only"]
+  ]}
+/>
+
+### Which Quantization Should You Download? (Decision Rules & Traps)
+
+**For 90% of local users, start with a 4-bit sweet-spot quant matched to your chip: `Q4_K_M` or `IQ4_XS` for universal GGUF, `MLX 4-bit` or `8-bit` on Apple Silicon Macs, `NVFP4` or `MXFP4` on Blackwell RTX 50 and DGX Spark, `EXL3 4bpw` on CUDA VRAM-fit, and `FP8` or `AWQ` on vLLM/SGLang.**
+
+<ConceptStrip
+  items={[
+    {
+      icon: 'box',
+      accent: 'amber',
+      tag: 'Universal Local',
+      title: 'GGUF: Q4_K_M / IQ4_XS / Q8_0',
+      summary: 'Best for Windows, Linux, AMD, or mixed GPU+CPU rigs in llama.cpp, Ollama, and LM Studio. Default to Q4_K_M, tighten with IQ4_XS, or spoil yourself with Q8_0.',
+      href: '/learn/local-llm-engines/',
+      linkLabel: 'Compare local engines',
+    },
+    {
+      icon: 'apple',
+      accent: 'rose',
+      tag: 'Apple Silicon',
+      title: 'MLX 4-bit & MLX 8-bit',
+      summary: 'Built for zero-copy unified memory on M1 through M5 Macs via mlx-lm or LM Studio, running ~15% to 25% faster than Metal GGUF.',
+      href: '/learn/local-llm-hardware/',
+      linkLabel: 'See Apple Silicon specs',
+    },
+    {
+      icon: 'server',
+      accent: 'emerald',
+      tag: 'Blackwell & APIs',
+      title: 'NVFP4 / FP8 / AWQ / EXL3',
+      summary: 'Use native NVFP4/MXFP4 on Blackwell RTX 50 or DGX Spark, EXL3 4bpw on pure CUDA VRAM-fit, and FP8 or AWQ on multi-user vLLM and SGLang servers.',
+      href: '/learn/llm-serving-engines/',
+      linkLabel: 'Explore serving engines',
+    },
+  ]}
+/>
+
+Skip Hugging Face download paralysis with five quick rules:
+
+1. **Universal Local Driver (Windows, Linux, AMD, Hybrid CPU+GPU):** Download **`Q4_K_M`** (`4.85 bpw`) first. If it misses fitting in your GPU by ~10%, drop to **`IQ4_XS`** (`4.25 bpw`) with `imatrix` calibration. If plenty of VRAM remains after adding context length, upgrade to **`Q5_K_M`**, **`Q6_K`**, or **`Q8_0`**.
+2. **NVIDIA Blackwell (RTX 5090, RTX 5060 Ti, B200, DGX Spark):** Reach for **`NVFP4`** (or **`MXFP4`** for natively trained FP4 models) in `Basalt`, `TensorRT-LLM`, `vLLM`, or `SGLang` for near-FP8 quality (`98.4%`) at 4-bit footprint and top speed.
+3. **Apple Silicon Mac (M1 through M5):** Grab **`MLX 4-bit`** (or **`MLX 8-bit`** on 64 GB to 128 GB+ unified memory) from `mlx-community` via `mlx-lm` or `LM Studio` for a free ~15% to 25% speed boost over Metal GGUF.
+4. **Pure NVIDIA CUDA VRAM-Fit (RTX 3090 / 4090 / 5090):** If the full model plus KV cache fits completely inside GPU VRAM with zero CPU spillover, **`ExLlamaV3` (`EXL3 4.0 bpw`)** delivers top quality-per-bit and single-user speed.
+5. **Multi-User API Server (`vLLM` / `SGLang`):** Run **`FP8`** on Ada, Hopper, Blackwell, or MI300X when VRAM permits, or **`AWQ` (4-bit)** in `Safetensors` to pack bigger models and higher concurrent batches onto fewer GPUs.
+
+<Callout type="tip">
+  <strong>The Golden Scaling Rule:</strong> A bigger model at 4-bit almost always beats a smaller model at 8-bit or FP16 of the same gigabyte size! For instance, a 32B model at `Q4_K_M` (~19.9 GB) dramatically outperforms an 8B model at `FP16` (16.0 GB) on coding, math, and world knowledge while fitting on the same 24 GB GPU. Try comparing real rigs and MoE models interactively in the <a href="/tools/llm-rig-lab/?preset=gaming-pc-rtx4090&model=qwen-4-35b-a3b">LLM Rig Simulation Lab</a>.
+</Callout>
+
+<CommonMistake>
+  <strong>Two Expensive Quantization Traps to Avoid:</strong>
+  <ol class="mt-2 list-decimal space-y-1.5 pl-5">
+    <li><strong>The "Upcasting" Myth:</strong> Converting an already-quantized <code>Q4_K_M</code> model back into <code>Q8_0</code> or <code>FP16</code> does <em>not</em> restore lost precision. Just like re-saving a compressed JPEG as a giant PNG, the rounding information is permanently gone, so you only waste 2x VRAM and cut speed in half. Always quantize directly from the original <code>BF16</code>/<code>FP16</code> weights.</li>
+    <li><strong>Running 2-Bit (<code>Q2_K</code> / <code>IQ2_S</code>) on Tiny 7B or 8B Models:</strong> Giant 70B to 671B models carry massive parameter redundancy and can stay surprisingly coherent at 2.5 to 3.1 bpw with <code>imatrix</code>. Small 7B or 8B models have almost zero spare capacity: crushing an 8B model down to <code>Q2_K</code> causes repetitive loops, broken JSON, and hallucinated logic. Stay at 4-bit or higher on small models!</li>
+  </ol>
+</CommonMistake>
+
+---
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Exact Quantization Math (Affine, Block Scaling, NVFP4 & MXFP4)" tag="Optional Math">
+  **1. Symmetric &amp; Affine Integer Quantization (e.g., `Q8_0`, `AWQ`, `MLX`):** Given a real weight vector <InlineMath latex="\mathbf{w}" /> inside a block of size <InlineMath latex="B" /> (such as <InlineMath latex="B = 32" /> or <InlineMath latex="64" />) and target bit width <InlineMath latex="b" />:
+
+  For **symmetric quantization** (centered at 0, used by `Q8_0` and `Q4_0`), we store one floating-point scale <InlineMath latex="s" /> per block:
+
+  <MathBlock latex="s = \frac{\max_i |w_i|}{2^{b-1} - 1}, \qquad q_i = \operatorname{clip}\!\left(\operatorname{round}\!\left(\frac{w_i}{s}\right),\, -2^{b-1},\, 2^{b-1}-1\right), \qquad \hat{w}_i = s \cdot q_i" />
+
+  For **affine (asymmetric) quantization** (used by `Q4_1`, `AWQ`, `MLX`, and K-quant sub-blocks), we store both a scale <InlineMath latex="s" /> and a minimum offset (zero-point) <InlineMath latex="m = \min_i w_i" /> so skewed blocks use all <InlineMath latex="2^b" /> levels cleanly:
+
+  <MathBlock latex="s = \frac{\max_i w_i - \min_i w_i}{2^b - 1}, \qquad q_i = \operatorname{round}\!\left(\frac{w_i - m}{s}\right), \qquad \hat{w}_i = s \cdot q_i + m" />
+
+  **2. Effective Bits Per Weight (BPW) with Block Scale Overhead:** Why does `Q8_0` take `8.5 bpw` instead of `8.0`, why does `MXFP4` take `4.25 bpw`, and why does `NVFP4` take `4.5 bpw`? Because every block of <InlineMath latex="B" /> weights carries extra scale bits <InlineMath latex="b_{\text{scale}}" />:
+
+  <MathBlock latex="\text{BPW}_{\text{eff}} = b_{\text{weight}} + \frac{b_{\text{scale}}}{B}" />
+
+  - **`Q8_0`:** <InlineMath latex="8 + \frac{16\text{ (FP16 scale)}}{32} = 8.50\text{ bpw}" />.
+  - **`MXFP4` (OCP standard):** <InlineMath latex="4 + \frac{8\text{ (E8M0 shared exponent)}}{32} = 4.25\text{ bpw}" />.
+  - **`NVFP4` (Blackwell dual-level):** <InlineMath latex="4 + \frac{8\text{ (FP8 E4M3 micro-scale)}}{16} = 4.50\text{ bpw}" /> (plus a negligible per-tensor FP32 scale amortized over millions of weights).
+
+  **3. Weight Memory Footprint Formula:** For a model with <InlineMath latex="P" /> billion parameters at effective bit rate <InlineMath latex="\text{BPW}_{\text{eff}}" />, the weight size in decimal gigabytes is:
+
+  <MathBlock latex="\text{Weights}_{\text{GB}} = \frac{P \times \text{BPW}_{\text{eff}}}{8}" />
+
+  Plugging in Llama 3.3 70B (<InlineMath latex="P = 70.6" />) at `Q4_K_M` (<InlineMath latex="\text{BPW}_{\text{eff}} = 4.85" />) gives <InlineMath latex="70.6 \times 4.85 / 8 = 42.8\text{ GB}" /> versus <InlineMath latex="70.6 \times 16 / 8 = 141.2\text{ GB}" /> in `FP16`.
+</DeepDive>
+
+<DeepDive title="Example Commands Across GGUF, NVFP4, AWQ & MLX" tag="Optional CLI">
+  <CodeBlock language="bash" filename="quantization-commands.sh">{`# 1. Run GGUF Q4_K_M or IQ4_XS directly from Hugging Face in llama.cpp
+llama-server -hf Qwen/Qwen3-32B-GGUF:Q4_K_M -ngl 999 -c 32768 -fa on
+llama-server -hf bartowski/Qwen_Qwen3-32B-GGUF:IQ4_XS -ngl 999 -c 32768 -fa on
+
+# 2. Generate an imatrix file and quantize a BF16 GGUF yourself
+llama-imatrix -m model-bf16.gguf -f calibration.txt -o imatrix.dat -ngl 99
+llama-quantize --imatrix imatrix.dat model-bf16.gguf model-IQ4_XS.gguf IQ4_XS
+
+# 3. Serve FP8 or AWQ Safetensors for multi-user workloads in vLLM
+vllm serve meta-llama/Llama-3.3-70B-Instruct --quantization fp8 --tensor-parallel-size 2
+vllm serve Qwen/Qwen3-32B-AWQ --quantization awq_marlin --max-model-len 32768
+
+# 4. Run Blackwell native NVFP4 (RTX 50-series / DGX Spark) in Basalt or vLLM
+basalt serve Qwen4-35B-A3B-NVFP4 --speculative dflash2 --kv-cache q4
+
+# 5. Run native Apple Silicon 4-bit MLX on macOS (M1-M5)
+mlx_lm.server --model mlx-community/Llama-3.3-70B-Instruct-4bit --port 8080`}</CodeBlock>
+</DeepDive>
+
+---
+
+**Where to go next:** You now know how to shrink 141 GB of model weights down to ~43 GB without losing smarts. Yet as soon as you paste a 32,000-token PDF or codebase into chat, your GPU can still run out of memory! Next in Path 06, open [KV Cache & Context Windows](/learn/kv-cache-context-window/) to see how conversation memory grows token by token, revisit [Local LLM Hardware](/learn/local-llm-hardware/) to match weights against your GPU's exact bandwidth, or jump to [Local LLM Engines](/learn/local-llm-engines/) and [LLM Serving Engines](/learn/llm-serving-engines/) to pick the fastest runtime for your format.

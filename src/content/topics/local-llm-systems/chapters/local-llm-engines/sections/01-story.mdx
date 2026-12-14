@@ -1,0 +1,348 @@
+---
+id: "local-llm-engines-story"
+chapterId: "local-llm-engines"
+type: "narrative"
+order: 1
+title: "Local LLM Engines: Ollama, llama.cpp, LM Studio, MLX, Strata & Basalt"
+estimatedMinutes: 10
+keyPoints:
+  - "Separate the local AI stack into 3 layers: Model Weight Files (GGUF, MLX, EXL3, NVFP4), Core Playback Engines (llama.cpp, Apple MLX, ExLlamaV3, Strata, Basalt, KTransformers), and Friendly Wrapper Apps (Ollama, LM Studio)."
+  - "Ollama and LM Studio both wrap llama.cpp under the hood for GGUF files; LM Studio also ships a native Apple MLX backend on macOS that runs roughly 15% to 25% faster than Metal llama.cpp."
+  - "Specialist engines unlock huge speedups for specific hardware: Apple MLX for M1-M5 Macs, ExLlamaV3 for 100% NVIDIA VRAM fits, ik_llama.cpp for SIMD hybrid quants, Strata for 8-24 GB MoE streaming, Basalt for Blackwell NVFP4 + DFlash2, and KTransformers for 671B server RAM hybrids."
+  - "Stay on local engines for 1 to 3 concurrent users, laptops, Macs, and GPU+RAM offloading; switch to vLLM, SGLang, or TensorRT-LLM once you serve 5 to 50+ simultaneous API users."
+---
+
+import { LocalStackXrayLab } from '@components/labs/local-llm-engines/LocalStackXrayLab';
+
+Think about watching a 4K movie on your laptop or living room TV. Three completely different pieces make playback happen: the **movie file** sitting on your drive (`MP4` or `MKV`), the **video decoder engine** quietly crunching frames on your graphics chip (`FFmpeg` or Apple VideoToolbox), and the **friendly remote-control app** on your screen (`VLC` or `Apple TV`) that gives you a play button and a library browser.
+
+Local AI works the exact same way, and beginners are almost always surprised when they peek inside the box:
+
+<VisualStepFlow
+  title="The 3-Layer Local LLM Stack (Movie Analogy)"
+  steps={[
+    {
+      step: "Layer 3 · File",
+      icon: "box",
+      accent: "amber",
+      title: "Weight File (The Movie)",
+      caption: "Compressed GGUF, MLX, EXL3, or NVFP4 files storing the model's learned knowledge on disk.",
+    },
+    {
+      step: "Layer 2 · Core",
+      icon: "chip",
+      accent: "emerald",
+      title: "Inference Engine (The Decoder)",
+      caption: "llama.cpp, Apple MLX, Strata, Basalt, ExLlamaV3, ik_llama.cpp, or KTransformers running GPU/CPU math.",
+    },
+    {
+      step: "Layer 1 · App",
+      icon: "window",
+      accent: "violet",
+      title: "Wrapper App (The Remote)",
+      caption: "Ollama or LM Studio giving you 1-command downloads, chat windows, and a local API on top of Layer 2.",
+    },
+  ]}
+/>
+
+- **Movie Files = Weight Formats:** <KeyTerm id="gguf">GGUF</KeyTerm>, <KeyTerm id="apple-mlx">MLX</KeyTerm>, <KeyTerm id="exl3">EXL3</KeyTerm>, <KeyTerm id="nvfp4">NVFP4</KeyTerm>, and <KeyTerm id="mxfp4">MXFP4</KeyTerm> files hold the compressed neural weights (quants) you decoded in [LLM Quantization &amp; Formats](/learn/llm-quantization/).
+- **Video Decoder = Core Inference Engine:** <KeyTerm id="llama-cpp">llama.cpp</KeyTerm>, `Apple MLX`, `ExLlamaV3`, `ik_llama.cpp`, `Strata`, `Basalt`, and `KTransformers` execute the actual graphics-card or CPU matrix math that generates tokens (word pieces) one by one.
+- **Friendly Remote Control = Wrapper Apps:** <KeyTerm id="ollama">Ollama</KeyTerm> and `LM Studio` are polished apps and background services that download models, format prompts, and hand the heavy math down to `llama.cpp` (plus native `Apple MLX` inside LM Studio on Mac).
+
+Once you separate those three layers, every puzzling debate on Reddit and GitHub suddenly clicks into focus: why `Ollama` and `LM Studio` look completely different yet run at nearly identical speeds on Windows PCs, why switching to `Apple MLX` speeds up a Mac by ~20% overnight, and how specialist engines stream massive 35B to 671B <KeyTerm id="mixture-of-experts">Mixture-of-Experts (MoE)</KeyTerm> models onto hardware that should not be able to hold them!
+
+---
+
+<div id="local-stack-xray" class="scroll-mt-24"></div>
+
+## What Is llama.cpp? (And How Local LLM Apps Actually Stack Together)
+
+**`llama.cpp` is a zero-dependency C++ inference engine that runs quantized GGUF language models across NVIDIA CUDA, Apple Metal, AMD ROCm, Vulkan, and desktop CPUs.** It acts as the hidden math engine inside beginner wrappers (`Ollama` and `LM Studio`) while also running standalone (`llama-server`) with full memory, offloading, and multi-GPU flags.
+
+Back in early 2023, running an open LLM meant installing gigabytes of Python, PyTorch, and Linux GPU drivers. Georgi Gerganov rewrote Transformer inference from scratch in lean C++ using `GGML` (a lightweight C++ library for running neural-network math without Python) and the single-file `GGUF` format so anyone could run one tiny program on a MacBook, a gaming PC, or even a Raspberry Pi.
+
+Whenever you type a prompt locally, your request travels straight down a **3-layer stack**:
+
+1. **Layer 1 (Interface / App):** Either a friendly wrapper like `LM Studio` (desktop window) or `Ollama` (a `daemon`, meaning a quiet background service waiting for local requests on port `11434`), or a direct engine server (`llama-server`, `mlx_lm.server`, `strata serve`).
+2. **Layer 2 (Core Inference Engine):** Executes Transformer matrix math, manages the <KeyTerm id="kv-cache">KV cache</KeyTerm> (short-term conversation memory from [KV Cache &amp; Context Windows](/learn/kv-cache-context-window/)), and coordinates smart <KeyTerm id="gpu-offloading">GPU offloading</KeyTerm> or <KeyTerm id="moe-expert-streaming">MoE expert streaming</KeyTerm> (from [GPU Offloading, MoE Streaming &amp; Parallelism](/learn/gpu-offloading-parallelism/)). Wrapper apps delegate this entire layer to an embedded engine.
+3. **Layer 3 (Hardware Silicon):** Dispatches math directly to your chip's compute path: NVIDIA `CUDA`, Apple `Metal`, `Vulkan` (a cross-platform graphics API working across NVIDIA, AMD, and Intel GPUs), `ROCm` (AMD's open-source GPU compute platform), or host CPU RAM.
+
+Inspect all **9 local LLM runners** below to see which apps delegate math to `llama.cpp` and which silicon targets each engine lights up:
+
+<LocalStackXrayLab client:load />
+
+---
+
+<div id="ollama-vs-lm-studio" class="scroll-mt-24"></div>
+
+## Ollama vs. LM Studio: Which Should Beginners Pick?
+
+**Choose `Ollama` if you prefer a 1-command terminal install (`ollama run qwen3:32b`) and a lightweight background API for coding agents and scripts. Choose `LM Studio` if you want a visual desktop chat UI, built-in Hugging Face search, green/yellow/red VRAM fit meters, and faster native Apple MLX on Mac.**
+
+<VersusCard
+  left={{
+    name: "Ollama",
+    badge: "1-Command CLI & Daemon",
+    icon: "terminal",
+    accent: "violet",
+    pickIf: "you want one terminal command (ollama run), a lightweight background API (:11434) for VS Code or agents, and easy headless scripting.",
+  }}
+  right={{
+    name: "LM Studio",
+    badge: "Visual Desktop Workbench",
+    icon: "window",
+    accent: "teal",
+    pickIf: "you want a visual chat UI, built-in Hugging Face model search, VRAM fit warnings, GPU offload sliders, and native Apple MLX speed on Mac.",
+  }}
+  metrics={[
+    { label: "Setup Ease", leftLabel: "1-command CLI", leftScore: 5, rightLabel: "Visual installer", rightScore: 5 },
+    { label: "Visual Chat UI", leftLabel: "Terminal / 3P UI", leftScore: 2, rightLabel: "Built-in GUI", rightScore: 5 },
+    { label: "Apple MLX Support", leftLabel: "Metal llama.cpp", leftScore: 3, rightLabel: "Native MLX", rightScore: 5 },
+    { label: "Local Dev API", leftLabel: "Always-on daemon", leftScore: 5, rightLabel: "GUI + lms CLI", rightScore: 4 },
+  ]}
+  verdict="On Windows and Linux NVIDIA PCs, both wrap llama.cpp and generate tokens at nearly identical speeds. Pick Ollama for terminal automation and coding tools, or LM Studio for a visual workbench and ~20% faster native MLX on Apple Silicon Macs."
+/>
+
+Because both apps run `llama.cpp` underneath for `GGUF` files, beginners often spend hours hunting for a "speed winner" on Windows PCs where none exists. At the same `Q4_K_M` quant and the same context length, raw token generation speeds match within a couple percent. What actually separates them is **daily workflow and macOS silicon support**:
+
+- **Why developers love Ollama:** Think of Ollama as the Docker of local LLMs. One command downloads a curated checkpoint, applies the right chat template, and runs an always-on OpenAI-compatible background daemon at `localhost:11434` that plugs straight into VS Code extensions, Open WebUI, and CLI agents. The catch: Ollama defaults to conservative context windows (often 4K unless raised in a Modelfile) and relies on Metal `llama.cpp` instead of native `Apple MLX` on Macs.
+- **Why visual learners and Mac users love LM Studio:** LM Studio lets you browse Hugging Face right inside the app, flags in green or red whether a file fits inside your <KeyTerm id="vram">VRAM</KeyTerm>, exposes visual GPU layer sliders and KV cache quantization switches, and ships a headless `lms` CLI for terminal fans. Better yet, on M1 through M5 Macs, LM Studio includes a first-class **Apple MLX** backend so Mac beginners get top speed without writing a single terminal command.
+
+---
+
+<div id="ollama-vs-llama-cpp" class="scroll-mt-24"></div>
+
+## Ollama vs. llama.cpp: Ease of Use vs. Full Control
+
+**`Ollama` is a polished wrapper that embeds `llama.cpp` behind simple tags, while running `llama.cpp` (`llama-server`) directly removes the wrapper layer for day-1 model support, `imatrix` `IQ4_XS` quants, surgical KV cache flags, dynamic `ClassLRU` MoE caching, and multi-GPU or networked RPC splits.**
+
+<VersusCard
+  left={{
+    name: "Ollama",
+    badge: "Curated Wrapper Daemon",
+    icon: "box",
+    accent: "violet",
+    pickIf: "you want zero-flag simplicity, curated model tags, automatic idle unloading, and an effortless local server without reading flag manuals.",
+  }}
+  right={{
+    name: "llama.cpp",
+    badge: "Direct Core (llama-server)",
+    icon: "chip",
+    accent: "emerald",
+    pickIf: "you want day-1 architectures, custom IQ4_XS imatrix quants, exact KV quantization (-ctk/-ctv), ClassLRU MoE caching, or mixed-GPU splits.",
+  }}
+  metrics={[
+    { label: "1-Command Setup", leftLabel: "ollama run", leftScore: 5, rightLabel: "llama-server -hf", rightScore: 3 },
+    { label: "Custom Flags & IQ", leftLabel: "Curated defaults", leftScore: 2, rightLabel: "Every quant & flag", rightScore: 5 },
+    { label: "MoE & KV Offload", leftLabel: "Basic auto split", leftScore: 2, rightLabel: "ClassLRU & -ctk", rightScore: 5 },
+    { label: "Multi-GPU & RPC", leftLabel: "Same-host split", leftScore: 3, rightLabel: "Mixed GPU + RPC", rightScore: 5 },
+  ]}
+  verdict="Ollama delegates its actual tensor math to llama.cpp. Start with Ollama for daily convenience, then graduate to llama-server directly the day you want brand-new models, exact KV cache compression, or hybrid CPU+GPU MoE tuning."
+/>
+
+Modern `llama.cpp` is far friendlier than its early 2023 reputation. With a single command (`llama-server -hf Qwen/Qwen3-32B-GGUF:Q4_K_M -ngl 999 -c 32768 -fa on`), it downloads models directly from Hugging Face, enables <KeyTerm id="flash-attention">FlashAttention</KeyTerm>, exposes an OpenAI-compatible API, and serves a clean built-in browser chat UI.
+
+Running the core engine directly unlocks four real-world upgrades that wrappers either hide or delay by weeks:
+1. **Day-1 Architectures &amp; Custom `IQ` Quants:** Try brand-new open releases the morning they drop, including compact `imatrix` (importance-calibrated) `IQ4_XS` and `IQ3_XXS` files from [LLM Quantization &amp; Formats](/learn/llm-quantization/).
+2. **Surgical KV Cache Compression:** Set exact `-ctk q8_0 -ctv q8_0` flags to cut long-context memory in half without guessing hidden wrapper defaults (covered in [KV Cache &amp; Context Windows](/learn/kv-cache-context-window/)).
+3. **Smart MoE Offloading:** Pin dense attention to VRAM while routing sparse experts with `--n-cpu-moe` or caching frequently used experts dynamically with `ClassLRU` (`--moe-cache-mib`).
+4. **Mixed-GPU &amp; Networked RPC Clusters:** Combine mismatched cards (like an RTX 4090 plus an older RTX 3060) or pool two laptops over LAN using `RPC` (Remote Procedure Call, letting one engine dispatch layers to another machine, as visualized in [GPU Offloading, MoE Streaming &amp; Parallelism](/learn/gpu-offloading-parallelism/)).
+
+---
+
+<div id="specialist-engines" class="scroll-mt-24"></div>
+
+## Specialist Local Engines: Apple MLX, Strata, Basalt, ExLlamaV3, ik_llama.cpp &amp; KTransformers
+
+**While `llama.cpp` runs everywhere, six specialist engines deliver 15% to 200%+ higher real throughput by targeting one exact hardware strength: Apple unified memory (`MLX`), 8-24 GB MoE streaming (`Strata`), Blackwell `NVFP4` + `DFlash2` (`Basalt`), pure NVIDIA VRAM (`ExLlamaV3`), SIMD hybrids (`ik_llama.cpp`), and 671B servers (`KTransformers`).**
+
+Once you know your exact machine, switching to its native specialist feels like finding a hidden turbo button. Let's compare the two biggest specialist matchups head-to-head, then meet the three remaining powerhouses.
+
+### Apple MLX vs. Ollama &amp; llama.cpp on Mac
+
+**On M1 through M5 Apple Silicon Macs, `Apple MLX` (`mlx-lm` or LM Studio's native MLX backend) runs roughly 15% to 25% faster than Ollama or Metal `llama.cpp` at the same 4-bit size, because it executes fused Metal shaders directly over zero-copy unified memory and scales across Mac Studios via Thunderbolt 5 RDMA.**
+
+<VersusCard
+  left={{
+    name: "Apple MLX",
+    badge: "Zero-Copy Metal Native (mlx-lm)",
+    icon: "apple",
+    accent: "rose",
+    pickIf: "you run an M1 to M5 MacBook Pro or Mac Studio and want peak native decode speed (+15-25%), built-in MTP, or Thunderbolt 5 multi-Mac clustering.",
+  }}
+  right={{
+    name: "Ollama / llama.cpp",
+    badge: "Cross-Platform GGUF Metal",
+    icon: "terminal",
+    accent: "violet",
+    pickIf: "you share one GGUF model folder across Mac, Windows, and Linux machines, or depend on Ollama's plug-and-play coding integrations.",
+  }}
+  metrics={[
+    { label: "Mac 4-Bit Speed", leftLabel: "+15-25% faster", leftScore: 5, rightLabel: "Metal GGUF", rightScore: 4 },
+    { label: "Unified Memory", leftLabel: "Zero-copy native", leftScore: 5, rightLabel: "GGUF bridge", rightScore: 4 },
+    { label: "Multi-Mac TB5", leftLabel: "mlx.launch RDMA", leftScore: 5, rightLabel: "TCP RPC split", rightScore: 3 },
+    { label: "Cross-OS Reach", leftLabel: "macOS M1-M5 only", leftScore: 1, rightLabel: "Win / Mac / Linux", rightScore: 5 },
+  ]}
+  verdict="On any Apple Silicon Mac with 24 GB to 512 GB of Unified Memory, running native MLX (via mlx-lm or toggled inside LM Studio) gives you free 15% to 25% speed gains over Metal GGUF on the exact same silicon."
+/>
+
+On Apple Silicon, the CPU and GPU share one physical pool of <KeyTerm id="unified-memory">unified memory</KeyTerm> with zero slow PCIe transfers. Maintained by Apple Machine Learning Research, `MLX` compiles lazy tensor graphs straight into fused Metal compute shaders over `MLX` 4-bit, 6-bit, 8-bit, and `MXFP4` weights. It also supports native Multi-Token Prediction (`MTP`, predicting several next tokens in one memory read, from [Prefill vs. Decode &amp; Speculative Decoding](/learn/llm-inference-prefill-decode/)) and clusters multiple Mac Studios over 120 Gbps Thunderbolt 5 `RDMA` (direct memory-to-memory transfers between linked machines without slowing the CPU) using `mlx.launch`.
+
+### Strata vs. Basalt (3-Tier MoE Streaming &amp; Blackwell NVFP4)
+
+**Choose `Strata` to run giant 35B to 180B sparse MoE models smoothly on mainstream 8 GB to 24 GB NVIDIA or AMD GPUs via automatic 3-tier hot-expert caching and `--kv-streaming`. Choose `Basalt` on Blackwell RTX 50-series and Ada GPUs for native `NVFP4` Tensor Cores, O(1) lazy SSD lookup tables (`--ple-io ssd`), and `DFlash2` speculative speed.**
+
+<VersusCard
+  left={{
+    name: "Strata",
+    badge: "3-Tier MoE Streaming (8-24 GB GPUs)",
+    icon: "layers",
+    accent: "teal",
+    pickIf: "you own an 8 GB to 24 GB NVIDIA or AMD GPU and want 35B to 180B MoE models to run smoothly with hot-expert caching and --kv-streaming.",
+  }}
+  right={{
+    name: "Basalt",
+    badge: "Blackwell NVFP4 + DFlash2 Speed",
+    icon: "bolt",
+    accent: "emerald",
+    pickIf: "you run an RTX 50-series Blackwell, DGX Spark, or Ada GPU and want hardware NVFP4, O(1) SSD lookup tables (--ple-io ssd), and DFlash2.",
+  }}
+  metrics={[
+    { label: "8-24 GB MoE Fit", leftLabel: "3-Tier + KV stream", leftScore: 5, rightLabel: "3-Tier + SSD LUT", rightScore: 5 },
+    { label: "NVFP4 & DFlash2", leftLabel: "GGUF + MTP", leftScore: 3, rightLabel: "Native FP4 + DFlash2", rightScore: 5 },
+    { label: "GPU Support", leftLabel: "NVIDIA & AMD", leftScore: 4, rightLabel: "Blackwell & Ada", rightScore: 3 },
+    { label: "1-User Peak Speed", leftLabel: "Very Fast (94)", leftScore: 4, rightLabel: "Peak Local (98)", rightScore: 5 },
+  ]}
+  verdict="Strata turns everyday 8 GB to 24 GB NVIDIA and AMD gaming PCs into capable MoE workstations; Basalt pushes Blackwell RTX 50 hardware to the highest single-user token speed in the local ecosystem."
+/>
+
+Both engines solve the biggest pain point in 2026 local AI: sparse MoE models like `Qwen 4 35B-A3B` (21.2 GB at 4-bit) overflow an 8 GB RTX 4060 or 16 GB laptop card, yet any real conversation follows a `Zipfian` pattern (a lopsided pattern where a small handful of "hot" experts handle most requests).
+
+- **How Strata unlocks 8-24 GB cards:** Strata pins dense attention and shared layers permanently in VRAM, keeps the hottest experts inside an LRU cache (a smart "recently used" shelf) in leftover VRAM, prefetches cold expert misses from pinned DDR5 RAM over asynchronous `PCIe DMA` (background motherboard transfers that run while the GPU computes), and optionally pages cold conversation history via `--kv-streaming` so huge MoEs stay responsive instead of stalling.
+- **How Basalt hits peak Blackwell speed:** Built for RTX 5090, RTX 5060 Ti 16 GB, DGX Spark 128 GB, and Ada GPUs, Basalt combines three breakthroughs: hardware-native `NVFP4` Tensor Core math, 3-tier MoE caching paired with **O(1) lazy SSD lookup tables** (`--ple-io ssd`, reading only the exact embedding rows needed from fast NVMe storage in constant time so giant tables never waste VRAM), and native `DFlash2` (a fast parallel <KeyTerm id="speculative-decoding">speculative decoding</KeyTerm> method that drafts and verifies multiple tokens in one GPU pass) plus `MTP`.
+
+### Three More Specialist Powerhouses: ExLlamaV3, ik_llama.cpp &amp; KTransformers
+
+<ConceptStrip
+  items={[
+    {
+      icon: "sparkles",
+      accent: "emerald",
+      tag: "100% NVIDIA VRAM",
+      title: "ExLlamaV3 (via TabbyAPI)",
+      summary: "Hand-tuned CUDA kernels paired with EXL3 trellis quantization (smart multi-weight grid coding) hit exact fractional bit rates like 3.5 or 4.0 bpw (bits per weight) with top quality and speed whenever 100% fits inside RTX 30/40/50 VRAM.",
+      href: "/learn/llm-quantization/",
+      linkLabel: "See EXL3 quantization",
+    },
+    {
+      icon: "chip",
+      accent: "amber",
+      tag: "SIMD CPU+GPU Hybrid",
+      title: "ik_llama.cpp",
+      summary: "Iwan Kawrakow's performance fork of llama.cpp with aggressive AVX-512 (wide CPU vector math) kernels, custom IQ quants (IQ2_XXS, IQ4_KSS), and -ot regex routing keeping attention on GPU while sparse MoE experts run in DDR5 RAM.",
+      href: "/learn/gpu-offloading-parallelism/",
+      linkLabel: "Explore hybrid offloading",
+    },
+    {
+      icon: "server",
+      accent: "violet",
+      tag: "671B Server RAM",
+      title: "KTransformers",
+      summary: "Runs full 671B DeepSeek-R1 on 1x 24-32 GB NVIDIA GPU plus 512 GB dual-socket DDR5 RAM: heavy attention executes on CUDA while experts run in place via Intel AMX (CPU matrix tiles) or EPYC AVX-512 over NUMA-pinned memory.",
+      href: "/learn/mixture-of-experts-moe/",
+      linkLabel: "How 671B MoEs work",
+    },
+  ]}
+/>
+
+A quick plain-English decoder for those three specialist superpowers: **trellis quantization** (`ExLlamaV3`) encodes groups of weights together on a smart grid so 4.0 bits retain sharper reasoning than simple bucket rounding; **AVX-512** (`ik_llama.cpp`) crunches 16 numbers per CPU clock cycle to speed up RAM-resident experts; and **AMX + NUMA** (`KTransformers`) pairs Intel Xeon's dedicated CPU matrix tiles with `NUMA` memory pinning (locking each expert shard to the exact RAM bank wired to its physical CPU socket) to harvest 400 to 800 GB/s of server bandwidth without buying a $250,000 8x H100 cluster!
+
+<CommonMistake>
+  <strong>Two Classic Local Engine Bottlenecks Beginners Hit Every Day:</strong>
+  <ol class="mt-2 list-decimal space-y-1.5 pl-5">
+    <li><strong>Sticking with Default Ollama on a Mac Studio or MacBook Pro:</strong> Ollama works in 30 seconds on macOS, but its embedded Metal <code>llama.cpp</code> backend leaves roughly <strong>15% to 25% of your Apple Silicon bandwidth</strong> sitting idle. Switching to <code>mlx-lm</code> or toggling the native <strong>MLX</strong> runtime inside LM Studio gives you free speed on the exact same 4-bit model size.</li>
+    <li><strong>Forcing a 35B MoE onto an 8 GB GPU Without Hot-Expert Streaming:</strong> Naive layer offloading dumps whole Transformer blocks to slow PCIe + CPU RAM, tanking an 8 GB RTX 4060 down to single-digit tokens per second. Using <strong>Strata</strong> (3-tier GPU hot-expert LRU + async PCIe DMA) or <code>llama.cpp</code> with <code>ClassLRU</code> (<code>--moe-cache-mib</code>) keeps shared layers and hot experts resident in VRAM so sparse MoEs stay responsive!</li>
+  </ol>
+</CommonMistake>
+
+<Callout type="tip">
+  <strong>Test Your Exact Rig Before Downloading 40 GB:</strong> Simulate a 35B MoE on an NVIDIA desktop in the <a href="/tools/llm-rig-lab/?preset=gaming-pc-rtx4090&model=qwen-4-35b-a3b">RTX 4090 + Qwen 4 35B-A3B Rig Lab</a>, compare Apple MLX vs. llama.cpp on a 128 GB Mac in the <a href="/tools/llm-rig-lab/?preset=mac-studio-m4-max-128&model=llama-3.3-70b">Mac Studio M4 Max + Llama 70B Rig Lab</a>, or check exact weight + KV cache sizing in the <a href="/tools/llm-vram-calculator/">LLM VRAM Calculator</a>.
+</Callout>
+
+---
+
+<div id="engine-comparison-table" class="scroll-mt-24"></div>
+
+## Complete Local LLM Engine Comparison Table (All 9 Engines)
+
+**This side-by-side matrix compares all 9 local LLM engines across role, weight format, best target hardware, MoE streaming capability, speculative decoding support, and ideal use case.** Every row aligns with SeeingML's single-user runtime profiles so you can pick your fastest local engine in under 30 seconds.
+
+<ComparisonTable
+  columns={["Engine", "Role", "Primary Format", "Best Hardware", "MoE Streaming", "Speculative / MTP", "Ideal Use Case"]}
+  rows={[
+    ["Ollama", "Wrapper (llama.cpp)", "GGUF (Curated registry)", "Any Windows, Mac, Linux GPU/CPU", "Basic auto layer offload", "Limited", "Fastest 1-command CLI setup & local API daemon"],
+    ["LM Studio", "Wrapper (llama.cpp + MLX)", "GGUF & MLX", "Desktop NVIDIA, AMD & Apple Silicon", "Visual offload + LRU flags", "Draft model toggle", "Beginner-friendly visual GUI with native Mac MLX"],
+    ["llama.cpp", "Universal Core", "GGUF (K/I-quants, MXFP4)", "Any CUDA, Metal, ROCm, Vulkan, CPU", "Static --n-cpu-moe & ClassLRU", "Draft & DFlash2/MTP", "Power-user flags, mixed GPUs, day-1 model support"],
+    ["ik_llama.cpp", "Hybrid Specialist", "GGUF (Custom IQ quants)", "CUDA GPU + AVX-512 / DDR5 CPU", "Tuned -ot regex & NUMA hybrid", "Draft models", "Peak speed on hybrid CPU+GPU MoE rigs & IQ quants"],
+    ["Apple MLX (mlx-lm)", "Apple Native", "MLX (4/6/8-bit, MXFP4)", "Apple Silicon M1-M5 & TB5 Clusters", "Zero-copy Unified Memory", "Native MTP & draft", "Fastest Mac speed (+15-25%) & multi-Mac TB5"],
+    ["ExLlamaV3", "CUDA Specialist", "EXL3 (Trellis Quant)", "NVIDIA RTX 30/40/50 (100% VRAM fit)", "VRAM-first (avoid RAM spill)", "N-gram & draft", "Top quality-per-bit & speed when 100% fits VRAM"],
+    ["Strata", "MoE Streaming", "GGUF / Safetensors MoE", "8 GB to 24 GB NVIDIA & AMD GPUs", "3-Tier GPU LRU + DDR5 DMA + --kv-streaming", "Native MTP", "Running 35B-180B MoEs smoothly on 8-24 GB GPUs"],
+    ["Basalt", "Blackwell Specialist", "NVFP4 / MXFP4 / GGUF", "Blackwell RTX 50, DGX Spark & Ada", "3-Tier MoE + O(1) SSD LUT (--ple-io ssd)", "Native DFlash2 & MTP", "Absolute peak single-user speed on RTX 50 / NVFP4"],
+    ["KTransformers", "Server Hybrid", "GGUF + Safetensors", "1x CUDA GPU + Dual Xeon AMX / EPYC", "GPU Attention + NUMA CPU Experts", "Native MTP", "Running 671B DeepSeek-class MoEs on 512 GB server RAM"]
+  ]}
+/>
+
+Want to watch all **11 local and production runtimes** race head-to-head on your exact GPU or Mac? Open the **Runtimes (11)** live benchmark tab inside the [SeeingML Local LLM Rig Lab](/tools/llm-rig-lab/) to compare predicted tokens per second, VRAM fit, and MoE offload speed across every engine!
+
+---
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="Quick Start CLI Commands for Every Local Engine" tag="Copyable CLI">
+  Copy any of these real launch commands to spin up an OpenAI-compatible local endpoint with the right memory and acceleration flags for your hardware:
+
+  <CodeBlock language="bash" filename="local-llm-engines.sh">{`# 1. Ollama: 1-command pull & interactive chat (daemon serves on :11434)
+ollama run qwen3:32b
+
+# 2. LM Studio headless CLI: load with max GPU offload & start local API
+lms load qwen3-32b-q4_k_m --gpu max
+lms server start --port 1234
+
+# 3. llama.cpp: pull straight from Hugging Face + FlashAttention + KV Q8_0
+llama-server -hf Qwen/Qwen3-32B-GGUF:Q4_K_M -ngl 999 -c 32768 -fa on -ctk q8_0 -ctv q8_0
+
+# 3b. llama.cpp ClassLRU dynamic MoE cache on an 8-16 GB GPU
+llama-server -hf unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M -ngl 999 --moe-cache-mib 4096 -fa on
+
+# 4. ik_llama.cpp: keep attention on GPU & route sparse MoE experts to AVX-512 CPU
+llama-server -m deepseek-r1-IQ2_XXS.gguf -ngl 999 -ot ".ffn_.*_exps.=CPU" -fa
+
+# 5. Apple MLX (macOS M1-M5): zero-copy Metal server (+15-25% faster than GGUF)
+mlx_lm.server --model mlx-community/Llama-3.3-70B-Instruct-4bit --port 8080
+
+# 6. ExLlamaV3 (via TabbyAPI): fractional EXL3 trellis + Q4 KV cache in NVIDIA VRAM
+tabbyapi --model-name Qwen3-32B-exl3-4.0bpw --cache-mode Q4
+
+# 7. Strata: 3-tier hot-expert GPU LRU + async DDR5 DMA + cold KV streaming
+strata serve Qwen4-35B-A3B-Q4_K_M.gguf --expert-cache auto --kv-streaming on
+
+# 8. Basalt: Blackwell native NVFP4 + DFlash2 speculative decoding + Q4 KV cache
+basalt serve Qwen4-35B-A3B-NVFP4 --speculative dflash2 --kv-cache q4
+
+# 9. KTransformers: GPU MLA attention + NUMA dual-socket AMX/EPYC 671B experts
+ktransformers --model_path deepseek-ai/DeepSeek-R1 --gguf_path ./DeepSeek-R1-Q4_K_M`}</CodeBlock>
+</DeepDive>
+
+<DeepDive title="Why Engine Choice Multiplies Real Tokens Per Second" tag="Optional Math">
+  During single-user token generation (decode), every generated token reads the model's active weights <InlineMath latex="W_{\text{active}}" /> and current KV cache <InlineMath latex="K_{\text{read}}" /> across memory bandwidth <InlineMath latex="B" />. Different local engines directly boost three multiplicative levers in the speed equation:
+
+  <MathBlock latex="\text{tok/s} \approx \left(\frac{B \cdot \eta_{\text{engine}}}{W_{\text{active}} + K_{\text{read}}}\right) \times \gamma_{\text{spec}}" />
+
+  - **Kernel Bandwidth Efficiency (<InlineMath latex="\eta_{\text{engine}}" />):** Standard cross-platform Metal `llama.cpp` typically sustains ~0.68 to 0.74 of raw Mac memory bandwidth, whereas fused `Apple MLX` Metal shaders push <InlineMath latex="\eta_{\text{engine}}" /> to ~0.82 to 0.88 (+15% to 25% faster on identical silicon). Similarly, `ExLlamaV3` and `Basalt` push CUDA utilization near hardware limits.
+  - **Effective Active Memory (<InlineMath latex="W_{\text{active}}" /> &amp; Effective Bandwidth <InlineMath latex="B" />):** On an overflowing MoE, naive offloading drops <InlineMath latex="B" /> from GPU VRAM (272 to 1,792 GB/s) down to PCIe/RAM (26 to 75 GB/s). `Strata` and `Basalt` keep hot experts inside VRAM (preserving high <InlineMath latex="B" />) and overlap DMA prefetching for misses, while `KTransformers` harvests 400 to 800 GB/s of multi-socket server DDR5 bandwidth via AMX.
+  - **Speculative / MTP Multiplier (<InlineMath latex="\gamma_{\text{spec}}" />):** Engines with native `DFlash2` or `MTP` (`Basalt`, `Apple MLX`, `Strata`, modern `llama.cpp`) verify multiple candidate tokens in one memory read, multiplying single-user speed by <InlineMath latex="\gamma_{\text{spec}} \approx 1.4\times\text{ to }2.2\times" /> with identical mathematical output quality!
+</DeepDive>
+
+---
+
+**Where to go next:** You now know how all 9 local single-user engines work, from friendly wrappers (`Ollama`, `LM Studio`) to `llama.cpp` and all six hardware specialists (`Apple MLX`, `Strata`, `Basalt`, `ExLlamaV3`, `ik_llama.cpp`, `KTransformers`). Yet the moment 10, 20, or 50 users hit your local API simultaneously, single-user engines stall behind sequential queues! Continue to Chapter 8, [Production Serving Engines: vLLM, SGLang &amp; TensorRT-LLM](/learn/llm-serving-engines/), to see how <KeyTerm id="paged-attention">PagedAttention</KeyTerm>, <KeyTerm id="continuous-batching">continuous batching</KeyTerm>, and <KeyTerm id="radix-attention">RadixAttention</KeyTerm> multiply multi-user throughput, or revisit [GPU Offloading, MoE Streaming &amp; Parallelism](/learn/gpu-offloading-parallelism/) anytime.

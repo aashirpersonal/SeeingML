@@ -1,0 +1,129 @@
+{
+  "id": "gpu-offloading-parallelism",
+  "topicId": "local-llm-systems",
+  "domainId": "local-llm-systems",
+  "slug": "gpu-offloading-parallelism",
+  "title": "GPU Offloading, Multi-GPU Splits & Clusters: TP vs. PP Explained",
+  "shortTitle": "Offloading, TP vs PP & Clusters",
+  "tagline": "See why spilling 25% of dense layers onto CPU RAM slashes speed 4x to 8x, when Tensor Parallelism beats Pipeline Parallelism across 8 interconnects, and how to pack mixed GPUs or connected AI boxes.",
+  "overview": "An interactive visual guide to GPU offloading and multi-GPU LLM parallelism. Drag -ngl layers to feel the PCIe offload cliff vs MoE --n-cpu-moe offloading, simulate Tensor vs Pipeline Parallelism wire traffic from NVLink to 1GbE LAN, and pack mixed-GPU Frankenstein rigs, TB4 eGPUs, and 2x DGX Spark or Mac Studio clusters.",
+  "realWorldHook": "You drop a spare RTX 3060 beside your RTX 4090 expecting instant multi-GPU magic, only for your 10 GB model to run 37% slower than before. Meanwhile, spilling just 20 layers of a 70B model into DDR5 RAM collapses speed from 17 tok/s to 4 tok/s.",
+  "layout": "visual-story",
+  "isFlagship": true,
+  "wideStage": true,
+  "interactiveCount": 2,
+  "learningObjectives": [
+    {
+      "id": "gop-obj-1",
+      "bloom": "understand",
+      "text": "Explain how GPU offloading (-ngl in llama.cpp and num_gpu in Ollama) splits model layers between GPU VRAM and host CPU RAM, and why spilling even 25% of dense layers causes a 4x to 8x slowdown."
+    },
+    {
+      "id": "gop-obj-2",
+      "bloom": "analyse",
+      "text": "Contrast dense whole-layer offloading (-ngl) against MoE expert-only offloading (--n-cpu-moe), explaining why pinning attention and KV cache in VRAM preserves 22 to 38+ tok/s even when routed experts live in system RAM."
+    },
+    {
+      "id": "gop-obj-3",
+      "bloom": "evaluate",
+      "text": "Compare Tensor Parallelism (TP) and Pipeline Parallelism (PP) across 8 interconnects from NVLink (450 GB/s) and 200G ConnectX-7 (22 GB/s) down to 1GbE LAN (0.11 GB/s) based on AllReduce wire sync count and latency."
+    },
+    {
+      "id": "gop-obj-4",
+      "bloom": "apply",
+      "text": "Apply Fastest-GPU-First packing (--tensor-split) and Fast-Subset Dominance to mixed-GPU Frankenstein rigs, mixed-vendor NVIDIA plus AMD Vulkan setups, and Thunderbolt 4 eGPUs without degrading throughput."
+    },
+    {
+      "id": "gop-obj-5",
+      "bloom": "evaluate",
+      "text": "Design multi-node clusters using connected Unified Memory AI boxes (2x-4x NVIDIA DGX Spark over 200G ConnectX-7 with vLLM TP, or 2x Mac Studio over TB5 RDMA with Apple MLX)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is GPU offloading in llama.cpp and Ollama?",
+      "answer": "GPU offloading splits a large language model between your fast graphics card VRAM and slower host CPU System RAM when the full model does not fit in VRAM alone. In llama.cpp you control this with -ngl (whole layers) or --n-cpu-moe (routed MoE experts only), while Ollama exposes the equivalent layer count through its num_gpu Modelfile parameter."
+    },
+    {
+      "question": "What does -ngl mean in llama.cpp?",
+      "answer": "-ngl (short for --n-gpu-layers) tells llama.cpp how many Transformer layers to load into GPU VRAM. Setting -ngl 0 runs 100% on CPU RAM, setting -ngl 999 offloads every single layer onto the GPU, and picking an intermediate number like -ngl 38 places the first 38 layers in VRAM while leaving the rest in system RAM."
+    },
+    {
+      "question": "Tensor parallelism vs. pipeline parallelism: which is faster for local LLMs?",
+      "answer": "Tensor Parallelism (TP) is 1.5x to 1.9x faster on 2 GPUs whenever your interconnect is fast (NVLink 450 GB/s, PCIe 4.0/5.0, 200G ConnectX-7 22 GB/s, or Thunderbolt 5 RDMA 10.5 GB/s), because both GPUs read half the weights in parallel. On slower links like 10GbE (1.1 GB/s) or 1GbE LAN (0.11 GB/s), TP's 2x layers AllReduce syncs choke the wire and Pipeline Parallelism (PP) wins decisively."
+    },
+    {
+      "question": "Can I mix two different GPUs like an RTX 4090 and RTX 3060 for LLMs?",
+      "answer": "Yes, llama.cpp supports mixed GPUs via Pipeline Parallelism and custom --tensor-split ratios. For a 27 GB model that overflows the RTX 4090 alone, pack the fast card full first (--tensor-split 83,17) to keep harmonic bandwidth high (~22.3 tok/s). For a smaller 10 GB model that already fits on the 4090, follow Fast-Subset Dominance and isolate the 4090 alone (CUDA_VISIBLE_DEVICES=0), because spreading layers onto the slower RTX 3060 cuts speed by 37%."
+    },
+    {
+      "question": "Why does offloading just a few layers to CPU RAM slow my LLM down so much?",
+      "answer": "Token generation time is the sum of GPU time plus RAM time (t_hybrid = W_gpu / BW_gpu + W_ram / BW_ram). Because consumer DDR4 (38 GB/s) and DDR5 (75 GB/s) are 13x to 26x slower than RTX 4090 VRAM (1,008 GB/s), spilling just 25% of Llama 3.3 70B's dense layers into RAM forces the CPU portion to dominate over 80% of total wait time, slashing speed by 4x to 8x."
+    },
+    {
+      "question": "Can you cluster two Mac Studios or NVIDIA DGX Sparks together for LLMs?",
+      "answer": "Yes. Connecting 2x to 4x NVIDIA DGX Spark boxes over 200 GbE ConnectX-7 RDMA (22 GB/s, 8 us latency) enables fast vLLM Tensor Parallelism (TP=2 or TP=4), boosting gpt-oss 120B MXFP4 from ~33 tok/s to ~60 tok/s while unlocking 217+ GB of unified memory. Connecting 2x Mac Studio M4 Max desktops over Thunderbolt 5 RDMA (10.5 GB/s, 18 us) lets Apple MLX shard 70B Q8_0 across 192 GB of usable unified memory for a ~1.88x speedup."
+    },
+    {
+      "question": "Is an external Thunderbolt 4 eGPU good for running local LLMs?",
+      "answer": "A Thunderbolt 4 eGPU works surprisingly well as long as the entire model and KV cache fit inside the eGPU's own VRAM: once loaded across the 3.4 GB/s cable (a one-time ~6 second load for a 20 GB model), decode runs at full internal VRAM speed (~37.6 tok/s on an RTX 4090 eGPU). However, spilling even 5 GB outside the eGPU forces per-token traffic over the 3.4 GB/s TB4 cable and collapses speed over 60x to under 1 tok/s."
+    }
+  ],
+  "sections": [
+    {
+      "id": "gpu-offloading-parallelism-story",
+      "type": "narrative",
+      "order": 1,
+      "estimatedMinutes": 9,
+      "contentPath": "sections/01-story.mdx",
+      "title": "GPU Offloading, Multi-GPU Splits & Clusters: TP vs. PP Explained"
+    },
+    {
+      "id": "gpu-offloading-parallelism-checkpoint",
+      "type": "checkpoint",
+      "order": 2,
+      "estimatedMinutes": 1,
+      "contentPath": "sections/02-checkpoint.json",
+      "title": "Quick Intuition Check"
+    }
+  ],
+  "order": 6,
+  "estimatedMinutes": 10,
+  "difficulty": "intermediate",
+  "previousChapterId": "mixture-of-experts-moe",
+  "nextChapterId": "local-llm-engines",
+  "seo": {
+    "title": "GPU Offloading & Tensor vs Pipeline Parallelism | SeeingML",
+    "description": "Master GPU offloading (-ngl vs MoE), Tensor vs Pipeline Parallelism across 8 interconnects, and mixed-GPU or AI box splits with 2 interactive visual labs.",
+    "keywords": [
+      "gpu offloading",
+      "tensor parallelism vs pipeline parallelism",
+      "gpu offloading llm",
+      "unified memory llm",
+      "llama cpp ngl explained",
+      "multi gpu llm",
+      "tensor split llama cpp",
+      "n cpu moe llama cpp",
+      "mix different gpus llm",
+      "egpu local llm"
+    ],
+    "canonicalUrl": "https://seeingml.com/learn/gpu-offloading-parallelism/",
+    "ogTitle": "GPU Offloading & Tensor vs Pipeline Parallelism | SeeingML",
+    "ogDescription": "Master GPU offloading (-ngl vs MoE), Tensor vs Pipeline Parallelism across 8 interconnects, and mixed-GPU or AI box splits with 2 interactive visual labs.",
+    "ogImage": "https://seeingml.com/og/gpu-offloading-parallelism.png",
+    "twitterCard": "summary_large_image",
+    "twitterTitle": "GPU Offloading & Tensor vs Pipeline Parallelism | SeeingML",
+    "twitterDescription": "Master GPU offloading (-ngl vs MoE), Tensor vs Pipeline Parallelism across 8 interconnects, and mixed-GPU or AI box splits with 2 interactive visual labs.",
+    "twitterImage": "https://seeingml.com/og/gpu-offloading-parallelism.png",
+    "jsonLdTypes": [
+      "LearningResource",
+      "TechArticle",
+      "FAQPage",
+      "BreadcrumbList"
+    ],
+    "noIndex": false
+  },
+  "status": "published",
+  "publishedAt": "2026-12-13T00:00:00Z",
+  "updatedAt": "2026-12-14T00:00:00Z"
+}

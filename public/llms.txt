@@ -7,7 +7,7 @@
 All interactive guides live at clean, flat URLs: `https://seeingml.com/learn/<concept-slug>/`
 Browse the complete visual library at: `https://seeingml.com/learn/`
 
-## Interactive Guides (40 Flagship Visual Stories, 160 Hands-On Labs)
+## Interactive Guides (48 Flagship Visual Stories, 176 Hands-On Labs)
 
 ### Path 01: How Machines Learn (6 guides, 26 labs)
 - [Linear Regression](https://seeingml.com/learn/linear-regression/): 5 interactive labs. Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.
@@ -53,6 +53,16 @@ Browse the complete visual library at: `https://seeingml.com/learn/`
 - [RAG & AI Agents](https://seeingml.com/learn/rag-and-ai-agents/): 4 interactive labs. Explore RAG and AI agents visually: trace retrieval-augmented generation, tune hybrid search chunking, step through a ReAct loop, and test guardrails.
 - [Prompt Caching Explained Visually](https://seeingml.com/learn/prompt-caching/): 3 interactive labs (Flagship Wide Stage, Embeddable). Drag prompt blocks to fix prefix cache misses, inspect causal self-attention KV reuse, and simulate 5-min vs 1-hour TTL cliffs across Claude, OpenAI, Gemini, and AWS Bedrock.
 
+### Path 06: Local LLMs & AI Hardware (8 guides, 16 labs)
+- [How Local LLMs Use Hardware: Parameters, VRAM & Bandwidth](https://seeingml.com/learn/local-llm-hardware/): 2 interactive labs. Learn how parameters, GPU VRAM, System RAM, Apple Unified Memory, Windows vs Linux OS overhead, TFLOPS, basic quants, and memory bandwidth (GB/s) control local LLM fit and decode speed.
+- [LLM Quantization & Formats: GGUF, Q4_K_M, IQ4, AWQ, NVFP4](https://seeingml.com/learn/llm-quantization/): 2 interactive labs. Visually decode all 20+ quantization formats and container files: FP16/BF16, FP8, Blackwell NVFP4, OCP MXFP4, GGUF K-quants (Q8_0, Q6_K, Q5_K_M, Q4_K_M, Q4_K_S, Q3_K_M, Q2_K), imatrix I-quants (IQ4_XS, IQ3_XXS, IQ2_S, IQ1_S), AWQ, GPTQ, ExLlamaV3 EXL3, Apple MLX, and GGUF vs Safetensors.
+- [KV Cache & Context Window Explained: Memory Cliffs, GQA & MLA](https://seeingml.com/learn/kv-cache-context-window/): 2 interactive labs. See why long conversations hit sudden OOM crashes, compare MHA vs GQA vs Sliding Window Attention vs DeepSeek MLA vs Hybrid SSM, test FP16/Q4 KV quantization and --kv-offload, and trace FlashAttention SRAM tiling.
+- [Prefill vs. Decode, Tokens/sec, Batching & Speculative Decoding](https://seeingml.com/learn/llm-inference-prefill-decode/): 3 interactive labs. Contrast compute-bound Prefill (TTFT) against bandwidth-bound Decode (tok/s), animate Static vs Continuous Batching, and race standard decode against Speculative Decoding, MTP, and DFlash2 across Code (~80% accept) vs Prose (~60% accept).
+- [Mixture of Experts (MoE) Explained: Dense vs. MoE & Streaming](https://seeingml.com/learn/mixture-of-experts-moe/): 2 interactive labs. Compare total vs active parameters (35B-A3B, 120B-A5.1B, 671B-A37B), trace sparse routing, and simulate 3-tier hot-expert caching (GPU VRAM -> System RAM -> NVMe + O(1) lookup tables) on 8-16 GB GPUs.
+- [GPU Offloading, Multi-GPU Splits & Clusters: TP vs. PP Explained](https://seeingml.com/learn/gpu-offloading-parallelism/): 2 interactive labs. Explore -ngl whole-layer vs --n-cpu-moe offload cliffs, animate Tensor Parallelism (TP) vs Pipeline Parallelism (PP) traffic across NVLink, PCIe, 200G ConnectX-7, Thunderbolt 5 RDMA, and 1GbE, and plan mixed-GPU and clustered rigs.
+- [Local LLM Engines: Ollama, llama.cpp, LM Studio, MLX, Strata & Basalt](https://seeingml.com/learn/local-llm-engines/): 1 interactive lab + 4 static head-to-head comparisons. X-ray how Ollama and LM Studio wrap llama.cpp and MLX, and compare all 9 local and specialist engines side-by-side: Ollama, LM Studio, llama.cpp, ik_llama.cpp, Apple MLX, ExLlamaV3, Strata, Basalt, and KTransformers.
+- [LLM Serving Engines: vLLM vs. SGLang vs. TensorRT-LLM](https://seeingml.com/learn/llm-serving-engines/): 2 interactive labs + 2 static head-to-head comparisons. Visualize vLLM PagedAttention block lockers, SGLang RadixAttention prefix trees and structured JSON FSMs, TensorRT-LLM compiled FP8/NVFP4 graphs, and vLLM vs Ollama vs SGLang tradeoffs.
+
 ### Optional Reference: Visual Math Toolkit (6 guides, 24 labs)
 - [Vectors, Norms & Dot Products](https://seeingml.com/learn/vectors-dot-products/): 4 interactive labs. Build geometric intuition for vectors, L1/L2 norms, and the dot product in 4 interactive labs: drag arrows, watch projection shadows, and connect to ML.
 - [Vector Spaces, Span & Basis](https://seeingml.com/learn/vector-spaces-basis/): 4 interactive labs. See vector spaces, linear combinations, span, basis, and matrix rank interactively: collapse dependent axes and connect low rank directly to PCA and LoRA.
@@ -71,7 +81,8 @@ Browse the complete visual library at: `https://seeingml.com/learn/`
 ## Reference Pages
 
 - [Homepage](https://seeingml.com/): Live 3-tab direct-manipulation ML sandbox and full curriculum map.
-- [Visual Library](https://seeingml.com/learn/): Filter and search all 40 interactive visual guides in one click.
+- [Visual Library](https://seeingml.com/learn/): Filter and search all 48 interactive visual guides in one click.
+- [Full Technical Reference (llms-full.txt)](https://seeingml.com/llms-full.txt): Plain-Markdown canonical definitions, quantization matrix, KV cache formulas, and 12-engine comparison table for AI assistants.
 - [About SeeingML](https://seeingml.com/about/): Author background, pedagogy, and feedback links.
 - [Changelog](https://seeingml.com/changelog/): Curriculum releases and platform milestones.
 - [XML Sitemap](https://seeingml.com/sitemap-index.xml)

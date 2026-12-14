@@ -58,6 +58,7 @@ const DOMAIN_META = {
   'core-ml-models': { label: 'PATH 03 · CORE ML MODELS', accent: '#4aadbd' },
   'neural-networks-deep-learning': { label: 'PATH 04 · NEURAL NETWORKS', accent: '#d4904a' },
   'modern-ai-llms': { label: 'PATH 05 · MODERN AI & LLMS', accent: '#c45c99' },
+  'local-llm-systems': { label: 'PATH 06 · LOCAL LLMS & HARDWARE', accent: '#3daa9e' },
   'math-toolkit': { label: 'VISUAL MATH TOOLKIT', accent: '#4aaa80' },
 };
 
@@ -349,7 +350,7 @@ function main() {
       badgeLabel: `VISUAL LIBRARY · ${totalGuides} GUIDES`,
       accent: '#4aadbd',
       title: 'Interactive ML Guides',
-      subtitle: 'One click straight into hands-on visual stories covering regression, trees, neural networks, Transformers, RAG, and math.',
+      subtitle: 'One click straight into hands-on visual stories covering regression, trees, neural networks, Transformers, quantization, KV cache, MoE, and inference engines.',
       footerMeta: `${totalGuides} flagship visual guides · ${totalLabs} live labs`,
       footerUrl: 'seeingml.com/learn',
       rightPanelSvg: buildMosaicPanel({
@@ -382,7 +383,7 @@ function main() {
       accent: '#c45c99',
       title: 'SeeingML Changelog',
       subtitle: 'Curriculum launches, newly added learning paths, and visual lab milestones across the platform.',
-      footerMeta: 'All 5 core paths + Visual Math Toolkit live',
+      footerMeta: 'All 6 core paths + Visual Math Toolkit live',
       footerUrl: 'seeingml.com/changelog',
       rightPanelSvg: buildVisualPanel({
         visualInner: variants.get('modern-ai-llms') ?? '',

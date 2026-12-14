@@ -1,0 +1,53 @@
+{
+  "id": "mixture-of-experts-moe-checkpoint",
+  "chapterId": "mixture-of-experts-moe",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Three quick real-world scenarios. No scores, just test your intuition.",
+  "questions": [
+    {
+      "id": "moe-q1",
+      "type": "multiple-choice",
+      "question": "A friend sees 'Qwen 4 35B-A3B' and buys an 8 GB GPU thinking the model only needs ~2 GB of VRAM because only 3B parameters are active. What actually happens when they load the Q4_K_M file (21.2 GB)?",
+      "options": [
+        "Only 3B weights are downloaded to disk, so the whole model fits inside 2 GB of VRAM with 6 GB to spare",
+        "All 35B total parameters (21.2 GB) must live in memory because the router picks different experts per word; 8 GB VRAM can hold only the pinned backbone plus a hot-expert cache, and the remaining experts must sit in System RAM",
+        "The model runs 10x slower than a 32B dense model because 35B is slightly larger than 32B",
+        "The GPU automatically deletes the other 32B parameters after the first prompt"
+      ],
+      "correct": 1,
+      "explanation": "Total parameters (35B -> 21.2 GB at Q4_K_M) set your total memory budget, while Active parameters (3B -> ~2.2 GB read per token) set decode speed. An 8 GB GPU cannot hold all 21.2 GB in VRAM alone, though 3-tier Zipfian streaming lets it run smoothly with 32 GB of System RAM.",
+      "linkedObjective": "moe-obj-2"
+    },
+    {
+      "id": "moe-q2",
+      "type": "multiple-choice",
+      "question": "You try streaming Qwen 4 35B-A3B (21.2 GB Q4_K_M) on an 8 GB RTX 4060 laptop with 16 GB System RAM, and speed collapses to ~6 tok/s with constant disk activity. Why did upgrading from 16 GB to 32 GB System RAM immediately jump speed to ~30+ tok/s without changing the GPU?",
+      "options": [
+        "With 16 GB RAM (~10 GB usable), ~4+ GB of cold experts spilled onto Tier 3 NVMe SSD causing brutal page-fault stalls; 32 GB RAM keeps 100% of cold experts in Tier 2 RAM so the 70%+ VRAM hot-cache hit rate shines",
+        "32 GB of System RAM doubles the GPU's internal GDDR6 memory bandwidth from 272 GB/s to 544 GB/s",
+        "Strata and llama.cpp refuse to activate the GPU unless a machine has at least 32 GB of System RAM",
+        "The extra RAM automatically converts the MoE model into a 3B dense model"
+      ],
+      "correct": 0,
+      "explanation": "In 3-tier expert streaming, VRAM caches the hottest Zipfian experts while System RAM holds the warm cold-expert pool. When System RAM overflows onto NVMe SSD, even a 5% disk miss rate stalls decode dramatically. Enough RAM eliminates NVMe expert spills completely.",
+      "linkedObjective": "moe-obj-3"
+    },
+    {
+      "id": "moe-q3",
+      "type": "multiple-choice",
+      "question": "Compare Qwen 3 32B Dense (19.9 GB Q4_K_M) against Qwen 4 35B-A3B MoE (21.2 GB Q4_K_M) on a single 24 GB RTX 4090 (1,008 GB/s). Why does the 35B MoE generate ~235 tok/s while the 32B Dense model runs at ~36 tok/s?",
+      "options": [
+        "Because MoE models skip self-attention and never store a KV cache",
+        "Because 35B-A3B uses 1-bit quantization while Qwen 3 32B uses FP16",
+        "Because single-user decode is memory-bandwidth-bound: Qwen 3 32B reads all 19.9 GB of weights for every word, whereas Qwen 4 35B-A3B routes each word through only 8 of 128 specialists plus shared layers (~2.2 GB read per word)",
+        "Because RTX 4090 GPUs throttle dense models to 36 tok/s in the driver"
+      ],
+      "correct": 2,
+      "explanation": "As you saw in Prefill vs. Decode, single-stream decode speed is governed by GPU memory bandwidth divided by active bytes read per token. Reading ~2.2 GB instead of 19.9 GB lets the same 1,008 GB/s memory bus produce over 6x more tokens every second.",
+      "linkedObjective": "moe-obj-1"
+    }
+  ]
+}

@@ -37,13 +37,23 @@ export const RELATED_GUIDE_IDS: Record<string, readonly string[]> = {
 
   // Path 05: Modern AI & LLMs
   'tokenisation-embeddings': ['self-attention', 'vector-databases', 'similarity-distance'],
-  'self-attention': ['transformers', 'prompt-caching', 'tokenisation-embeddings', 'vectors-dot-products'],
-  'transformers': ['self-attention', 'prompt-caching', 'llm-text-generation', 'convolutional-neural-networks'],
-  'llm-text-generation': ['transformers', 'prompt-caching', 'probability-distributions', 'fine-tuning-lora-rlhf'],
-  'fine-tuning-lora-rlhf': ['vector-spaces-basis', 'vector-databases', 'rag-and-ai-agents'],
+  'self-attention': ['transformers', 'kv-cache-context-window', 'prompt-caching', 'tokenisation-embeddings'],
+  'transformers': ['self-attention', 'kv-cache-context-window', 'mixture-of-experts-moe', 'llm-text-generation'],
+  'llm-text-generation': ['transformers', 'llm-inference-prefill-decode', 'prompt-caching', 'fine-tuning-lora-rlhf'],
+  'fine-tuning-lora-rlhf': ['llm-quantization', 'local-llm-hardware', 'vector-spaces-basis', 'rag-and-ai-agents'],
   'vector-databases': ['tokenisation-embeddings', 'similarity-distance', 'k-nearest-neighbours', 'rag-and-ai-agents'],
-  'rag-and-ai-agents': ['prompt-caching', 'vector-databases', 'tokenisation-embeddings', 'fine-tuning-lora-rlhf'],
-  'prompt-caching': ['rag-and-ai-agents', 'transformers', 'self-attention', 'llm-text-generation'],
+  'rag-and-ai-agents': ['prompt-caching', 'llm-serving-engines', 'vector-databases', 'tokenisation-embeddings'],
+  'prompt-caching': ['kv-cache-context-window', 'llm-serving-engines', 'rag-and-ai-agents', 'transformers'],
+
+  // Path 06: Local LLMs & AI Hardware
+  'local-llm-hardware': ['llm-quantization', 'kv-cache-context-window', 'gpu-offloading-parallelism', 'local-llm-engines'],
+  'llm-quantization': ['local-llm-hardware', 'kv-cache-context-window', 'local-llm-engines', 'fine-tuning-lora-rlhf'],
+  'kv-cache-context-window': ['prompt-caching', 'llm-inference-prefill-decode', 'llm-serving-engines', 'self-attention'],
+  'llm-inference-prefill-decode': ['kv-cache-context-window', 'mixture-of-experts-moe', 'llm-serving-engines', 'llm-text-generation'],
+  'mixture-of-experts-moe': ['gpu-offloading-parallelism', 'local-llm-engines', 'llm-quantization', 'transformers'],
+  'gpu-offloading-parallelism': ['mixture-of-experts-moe', 'local-llm-hardware', 'local-llm-engines', 'llm-serving-engines'],
+  'local-llm-engines': ['llm-serving-engines', 'llm-quantization', 'mixture-of-experts-moe', 'gpu-offloading-parallelism'],
+  'llm-serving-engines': ['local-llm-engines', 'kv-cache-context-window', 'llm-inference-prefill-decode', 'prompt-caching'],
 
   // Visual Math Toolkit
   'vectors-dot-products': ['similarity-distance', 'self-attention', 'vector-spaces-basis'],

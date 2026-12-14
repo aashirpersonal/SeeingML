@@ -66,16 +66,18 @@ const libraryJsonLd = learnLibraryJsonLd(orderedAllChapters);
 
 <BaseLayout
   title="Interactive Machine Learning Guides & Visuals | SeeingML"
-  description="Browse all 40 interactive ML visual guides: Regression, Trees, XGBoost, Neural Networks, Transformers, Prompt Caching, 3D Vector Databases & HNSW, and Math."
+  description="Browse all 48 interactive ML & local LLM visual guides: Regression, Trees, Neural Networks, Transformers, Quantization (GGUF/NVFP4), KV Cache, MoE, Ollama, llama.cpp, vLLM, and SGLang."
   canonicalUrl="https://seeingml.com/learn/"
   ogImage="https://seeingml.com/og/learn.png"
-  ogImageAlt="SeeingML Visual Library: 40 interactive machine learning guides with unique visual labs"
+  ogImageAlt="SeeingML Visual Library: 48 interactive machine learning and local LLM guides with 176 visual labs"
   keywords={[
     'interactive machine learning guides',
+    'local llm visual guide',
+    'llm quantization explained',
+    'kv cache explained',
+    'ollama vs llama cpp',
+    'vllm vs sglang',
     'machine learning visualization',
-    'ml explained visually',
-    'deep learning visualization',
-    'neural network interactive guide',
     'SeeingML',
   ]}
   jsonLd={libraryJsonLd}
@@ -99,7 +101,7 @@ const libraryJsonLd = learnLibraryJsonLd(orderedAllChapters);
         <input
           id="guide-search"
           type="search"
-          placeholder="Search e.g. linear regression, PCA, overfitting…"
+          placeholder="Search e.g. KV cache, GGUF, vLLM, linear regression…"
           class="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
         />
       </div>

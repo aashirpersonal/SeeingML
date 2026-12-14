@@ -1,0 +1,270 @@
+---
+id: "llm-inference-prefill-decode-story"
+chapterId: "llm-inference-prefill-decode"
+type: "narrative"
+order: 1
+title: "Prefill vs. Decode, Tokens/sec, Batching & Speculative Decoding"
+estimatedMinutes: 9
+keyPoints:
+  - "LLM inference splits into two opposite bottlenecks: Prefill (Time-To-First-Token) reads your full prompt in parallel and is compute-bound (TFLOPS), while Decode (tokens/sec) writes one word per full model weight read and is memory-bandwidth-bound (GB/s)."
+  - "At batch size 1 (a single user chatting), a fast GPU like an RTX 4090 hits ~94% memory bus saturation while leaving ~90% of its math cores idle waiting for weights to arrive from VRAM."
+  - "Batching shares one memory read across multiple users to multiply total tok/s, and Continuous (iteration-level) Batching removes the 30% to 50% idle padding waste of Static Batching by filling freed slots on the very next decode tick."
+  - "Speculative Decoding, built-in Multi-Token Prediction (MTP), and parallel DFlash2 spend idle decode compute to check 3 to 4 drafted tokens in one memory pass, speeding up code by ~1.7x to 2.2x and prose by ~1.35x to 1.5x with a 100% identical output distribution."
+---
+
+import { PrefillVsDecodeRooflineLab } from '@components/labs/llm-inference-prefill-decode/PrefillVsDecodeRooflineLab';
+import { ContinuousBatchingBeltLab } from '@components/labs/llm-inference-prefill-decode/ContinuousBatchingBeltLab';
+import { SpeculativeDecodingRaceLab } from '@components/labs/llm-inference-prefill-decode/SpeculativeDecodingRaceLab';
+
+Picture a master chef running a restaurant kitchen. Four moments happen during dinner service, and they explain **every single speed mystery** of running an LLM on your own hardware:
+
+1. **Reading a 10-page catering order all at once (<KeyTerm id="prefill-ttft">Prefill and Time-To-First-Token</KeyTerm>):** The chef fires up every stove burner at once and preps all ingredients in parallel. Here, raw kitchen horsepower (GPU math speed in **TFLOPS**, trillions of math operations per second, from [Chapter 1: Local LLM Hardware](/learn/local-llm-hardware/)) decides how long you wait before the first dish appears.
+2. **Plating one single word at a time (<KeyTerm id="decode-throughput">Decode and tokens per second</KeyTerm>):** Now the chef writes your answer one **token** (word piece, roughly 3/4 of an English word) at a time. The catch? To plate **one single word**, the chef must walk to the pantry and haul the **entire 20 kg cookbook** (every active weight of the model!) back to the counter, glance through it, plate one word, and walk back again. Nearly all the burners sit cold while the hallway to the pantry jams solid (**<KeyTerm id="memory-bandwidth">memory bandwidth</KeyTerm>** in GB/s, how fast gigabytes flow from memory to the math cores)!
+3. **Carrying four plates on every pantry trip (Batching):** If four diners order at once, the chef still hauls that exact same cookbook from the pantry **once**, yet plates four words in a single trip, multiplying total kitchen output 3x to 4x almost for free!
+4. **Hiring a nimble junior intern (Speculative Decoding & MTP):** When only one diner is seated and the stoves are 90% idle, a fast junior intern sprints ahead and guesses 4 likely next words. The head chef checks all 4 guesses in **one single pantry trip** and approves them in bulk!
+
+<VisualStepFlow
+  title="The 4 Speed Levers of Local & Server LLM Inference"
+  steps={[
+    {
+      step: 'Step 1',
+      icon: 'bolt',
+      accent: 'violet',
+      title: 'Prefill (TTFT)',
+      caption: 'Read the whole prompt in parallel. Limited by GPU math cores (TFLOPS).',
+    },
+    {
+      step: 'Step 2',
+      icon: 'highway',
+      accent: 'amber',
+      title: 'Decode (tok/s)',
+      caption: 'Write 1 token per full weight haul. Limited by memory highway (GB/s).',
+    },
+    {
+      step: 'Step 3',
+      icon: 'layers',
+      accent: 'teal',
+      title: 'Batching',
+      caption: 'Read weights once and serve multiple users together on idle math cores.',
+    },
+    {
+      step: 'Step 4',
+      icon: 'sparkles',
+      accent: 'emerald',
+      title: 'Speculative / MTP',
+      caption: 'Draft 4 words cheaply and verify all 4 in 1 pass with 0% quality loss.',
+    },
+  ]}
+/>
+
+Once you see this kitchen in action, you will immediately understand why your GPU monitor shows only 10% compute during chat, why Apple Silicon Macs stream replies smoothly yet pause longer on huge 32K prompts, and how modern servers handle dozens of users on a single graphics card.
+
+---
+
+<div id="prefill-vs-decode" class="scroll-mt-24"></div>
+
+## Prefill vs. Decode: The Two Completely Different Speed Phases of an LLM
+
+LLM inference runs in two opposite phases: Prefill reads your entire prompt in parallel and is compute-bound (governed by GPU TFLOPS), while Decode generates one token at a time and is memory-bandwidth-bound (governed by GB/s). On an RTX 4090 running Qwen 3 32B Q4 (4-bit compressed weights from [Chapter 2: LLM Quantization](/learn/llm-quantization/)), a 4K-token Prefill finishes in ~1.8 seconds, while Decode streams at ~37.6 tok/s.
+
+Every time you press **Enter** in a local chat app, your GPU silently switches between two completely different math shapes:
+
+- **Phase 1: Prefill (Reading your prompt all at once).** Because every word of your prompt already exists up front, the GPU reads the model weights once and multiplies them against **all 1,024 or 16,384 prompt tokens simultaneously** (a big **Matrix x Matrix** operation, called **GEMM**). This has very high **arithmetic intensity**, which simply means **how much math you get per gigabyte fetched from memory**. Every math core lights up (`~90% to 92%` load) as the GPU builds the initial <KeyTerm id="kv-cache">KV cache</KeyTerm> (the running conversation scratchpad we explored in [Chapter 3: KV Cache & Context Windows](/learn/kv-cache-context-window/)). The total pause before your very first word appears is called **Time-To-First-Token (TTFT)**.
+- **Phase 2: Decode (Writing your reply word by word).** An LLM cannot peek at future words, so it must finish **Token 1** before computing **Token 2**. For every single word at **batch size 1** (just one user chatting alone), the GPU drags all active model weights (for example `19.9 GB` for Qwen 3 32B Q4_K_M) plus the KV cache across the memory bus just to multiply them by **one single token vector** (called **GEMV**, with tiny arithmetic intensity). The milliseconds between each new word is **TPOT** (**Time Per Output Token**, also called **ITL** or **Inter-Token Latency**), and its inverse is **tokens per second (`tok/s = 1000 / TPOT_ms`)**.
+
+Flip between **Phase 1: Prefill (Reading)** and **Phase 2: Decode (Writing)** in **Lab 1** below, then switch from **1K Short** to **16K Long** to watch the GPU bottleneck violently flip from the Math Engine to the Memory Highway:
+
+<PrefillVsDecodeRooflineLab client:load />
+
+This exact bottleneck inversion explains the most surprising hardware comparison in local AI: **NVIDIA RTX 4090 vs. Mac Studio M4 Max (128 GB)** running the exact same Qwen 3 32B Q4 model!
+
+<VersusCard
+  left={{
+    name: 'RTX 4090 (24 GB)',
+    badge: '330 TFLOPS · 1,008 GB/s VRAM',
+    icon: 'chip',
+    accent: 'violet',
+    pickIf: 'you paste long 16K to 32K codebases often and want fast sub-8s Prefill plus snappy ~38 tok/s Decode on models up to 32B.',
+  }}
+  right={{
+    name: 'Mac Studio M4 Max (128 GB)',
+    badge: '54 TFLOPS · 546 GB/s Unified',
+    icon: 'apple',
+    accent: 'teal',
+    pickIf: 'you want smooth ~20 tok/s chat on giant 70B to 120B models that never fit in 24 GB of VRAM, and do not mind longer Prefill waits.',
+  }}
+  metrics={[
+    { label: '16K Prefill (TTFT)', leftLabel: '~7.9 sec', leftScore: 5, rightLabel: '~43 sec', rightScore: 2 },
+    { label: 'Decode Speed (32B)', leftLabel: '~38 tok/s', leftScore: 5, rightLabel: '~20 tok/s', rightScore: 3 },
+    { label: 'Usable Memory', leftLabel: '23 GB VRAM', leftScore: 2, rightLabel: '96 GB Unified', rightScore: 5 },
+  ]}
+  verdict="Prefill rewards raw math cores (TFLOPS), where the RTX 4090 runs ~6x faster. Decode rewards memory highway width (GB/s), where the M4 Max keeps up at more than half the speed while holding 4x larger models!"
+/>
+
+Here is the complete side-by-side cheat sheet comparing both inference phases:
+
+<ComparisonTable
+  columns={['Property', 'Phase 1: Prefill (Reading Prompt)', 'Phase 2: Decode (Writing Words)']}
+  rows={[
+    ['Primary Job', 'Read all prompt tokens in parallel and fill the initial KV cache', 'Generate output tokens one by one until the EOS stop signal'],
+    ['Hardware Bottleneck', 'Compute-bound (GPU math cores in TFLOPS)', 'Memory-bandwidth-bound at batch size 1 (VRAM / RAM GB/s)'],
+    ['Math Per GB Fetched', 'High arithmetic intensity (Matrix x Matrix / GEMM)', 'Low arithmetic intensity (Matrix x Vector / GEMV)'],
+    ['Key Speed Metric', 'TTFT (seconds to first word) and prompt speed (pp tok/s)', 'Decode speed (tok/s) and TPOT / ITL (ms per word)'],
+    ['Typical RTX 4090 Load', '~92% Math Engine, ~18% Memory Highway', '~8% Math Engine, ~94% Memory Highway'],
+    ['Scaling with Prompt Size', 'Linear + quadratic attention (32K takes >8x longer than 4K)', 'Slows gently as KV cache read grows alongside model weights'],
+    ['Best Hardware Upgrade', 'Higher TFLOPS GPU or prefix/prompt caching reuse', 'Higher GB/s memory bus, smaller quant (Q4/NVFP4), or MoE model'],
+  ]}
+/>
+
+<Callout type="tip">
+  <strong>What counts as a "good" local tok/s speed?</strong> Most people read comfortably at roughly <strong>5 to 7 tok/s</strong> (~225 to 300 words per minute). Aim for <strong>15 to 30 tok/s</strong> for crisp everyday chat where words stay smoothly ahead of your eyes, and <strong>60 to 150+ tok/s</strong> for coding agents or reasoning models that generate thousands of hidden thinking tokens. Also remember: if you reuse the same long system prompt across turns, <a href="/learn/prompt-caching/">Prompt Caching / prefix reuse</a> lets the engine skip Prefill on those repeated tokens completely!
+</Callout>
+
+---
+
+<div id="continuous-batching" class="scroll-mt-24"></div>
+
+## Static vs. Continuous Batching: How One GPU Serves 16 Users at Once
+
+Batching lets a GPU read model weights from VRAM once and generate tokens for multiple users in parallel, lifting total throughput 3x to 10x with minimal per-user slowdown. Continuous (iteration-level) batching improves on static batching by slotting waiting requests into freed GPU lanes on the very next decode tick, erasing 30% to 50% idle padding waste.
+
+Wait: if a single RTX 4090 generates `~37.6 tok/s` for one user on Qwen 3 32B, what happens when **four users** (**batch size 4**, meaning four active conversations at once) hit that exact same GPU simultaneously?
+
+Naively, you might expect each user to drop to `37.6 / 4 = 9.4 tok/s`. Instead, something wonderful happens! Because Decode at batch size 1 was only using `~8%` of the GPU's math cores, hauling the `19.9 GB` weights across VRAM **once** lets those idle math cores compute the next word for **all 4 users in parallel**! You only pay a small extra memory read for each user's KV cache (~`1 GB` each at 4K context), so:
+
+- **Per-user speed** barely nudges from `37.6 tok/s` down to `~32.9 tok/s`.
+- **Total combined GPU output** rockets **3.5x** from `37.6 tok/s` up to **`131.6 tok/s`**!
+
+Push batch size to 16 or 32 users (assuming VRAM fits all their KV caches), and **arithmetic intensity** (how much math you get per gigabyte fetched) climbs right back up, turning a memory-starved GPU into a busy token factory.
+
+There is just one catch: **how do you schedule replies that finish at wildly different lengths?** Every reply ends when the model emits a special **EOS** (**End-of-Sequence stop signal**):
+
+- **Static Batching (Old Rigid Approach):** Locks a fixed group of users together into one wave. User A asks `"Hi!"` (done in **3 tokens**), while User B asks for a long essay (**10 tokens**). Lane 1 sits trapped on **empty wasted padding slots** for 7 full ticks waiting for User B to finish before User D is even allowed out of the queue!
+- **<KeyTerm id="continuous-batching">Continuous Batching</KeyTerm> (Used by vLLM, SGLang, and TensorRT-LLM):** Checks the schedule on **every single decode tick** (also called iteration-level scheduling). The exact tick User A emits its **EOS stop signal**, User D drops straight into Lane 1 without waiting for User B! Paired with <KeyTerm id="paged-attention">PagedAttention</KeyTerm> (which packs each user's KV cache into tidy non-contiguous memory blocks, covered in [Chapter 3](/learn/kv-cache-context-window/)), GPU lanes stay ~97% busy with **zero mid-batch waste**.
+
+Flip between **Static Batching** and **Continuous Batching** in **Lab 2** below and press **Play** (or **Step**) to watch waiting users drop straight into freed lanes and erase every red-hatched wasted block:
+
+<ContinuousBatchingBeltLab client:load />
+
+<Callout type="insight">
+  <strong>Personal Desktop App vs. Multi-User Server:</strong> Easy desktop apps like Ollama and LM Studio (explored in <a href="/learn/local-llm-engines/">Chapter 7: Local LLM Engines</a>) optimize for fast 1-user setup, while production serving engines like <strong>vLLM</strong>, <strong>SGLang</strong>, and <strong>TensorRT-LLM</strong> (covered in <a href="/learn/llm-serving-engines/">Chapter 8: Production Serving Engines</a>) pair Continuous Batching with PagedAttention to serve 8 to 64+ users smoothly on the same hardware. Want to verify how many concurrent users' KV caches fit inside your GPU before hitting an <strong>OOM</strong> (Out-of-Memory crash)? Test exact batch concurrency in the <a href="/tools/llm-vram-calculator/">LLM VRAM &amp; KV Cache Calculator</a>.
+</Callout>
+
+---
+
+<div id="speculative-decoding" class="scroll-mt-24"></div>
+
+## Speculative Decoding, Draft Models & Multi-Token Prediction (MTP / DFlash2)
+
+Speculative decoding and Multi-Token Prediction (MTP) speed up single-user text generation by drafting 3 to 4 likely tokens cheaply and verifying them all inside one big-model memory pass. Because mathematical rejection sampling preserves the exact target probabilities, output quality stays 100% identical while speed jumps ~1.7x to 2.2x on predictable code (~80% match) and ~1.35x to 1.5x on prose (~60% match).
+
+Continuous batching solves the idle-math-core problem when you have 8 or 16 users. But what if you are **one single developer** running a local model on your own RTX 4090 or Mac Studio? You only have **1 user**, so ~90% of your GPU's math cores sit completely idle during Decode!
+
+**<KeyTerm id="speculative-decoding">Speculative Decoding</KeyTerm>** turns that exact idle compute into free single-user speed! Here is the two-step trick:
+
+1. **Draft 4 guesses ahead:** A tiny, ultra-fast helper (either a miniature draft model or a tiny built-in prediction head) guesses `4` likely next tokens in microseconds before the big model reads VRAM.
+2. **Verify all 4 in ONE Parallel Pass:** The big target model runs a mini-Prefill over all `4` draft tokens **at the exact same time**. Because hauling `19.9 GB` of weights once to check 4 guesses takes almost the **same time** as hauling those weights once to write 1 word, checking all 4 guesses uses the idle math cores almost for free!
+   - Every consecutive draft guess that agrees with the big model flips **Emerald (Accepted!)**.
+   - If all 4 guesses match, the big model also hands you **1 free bonus token** (`5` tokens in one single memory pass!).
+   - If a guess mismatches, it bounces **Coral (Corrected!)**, trailing guesses drop, and the big model instantly inserts its **exact own word**. You always emit at least 1 token per pass, and the math guarantees a **100% identical output distribution** to running the big model alone!
+
+In 2026, you will meet **three main flavors** of speculative decoding across local and server engines:
+
+<ConceptStrip
+  items={[
+    {
+      icon: 'box',
+      accent: 'amber',
+      tag: 'Classic',
+      title: 'Tiny Draft Model',
+      summary: 'Pair a small 0.5B to 3B helper with a big 32B to 70B model from the same tokenizer family (enabled via -md in llama.cpp and LM Studio).',
+      href: '/learn/local-llm-engines/',
+      linkLabel: 'See local engine flags',
+    },
+    {
+      icon: 'brain',
+      accent: 'violet',
+      tag: 'Built-In',
+      title: 'Multi-Token Prediction (MTP)',
+      summary: 'Modern models like DeepSeek and Qwen 4 train tiny lookahead heads directly inside the weights: zero extra draft model to download or fit in VRAM.',
+      href: '/learn/mixture-of-experts-moe/',
+      linkLabel: 'Explore Qwen 4 MoE',
+    },
+    {
+      icon: 'bolt',
+      accent: 'emerald',
+      tag: 'Parallel',
+      title: 'DFlash2 & Eagle-3',
+      summary: 'Instead of guessing one draft token at a time, parallel drafters guess a whole block or tree at once, pushing Qwen 4 35B-A3B from ~235 to 350+ tok/s on an RTX 4090.',
+      href: '/learn/llm-serving-engines/',
+      linkLabel: 'Compare serving engines',
+    },
+  ]}
+/>
+
+Pick **Code (~80% match)** vs. **Prose (~60% match)** in **Lab 3** below and click **Step** or **Play** to watch 4 amber dashed draft bubbles flip emerald (`OK`) or bounce coral (`FIX`) in ONE big-model pass:
+
+<SpeculativeDecodingRaceLab client:load />
+
+Notice how **Qwen 4 35B-A3B** hits `235` to `350+ tok/s` on a single RTX 4090! That `"A3B"` stands for a **Mixture-of-Experts (MoE)** architecture: it stores 35 billion total weights of knowledge while waking up only **3 billion active weights** per word (which we explore visually in [Chapter 5: Mixture of Experts (MoE)](/learn/mixture-of-experts-moe/)).
+
+<CommonMistake>
+  <strong>Two places where Speculative Decoding STOPS helping (or makes you slower!):</strong>
+  <ol class="mt-2 list-decimal space-y-1.5 pl-5">
+    <li><strong>Very busy multi-user servers (24 to 64+ concurrent users):</strong> Speculative decoding feeds off <em>idle</em> math cores. Once heavy continuous batching already fills your GPU's compute, verifying 4 extra draft tokens per user creates compute traffic jams and can actually reduce total throughput.</li>
+    <li><strong>VRAM-tight 8 GB rigs streaming large MoE models:</strong> When a big Mixture-of-Experts model spills across an 8 GB GPU and System RAM over the slower <strong>PCIe</strong> motherboard lane (covered in <a href="/learn/gpu-offloading-parallelism/">Chapter 6: GPU Offloading &amp; Parallelism</a>), loading a separate 1.5 GB draft model steals precious VRAM from hot experts and hurts speed. Stick to lightweight built-in <strong>MTP</strong> heads on tight VRAM budgets, or disable separate draft models when offloading heavily.</li>
+  </ol>
+</CommonMistake>
+
+Want to test live **Prefill TTFT**, **Decode tok/s**, and **MTP / DFlash2** speedups side-by-side on an RTX 4090 vs. Mac Studio vs. budget 8 GB rig? Launch the pre-filled [RTX 4090 + Qwen 4 35B-A3B Simulation in the LLM Rig Lab](/tools/llm-rig-lab/?preset=gaming-pc-rtx4090&model=qwen-4-35b-a3b) or explore how sparse active weights make MoEs fly in our next chapter!
+
+---
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See Exact TTFT, Decode & Speculative Speedup Formulas" tag="Optional Math">
+  **1. Prefill Time-To-First-Token (Compute-Bound Regime):** Processing a prompt of length <InlineMath latex="L_{\text{prompt}}" /> through a model with <InlineMath latex="P_{\text{active}}" /> active parameters requires roughly <InlineMath latex="2 \cdot P_{\text{active}} \cdot L_{\text{prompt}}" /> floating-point operations (1 multiply + 1 add per weight per token), plus quadratic self-attention overhead at very long contexts:
+
+  <MathBlock latex="\text{TTFT} \approx \frac{2 \cdot P_{\text{active}} \cdot L_{\text{prompt}}}{\text{Effective FLOPS}}" />
+
+  For **Qwen 3 32B** (<InlineMath latex="P_{\text{active}} = 32.8 \times 10^9" />) at <InlineMath latex="L_{\text{prompt}} = 4{,}096" /> on an RTX 4090 (<InlineMath latex="\text{Effective FLOPS} \approx 155\text{ TFLOPS}" />): <InlineMath latex="\text{TTFT} \approx (2 \times 32.8 \times 10^9 \times 4{,}096) / (155 \times 10^{12}) \approx 1.73\text{ s}" /> (matching ~2,350 pp tok/s in real benchmarks).
+
+  **2. Single-Stream Decode Speed & TPOT (Memory-Bandwidth-Bound Regime):** Generating one token at batch size 1 requires reading all active weights <InlineMath latex="W_{\text{active}}" /> plus the current KV cache slice <InlineMath latex="\text{KV}" /> across the memory bus with effective bandwidth <InlineMath latex="\text{BW}_{\text{eff}} \approx 0.78 \times \text{BW}_{\text{peak}}" />:
+
+  <MathBlock latex="\text{tok/s} \approx \frac{\text{BW}_{\text{eff}}}{W_{\text{active}} + \text{KV}}, \qquad \text{TPOT (ms)} = \frac{1000}{\text{tok/s}}" />
+
+  For Qwen 3 32B Q4 (<InlineMath latex="W_{\text{active}} = 19.9\text{ GB}" />, <InlineMath latex="\text{KV} = 1.0\text{ GB}" /> at 4K) on an RTX 4090 (<InlineMath latex="\text{BW}_{\text{eff}} \approx 786\text{ GB/s}" />): <InlineMath latex="\text{tok/s} \approx 786 / 20.9 \approx 37.6\text{ tok/s}" /> (<InlineMath latex="\text{TPOT} \approx 26.6\text{ ms}" />).
+
+  **3. Expected Accepted Tokens per Speculative Verification Pass:** If each drafted token is independently accepted with probability <InlineMath latex="\alpha" /> and the drafter proposes <InlineMath latex="k" /> lookahead tokens per target pass (including the guaranteed correction/bonus token), the expected number of emitted tokens per verification pass is a geometric series:
+
+  <MathBlock latex="E[\text{tokens}] = \frac{1 - \alpha^{k+1}}{1 - \alpha}" />
+
+  - **Code (<InlineMath latex="\alpha = 0.80,\; k = 4" />):** <InlineMath latex="E[\text{tokens}] = (1 - 0.80^5) / 0.20 = 3.36" /> tokens per memory pass (delivering **~1.8x to 2.1x** wall-clock speedup after draft and parallel verify overhead).
+  - **Creative Prose (<InlineMath latex="\alpha = 0.60,\; k = 4" />):** <InlineMath latex="E[\text{tokens}] = (1 - 0.60^5) / 0.40 = 2.31" /> tokens per memory pass (delivering **~1.35x to 1.5x** wall-clock speedup).
+</DeepDive>
+
+<DeepDive title="Benchmarking Your Own Rig (llama-bench & MTP Flags)" tag="Optional CLI">
+  Use `llama-bench` to measure **Prefill (`pp`)** and **Decode (`tg`)** cleanly on your exact hardware, or enable speculative decoding and continuous batching in local and production servers:
+
+  <CodeBlock language="bash" filename="benchmark-and-speculative.sh">{`# 1. Measure Prefill (pp512, pp4096) vs. Decode (tg128) separately in llama.cpp
+llama-bench -m Qwen3-32B-Q4_K_M.gguf -ngl 999 -fa 1 -p 512,4096 -n 128
+
+# 2. Classic Speculative Decoding with a small draft model in llama-server
+llama-server \
+  -m Qwen3-32B-Q4_K_M.gguf \
+  -md Qwen3-0.6B-Q8_0.gguf \
+  -ngl 999 -ngld 999 --draft-max 4 --draft-p-min 0.7 -fa on
+
+# 3. Parallel DFlash2 / Native MTP Speculative Serving on Blackwell & Ada (Basalt)
+basalt serve Qwen4-35B-A3B-NVFP4 --speculative dflash2 --kv-cache q4
+
+# 4. Production Continuous Batching + Native MTP in vLLM
+vllm serve Qwen/Qwen4-35B-A3B-Instruct \
+  --quantization fp8 \
+  --speculative-config '{"method": "mtp", "num_speculative_tokens": 3}' \
+  --max-num-seqs 32`}</CodeBlock>
+</DeepDive>
+
+---
+
+**Up Next in Path 06:** You just saw how single-stream Decode speed obeys `BW_eff / W_active`, meaning smaller active weights mean dramatically faster generation! What if a model could store **35 billion or 671 billion** parameters of knowledge while only reading **3 billion to 37 billion** active weights per word? Dive into [Mixture of Experts (MoE) & 3-Tier Hot-Expert Streaming](/learn/mixture-of-experts-moe/) next!

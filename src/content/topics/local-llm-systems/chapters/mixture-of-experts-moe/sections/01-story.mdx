@@ -1,0 +1,268 @@
+---
+id: "mixture-of-experts-moe-story"
+chapterId: "mixture-of-experts-moe"
+type: "narrative"
+order: 1
+title: "Mixture of Experts (MoE) Explained: Dense vs. MoE & Streaming"
+estimatedMinutes: 9
+keyPoints:
+  - "Mixture of Experts (MoE) replaces one giant feed-forward block with dozens of specialist sub-networks, a fast router, and an always-on shared expert, giving 35B to 671B knowledge at 3B to 37B speed."
+  - "Remember the two-number rule (such as 35B-A3B): Total Parameters (35B -> 21.2 GB at Q4_K_M) set how much memory you need on your desk, while Active Parameters (3B -> ~2.2 GB read per word) set your decode speed."
+  - "Real token traffic obeys a steep 80/20 rule (called a Zipfian distribution) where ~15% to 25% of experts handle ~70% to 80% of tokens, letting 3-tier streaming engines (Strata, Basalt, llama.cpp ClassLRU) run 35B-class MoEs smoothly on 8 GB to 16 GB GPUs with 32 GB System RAM."
+  - "O(1) sparse lookup tables (N-gram, Engram, and Per-Layer Embeddings) read only one tiny ~4 KB row per word, so leaving them lazily on an NVMe SSD saves gigabytes of GPU VRAM with virtually zero speed loss."
+---
+
+import { DenseVsMoeRouterLab } from '@components/labs/mixture-of-experts-moe/DenseVsMoeRouterLab';
+import { ZipfianHotExpertCacheLab } from '@components/labs/mixture-of-experts-moe/ZipfianHotExpertCacheLab';
+
+Imagine loading two nearly identical 20 GB model files onto the exact same RTX 4090 graphics card. The first model, **Qwen 3 32B**, prints a steady **36 tokens per second** (remember that one token is roughly three-quarters of a word). The second model, **Qwen 4 35B-A3B**, actually holds *more* total learned numbers (**parameters**, which we sized up in [Local LLM Hardware](/learn/local-llm-hardware/)): 35 billion vs. 32.8 billion. Yet it blasts across your screen at **235 tokens per second**!
+
+How can a *bigger* model run **6.5x faster** on the exact same GPU?
+
+Picture a **100-doctor hospital**. A classic **Dense LLM** works like a hospital that pages *every single doctor in the building* into one room to vote on every single patient, even for a simple paper cut. Reading every single doctor's chart for every single word burns through huge <KeyTerm id="memory-bandwidth">memory bandwidth</KeyTerm> (how many gigabytes per second your GPU can pull from memory).
+
+A <KeyTerm id="mixture-of-experts">Mixture of Experts (MoE)</KeyTerm> LLM puts a lightning-fast receptionist (the **Router**) at the front desk. When the word `"SELECT"` or `"DNA"` walks in, the receptionist wakes only the **top 2 to 8 matching specialists** plus **1 always-on general clinic** (the **Shared Expert**, which stays awake on every single word to handle everyday grammar, formatting, and common reasoning). The other 90+ specialists stay quietly asleep in their rooms, untouched for that word.
+
+Even better: because specialist traffic obeys a steep **80/20 rule** where roughly **15% to 25%** of specialists handle **70% to 80%** of everyday words (mathematicians call this lopsided popularity curve a **Zipfian distribution**), modern streaming engines keep the busiest rooms on **Floor 1 (<KeyTerm id="vram">GPU VRAM</KeyTerm>)**, park quieter specialists on **Floor 2 (System RAM)**, and leave giant indexed reference dictionaries (**O(1) sparse lookup tables**) safely on **Floor 3 (NVMe SSD)**.
+
+---
+
+<div id="dense-vs-moe" class="scroll-mt-24"></div>
+
+## What Is Mixture of Experts (MoE)? (Dense vs. MoE Explained)
+
+Mixture of Experts (MoE) is a sparse Transformer architecture that replaces each giant feed-forward layer with dozens of smaller specialist sub-networks and activates only the top 2 to 8 per token. While a 32B dense model reads 19.9 GB per token (~36 tok/s on RTX 4090), Qwen 4 35B-A3B reads only ~2.2 GB (~235 tok/s base).
+
+Inside a standard Transformer (which we unpacked visually in [Transformers Explained](/learn/transformers/)), every layer has two main parts: an **attention** step that gathers context across earlier words, and a huge **feed-forward layer** (the model's "thinking muscle" where most factual knowledge lives). A **Dense** model runs 100% of that thinking muscle on every word. An **MoE** model splits that thinking muscle into many smaller specialist rooms controlled by a tiny gatekeeper network called the **Router**, paired with one always-on **Shared Expert** for general language skills.
+
+<VisualStepFlow
+  title="How One Word Travels Through an MoE Layer"
+  steps={[
+    {
+      step: "Step 1",
+      icon: "desk",
+      accent: "violet",
+      title: "Word Hits the Router",
+      caption: "A tiny receptionist gate scores every specialist room in microseconds for the current token (such as 'def' or 'Paris')."
+    },
+    {
+      step: "Step 2",
+      icon: "bolt",
+      accent: "emerald",
+      title: "Top Specialists Wake Up",
+      caption: "Only the top K matching rooms (for example 2 to 8 specialists) load across the GPU memory bus; the rest stay asleep."
+    },
+    {
+      step: "Step 3",
+      icon: "layers",
+      accent: "teal",
+      title: "Blend with Shared Clinic",
+      caption: "The router blends the specialists' weighted answers with the always-on Shared Expert so grammar and logic stay rock solid."
+    }
+  ]}
+/>
+
+To see why that speedup is so dramatic, recall the core speed rule from [Prefill vs. Decode](/learn/llm-inference-prefill-decode/): single-user <KeyTerm id="decode-throughput">decode throughput</KeyTerm> (how fast words stream out one by one) is bottlenecked by how many gigabytes your GPU must read across its memory bus for each token.
+
+That gives you the golden **Two-Number Rule** for reading any MoE model name like **Qwen 4 35B-A3B** or **DeepSeek R1 671B-A37B**:
+
+- **Total Parameters (`35B` or `671B`) = Desk Space (Memory Needed):** Every specialist still needs a room on your desk so the Router can call them on the very next word. After 4-bit <KeyTerm id="llm-quantization">quantization</KeyTerm> (compressing each weight down to ~4 bits with <KeyTerm id="q4-k-m">Q4_K_M</KeyTerm>, as covered in [LLM Quantization](/learn/llm-quantization/)), 35 billion total parameters occupy **21.2 GB**.
+- **Active Parameters (`A3B` or `A37B`) = Speed (`tok/s`):** Only the chosen specialists plus the always-on Shared Expert and attention backbone get read across the memory bus for a given word (`~2.2 GB` awake per word on `35B-A3B`). Reading **9x fewer gigabytes** lets the exact same GPU run **6.5x faster**!
+
+Flip between **Dense (32B)** and **MoE (35B-A3B)** in **Lab 1** below, click different words (`"def"`, `"Paris"`, `"DNA"`, `"SELECT"`), and notice how the outer **VRAM Desk** stays ~20 GB while the glowing active traffic collapses from all 8 rooms down to just 2 + Shared:
+
+<DenseVsMoeRouterLab client:load />
+
+Notice the dashed outer wall inside Lab 1: **35B-A3B** means **35B stored on the desk, only 3B awake per word**. That single trade-off sums up Dense vs. MoE in one picture: **MoE spends extra memory capacity to unlock massive decode speed**.
+
+---
+
+<div id="three-tier-streaming" class="scroll-mt-24"></div>
+
+## How 3-Tier Expert Streaming Runs Giant MoE Models on 8-16 GB GPUs
+
+Three-tier MoE expert streaming runs 21 GB to 100+ GB sparse models on 8 GB to 16 GB consumer GPUs by keeping the attention backbone and the busiest 15% to 25% of experts in GPU VRAM (~70% to 85% cache hits), streaming rare cold misses from System RAM over PCIe, and leaving O(1) lookup tables lazily on NVMe SSD.
+
+Wait: if **Qwen 4 35B-A3B** needs `21.2 GB` on the desk to store all 128 routed experts, does that mean anyone with an **8 GB RTX 4060** or **16 GB RTX 5060 Ti** is locked out?
+
+In 2023, yes: classic layer-by-layer <KeyTerm id="gpu-offloading">GPU offloading</KeyTerm> (which we explore deeply in [GPU Offloading & Multi-GPU Parallelism](/learn/gpu-offloading-parallelism/)) pushed whole Transformer layers onto the CPU, stalling every single word on slower System RAM. Modern MoE routing unlocked a much smarter trick: **not all specialist rooms are equally busy**.
+
+Think about a real hospital again. You do not call the tropical-disease specialist as often as the general coder or grammar specialist. In real prompts, specialist traffic obeys a steep **80/20 rule**: roughly **15% to 25%** of experts handle **70% to 80%** of every word generated, while the other 75% are visited only occasionally. Statisticians call this lopsided power-law curve a **Zipfian distribution**.
+
+To turn that 80/20 rule into fast local speeds, <KeyTerm id="moe-expert-streaming">3-tier MoE streaming</KeyTerm> engines use an **LRU Cache** (short for **Least Recently Used**: keep the busiest specialist rooms parked downstairs on Floor 1 and automatically move idle rooms upstairs whenever a hotter specialist needs their spot). Three leading 2026 engines lead this approach, all compared side by side in [Local LLM Engines](/learn/local-llm-engines/):
+
+- **Strata:** a dedicated 3-tier MoE streaming engine with automatic hot-expert caching and lazy SSD lookup tables.
+- **Basalt:** an NVIDIA Blackwell-focused engine combining 3-tier MoE caching with native 4-bit floating-point (`NVFP4`) kernels.
+- **llama.cpp ClassLRU:** the smart dynamic hot-expert cache (`--moe-cache-mib`) built into the universal local runner `llama.cpp`.
+
+All three engines organize your PC like a clean **3-story building**:
+
+1. **Floor 1: Fast GPU VRAM (Pinned Backbone + Dynamic LRU Hot Cache).** The parts used on *every* word (attention layers, the conversation's <KeyTerm id="kv-cache">KV cache</KeyTerm>, the Router, and the always-on Shared Expert) stay permanently pinned on Floor 1 (`~3.2 GB` on Qwen 4 35B-A3B). Every remaining gigabyte of VRAM holds the busiest specialists in an LRU hot cache. On an 8 GB GPU (`6.9 GB` usable after Windows display overhead), caching just `3.7 GB` (`~21%` of experts) already catches **~71% of all word lookups** at full GPU speed!
+2. **Floor 2: System RAM Pool (Warm Cooler Specialists).** The less-frequent specialists (`~14.3 GB`) wait comfortably upstairs in System RAM. On the `~29%` of lookups that miss Floor 1, the engine rides the **PCIe elevator** (your motherboard's data highway, using Direct Memory Access or **DMA** so weights copy straight from RAM to GPU without waking the CPU) and fetches *only* the missing specialist slice.
+3. **Floor 3: NVMe SSD (Cold Overflow Danger vs. O(1) Reference Books).** You NEVER want routed experts overflowing past System RAM onto your SSD: random disk page faults crash speed from `~36 tok/s` straight down to `~6 tok/s`! However, many 2026 models also include an <KeyTerm id="sparse-lookup-table">O(1) sparse lookup table</KeyTerm> (such as **Per-Layer Embeddings / PLE**, **N-gram**, or **Engram** tables, `2.1 GB` on Qwen 4 35B-A3B). Picture an **O(1) lookup table** as a giant indexed reference book where looking up a word takes one direct page jump (`O(1)` means constant time: reading just one tiny `~4 KB` row instead of scanning gigabytes). Because `4 KB` takes ~0.12 ms on an NVMe drive, engines like Strata and Basalt leave that book lazily on Floor 3 (`--ple-io ssd`) and free **+2.1 GB of precious GPU VRAM** for hot experts!
+
+Test every floor live in **Lab 2** below. Click from **8 GB GPU** up to **24 GB GPU** to watch the busiest experts move downstairs onto Floor 1, and flip **32 GB RAM** to **16 GB RAM** on an 8 GB GPU to see the Floor 3 NVMe spill trap trigger immediately:
+
+<ZipfianHotExpertCacheLab client:load />
+
+<CommonMistake>
+  <strong>The Twin MoE Myths (Don't Fall for Either!):</strong>
+  <br />
+  <strong>Myth 1 ("35B-A3B only needs 3B worth of VRAM"):</strong> False! Only 3B weights fire per word, yet all <strong>35B total parameters (21.2 GB in Q4_K_M)</strong> must still live somewhere in VRAM + System RAM so the router can summon any specialist on the next word.
+  <br />
+  <strong>Myth 2 ("35B MoE will run slower than a 32B Dense model"):</strong> Also false! Single-user speed depends on <strong>active bytes read</strong>, not total file size. On a 24 GB GPU, 35B-A3B runs <strong>6.5x faster</strong> than 32B Dense; even streamed on an 8 GB GPU with 32 GB RAM, it easily outperforms a dense 32B model forced to offload whole layers!
+</CommonMistake>
+
+<Callout type="tip">
+  <strong>When is a Dense model still better than an MoE model?</strong> Pick a dense model (like <strong>Llama 3.1 8B</strong> or <strong>Qwen 3 32B</strong>) in three real situations: (1) your total VRAM + RAM budget is very tight (for example an 8 GB GPU with only 16 GB System RAM, where Llama 3.1 8B fits 100% inside VRAM with zero streaming), (2) you serve 32+ concurrent users at once where simultaneous requests wake up almost every specialist anyway, or (3) you want simpler single-GPU fine-tuning without router load-balancing overhead.
+</Callout>
+
+---
+
+<div id="moe-model-map" class="scroll-mt-24"></div>
+
+## Dense vs. MoE Head-to-Head & Flagship 2025-2026 Models
+
+Choosing between Dense and Sparse MoE models comes down to one simple trade-off: Dense models pack maximum quality per gigabyte of total memory, whereas Sparse MoE models deliver 3x to 6.5x faster single-user decode speeds and stream smoothly on 8 GB to 16 GB GPUs when paired with 32 GB+ System RAM.
+
+<VersusCard
+  left={{
+    name: "Dense Models",
+    badge: "Qwen 3 32B · Llama 3.3 70B",
+    icon: "layers",
+    accent: "violet",
+    pickIf: "Total VRAM + RAM is tight (like 8 GB VRAM + 16 GB RAM), you serve large multi-user batches, or you plan to fine-tune locally."
+  }}
+  right={{
+    name: "Sparse MoE Models",
+    badge: "Qwen 4 35B-A3B · gpt-oss 120B",
+    icon: "bolt",
+    accent: "emerald",
+    pickIf: "You want blazing single-user tok/s on a 24 GB GPU or Unified Mac, or want 35B+ smarts streaming smoothly on an 8-16 GB GPU + 32 GB RAM."
+  }}
+  metrics={[
+    { label: "Active / Word", leftLabel: "100% of weights", leftScore: 2, rightLabel: "4% to 9% active", rightScore: 5 },
+    { label: "1-User Speed", leftLabel: "~36 tok/s (32B)", leftScore: 2, rightLabel: "~235 tok/s (35B-A3B)", rightScore: 5 },
+    { label: "Memory Efficiency", leftLabel: "Compact per B", leftScore: 4, rightLabel: "Needs RAM for all rooms", rightScore: 3 },
+    { label: "8-16 GB GPU Fit", leftLabel: "Slow layer offload", leftScore: 2, rightLabel: "Fast 3-tier hot cache", rightScore: 5 },
+    { label: "Heavy Batching", leftLabel: "Predictable load", leftScore: 5, rightLabel: "Wakes most experts", rightScore: 3 }
+  ]}
+  verdict="For everyday solo coding and chat in 2026, Sparse MoE (like Qwen 4 35B-A3B) beats same-size Dense models by 4x to 6.5x in speed, as long as your PC has enough VRAM + System RAM to hold all specialist rooms without spilling to SSD."
+/>
+
+Modern MoE flagships also pair sparse routing with **KV-cache-shrinking attention** (covered in depth in [KV Cache & Context Window](/learn/kv-cache-context-window/)) so long chats stay tiny in memory:
+
+- **Qwen 4 35B-A3B** pairs `8 of 128` active experts (`3.0B` active) with a **Hybrid SSM** backbone (mixing selective state-space layers with attention to cut KV memory to just `20 MB / 1K tokens`) plus a `2.1 GB` O(1) lookup table. That makes it the standout 2026 workhorse for 8 GB to 24 GB PCs.
+- **gpt-oss 120B** ships natively in <KeyTerm id="mxfp4">MXFP4</KeyTerm> (an open 4-bit floating-point format requiring `61.8 GB` total, with `5.1B` active across `4 of 128` experts), gliding comfortably on a single 128 GB Mac Studio or NVIDIA DGX Spark at **~80 tok/s**.
+- **DeepSeek R1 671B** pairs `8 of 256` experts (`37B` active) with <KeyTerm id="mla">Multi-Head Latent Attention (MLA)</KeyTerm> (a compression trick that shrinks long-context KV cache by over 90% to `69 MB / 1K tokens`).
+
+<ComparisonTable
+  columns={[
+    "Model (Q4 / MXFP4)",
+    "Type",
+    "Total / Active Params",
+    "Memory Size",
+    "Active Read / Word",
+    "Best-Fit Rig & Speed"
+  ]}
+  rows={[
+    [
+      "Llama 3.1 8B (Q4_K_M)",
+      "Dense",
+      "8.0B / 8.0B (100%)",
+      "4.9 GB",
+      "~4.9 GB + GQA KV",
+      "8 GB GPU (~45-145 tok/s)"
+    ],
+    [
+      "Qwen 3 32B (Q4_K_M)",
+      "Dense",
+      "32.8B / 32.8B (100%)",
+      "19.9 GB",
+      "~19.9 GB + GQA KV",
+      "24 GB RTX 4090 (~36 tok/s)"
+    ],
+    [
+      "Qwen 4 35B-A3B (Q4_K_M)",
+      "Sparse MoE (8/128)",
+      "35.0B / 3.0B (8.6%)",
+      "21.2 GB (+2.1G O(1))",
+      "~2.2 GB + Hybrid SSM",
+      "8-16G+32G RAM (~36-98) / 24G (~235 tok/s)"
+    ],
+    [
+      "Llama 3.3 70B (Q4_K_M)",
+      "Dense",
+      "70.6B / 70.6B (100%)",
+      "42.8 GB",
+      "~42.8 GB + GQA KV",
+      "2x 24 GB GPU (~16 tok/s) / 64-128G Mac"
+    ],
+    [
+      "gpt-oss 120B (MXFP4)",
+      "Sparse MoE (4/128)",
+      "117.0B / 5.1B (4.4%)",
+      "61.8 GB",
+      "~3.2 GB + GQA KV",
+      "128 GB Mac M4 Max / DGX Spark (~80 tok/s)"
+    ],
+    [
+      "DeepSeek R1 671B (Q4_K_M)",
+      "Sparse MoE (8/256)",
+      "671.0B / 37.0B (5.5%)",
+      "406.0 GB",
+      "~23.0 GB + MLA KV",
+      "512 GB Mac (~18-22) / 8x H100 (~65 tok/s)"
+    ]
+  ]}
+/>
+
+Want to test **Qwen 4 35B-A3B** on your exact GPU and RAM combo right now? Launch our pre-filled [LLM VRAM & KV Cache Calculator for Qwen 4 35B-A3B on an 8 GB RTX 4060 with Strata](/tools/llm-vram-calculator/?model=qwen-4-35b-a3b&quant=q4_k_m&gpu=rtx-4060-8&rt=strata), or compare a [budget RTX 4060 laptop against cloud GPUs in the LLM Simulation Lab](/tools/llm-rig-lab/?preset=budget-laptop-rtx4060&model=qwen-4-35b-a3b).
+
+---
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See MoE Speed, Active Bytes & Zipfian Cache Math" tag="Optional Math">
+  **1. Single-Stream MoE Decode Speed (Full VRAM Fit):** When all weights fit inside GPU VRAM (for example Qwen 4 35B-A3B on a 24 GB RTX 4090), decode speed is bounded by GPU memory bandwidth <InlineMath latex="BW_{\text{gpu}}" /> divided by the *active* weight bytes read per token <InlineMath latex="W_{\text{active}}" /> plus the <InlineMath latex="KV_{\text{read}}" /> per step (with real-world kernel dispatch efficiency <InlineMath latex="\eta" />):
+
+  <MathBlock latex="\text{Decode}_{\text{tok/s}} \approx \frac{\eta \cdot BW_{\text{gpu}}}{W_{\text{active}} + KV_{\text{read}}}" />
+
+  Where total memory required is set by *total* parameters <InlineMath latex="P_{\text{total}}" /> and quantization bits-per-weight <InlineMath latex="b" />, while active weight traffic is set by <InlineMath latex="P_{\text{active}}" />:
+
+  <MathBlock latex="W_{\text{total}} \approx \frac{P_{\text{total}} \cdot b}{8}, \qquad W_{\text{active}} \approx \frac{P_{\text{active}} \cdot b}{8} + W_{\text{router/shared}}" />
+
+  **2. 3-Tier Zipfian Streaming Step Latency:** When only a fraction of routed experts fits inside the GPU hot cache, yielding a Zipfian hit rate <InlineMath latex="h \in [0, 1]" /> (computed from the cumulative power-law probability <InlineMath latex="p_i \propto i^{-s}" /> with empirical skew <InlineMath latex="s \approx 1.1\text{ to }1.3" />), the expected time per generated token becomes the weighted sum of VRAM hits and System RAM PCIe/CPU misses:
+
+  <MathBlock latex="t_{\text{step}} = t_{\text{vram\_hit}} + (1 - h) \cdot t_{\text{ram\_miss}}" />
+
+  Here <InlineMath latex="t_{\text{vram\_hit}} = \frac{W_{\text{backbone}} + h \cdot W_{\text{routed\_active}}}{\eta \cdot BW_{\text{gpu}}}" /> and <InlineMath latex="t_{\text{ram\_miss}} = \frac{W_{\text{routed\_active}}}{BW_{\text{pcie/ram}}}" />. Notice why increasing <InlineMath latex="h" /> from `0.0` (naive CPU offload) to `0.75` (Zipfian hot cache on 8 GB VRAM) cuts slow RAM transfer time by **4x** immediately, while any NVMe spill adds brutal random-IO latency that quickly dominates <InlineMath latex="t_{\text{step}}" />.
+</DeepDive>
+
+<DeepDive title="Run MoE Streaming Commands (llama.cpp, Strata & Basalt)" tag="Optional CLI">
+  Here are clean, ready-to-adapt commands for running **Qwen 4 35B-A3B** across three leading 2026 MoE streaming runtimes on an 8 GB to 16 GB consumer GPU with 32 GB System RAM:
+
+  <CodeBlock language="bash">{`# 1. Strata: 3-tier dynamic hot-expert cache + lazy O(1) SSD lookup table + KV streaming
+strata serve Qwen4-35B-A3B-Q4_K_M.gguf \\
+  --expert-cache auto \\
+  --ple-io ssd \\
+  --kv-streaming on
+
+# 2. llama.cpp (ClassLRU dynamic cache + static CPU fallback layers for 8 GB GPU)
+llama-server -m Qwen4-35B-A3B-Q4_K_M.gguf \\
+  -ngl 999 \\
+  --moe-cache-mib 3600 \\
+  --n-cpu-moe 32 \\
+  -c 32768 -fa on
+
+# 3. Basalt: Blackwell native NVFP4 + MoE hot cache + DFlash2 speculative decoding
+basalt serve Qwen4-35B-A3B-NVFP4 \\
+  --moe-cache-mib 10240 \\
+  --ple-io ssd \\
+  --speculative dflash2 \\
+  --kv-cache q4`}</CodeBlock>
+</DeepDive>
+
+---
+
+Now that you see how sparse routing separates **Total Memory** from **Active Speed**, what happens when you have *two* GPUs, mismatched cards (like an RTX 4090 + RTX 3060), or need to choose between **GPU Offloading (`-ngl` / `--n-cpu-moe`)**, **Tensor Parallelism (TP)**, and **Pipeline Parallelism (PP)**? Continue straight to [GPU Offloading & Multi-GPU Parallelism](/learn/gpu-offloading-parallelism/), or jump ahead to compare every streaming runtime in [Local LLM Engines Explained](/learn/local-llm-engines/).

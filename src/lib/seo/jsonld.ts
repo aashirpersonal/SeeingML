@@ -20,6 +20,9 @@ const AUTHOR_SCHEMA = {
     'Machine Learning',
     'Deep Learning',
     'Large Language Models',
+    'Local LLM Inference',
+    'LLM Quantization',
+    'GPU Memory Systems',
     'Linear Algebra',
     'Probability and Statistics',
     'Interactive Data Visualization',
@@ -41,12 +44,34 @@ const PUBLISHER_SCHEMA = {
   sameAs: ['https://github.com/aashirpersonal/SeeingML'],
 };
 
-export function chapterJsonLd(chapter: Chapter, rawUrl: string) {
+export interface ChapterJsonLdOptions {
+  readonly terms?: ReadonlyArray<{
+    readonly id: string;
+    readonly term: string;
+    readonly definition: string;
+  }>;
+  readonly domain?: Pick<Domain, 'id' | 'slug' | 'title'>;
+  readonly relatedToolUrls?: readonly string[];
+}
+
+export function chapterJsonLd(
+  chapter: Chapter,
+  rawUrl: string,
+  options?: ChapterJsonLdOptions,
+) {
   const url = ensureTrailingSlash(rawUrl);
   const graph: Record<string, unknown>[] = [];
+  const terms = options?.terms ?? [];
+  const domain = options?.domain;
+  const relatedToolUrls = options?.relatedToolUrls ?? [];
 
   graph.push(AUTHOR_SCHEMA);
   graph.push(PUBLISHER_SCHEMA);
+
+  const keywordThings = chapter.seo.keywords.slice(0, 8).map((kw) => ({
+    '@type': 'Thing',
+    name: kw,
+  }));
 
   graph.push({
     '@type': ['LearningResource', 'TechArticle'],
@@ -54,6 +79,7 @@ export function chapterJsonLd(chapter: Chapter, rawUrl: string) {
     headline: chapter.seo.title || chapter.title,
     name: chapter.title,
     description: chapter.seo.description || chapter.overview,
+    abstract: chapter.tagline,
     url,
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     image: {
@@ -62,9 +88,27 @@ export function chapterJsonLd(chapter: Chapter, rawUrl: string) {
       width: 1200,
       height: 630,
     },
-    about: {
-      '@type': 'Thing',
-      name: chapter.title,
+    about: [
+      {
+        '@type': 'Thing',
+        name: chapter.title,
+      },
+      ...keywordThings.slice(0, 4),
+    ],
+    ...(keywordThings.length > 4 ? { mentions: keywordThings.slice(4) } : {}),
+    ...(domain
+      ? {
+          isPartOf: {
+            '@type': 'Course',
+            name: domain.title,
+            url: `https://seeingml.com/learn/#${domain.slug}`,
+          },
+        }
+      : {}),
+    ...(relatedToolUrls.length > 0 ? { relatedLink: [...relatedToolUrls] } : {}),
+    speakable: {
+      '@type': 'SpeakableSpecification',
+      cssSelector: ['h1', '.ai-tldr-summary', '#common-questions'],
     },
     interactivityType: 'active',
     learningResourceType: 'Interactive visual guide',
@@ -85,6 +129,22 @@ export function chapterJsonLd(chapter: Chapter, rawUrl: string) {
     author: { '@id': 'https://seeingml.com/about/#author' },
     publisher: { '@id': 'https://seeingml.com/#publisher' },
   });
+
+  if (terms.length > 0) {
+    graph.push({
+      '@type': 'DefinedTermSet',
+      '@id': `${url}#glossary`,
+      name: `${chapter.shortTitle} Key Terms`,
+      url: `${url}#glossary`,
+      hasDefinedTerm: terms.map((t) => ({
+        '@type': 'DefinedTerm',
+        '@id': `${url}#term-${t.id}`,
+        name: t.term,
+        description: t.definition,
+        inDefinedTermSet: `${url}#glossary`,
+      })),
+    });
+  }
 
   if (chapter.faq && chapter.faq.length > 0) {
     graph.push({
@@ -121,6 +181,7 @@ export function chapterJsonLd(chapter: Chapter, rawUrl: string) {
 
 export function learnLibraryJsonLd(chapters: readonly Chapter[]) {
   const url = 'https://seeingml.com/learn/';
+  const totalLabs = chapters.reduce((sum, ch) => sum + (ch.interactiveCount ?? 4), 0);
   return [
     {
       '@context': 'https://schema.org',
@@ -131,8 +192,7 @@ export function learnLibraryJsonLd(chapters: readonly Chapter[]) {
           '@type': 'CollectionPage',
           '@id': `${url}#collection`,
           name: 'Interactive Machine Learning Guides | SeeingML',
-          description:
-            'Browse all 40 interactive visual machine learning guides and 160 hands-on labs covering regression, trees, neural networks, Transformers, prompt caching, 3D vector databases, and math.',
+          description: `Browse all ${chapters.length} interactive visual machine learning and local LLM guides across ${totalLabs} hands-on labs covering regression, trees, neural networks, Transformers, quantization, KV cache, MoE, and inference engines.`,
           url,
           inLanguage: 'en',
           isAccessibleForFree: true,
@@ -226,11 +286,115 @@ export function siteJsonLd() {
     alternateName: ['See ML', 'See Machine Learning'],
     url: 'https://seeingml.com/',
     description:
-      'Interactive visual learning platform for machine learning across 40 flagship guides, 160 hands-on labs, and free browser ML calculators.',
+      'Interactive visual learning platform for machine learning and local LLMs across 48 flagship guides, 176 hands-on labs, and free browser ML calculators.',
     inLanguage: 'en',
     publisher: { '@id': 'https://seeingml.com/#publisher' },
     author: { '@id': 'https://seeingml.com/about/#author' },
   };
+}
+
+export function homepageJsonLd(opts: {
+  totalGuides: number;
+  totalLabs: number;
+  domains: readonly Domain[];
+  tools: readonly InteractiveTool[];
+}) {
+  const { totalGuides, totalLabs, domains, tools } = opts;
+  const description = `Interactive visual learning platform for machine learning and local LLMs across ${totalGuides} flagship guides, ${totalLabs} hands-on labs, and ${tools.length} free browser ML tools.`;
+
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@graph': [
+        AUTHOR_SCHEMA,
+        PUBLISHER_SCHEMA,
+        {
+          '@type': 'WebSite',
+          '@id': 'https://seeingml.com/#website',
+          name: 'SeeingML',
+          alternateName: ['See ML', 'See Machine Learning'],
+          url: 'https://seeingml.com/',
+          description,
+          inLanguage: 'en',
+          publisher: { '@id': 'https://seeingml.com/#publisher' },
+          author: { '@id': 'https://seeingml.com/about/#author' },
+        },
+        {
+          '@type': 'WebPage',
+          '@id': 'https://seeingml.com/#webpage',
+          url: 'https://seeingml.com/',
+          name: 'SeeingML | Machine Learning & Local LLMs Explained Visually',
+          description,
+          inLanguage: 'en',
+          isPartOf: { '@id': 'https://seeingml.com/#website' },
+          about: [
+            { '@type': 'Thing', name: 'Machine Learning' },
+            { '@type': 'Thing', name: 'Deep Learning' },
+            { '@type': 'Thing', name: 'Local Large Language Models' },
+            { '@type': 'Thing', name: 'LLM Quantization' },
+            { '@type': 'Thing', name: 'KV Cache' },
+            { '@type': 'Thing', name: 'LLM Inference Hardware' },
+          ],
+          primaryImageOfPage: {
+            '@type': 'ImageObject',
+            url: 'https://seeingml.com/og/default.png',
+            width: 1200,
+            height: 630,
+          },
+          speakable: {
+            '@type': 'SpeakableSpecification',
+            cssSelector: ['h1', '#home-summary', '#home-tools-heading', '#home-curriculum-heading'],
+          },
+          mainEntity: { '@id': 'https://seeingml.com/#curriculum-list' },
+          publisher: { '@id': 'https://seeingml.com/#publisher' },
+          author: { '@id': 'https://seeingml.com/about/#author' },
+        },
+        {
+          '@type': 'ItemList',
+          '@id': 'https://seeingml.com/#curriculum-list',
+          name: 'SeeingML Interactive Learning Paths',
+          numberOfItems: domains.length,
+          itemListElement: domains.map((domain, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            item: {
+              '@type': 'Course',
+              name: domain.title,
+              description: domain.tagline,
+              url: `https://seeingml.com/learn/#${domain.slug}`,
+              isAccessibleForFree: true,
+              inLanguage: 'en',
+              provider: { '@id': 'https://seeingml.com/#publisher' },
+            },
+          })),
+        },
+        {
+          '@type': 'ItemList',
+          '@id': 'https://seeingml.com/#tools-list',
+          name: 'SeeingML Free Interactive ML Tools',
+          numberOfItems: tools.length,
+          itemListElement: tools.map((tool, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            item: {
+              '@type': 'WebApplication',
+              name: tool.title,
+              description: tool.tagline,
+              url: `https://seeingml.com/tools/${tool.slug}/`,
+              applicationCategory: tool.applicationCategory,
+              operatingSystem: 'Any',
+              isAccessibleForFree: true,
+              offers: {
+                '@type': 'Offer',
+                price: '0',
+                priceCurrency: 'USD',
+              },
+            },
+          })),
+        },
+      ],
+    },
+  ];
 }
 
 export function toolJsonLd(tool: InteractiveTool, rawUrl: string) {
@@ -329,7 +493,7 @@ export function toolsHubJsonLd(tools: readonly InteractiveTool[]) {
           '@id': `${url}#collection`,
           name: 'Interactive Machine Learning Tools & Calculators | SeeingML',
           description:
-            'Free browser ML tools: LLM Simulation Lab (rig optimizer, 145+ model ranker & VPS vs buy planner), LLM VRAM & KV Cache Calculator, and Confusion Matrix & ROC-AUC Playground.',
+            'Free browser ML tools: LLM Simulation Lab (rig optimizer, 150+ model ranker & VPS vs buy planner), LLM VRAM & KV Cache Calculator, and Confusion Matrix & ROC-AUC Playground.',
           url,
           inLanguage: 'en',
           isAccessibleForFree: true,

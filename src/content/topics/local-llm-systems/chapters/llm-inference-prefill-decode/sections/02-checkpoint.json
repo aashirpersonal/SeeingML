@@ -1,0 +1,53 @@
+{
+  "id": "llm-inference-prefill-decode-checkpoint",
+  "chapterId": "llm-inference-prefill-decode",
+  "type": "checkpoint",
+  "order": 2,
+  "estimatedMinutes": 1,
+  "title": "Quick Intuition Check",
+  "instructions": "Three quick real-world hardware scenarios. No grades, just test your intuition.",
+  "questions": [
+    {
+      "id": "pd-q1",
+      "type": "multiple-choice",
+      "question": "A teammate tests Qwen 3 32B (Q4_K_M) on a Mac Studio M4 Max (546 GB/s unified memory, 54 TFLOPS) and an RTX 4090 (1,008 GB/s VRAM, 330 TFLOPS). Both stream answers smoothly during chat, yet the Mac pauses nearly 6x longer before printing the first word on a 16K-token prompt. Why?",
+      "options": [
+        "Prefill (TTFT) is compute-bound (TFLOPS), where the RTX 4090 has ~6x more raw compute, whereas Decode (tok/s) is memory-bandwidth-bound (GB/s), where the M4 Max reaches more than half the 4090's speed",
+        "Apple Silicon disables its KV cache whenever a prompt exceeds 4,000 tokens",
+        "Decode speed is strictly determined by CPU clock frequency while Prefill uses SSD speed",
+        "The Mac automatically switches to FP32 weights whenever prompts get longer"
+      ],
+      "correct": 0,
+      "explanation": "Prefill multiplies the entire 16K prompt in parallel and saturates compute TFLOPS (~330 vs. ~54 TFLOPS, a ~6x gap). Once generation starts, Decode shifts to memory bandwidth (1,008 vs. 546 GB/s), so the M4 Max delivers a comfortable ~20 tok/s!",
+      "linkedObjective": "pd-obj-2"
+    },
+    {
+      "id": "pd-q2",
+      "type": "multiple-choice",
+      "question": "You deploy an internal LLM server on one RTX 4090 serving 4 simultaneous users. Why does moving from Static Batching to Continuous Batching dramatically boost total throughput without sacrificing answer quality?",
+      "options": [
+        "Continuous batching fills freed GPU slots on the very next decode tick after a short reply finishes, eliminating idle padding waste while sharing one weight read across all active users",
+        "Continuous batching truncates long essays to 4 tokens so every reply finishes together",
+        "Continuous batching drops 50% of the Transformer layers whenever 4 users connect",
+        "Static batching cannot run on NVIDIA GPUs and only runs on DDR5 CPUs"
+      ],
+      "correct": 0,
+      "explanation": "Static batching forces short 4-token replies to occupy idle padded slots until the slowest 14-token essay finishes. Continuous (iteration-level) batching immediately slides the next waiting request into the freed slot, keeping the GPU busy every tick while amortizing the 19.9 GB weight read across all active lanes.",
+      "linkedObjective": "pd-obj-3"
+    },
+    {
+      "id": "pd-q3",
+      "type": "multiple-choice",
+      "question": "Your team enables Speculative Decoding (draft k=4) on two workloads: a single-user local coding assistant (alpha ~0.80) and a busy 32-user production server whose GPU compute is already saturated by batching. What happens to each?",
+      "options": [
+        "The single-user coding assistant accelerates ~1.8x to 2.1x with identical output quality, while the 32-user compute-saturated server can actually slow down because verifying extra draft tokens competes for FLOPS",
+        "Both workloads double in speed and produce lower-accuracy rough summaries",
+        "Speculative decoding only works on creative poetry and breaks syntax in Python code",
+        "The 32-user server speeds up 10x while the single-user coding assistant cannot use speculative decoding"
+      ],
+      "correct": 0,
+      "explanation": "Speculative decoding works by spending idle GPU compute to verify k drafts inside one memory pass. At batch size 1 on predictable code (alpha ~0.80), ~90% of compute is idle so verification is nearly free. At batch size 32, Tensor Cores are already full, so extra draft verifications add compute congestion.",
+      "linkedObjective": "pd-obj-5"
+    }
+  ]
+}

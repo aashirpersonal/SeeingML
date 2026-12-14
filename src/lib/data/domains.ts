@@ -159,6 +159,33 @@ export const DOMAINS: readonly Domain[] = [
     updatedAt: '2026-12-06T00:00:00Z',
   },
   {
+    id: 'local-llm-systems',
+    slug: 'local-llm-systems',
+    title: 'Local LLMs & AI Hardware',
+    shortTitle: 'Local LLMs',
+    tagline: 'Run open AI models on your own GPU, Mac, or server: VRAM, every quantization format, KV cache cliffs, MoE streaming, offloading, and all 12 inference engines.',
+    description:
+      'Demystify every term you see when running LLMs locally without intimidating jargon: parameters and memory bandwidth, all 20+ quantization formats (GGUF Q4_K_M, IQ4_XS, AWQ, GPTQ, NVFP4, MXFP4, EXL3, MLX), KV cache cliffs and GQA/MLA, prefill vs. decode and speculative decoding, Mixture of Experts streaming, GPU offloading and TP vs. PP clusters, plus Ollama, llama.cpp, LM Studio, MLX, Strata, Basalt, vLLM, SGLang, and TensorRT-LLM.',
+    outcome:
+      'Size VRAM and KV cache confidently, pick the right quantization format, diagnose slow decode or OOM crashes, and choose the best local runner or production serving engine for any hardware.',
+    category: 'path',
+    flagshipHref: '/learn/local-llm-hardware/',
+    overviewMdx: '',
+    icon: '',
+    color: 'var(--color-domain-8)',
+    order: 6,
+    topics: ['local-llm-systems'],
+    prerequisiteDomains: [],
+    seo: makeSeo(
+      'Local LLMs & AI Hardware',
+      'Learn how local LLMs run on real hardware visually: VRAM, GGUF and NVFP4 quantization, KV cache, MoE streaming, GPU offloading, Ollama, llama.cpp, vLLM, and SGLang.',
+      'local-llm-systems',
+    ),
+    status: 'published',
+    publishedAt: '2026-12-13T00:00:00Z',
+    updatedAt: '2026-12-13T00:00:00Z',
+  },
+  {
     id: 'math-toolkit',
     slug: 'math-toolkit',
     title: 'Visual Math Toolkit',
@@ -173,7 +200,7 @@ export const DOMAINS: readonly Domain[] = [
     overviewMdx: '',
     icon: '',
     color: 'var(--color-domain-4)',
-    order: 6,
+    order: 7,
     topics: ['vectors', 'matrices', 'derivatives'],
     prerequisiteDomains: [],
     seo: makeSeo(

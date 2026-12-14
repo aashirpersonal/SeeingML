@@ -400,5 +400,393 @@
       "hnsw"
     ],
     "introducedIn": "vector-databases"
+  },
+  {
+    "id": "vram",
+    "term": "VRAM (Video RAM)",
+    "definition": "Ultra-fast memory mounted directly on a graphics card (GPU). An LLM's weights and KV cache must fit inside VRAM for peak speed; spilling into regular System RAM forces data over the much slower PCIe bus.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "memory-bandwidth",
+      "unified-memory",
+      "gpu-offloading"
+    ],
+    "introducedIn": "local-llm-hardware"
+  },
+  {
+    "id": "memory-bandwidth",
+    "term": "Memory Bandwidth (GB/s)",
+    "definition": "How many gigabytes of data a GPU or chip can read from memory every second. Because single-user LLM text generation must read all active weights once per output token, memory bandwidth is the main speed limit of local decode.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "vram",
+      "decode-throughput",
+      "unified-memory"
+    ],
+    "introducedIn": "local-llm-hardware"
+  },
+  {
+    "id": "unified-memory",
+    "term": "Unified Memory",
+    "definition": "A single shared high-bandwidth memory pool accessed directly by both CPU and GPU without copying data across PCIe (used in Apple Silicon M1-M5 Macs, NVIDIA DGX Spark, and AMD Strix Halo).",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "vram",
+      "memory-bandwidth",
+      "apple-mlx"
+    ],
+    "introducedIn": "local-llm-hardware"
+  },
+  {
+    "id": "llm-quantization",
+    "term": "LLM Quantization",
+    "definition": "Compressing model weights from 16-bit floating-point numbers (FP16/BF16) into smaller 8-bit, 4-bit, or 2-bit formats so the model needs 2x to 6x less VRAM and generates tokens proportionally faster with minimal accuracy loss.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gguf",
+      "q4-k-m",
+      "nvfp4",
+      "awq"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "gguf",
+    "term": "GGUF (GPT-Generated Unified Format)",
+    "definition": "The universal single-file binary format created for llama.cpp (and used by Ollama and LM Studio) that bundles quantized model weights, tokenizer vocabulary, and metadata for fast memory-mapped loading across GPUs and CPUs.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "safetensors",
+      "q4-k-m",
+      "imatrix",
+      "llm-quantization"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "safetensors",
+    "term": "Safetensors",
+    "definition": "Hugging Face's safe, zero-copy tensor file format that stores raw model weights (BF16, FP8, AWQ, GPTQ, NVFP4, MXFP4) without executable pickle code, used natively by vLLM, SGLang, TensorRT-LLM, and PyTorch.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gguf",
+      "awq",
+      "nvfp4"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "q4-k-m",
+    "term": "Q4_K_M",
+    "definition": "The most popular GGUF 4-bit mixed K-quant (~4.85 bits per weight average). It stores most weights in 4-bit super-blocks while keeping sensitive attention and feed-forward tensors at 6-bit for the best size-to-quality balance.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gguf",
+      "imatrix",
+      "llm-quantization"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "imatrix",
+    "term": "Importance Matrix (imatrix)",
+    "definition": "A calibration pass measured on real text that records which individual weights matter most for model accuracy, letting compact I-quants (like IQ4_XS and IQ2_S) spend extra precision on critical weights.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gguf",
+      "q4-k-m",
+      "llm-quantization"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "nvfp4",
+    "term": "NVFP4",
+    "definition": "NVIDIA Blackwell's hardware-native 4-bit floating-point format (~4.5 bpw) using tiny 16-weight micro-blocks with FP8 block scales and a global FP32 scale, delivering near-FP8 accuracy at 4-bit Tensor Core speed.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "mxfp4",
+      "llm-quantization",
+      "safetensors"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "mxfp4",
+    "term": "MXFP4",
+    "definition": "An Open Compute Project (OCP) microscaling 4-bit float format (~4.25 bpw) that shares one 8-bit exponent across every 32 weights, supported natively by modern FP4 models like gpt-oss-120b.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "nvfp4",
+      "llm-quantization",
+      "safetensors"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "awq",
+    "term": "AWQ (Activation-Aware Weight Quantization)",
+    "definition": "A 4-bit GPU quantization method that identifies the top ~1% most active weight channels from calibration activations and scales them up before rounding, preserving accuracy for fast vLLM and SGLang serving.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gptq",
+      "safetensors",
+      "llm-quantization"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "gptq",
+    "term": "GPTQ",
+    "definition": "A layer-by-layer 4-bit post-training quantization algorithm that uses second-order Hessian error compensation to adjust neighboring weights whenever a weight is rounded.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "awq",
+      "safetensors",
+      "llm-quantization"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "exl3",
+    "term": "EXL3 (ExLlamaV3 Trellis Quantization)",
+    "definition": "ExLlamaV3's trellis-coded quantization format that packs NVIDIA CUDA weights at exact fractional bit rates (such as 3.0, 4.0, or 6.0 bpw) for top quality-per-bit when a model fits entirely in VRAM.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gguf",
+      "llm-quantization"
+    ],
+    "introducedIn": "llm-quantization"
+  },
+  {
+    "id": "apple-mlx",
+    "term": "Apple MLX",
+    "definition": "Apple's open-source array and LLM framework designed specifically for Apple Silicon unified memory, offering native 4-bit/8-bit formats and zero-copy Metal kernels that typically run 15% to 25% faster than Metal llama.cpp.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "unified-memory",
+      "llm-quantization"
+    ],
+    "introducedIn": "local-llm-engines"
+  },
+  {
+    "id": "kv-cache",
+    "term": "KV Cache (Key-Value Cache)",
+    "definition": "A GPU memory buffer storing the computed Key and Value attention vectors of every past token so an LLM can generate each new token without re-reading the entire conversation from Token 1.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gqa",
+      "mla",
+      "sliding-window-attention",
+      "paged-attention"
+    ],
+    "introducedIn": "kv-cache-context-window"
+  },
+  {
+    "id": "gqa",
+    "term": "GQA (Grouped-Query Attention)",
+    "definition": "An attention architecture where multiple Query heads share a smaller group of Key and Value heads, cutting KV cache memory usage by 4x to 8x compared to standard Multi-Head Attention (MHA).",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "kv-cache",
+      "mla",
+      "sliding-window-attention"
+    ],
+    "introducedIn": "kv-cache-context-window"
+  },
+  {
+    "id": "mla",
+    "term": "MLA (Multi-Head Latent Attention)",
+    "definition": "DeepSeek's compressed attention mechanism that projects Key and Value vectors down into a single tiny shared latent vector in KV cache, reducing long-context memory by over 90% vs. standard MHA.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "kv-cache",
+      "gqa"
+    ],
+    "introducedIn": "kv-cache-context-window"
+  },
+  {
+    "id": "sliding-window-attention",
+    "term": "Sliding Window Attention (SWA)",
+    "definition": "An attention pattern where most layers only attend to the most recent W tokens (for example 1,024 or 4,096 tokens), capping their KV cache memory to a flat constant size even at long context lengths.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "kv-cache",
+      "gqa"
+    ],
+    "introducedIn": "kv-cache-context-window"
+  },
+  {
+    "id": "flash-attention",
+    "term": "FlashAttention",
+    "definition": "An IO-aware attention kernel that tiles Q, K, and V matrices inside ultra-fast on-chip GPU SRAM instead of writing massive N x N attention score matrices to slower HBM VRAM, dramatically speeding up long prompts and saving memory.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "kv-cache",
+      "prefill-ttft"
+    ],
+    "introducedIn": "kv-cache-context-window"
+  },
+  {
+    "id": "prefill-ttft",
+    "term": "Prefill & Time-To-First-Token (TTFT)",
+    "definition": "The first phase of LLM inference, where the GPU processes all prompt tokens in parallel to build the initial KV cache. Prefill is compute-bound (TFLOPS) and determines how long you wait before the first word appears.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "decode-throughput",
+      "kv-cache",
+      "flash-attention"
+    ],
+    "introducedIn": "llm-inference-prefill-decode"
+  },
+  {
+    "id": "decode-throughput",
+    "term": "Decode & Tokens per Second (tok/s)",
+    "definition": "The second phase of LLM inference, generating one output token at a time. At batch size 1, decode is memory-bandwidth-bound because the GPU must read all active model weights from VRAM for every single token.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "prefill-ttft",
+      "memory-bandwidth",
+      "speculative-decoding"
+    ],
+    "introducedIn": "llm-inference-prefill-decode"
+  },
+  {
+    "id": "continuous-batching",
+    "term": "Continuous Batching",
+    "definition": "Iteration-level scheduling used by vLLM, SGLang, and TensorRT-LLM that immediately slots a waiting user into an active batch the moment another request finishes, eliminating idle GPU padding bubbles.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "paged-attention",
+      "decode-throughput"
+    ],
+    "introducedIn": "llm-inference-prefill-decode"
+  },
+  {
+    "id": "speculative-decoding",
+    "term": "Speculative Decoding & MTP",
+    "definition": "An exact acceleration technique where a lightweight draft model or built-in Multi-Token Prediction (MTP / DFlash2) head guesses several tokens ahead and the main model verifies them in one parallel pass, speeding up decode 1.4x to 2.2x with zero quality loss.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "decode-throughput",
+      "memory-bandwidth"
+    ],
+    "introducedIn": "llm-inference-prefill-decode"
+  },
+  {
+    "id": "mixture-of-experts",
+    "term": "Mixture of Experts (MoE)",
+    "definition": "A sparse Transformer architecture that replaces one huge feed-forward block with dozens of smaller specialist sub-networks (experts) plus a router that activates only the top K experts per token, giving large-model knowledge at small-model speed.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gpu-offloading",
+      "decode-throughput"
+    ],
+    "introducedIn": "mixture-of-experts-moe"
+  },
+  {
+    "id": "gpu-offloading",
+    "term": "GPU Offloading (-ngl / --n-cpu-moe)",
+    "definition": "Splitting a model between GPU VRAM and host CPU System RAM when it cannot fit in VRAM alone. Offloading only cold MoE experts (--n-cpu-moe) or caching hot experts in VRAM is dramatically faster than offloading dense attention layers (-ngl).",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "vram",
+      "mixture-of-experts",
+      "pipeline-parallelism"
+    ],
+    "introducedIn": "gpu-offloading-parallelism"
+  },
+  {
+    "id": "tensor-parallelism",
+    "term": "Tensor Parallelism (TP)",
+    "definition": "Slicing every individual layer matrix across multiple GPUs so all cards compute each token in parallel. TP multiplies decode speed but requires two fast AllReduce syncs per layer, making high-speed NVLink, PCIe, or 200G RDMA essential.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "pipeline-parallelism",
+      "gpu-offloading"
+    ],
+    "introducedIn": "gpu-offloading-parallelism"
+  },
+  {
+    "id": "pipeline-parallelism",
+    "term": "Pipeline Parallelism (PP)",
+    "definition": "Assigning whole consecutive groups of layers to different GPUs or machines (for example layers 1-40 on GPU 0 and 41-80 on GPU 1). PP only sends one small activation vector per device boundary, making it resilient over slower PCIe or Ethernet links.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "tensor-parallelism",
+      "gpu-offloading"
+    ],
+    "introducedIn": "gpu-offloading-parallelism"
+  },
+  {
+    "id": "paged-attention",
+    "term": "PagedAttention",
+    "definition": "vLLM's virtual-memory-style KV cache manager that divides each conversation's KV cache into small fixed-size pages stored non-contiguously in VRAM, eliminating up to 60-80% memory fragmentation waste under high concurrency.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "kv-cache",
+      "continuous-batching",
+      "radix-attention"
+    ],
+    "introducedIn": "llm-serving-engines"
+  },
+  {
+    "id": "radix-attention",
+    "term": "RadixAttention",
+    "definition": "SGLang's prefix-tree KV cache architecture that indexes cached prompt prefixes as shared tree branches in VRAM, automatically reusing system prompts, tool schemas, and RAG documents across concurrent multi-turn and agent requests.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "paged-attention",
+      "kv-cache",
+      "continuous-batching"
+    ],
+    "introducedIn": "llm-serving-engines"
+  },
+  {
+    "id": "moe-expert-streaming",
+    "term": "3-Tier MoE Expert Streaming",
+    "definition": "A memory hierarchy used by Strata, Basalt, and llama.cpp ClassLRU that pins shared backbone layers in VRAM, caches the hottest Zipfian routed experts in leftover GPU VRAM, and streams colder experts on demand from System RAM or NVMe SSD.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "mixture-of-experts",
+      "gpu-offloading",
+      "vram"
+    ],
+    "introducedIn": "mixture-of-experts-moe"
+  },
+  {
+    "id": "sparse-lookup-table",
+    "term": "O(1) Sparse Lookup Table (Engram / N-gram / PLE)",
+    "definition": "A large token-indexed embedding table read once per generated token in O(1) constant time. Because each token fetches only a tiny slice, it can live in Host RAM or NVMe SSD Direct I/O with minimal decode slowdown.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "mixture-of-experts",
+      "moe-expert-streaming"
+    ],
+    "introducedIn": "mixture-of-experts-moe"
+  },
+  {
+    "id": "llama-cpp",
+    "term": "llama.cpp",
+    "definition": "The foundational open-source C++/GGML local LLM inference engine supporting GGUF quantization, CUDA, Metal, Vulkan, ROCm, CPU AVX-512, partial layer offloading (-ngl), ClassLRU MoE caching, and RPC clustering.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "gguf",
+      "ollama",
+      "gpu-offloading"
+    ],
+    "introducedIn": "local-llm-engines"
+  },
+  {
+    "id": "ollama",
+    "term": "Ollama",
+    "definition": "A beginner-friendly local LLM runner and background API daemon that pulls pre-packaged GGUF models with one command and executes them through an embedded llama.cpp backend.",
+    "primaryDomain": "local-llm-systems",
+    "relatedTerms": [
+      "llama-cpp",
+      "gguf",
+      "apple-mlx"
+    ],
+    "introducedIn": "local-llm-engines"
   }
 ]

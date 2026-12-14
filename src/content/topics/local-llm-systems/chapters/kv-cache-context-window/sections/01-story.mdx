@@ -1,0 +1,230 @@
+---
+id: "kv-cache-context-window-story"
+chapterId: "kv-cache-context-window"
+type: "narrative"
+order: 1
+title: "KV Cache & Context Window Explained: Memory Cliffs, GQA & MLA"
+estimatedMinutes: 9
+keyPoints:
+  - "KV Cache stores one Key (search label) and one Value (meaning vector) per past token in VRAM, turning slow quadratic O(N²) re-reading into fast linear O(N) generation."
+  - "Model weights stay fixed, while KV cache grows linearly with context length and batch size: at 128K FP16, Qwen 3 32B's KV cache (32.0 GB) outweighs its own 19.9 GB 4-bit weights."
+  - "Modern attention blueprints shrink KV cache up to 38x: GQA shares KV heads across queries, Sliding Window Attention caps local layers at 1K tokens, MLA caches 512-dim latents, and Hybrid SSM keeps 75% of layers at constant O(1) memory."
+  - "FlashAttention cuts temporary attention score memory from O(N²) to O(N) using on-chip SRAM tiles, while FP8/Q8 KV quantization (2x smaller), Q4 KV (~3.6x smaller), and KV offloading rescue tight GPUs from OOM crashes."
+---
+
+import { StickyNoteKvGrowthLab } from '@components/labs/kv-cache-context-window/StickyNoteKvGrowthLab';
+import { AttentionCompressionLab } from '@components/labs/kv-cache-context-window/AttentionCompressionLab';
+
+Imagine you are co-writing a 400-page mystery novel, one word at a time. Before writing word #50,001, you have two ways to stay consistent with every clue so far:
+
+1. **No notes (KV Cache OFF):** Flip back to Page 1 and re-read all 50,000 words from scratch before writing a single new word. Then re-read all 50,001 words before writing word #50,002. Your writing speed collapses to a crawl!
+2. **Color-coded sticky notes (KV Cache ON):** Each time you finish a word, you jot one tiny sticky note summarizing who it is and what it means, then pin it to your desk. To write word #50,001, you just scan the sticky notes already sitting on your desk and add one new note.
+
+Every local LLM you run uses this sticky-note trick across its **context window** (the total conversation memory limit covering both your prompt and the model's reply, measured in **tokens**, which are words or word-pieces). There is just one catch: **your GPU's desk is a fixed size.** As we saw in [Chapter 1: Local LLM Hardware](/learn/local-llm-hardware/), a graphics card holds your AI inside fast **VRAM** (video memory). Paste a 128K-token codebase onto a 24 GB card, and suddenly your pile of sticky notes grows *larger than the entire AI model itself*, shoving your GPU straight off an **OOM** (*Out-Of-Memory crash*, where the graphics card runs out of space and halts your run).
+
+<div id="sticky-note-kv" class="scroll-mt-24"></div>
+
+## What Is KV Cache in LLMs? (And Why Context Length Causes OOM Crashes)
+
+An LLM <KeyTerm id="kv-cache">KV cache</KeyTerm> stores precomputed Key and Value vectors for every previous token in GPU <KeyTerm id="vram">VRAM</KeyTerm> so generation never recomputes earlier words. That turns slow quadratic re-reading into linear speed, yet carries a hidden memory bill: at 128K context in FP16, Qwen 3 32B requires 32.0 GB of KV cache, exceeding its 19.9 GB 4-bit weights.
+
+Inside [Self-Attention](/learn/self-attention/), every token gets turned into three compact **vectors** (short lists of numbers) inside every neural layer:
+
+- **Query (`Q`):** *"What information am I looking for right now?"* (computed only for the newest token).
+- **Key (`K`):** *"Here is my searchable label."* (like the colored tab on a sticky note).
+- **Value (`V`):** *"Here is my actual meaning if you pick me."* (the note written underneath the tab).
+
+Because earlier words in a prompt never change once the model finishes reading them during <KeyTerm id="prefill-ttft">prefill</KeyTerm> (the initial prompt-reading phase covered in [Chapter 4: LLM Inference](/learn/llm-inference-prefill-decode/)), their **Key** and **Value** vectors stay frozen forever! Pinning them inside GPU VRAM means typing out each new output word during <KeyTerm id="decode-throughput">decode</KeyTerm> (the one-token-at-a-time generation phase) only computes `1` fresh sticky note instead of re-scanning all `N` previous words. (And if you reuse those exact same prefix sticky notes *across separate API requests*, that is [Prompt Caching](/learn/prompt-caching/)!)
+
+So why does a `19.9 GB` 4-bit quantized model (see [Chapter 2: LLM Quantization](/learn/llm-quantization/)) suddenly crash a `24 GB` RTX 4090 (`23.0 GB` usable VRAM after operating-system display reserves) the moment you paste a long document? Because **model weights stay fixed, while KV cache grows linearly with context length and multiplies by batch size** (the number of parallel chats running at once). At uncompressed 16-bit (**FP16**) precision, Qwen 3 32B adds `256 MB` of KV sticky notes for every `1,024` tokens. At `8K` context, that is a snug `2.0 GB` (`22.4 GB` total with `0.5 GB` runtime overhead). Drag chat length to `16K` or `32K`, and your KV stack spills past `23.0 GB` into an instant Out-Of-Memory crash!
+
+Test this live in **Lab 1**: drag the **Chat Length** slider from `4K` to `128K` to watch sticky notes push a 24 GB GPU desk over its red cliff, or flip **KV Cache OFF** to see why skipping sticky notes forces slow re-reading from Word 1.
+
+<StickyNoteKvGrowthLab client:load />
+
+*(Notice why multi-user servers like vLLM and SGLang in [Chapter 8: LLM Serving Engines](/learn/llm-serving-engines/) pair KV cache with <KeyTerm id="paged-attention">PagedAttention</KeyTerm>: instead of reserving one giant empty contiguous slab per user, PagedAttention stores sticky notes in tiny flexible memory pages so zero VRAM goes wasted on fragmentation.)*
+
+---
+
+<div id="mha-gqa-swa-mla" class="scroll-mt-24"></div>
+
+## How Modern Models Shrink KV Cache: MHA vs. GQA vs. Sliding Window Attention vs. MLA
+
+Modern LLMs cut 128K FP16 KV cache memory by up to 38x compared to classic Multi-Head Attention (100.0 GB on Llama 2 13B). <KeyTerm id="gqa">Grouped-Query Attention</KeyTerm> shares KV heads (32.0 GB on Qwen 3 32B), <KeyTerm id="sliding-window-attention">Sliding Window Attention</KeyTerm> caps local layers (10.4 GB on Gemma 3 27B), DeepSeek <KeyTerm id="mla">MLA</KeyTerm> compresses latents (8.6 GB on 671B), and Hybrid SSM needs just 2.65 GB.
+
+Inside every neural layer, an LLM runs dozens of **attention heads**: parallel reading spotlights that each scan your text for different patterns (one spotlight might track grammar, another tracks pronouns, and another matches code brackets). Early open models like **Llama 2** hit a brutal memory wall because they used **Multi-Head Attention (MHA)**, where every single Query spotlight demanded its own private copy of Key and Value sticky notes. Over the last three years, model architects invented four clever ways to pack the exact same intelligence into a tiny fraction of KV VRAM:
+
+1. **MHA (Llama 2 era, 1:1 heads):** 40 Query heads require 40 separate Key heads and 40 separate Value heads. Even a small 13B model burns `800 MB` per 1K tokens (`100.0 GB` at 128K!).
+2. **GQA (Llama 3.1 / 3.3 & Qwen 3, 4x to 8x sharing):** Instead of giving every reading spotlight its own private notebook, 8 Query heads share `1` single Key/Value head. Qwen 3 32B has 64 Query heads yet stores only `8` KV heads, slicing KV cache by **8x** (`256 MB / 1K` instead of `2,048 MB / 1K`).
+3. **Sliding Window Attention (Gemma 3 & Gemma 4, 5:1 local-to-global):** Most layers only need nearby words to understand grammar and local logic. In Gemma 3 27B, 52 out of 62 layers cap their memory to a rolling `1,024`-token window (dropping older sticky notes once they slide past the frame so those layers freeze at `0.41 GB` forever!), while 10 interleaved global layers keep full 128K memory to track long-range plot twists (`80 MB / 1K`).
+4. **MLA (DeepSeek R1 & V4, Latent Funnel):** Instead of caching huge raw Key and Value heads, DeepSeek squeezes every token through a narrow funnel into a single compact `512`-number **latent vector** (a tightly zipped summary, plus `64` position numbers) and caches *only* that tiny capsule! During attention, matrix math expands it on the fly. Result: a massive **671B** frontier model uses just `69 MB / 1K` (`8.6 GB` at 128K, over 93% smaller than MHA!).
+5. **Hybrid SSM / DeltaNet (Qwen 4 35B-A3B, 3:1 Constant State):** State-space and linear-attention layers fold past tokens into one fixed-size **recurrent state** (a rolling summary box of `~0.15 GB` total that updates in place and **never grows**, whether you paste 8K or 256K tokens!). Keeping only 1 in 4 layers as full GQA drops linear KV growth to an astonishing `20 MB / 1K` (`2.65 GB` total at 128K).
+
+Click through all five blueprints in **Lab 2** and flip the **FP16 vs. Q4 KV** toggle to watch a massive `100 GB` 128K KV cache tower collapse all the way down to under `1 GB`:
+
+<AttentionCompressionLab client:load />
+
+Here is the exact FP16 KV cache scoreboard across all five generations (batch size `1`, calibrated against SeeingML's reference architectures):
+
+<ComparisonTable
+  columns={[
+    "Architecture",
+    "Representative Model",
+    "FP16 KV / 1K Tokens",
+    "KV Cache @ 32K",
+    "KV Cache @ 128K",
+    "Core Compression Trick"
+  ]}
+  rows={[
+    [
+      "MHA (Classic)",
+      "Llama 2 13B (40L, 40 KV heads)",
+      "800 MB",
+      "25.0 GB",
+      "100.0 GB",
+      "None: 1 private KV head per Query head"
+    ],
+    [
+      "GQA (8x Share)",
+      "Qwen 3 32B (64L, 8 KV heads)",
+      "256 MB",
+      "8.0 GB",
+      "32.0 GB",
+      "8 Query heads share 1 Key/Value head"
+    ],
+    [
+      "SWA (5:1 Local/Global)",
+      "Gemma 3 27B (52 local + 10 global)",
+      "80 MB + 0.41 GB cap",
+      "2.91 GB",
+      "10.4 GB",
+      "52 layers drop tokens past 1,024-token window"
+    ],
+    [
+      "MLA (Latent Cache)",
+      "DeepSeek R1 671B (61L, 512-dim)",
+      "69 MB",
+      "2.16 GB",
+      "8.6 GB",
+      "Caches 1 compressed 512-dim latent vector"
+    ],
+    [
+      "Hybrid SSM / DeltaNet",
+      "Qwen 4 35B-A3B (30 SSM + 10 GQA)",
+      "20 MB + 0.15 GB state",
+      "0.78 GB",
+      "2.65 GB",
+      "75% layers use constant O(1) recurrent state"
+    ]
+  ]}
+/>
+
+---
+
+<div id="kv-quant-flash" class="scroll-mt-24"></div>
+
+## FlashAttention, KV Cache Quantization (FP16 vs. Q8 vs. Q4) & KV Offloading
+
+Three runtime defenses rescue long-context OOM crashes without changing your model. <KeyTerm id="flash-attention">FlashAttention</KeyTerm> tiles attention math inside ultra-fast on-chip SRAM (~19 TB/s), cutting temporary attention memory from O(N²) to O(N) with exact accuracy. KV cache quantization compresses sticky notes from FP16 down to Q8 (2x smaller, ~99.8% quality) or Q4 (~3.6x smaller), while KV offloading parks overflow history in system RAM.
+
+To see why **FlashAttention** matters so much at long context, picture the two kinds of memory inside your graphics card: **HBM VRAM** (your GPU's large main memory, running around `~1 TB/s`) and **SRAM** (a tiny, ultra-fast `~20 MB` on-chip scratchpad sitting right next to the math cores, blazing at `~19 TB/s`). Classic attention multiplies every token against every other token and writes a gigantic `N x N` attention score table back and forth to slower main HBM VRAM. At `128K` tokens across 32 heads, that temporary table alone would explode to **1,024 GB**! FlashAttention fixes this completely without losing a single bit of mathematical accuracy:
+
+<VisualStepFlow
+  title="How FlashAttention Works in 3 Steps (Exact Math, Zero Giant N x N Grid)"
+  steps={[
+    {
+      step: "Step 1",
+      icon: "layers",
+      accent: "violet",
+      title: "Slice Into Tiny Tiles",
+      caption: "Split the massive Query, Key, and Value tables into small bite-sized tiles that fit comfortably inside the GPU's tiny on-chip SRAM scratchpad."
+    },
+    {
+      step: "Step 2",
+      icon: "chip",
+      accent: "teal",
+      title: "Compute Inside Fast On-Chip SRAM",
+      caption: "Multiply each tile and update running attention scores (softmax) right inside blazing-fast ~19 TB/s on-chip SRAM, skipping slow round trips to main HBM VRAM."
+    },
+    {
+      step: "Step 3",
+      icon: "sparkles",
+      accent: "emerald",
+      title: "Write Final Output Only",
+      caption: "Save only the finished output vectors back to main VRAM. The giant N x N score grid is never built in memory, delivering identical answers 2x to 4x faster."
+    }
+  ]}
+/>
+
+Once FlashAttention is switched on (`-fa on` in `llama.cpp`), you also unlock two more everyday memory-saving levers:
+
+- **KV Cache Quantization (`-ctk` / `-ctv`):** Just like [Chapter 2: LLM Quantization](/learn/llm-quantization/) shrinks model weights from 16 bits down to 8 or 4 bits, **KV quantization** compresses your saved sticky notes from 16-bit numbers (**FP16**) down to 8-bit or 4-bit numbers (`-ctk` sets the Key cache precision; `-ctv` sets the Value cache precision).
+  - **`Q8_0` / `FP8` (2x smaller, ~99.8% quality):** Cuts KV memory roughly in half (`~1.0` to `1.06` bytes per value) with virtually no noticeable quality drop. For almost every consumer GPU, 8-bit KV cache (`-ctk q8_0 -ctv q8_0` in `llama.cpp`, `--kv-cache-dtype fp8` in vLLM/SGLang) is a safe everyday default.
+  - **`Q4_0` (~3.6x smaller, OOM rescue):** Shrinks KV memory down to `~0.56` bytes per value (including tiny shared scale numbers). Essential when fitting `32K` to `128K` context onto tight `16 GB` or `24 GB` GPUs, though test dense needle-in-a-haystack code search since 4-bit Value notes can add slight recall noise.
+- **KV Offloading (`--kv-offload` / `-nkvo`):** If even 4-bit KV notes overflow your graphics card, you can turn off GPU KV placement (`-nkvo` in `llama.cpp`, or `--kv-offload` / `--kv-streaming` depending on your engine) to park cold KV notes inside your computer's larger main **DDR5 system RAM**. Generation slows down whenever cold pages cross the **PCIe** motherboard slot between CPU RAM and GPU, yet you completely prevent OOM crashes!
+
+<Callout type="insight">
+  **The 3-step OOM rescue checklist:** (1) Always enable FlashAttention (`-fa on` in `llama.cpp` or `OLLAMA_FLASH_ATTENTION=1`) so quantized Value caches are unlocked. (2) Default to `-ctk q8_0 -ctv q8_0` for a nearly lossless 2x KV shrink, or drop to `-ctk q4_0 -ctv q4_0` (~3.6x smaller) on tight 16 GB to 24 GB cards. (3) Only fall back to host-RAM KV offloading (`-nkvo` / `--kv-offload`) when quantized KV still spills past usable VRAM.
+</Callout>
+
+<CommonMistake>
+  **Never crank your default context window to `128K` when you only chat in `8K`!** Most local runtimes (including Ollama `num_ctx 131072` and `llama-server -c 131072`) pre-allocate the full KV cache buffer up front at startup. Setting `128K` context on Llama 3.1 8B in FP16 immediately reserves **16.0 GB of VRAM** before you even type "Hello", crashing an 8 GB or 16 GB GPU unnecessarily! Keep your everyday default at `8K` or `16K` with 8-bit KV (`q8_0`), and only spin up `64K` to `128K` sessions when feeding giant codebases or PDFs.
+</CommonMistake>
+
+<Callout type="tip">
+  **Test your exact GPU + model + KV budget before downloading:** Try this pre-filled extreme long-context build in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/?model=qwen-3.6-27b&quant=q3_k_m&kv=q4&ctx=262144&gpu=rx-9070-xt-16&rt=llamacpp) (256K context with Q4 KV on a 16 GB RX 9070 XT!), or compare real multi-user decode speeds and hardware upgrades inside the [LLM Rig Simulation Lab](/tools/llm-rig-lab/).
+</Callout>
+
+---
+
+<div id="formula-and-code" class="scroll-mt-24"></div>
+
+<DeepDive title="See the Exact KV Cache Memory Formula" tag="Optional Math">
+  **1. Standard MHA & GQA KV Cache Size (Exact Bytes):** For a Transformer with <InlineMath latex="L" /> layers, <InlineMath latex="n_{\text{kv}}" /> Key-Value heads per layer, head dimension <InlineMath latex="d_{\text{head}}" />, context sequence length <InlineMath latex="S" />, batch size <InlineMath latex="B" />, and <InlineMath latex="b_{\text{elem}}" /> bytes per element (`2` for FP16/BF16, `1` for FP8, `~1.0625` for GGUF Q8_0, `~0.5625` for GGUF Q4_0):
+
+  <MathBlock latex="\text{KV}_{\text{bytes}} = 2 \times L \times n_{\text{kv}} \times d_{\text{head}} \times S \times B \times b_{\text{elem}}" />
+
+  The leading factor of `2` accounts for storing one **Key** tensor and one **Value** tensor per token at every layer.
+
+  - **Worked Example 1 (Qwen 3 32B GQA, FP16, 32K context, batch 1):** <InlineMath latex="L = 64,\; n_{\text{kv}} = 8,\; d_{\text{head}} = 128,\; S = 32{,}768,\; b_{\text{elem}} = 2" />:
+    <MathBlock latex="\text{KV}_{\text{bytes}} = 2 \times 64 \times 8 \times 128 \times 32{,}768 \times 2 = 8{,}589{,}934{,}592 \text{ bytes} = 8.0 \text{ GiB}" />
+    Switch to `Q4_0` (<InlineMath latex="b_{\text{elem}} \approx 0.5625" />), and that `8.0 GiB` drops to **`2.25 GiB`**, letting Qwen 3 32B (`19.9 GB` Q4 weights) fit inside an RTX 4090 (`23.0 GB` usable)!
+
+  **2. DeepSeek Multi-Head Latent Attention (MLA) Formula:** Instead of caching separate <InlineMath latex="2 \times n_{\text{kv}} \times d_{\text{head}}" /> vectors, MLA caches a single compressed latent vector of dimension <InlineMath latex="d_c = 512" /> plus a decoupled RoPE key of dimension <InlineMath latex="d_r = 64" />:
+
+  <MathBlock latex="\text{KV}_{\text{MLA}} = L \times (d_c + d_r) \times S \times B \times b_{\text{elem}}" />
+
+  On **DeepSeek R1 671B** (<InlineMath latex="L = 61,\; d_c + d_r = 576" />), FP16 KV is only `68.6 MiB` (`~69 MB`) per 1K tokens, or **`8.58 GiB`** at `128K` context!
+</DeepDive>
+
+<DeepDive title="CLI Flags to Shrink KV Cache (llama.cpp, vLLM, SGLang)" tag="Optional CLI">
+  <CodeBlock language="bash">{`# 1. llama.cpp (llama-server): enable FlashAttention + Q8_0 or Q4_0 KV cache
+# Note: -fa on is required to unlock quantized V-cache (-ctv) kernels!
+llama-server -hf Qwen/Qwen3-32B-GGUF:Q4_K_M \\
+  -ngl 999 -c 32768 -fa on -ctk q8_0 -ctv q8_0
+
+# Tight 16 GB / 24 GB rescue: drop KV to Q4_0 (~3.6x smaller than FP16)
+llama-server -hf Qwen/Qwen3-32B-GGUF:Q4_K_M \\
+  -ngl 999 -c 32768 -fa on -ctk q4_0 -ctv q4_0
+
+# Keep KV cache in host CPU RAM if VRAM is full (-nkvo disables GPU KV placement)
+llama-server -m llama-3.1-8b-q8_0.gguf -ngl 999 -c 131072 -fa on -nkvo
+
+# 2. Ollama: turn on FlashAttention + 8-bit KV cache via environment variables
+OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+
+# 3. vLLM: FP8 KV cache on Ada / Hopper / Blackwell GPUs (2x capacity, near-lossless)
+vllm serve Qwen/Qwen3-32B-AWQ \\
+  --max-model-len 32768 \\
+  --kv-cache-dtype fp8
+
+# 4. SGLang: FP8 KV cache + automatic RadixAttention prefix reuse across turns
+python -m sglang.launch_server \\
+  --model-path Qwen/Qwen3-32B \\
+  --context-length 32768 \\
+  --kv-cache-dtype fp8_e4m3`}</CodeBlock>
+</DeepDive>
+
+---
+
+Now that you can keep both your model weights and KV sticky notes safely inside VRAM, one big puzzle remains: why does reading a long prompt take 4 seconds of silence while typing out the answer feels steady, and why is an RTX 4090 barely faster than an RTX 3090 on single-user chat despite having 2.3x more raw **TFLOPS** (trillions of math operations per second)? Let's unpack **Prefill vs. Decode, TTFT, Continuous Batching, and Speculative Decoding** next in [Chapter 4: LLM Inference Explained (Prefill vs. Decode)](/learn/llm-inference-prefill-decode/)!
