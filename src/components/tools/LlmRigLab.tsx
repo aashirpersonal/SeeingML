@@ -278,7 +278,12 @@ function buildVramCalculatorDeepLink(
       sim.ssdOffloadedTableGB > 0.05 ||
       Boolean(sim.config.offloadTables),
     hostRamGB: Math.round(rig.hostRamGB),
-    ramType: getRamGenSpec(topo.ramGen).legacySystemRamType,
+    ramType:
+      topo.effectiveHostRamBwGBs >= 260
+        ? 'ddr5_12ch'
+        : topo.effectiveHostRamBwGBs >= 115
+          ? 'ddr4_8ch'
+          : getRamGenSpec(topo.ramGen).legacySystemRamType,
     storageType: topo.storageSpec.legacyStorageId,
     kvStreaming: Boolean(sim.config.kvStreaming),
   };

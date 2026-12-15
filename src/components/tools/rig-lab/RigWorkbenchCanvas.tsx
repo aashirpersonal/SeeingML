@@ -232,6 +232,10 @@ function formatGpuArchLabel(arch: string): string {
       return 'Ampere';
     case 'turing':
       return 'Turing';
+    case 'volta':
+      return 'Volta';
+    case 'pascal':
+      return 'Pascal';
     case 'rdna4':
       return 'RDNA 4';
     case 'rdna3':
@@ -240,6 +244,8 @@ function formatGpuArchLabel(arch: string): string {
       return 'CDNA 3';
     case 'cdna2':
       return 'CDNA 2';
+    case 'vega':
+      return 'Vega 20';
     case 'battlemage':
       return 'Battlemage';
     case 'alchemist':

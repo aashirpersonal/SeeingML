@@ -139,7 +139,7 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
       gpuW: 292.24,
       kv: 0.0558,
       rt: 2.22,
-      toks: 242.1,
+      toks: 244.7, // Updated from 242.1 after adding CSA2 sparseAttnTopK: 2048 to deepseek-v4.1-flash
       maxCtx: 1048576,
       ramOff: 183.1,
     },

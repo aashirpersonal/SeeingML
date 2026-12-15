@@ -1200,9 +1200,13 @@ export function solveOptimalRecipes(
   const recipes: OptimalRecipe[] = [];
 
   // ── Role 1: max_speed ("Fastest Usable") ──
+  // Never trap "Max Speed" on an unusable <5 tok/s SSD-crawling Q4 config when a fast 3-bit/2-bit setup fits in RAM.
   const acceptableQualityPool = feasibleSims.filter((s) => meetsSpeedQualityFloor(s));
-  const speedFloorRelaxedQuality = acceptableQualityPool.length === 0;
-  const speedPool = speedFloorRelaxedQuality ? feasibleSims : acceptableQualityPool;
+  const usableQualityPool = acceptableQualityPool.filter(
+    (s) => s.estimatedTokPerSec >= Math.min(minUsableTokPerSec, 5),
+  );
+  const speedFloorRelaxedQuality = usableQualityPool.length === 0;
+  const speedPool = speedFloorRelaxedQuality ? feasibleSims : usableQualityPool;
 
 function isBlackwellNativeNvfp4Candidate(
   sim: RigSimulationResult,

@@ -1113,3 +1113,136 @@ test('Final audit invariants: slot-order symmetry, KV replication, --kv-offload,
     assert.ok(!content.includes('\u2014'), `Found forbidden em dash (U+2014) in ${rel}`);
   }
 });
+
+test('256GB frontier MoE rig calibration: hybrid DDR4 EPYC, 2x DGX Spark MTP, M5 Ultra 1M CSA2 TTFT & 4x R9700', () => {
+  const ds41 = getModel('deepseek-v4.1-flash');
+  const qwen38 = getModel('qwen-3.8-flash-next');
+
+  // 1. 1x RTX 3090 (24GB) + 256GB 8-ch DDR4 EPYC running DeepSeek V4.1 Flash (real: ~26 tok/s 1u, ~41 tok/s 4u)
+  const rig3090Ddr4: RigSpec = {
+    osEnv: 'linux_headless',
+    cpuFamilyId: 'amd_epyc_server',
+    cpuOverrides: { ramGen: 'ddr4', channels: 8, sockets: 1 },
+    hostRamGB: 256,
+    storageTier: 'nvme4',
+    gpus: [{ gpuId: 'rtx-3090-24', linkType: 'pcie4_x16' }],
+  };
+  const r3090Q3 = simulateRigRun(rig3090Ddr4, ds41, {
+    engineId: 'strata',
+    quantId: 'q3_k_m',
+    kvPrecisionId: 'q8',
+    contextLength: 262144,
+    batchSize: 1,
+    offloadTables: true,
+    speculativeMode: 'off',
+  });
+  const r3090Q3Batch4 = simulateRigRun(rig3090Ddr4, ds41, {
+    engineId: 'strata',
+    quantId: 'q3_k_m',
+    kvPrecisionId: 'q8',
+    contextLength: 262144,
+    batchSize: 4,
+    offloadTables: true,
+    speculativeMode: 'off',
+  });
+  const c3090Q3 = runCalc('deepseek-v4.1-flash', {
+    gpuId: 'rtx-3090-24',
+    quantId: 'q3_k_m',
+    kvPrecisionId: 'q8',
+    contextLength: 262144,
+    runtime: 'strata',
+    hostRamGB: 256,
+    ramType: 'ddr4_8ch',
+    offloadTables: true,
+  });
+  const solved3090 = solveOptimalRecipes(rig3090Ddr4, ds41, { targetContext: 262144, batchSize: 1 });
+  assert.ok(r3090Q3.estimatedTokPerSec >= 18 && r3090Q3.estimatedTokPerSec <= 30, `3090+DDR4 1u expected 18-30, got ${r3090Q3.estimatedTokPerSec}`);
+  assert.ok(r3090Q3Batch4.batchedTokPerSec >= 30 && r3090Q3Batch4.batchedTokPerSec <= 50, `3090+DDR4 4u expected 30-50, got ${r3090Q3Batch4.batchedTokPerSec}`);
+  assert.ok(c3090Q3.estimatedTokPerSec !== null && c3090Q3.estimatedTokPerSec >= 18 && c3090Q3.estimatedTokPerSec <= 30, `Calc 3090+DDR4 expected 18-30, got ${c3090Q3.estimatedTokPerSec}`);
+  assert.ok(solved3090.recipes[0].simulation.estimatedTokPerSec >= 18, `Solver max_speed on 3090+DDR4 must not trap on SSD-spilling Q4, got ${solved3090.recipes[0].simulation.estimatedTokPerSec}`);
+
+  // 2. 1x RTX PRO 6000 (96GB) + 512GB 8-ch DDR4 running native DeepSeek V4.1 Flash (real: ~65 tok/s 1u, ~143 tok/s 8u)
+  const rigPro6000Ddr4: RigSpec = {
+    osEnv: 'linux_headless',
+    cpuFamilyId: 'amd_epyc_server',
+    cpuOverrides: { ramGen: 'ddr4', channels: 8, sockets: 1 },
+    hostRamGB: 512,
+    storageTier: 'nvme4',
+    gpus: [{ gpuId: 'rtx-pro-6000-96', linkType: 'pcie5_x16' }],
+  };
+  const rPro60001u = simulateRigRun(rigPro6000Ddr4, ds41, {
+    engineId: 'basalt',
+    quantId: 'native',
+    kvPrecisionId: 'fp8',
+    contextLength: 65536,
+    batchSize: 1,
+    offloadTables: true,
+    speculativeMode: 'off',
+  });
+  const rPro60008u = simulateRigRun(rigPro6000Ddr4, ds41, {
+    engineId: 'strata',
+    quantId: 'native',
+    kvPrecisionId: 'fp8',
+    contextLength: 65536,
+    batchSize: 8,
+    offloadTables: true,
+    speculativeMode: 'off',
+  });
+  assert.ok(rPro60001u.estimatedTokPerSec >= 52 && rPro60001u.estimatedTokPerSec <= 78, `PRO 6000+DDR4 1u expected 52-78, got ${rPro60001u.estimatedTokPerSec}`);
+  assert.ok(rPro60008u.batchedTokPerSec >= 110 && rPro60008u.batchedTokPerSec <= 170, `PRO 6000+DDR4 8u expected 110-170, got ${rPro60008u.batchedTokPerSec}`);
+
+  // 3. 2x DGX Spark 128GB (256GB pooled, 200GbE) MTP code boost & prefill (real: ~31 base, ~87 code MTP, ~2100 pp)
+  const rig2xSpark: RigSpec = {
+    osEnv: 'linux_headless',
+    cpuFamilyId: 'modern_standard',
+    hostRamGB: 256,
+    storageTier: 'nvme4',
+    clusterInterconnect: 'nic_200g',
+    unifiedOverride: true,
+    gpus: [
+      { gpuId: 'dgx-spark-128', linkType: 'unified_soc', isDisplayPrimary: true },
+      { gpuId: 'dgx-spark-128', linkType: 'unified_soc' },
+    ],
+  };
+  const sparkSolved = solveOptimalRecipes(rig2xSpark, ds41, { targetContext: 65536, batchSize: 1 });
+  const sparkBest = sparkSolved.recipes[0].simulation;
+  assert.ok(sparkBest.usableVramPoolGB >= 240, `2x DGX Spark override pool expected >= 240 GB, got ${sparkBest.usableVramPoolGB}`);
+  assert.ok(sparkBest.estimatedTokPerSec >= 65 && sparkBest.estimatedTokPerSec <= 115, `2x DGX Spark MTP expected 65-115 tok/s, got ${sparkBest.estimatedTokPerSec}`);
+  assert.ok(sparkBest.prefillTokPerSec >= 1500 && sparkBest.prefillTokPerSec <= 2600, `2x DGX Spark prefill expected 1500-2600 tok/s, got ${sparkBest.prefillTokPerSec}`);
+
+  // 4. Mac Studio M5 Ultra 256GB (sysctl 248GB) 1M-context CSA2 TTFT & KV cache (real: ~0.93GB KV, ~740s TTFT)
+  const rigM5Ultra: RigSpec = {
+    osEnv: 'macos_metal',
+    cpuFamilyId: 'modern_standard',
+    hostRamGB: 256,
+    storageTier: 'nvme5',
+    unifiedOverride: true,
+    gpus: [{ gpuId: 'm5-ultra-256', linkType: 'unified_soc' }],
+  };
+  const m51m = simulateRigRun(rigM5Ultra, ds41, {
+    engineId: 'llamacpp',
+    quantId: 'q2_k',
+    kvPrecisionId: 'fp8',
+    contextLength: 1048576,
+    promptTokens: 1048576,
+    offloadTables: true,
+    speculativeMode: 'off',
+  });
+  assert.equal(m51m.usableVramPoolGB, 248, 'M5 Ultra 256GB sysctl override must unlock 248 GB');
+  assert.ok(m51m.kvCacheGB >= 0.8 && m51m.kvCacheGB <= 1.05, `1M KV expected 0.8-1.05 GB, got ${m51m.kvCacheGB}`);
+  assert.ok(m51m.ttftSeconds >= 550 && m51m.ttftSeconds <= 950, `M5 Ultra 1M CSA2 TTFT expected 550-950s (real ~740s), got ${m51m.ttftSeconds}s`);
+
+  // 5. 4x AMD Radeon AI PRO R9700 (128GB) on Qwen 3.8 Flash Next (real: ~236 tok/s)
+  const rig4xR9700: RigSpec = {
+    osEnv: 'linux_headless',
+    cpuFamilyId: 'amd_epyc_server',
+    hostRamGB: 128,
+    storageTier: 'nvme5',
+    gpus: Array.from({ length: 4 }, () => ({ gpuId: 'radeon-ai-pro-r9700-32', linkType: 'pcie5_x16' as const })),
+  };
+  const r9700Solved = solveOptimalRecipes(rig4xR9700, qwen38, { targetContext: 32768, batchSize: 1 });
+  assert.ok(
+    r9700Solved.recipes[0].simulation.estimatedTokPerSec >= 200 && r9700Solved.recipes[0].simulation.estimatedTokPerSec <= 275,
+    `4x R9700 Qwen3.8-Flash-Next expected 200-275 tok/s, got ${r9700Solved.recipes[0].simulation.estimatedTokPerSec}`,
+  );
+});

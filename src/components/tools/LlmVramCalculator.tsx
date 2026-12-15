@@ -1655,10 +1655,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     </span>
                     <InfoTip
                       label="System RAM Generation"
-                      body="Dual-channel effective bandwidth: DDR5 (~55–85 GB/s baseline), DDR4 (~0.50x, 34–42 GB/s), DDR3 (~0.30x, 18–23 GB/s). Shown only when System RAM actively streams weights or experts during decode."
+                      body="Effective host memory bandwidth: consumer 2-ch DDR5 (~55-85 GB/s), DDR4 (~34-42 GB/s), DDR3 (~18-23 GB/s), or multi-channel server 8-ch DDR4 (~150-190 GB/s) and 12-ch DDR5 (~320-420 GB/s). Shown only when System RAM actively streams weights or experts during decode."
                     />
                   </div>
-                  <div className="flex gap-1" role="group" aria-label="System RAM generation">
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="System RAM generation">
                     {SYSTEM_RAM_TYPES.map((rt) => {
                       const active = state.ramType === rt.id;
                       return (

@@ -1707,15 +1707,21 @@ function computePrefillMetrics(opts: {
   // 3. Effective GPU Prefill TFLOPS (with sparse MoE token-routing scatter/gather utilization scaling)
   const moeFp4Fp8Scale = model.isMoE
     ? (model.numExperts ?? 64) >= 128
-      ? 0.30
-      : 0.52
+      ? 0.42
+      : 0.56
     : 1.0;
   const moeFp16Scale = model.isMoE
     ? (model.numExperts ?? 64) >= 128
-      ? 0.60
-      : 0.78
+      ? 0.68
+      : 0.80
     : 1.0;
 
+  const isLowBitQuant =
+    quantId !== 'fp16' &&
+    quantId !== 'fp32' &&
+    quantId !== 'q8_0' &&
+    quantId !== 'mlx_8bit' &&
+    quantId !== 'exl3_6bpw';
   const slotPrefillTflops = (slot: ResolvedGpuSlot): number => {
     const g = slot.gpu;
     let achievableTflops: number;
@@ -1728,6 +1734,12 @@ function computePrefillMetrics(opts: {
       achievableTflops = g.fp4Tops * 0.45 * moeFp4Fp8Scale;
     } else if (quantId === 'fp8' && g.fp8Tflops && usedPrecision.supportsFp8) {
       achievableTflops = g.fp8Tflops * 0.52 * moeFp4Fp8Scale;
+    } else if (isLowBitQuant && g.fp8Tflops && usedPrecision.supportsFp8) {
+      // Modern Blackwell/Hopper/Ada/RDNA4 MMQ/INT4 dequant kernels feed FP8/INT8 Tensor Cores during prefill
+      achievableTflops = Math.max(g.fp16Tflops * 0.56, g.fp8Tflops * 0.40) * moeFp16Scale;
+    } else if (g.arch === 'apple_m5') {
+      // Apple M5 Metal 4 TensorOps accelerate low-bit quantized prefill
+      achievableTflops = g.fp16Tflops * 0.72 * moeFp16Scale;
     } else {
       achievableTflops = g.fp16Tflops * 0.56 * moeFp16Scale;
     }
@@ -1824,8 +1836,14 @@ function computePrefillMetrics(opts: {
         ramColdGB / Math.max(0.5, hostToGpuDmaBwGBs * GB_TO_GIB) +
         ssdColdGB / Math.max(0.2, topology.storageSpec.spillReadBwGBs * GB_TO_GIB);
       const coldCpuAltSec = coldLinearFlops / (cpuPrefillTflops * 1e12);
-      // Basalt/Strata overlap GPU hot prefill with PCIe DMA / CPU cold expert prefill
-      const coldPrefillSec = Math.min(dmaTransferSec, Math.max(dmaTransferSec * 0.65, coldCpuAltSec * 0.85));
+      const isServerCpuPrefill = topology.effectiveHostRamBwGBs >= 100 && !usedSlots.some((s) => s.isExternalEgpu);
+      const cpuRamScanSec =
+        ramColdGB / Math.max(2, topology.effectiveHostRamBwGBs * GB_TO_GIB * 0.85) +
+        ssdColdGB / Math.max(0.2, topology.storageSpec.spillReadBwGBs * GB_TO_GIB);
+      // Basalt/Strata overlap GPU hot prefill with PCIe DMA or direct multi-channel server CPU cold execution
+      const coldPrefillSec = isServerCpuPrefill
+        ? Math.min(dmaTransferSec, Math.max(coldCpuAltSec * 0.78, cpuRamScanSec * 0.80))
+        : Math.min(dmaTransferSec, Math.max(dmaTransferSec * 0.65, coldCpuAltSec * 0.85));
       prefillDmaSec = coldPrefillSec;
       prefillComputeSec = gpuComputeTime;
     }
@@ -2597,8 +2615,15 @@ function evaluateDecodeStep(opts: {
 
     const hotSlotsPerLayer = hotExpertFraction * E;
     const coldSlotsPerLayer = Math.max(0, (1 - hotExpertFraction) * E);
+    const ramBw = topology.effectiveHostRamBwGBs;
+    const linkBw = hostToGpuDmaBwGBs;
+    // Multi-channel server RAM (>=100 GB/s, e.g. 8-ch/12-ch EPYC/Xeon) with >=18 GB VRAM executes cold experts
+    // directly on host CPU cores in RAM rather than stalling behind a PCIe x16 DMA weight transfer burst.
+    const isServerCpuColdExec = !hasExternalEgpu && usableVramPoolGB >= 18 && ramBw >= 100;
     const isTightCache =
-      isStreaming && (usableVramPoolGB <= 12.5 || hotExpertFraction < 0.25);
+      isStreaming &&
+      !isServerCpuColdExec &&
+      (usableVramPoolGB <= 12.5 || hotExpertFraction < 0.08);
 
     // Working-set cache pressure during speculative verification:
     // Mild bounded LRU pressure only when single-stream verification touches >45% of per-layer hot slots,
@@ -2606,7 +2631,7 @@ function evaluateDecodeStep(opts: {
     const cachePressure =
       hotSlotsPerLayer > 0.5 ? E_verify_1stream / hotSlotsPerLayer : 2.0;
     const thrashDrop =
-      isSpecActive && isStreaming && cachePressure > 0.45
+      isSpecActive && isStreaming && !isServerCpuColdExec && cachePressure > 0.45
         ? Math.min(0.35, (cachePressure - 0.45) * 0.72)
         : 0;
     effectiveVerifyHitRate =
@@ -2618,26 +2643,37 @@ function evaluateDecodeStep(opts: {
 
     // Two-pool Zipfian coupon-collector (strictly bounded by H_slots hot & C_slots cold!)
     // Hot experts share strong temporal locality across consecutive tokens in a stream;
-    // cold tail misses experience full coupon-collector amplification across the verify window
-    // (especially under DFlash parallel block diffusion where k=6..8 touches diverse routed experts).
+    // cold tail misses experience coupon-collector amplification across the verify window,
+    // while large-VRAM server hot caches (hotExpertFraction >= 0.20) retain intra-stream locality under MTP.
     const isDflashStreaming = isStreaming && speculativeMode === 'dflash';
     const hotTokenFactor = isSpecActive
       ? isDflashStreaming
         ? speculativeWorkload === 'code'
           ? 1 + (verifyTokens - 1) * 0.56
           : 1 + (verifyTokens - 1) * 0.66
-        : speculativeWorkload === 'code'
-          ? 1 + (verifyTokens - 1) * 0.44
-          : 1 + (verifyTokens - 1) * 0.56
+        : isServerCpuColdExec && hotExpertFraction >= 0.20
+          ? speculativeWorkload === 'code'
+            ? 1 + (verifyTokens - 1) * 0.20
+            : 1 + (verifyTokens - 1) * 0.34
+          : speculativeWorkload === 'code'
+            ? 1 + (verifyTokens - 1) * 0.44
+            : 1 + (verifyTokens - 1) * 0.56
       : 1;
     const coldTokenFactor = isSpecActive
       ? isDflashStreaming
         ? 1 + (verifyTokens - 1) * 1.04
-        : 1 + (verifyTokens - 1) * 0.95
+        : isServerCpuColdExec && hotExpertFraction >= 0.20
+          ? 1 + (verifyTokens - 1) * 0.45
+          : 1 + (verifyTokens - 1) * 0.95
       : 1;
 
+    // On multi-channel server rigs with large cold pools (>=64 cold experts), concurrent users (B > 1)
+    // share popular warm-cold Zipfian tail experts sub-linearly rather than drawing uniformly across all cold slots.
+    const effectiveBatchCold =
+      isServerCpuColdExec && B > 1 && coldSlotsPerLayer >= 64 ? Math.pow(B, 0.68) : B;
+
     const M_hot = B * hotTokenFactor * kTok * effectiveVerifyHitRate;
-    const M_cold = B * coldTokenFactor * kTok * (1 - effectiveVerifyHitRate);
+    const M_cold = effectiveBatchCold * coldTokenFactor * kTok * (1 - effectiveVerifyHitRate);
     const uniqueHot =
       hotSlotsPerLayer <= 0.01
         ? 0
@@ -2650,7 +2686,7 @@ function evaluateDecodeStep(opts: {
           (1 - Math.pow(1 - Math.min(0.99, 1 / coldSlotsPerLayer), M_cold));
 
     // Baseline single-step cold misses for miss-amplification diagnostic
-    const M_cold_single = B * kTok * (1 - baseHitRate);
+    const M_cold_single = effectiveBatchCold * kTok * (1 - baseHitRate);
     const uniqueColdSingle =
       coldSlotsPerLayer <= 0.01
         ? 0
@@ -2682,12 +2718,19 @@ function evaluateDecodeStep(opts: {
       const ssdMissGB = missRoutedGB * nvmeSpillRatio;
 
       // Hybrid CPU+DMA miss execution bandwidth (strictly respects host RAM BW & host PCIe/TB4 link!)
-      const ramBw = topology.effectiveHostRamBwGBs;
-      const linkBw = hostToGpuDmaBwGBs;
       let effectiveMissBwGBs: number;
       if (hasExternalEgpu) {
         // External eGPU (TB4 / OCuLink): DMA is hard-throttled by the external tunnel!
         effectiveMissBwGBs = linkBw * (isLru ? 0.92 : 1.05);
+      } else if (isServerCpuColdExec) {
+        // Multi-channel server RAM executes cold experts directly on CPU cores + coalesces batch memory channels
+        const batchRamScale = B > 1 ? 1 + Math.min(0.22, (B - 1) * 0.04) : 1.0;
+        const baseServerMissBw = isBasalt
+          ? ramBw * 1.05 + linkBw * 0.55
+          : isLru
+            ? ramBw * 0.88 + linkBw * 0.45
+            : ramBw * 0.96 + linkBw * 0.45;
+        effectiveMissBwGBs = Math.max(linkBw, baseServerMissBw * batchRamScale);
       } else if (isLru) {
         effectiveMissBwGBs = isTightCache
           ? Math.max(linkBw, Math.min(ramBw * 0.65, linkBw * 2.0))
@@ -2702,8 +2745,8 @@ function evaluateDecodeStep(opts: {
           : Math.max(linkBw, ramBw * 1.0 + linkBw * 0.9);
       }
 
-      // When a tight-cache cold burst exceeds ~0.20 GiB in a single verify step, transfers saturate the physical PCIe DMA link
-      const isTightPcieBurst = isTightCache && missRoutedGB > 0.20;
+      // When a tight-cache cold burst exceeds ~0.20 GiB in a single verify step on consumer RAM, transfers saturate PCIe DMA
+      const isTightPcieBurst = isTightCache && !isServerCpuColdExec && missRoutedGB > 0.20;
       if (isTightPcieBurst) {
         effectiveMissBwGBs = Math.min(effectiveMissBwGBs, linkBw);
       } else if (isDflashStreaming) {
@@ -2883,12 +2926,17 @@ function evaluateDecodeStep(opts: {
   }
   // ── Mode 4: Standard Layer Offload (-ngl) OR Pure VRAM ──
   else {
-    // In-VRAM MoE speculative verification shares intra-stream temporal locality across consecutive draft tokens
-    // (continuous with moe_cache at hotExpertFraction = 1.0)
+    // In-VRAM MoE speculative verification shares strong intra-stream temporal locality across consecutive draft tokens:
+    // Sequential MTP (k=4) reuses ~75-85% of routed experts + L2 cache hits across consecutive code tokens,
+    // while parallel DFlash2 block diffusion (k=8) spans a wider sequence window with broader expert activation.
     const vramHotTokenFactor = isSpecActive
-      ? speculativeWorkload === 'code'
-        ? 1 + (verifyTokens - 1) * 0.44
-        : 1 + (verifyTokens - 1) * 0.56
+      ? speculativeMode === 'dflash'
+        ? speculativeWorkload === 'code'
+          ? 1 + (verifyTokens - 1) * 0.44
+          : 1 + (verifyTokens - 1) * 0.56
+        : speculativeWorkload === 'code'
+          ? 1 + (verifyTokens - 1) * 0.14
+          : 1 + (verifyTokens - 1) * 0.28
       : 1;
     const vramUniqueExperts = model.isMoE
       ? E * (1 - Math.pow(1 - kTok / E, B * vramHotTokenFactor))

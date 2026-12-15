@@ -130,7 +130,7 @@ export type QuantId =
   | 'q2_k'
   | 'iq2_s';
 export type MoeStreamingEngine = 'strata' | 'llamacpp_lru' | null;
-export type SystemRamType = 'ddr5' | 'ddr4' | 'ddr3';
+export type SystemRamType = 'ddr5' | 'ddr4' | 'ddr3' | 'ddr4_8ch' | 'ddr5_12ch';
 export type StorageTierId = 'nvme4' | 'nvme3' | 'sata';
 export type KvPrecisionId = 'fp16' | 'fp8' | 'q8' | 'q4';
 
@@ -143,9 +143,11 @@ export interface RamTypeSpec {
 }
 
 export const SYSTEM_RAM_TYPES: readonly RamTypeSpec[] = [
-  { id: 'ddr5', label: 'DDR5', shortLabel: 'DDR5', bwScale: 1.0, typicalBwLabel: '55–85 GB/s' },
-  { id: 'ddr4', label: 'DDR4', shortLabel: 'DDR4', bwScale: 0.50, typicalBwLabel: '34–42 GB/s' },
-  { id: 'ddr3', label: 'DDR3', shortLabel: 'DDR3', bwScale: 0.30, typicalBwLabel: '18–23 GB/s' },
+  { id: 'ddr5', label: 'DDR5 (2-ch)', shortLabel: 'DDR5', bwScale: 1.0, typicalBwLabel: '55-85 GB/s' },
+  { id: 'ddr4', label: 'DDR4 (2-ch)', shortLabel: 'DDR4', bwScale: 0.50, typicalBwLabel: '34-42 GB/s' },
+  { id: 'ddr3', label: 'DDR3 (2-ch)', shortLabel: 'DDR3', bwScale: 0.30, typicalBwLabel: '18-23 GB/s' },
+  { id: 'ddr4_8ch', label: '8-ch Server DDR4 (EPYC/Xeon)', shortLabel: '8-ch DDR4', bwScale: 2.76, typicalBwLabel: '150-190 GB/s' },
+  { id: 'ddr5_12ch', label: '12-ch Server DDR5 (EPYC/Xeon)', shortLabel: '12-ch DDR5', bwScale: 6.55, typicalBwLabel: '320-420 GB/s' },
 ] as const;
 
 export function getRamTypeSpec(id: SystemRamType): RamTypeSpec {
@@ -512,7 +514,7 @@ const PCIE_GEN4_STREAM_BW_GBS = 26;
 const NVME_RANDOM_EXPERT_BW_GBS = 3.2;
 export const STRATA_VRAM_RESERVE_GB = 1.0;
 export const STRATA_KV_RESIDENT_TOKENS = 32768;
-export const HOST_RAM_OPTIONS: readonly number[] = [0, 16, 32, 64, 96, 128, 256];
+export const HOST_RAM_OPTIONS: readonly number[] = [0, 16, 32, 64, 96, 128, 256, 512];
 
 export function round1(v: number): number {
   return Number(v.toFixed(1));
@@ -2077,12 +2079,19 @@ export function computeHardwareDecodeCalibration(opts: {
 
   if (gpu.isAppleSilicon) {
     const isLegacyApple = gpu.arch === 'apple_m1' || gpu.arch === 'apple_m2';
+    const isMetal4Apple = gpu.arch === 'apple_m5';
     if (engineKind === 'mlx') {
       return {
         bwEfficiencyScale: (isLegacyApple ? 0.9 : 1.0) * (isFineGrainedMoE ? 0.91 : 1.0),
         extraPerLayerOhMs:
           (effectiveIsMoE ? (isFineGrainedMoE ? 0.095 : 0.08) : 0) +
           (isHybrid ? (isLegacyApple ? 0.06 : 0.025) : 0),
+      };
+    }
+    if (isMetal4Apple) {
+      return {
+        bwEfficiencyScale: 0.94,
+        extraPerLayerOhMs: (effectiveIsMoE ? 0.095 : 0) + (isHybrid ? 0.03 : 0),
       };
     }
     return {
@@ -2092,7 +2101,14 @@ export function computeHardwareDecodeCalibration(opts: {
     };
   }
 
-  if (gpu.vendor === 'amd' && (gpu.arch === 'rdna3' || gpu.arch === 'rdna4') && effectiveIsMoE) {
+  if (gpu.vendor === 'amd' && gpu.arch === 'rdna4' && effectiveIsMoE) {
+    return {
+      bwEfficiencyScale: engineKind === 'strata_basalt' ? 0.94 : 0.92,
+      extraPerLayerOhMs: engineKind === 'strata_basalt' ? 0.015 : 0.024,
+    };
+  }
+
+  if (gpu.vendor === 'amd' && gpu.arch === 'rdna3' && effectiveIsMoE) {
     return {
       bwEfficiencyScale: engineKind === 'strata_basalt' ? 0.88 : 0.8,
       extraPerLayerOhMs: engineKind === 'strata_basalt' ? 0.035 : 0.085,
@@ -2561,20 +2577,36 @@ export function estimateDecodeTokPerSec(
     if (moeStreamingOpts.mode === 'strata' || moeStreamingOpts.mode === 'llamacpp_lru') {
       const isLru = moeStreamingOpts.mode === 'llamacpp_lru';
       const nvmeFrac = Math.max(0, Math.min(1, moeStreamingOpts.nvmeExpertSpillRatio));
-      const ramMissGB = missRoutedGB * (1 - nvmeFrac);
-      const nvmeMissGB = missRoutedGB * nvmeFrac;
       const effVramGB = moeStreamingOpts.usableVramGB ?? gpu.vramGB * effectiveNodes;
       const hotFrac = moeStreamingOpts.hotExpertFraction ?? hitRate;
-      const isTightCache = effVramGB <= 12.5 || hotFrac < 0.08;
+      const isServerMultiChRam = ramScale >= 2.0 && effVramGB >= 18;
+      const isTightCache = !isServerMultiChRam && (effVramGB <= 12.5 || hotFrac < 0.08);
 
-      const baseMissBwGBs = isLru
-        ? isTightCache
-          ? LLAMACPP_LRU_TIGHT_MISS_BW_GBS
-          : LLAMACPP_LRU_MISS_BW_GBS
-        : isTightCache
-          ? STRATA_TIGHT_MISS_BW_GBS
-          : STRATA_MISS_HYBRID_BW_GBS;
-      const missBwGBs = baseMissBwGBs * ramScale;
+      // Multi-channel server RAM executes cold experts on CPU cores directly in DDR4/DDR5
+      // with Zipfian warm-cold overlap across concurrent users when batchSize > 1.
+      const batchColdOverlapFactor =
+        isServerMultiChRam && batchSize > 1
+          ? Math.pow(batchSize, 0.68) / Math.max(1, routedBatchScale)
+          : 1.0;
+      const effectiveMissRoutedGB = missRoutedGB * batchColdOverlapFactor;
+      const ramMissGB = effectiveMissRoutedGB * (1 - nvmeFrac);
+      const nvmeMissGB = effectiveMissRoutedGB * nvmeFrac;
+
+      let missBwGBs: number;
+      if (isServerMultiChRam) {
+        const serverRamBwGBs = CPU_DDR_BANDWIDTH_GBS * ramScale;
+        const batchRamScale = batchSize > 1 ? 1 + Math.min(0.22, (batchSize - 1) * 0.04) : 1.0;
+        missBwGBs = (isLru ? serverRamBwGBs * 0.88 + 12 : serverRamBwGBs * 0.96 + 12) * batchRamScale;
+      } else {
+        const baseMissBwGBs = isLru
+          ? isTightCache
+            ? LLAMACPP_LRU_TIGHT_MISS_BW_GBS
+            : LLAMACPP_LRU_MISS_BW_GBS
+          : isTightCache
+            ? STRATA_TIGHT_MISS_BW_GBS
+            : STRATA_MISS_HYBRID_BW_GBS;
+        missBwGBs = baseMissBwGBs * ramScale;
+      }
       const rawRamMissSec =
         ramMissGB > 0 ? ramMissGB / (missBwGBs * GB_TO_GIB * dequantEff) : 0;
 
@@ -4318,7 +4350,11 @@ function calculateVramBreakdownInternal(
         (isMoeStreamingActive || coldExpertsGB > 0.05 ? routedExpertsGB : 0) + ramStreamedKvGB;
       if (state.hostRamGB > 0) {
         const usableHostRamGB =
-          state.hostRamGB === 16 ? 13.5 : state.hostRamGB * 0.85;
+          state.hostRamGB === 16
+            ? 13.5
+            : state.hostRamGB >= 128
+              ? Math.max(state.hostRamGB * 0.85, state.hostRamGB - 8)
+              : state.hostRamGB * 0.85;
         const ramForExpertsAndKv = Math.min(usableHostRamGB, pinnedExpertsAndKvRamGB);
         nvmeExpertSpillGB = Math.max(0, pinnedExpertsAndKvRamGB - ramForExpertsAndKv);
         const remainingRamForTable = Math.max(0, usableHostRamGB - ramForExpertsAndKv);
@@ -6051,7 +6087,11 @@ export function parseStateFromSearch(search: string): CalculatorState {
 
   const ramtRaw = params.get('ramt');
   const validRamType: SystemRamType =
-    ramtRaw === 'ddr5' || ramtRaw === 'ddr4' || ramtRaw === 'ddr3'
+    ramtRaw === 'ddr5' ||
+    ramtRaw === 'ddr4' ||
+    ramtRaw === 'ddr3' ||
+    ramtRaw === 'ddr4_8ch' ||
+    ramtRaw === 'ddr5_12ch'
       ? ramtRaw
       : DEFAULT_CALCULATOR_STATE.ramType;
   const ssdRaw = params.get('ssd');
