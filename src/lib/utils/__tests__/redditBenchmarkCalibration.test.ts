@@ -1246,3 +1246,169 @@ test('256GB frontier MoE rig calibration: hybrid DDR4 EPYC, 2x DGX Spark MTP, M5
     `4x R9700 Qwen3.8-Flash-Next expected 200-275 tok/s, got ${r9700Solved.recipes[0].simulation.estimatedTokPerSec}`,
   );
 });
+
+test('Reddit Strata consumer & dual-GPU PCIe x4 audit: RTX 2060, 2080, 3060, mixed-gen & 256K limits', () => {
+  const qwen4 = getModel('qwen-4-35b-a3b');
+  const makeRig = (gpus: RigSpec['gpus']): RigSpec => ({
+    osEnv: 'linux_desktop',
+    cpuFamilyId: 'ryzen_3000_5000',
+    cpuOverrides: { ramGen: 'ddr4', channels: 2, hostPcieGen: 3 },
+    hostRamGB: 64,
+    storageTier: 'nvme3',
+    gpus,
+  });
+  const cfg128: RigRunConfig = {
+    engineId: 'strata',
+    quantId: 'iq4_xs',
+    kvPrecisionId: 'q8',
+    contextLength: 131072,
+    promptTokens: 910,
+    offloadMode: 'moe_cache',
+    offloadTables: true,
+    kvStreaming: true,
+    speculativeMode: 'mtp',
+    speculativeWorkload: 'prose',
+    forceAllGpus: true,
+  };
+
+  // 1. RTX 2060 6GB: ~51 tok/s at 128K, ~24-27 GB RAM (including N-gram table), OOM at 256K, ~196W load
+  const r2060 = simulateRigRun(makeRig([{ gpuId: 'rtx-2060-6', linkType: 'pcie3_x16', isDisplayPrimary: true }]), qwen4, cfg128);
+  const r2060_256 = simulateRigRun(makeRig([{ gpuId: 'rtx-2060-6', linkType: 'pcie3_x16', isDisplayPrimary: true }]), qwen4, { ...cfg128, contextLength: 262144 });
+  assert.ok(r2060.estimatedTokPerSec >= 44 && r2060.estimatedTokPerSec <= 65, `RTX 2060 expected 44-65, got ${r2060.estimatedTokPerSec}`);
+  assert.ok(r2060.requiredHostRamGB >= 24 && r2060.requiredHostRamGB <= 29, `RTX 2060 RAM expected 24-29 GB, got ${r2060.requiredHostRamGB}`);
+  assert.equal(r2060_256.status, 'oom', 'RTX 2060 6GB must fail 256K Strata launch');
+  assert.ok(r2060.topology.power.loadWatts >= 175 && r2060.topology.power.loadWatts <= 225, `RTX 2060 watts expected 175-225W, got ${r2060.topology.power.loadWatts}W`);
+
+  // 2. RTX 2080 8GB: ~68 tok/s at 128K, OOM at 256K; adding 2060 on PCIe 3.0 x4 slows it down (64 vs 68)
+  const r2080 = simulateRigRun(makeRig([{ gpuId: 'rtx-2080-8', linkType: 'pcie3_x16', isDisplayPrimary: true }]), qwen4, cfg128);
+  const r2080_256 = simulateRigRun(makeRig([{ gpuId: 'rtx-2080-8', linkType: 'pcie3_x16', isDisplayPrimary: true }]), qwen4, { ...cfg128, contextLength: 262144 });
+  const r2080_2060 = simulateRigRun(
+    makeRig([
+      { gpuId: 'rtx-2080-8', linkType: 'pcie3_x16', isDisplayPrimary: true },
+      { gpuId: 'rtx-2060-6', linkType: 'pcie3_x4' },
+    ]),
+    qwen4,
+    cfg128,
+  );
+  assert.equal(r2080_256.status, 'oom', 'RTX 2080 8GB must fail 256K Strata launch');
+  assert.ok(r2080_2060.estimatedTokPerSec < r2080.estimatedTokPerSec, `2080+2060(x4) (${r2080_2060.estimatedTokPerSec}) must be slower than 2080 alone (${r2080.estimatedTokPerSec}) due to x4 penalty`);
+
+  // 3. Primary x16 slot placement: 3060(x16)+2080(x4) loads more experts and beats 2080(x16)+3060(x4)
+  const r2080_3060 = simulateRigRun(
+    makeRig([
+      { gpuId: 'rtx-2080-8', linkType: 'pcie3_x16', isDisplayPrimary: true },
+      { gpuId: 'rtx-3060-12', linkType: 'pcie3_x4' },
+    ]),
+    qwen4,
+    cfg128,
+  );
+  const r3060_2080 = simulateRigRun(
+    makeRig([
+      { gpuId: 'rtx-3060-12', linkType: 'pcie3_x16', isDisplayPrimary: true },
+      { gpuId: 'rtx-2080-8', linkType: 'pcie3_x4' },
+    ]),
+    qwen4,
+    cfg128,
+  );
+  assert.ok(r3060_2080.hotExpertCacheGB > r2080_3060.hotExpertCacheGB + 1.0, `3060(x16)+2080(x4) experts (${r3060_2080.hotExpertCacheGB}G) must exceed 2080(x16)+3060(x4) (${r2080_3060.hotExpertCacheGB}G)`);
+  assert.ok(r3060_2080.estimatedTokPerSec > r2080_3060.estimatedTokPerSec, `3060(x16)+2080(x4) (${r3060_2080.estimatedTokPerSec}) must beat 2080(x16)+3060(x4) (${r2080_3060.estimatedTokPerSec})`);
+
+  // 4. Dual RTX 3060 (x16 + x4): ~92 tok/s, ~10-12 GB experts in VRAM, fits 256K, Lab OFF matches Calculator within 6%
+  const r2x3060 = simulateRigRun(
+    makeRig([
+      { gpuId: 'rtx-3060-12', linkType: 'pcie3_x16', isDisplayPrimary: true },
+      { gpuId: 'rtx-3060-12', linkType: 'pcie3_x4' },
+    ]),
+    qwen4,
+    cfg128,
+  );
+  const r2x3060Off = simulateRigRun(
+    makeRig([
+      { gpuId: 'rtx-3060-12', linkType: 'pcie3_x16', isDisplayPrimary: true },
+      { gpuId: 'rtx-3060-12', linkType: 'pcie3_x4' },
+    ]),
+    qwen4,
+    { ...cfg128, speculativeMode: 'off' },
+  );
+  const c2x3060 = runCalc('qwen-4-35b-a3b', {
+    gpuId: 'rtx-3060-12',
+    gpuCount: 2,
+    quantId: 'q4_k_m',
+    kvPrecisionId: 'q8',
+    contextLength: 131072,
+    runtime: 'strata',
+    hostRamGB: 64,
+    ramType: 'ddr4',
+    storageType: 'nvme3',
+    kvStreaming: true,
+    offloadTables: true,
+  });
+  assert.ok(r2x3060.estimatedTokPerSec >= 80 && r2x3060.estimatedTokPerSec <= 104, `2x 3060 expected 80-104 tok/s, got ${r2x3060.estimatedTokPerSec}`);
+  assert.ok(r2x3060.hotExpertCacheGB >= 9 && r2x3060.hotExpertCacheGB <= 12.5, `2x 3060 experts in VRAM expected 9-12.5 GB, got ${r2x3060.hotExpertCacheGB}`);
+  assert.ok(c2x3060.estimatedTokPerSec !== null && Math.abs(r2x3060Off.estimatedTokPerSec - c2x3060.estimatedTokPerSec) / c2x3060.estimatedTokPerSec <= 0.08, `2x 3060 Lab OFF (${r2x3060Off.estimatedTokPerSec}) vs Calc (${c2x3060.estimatedTokPerSec}) parity`);
+
+  // 5. Dec-2026 blind Reddit audit regressions:
+  //    (a) Strata 0.2.29 DFlash2 on RTX 5070 Laptop 8GB + 32GB RAM (real: 76-96 chat / 108 code)
+  const rig5070L: RigSpec = {
+    osEnv: 'windows_wddm',
+    cpuFamilyId: 'intel_core_12_14_ultra',
+    hostRamGB: 32,
+    storageTier: 'nvme4',
+    gpus: [{ gpuId: 'rtx-5070-laptop-8', linkType: 'pcie4_x8' }],
+  };
+  const s5070DfCode = simulateRigRun(rig5070L, qwen4, {
+    engineId: 'strata',
+    quantId: 'iq3_xxs',
+    kvPrecisionId: 'q8',
+    contextLength: 65536,
+    promptTokens: 6700,
+    offloadMode: 'moe_cache',
+    offloadTables: true,
+    speculativeMode: 'dflash',
+    speculativeWorkload: 'code',
+  });
+  assert.equal(s5070DfCode.speculative.effectiveMode, 'dflash');
+  assert.ok(s5070DfCode.runCommand.includes('--dflash2'));
+  assert.ok(s5070DfCode.estimatedTokPerSec >= 80 && s5070DfCode.estimatedTokPerSec <= 135, `RTX 5070 Laptop Strata DFlash2 code expected 80-135, got ${s5070DfCode.estimatedTokPerSec}`);
+
+  //    (b) SGLang FP8 + DFlash2 prose on RTX PRO 6000 (real: ~312 tok/s)
+  const rigPro6000: RigSpec = {
+    osEnv: 'linux_headless',
+    cpuFamilyId: 'ryzen_7000_9000',
+    hostRamGB: 128,
+    storageTier: 'nvme5',
+    gpus: [{ gpuId: 'rtx-pro-6000-96', linkType: 'pcie5_x16' }],
+  };
+  const sglDfProse = simulateRigRun(rigPro6000, qwen4, {
+    engineId: 'sglang',
+    quantId: 'fp8',
+    kvPrecisionId: 'fp8',
+    contextLength: 65536,
+    offloadTables: false,
+    speculativeMode: 'dflash',
+    speculativeWorkload: 'prose',
+  });
+  assert.ok(sglDfProse.estimatedTokPerSec >= 275 && sglDfProse.estimatedTokPerSec <= 370, `SGLang FP8 DFlash2 prose expected 275-370 (real 312), got ${sglDfProse.estimatedTokPerSec}`);
+
+  //    (c) RTX 4070 SUPER 12GB + 32GB DDR5 Q5_K_M 262K partial N-gram NVMe spill must NOT crash MTP (real: 72-102 tok/s)
+  const rig4070S: RigSpec = {
+    osEnv: 'windows_wddm',
+    cpuFamilyId: 'ryzen_7000_9000',
+    hostRamGB: 32,
+    storageTier: 'nvme4',
+    gpus: [{ gpuId: 'rtx-4070-super-12', linkType: 'pcie4_x16' }],
+  };
+  const s4070S = simulateRigRun(rig4070S, qwen4, {
+    engineId: 'strata',
+    quantId: 'q5_k_m',
+    kvPrecisionId: 'q8',
+    contextLength: 262144,
+    promptTokens: 16384,
+    offloadMode: 'moe_cache',
+    offloadTables: true,
+    kvStreaming: true,
+    speculativeMode: 'mtp',
+    speculativeWorkload: 'code',
+  });
+  assert.ok(s4070S.estimatedTokPerSec >= 65 && s4070S.estimatedTokPerSec <= 135, `RTX 4070 SUPER 12GB Strata Q5 MTP expected 65-135, got ${s4070S.estimatedTokPerSec}`);
+});

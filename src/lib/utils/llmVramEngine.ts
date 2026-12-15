@@ -2580,7 +2580,14 @@ export function estimateDecodeTokPerSec(
       const effVramGB = moeStreamingOpts.usableVramGB ?? gpu.vramGB * effectiveNodes;
       const hotFrac = moeStreamingOpts.hotExpertFraction ?? hitRate;
       const isServerMultiChRam = ramScale >= 2.0 && effVramGB >= 18;
-      const isTightCache = !isServerMultiChRam && (effVramGB <= 12.5 || hotFrac < 0.08);
+      // Strata with zero NVMe spill (model + lookup table pinned in >=32 GB RAM) uses async double-buffered
+      // CPU+GPU expert prefetching without tight-cache PCIe thrash, matching rigPhysicsEngine.ts.
+      const isStrataRamResident =
+        moeStreamingOpts.mode === 'strata' && !moeStreamingOpts.nvmeTableMmap && nvmeFrac < 0.05;
+      const isTightCache =
+        !isServerMultiChRam &&
+        !isStrataRamResident &&
+        (effVramGB <= 9.5 || hotFrac < 0.08);
 
       // Multi-channel server RAM executes cold experts on CPU cores directly in DDR4/DDR5
       // with Zipfian warm-cold overlap across concurrent users when batchSize > 1.
@@ -2597,6 +2604,9 @@ export function estimateDecodeTokPerSec(
         const serverRamBwGBs = CPU_DDR_BANDWIDTH_GBS * ramScale;
         const batchRamScale = batchSize > 1 ? 1 + Math.min(0.22, (batchSize - 1) * 0.04) : 1.0;
         missBwGBs = (isLru ? serverRamBwGBs * 0.88 + 12 : serverRamBwGBs * 0.96 + 12) * batchRamScale;
+      } else if (isStrataRamResident && effVramGB <= 12.5) {
+        // Keep 6-12 GB Strata cards bounded below physical consumer DDR4/DDR5 bandwidth (matching rigPhysicsEngine.ts)
+        missBwGBs = Math.max(12.8, CPU_DDR_BANDWIDTH_GBS * ramScale * 1.12);
       } else {
         const baseMissBwGBs = isLru
           ? isTightCache
@@ -4291,7 +4301,16 @@ function calculateVramBreakdownInternal(
         ramStreamedKvGB = Math.max(0, kvCacheGB - vramKvGB);
       }
 
-      const pinnedFloorWithoutReserve = nonExpertWeightsGB + vramKvGB + runtimeOverheadGB;
+      // Multi-GPU Strata helper mode duplicates non-expert backbone + CUDA scratch per extra card,
+      // and 256K+ KV streaming allocates extra page-table/QSA staging workspace in VRAM (matching rigPhysicsEngine.ts).
+      const strataMultiGpuReplicaGB =
+        isStrataMoeMode && effectiveGpuCount > 1
+          ? (effectiveGpuCount - 1) * (nonExpertWeightsGB * 0.85 + 1.35)
+          : 0;
+      const strata256kStagingGB =
+        isStrataMoeMode && state.contextLength >= 262144 && ramStreamedKvGB > 0.01 ? 3.4 : 0;
+      const pinnedFloorWithoutReserve =
+        nonExpertWeightsGB + vramKvGB + runtimeOverheadGB + strataMultiGpuReplicaGB + strata256kStagingGB;
       vramReserveGB = Math.min(STRATA_VRAM_RESERVE_GB, cap.usableGB * 0.08);
 
       if (pinnedFloorWithoutReserve > cap.usableGB) {
@@ -4300,7 +4319,7 @@ function calculateVramBreakdownInternal(
         coldExpertsGB = routedExpertsGB;
         hotExpertFraction = 0;
         expertCacheHitRate = 0;
-        gpuWeightsGB = nonExpertWeightsGB;
+        gpuWeightsGB = nonExpertWeightsGB + strataMultiGpuReplicaGB + strata256kStagingGB;
         ramOffloadGB = offloadedTableGB + routedExpertsGB;
       } else if (pinnedFloorWithoutReserve + routedExpertsGB <= cap.usableGB) {
         // Entire routed expert pool fits in GPU VRAM without needing RAM streaming
@@ -4308,7 +4327,8 @@ function calculateVramBreakdownInternal(
         coldExpertsGB = 0;
         hotExpertFraction = 1;
         expertCacheHitRate = 1;
-        gpuWeightsGB = nonExpertWeightsGB + routedExpertsGB;
+        gpuWeightsGB =
+          nonExpertWeightsGB + routedExpertsGB + strataMultiGpuReplicaGB + strata256kStagingGB;
         ramOffloadGB = offloadedTableGB;
       } else {
         // Active Dynamic MoE Caching (Strata or llama.cpp ClassLRU): pin backbone + KV + reserve, fill leftover VRAM with Hot-Expert Cache
@@ -4324,7 +4344,8 @@ function calculateVramBreakdownInternal(
           model.numExperts,
           model.expertsPerTok,
         );
-        gpuWeightsGB = nonExpertWeightsGB + hotExpertCacheGB;
+        gpuWeightsGB =
+          nonExpertWeightsGB + hotExpertCacheGB + strataMultiGpuReplicaGB + strata256kStagingGB;
         ramOffloadGB = offloadedTableGB + coldExpertsGB;
         isMoeStreamingActive = coldExpertsGB > 0.05;
       }
@@ -4360,7 +4381,7 @@ function calculateVramBreakdownInternal(
         const remainingRamForTable = Math.max(0, usableHostRamGB - ramForExpertsAndKv);
         ramResidentTableGB = Math.min(offloadedTableGB, remainingRamForTable);
         nvmeTableGB = Math.max(0, offloadedTableGB - ramResidentTableGB);
-        requiredHostRamGB = pinnedExpertsAndKvRamGB;
+        requiredHostRamGB = pinnedExpertsAndKvRamGB + ramResidentTableGB;
         if (nvmeExpertSpillGB > 0.1) {
           const recRamGB = Math.max(16, Math.ceil(pinnedExpertsAndKvRamGB / 0.85 / 16) * 16);
           strataRamWarning =

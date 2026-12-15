@@ -1031,12 +1031,16 @@ export function resolveRigTopology(rig: RigSpec): ResolvedRigTopology {
   }
 
   // Power & monthly 24/7 electricity estimate
+  // LLM token decode is memory-bandwidth bound (~83% TDP on primary GPU, ~55% TDP per pipeline/helper GPU).
   const electricityUsdPerKwh = Math.max(
     0,
     rig.electricityUsdPerKwh ?? DEFAULT_ELECTRICITY_USD_PER_KWH,
   );
   const gpuIdleW = activeGpuSlots.reduce((acc, s) => acc + s.gpu.idleWatts, 0);
-  const gpuLoadW = activeGpuSlots.reduce((acc, s) => acc + s.gpu.tdpWatts, 0);
+  const sortedTdps = activeGpuSlots.map((s) => s.gpu.tdpWatts).sort((a, b) => b - a);
+  const gpuLoadW = isUnifiedRig
+    ? sortedTdps.reduce((acc, w) => acc + w, 0)
+    : sortedTdps.reduce((acc, w, idx) => acc + w * (idx === 0 ? 0.83 : 0.55), 0);
   const cpuPresetIdleW = cpuPresetSlots.reduce((acc, s) => acc + s.gpu.idleWatts, 0);
   const cpuPresetLoadW = cpuPresetSlots.reduce((acc, s) => acc + s.gpu.tdpWatts, 0);
 
@@ -1051,10 +1055,10 @@ export function resolveRigTopology(rig: RigSpec): ResolvedRigTopology {
   } else {
     const cpuIdleW = Math.round(cpuFamily.tdpWattsPerSocket * sockets * 0.18);
     const cpuLoadW = Math.round(
-      cpuFamily.tdpWattsPerSocket * sockets * (isCpuOnlyRig ? 0.85 : 0.45),
+      cpuFamily.tdpWattsPerSocket * sockets * (isCpuOnlyRig ? 0.85 : 0.35),
     );
-    const platformIdleW = 25;
-    const platformLoadW = 35;
+    const platformIdleW = 22;
+    const platformLoadW = 30;
     idleWatts = Math.round(gpuIdleW + cpuIdleW + platformIdleW);
     loadWatts = Math.round(gpuLoadW + cpuLoadW + platformLoadW);
   }
@@ -1477,8 +1481,8 @@ function getSpeculativeAcceptanceRate(
 ): number {
   if (mode === 'off') return 0;
   if (mode === 'dflash') {
-    if (isDflash2) return workload === 'code' ? 0.84 : 0.65;
-    return workload === 'code' ? 0.81 : 0.62;
+    if (isDflash2) return workload === 'code' ? 0.84 : 0.72;
+    return workload === 'code' ? 0.81 : 0.66;
   }
   // MTP workload-aware acceptance rate: Code ~0.80, Prose ~0.60
   return workload === 'code' ? 0.80 : 0.60;
@@ -2041,10 +2045,12 @@ export function buildRigCliCommand(opts: {
       config.kvStreaming && config.contextLength > STRATA_KV_RESIDENT_TOKENS
         ? ` --kv-streaming on --kv-resident ${STRATA_KV_RESIDENT_TOKENS}`
         : '';
-    const mtpFlag =
-      speculative.effectiveMode === 'mtp'
-        ? ` --mtp --spec ${speculative.draftTokens}`
-        : '';
+    const specFlag =
+      speculative.effectiveMode === 'dflash'
+        ? ` --dflash2 --spec ${speculative.draftTokens}`
+        : speculative.effectiveMode === 'mtp'
+          ? ` --mtp --spec ${speculative.draftTokens}`
+          : '';
     const reserveMib = Math.round(vramReserveGB * 1024);
     const header =
       status === 'oom'
@@ -2054,7 +2060,7 @@ export function buildRigCliCommand(opts: {
           : '';
     return {
       label: 'Strata MoE Streaming Command',
-      command: `${fastSubsetComment}${header}${visibleDevicesPrefix}strata launch --model ${repo} --max-context ${config.contextLength} --expert-cache auto --vram-reserve-mib ${reserveMib}${kvFlag}${kvStreamFlag}${mtpFlag}`,
+      command: `${fastSubsetComment}${header}${visibleDevicesPrefix}strata launch --model ${repo} --max-context ${config.contextLength} --expert-cache auto --vram-reserve-mib ${reserveMib}${kvFlag}${kvStreamFlag}${specFlag}`,
     };
   }
 
@@ -2360,6 +2366,7 @@ function evaluateDecodeStep(opts: {
   readonly vramKvGB: number;
   readonly ramStreamedKvGB: number;
   readonly contextLength: number;
+  readonly activeSeqTokens?: number;
   readonly batchSize: number;
   readonly resolvedOffloadMode: Exclude<OffloadMode, 'auto'>;
   readonly parallelismMode: ParallelismMode;
@@ -2367,6 +2374,7 @@ function evaluateDecodeStep(opts: {
   readonly slotAllocations: readonly GpuSlotAllocation[];
   readonly effectiveGpuBwGiBs: number;
   readonly hostToGpuDmaBwGBs: number;
+  readonly primaryHostDmaBwGBs?: number;
   readonly interGpuPeerBwGBs: number;
   readonly interGpuHopLatencyMs: number;
   readonly isNvlinkPeer: boolean;
@@ -2395,6 +2403,7 @@ function evaluateDecodeStep(opts: {
     kvCacheGB,
     ramStreamedKvGB,
     contextLength,
+    activeSeqTokens,
     batchSize: B,
     resolvedOffloadMode,
     parallelismMode,
@@ -2402,6 +2411,7 @@ function evaluateDecodeStep(opts: {
     slotAllocations,
     effectiveGpuBwGiBs,
     hostToGpuDmaBwGBs,
+    primaryHostDmaBwGBs,
     interGpuPeerBwGBs,
     interGpuHopLatencyMs,
     isNvlinkPeer,
@@ -2448,6 +2458,10 @@ function evaluateDecodeStep(opts: {
   const routedVerifyScale = model.isMoE ? E_verify / kTok : 1;
 
   // DSA / QSA sparse attention: skip full KV reads only when the selected engine natively supports sparse top-K kernels
+  // Memory stays reserved for full contextLength; when explicit promptTokens is passed alongside KV streaming,
+  // only cold-KV PCIe streaming checks filled activeSeqTokens so short prompts do not pay fake 128K PCIe reads.
+  const effectiveSeqTokens =
+    activeSeqTokens !== undefined ? Math.min(contextLength, Math.max(1024, activeSeqTokens)) : contextLength;
   let effectiveKvReadGB = kvCacheGB;
   let dsaIndexerComputeSec = 0;
   const sparseAttnActive =
@@ -2569,6 +2583,8 @@ function evaluateDecodeStep(opts: {
     topology.effectiveHostRamBwGBs * GB_TO_GIB * BASE_CPU_STREAM_EFFICIENCY,
   );
   const dmaLinkBwGiBs = Math.max(0.5, hostToGpuDmaBwGBs * GB_TO_GIB);
+  const primaryDmaBwGBs = primaryHostDmaBwGBs ?? hostToGpuDmaBwGBs;
+  const primaryDmaLinkBwGiBs = Math.max(0.5, primaryDmaBwGBs * GB_TO_GIB);
 
   let gpuReadSec = 0;
   let interGpuXferSec = 0;
@@ -2616,14 +2632,24 @@ function evaluateDecodeStep(opts: {
     const hotSlotsPerLayer = hotExpertFraction * E;
     const coldSlotsPerLayer = Math.max(0, (1 - hotExpertFraction) * E);
     const ramBw = topology.effectiveHostRamBwGBs;
-    const linkBw = hostToGpuDmaBwGBs;
+    const linkBw = primaryDmaBwGBs;
     // Multi-channel server RAM (>=100 GB/s, e.g. 8-ch/12-ch EPYC/Xeon) with >=18 GB VRAM executes cold experts
     // directly on host CPU cores in RAM rather than stalling behind a PCIe x16 DMA weight transfer burst.
     const isServerCpuColdExec = !hasExternalEgpu && usableVramPoolGB >= 18 && ramBw >= 100;
+    // Strata with zero NVMe spill (entire model + lookup table pinned in >=32 GB RAM) uses async double-buffered
+    // CPU+GPU expert prefetching, avoiding tight-cache PCIe thrash even on 6-12 GB GPUs (RTX 2060/2080/3060).
+    // On RAM-starved 16 GB rigs where NVMe paging occurs (nvmeTableGB >= 0.1 or nvmeExpertSpillGB >= 0.1),
+    // tight-cache MTP degradation still applies honestly.
+    const isStrataRamResident =
+      engine.id === 'strata' &&
+      !hasExternalEgpu &&
+      nvmeExpertSpillGB < 0.1 &&
+      (nvmeTableGB < 0.1 || usableVramPoolGB > 9.5);
     const isTightCache =
       isStreaming &&
       !isServerCpuColdExec &&
-      (usableVramPoolGB <= 12.5 || hotExpertFraction < 0.08);
+      !isStrataRamResident &&
+      (usableVramPoolGB <= 9.5 || hotExpertFraction < 0.08);
 
     // Working-set cache pressure during speculative verification:
     // Mild bounded LRU pressure only when single-stream verification touches >45% of per-layer hot slots,
@@ -2631,7 +2657,7 @@ function evaluateDecodeStep(opts: {
     const cachePressure =
       hotSlotsPerLayer > 0.5 ? E_verify_1stream / hotSlotsPerLayer : 2.0;
     const thrashDrop =
-      isSpecActive && isStreaming && !isServerCpuColdExec && cachePressure > 0.45
+      isSpecActive && isStreaming && !isServerCpuColdExec && !isStrataRamResident && cachePressure > 0.45
         ? Math.min(0.35, (cachePressure - 0.45) * 0.72)
         : 0;
     effectiveVerifyHitRate =
@@ -2644,27 +2670,35 @@ function evaluateDecodeStep(opts: {
     // Two-pool Zipfian coupon-collector (strictly bounded by H_slots hot & C_slots cold!)
     // Hot experts share strong temporal locality across consecutive tokens in a stream;
     // cold tail misses experience coupon-collector amplification across the verify window,
-    // while large-VRAM server hot caches (hotExpertFraction >= 0.20) retain intra-stream locality under MTP.
+    // while RAM-resident Strata async prefetching and large-VRAM server caches coalesce consecutive MTP cold fetches.
     const isDflashStreaming = isStreaming && speculativeMode === 'dflash';
     const hotTokenFactor = isSpecActive
       ? isDflashStreaming
-        ? speculativeWorkload === 'code'
-          ? 1 + (verifyTokens - 1) * 0.56
-          : 1 + (verifyTokens - 1) * 0.66
-        : isServerCpuColdExec && hotExpertFraction >= 0.20
+        ? isStrataRamResident
+          ? speculativeWorkload === 'code'
+            ? 1 + (verifyTokens - 1) * 0.28
+            : 1 + (verifyTokens - 1) * 0.24
+          : speculativeWorkload === 'code'
+            ? 1 + (verifyTokens - 1) * 0.56
+            : 1 + (verifyTokens - 1) * 0.66
+        : isStrataRamResident || (isServerCpuColdExec && hotExpertFraction >= 0.20)
           ? speculativeWorkload === 'code'
             ? 1 + (verifyTokens - 1) * 0.20
-            : 1 + (verifyTokens - 1) * 0.34
+            : 1 + (verifyTokens - 1) * 0.30
           : speculativeWorkload === 'code'
             ? 1 + (verifyTokens - 1) * 0.44
             : 1 + (verifyTokens - 1) * 0.56
       : 1;
     const coldTokenFactor = isSpecActive
       ? isDflashStreaming
-        ? 1 + (verifyTokens - 1) * 1.04
-        : isServerCpuColdExec && hotExpertFraction >= 0.20
-          ? 1 + (verifyTokens - 1) * 0.45
-          : 1 + (verifyTokens - 1) * 0.95
+        ? isStrataRamResident
+          ? 1 + (verifyTokens - 1) * 0.42
+          : 1 + (verifyTokens - 1) * 1.04
+        : isStrataRamResident
+          ? 1 + (verifyTokens - 1) * 0.34
+          : isServerCpuColdExec && hotExpertFraction >= 0.20
+            ? 1 + (verifyTokens - 1) * 0.45
+            : 1 + (verifyTokens - 1) * 0.95
       : 1;
 
     // On multi-channel server rigs with large cold pools (>=64 cold experts), concurrent users (B > 1)
@@ -2699,7 +2733,11 @@ function evaluateDecodeStep(opts: {
     const gpuRoutedGB = uniqueHot * singleExpertGB;
     const missRoutedGB = uniqueCold * singleExpertGB;
 
-    const streamedKvRatio = kvCacheGB > 0 ? clamp(ramStreamedKvGB / kvCacheGB, 0, 0.98) : 0;
+    // Only stream cold KV over PCIe when filled sequence actually exceeds the 32K resident VRAM window
+    const kvSpillActive =
+      ramStreamedKvGB > 0.01 && effectiveSeqTokens > STRATA_KV_RESIDENT_TOKENS;
+    const streamedKvRatio =
+      kvSpillActive && kvCacheGB > 0 ? clamp(ramStreamedKvGB / kvCacheGB, 0, 0.98) : 0;
     const vramKvReadGB = effectiveKvReadGB * (1 - streamedKvRatio);
     const pcieKvReadGB = effectiveKvReadGB * streamedKvRatio;
 
@@ -2709,7 +2747,7 @@ function evaluateDecodeStep(opts: {
       vramKvReadGB / gpuEffBwGiBs;
 
     if (pcieKvReadGB > 0) {
-      pcieDmaSec += pcieKvReadGB / dmaLinkBwGiBs;
+      pcieDmaSec += pcieKvReadGB / primaryDmaLinkBwGiBs;
     }
 
     if (isStreaming && missRoutedGB > 0) {
@@ -2739,6 +2777,9 @@ function evaluateDecodeStep(opts: {
         effectiveMissBwGBs = isTightCache
           ? Math.max(linkBw, Math.min(ramBw * 0.75, linkBw * 2.3))
           : Math.max(linkBw, ramBw * 1.18 + linkBw * 1.15);
+      } else if (isStrataRamResident && usableVramPoolGB <= 12.5) {
+        // Consumer 6-12 GB cards streaming from dual-channel DDR4/DDR5 remain strictly bounded below physical host DRAM BW
+        effectiveMissBwGBs = Math.max(linkBw, Math.min(ramBw * 0.90, ramBw * 0.76 + linkBw * 0.35));
       } else {
         effectiveMissBwGBs = isTightCache
           ? Math.max(linkBw, Math.min(ramBw * 0.72, linkBw * 2.15))
@@ -2746,7 +2787,7 @@ function evaluateDecodeStep(opts: {
       }
 
       // When a tight-cache cold burst exceeds ~0.20 GiB in a single verify step on consumer RAM, transfers saturate PCIe DMA
-      const isTightPcieBurst = isTightCache && !isServerCpuColdExec && missRoutedGB > 0.20;
+      const isTightPcieBurst = isTightCache && !isServerCpuColdExec && !isStrataRamResident && missRoutedGB > 0.20;
       if (isTightPcieBurst) {
         effectiveMissBwGBs = Math.min(effectiveMissBwGBs, linkBw);
       } else if (isDflashStreaming) {
@@ -2798,7 +2839,8 @@ function evaluateDecodeStep(opts: {
       const batchBarrierScale = 1 / Math.sqrt(Math.max(1, B));
       const specGatherBarrierMs =
         !isTightCache && isSpecActive
-          ? (isDflashStreaming ? 0.265 : 0.165) * batchBarrierScale
+          ? (isDflashStreaming ? 0.265 : isStrataRamResident && usableVramPoolGB <= 12.5 ? 0.145 : isStrataRamResident ? 0.085 : 0.165) *
+            batchBarrierScale
           : 0;
       const baseSyncMs =
         (isLru ? 0.125 : 0.10) +
@@ -2839,6 +2881,21 @@ function evaluateDecodeStep(opts: {
 
       if (isLru && missLayers > 0) {
         moeEngineMultiplier = 1.07;
+      }
+    }
+
+    // Multi-GPU Strata/MoE helper card on a slow PCIe x4 link (<=4.5 GB/s) incurs per-layer MoE routing
+    // activation transfer latency across the x4 riser plus an architecture-mismatch sync penalty when mixing GPU generations.
+    if (usedSlots.length > 1 && engine.id === 'strata') {
+      const slowHelpers = usedSlots.filter((s) => s.effectiveLinkBwGBs <= 4.5);
+      if (slowHelpers.length > 0) {
+        const distinctArches = new Set(usedSlots.map((s) => s.gpu.arch)).size;
+        const mixedGenMs = distinctArches > 1 ? 0.065 : 0;
+        const helperVramShare =
+          slowHelpers.reduce((acc, s) => acc + s.usableVramGB, 0) /
+          Math.max(1, usedSlots.reduce((acc, s) => acc + s.usableVramGB, 0));
+        const helperRouteMs = model.layers * (0.195 * helperVramShare + mixedGenMs) * (isSpecActive ? 1.45 : 1.0);
+        pcieDmaSec += helperRouteMs / 1000;
       }
     }
 
@@ -2933,7 +2990,7 @@ function evaluateDecodeStep(opts: {
       ? speculativeMode === 'dflash'
         ? speculativeWorkload === 'code'
           ? 1 + (verifyTokens - 1) * 0.44
-          : 1 + (verifyTokens - 1) * 0.56
+          : 1 + (verifyTokens - 1) * 0.22
         : speculativeWorkload === 'code'
           ? 1 + (verifyTokens - 1) * 0.14
           : 1 + (verifyTokens - 1) * 0.28
@@ -3560,29 +3617,89 @@ export function simulateRigRun(
     );
 
     // Now compute exact memory placement for the resolved offload mode
+    // Multi-GPU Strata helper mode duplicates shared non-expert buffers + CUDA workspace on each helper card,
+    // and 256K+ KV streaming allocates extra page-table/QSA staging workspace on Strata.
+    const activePlacedSlots = placement.usedSlots;
+    const strataMultiGpuReplicaGB =
+      engine.id === 'strata' && activePlacedSlots.length > 1
+        ? (activePlacedSlots.length - 1) * (buckets.nonExpertWeightsGB * 0.85 + 1.35)
+        : 0;
+    const strata256kStagingGB =
+      engine.id === 'strata' && contextLength >= 262144 && isKvStreamingActive ? 3.4 : 0;
+
+    // On dual-GPU Strata with a PCIe x4 helper card (<=4.5 GB/s), Strata prioritizes loading experts into
+    // the primary x16 slot and conservatively caps expert fill on the slow x4 helper (order-invariant via link BW).
+    const computeStrataSlowHelperCapGB = (mtpCostGB: number): number | null => {
+      if (engine.id !== 'strata' || activePlacedSlots.length <= 1) return null;
+      const slowHelpers = activePlacedSlots.filter((s) => s.effectiveLinkBwGBs <= 4.5);
+      const fastPrimaries = activePlacedSlots.filter((s) => s.effectiveLinkBwGBs > 4.5);
+      if (slowHelpers.length === 0 || fastPrimaries.length === 0) return null;
+      const perPrimaryFloor =
+        buckets.nonExpertWeightsGB +
+        vramKvGB +
+        runtimeOverheadGB / activePlacedSlots.length +
+        mtpCostGB +
+        strata256kStagingGB;
+      const perHelperFloor =
+        buckets.nonExpertWeightsGB * 0.85 + 1.35 + runtimeOverheadGB / activePlacedSlots.length;
+      const primaryBudget = fastPrimaries.reduce(
+        (acc, s) =>
+          acc +
+          Math.max(
+            0,
+            getSlotEffectiveCapGB(s, engine, config.gpuMemUtil) - vramReserveGB - perPrimaryFloor,
+          ),
+        0,
+      );
+      const helperBudget = slowHelpers.reduce(
+        (acc, s) =>
+          acc +
+          Math.max(0, getSlotEffectiveCapGB(s, engine, config.gpuMemUtil) - perHelperFloor) * 0.62,
+        0,
+      );
+      return primaryBudget + helperBudget;
+    };
+
     if (resolvedOffloadMode === 'moe_cache' && model.isMoE && buckets.routedExpertsGB > 0.05) {
       // CRITICAL: Deduct MTP / DFlash head VRAM BEFORE sizing hotExpertCacheGB!
       const pinnedFloorWithoutReserve =
-        buckets.nonExpertWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB;
+        buckets.nonExpertWeightsGB +
+        vramKvGB +
+        runtimeOverheadGB +
+        mtpHeadVramGB +
+        strataMultiGpuReplicaGB +
+        strata256kStagingGB;
       vramReserveGB = Math.min(STRATA_VRAM_RESERVE_GB, usedVramPoolGB * 0.08);
+      const slowHelperCap = computeStrataSlowHelperCapGB(mtpHeadVramGB);
 
       if (pinnedFloorWithoutReserve > usedVramPoolGB) {
         hotExpertCacheGB = 0;
         coldExpertsGB = buckets.routedExpertsGB;
         hotExpertFraction = 0;
         expertCacheHitRate = 0;
-        gpuWeightsGB = buckets.nonExpertWeightsGB;
-      } else if (pinnedFloorWithoutReserve + buckets.routedExpertsGB <= usedVramPoolGB) {
+        gpuWeightsGB = buckets.nonExpertWeightsGB + strataMultiGpuReplicaGB + strata256kStagingGB;
+      } else if (
+        slowHelperCap === null &&
+        pinnedFloorWithoutReserve + buckets.routedExpertsGB <= usedVramPoolGB
+      ) {
         hotExpertCacheGB = buckets.routedExpertsGB;
         coldExpertsGB = 0;
         hotExpertFraction = 1;
         expertCacheHitRate = 1;
-        gpuWeightsGB = buckets.nonExpertWeightsGB + buckets.routedExpertsGB;
+        gpuWeightsGB =
+          buckets.nonExpertWeightsGB +
+          buckets.routedExpertsGB +
+          strataMultiGpuReplicaGB +
+          strata256kStagingGB;
       } else {
-        const availableForCache = Math.max(
+        const rawAvailableForCache = Math.max(
           0,
           usedVramPoolGB - vramReserveGB - pinnedFloorWithoutReserve,
         );
+        const availableForCache =
+          slowHelperCap !== null
+            ? Math.min(rawAvailableForCache, slowHelperCap)
+            : rawAvailableForCache;
         hotExpertCacheGB = Math.min(buckets.routedExpertsGB, availableForCache);
         coldExpertsGB = Math.max(0, buckets.routedExpertsGB - hotExpertCacheGB);
         hotExpertFraction =
@@ -3592,7 +3709,11 @@ export function simulateRigRun(
           model.numExperts,
           model.expertsPerTok,
         );
-        gpuWeightsGB = buckets.nonExpertWeightsGB + hotExpertCacheGB;
+        gpuWeightsGB =
+          buckets.nonExpertWeightsGB +
+          hotExpertCacheGB +
+          strataMultiGpuReplicaGB +
+          strata256kStagingGB;
       }
 
       // Host RAM + SSD tiering for cold experts + streamed KV + sparse lookup tables
@@ -3603,7 +3724,7 @@ export function simulateRigRun(
       const remainingRamForTable = Math.max(0, topology.usableHostRamGB - ramForExperts);
       ramResidentTableGB = Math.min(offloadedTableGB, remainingRamForTable);
       nvmeTableGB = ssdOffloadedTableGB + Math.max(0, offloadedTableGB - ramResidentTableGB);
-      requiredHostRamGB = pinnedExpertsAndKvRamGB;
+      requiredHostRamGB = pinnedExpertsAndKvRamGB + ramResidentTableGB;
 
       if (nvmeExpertSpillGB > 0.1) {
         warnings.push(
@@ -3784,7 +3905,12 @@ export function simulateRigRun(
     usedSlots.length > 0
       ? Math.min(...usedSlots.map((s) => s.effectiveLinkBwGBs))
       : topology.effectiveHostRamBwGBs;
+  const maxUsedLinkBw =
+    usedSlots.length > 0
+      ? Math.max(...usedSlots.map((s) => s.effectiveLinkBwGBs))
+      : topology.effectiveHostRamBwGBs;
   const hostToGpuDmaBwGBs = round2(Math.min(topology.effectiveHostRamBwGBs, minUsedLinkBw));
+  const primaryHostDmaBwGBs = round2(Math.min(topology.effectiveHostRamBwGBs, maxUsedLinkBw));
   const peerLink = computeInterGpuPeerLink(usedSlots, rig.clusterInterconnect);
 
   // External eGPU spill warning
@@ -3840,6 +3966,10 @@ export function simulateRigRun(
     vramKvGB,
     ramStreamedKvGB,
     contextLength,
+    activeSeqTokens:
+      config.promptTokens !== undefined
+        ? Math.min(contextLength, Math.max(config.promptTokens + 512, 2048))
+        : undefined,
     batchSize,
     resolvedOffloadMode,
     parallelismMode,
@@ -3847,6 +3977,7 @@ export function simulateRigRun(
     slotAllocations: placement.allocations,
     effectiveGpuBwGiBs: placement.effectiveHarmonicBwGiBs,
     hostToGpuDmaBwGBs,
+    primaryHostDmaBwGBs,
     interGpuPeerBwGBs: peerLink.peerBwGBs,
     interGpuHopLatencyMs: peerLink.hopLatencyMs,
     isNvlinkPeer: peerLink.isNvlink,
@@ -3865,16 +3996,56 @@ export function simulateRigRun(
   let baselineHotFrac = hotExpertFraction;
   let baselineHitRate = expertCacheHitRate;
   if (effectiveSpecMode !== 'off' && resolvedOffloadMode === 'moe_cache' && model.isMoE && buckets.routedExpertsGB > 0.05) {
-    const pinnedNoMtp = buckets.nonExpertWeightsGB + vramKvGB + runtimeOverheadGB;
-    if (pinnedNoMtp + buckets.routedExpertsGB <= usableVramPoolGB) {
+    const baseReplicaGB =
+      engine.id === 'strata' && usedSlots.length > 1
+        ? (usedSlots.length - 1) * (buckets.nonExpertWeightsGB * 0.85 + 1.35)
+        : 0;
+    const base256kGB =
+      engine.id === 'strata' && contextLength >= 262144 && isKvStreamingActive ? 3.4 : 0;
+    const pinnedNoMtp =
+      buckets.nonExpertWeightsGB + vramKvGB + runtimeOverheadGB + baseReplicaGB + base256kGB;
+    const baseSlowCap =
+      engine.id === 'strata' &&
+      usedSlots.length > 1 &&
+      usedSlots.some((s) => s.effectiveLinkBwGBs <= 4.5) &&
+      usedSlots.some((s) => s.effectiveLinkBwGBs > 4.5)
+        ? usedSlots
+            .filter((s) => s.effectiveLinkBwGBs > 4.5)
+            .reduce(
+              (acc, s) =>
+                acc +
+                Math.max(
+                  0,
+                  getSlotEffectiveCapGB(s, engine, config.gpuMemUtil) -
+                    vramReserveGB -
+                    (buckets.nonExpertWeightsGB + vramKvGB + runtimeOverheadGB / usedSlots.length + base256kGB),
+                ),
+              0,
+            ) +
+          usedSlots
+            .filter((s) => s.effectiveLinkBwGBs <= 4.5)
+            .reduce(
+              (acc, s) =>
+                acc +
+                Math.max(
+                  0,
+                  getSlotEffectiveCapGB(s, engine, config.gpuMemUtil) -
+                    (buckets.nonExpertWeightsGB * 0.85 + 1.35 + runtimeOverheadGB / usedSlots.length),
+                ) *
+                  0.62,
+              0,
+            )
+        : null;
+    if (baseSlowCap === null && pinnedNoMtp + buckets.routedExpertsGB <= usableVramPoolGB) {
       baselineHotCacheGB = buckets.routedExpertsGB;
       baselineColdGB = 0;
       baselineHotFrac = 1;
       baselineHitRate = 1;
     } else if (pinnedNoMtp <= usableVramPoolGB) {
+      const rawAvail = Math.max(0, usableVramPoolGB - vramReserveGB - pinnedNoMtp);
       baselineHotCacheGB = Math.min(
         buckets.routedExpertsGB,
-        Math.max(0, usableVramPoolGB - vramReserveGB - pinnedNoMtp),
+        baseSlowCap !== null ? Math.min(rawAvail, baseSlowCap) : rawAvail,
       );
       baselineColdGB = Math.max(0, buckets.routedExpertsGB - baselineHotCacheGB);
       baselineHotFrac = baselineHotCacheGB / buckets.routedExpertsGB;
