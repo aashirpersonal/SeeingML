@@ -15,7 +15,11 @@ const AUTHOR_SCHEMA = {
   jobTitle: 'ML Researcher & Educator',
   description:
     "Master's in AI, London-based researcher and developer. Builds SeeingML, an interactive visual learning platform for machine learning.",
-  sameAs: ['https://github.com/aashirpersonal'],
+  sameAs: [
+    'https://github.com/aashirpersonal',
+    'https://www.linkedin.com/in/irshadaashir/',
+    'https://www.kaggle.com/muhammadaashirirshad',
+  ],
   knowsAbout: [
     'Machine Learning',
     'Deep Learning',
@@ -41,7 +45,14 @@ const PUBLISHER_SCHEMA = {
     height: 630,
   },
   founder: { '@id': 'https://seeingml.com/about/#author' },
-  sameAs: ['https://github.com/aashirpersonal/SeeingML'],
+  sameAs: [
+    'https://github.com/aashirpersonal/SeeingML',
+    'https://x.com/SeeingML',
+    'https://huggingface.co/SeeingML',
+    'https://www.npmjs.com/package/llm-vram-check',
+    'https://pypi.org/project/llm-vram-check/',
+    'https://www.producthunt.com/products/seeingml',
+  ],
 };
 
 export interface ChapterJsonLdOptions {
