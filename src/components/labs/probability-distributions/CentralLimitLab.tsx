@@ -11,6 +11,9 @@ export function CentralLimitLab() {
   const [parent, setParent] = useState<'dice' | 'skewed'>('skewed');
   const [sampleSize, setSampleSize] = useState<1 | 3 | 10 | 30>(1);
 
+  const [orders,setOrders] = useState(50);
+  const p0 = Math.pow(0.999,orders);
+  const p1 = orders * 0.001 * Math.pow(0.999,orders-1);
   const baseHist = useMemo(() => buildCltHistogram(parent, 1, 400), [parent]);
   const hist = useMemo(() => buildCltHistogram(parent, sampleSize, 400), [parent, sampleSize]);
 
@@ -27,18 +30,9 @@ export function CentralLimitLab() {
 
   const meanX = Number((PAD.left + ((hist.mean - 1) / 5) * PW).toFixed(1));
 
-  const reaction =
-    sampleSize === 1
-      ? `At 1 draw (single ${isSkewed ? 'orders' : 'rolls'}), you see the raw ${
-          isSkewed ? 'lopsided right-skewed order spend' : 'flat uniform dice roll'
-        } shape, nowhere close to a bell curve. Click 3 draws, 10 draws, or 30 draws to watch averages smooth it out!`
-      : sampleSize === 3
-        ? `Even averaging just 3 draws lets high and low ${
-            isSkewed ? 'orders' : 'rolls'
-          } cancel out, softening the sharp edge and pulling the wobble (SD) down to ${sdLabel} (${shrinkFactor}x tighter). Try 10 draws or 30 draws next!`
-        : `Central Limit Theorem in action! Even though single ${
-            isSkewed ? 'orders are heavily lopsided' : 'dice rolls are completely flat'
-          }, averaging ${sampleSize} draws at a time builds a tight bell curve centered at ${meanLabel}, with wobble shrunk ${shrinkFactor}x down to ${sdLabel}!`;
+  const reaction = sampleSize===1
+    ? 'Each of the 400 batches contains one value. What would happen to the centre, spread and skew after averaging several values?'
+    : `With ${sampleSize} draws per batch the simulated means average ${meanLabel}, with standard deviation ${sdLabel}. A smaller spread alone cannot tell you how close the shape is to Normal.`;
 
   const yMid = Math.round(maxBin / 2);
 
@@ -53,7 +47,7 @@ export function CentralLimitLab() {
             aria-hidden="true"
           />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: Watch the Central Limit Theorem Build a Bell Curve
+            Which averages look Normal?
           </span>
         </div>
 
@@ -100,7 +94,7 @@ export function CentralLimitLab() {
         <strong className="text-[var(--color-text)]">1 draw</strong>. Step 2: Click{' '}
         <strong className="text-[var(--color-text)]">3 draws</strong>,{' '}
         <strong className="text-[var(--color-text)]">10 draws</strong>, and{' '}
-        <strong className="text-[var(--color-text)]">30 draws</strong> to watch a tight bell curve form!
+        <strong className="text-[var(--color-text)]">30 draws</strong> to compare the spread and shape across batches.
       </div>
 
       {/* Histogram */}
@@ -108,7 +102,8 @@ export function CentralLimitLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
-          aria-label="Histogram of 400 sample averages morphing into a Normal bell curve as draws per batch grow"
+          role="img"
+          aria-label={`Histogram of 400 averages from ${sampleSize} draws per batch. Mean ${meanLabel}, standard deviation ${sdLabel}.`}
         >
           {/* Y-axis & gridlines */}
           <line
@@ -282,6 +277,19 @@ export function CentralLimitLab() {
         >
           {reaction}
         </div>
+        <details className="mt-3 text-xs leading-relaxed">
+          <summary className="cursor-pointer py-2 font-semibold">Try an order distribution with a rare extreme</summary>
+          <p>Each order independently costs £10,000 with probability 0.001 and £1 otherwise. Which batch size usually includes a high order?</p>
+          <div className="my-3 flex flex-wrap gap-2">
+            {[10,50,500,1000,3000].map(n=><button type="button" key={n} aria-pressed={n===orders} onClick={()=>setOrders(n)}
+              className="min-h-10 cursor-pointer rounded-lg border border-[var(--color-border)] px-2 aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent)]/10">{n} orders</button>)}
+          </div>
+          {[p0,p1,Math.max(0,1-p0-p1)].map((prob,i)=><div key={i} className="mb-2">
+            <div className="flex justify-between gap-2"><span>{['No high orders','Exactly one','Two or more'][i]}</span><strong>{(100*prob).toFixed(2)}%</strong></div>
+            <div className="h-3 rounded bg-[var(--color-bg-subtle)]"><div className="h-full rounded bg-[var(--color-accent)]" style={{width:100*prob+'%'}}/></div>
+          </div>)}
+          <p aria-live="polite">In batches of {orders}, {(100*p0).toFixed(2)}% of averages equal exactly £1. One high order moves the average to £{(1+9999/orders).toFixed(2)}. These are calculated binomial probabilities, separate from the 400 simulated batches above.</p>
+        </details>
       </div>
     </div>
   );

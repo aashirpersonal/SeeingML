@@ -48,7 +48,7 @@ const ANALOGIES: readonly AnalogyCase[] = [
     refLabelOffset: { dx: 0, dy: -12, anchor: 'middle' },
     applyLabelOffset: { dx: 0, dy: 18, anchor: 'middle' },
     stepNotes: {
-      1: 'Step 1: Look at the green reference arrow from "Man" to "Woman". That arrow captures the exact "Male to Female" direction on the meaning map. Now pick "King" as our starting point.',
+      1: 'Step 1: Look at the green reference arrow from "Man" to "Woman". We use the displacement between these two points as an example offset. Now pick "King" as our starting point.',
       2: 'Step 2: Copy the exact same "Male to Female" arrow (same length, same rightward direction) and attach its tail to "King". In equation form, this is King + (Woman - Man), the same as King - Man + Woman.',
       3: 'Step 3: Match found! Following that copied arrow from "King" lands right on "Queen". Notice that "Man -> Woman" and "King -> Queen" form two perfectly parallel arrows.',
     },
@@ -69,7 +69,7 @@ const ANALOGIES: readonly AnalogyCase[] = [
     stepNotes: {
       1: 'Step 1: The green reference arrow from "France" to "Paris" measures the "Country to Capital" direction on the map. Now pick "Japan" as our starting point.',
       2: 'Step 2: Copy that exact same "Country to Capital" arrow (same upward-right angle and distance) and place it on "Japan". This matches Japan + (Paris - France).',
-      3: 'Step 3: Match found! Sliding along the exact same arrow from "Japan" lands straight on "Tokyo". Nobody programmed a geography table: reading billions of sentences taught the map a reusable capital-city direction!',
+      3: 'Step 3: Match found! Sliding along the exact same arrow from "Japan" lands straight on "Tokyo". This example makes the capital-city displacement identical for the two countries.',
     },
   },
   {
@@ -88,7 +88,7 @@ const ANALOGIES: readonly AnalogyCase[] = [
     stepNotes: {
       1: 'Step 1: The green reference arrow from "Walk" to "Walked" measures the "Present to Past" tense direction. Now pick "Swim" as our starting word.',
       2: 'Step 2: Copy that exact "Present to Past" arrow and attach it to "Swim" (representing Swim + (Walked - Walk)). Watch where the arrowhead points!',
-      3: 'Step 3: Match found! Following the exact same rightward shift lands right on "Swam". Even irregular grammar ("swim -> swam") follows the same direction as regular verbs ("walk -> walked")!',
+      3: 'Step 3: Match found! Following the exact same rightward shift lands right on "Swam". Can you draw a different set of points where this regular-verb shift would miss the irregular past tense?',
     },
   },
 ];
@@ -157,6 +157,9 @@ export function VectorAnalogyLab() {
       </div>
 
       <div className="px-4 pb-3 pt-3">
+        <p className="mb-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          These positions were chosen to make the arrows line up. In a learned embedding the closest word can differ from the expected answer.
+        </p>
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choose vector analogy">
             {ANALOGIES.map((a) => (

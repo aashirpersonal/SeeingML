@@ -4,30 +4,33 @@ chapterId: "vector-spaces-basis"
 type: "narrative"
 order: 1
 title: "Vector Spaces, Span & Basis Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
   - "Mixing scaled copies of arrows (a·b₁ + b·b₂) is a Linear Combination; every destination those moves can reach is their Span."
   - "Arrows are Linearly Independent when every new arrow unlocks a fresh direction; twin or collinear columns collapse the span and confuse regression (multicollinearity)."
-  - "A Basis is a minimal set of non-redundant rulers; rotating perpendicular length-1 (orthonormal) rulers leaves points frozen in place while packing signal onto fewer coordinates (as in PCA)."
-  - "Matrix Rank counts true independent columns: accidental rank drops break standard linear models (like the Dummy Variable Trap), while intentional low rank powers LoRA."
+  - "A basis spans the space without redundant arrows. Rotating perpendicular unit axes can concentrate variation in a few coordinates. Keeping them all preserves distances."
+  - "Matrix rank counts independent directions. Accidental dependence can make regression weights ambiguous. LoRA deliberately limits the directions available to an update."
 ---
 
+import exampleVectorSpacesBasisPy from './vector-spaces-basis.py?raw';
 import { LinearCombinationLab } from '@components/labs/vector-spaces/LinearCombinationLab';
 import { IndependenceCollapseLab } from '@components/labs/vector-spaces/IndependenceCollapseLab';
 import { ChangeOfBasisLab } from '@components/labs/vector-spaces/ChangeOfBasisLab';
 import { RankAndDimensionsLab } from '@components/labs/vector-spaces/RankAndDimensionsLab';
 
-Imagine building a delivery-time predictor from a spreadsheet. You already have a **`Distance_km`** column, and a teammate helpfully adds **`Distance_miles`** right next to it. Your table just got wider, yet did you add a single drop of brand-new information? Not at all! Every mile number is simply `0.621` times the kilometer number. In machine learning, two columns that say the exact same thing do not help a model; they actually trip it up.
+A **vector space** lets you add vectors and multiply them by numbers while staying in the space. The **span** of a set of vectors is everything you can make by combining scaled copies of them.
 
-To see why, picture steering a cursor across a flat 2D map with two levers, like an Etch-a-Sketch or a game controller. Instead of moving strictly left-right and up-down, your two levers push along two tilted arrows: a teal arrow **`b₁ = [2, 1]`** and a green arrow **`b₂ = [-1, 2]`**. Turning dial **`a`** stretches, shrinks, or flips the teal arrow; turning dial **`b`** does the same to the green arrow; and your cursor lands where both moves add together (`a · b₁ + b · b₂`).
+Try the line of points `[x, 0]`. Add two of them or multiply one by any real number and the second coordinate stays zero. This line is a vector subspace of the plane. Now shift it up one unit. Adding `[1, 1]` to `[2, 1]` gives `[3, 2]`, off the shifted line. The shifted line fails the test. Every span contains the origin because every coefficient can be zero.
 
-Mixing scaled arrows together like **`a · b₁ + b · b₂`** is called a **Linear Combination**. The entire collection of every spot your two levers can reach is called their **Span**, and this flat playground where arrows can be stretched and added freely is a **Vector Space**. Dial `a` and `b` below to hit all three target pins on the map!
+Suppose a delivery spreadsheet lists distance in both kilometres and miles. Multiplying one column by a fixed number gives the other. Does a second column always give a linear model another direction to work with?
+
+Try steering with two different arrows, `[2, 1]` and `[−1, 2]`. One of each lands at `[1, 3]`. This weighted sum is a **linear combination**. To reach **Pin A at [3, 4]**, which dial would you change first?
 
 <div id="linear-combinations" class="scroll-mt-24"></div>
 
 <LinearCombinationLab client:load />
 
-Notice the faint tilted grid behind the arrows. Because the teal arrow `b₁` and green arrow `b₂` point in genuinely different directions, those two levers tile **every single spot on the flat 2D sheet**, with one unique dial recipe for every destination. A clean, non-redundant starter set of arrows that can reach the entire space with zero wasted levers is called a **Basis**.
+The move from [1, 3] to [3, 4] needs one extra copy of [2, 1]. These arrows point along different lines. With unrestricted real coefficients, they reach each point in the plane in exactly one way. That makes them a **basis**.
 
 ---
 
@@ -35,50 +38,70 @@ Notice the faint tilted grid behind the arrows. Because the teal arrow `b₁` an
 
 Now imagine someone breaks your controller so the green arrow points along the exact same line as the teal arrow, just twice as long (`b₂ = 2 · b₁ = [4, 2]`). Even though you still hold two levers in your hands, both levers push your cursor back and forth along the exact same diagonal track. You have lost an entire dimension!
 
-Arrows that each unlock a brand-new direction are **Linearly Independent**. When one arrow is just a stretched, flipped, or combined copy of the others, the group is **Linearly Dependent** (redundant).
+A collection of vectors is [linearly independent](https://textbooks.math.gatech.edu/ila/linear-independence.html) when no vector in it can be built from the others. A pair pointing in opposite directions along one line is dependent even though the arrowheads point different ways.
+
+Spanning and independence answer different questions. A single nonzero arrow is independent but cannot span the plane. Three arrows `[1, 0]`, `[0, 1]` and `[1, 1]` span the plane but are dependent. The third simply adds a second way to reach `[1, 1]`.
 
 Lab 2 starts in that broken, trapped state. Try sliding `a` and `b` to escape the red track and reach `[-3, 3]`, then switch to **Almost Parallel** and **2 Fresh Directions** to watch the shaded parallelogram pop open!
 
 <div id="independence-collapse" class="scroll-mt-24"></div>
 
-<IndependenceCollapseLab client:load />
+<IndependenceCollapseLab client:visible={{ rootMargin: '600px' }} />
 
-That exact collapse is why **multicollinearity** (having duplicate or nearly duplicate feature columns) hurts [Linear Regression](/learn/linear-regression/). When a spreadsheet contains both `Distance_km` and `Distance_miles`, those two columns point along the same line. Your model cannot uniquely decide how much weight belongs to kilometers versus miles, because infinitely many weight splits give identical predictions (so standard fitting either crashes or swings wildly on tiny noise).
+In [linear regression](/learn/linear-regression/), the two distance columns point along the same line. You can increase the weight on kilometres and compensate by decreasing the weight on miles. Every predicted delivery time stays fixed. A solver can still fit the data, but the data alone cannot identify a unique pair of weights.
 
 ---
 
 ## Change of Basis: same point, smarter rulers
 
-By default, every spreadsheet measures points along a standard horizontal ruler (`[1, 0]`) and a vertical ruler (`[0, 1]`). Notice two tidy properties of those standard rulers: they meet at a `90°` right angle (perpendicular), and each has length `1`. Any pair of perpendicular length-1 rulers like this is called an **orthonormal basis**.
+The usual coordinate axes are `[1, 0]` and `[0, 1]`. They meet at a right angle, and each has length 1. Such perpendicular unit vectors form an **orthonormal basis** of the plane.
 
-Here is the geometric superpower: nothing forces you to keep your rulers horizontal and vertical! You can spin that perpendicular pair to any angle you want while the data points stay frozen on the floor. Measuring the exact same fixed point with rotated rulers is called a **Change of Basis**.
+Turn both axes by the same angle. The points stay put. Only the distances measured along the new axes change. This is a **change of basis**.
 
 Drag the rotation slider below (or click **Tilted Cloud Rulers (35°)**) while keeping your eyes glued to the purple **Fixed Point `P`**. Watch what happens to `P`'s coordinates!
 
 <div id="change-of-basis" class="scroll-mt-24"></div>
 
-<ChangeOfBasisLab client:load />
+<ChangeOfBasisLab client:visible={{ rootMargin: '600px' }} />
 
-**Point `P` never moved a single pixel.** Rotating our orthonormal rulers (`u₁` and `u₂`) to line up with the diagonal data cloud packed nearly `100%` of `P`'s location onto Ruler 1 (`4.30`) and shrank Ruler 2 to almost zero (`0.04`). When an entire cloud hugs Ruler 1 like that, you can drop Ruler 2 and compress two features down to one with almost zero information loss. That single rotation trick is the geometric heart of [Principal Component Analysis (PCA)](/learn/principal-component-analysis/)!
+At **35°**, the first ruler points along roughly `[0.8192, 0.5736]`. To read the location of `P = [3.5, 2.5]` along it, take a [dot product](/learn/vectors-dot-products/). The signed length is 3.5 × 0.8192 + 2.5 × 0.5736 ≈ **4.30**. The perpendicular ruler `[−0.5736, 0.8192]` gives about **0.04**. Each ruler sees none of the other’s contribution because their dot product is zero.
+
+The new pair `[4.30, 0.04]` still needs two numbers. What if you discard the small second coordinate? Two points that only differed along ruler 2 would merge. [Principal component analysis (PCA)](/learn/principal-component-analysis/) can keep reconstruction error small yet lose a distinction you care about.
 
 ---
 
 ## Matrix Rank in real ML tables (and LoRA!)
 
-In machine learning, a dataset is stored as a **matrix**: simply a spreadsheet grid of numbers where each row is one example (like a house) and each column is a feature vector. Counting total columns is easy, yet column count alone can fool you when redundant columns sneak in. The **Rank** of a matrix is the **true number of independent dimensions** inside that grid, ignoring duplicate or redundant columns.
+A **matrix** records examples in rows and features in columns. Its [rank](https://numpy.org/doc/stable/reference/generated/numpy.linalg.matrix_rank.html) is the number of independent columns you can retain while preserving their entire span. With measured values, numerical rank also depends on the tolerance used to count tiny differences.
 
 Two classic bugs drop a table's rank below its column count:
 
-1. **Duplicate units:** Keeping both `Size (m²)` and `Size (sq ft)` grows your table by one column, yet `Size (sq ft)` is just `10.76 × Size (m²)`. Rank refuses to budge!
-2. **The Dummy Variable Trap (All category switches + Baseline `1`):** To feed a category like pet type (`Cat`, `Dog`, or `Bird`) into a linear model, we turn each choice into a `0` or `1` yes/no switch column: `Is_Cat`, `Is_Dog`, and `Is_Bird`. Meanwhile, standard linear regression also includes a constant **Baseline (`1`)** column (the intercept) that holds `1` on every single row. Look at what happens when every row belongs to one of those three categories: **`Is_Cat + Is_Dog + Is_Bird = 1` on every single row!** Because the three switches always add up to the constant `1` column, any one switch is already a hidden combination of the others (if `Is_Cat = 0` and `Is_Dog = 0`, you already know `Is_Bird` must be `1`). Dropping one switch removes the redundant copy and keeps every remaining column linearly independent.
+1. **Duplicate units.** An exact conversion from square metres to square feet multiplies the whole column by a constant. It leaves rank unchanged.
+2. **The dummy variable trap.** Each pet is a cat, dog or bird. Its three binary indicators add to one, duplicating the constant column for the intercept. For instance, `Is_Bird = 1 − Is_Cat − Is_Dog`. Dropping one indicator removes this dependency. Other dependencies may remain.
 
-Wait: is low rank *always* a bug? Not at all! Large Language Models (LLMs) contain massive weight grids, such as `4,096 × 4,096` (over `16.7 million` numbers in a single layer). Instead of updating every single one of those numbers during fine-tuning, **[LoRA (Low-Rank Adaptation)](/learn/fine-tuning-lora-rlhf/)** intentionally routes the update through a tiny bottleneck of just a few independent directions (`4,096 -> 2 -> 4,096`), cutting trainable numbers by `99.9%`!
+[LoRA (Low-Rank Adaptation)](/learn/fine-tuning-lora-rlhf/) uses low rank deliberately. The [original paper](https://arxiv.org/abs/2106.09685) freezes a weight matrix and learns a separate update in two factors. For a `4,096 × 4,096` matrix, two factors with an inner dimension of 2 contain `4,096 × 2 + 2 × 4,096 = 16,384` trainable numbers instead of 16,777,216. The update has rank **at most two**. The frozen matrix can still have full rank.
+
+Think of the first operation as setting two dials. The next uses those two numbers to mix two learned arrows, each 4,096 entries long. Every possible correction lies in the span of those two arrows. If the arrows happen to line up, the update can use even fewer directions.
 
 Explore both sides of Rank in Lab 4 below: toggle redundant columns ON and OFF in the live spreadsheet to watch Rank stall, then switch to the **LoRA Bottleneck** tab to see intentional low rank in action!
 
 <div id="matrix-rank" class="scroll-mt-24"></div>
 
-<RankAndDimensionsLab client:load />
+<RankAndDimensionsLab client:visible={{ rootMargin: '600px' }} />
+
+### Find the coordinates of a point in a new basis
+
+Return to the controller. The two arrows are `[2, 1]` and `[−1, 2]`. To reach `[3, 4]`, the first coordinate requires `2a − b = 3` and the second requires `a + 2b = 4`. Double the first equation and add the second. The b terms cancel, leaving `5a = 10`. So `a = 2` and `b = 1`.
+
+This gives two descriptions of one point. Its usual coordinates are `[3, 4]`. In controller coordinates it is `[2, 1]`. Check by rebuilding it from the two moves. Twice `[2, 1]` plus once `[−1, 2]` gives exactly `[3, 4]`.
+
+The arrows are perpendicular, but each has length √5. A dial reading of one moves you √5 ordinary units. This is an **orthogonal basis**. To make it **orthonormal**, divide each arrow by √5. To reach the same point, multiply each dial reading by √5. The physical distance stays five units in either description.
+
+### Full rank, nearly dependent or exactly dependent?
+
+Replace the second arrow with `[4, 2]`. Both arrows now follow the same line. The origin is reachable with the dials at zero or at `[2, −1]`. That second setting makes a nonzero input disappear. It gives one direction in the **null space** of the controller matrix. Any multiple of that setting can be added to a solution without changing the destination.
+
+Now change the second arrow to `[4, 2.01]`. The same dial setting sends you to `[0, −0.01]`. To move down one full unit with no horizontal motion you would need `[200, −100]`, far outside the lab's dial range. The matrix has full rank again, yet a tiny movement can require enormous coefficients. This is why a rank check and a check for numerical sensitivity answer different questions.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -92,19 +115,11 @@ Explore both sides of Rank in Lab 4 below: toggle redundant columns ON and OFF i
   **3. Rank-Nullity Theorem:** For any feature matrix <InlineMath latex="\mathbf{X} \in \mathbb{R}^{n \times p}" />, <InlineMath latex="\operatorname{rank}(\mathbf{X}) + \operatorname{nullity}(\mathbf{X}) = p" />. Whenever <InlineMath latex="\operatorname{rank}(\mathbf{X}) < p" />, <InlineMath latex="\mathbf{X}^\top \mathbf{X}" /> has a zero eigenvalue and is singular (non-invertible).
 </DeepDive>
 
-<DeepDive title="See Matrix Rank & Orthonormal Basis (QR / Gram-Schmidt) in NumPy" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
+<DeepDive title="Check rank and rotate a coordinate system" tag="Python">
 
-# Collinear columns: col 2 = 2 * col 1
-X_bad = np.array([[2.0, 4.0], [1.0, 2.0], [3.0, 6.0]])
-print("Rank of duplicate columns:", np.linalg.matrix_rank(X_bad))  # 1 (deficient!)
+  Change one entry in the second column. Does it still point in the direction of the first? Uses NumPy.
 
-# Orthonormal rotation matrix Q at 35 degrees
-theta = np.deg2rad(35)
-Q = np.array([[np.cos(theta), -np.sin(theta)],
-              [np.sin(theta),  np.cos(theta)]])
-p = np.array([3.5, 2.5])
-print("Rotated coordinates z = Q.T @ p:", np.round(Q.T @ p, 2))   # [4.30, 0.04]`}</CodeBlock>
+<CodeBlock language="python" filename="vector-spaces-basis.py">{exampleVectorSpacesBasisPy}</CodeBlock>
 </DeepDive>
 
 ---

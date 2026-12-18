@@ -2,19 +2,35 @@
 import Footer from '@components/ui/Footer.astro';
 ---
 
-<div class="relative flex">
-  <!-- Sidebar: fixed beneath the 56px header, full remaining height -->
-  <aside
-    class="fixed bottom-0 top-14 hidden w-[220px] min-w-[220px] overflow-y-auto border-r border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] lg:block"
-  >
+<div class="lesson-page">
+  <aside>
     <slot name="sidebar" />
   </aside>
-
-  <!-- Main column: offset by sidebar width, owns the footer -->
-  <div class="flex w-full flex-col lg:pl-[220px]">
-    <div class="flex-1">
-      <slot />
-    </div>
+  <div class="reader">
+    <slot />
     <Footer />
   </div>
 </div>
+<style>
+  aside {
+    display: none;
+  }
+  .reader {
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .lesson-page {
+      display: grid;
+      grid-template-columns: clamp(15rem, 19vw, 18rem) minmax(0, 1fr);
+    }
+    aside {
+      display: block;
+      align-self: start;
+      position: sticky;
+      top: 3.5rem;
+      height: calc(100dvh - 3.5rem);
+      overflow-y: auto;
+      border-right: 1px solid var(--reading-line);
+    }
+  }
+</style>

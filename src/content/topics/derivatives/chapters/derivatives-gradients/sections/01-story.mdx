@@ -4,122 +4,156 @@ chapterId: "derivatives-gradients"
 type: "narrative"
 order: 1
 title: "Derivatives, Slopes & the Gradient Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 8
 keyPoints:
-  - "A derivative measures instantaneous sensitivity (like a car speedometer): shrink the horizontal gap Δx toward zero and the two-point secant line snaps cleanly onto the exact tangent slope."
-  - "Zero slope (flat ground) occurs at U-shaped Valley Minima, Upside-down Arch Maxima, and Flat Saddle Shelves, which is why the shape around a flat spot and momentum matter in deep learning."
+  - "A secant gives an average slope over a finite gap. At a differentiable point those slopes approach the derivative as the gap shrinks."
+  - "Zero slope alone does not identify a minimum. Compare nearby values on both sides."
   - "A Partial Derivative (∂L/∂w₁) simply freezes every other weight and measures an ordinary 1D slope along one straight slice through the error landscape."
-  - "Stacking all partial derivatives builds the Gradient Compass (∇L), which always points steepest uphill at 90 degrees to elevation contour rings, making -∇L the fastest path downhill."
+  - "A nonzero gradient points straight across a contour toward steepest ascent in Euclidean distance. At zero there is no unique first-order uphill direction."
 ---
 
+import exampleDerivativesGradientsPy from './derivatives-gradients.py?raw';
 import { ZoomTangentLab } from '@components/labs/calculus/ZoomTangentLab';
 import { ZeroSlopeMinMaxLab } from '@components/labs/calculus/ZeroSlopeMinMaxLab';
 import { PartialDerivativeSliceLab } from '@components/labs/calculus/PartialDerivativeSliceLab';
 import { GradientCompassLab } from '@components/labs/calculus/GradientCompassLab';
 
-Imagine driving 60 miles in one hour. Your **average speed** for the whole trip is 60 mph, measured across a wide gap of time. Yet when you glance at your **car speedometer** passing a highway sign, it does not show your one-hour average; it shows your **instantaneous speed** at that exact second (maybe 72 mph rolling downhill, or 35 mph in traffic).
+A **derivative** tells you how fast an output changes at one point. A **gradient** collects the partial derivatives for all the inputs. In a neural network, that gives you one slope for each weight.
 
-In machine learning, a **derivative** works just like that speedometer. It answers one practical question at a single exact setting: *"If I nudge this model weight slightly upward, how fast does my prediction error go up or down?"*
+Start with one weight `x` and loss `0.5x²`. At the lab’s starting value of `x = 1`, the derivative is 1. A tiny increase of 0.01 should raise the loss by roughly `1 × 0.01 = 0.01`. A small decrease should lower it.
 
-- If the slope is **positive** (say `+4.5`), nudging the weight up pushes error **uphill**, so to lower error you must nudge the weight **down** (to the left).
-- If the slope is **negative**, nudging the weight up pushes error **downhill**, so you nudge the weight **up** (to the right).
+The lab compares two ways to read the slope.
 
-On a straight ramp, slope is simply `Rise / Run`. On a curved error bowl like `f(x) = 0.5x²`, the steepness changes at every point. To measure it, we compare two lines:
+- The **secant** joins two points. Its slope is the average change over the gap.
+- The **tangent** gives the local slope at the first point. That’s the derivative.
 
-- **Secant line (coral):** a straight line connecting **two points** on the curve across a horizontal gap called **`Δx`** ("delta x", meaning change in `x`). Its slope (`Rise / Run = Δy / Δx`) is your **average slope** across that gap, just like average trip speed.
-- **Tangent line (green):** a straight line that just **kisses the curve at one exact point**, matching the exact steepness right there, just like your speedometer reading.
-
-Start with the wide gap (**`Δx = 1.50`**) below and notice how the coral secant line misses the true green tangent slope. Then shrink **`Δx`** down toward **`0.05`** to watch the coral line snap flush onto the exact derivative!
+Start with a gap of 1.50. Predict the sign of the difference between the two slopes, then shrink the gap to 0.05. If the lines appear to overlap, compare the numbers.
 
 <div id="zoom-tangent" class="scroll-mt-24"></div>
 
 <ZoomTangentLab client:load />
 
+Why do the two lines still differ? At `x = 1`, a forward gap of `h` gives the slope
+
+<MathBlock latex="\frac{0.5(1+h)^2-0.5}{h}=\frac{h+0.5h^2}{h}=1+0.5h" />
+
+A gap of 1.50 gives 1.75. For this quadratic the forward estimate exceeds the derivative by half the gap. At 0.05 the difference is 0.025. [SciPy’s forward-difference method](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.approx_fprime.html) uses the same two-point idea, one coordinate at a time.
+
 ---
 
 ## Why ML hunts for `Slope = 0` (and the 3 traps waiting there)
 
-When a marble rolls downhill into the bottom of an error valley, the ground beneath it goes completely flat (**`slope = 0.00`**). As long as the ground tilts, you can keep walking lower; once it flattens out, you stop.
+At a smooth interior minimum, even a tiny step in either direction cannot lower the loss. A positive slope would let you lower it by stepping left. A negative slope would let you lower it by stepping right. That leaves zero as the only possibility.
 
-Yet flat ground alone does **not** guarantee you found the lowest valley! Three completely different shapes all share `slope = 0.00`:
+To test the converse, look for three points with the same horizontal tangent and compare the slopes just before and after each one.
 
-- **U-shaped valley (Minimum):** the curve bends upward on both sides like a bowl, trapping you at the lowest error nearby.
-- **Upside-down arch (Maximum):** the curve bends downward on both sides like a hilltop peak, where error is at a *high* point instead of a low one.
-- **Flat shelf (Saddle):** the curve briefly flattens out in the middle of a slope, with a much deeper valley sitting right past the edge.
-
-Slide weight **`w`** across the wavy landscape below, or click all three flat-spot buttons, to see how the tangent bar goes perfectly level at every single one.
+Move **`w`** just to either side of each flat spot. Can you find the one where the loss keeps falling through the horizontal tangent?
 
 <div id="zero-slope" class="scroll-mt-24"></div>
 
-<ZeroSlopeMinMaxLab client:load />
+<ZeroSlopeMinMaxLab client:visible={{ rootMargin: '600px' }} />
 
-Notice **`w = 0.0` (the Flat Saddle Shelf)**: the slope hits `0.00` even though a much lower valley sits right next door! In billion-parameter neural networks, flat saddle shelves are everywhere, which is why modern optimizers like [Adam & Momentum](/learn/gradient-descent/) carry rolling speed right past flat shelves.
+### Classify each point by the slope on either side
+
+The derivative in this experiment is `0.12w²(w² − 4)`. The squared factor is positive on either side of zero, so only the second factor can switch the sign.
+
+<ComparisonTable caption="Moving from left to right across the curve" columns={["Weight", "Slope just before", "Slope just after", "Shape"]} rows={[
+  ["−2", "Positive", "Negative", "Local maximum"],
+  ["0", "Negative", "Negative", "Stationary inflection"],
+  ["2", "Negative", "Positive", "Local minimum"]
+]} />
+
+At zero the slope vanishes but neighboring values continue downhill. In two dimensions a **saddle** can rise along one axis and fall along another. [Momentum](/learn/gradient-descent/) can carry a moving point past a flat spot. Starting there with zero velocity and zero gradient leaves it still.
 
 ---
 
 ## Partial Derivatives: freeze every knob except one
 
-Real ML models do not have just one weight knob; they have millions (`w₁, w₂, ..., w_n`). With two weights, the error forms a 3D landscape that we can draw from above using **contour rings**, just like elevation lines on a hiking trail map. Every ring connects spots at the exact same error height: tightly packed rings mean a steep wall, while widely spaced rings mean a gentle slope.
+With two weights, we can draw the loss as a surface and view it from above. Each contour connects points with the same loss. For equal increments in loss, closely spaced contours indicate a steeper slope.
 
 <Callout type="tip">
   <strong>Quick Symbol Decoder (3 symbols you will see next)</strong>
   <div class="mt-1.5 space-y-1">
-    <div><strong><code>∂</code> (curly d):</strong> slope along just <em>one</em> weight knob while every other knob is frozen still.</div>
-    <div><strong><code>∇</code> (del / nabla):</strong> the uphill compass arrow built by combining every single-knob slope together.</div>
-    <div><strong><code>η</code> (eta):</strong> step size (learning rate), controlling how far you step downhill on each update.</div>
+    <div><strong><code>∂</code> (curly d)</strong> slope along just <em>one</em> weight knob while every other knob is frozen still.</div>
+    <div><strong><code>∇</code> (del / nabla)</strong> the uphill compass arrow built by combining every single-knob slope together.</div>
+    <div><strong><code>η</code> (eta)</strong> step size (learning rate), controlling how far you step downhill on each update.</div>
   </div>
 </Callout>
 
-How do you measure a slope when you are standing on a 2D hill (or a million-dimensional mountain)? Simple: **freeze every knob except one**, cut a straight 1D slice through the mountain along that knob, and measure an ordinary 1D slope along the slice! Because all other knobs are held completely still, any part of the error that depends only on those frozen knobs stays constant and adds zero to the slope along your active slice.
+To measure a **partial derivative**, vary one weight and hold the others fixed. Any term that depends only on the fixed weights becomes a constant along this slice.
 
 Toggle between **Slice East-West (`∂L/∂w₁`)** and **Slice North-South (`∂L/∂w₂`)** below, and drag `w₁` and `w₂` to watch the 1D side profile tilt in real time.
 
 <div id="partial-derivatives" class="scroll-mt-24"></div>
 
-<PartialDerivativeSliceLab client:load />
+<PartialDerivativeSliceLab client:visible={{ rootMargin: '600px' }} />
+
+### What if both weights move together?
+
+The slice lab uses `L = 0.5w₁² + 1.5w₂²`. At `(1, 1)`, the horizontal slope is 1 and the vertical slope is 3. For a small change in both weights, multiply each change by its partial derivative and add the results.
+
+Try moving by `(+0.03, −0.01)`. The predicted change is `1 × 0.03 + 3 × (−0.01) = 0`. This move follows the tangent to the contour. Substituting the new point `(1.03, 0.99)` gives a loss of 2.0006, slightly above the starting loss of 2. The linear estimate missed the curvature.
+
+Halve both changes and the error falls to 0.00015, one quarter as large. The tangent tells you the instantaneous rate even when a finite straight step leaves the curved contour.
 
 ---
 
 ## The Gradient Compass (`∇L`): steepest uphill vs. downhill
 
-Once you measure each single-knob partial derivative (`∂L/∂w₁`, `∂L/∂w₂`, ...), pack them together into one combined arrow called the **Gradient Vector (`∇L`)**.
+Collect the two partial derivatives from the slice into a single vector, the **gradient** `∇L = (1, 3)`. The calculation above was a dot product. Multiply matching coordinates and sum them.
 
-Here is the geometric miracle that powers deep learning: **`+∇L` ALWAYS points in the single steepest uphill direction, cutting straight across the elevation contour rings at a 90-degree angle!** Therefore, flipping its sign (**`-∇L`**) points in the single **steepest downhill** direction. Take a small step of size **`η`** in that downhill direction, repeat, and you have **Gradient Descent**.
+- **Along the contour tangent**, `(1, 3) · (0.03, −0.01) = 0`. For two nonzero vectors, zero dot product means they meet at a right angle.
+- **Along the gradient**, swap the step for `(0.01, 0.03)`. Its length is unchanged. The predicted increase is `0.01 + 0.09 = 0.10`.
+- **Against the gradient**, reversing that step gives a predicted decrease of 0.10.
 
-Click **Take 1 Downhill Step** repeatedly below to watch the green downhill compass steer the hiker straight into the valley floor at `(0, 0)`, then try the other starting ridges!
+Why can no step of that length beat the uphill one in the linear estimate? The dot product equals the two lengths multiplied by the cosine of their angle. The lengths are fixed, and cosine reaches its maximum of 1 when the arrows align.
+
+When the **gradient** is nonzero, its direction is the [steepest local climb](https://ocw.mit.edu/courses/18-02-multivariable-calculus-spring-2006/1150a6e22e1617a716b1dd05bd7e63d3_ps4_sol.pdf) per unit of Euclidean distance. It crosses the contour at a right angle. Reverse the arrow for the steepest local descent. At zero, every direction ties to first order. You need more information to distinguish a valley from a saddle.
+
+Before taking a step, compare the contour spacing on each side of the hiker. Which coordinate will change more? Try the same prediction from a different starting ridge.
 
 <div id="gradient-compass" class="scroll-mt-24"></div>
 
-<GradientCompassLab client:load />
+<GradientCompassLab client:visible={{ rootMargin: '600px' }} />
+
+### Check one step from East Ridge
+
+The compass and Python example use a slightly different bowl, `L = 0.4w₁² + 1.2w₂²`. At `(2.2, 1)` its gradient is `(0.8 × 2.2, 2.4 × 1) = (1.76, 2.4)`. Multiply by the learning rate of 0.25 and subtract.
+
+- First weight becomes `2.2 − 0.44 = 1.76`.
+- Second weight becomes `1 − 0.60 = 0.40`.
+
+The loss falls from 3.136 to about 1.431. The second weight started closer to zero but moved farther because the bowl is steeper along that axis. Recompute the gradient there and the larger component is now the first one. That change in direction explains the bend in the trail.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Limit Definition, Directional Derivative Proof (Cauchy-Schwarz) & Hessian" tag="Thesis / Reference">
-  **1. Limit Definition of the Derivative:** For differentiable <InlineMath latex="f : \mathbb{R} \to \mathbb{R}" />, the instantaneous slope is:
+  **1. Limit Definition of the Derivative**
+
+  For differentiable <InlineMath latex="f : \mathbb{R} \to \mathbb{R}" />, the following limit gives the instantaneous slope.
 
   <MathBlock latex="f'(x) = \lim_{h \to 0} \frac{f(x + h) - f(x)}{h}" />
 
-  **2. Why <InlineMath latex="+\nabla L" /> Points Steepest Uphill:** For any unit direction vector <InlineMath latex="\mathbf{u}" /> (<InlineMath latex="\|\mathbf{u}\|_2 = 1" />), the directional derivative along <InlineMath latex="\mathbf{u}" /> is the dot product <InlineMath latex="D_{\mathbf{u}} L(\mathbf{w}) = \nabla L(\mathbf{w})^\top \mathbf{u} = \|\nabla L(\mathbf{w})\|_2 \cos\theta" />. Since <InlineMath latex="\cos\theta \in [-1, +1]" />, ascent is maximized at <InlineMath latex="\theta = 0^\circ" /> (<InlineMath latex="\mathbf{u} \propto +\nabla L" />) and descent is maximized at <InlineMath latex="\theta = 180^\circ" /> (<InlineMath latex="\mathbf{u} \propto -\nabla L" />).
+  **2. Why <InlineMath latex="+\nabla L" /> Points Steepest Uphill**
 
-  **3. Second-Order Curvature (The Hessian <InlineMath latex="\mathbf{H}" />):** At any stationary point where <InlineMath latex="\nabla L(\mathbf{w}^*) = \mathbf{0}" />, the eigenvalues of the symmetric Hessian matrix <InlineMath latex="H_{ij} = \frac{\partial^2 L}{\partial w_i \partial w_j}" /> classify the point: all <InlineMath latex="\lambda_i > 0" /> is a strict local minimum, all <InlineMath latex="\lambda_i < 0" /> is a local maximum, and mixed signs indicate a **saddle point**!
+  For a nonzero gradient and any unit direction vector <InlineMath latex="\mathbf{u}" /> (<InlineMath latex="\|\mathbf{u}\|_2 = 1" />), the directional derivative along <InlineMath latex="\mathbf{u}" /> is the dot product <InlineMath latex="D_{\mathbf{u}} L(\mathbf{w}) = \nabla L(\mathbf{w})^\top \mathbf{u} = \|\nabla L(\mathbf{w})\|_2 \cos\theta" />. Since <InlineMath latex="\cos\theta \in [-1, +1]" />, ascent is maximized at <InlineMath latex="\theta = 0^\circ" /> (<InlineMath latex="\mathbf{u} \propto +\nabla L" />) and descent is maximized at <InlineMath latex="\theta = 180^\circ" /> (<InlineMath latex="\mathbf{u} \propto -\nabla L" />).
+
+  **3. Second-Order Curvature (The Hessian <InlineMath latex="\mathbf{H}" />)**
+
+  For a twice continuously differentiable loss at a stationary point where <InlineMath latex="\nabla L(\mathbf{w}^*) = \mathbf{0}" />, the eigenvalues of the symmetric Hessian matrix <InlineMath latex="H_{ij} = \frac{\partial^2 L}{\partial w_i \partial w_j}" /> give a sufficient test. All positive eigenvalues imply a strict local minimum. All negative eigenvalues imply a strict local maximum. Mixed signs indicate a **saddle point**. If zero eigenvalues remain without both positive and negative ones, this test is inconclusive.
 </DeepDive>
 
-<DeepDive title="See Automatic Gradients with PyTorch Autograd" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
+<DeepDive title="Check the direction of a gradient step" tag="Python">
 
-w = torch.tensor([2.2, 1.0], requires_grad=True)
-loss = 0.4 * w[0]**2 + 1.2 * w[1]**2
-loss.backward()
+  Predict which weight will move farther before looking at the gradient. Uses PyTorch.
 
-print("Gradient +grad L (uphill):", w.grad.tolist())  # [1.76, 2.40]
-with torch.no_grad():
-    w -= 0.25 * w.grad  # One Gradient Descent step (-eta * grad L)`}</CodeBlock>
+<CodeBlock language="python" filename="derivatives-gradients.py">{exampleDerivativesGradientsPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**One final math superpower: how gradients flow through stacked layers**
+**What changes when layers depend on one another?**
 
-In a simple two-knob bowl, measuring each partial slope is straightforward. Yet in a 100-layer neural network, an early weight sits 100 nested steps away from the final error! How can a training algorithm find every single slope in milliseconds?
+A weight in the first layer can affect the loss through several later ones. How do you combine those slopes?
 
-With one simple gear-multiplication rule: **The Chain Rule**. Next up: [The Chain Rule](/learn/the-chain-rule/).
+Track the effect through [The Chain Rule](/learn/the-chain-rule/).

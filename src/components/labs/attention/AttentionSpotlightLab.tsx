@@ -13,7 +13,6 @@ interface SentenceCase {
   readonly tokens: readonly string[];
   readonly weightsFromIt: readonly number[]; // weights when querying token index 7 ("it")
   readonly focusWord: string;
-  readonly focusPct: number;
   readonly clueWord: string;
   readonly explain: string;
 }
@@ -28,10 +27,9 @@ const CASES: Record<'tired' | 'wide', SentenceCase> = {
     tokens: ['The', 'animal', 'did not', 'cross', 'the', 'street', 'because', 'it', 'was', 'too', 'tired'],
     weightsFromIt: [0.01, 0.66, 0.02, 0.02, 0.01, 0.06, 0.02, 0.05, 0.02, 0.02, 0.11],
     focusWord: 'animal',
-    focusPct: 66,
     clueWord: 'tired',
     explain:
-      'Because "tired" describes a living creature, the spotlight from "it" locks straight onto "animal" (66%) and pulls the meaning of "animal" into "it". Now flip the last word to "wide" to see what changes!',
+      '“Tired” makes the animal a plausible referent. In a bidirectional model, earlier layers can pass that clue to “it” before this attention pattern is computed. Try “wide”.',
   },
   wide: {
     id: 'wide',
@@ -40,12 +38,15 @@ const CASES: Record<'tired' | 'wide', SentenceCase> = {
     tokens: ['The', 'animal', 'did not', 'cross', 'the', 'street', 'because', 'it', 'was', 'too', 'wide'],
     weightsFromIt: [0.01, 0.05, 0.02, 0.03, 0.01, 0.68, 0.02, 0.04, 0.02, 0.02, 0.10],
     focusWord: 'street',
-    focusPct: 68,
     clueWord: 'wide',
     explain:
-      'Changing ONE single word at the end from "tired" to "wide" flips the spotlight instantly from "animal" to "street" (68%)! Every word dynamically gathers clues across the entire sentence at once.',
+      '“Wide” suggests the street. With both directions available, a later layer can use that clue. Turn on the causal mask, then switch endings again. What stays fixed?',
   },
 };
+
+// A causal query has the same prefix with either ending. Equal weights here
+// illustrate ambiguity, not a property imposed by the mask.
+const PREFIX_WEIGHTS = [0.02, 0.34, 0.03, 0.08, 0.02, 0.34, 0.07, 0.10, 0, 0, 0] as const;
 
 function computeCenters(widths: readonly number[]): number[] {
   const totalWidth = widths.reduce((sum, w) => sum + w, 0) + PILL_GAP * (widths.length - 1);
@@ -61,7 +62,13 @@ const CENTERS = computeCenters(PILL_WIDTHS);
 
 export function AttentionSpotlightLab() {
   const [ending, setEnding] = useState<'tired' | 'wide'>('tired');
+  const [causal, setCausal] = useState(false);
   const active = CASES[ending];
+  const weights = causal ? PREFIX_WEIGHTS : active.weightsFromIt;
+  const percentage = (i: number) => Math.round(weights[i] * 100);
+  const description = causal
+    ? 'Causal attention at “it”. The last three words are masked. Both animal and street receive 34%.'
+    : `Bidirectional attention at “it” with the ending “${active.shortLabel}”. Animal receives ${percentage(1)}%, street receives ${percentage(5)}%.`;
   const itIdx = 7;
   const clueIdx = 10;
 
@@ -76,19 +83,14 @@ export function AttentionSpotlightLab() {
         </div>
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
-          "it" shines most on:{' '}
-          <strong className="text-[var(--color-accent-text)]">
-            {active.focusWord} ({active.focusPct}%)
-          </strong>
+          {causal ? 'Causal · ending masked' : `Bidirectional · ${active.focusWord} ${Math.round(Math.max(...weights) * 100)}%`}
         </span>
       </div>
 
       <div className="px-4 pb-3 pt-3.5 sm:px-5">
         <div className="mb-2.5 text-xs text-[var(--color-text-muted)]">
-          <strong className="text-[var(--color-text)]">Try it:</strong> Flip the last word between{' '}
-          <span className="font-mono text-[var(--color-text)]">"tired"</span> and{' '}
-          <span className="font-mono text-[var(--color-text)]">"wide"</span> to watch where{' '}
-          <span className="font-mono text-[var(--color-accent-text)]">"it"</span> shines its spotlight.
+          Change the ending, then try the same switch with a causal mask.
+          The weights are illustrative and use word groups. No model was run.
         </div>
 
         <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Choose sentence ending">
@@ -109,14 +111,43 @@ export function AttentionSpotlightLab() {
           ))}
         </div>
 
+        <label className="mb-3 flex min-h-[32px] w-fit cursor-pointer items-center gap-2 text-xs font-medium text-[var(--color-text)]">
+          <input
+            type="checkbox"
+            checked={causal}
+            onChange={(event) => setCausal(event.target.checked)}
+            className="size-4 accent-[var(--color-accent)]"
+          />
+          Apply a causal mask at “it”
+        </label>
+
+        <div className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 sm:hidden">
+          <p className="m-0 text-sm leading-relaxed text-[var(--color-text)]">
+            The animal did not cross the street because <strong className="text-[var(--color-accent-text)]">it</strong>{' '}
+            <span className={causal ? 'line-through' : undefined}>was too {active.clueWord}</span>.
+          </p>
+          {[1, 5, clueIdx].map((i) => (
+            <div key={i} className="grid grid-cols-[4rem_1fr_4rem] items-center gap-2 text-xs text-[var(--color-text-muted)]">
+              <span>{active.tokens[i]}</span>
+              <div className="overflow-hidden rounded-full bg-[var(--color-bg-subtle)]">
+                <div className="h-2 rounded-full bg-[var(--color-accent)]" style={{ width: `${percentage(i)}%` }} />
+              </div>
+              <span className="text-end font-mono">{causal && i > itIdx ? 'masked' : `${percentage(i)}%`}</span>
+            </div>
+          ))}
+          <p className="m-0 text-xs text-[var(--color-text-muted)]">
+            Other words including “it” receive {100 - percentage(1) - percentage(5) - percentage(clueIdx)}%.
+          </p>
+        </div>
+
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
+          className="hidden h-auto w-full select-none sm:block rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
           role="img"
-          aria-label={`Self-attention spotlight arcs from the pronoun it for the sentence ending ${active.shortLabel}, focusing ${active.focusPct}% on ${active.focusWord}`}
+          aria-label={description}
         >
           {/* Attention arcs from "it" (index 7) to every other token */}
-          {active.weightsFromIt.map((w, i) => {
+          {weights.map((w, i) => {
             if (i === itIdx || w < 0.03) return null;
             const x1 = CENTERS[itIdx];
             const x2 = CENTERS[i];
@@ -127,8 +158,8 @@ export function AttentionSpotlightLab() {
             const apexY = Number((0.25 * startY + 0.5 * ctrlY + 0.25 * startY).toFixed(1));
             const sw = Number(Math.max(1.5, w * 9).toFixed(1));
             const op = Number(Math.min(0.95, 0.28 + w * 1.05).toFixed(2));
-            const isMain = w > 0.5;
-            const isClue = i === clueIdx;
+            const isMain = causal ? i === 1 || i === 5 : w > 0.5;
+            const isClue = !causal && i === clueIdx;
 
             return (
               <g key={`arc-${i}`}>
@@ -159,11 +190,11 @@ export function AttentionSpotlightLab() {
 
           {/* Token pills */}
           {active.tokens.map((tok, i) => {
-            const w = active.weightsFromIt[i];
+            const w = weights[i];
             const pw = PILL_WIDTHS[i];
             const isQuery = i === itIdx;
-            const isMain = w > 0.5;
-            const isClue = i === clueIdx;
+            const isMain = causal ? i === 1 || i === 5 : w > 0.5;
+            const isClue = !causal && i === clueIdx;
 
             const fill = isQuery
               ? 'var(--color-accent)'
@@ -178,7 +209,7 @@ export function AttentionSpotlightLab() {
                   : 'var(--color-border)';
 
             return (
-              <g key={`${tok}-${i}`}>
+              <g key={`${tok}-${i}`} opacity={causal && i > itIdx ? 0.65 : 1}>
                 <rect
                   x={Number((CENTERS[i] - pw / 2).toFixed(1))}
                   y={PILL_Y - PILL_H / 2}
@@ -214,7 +245,7 @@ export function AttentionSpotlightLab() {
                         : 'var(--color-text-subtle)'
                   }
                 >
-                  {Math.round(w * 100)}%
+                  {causal && i > itIdx ? 'masked' : `${percentage(i)}%`}
                 </text>
                 {(isQuery || isMain || isClue) && (
                   <text
@@ -229,7 +260,7 @@ export function AttentionSpotlightLab() {
                         : 'var(--color-domain-3)'
                     }
                   >
-                    {isQuery ? 'active' : isMain ? 'main match' : 'clue word'}
+                    {isQuery ? 'active' : isMain ? 'high weight' : 'clue word'}
                   </text>
                 )}
               </g>
@@ -237,21 +268,18 @@ export function AttentionSpotlightLab() {
           })}
         </svg>
 
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--color-text-subtle)]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-            Main spotlight target ({active.focusWord})
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-3)]" aria-hidden="true" />
-            Supporting context clue ({active.clueWord})
-          </span>
-        </div>
+        <p className="mt-2 hidden text-xs text-[var(--color-text-muted)] sm:block">
+          {causal
+            ? 'The masked positions receive zero weight. Compare animal and street as you change the ending.'
+            : 'Arcs show links to other word groups with at least 3% weight. The numbers include the weight on “it” itself.'}
+        </p>
       </div>
 
       <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-3.5">
         <div aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-          {active.explain}
+          {causal
+            ? 'The words through “it” are identical in both sentences. A causal model cannot use “tired” or “wide” at this position. The 34% tie is just one example. What must stay the same is the whole row.'
+            : active.explain}
         </div>
       </div>
     </div>

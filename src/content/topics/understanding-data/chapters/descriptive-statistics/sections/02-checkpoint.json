@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "ds-q1",
       "type": "multiple-choice",
-      "question": "A tech startup has 9 junior engineers earning £45k and 1 founder earning £950k. Which summary best represents a typical employee's pay?",
+      "question": "In a 20-unit building, 19 standard apartments rent for 1,100 to 1,300 dollars per month and 1 penthouse rents for 12,000 dollars, yielding a median of 1,200 dollars and a mean of 1,740 dollars. Which figure best estimates a typical tenant's monthly rent?",
       "options": [
-        "The Median (£45k), because the Mean (£135.5k) is pulled wildly upward by the founder's outlier pay",
-        "The Mean (£135.5k), because it includes every pound paid",
-        "The Maximum (£950k)",
-        "The Standard Deviation, because it measures the typical employee's pay"
+        "The interquartile range, since it captures a typical tenant rent",
+        "The mean of 1,740 dollars, since it includes every apartment rent",
+        "The midpoint of 6,550 dollars, since it spans the full rent range",
+        "The median of 1,200 dollars, since one extreme rent skews the mean"
       ],
-      "correct": 0,
-      "explanation": "A single extreme salary drags the Mean above what 90% of employees actually earn, and Standard Deviation measures spread rather than center. Median stays anchored at the true middle worker.",
+      "correct": 3,
+      "explanation": "A single extreme rent pulls the arithmetic mean far above every standard apartment. The median stays anchored at the middle unit and reflects what a typical tenant pays.",
       "linkedObjective": "ds-obj-2"
     },
     {
       "id": "ds-q2",
       "type": "multiple-choice",
-      "question": "Which column in a customer table is Nominal Categorical (labels with no natural numeric order)?",
+      "question": "Which clinic record contains ordered categories without a defined numerical distance between adjacent levels?",
       "options": [
-        "Home City (London, Manchester, Leeds, Bristol)",
-        "Customer Satisfaction Rating (Poor, Fair, Good, Excellent)",
-        "Number of Purchases Last Month (0, 1, 2, 5)",
-        "Total Checkout Weight in Kilograms (1.4 kg, 3.8 kg)"
+        "Clinic name on the appointment letter",
+        "Triage priority from low to urgent",
+        "Prior visits counted per patient",
+        "Wait time measured in minutes"
       ],
-      "correct": 0,
-      "explanation": "Cities have no inherent ranking, making them nominal categorical. Satisfaction ratings are ordinal, purchase counts are discrete numerical, and weight is continuous numerical.",
+      "correct": 1,
+      "explanation": "Triage priority ranks urgency without saying how much separates adjacent levels. Visit counts and wait times are numerical, and the clinic names identify locations.",
       "linkedObjective": "ds-obj-1"
     },
     {
       "id": "ds-q3",
       "type": "multiple-choice",
-      "question": "Two coffee machines both pour an average of 250 ml per cup. Machine A has SD = 4 ml; Machine B has SD = 38 ml. What does that tell you?",
+      "question": "To assess delivery reliability across 100 orders each, Northline and MetroShip both average 30 minutes against a 45-minute late cutoff. Northline has a standard deviation of 3 minutes, while MetroShip has a standard deviation of 18 minutes. What can these summaries alone not tell you?",
       "options": [
-        "Machine A pours consistently close to 250 ml, while Machine B frequently under-fills or overflows cups",
-        "Machine B pours hotter coffee",
-        "Machine A has a smaller average cup size",
-        "Both machines behave identically because their means match"
+        "Whether both couriers logged the same total delivery time",
+        "Which courier has the larger variance in delivery times",
+        "The actual proportion of MetroShip orders delivered late",
+        "Which courier has greater spread around the 30-minute mean"
       ],
-      "correct": 0,
-      "explanation": "Standard Deviation measures typical spread around the mean in the same units (ml). A low SD means high consistency.",
+      "correct": 2,
+      "explanation": "Mean and standard deviation do not specify whether delivery times are symmetric, skewed, or clustered into separate groups. Different shapes with a 30-minute mean and 18-minute spread can produce very different proportions of late orders.",
       "linkedObjective": "ds-obj-3"
     },
     {
       "id": "ds-q4",
       "type": "true-or-false",
-      "statement": "If a dataset has a Mean of 50 and Standard Deviation of 15, the values are guaranteed to form a single symmetric bell curve centered at 50.",
-      "correct": false,
-      "explanation": "False! A right-skewed distribution or a bimodal distribution with two separate peaks (and an empty valley at 50) can share the exact same Mean and Standard Deviation. Always plot a histogram.",
+      "statement": "Two distributions of web page load times can share the same mean of 2.0 seconds and standard deviation of 0.8 seconds even when one is strongly right-skewed and the other has two distinct peaks.",
+      "correct": true,
+      "explanation": "Many distinct distribution shapes can share the exact same mean and standard deviation, including right-skewed curves and two-peaked clusters. Plotting the data reveals shape differences that summary numbers alone hide.",
       "linkedObjective": "ds-obj-4"
     }
   ]

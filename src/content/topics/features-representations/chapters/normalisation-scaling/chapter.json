@@ -5,9 +5,9 @@
   "slug": "feature-scaling-normalization",
   "title": "Feature Scaling: Normalization vs Standardization",
   "shortTitle": "Feature Scaling",
-  "tagline": "Why salary in pounds bullies age in years, how Min-Max, Standardization, and RobustScaler compare under outliers, and which models actually care.",
-  "overview": "An interactive visual guide to feature scaling, normalization, and standardization in machine learning. Watch unscaled features hijack nearest neighbors, test Min-Max vs. Z-Score vs. RobustScaler against a £520k CEO outlier, watch gradient descent stop zigzagging on scaled bowls, and check which algorithms require scaling.",
-  "realWorldHook": "A 28-year-old earning £52,000 looks 15 times closer to a 62-year-old earning £52,400 than to a 29-year-old earning £58,000, simply because pounds have more zeros than years.",
+  "tagline": "Would changing pounds into thousands of pounds change a recommendation? Find the point where the nearest customer changes.",
+  "overview": "Compare min-max normalization vs standardization on the same salaries. See how one outlier moves a z-score and when robust scaling helps a model.",
+  "realWorldHook": "A 28-year-old earning £52,000 needs a neighbour for a recommendation. Should salary or age count more?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "ns-obj-1",
       "bloom": "understand",
-      "text": "Explain how features measured on large numerical ranges dominate Euclidean distances and regularization penalties."
+      "text": "Explain why large numerical units can dominate distances while making the same prediction cheaper under a weight penalty."
     },
     {
       "id": "ns-obj-2",
@@ -25,7 +25,7 @@
     {
       "id": "ns-obj-3",
       "bloom": "understand",
-      "text": "Visualize why feature scaling transforms elongated loss canyons into circular bowls so gradient descent converges dramatically faster."
+      "text": "Explain how scaling can speed up gradient descent and why correlated columns may still slow it down."
     },
     {
       "id": "ns-obj-4",
@@ -36,23 +36,23 @@
   "faq": [
     {
       "question": "What is the difference between Normalization (Min-Max) and Standardization (Z-Score)?",
-      "answer": "Min-Max Normalization rescales every value into a fixed bounded box, usually [0, 1]. Standardization (Z-Score) shifts the mean to 0 and divides by Standard Deviation so values represent how many standard deviations they sit from average. Standardization is far less fragile when extreme outliers appear."
+      "answer": "Min-max scaling maps the training range to a chosen interval. Standardization measures deviations from the training mean in units of the training standard deviation. Neither guarantees a Normal distribution."
     },
     {
       "question": "When should I use RobustScaler instead of StandardScaler or MinMaxScaler?",
-      "answer": "Use RobustScaler whenever a feature contains extreme outliers or heavy skew (like incomes or transaction amounts). Because it subtracts the Median and divides by the Interquartile Range (IQR), outliers cannot squash all normal rows into a tiny sliver."
+      "answer": "Try a median and interquartile range when extreme values distort the mean and standard deviation. Check that the middle half has useful spread and compare validation results."
     },
     {
       "question": "Do Decision Trees, Random Forests, or XGBoost need feature scaling?",
-      "answer": "No. Decision trees split one feature at a time using sorted thresholds (such as Salary > £50,000). Multiplying a column by 1,000 or subtracting 20 leaves the sorted order identical, so tree splits do not change."
+      "answer": "Usually no for tree-based models. Positive rescaling preserves the order of values, so an exact threshold split can still separate the same rows. Other preprocessing or a different model in the same pipeline may still need scaling."
     },
     {
-      "question": "Why does feature scaling make gradient descent train faster?",
-      "answer": "Mismatched feature scales stretch the loss surface into a steep, narrow elliptical canyon, forcing gradient descent to bounce back and forth across steep walls. Scaling turns the canyon into a round bowl so gradients point almost straight at the minimum."
+      "question": "When can feature scaling speed up gradient descent?",
+      "answer": "A steep direction limits how large a step gradient descent can take safely. Scaling can bring the steep and shallow directions closer in curvature, so one learning rate works better for both. Strong correlations can leave a narrow valley even after scaling."
     },
     {
       "question": "Should I scale before or after splitting into train and test sets?",
-      "answer": "Always fit your scaler on the Training Set ONLY, then apply those frozen parameters (mean, SD, min, max) to Validation and Test. Fitting before splitting leaks test-set distribution statistics into training."
+      "answer": "Split first. Fit the scaler on the training rows and use those same parameters on validation and test rows. In cross-validation, fit a new scaler inside each training fold."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "ns-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 8,
       "contentPath": "sections/01-story.mdx",
       "title": "Feature Scaling and Normalization Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 9,
   "difficulty": "foundational",
   "previousChapterId": "categorical-encoding",
   "nextChapterId": "similarity-distance",
   "seo": {
-    "title": "Feature Scaling: Normalization vs Standardization | SeeingML",
-    "description": "Compare normalization vs standardization visually: see why unscaled features break KNN and gradient descent, and test Min-Max, Z-Score, and RobustScaler.",
+    "title": "Feature Scaling, Normalization vs Standardization | SeeingML",
+    "description": "Compare min-max normalization vs standardization on the same salaries. See how one outlier moves a z-score and when robust scaling helps a model.",
     "keywords": [
       "feature scaling",
       "normalization vs standardization",
@@ -91,12 +91,12 @@
       "feature scaling machine learning"
     ],
     "canonicalUrl": "https://seeingml.com/learn/feature-scaling-normalization/",
-    "ogTitle": "Feature Scaling: Normalization vs Standardization | SeeingML",
-    "ogDescription": "Compare normalization vs standardization visually: see why unscaled features break KNN and gradient descent, and test Min-Max, Z-Score, and RobustScaler.",
+    "ogTitle": "Feature Scaling, Normalization vs Standardization | SeeingML",
+    "ogDescription": "Compare min-max normalization vs standardization on the same salaries. See how one outlier moves a z-score and when robust scaling helps a model.",
     "ogImage": "https://seeingml.com/og/feature-scaling-normalization.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Feature Scaling: Normalization vs Standardization | SeeingML",
-    "twitterDescription": "Compare normalization vs standardization visually: see why unscaled features break KNN and gradient descent, and test Min-Max, Z-Score, and RobustScaler.",
+    "twitterTitle": "Feature Scaling, Normalization vs Standardization | SeeingML",
+    "twitterDescription": "Compare min-max normalization vs standardization on the same salaries. See how one outlier moves a z-score and when robust scaling helps a model.",
     "twitterImage": "https://seeingml.com/og/feature-scaling-normalization.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

@@ -54,7 +54,7 @@ export function ZeroSlopeMinMaxLab() {
         }
       : isSaddle
         ? {
-            text: 'Flat shelf (Saddle) · Slope = 0.00',
+            text: 'Stationary inflection · Slope = 0.00',
             color: 'var(--color-domain-5)',
             pillClass: 'bg-[var(--color-domain-5)]/15 text-[var(--color-domain-5)]',
           }
@@ -111,7 +111,7 @@ export function ZeroSlopeMinMaxLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label={`Error curve across weight w with upside-down arch maximum at w = -2, flat shelf saddle at w = 0, and U-shaped valley minimum at w = +2; current position w = ${w.toFixed(1)} with slope ${slope.toFixed(2)}`}
+          aria-label={`Error curve across weight w with upside-down arch maximum at w = -2, stationary inflection at w = 0, and U-shaped valley minimum at w = +2; current position w = ${w.toFixed(1)} with slope ${slope.toFixed(2)}`}
         >
           {/* Baseline */}
           <line x1={PAD_L} x2={W - PAD_R} y1={sy(0)} y2={sy(0)} stroke="var(--color-border-subtle)" strokeWidth="1" />
@@ -186,7 +186,7 @@ export function ZeroSlopeMinMaxLab() {
             fontWeight="700"
             fill="var(--color-domain-5)"
           >
-            Flat shelf (Saddle)
+            Stationary inflection
           </text>
 
           <circle cx={sx(2)} cy={sy(curveL(2))} r={4.5} fill="var(--color-domain-4)" fillOpacity={0.65} />
@@ -266,7 +266,7 @@ export function ZeroSlopeMinMaxLab() {
             </>
           ) : isSaddle ? (
             <>
-              <strong>Flat shelf (Saddle) at w = 0.0:</strong> The tangent bar hits <strong>slope = 0.00</strong> even though a much deeper valley sits right to the right! Plain gradient steps slow to a crawl on flat shelves, which is why momentum helps roll right past them.
+              <strong>Stationary inflection at w = 0.</strong> The tangent is horizontal. Compare the loss slightly to either side of zero. The curve decreases through this point.
             </>
           ) : (
             <>

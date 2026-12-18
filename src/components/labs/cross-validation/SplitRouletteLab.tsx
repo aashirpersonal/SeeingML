@@ -9,7 +9,7 @@ const PH = H - PAD.top - PAD.bottom;
 
 export function SplitRouletteLab() {
   const allDraws = useMemo(() => runSplitRoulette(12), []);
-  const stableRef = useMemo(() => runKFoldCV(5, 17), []);
+  const fiveFold = useMemo(() => runKFoldCV(5, 17), []);
   const [drawnCount, setDrawnCount] = useState(1);
 
   const visible = allDraws.slice(0, drawnCount);
@@ -17,22 +17,19 @@ export function SplitRouletteLab() {
   const maxSeen = Math.max(...visible);
   const latest = visible[visible.length - 1];
 
-  const stableAvgPct = Math.round(stableRef.mean * 100);
-  const latestPct = Math.round(latest * 100);
-  const minPct = Math.round(minSeen * 100);
-  const maxPct = Math.round(maxSeen * 100);
+  const fiveFoldPct = Math.round(fiveFold.mean * 100);
+  const latestPct = latest * 100;
+  const minPct = minSeen * 100;
+  const maxPct = maxSeen * 100;
   const swingPts = maxPct - minPct;
-  const latestOffBy = Math.abs(latestPct - stableAvgPct);
 
   const sx = (idx: number) => PAD.left + (idx / 11) * PW;
   const sy = (acc: number) => PAD.top + ((1.06 - acc) / (1.06 - 0.5)) * PH;
 
   const reaction =
     drawnCount === 1
-      ? `Split #1 tested 8 random patients and scored ${latestPct}% (stable average is ${stableAvgPct}%). Click "Try Another Random 80/20 Split" to watch the exact same model's score swing when a different 8 patients take the exam.`
-      : drawnCount < 12
-        ? `Split #${drawnCount} scored ${latestPct}% (${latestOffBy >= 10 ? `a ${latestOffBy}-point luck swing off the stable average!` : `within ${latestOffBy} points of the stable average`}). Across ${drawnCount} splits of the exact same 40 patients, scores have bounced from ${minPct}% to ${maxPct}% (a ${swingPts}-point gap).`
-        : `All 12 random splits done! Exact same 40 patients and exact same model, yet single-split scores bounced from ${minPct}% to ${maxPct}% (a ${swingPts}-point swing). Relying on one random split on a small dataset is pure roulette.`;
+      ? `The first split scores ${latestPct}% on eight patients. Try another split. The same fitting method learns a fresh threshold from the new training group.`
+      : `Split #${drawnCount} scores ${latestPct}%. Across ${drawnCount} splits, scores range from ${minPct}% to ${maxPct}%, a gap of ${swingPts} percentage points. Both the fitted threshold and the patients held out can change.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -44,7 +41,7 @@ export function SplitRouletteLab() {
             aria-hidden="true"
           />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Lucky Split Roulette (40 Clinical Patients)
+            Interactive Lab 1 · Split the same 40 patients
           </span>
         </div>
 
@@ -63,14 +60,14 @@ export function SplitRouletteLab() {
             className="h-2.5 w-2.5 rounded-full bg-[var(--color-accent)]"
             aria-hidden="true"
           />
-          <span>Purple dot: close to average (within 10 pts)</span>
+          <span>Less than 10 points from the mean</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span
             className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-6)]"
             aria-hidden="true"
           />
-          <span>Red dot: big luck swing (10+ pts off)</span>
+          <span>10 or more points from the mean</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span
@@ -78,8 +75,8 @@ export function SplitRouletteLab() {
             aria-hidden="true"
           />
           <span>
-            Stable average across all patients (explained next):{' '}
-            <strong className="font-mono text-[var(--color-domain-4)]">{stableAvgPct}%</strong>
+            Five-fold mean:{' '}
+            <strong className="font-mono text-[var(--color-domain-4)]">{fiveFoldPct}%</strong>
           </span>
         </span>
       </div>
@@ -90,9 +87,9 @@ export function SplitRouletteLab() {
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
           role="img"
-          aria-label={`Dot plot showing single 80/20 split accuracy swinging between ${minPct}% and ${maxPct}% across ${drawnCount} random shuffles compared to the stable average of ${stableAvgPct}% across all 40 patients`}
+          aria-label={`Dot plot showing single 80/20 split accuracy swinging between ${minPct}% and ${maxPct}% across ${drawnCount} random shuffles compared to the five-fold mean of ${fiveFoldPct}% across all 40 patients`}
         >
-          {/* Top axis title and stable average callout */}
+          {/* Top axis title and five-fold mean callout */}
           <text
             x={PAD.left}
             y={18}
@@ -111,7 +108,7 @@ export function SplitRouletteLab() {
             fontWeight="700"
             fill="var(--color-domain-4)"
           >
-            Stable average across all patients (explained next): {stableAvgPct}%
+            Five-fold mean: {fiveFoldPct}%
           </text>
 
           {/* Horizontal gridlines */}
@@ -141,8 +138,8 @@ export function SplitRouletteLab() {
           <line
             x1={PAD.left}
             x2={PAD.left + PW}
-            y1={sy(stableRef.mean)}
-            y2={sy(stableRef.mean)}
+            y1={sy(fiveFold.mean)}
+            y2={sy(fiveFold.mean)}
             stroke="var(--color-domain-4)"
             strokeWidth="2"
             strokeDasharray="6 4"
@@ -169,7 +166,7 @@ export function SplitRouletteLab() {
             fontSize="10.5"
             fill="var(--color-text-muted)"
           >
-            Different Random 80/20 Splits of the Exact Same Model (32 Train, 8 Exam)
+            Refit on each split (32 train, 8 validation)
           </text>
 
           {/* Stems and dots */}
@@ -177,13 +174,13 @@ export function SplitRouletteLab() {
             const x = sx(i);
             const y = sy(acc);
             const isLatest = i === visible.length - 1;
-            const highDiff = Math.abs(acc - stableRef.mean) >= 0.1;
+            const highDiff = Math.abs(acc - fiveFold.mean) >= 0.1;
             return (
               <g key={i}>
                 <line
                   x1={x}
                   x2={x}
-                  y1={sy(stableRef.mean)}
+                  y1={sy(fiveFold.mean)}
                   y2={y}
                   stroke="var(--color-domain-5)"
                   strokeWidth="1.8"
@@ -206,7 +203,7 @@ export function SplitRouletteLab() {
                   fontWeight={isLatest ? '700' : '500'}
                   fill="var(--color-text)"
                 >
-                  {Math.round(acc * 100)}%
+                  {acc * 100}%
                 </text>
               </g>
             );
@@ -217,7 +214,7 @@ export function SplitRouletteLab() {
       {/* Controls */}
       <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-4">
         <div className="mb-2.5 text-xs text-[var(--color-text-muted)]">
-          Try clicking several splits in a row to feel how luck changes the reported accuracy:
+          Compare the first three splits. How many patients separate the highest and lowest scores?
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -225,7 +222,7 @@ export function SplitRouletteLab() {
             type="button"
             disabled={drawnCount >= 12}
             onClick={() => setDrawnCount((c) => Math.min(12, c + 1))}
-            className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-[var(--color-bg)] transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:text-[var(--color-text-subtle)]"
           >
             Try Another Random 80/20 Split ({drawnCount}/12)
           </button>
@@ -233,7 +230,7 @@ export function SplitRouletteLab() {
             type="button"
             onClick={() => setDrawnCount(12)}
             disabled={drawnCount >= 12}
-            className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:text-[var(--color-text-subtle)]"
           >
             Run All 12 Splits
           </button>
@@ -241,7 +238,7 @@ export function SplitRouletteLab() {
             type="button"
             onClick={() => setDrawnCount(1)}
             disabled={drawnCount === 1}
-            className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:text-[var(--color-text-subtle)]"
           >
             Reset
           </button>

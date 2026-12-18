@@ -69,7 +69,7 @@ test('Path 06 scaffolding: domain, topic, shared reference data, and relatedGuid
   }
 });
 
-test('Path 06 chapters: valid schemas, clean chain, SEO/AI-SEO JSON-LD, checkpoints, KeyTerms, links & 24 bespoke labs', () => {
+test('Path 06 chapters: valid schemas, clean chain, SEO/AI-SEO JSON-LD, checkpoints, KeyTerms, links & 16 bespoke labs', () => {
   const glossary = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'src/content/glossary.json'), 'utf8'),
   ) as Array<{ id: string; term: string; definition: string; introducedIn?: string }>;
@@ -162,7 +162,7 @@ test('Path 06 chapters: valid schemas, clean chain, SEO/AI-SEO JSON-LD, checkpoi
       }
     }
 
-    // Verify MDX imports, client:load, KeyTerms, internal links, ComparisonTable, DeepDive
+    // Verify MDX imports, hydration, KeyTerms, internal links, ComparisonTable, DeepDive
     const mdx = fs.readFileSync(mdxPath, 'utf8');
     assert.ok(mdx.includes('<ComparisonTable'), `${slug}: missing <ComparisonTable> in 01-story.mdx`);
     assert.ok(mdx.includes('<DeepDive'), `${slug}: missing <DeepDive> in 01-story.mdx`);
@@ -182,8 +182,8 @@ test('Path 06 chapters: valid schemas, clean chain, SEO/AI-SEO JSON-LD, checkpoi
     for (const lf of labFiles) {
       const compName = lf.replace(/\.tsx$/, '');
       assert.ok(
-        mdx.includes(`<${compName} client:load`),
-        `${slug}: 01-story.mdx must render <${compName} client:load />`,
+        mdx.includes(`<${compName} client:load`) || mdx.includes(`<${compName} client:visible`),
+        `${slug}: 01-story.mdx must render and hydrate ${compName}`,
       );
       const labSrc = fs.readFileSync(path.join(labsDir, lf), 'utf8');
       const lineCount = labSrc.split('\n').length;

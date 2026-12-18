@@ -57,11 +57,11 @@ const LAYERS: readonly LayerInfo[] = [
     stepLabel: 'Layer 4',
     title: 'Whole Concept',
     shortLabel: 'Bicycle',
-    what: 'The final layer simply checks which high-level parts lit up together: 2 circular wheels + a triangular frame + handlebars = Bicycle (98% confident!).',
+    what: 'The final layer simply checks which high-level parts lit up together: 2 circular wheels + a triangular frame + handlebars = Bicycle (illustration).',
     analogy: 'Reading the complete sentence ("That is a bicycle!").',
     whyDepthWins: 'Because earlier layers already built clean reusable parts step by step, the top layer can make an easy, accurate decision without memorizing raw pixels.',
     takeaway:
-      'Layer 4 combines the detected parts into a glowing "Bicycle (98% confident!)" answer. Stacking layers turns raw pixels into reusable shapes step by step!',
+      'Layer 4 combines the detected parts into a glowing "Bicycle (illustration)" answer. Stacking layers turns raw pixels into reusable shapes step by step!',
   },
 ] as const;
 
@@ -717,7 +717,7 @@ export function DeepFeaturesLab() {
                       fontWeight="700"
                       fill="var(--color-domain-4)"
                     >
-                      Bicycle (98% confident!)
+                      Bicycle (illustration)
                     </text>
                   </g>
 

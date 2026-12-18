@@ -4,49 +4,49 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Three quick real-world hardware scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "llh-q1",
       "type": "multiple-choice",
-      "question": "You load Llama 3.1 8B in FP16 (16.0 GB of weights) onto a Windows PC with an RTX 4060 (8 GB VRAM, 6.9 GB usable) and 32 GB of system RAM. Replies crawl at roughly 2 tok/s even though the GPU is barely breaking a sweat. What happened, and what is the fastest free fix?",
+      "question": "A GPU has 10.8 GiB free. The cache and runtime need 2 GiB together. Which resident weight allocation fits entirely on the GPU?",
       "options": [
-        "Your monitor refresh rate is capping the AI output speed; switching to a 240 Hz screen will fix it",
-        "FP16 weights overflowed the 6.9 GB usable VRAM desk and spilled onto slow system RAM across PCIe; switching to a 4-bit Q4_K_M quant (4.9 GB) pulls the entire model back onto VRAM at ~39 tok/s",
-        "An 8B model always requires at least 64 GB of VRAM no matter what precision you pick",
-        "Windows blocks local AI apps from using GPUs unless you uninstall the display driver"
+        "10.8 GiB",
+        "8.5 GiB",
+        "9.0 GiB",
+        "14.6 GiB"
       ],
       "correct": 1,
-      "explanation": "At 16-bit FP16, an 8B model needs 16.0 GB just for weights, forcing ~10 GB to spill off the 6.9 GB desk onto system RAM over a narrow ~26 GB/s PCIe link. Quantizing to Q4_K_M (~4.85 bits per weight) shrinks weights to 4.9 GB so everything stays in 272 GB/s VRAM.",
+      "explanation": "The weight budget is 10.8 − 2 = 8.8 GiB. Only the 8.5 GiB allocation fits, leaving 0.3 GiB. A download can differ in size from the weights in memory.",
       "linkedObjective": "llh-obj-2"
     },
     {
       "id": "llh-q2",
       "type": "multiple-choice",
-      "question": "A friend compares two NVIDIA cards for single-user local chat on an 8B Q4 model: a newer RTX 5060 Ti (185 FP16 TFLOPS, 448 GB/s bandwidth) and an older RTX 3090 (142 FP16 TFLOPS, 936 GB/s bandwidth). Which card generates words faster, and why?",
+      "question": "Two GPUs can hold the same dense model. One sustains 900 GB/s and the other 450 GB/s. If reading 5 GB per token is the only limit, what happens to the faster card’s time per token?",
       "options": [
-        "The RTX 5060 Ti is faster because higher TFLOPS always determines single-user token speed",
-        "Both cards run at the exact same speed because 8B models only use CPU cores",
-        "The older RTX 3090 generates tokens more than 2x faster because single-user decode must read every active weight from memory once per token, making GB/s bandwidth the bottleneck",
-        "Neither card can run an 8B model because 8B models only run on Apple Silicon"
+        "It takes half as long",
+        "It takes the same time",
+        "It takes a quarter as long",
+        "It takes twice as long"
       ],
-      "correct": 2,
-      "explanation": "Single-user LLM generation is memory-bandwidth bound: tok/s scales roughly with (Bandwidth GB/s x 0.78) / Active GB Read. Because 936 GB/s is over 2x wider than 448 GB/s, the RTX 3090 streams the 5.4 GB model payload more than twice as fast despite having lower peak TFLOPS.",
+      "correct": 0,
+      "explanation": "Time is bytes divided by bandwidth. This estimates about 5.6 ms versus 11.1 ms for reads alone. Computation and transfers add time.",
       "linkedObjective": "llh-obj-4"
     },
     {
       "id": "llh-q3",
       "type": "multiple-choice",
-      "question": "Why can a 128 GB Mac Studio M4 Max (546 GB/s unified memory) load Llama 3.3 70B in Q4_K_M (42.8 GB weights) natively with zero PCIe spillover, whereas a single 24 GB RTX 4090 cannot?",
+      "question": "A model needs 40 GiB of GPU-accessible memory. One machine offers 48 GiB in a shared pool. Another has a 24 GiB GPU and 64 GiB of separate RAM. Which can keep the whole model in the GPU’s local or shared pool?",
       "options": [
-        "Apple Silicon shares one high-bandwidth memory pool between CPU and GPU (96 GB usable under macOS's default 75% wired cap), so 42.8 GB fits easily, while a single 24 GB card only has 23 GB of usable VRAM",
-        "macOS automatically deletes half of a 70B model's parameters so it shrinks below 16 GB",
-        "The RTX 4090 has slower memory bandwidth than the Mac Studio M4 Max",
-        "Unified memory runs entirely on the SSD at 10,000 GB/s"
+        "Neither, since a second copy is required",
+        "The discrete GPU machine",
+        "Both, once host RAM is included",
+        "The shared-memory machine"
       ],
-      "correct": 0,
-      "explanation": "Even though the RTX 4090 has nearly double the memory bandwidth (1,008 GB/s vs 546 GB/s), its discrete VRAM desk tops out at 23 GB usable. A 128 GB M4 Max gives the GPU 96 GB of contiguous unified memory by default, easily holding 70B dense (42.8 GB) or 120B MoE (61.8 GB) models.",
+      "correct": 3,
+      "explanation": "The shared pool has 8 GiB left. On the discrete system, host RAM can support offloading but cannot expand the GPU’s local memory.",
       "linkedObjective": "llh-obj-3"
     }
   ]

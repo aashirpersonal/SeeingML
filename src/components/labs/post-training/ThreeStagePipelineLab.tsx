@@ -8,19 +8,12 @@ interface StageConfig {
   stepLabel: string;
   pillTitle: string;
   fullName: string;
-  computeLabel: string;
-  computeWidthPct: number;
   dataScale: string;
   statusBadge: string;
   goal: string;
   output: string;
   takeaway: string;
   colorVar: string;
-  meters: {
-    knowledge: number;
-    followsPrompt: number;
-    clarityTone: number;
-  };
 }
 
 const STAGES: readonly StageConfig[] = [
@@ -30,15 +23,12 @@ const STAGES: readonly StageConfig[] = [
     stepLabel: 'Stage 1 of 3',
     pillTitle: '1. Raw Autocomplete (Base)',
     fullName: 'Pretraining (Raw Base Model)',
-    computeLabel: '98% compute',
-    computeWidthPct: 82,
-    dataScale: '10+ trillion words from books, websites, and code',
-    statusBadge: 'Broken for Chat: Autocompletes a Worksheet!',
-    goal: 'Predict the next word across the internet to absorb raw world knowledge and language.',
+    dataScale: 'Text and code split into tokens',
+    statusBadge: 'Continues a worksheet',
+    goal: 'Predict the next token across a large collection of examples.',
     output: '2. Explain magnetism to a 10-year-old. 3. Explain friction to a 10-year-old. (Science Worksheet, Page 4)',
-    takeaway: 'Stage 1 builds deep knowledge using ~98% of the GPU budget, yet the model only knows how to continue text like a printed page. Click "Next Stage" to add Q&A coaching!',
+    takeaway: 'Continuing a worksheet fits the pattern in the text but misses the request. What would an example of a helpful answer teach?',
     colorVar: 'var(--color-domain-5)',
-    meters: { knowledge: 95, followsPrompt: 12, clarityTone: 8 },
   },
   {
     id: 'sft',
@@ -46,15 +36,12 @@ const STAGES: readonly StageConfig[] = [
     stepLabel: 'Stage 2 of 3',
     pillTitle: '2. Q&A Coaching (SFT)',
     fullName: 'Supervised Fine-Tuning (SFT)',
-    computeLabel: '~1% compute',
-    computeWidthPct: 9,
-    dataScale: '10k to 500k clean "User asks -> Helpful answer" examples',
-    statusBadge: 'Answers the Prompt (Still Textbook-Stiff)',
+    dataScale: 'Examples of instructions paired with useful replies',
+    statusBadge: 'Answers the question',
     goal: 'Show clean question-and-answer examples so the model stops autocompleting worksheets and replies directly.',
     output: 'Gravity is a force of attraction between objects with mass. Earth has a very large mass, which pulls objects near its surface downward toward its center.',
-    takeaway: 'With just ~1% more compute, Q&A coaching unlocks assistant behavior! It answers on topic, yet still sounds like a stiff textbook. Click "Next Stage" to polish tone and clarity!',
+    takeaway: 'The reply now addresses gravity directly. Which phrase would you change for a younger reader?',
     colorVar: 'var(--color-domain-3)',
-    meters: { knowledge: 95, followsPrompt: 86, clarityTone: 46 },
   },
   {
     id: 'rlhf',
@@ -62,15 +49,12 @@ const STAGES: readonly StageConfig[] = [
     stepLabel: 'Stage 3 of 3',
     pillTitle: '3. Taste & Safety (Alignment)',
     fullName: 'Alignment (RLHF / DPO / Reasoning RL)',
-    computeLabel: '~1% compute',
-    computeWidthPct: 9,
     dataScale: 'Human preference pairs (Good > Bad) + auto-graded math/code tests',
-    statusBadge: 'Helpful Assistant (Warm & Kid-Friendly!)',
+    statusBadge: 'Uses a familiar example',
     goal: 'Sharpen warmth, honesty, safety, and careful reasoning by rewarding better answers over weaker ones.',
-    output: 'Imagine Earth is a giant invisible magnet for everything with weight! Just like a heavy bowling ball makes a trampoline dip so marbles roll toward it, Earth pulls you gently back down every time you jump.',
-    takeaway: 'Same brain, tiny extra budget (~1% compute), huge leap in usefulness! Stage 3 alignment turns raw knowledge into a warm, vivid, age-appropriate explanation.',
+    output: 'When you jump, what brings you back down? Gravity. You and Earth pull on each other. Earth has so much more mass than you that you can see yourself fall, but you cannot see Earth move toward you.',
+    takeaway: 'Both replies explain attraction. The new reply starts with an experience a child can picture. Preference training can encourage that choice when reviewers favor it.',
     colorVar: 'var(--color-domain-4)',
-    meters: { knowledge: 95, followsPrompt: 96, clarityTone: 95 },
   },
 ];
 
@@ -93,59 +77,16 @@ export function ThreeStagePipelineLab() {
         <button
           type="button"
           onClick={() => setSelectedIdx((prev) => (prev + 1) % STAGES.length)}
-          className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+          className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90"
         >
           {isLast ? 'Replay From Stage 1' : `Next Stage: ${nextStage.pillTitle.slice(3)} ->`}
         </button>
       </div>
 
       <div className="p-4 sm:p-5">
-        {/* Visual 3-stage pipeline compute scale bar */}
-        <div className="mb-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Training Pipeline Share of Total GPU Compute
-            </span>
-            <span className="font-mono text-[var(--color-text-muted)]">
-              98% Pretraining vs. ~2% Post-Training
-            </span>
-          </div>
-
-          <div
-            className="flex h-7 w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"
-            role="presentation"
-          >
-            {STAGES.map((stage, idx) => {
-              const isSelected = idx === selectedIdx;
-              const isCompleted = idx <= selectedIdx;
-              return (
-                <button
-                  key={stage.id}
-                  type="button"
-                  onClick={() => setSelectedIdx(idx)}
-                  aria-label={`Select ${stage.pillTitle} (${stage.computeLabel})`}
-                  style={{
-                    width: `${stage.computeWidthPct}%`,
-                    background: stage.colorVar,
-                    opacity: isSelected ? 1 : isCompleted ? 0.55 : 0.25,
-                  }}
-                  className={`flex h-full cursor-pointer items-center justify-center border-r border-[var(--color-bg)] text-[10px] font-bold text-white transition-all last:border-r-0 ${
-                    isSelected ? 'ring-2 ring-inset ring-white/80' : ''
-                  }`}
-                >
-                  <span className="truncate px-1">
-                    {idx === 0 ? 'Stage 1: 98% Compute' : '~1%'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-text-subtle)]">
-            <span>Stage 1: 98% compute (raw reading)</span>
-            <span>Stage 2: ~1% (Q&amp;A) + Stage 3: ~1% (Taste &amp; Safety)</span>
-          </div>
-        </div>
+        <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          One prompt, three illustrative replies. Compare what each example gets right about gravity and how well it speaks to a ten-year-old.
+        </p>
 
         {/* 3 Stage Selector Pills */}
         <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Choose LLM training stage">
@@ -159,13 +100,12 @@ export function ThreeStagePipelineLab() {
                 onClick={() => setSelectedIdx(idx)}
                 className={`min-h-[54px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-2.5 text-left text-xs transition-colors ${
                   isSelected
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
-                <span className="flex items-center justify-between gap-1 font-mono text-[10px] opacity-85">
+                <span className="flex items-center justify-between gap-1 font-mono text-[10px]">
                   <span>{stage.stepLabel}</span>
-                  <span>{stage.computeLabel}</span>
                 </span>
                 <span className="mt-0.5 block font-bold">{stage.pillTitle}</span>
               </button>
@@ -180,7 +120,7 @@ export function ThreeStagePipelineLab() {
               <strong>User Prompt:</strong> &quot;Explain gravity to a 10-year-old.&quot;
             </div>
             <span
-              className="rounded-full px-2.5 py-0.5 font-sans text-[11px] font-semibold text-white"
+              className="rounded-full px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[var(--color-bg)]"
               style={{ background: active.colorVar }}
             >
               {active.statusBadge}
@@ -192,37 +132,21 @@ export function ThreeStagePipelineLab() {
             style={{ borderLeftColor: active.colorVar }}
           >
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Model Output After {active.fullName}
+              Example reply after {active.fullName}
             </div>
             <div className="mt-1.5 text-sm font-medium leading-relaxed text-[var(--color-text)]">
               &quot;{active.output}&quot;
             </div>
           </div>
 
-          {/* Visual Capability Meters */}
-          <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {[
-              { label: 'World Knowledge', value: active.meters.knowledge },
-              { label: 'Answers Your Question', value: active.meters.followsPrompt },
-              { label: 'Warm & Clear Tone', value: active.meters.clarityTone },
-            ].map((meter) => (
-              <div
-                key={meter.label}
-                className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5"
-              >
-                <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                  <span className="font-medium text-[var(--color-text-muted)]">{meter.label}</span>
-                  <span className="font-mono font-bold text-[var(--color-text)]">{meter.value}%</span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-border)]">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{ width: `${meter.value}%`, background: active.colorVar }}
-                  />
-                </div>
+          {selectedIdx > 0 && (
+            <div className="mt-3 border-l-4 pl-3.5" style={{ borderColor: STAGES[selectedIdx - 1].colorVar }}>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+                Previous example · {STAGES[selectedIdx - 1].fullName}
               </div>
-            ))}
-          </div>
+              <p className="m-0 mt-1 text-xs text-[var(--color-text-muted)]">“{STAGES[selectedIdx - 1].output}”</p>
+            </div>
+          )}
 
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-[var(--radius-md)] bg-[var(--color-bg-subtle)] p-2.5">

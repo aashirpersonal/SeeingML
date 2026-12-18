@@ -11,9 +11,6 @@ interface EngineInfo {
   readonly howItGrows: string;
   readonly superpower: string;
   readonly bestFor: string;
-  readonly speedPct: number;
-  readonly catPct: number;
-  readonly safePct: number;
   readonly stepNotes: Record<GrowthStep, string>;
 }
 
@@ -26,9 +23,6 @@ const ENGINES: readonly EngineInfo[] = [
     howItGrows: 'Fills one full horizontal row of branches (#2 and #3 on Row 2) before growing any branch deeper, keeping the whole tree steady and balanced.',
     superpower: 'Built-in safeguards shrink extreme leaf guesses on tiny noisy groups, and it automatically learns the best branch for blank or missing spreadsheet cells.',
     bestFor: 'Reliable all-purpose default on spreadsheets, Kaggle benchmarks, credit scoring, and business tables with missing values.',
-    speedPct: 78,
-    catPct: 72,
-    safePct: 95,
     stepNotes: {
       1: 'XGBoost Split 1: starts at the top root rule (Hour < 16?) to split the table into two halves.',
       2: 'XGBoost Split 2: expands the left branch on Row 2 (Hour < 8?) while waiting to finish the entire row before going deeper.',
@@ -38,18 +32,15 @@ const ENGINES: readonly EngineInfo[] = [
   {
     id: 'lightgbm',
     name: 'LightGBM',
-    subtitle: 'Fastest-Error Branch First',
+    subtitle: 'Largest Gain First',
     colorVar: 'var(--color-domain-3)',
-    howItGrows: 'Always splits whichever single leaf still has the biggest remaining error next (leaf-wise growth), skipping quiet leaves that are already accurate.',
-    superpower: 'Groups numbers into roughly 256 tidy buckets (histogram binning) instead of checking millions of exact decimal cutoffs, running 5x to 15x faster on giant tables.',
-    bestFor: 'Massive tables (100,000 to 50 million rows) and fast experiments. Just set a max depth cap on small tables so one branch does not grow too deep!',
-    speedPct: 98,
-    catPct: 80,
-    safePct: 82,
+    howItGrows: 'Choose the available split with the largest improvement in the objective. A large error alone does not guarantee a good split.',
+    superpower: 'Groups continuous values into histogram bins to compare fewer candidate boundaries.',
+    bestFor: 'Try a large table with continuous readings. Compare leaf limits and validation error.',
     stepNotes: {
-      1: 'LightGBM Split 1: uses fast 256-bucket histograms for the root split. Notice the left box already has small error, while the right box holds the biggest mistake!',
-      2: 'LightGBM Split 2: ignores the quiet left leaf and splits ONLY the single biggest-error box on the right (Rush Hour?), saving huge amounts of work.',
-      3: 'LightGBM Full Tree: drills straight down one branch again with Split #3 (Rainy Weather?). Super fast and laser-focused, just watch max depth on tiny datasets!',
+      1: 'After the first split, compare possible gains on the left and right.',
+      2: 'Here the rush-hour question on the right offers the largest gain.',
+      3: 'The weather question wins the next comparison. Which side is now deeper?',
     },
   },
   {
@@ -57,12 +48,9 @@ const ENGINES: readonly EngineInfo[] = [
     name: 'CatBoost',
     subtitle: 'Mirror-Image Balanced Rows',
     colorVar: 'var(--color-domain-5)',
-    howItGrows: 'Forces every box on the same horizontal row to ask the exact same yes-or-no question (mirror-image symmetric rows), acting like built-in overfit protection.',
-    superpower: 'Reads raw text categories like "NYC", "Chicago", or "Rain" directly without manual one-hot encoding spreadsheets, and gives strong accuracy with almost no tuning.',
-    bestFor: 'Tables full of text labels (cities, store names, product categories, ad clicks) where you want dependable accuracy right out of the box.',
-    speedPct: 74,
-    catPct: 98,
-    safePct: 94,
+    howItGrows: 'Under the symmetric policy each branch at a given depth asks the same question.',
+    superpower: 'Mark weather as a categorical feature and the library can encode it during training.',
+    bestFor: 'Compare on data with many station names and validate on later days.',
     stepNotes: {
       1: 'CatBoost Split 1: reads raw text labels directly (City = "NYC"?) with no manual spreadsheet conversion required.',
       2: 'CatBoost Split 2: locks the entire Row 2 to one mirrored rule (Weather = "Rain"?) so both left and right branches stay perfectly balanced.',
@@ -248,7 +236,7 @@ function TreeGrowthDiagram({ engineId, step }: { engineId: EngineId; step: Growt
         {/* Row 2 Left: Quiet Leaf (Stopped early!) */}
         <rect x={54} y={70} width={164} height={38} rx={8} fill="var(--color-bg-subtle)" stroke="var(--color-domain-4)" strokeWidth="1.6" strokeDasharray="4 2" />
         <text x={136} y={86} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--color-domain-4)">
-          Small Error: STOP!
+          Smaller gain
         </text>
         <text x={136} y={100} textAnchor="middle" fontSize="9.5" fill="var(--color-text-subtle)">
           Skips extra splits (+6)
@@ -266,7 +254,7 @@ function TreeGrowthDiagram({ engineId, step }: { engineId: EngineId; step: Growt
           strokeWidth="2.2"
         />
         <text x={396} y={86} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-text)">
-          {step >= 2 ? 'Rush Hour (17 to 18)?' : 'Biggest Error Box!'}
+          {step >= 2 ? 'Rush Hour (17 to 18)?' : 'Largest gain'}
         </text>
         <text x={396} y={100} textAnchor="middle" fontSize="9.5" fill={step >= 2 ? 'var(--color-domain-3)' : 'var(--color-domain-5)'}>
           {step >= 2 ? 'Split #2 (fixed biggest miss)' : 'Chosen next by LightGBM'}
@@ -277,7 +265,7 @@ function TreeGrowthDiagram({ engineId, step }: { engineId: EngineId; step: Growt
           <>
             <rect x={208} y={128} width={152} height={36} rx={8} fill="var(--color-bg-subtle)" stroke="var(--color-domain-4)" strokeWidth="1.6" strokeDasharray="4 2" />
             <text x={284} y={143} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--color-domain-4)">
-              Low Error: STOP!
+              Smaller gain
             </text>
             <text x={284} y={157} textAnchor="middle" fontSize="9.5" fill="var(--color-text-subtle)">
               Quiet leaf (+14)
@@ -294,7 +282,7 @@ function TreeGrowthDiagram({ engineId, step }: { engineId: EngineId; step: Growt
               strokeWidth="2.2"
             />
             <text x={500} y={143} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-text)">
-              {step >= 3 ? 'Rainy Weather?' : 'Biggest Error Box!'}
+              {step >= 3 ? 'Rainy Weather?' : 'Largest gain'}
             </text>
             <text x={500} y={157} textAnchor="middle" fontSize="9.5" fill={step >= 3 ? 'var(--color-domain-3)' : 'var(--color-domain-5)'}>
               {step >= 3 ? 'Split #3 (drills deeper!)' : 'Chosen next by LightGBM'}
@@ -324,7 +312,7 @@ function TreeGrowthDiagram({ engineId, step }: { engineId: EngineId; step: Growt
         )}
 
         <text x={320} y={242} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--color-text-muted)">
-          Fastest-Error Branch First: skips quiet leaves for huge speed (watch max depth on small tables!)
+          Leaf-wise growth follows the best available split
         </text>
       </svg>
     );
@@ -446,7 +434,7 @@ function TreeGrowthDiagram({ engineId, step }: { engineId: EngineId; step: Growt
       )}
 
       <text x={320} y={236} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--color-text-muted)">
-        Mirror-Image Balanced Rows: same rule across every box on a level (hard to overfit!)
+        Symmetric growth uses one question across a level
       </text>
     </svg>
   );
@@ -498,7 +486,7 @@ export function ModernGbdtsLab() {
                 }`}
               >
                 <div className="text-xs font-bold">{e.name}</div>
-                <div className={`text-[11px] ${isSelected ? 'text-white/90' : 'text-[var(--color-text-subtle)]'}`}>
+                <div className={`text-[11px] ${isSelected ? 'text-[var(--color-bg)]' : 'text-[var(--color-text-subtle)]'}`}>
                   {e.subtitle}
                 </div>
               </button>
@@ -554,32 +542,10 @@ export function ModernGbdtsLab() {
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5">
             <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-domain-4)]">
-              Best For
+              When to try it
             </div>
             <div className="text-[var(--color-text-muted)]">{active.bestFor}</div>
           </div>
-        </div>
-
-        {/* Visual comparison bars */}
-        <div className="mt-4 grid grid-cols-1 gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5 sm:grid-cols-3">
-          {[
-            { label: 'Speed on Huge Tables', pct: active.speedPct },
-            { label: 'Built-In Text Categories', pct: active.catPct },
-            { label: 'Overfit Resistance Out of the Box', pct: active.safePct },
-          ].map((bar) => (
-            <div key={bar.label}>
-              <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-[var(--color-text-muted)]">{bar.label}</span>
-                <span className="font-mono font-semibold text-[var(--color-text)]">{bar.pct}/100</span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{ width: `${bar.pct}%`, backgroundColor: active.colorVar }}
-                />
-              </div>
-            </div>
-          ))}
         </div>
 
         {/* Reactive bottom takeaway */}

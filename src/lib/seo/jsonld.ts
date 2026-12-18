@@ -40,28 +40,28 @@ const PUBLISHER_SCHEMA = {
   url: 'https://seeingml.com/',
   logo: {
     '@type': 'ImageObject',
-    url: 'https://seeingml.com/og/default.png',
-    width: 1200,
-    height: 630,
+    url: 'https://seeingml.com/images/seeingml-logo.png',
+    width: 512,
+    height: 512,
   },
   founder: { '@id': 'https://seeingml.com/about/#author' },
   sameAs: [
     'https://github.com/aashirpersonal/SeeingML',
     'https://x.com/SeeingML',
     'https://huggingface.co/SeeingML',
-    'https://www.npmjs.com/package/llm-vram-check',
-    'https://pypi.org/project/llm-vram-check/',
     'https://www.producthunt.com/products/seeingml',
   ],
 };
 
 export interface ChapterJsonLdOptions {
+  readonly experiments?: ReadonlyArray<{ href: `#${string}`; label: string }>;
   readonly terms?: ReadonlyArray<{
     readonly id: string;
     readonly term: string;
     readonly definition: string;
   }>;
   readonly domain?: Pick<Domain, 'id' | 'slug' | 'title'>;
+  readonly citations?: readonly string[];
   readonly relatedToolUrls?: readonly string[];
 }
 
@@ -91,8 +91,26 @@ export function chapterJsonLd(
     name: chapter.title,
     description: chapter.seo.description || chapter.overview,
     abstract: chapter.tagline,
+    ...(options?.citations?.length ? { citation: options.citations } : {}),
     url,
-    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': url,
+      ...(relatedToolUrls.length ? { relatedLink: [...relatedToolUrls] } : {}),
+    },
+    ...(options?.experiments?.length
+      ? {
+          hasPart: options.experiments.map(({ href, label }) => ({
+            '@type': ['WebPageElement', 'LearningResource'],
+            '@id': url + href,
+            url: url + href,
+            name: label,
+            learningResourceType: 'Interactive experiment',
+            interactivityType: 'active',
+            isAccessibleForFree: true,
+          })),
+        }
+      : {}),
     image: {
       '@type': 'ImageObject',
       url: chapter.seo.ogImage || 'https://seeingml.com/og/default.png',
@@ -111,12 +129,12 @@ export function chapterJsonLd(
       ? {
           isPartOf: {
             '@type': 'Course',
+            '@id': `https://seeingml.com/learn/#${domain.slug}`,
             name: domain.title,
             url: `https://seeingml.com/learn/#${domain.slug}`,
           },
         }
       : {}),
-    ...(relatedToolUrls.length > 0 ? { relatedLink: [...relatedToolUrls] } : {}),
     speakable: {
       '@type': 'SpeakableSpecification',
       cssSelector: ['h1', '.ai-tldr-summary', '#common-questions'],
@@ -297,7 +315,7 @@ export function siteJsonLd() {
     alternateName: ['See ML', 'See Machine Learning'],
     url: 'https://seeingml.com/',
     description:
-      'Interactive visual learning platform for machine learning and local LLMs across 48 flagship guides, 176 hands-on labs, and free browser ML calculators.',
+      'Learn machine learning and local LLMs through visual guides, interactive experiments and free browser tools.',
     inLanguage: 'en',
     publisher: { '@id': 'https://seeingml.com/#publisher' },
     author: { '@id': 'https://seeingml.com/about/#author' },
@@ -311,7 +329,7 @@ export function homepageJsonLd(opts: {
   tools: readonly InteractiveTool[];
 }) {
   const { totalGuides, totalLabs, domains, tools } = opts;
-  const description = `Interactive visual learning platform for machine learning and local LLMs across ${totalGuides} flagship guides, ${totalLabs} hands-on labs, and ${tools.length} free browser ML tools.`;
+  const description = `Interactive visual learning platform for machine learning and local LLMs across ${totalGuides} guides, ${totalLabs} hands-on labs, and ${tools.length} free browser ML tools.`;
 
   return [
     {
@@ -370,6 +388,7 @@ export function homepageJsonLd(opts: {
             position: idx + 1,
             item: {
               '@type': 'Course',
+              '@id': `https://seeingml.com/learn/#${domain.slug}`,
               name: domain.title,
               description: domain.tagline,
               url: `https://seeingml.com/learn/#${domain.slug}`,

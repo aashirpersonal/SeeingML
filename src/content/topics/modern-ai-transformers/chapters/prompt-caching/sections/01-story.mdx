@@ -4,27 +4,43 @@ chapterId: "prompt-caching"
 type: "narrative"
 order: 1
 title: "Prompt Caching Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 10
 keyPoints:
-  - "Prompt caching saves precomputed prefix KV tensors between API calls, cutting repeated input token bills by 50% to 90% and speeding up Time-To-First-Token (TTFT) by 4x to 8x."
-  - "Prefix matching is strictly sequential from Token 0: one dynamic timestamp, request UUID, edited instruction, or newly inserted tool near the top invalidates every single static token beneath it."
-  - "Prefix-only caching is a law of Transformer math, not an arbitrary API rule: causal self-attention makes every token k through N depend on earlier token k, so editing one early word invalidates all downstream Key and Value vectors."
-  - "Always match your cache TTL to real turn gaps: a 7-minute pause on a 5-minute TTL triggers repeated write surcharges that cost MORE than uncached requests, while switching to a 1-hour TTL restores massive savings."
+  - "Prompt caching can reuse input work across requests. The economics depend on both write and read costs."
+  - "An exact prefix match stops at the first different token. Moving variable content after stable instructions can increase the reusable prefix."
+  - "Causal attention protects the unchanged prefix. Later tokens can depend on an edit, so a prefix cache cannot assume the rest of the state still matches."
+  - "Compare the gap between turns with the cache lifetime and the number of repeat reads needed to pay for a write."
 ---
 
+import examplePromptCachingPy from './prompt-caching.py?raw';
 import { PromptPrefixCascadeLab } from '@components/labs/prompt-caching/PromptPrefixCascadeLab';
 import { CausalPrefixWhyLab } from '@components/labs/prompt-caching/CausalPrefixWhyLab';
 import { CacheTtlTimelineLab } from '@components/labs/prompt-caching/CacheTtlTimelineLab';
 
-Imagine building a coding assistant like Claude Code or an internal support agent. On every single turn, your app sends the exact same **19,000 tokens** of context: System Rules (3.2K), 14 JSON Tool Schemas (2.4K), Codebase Docs (12K), and Prior Chat History (1.4K), plus a short 250-token User Question.
+**Prompt caching** saves work the model has already done on the beginning of a prompt. If the next request starts with the same tokens, the server may reuse that work and charge less for those tokens. It still generates a fresh reply.
 
-You turn on **Prompt Caching** expecting a **90% input discount** and sub-second responses. Yet when the monthly API invoice lands, your bill is nearly **10x higher than projected** and every reply stalls for almost 4 seconds. The culprit? A single harmless 40-token line at the top of your system prompt: `current_time = "14:22:09"`.
+A coding assistant repeats **19,000 tokens** of instructions, tool definitions, documentation and chat history. Each request also includes a 40-token block with a changing timestamp and a 250-token question. If the timestamp comes first, how much of that repeated text can the cache reuse?
 
-Try fixing the bug yourself in **Lab 1** below: click **Move Dynamic Chip to Bottom** (or drag the crimson block past the static wall) and watch the prefix scanner snap 19K tokens into luminous emerald!
+Choose **Move Dynamic Chip to Bottom**. Check how many tokens now match from the start. The example gives a 90% discount on cached reads. Why is the saving over eight requests smaller than 90%?
 
 <div id="prefix-cascade" class="scroll-mt-24"></div>
 
 <PromptPrefixCascadeLab client:load />
+
+## Why the eight-turn saving is about 74.5%
+
+Measure cost in units of one ordinary input token. Eight uncached requests cost `8 × 19,290 = 154,320` units. With the clock after the reusable blocks, the five-minute example has three charges.
+
+- Write 19,000 tokens once at 1.25 times the ordinary rate for **23,750** units.
+- Read them seven times at 0.10 times the rate for **13,300** units.
+- Process the 290 changing tokens eight times for **2,320** units.
+
+That totals **39,370** units. Only the seven reads get the full discount. Adding output charges would reduce the percentage saved on the whole bill.
+
+<details class="deep-dive try-prediction" data-practice-objective="pc-obj-1">
+  <summary>If the prefix is cached, can the model skip generating the reply?</summary>
+  <p>It can reuse keys and values for the matching input prefix. It still has to process new input and generate the reply. Compare time to first token and billed input separately.</p>
+</details>
 
 ---
 
@@ -32,17 +48,21 @@ Try fixing the bug yourself in **Lab 1** below: click **Move Dynamic Chip to Bot
 
 ## Why can't an LLM just skip one changed word?
 
-Wait: why did changing 40 tokens out of 19,290 invalidate the other 19,000 unchanged tokens? Why can't the API server just keep the cached copy of `Codebase Docs` and only recompute the timestamp?
+The 40-token clock is a tiny fraction of the 19,290-token request. Why can’t the server reuse the documentation on its own?
 
-The answer lives inside [Self-Attention](/learn/self-attention/) and the [Transformer KV Cache](/learn/transformers/). When an LLM reads your prompt during the **prefill** phase, it builds a pair of internal memory vectors (a **Key** and a **Value**) for every token across every neural layer. Because language models read left to right using a **causal attention mask**, Token 5 (`Docs`) mathematically blends information from Tokens 1, 2, 3, and 4 into its own internal state.
+Try changing **Token 2 (`Time`)**. How many positions come strictly before the edit? Predict which cached positions the server can still reuse.
 
-Change **Token 2 (`Time`)**, and Token 1 (`Sys`) never even sees it, so Token 1's Key and Value tensors stay bit-for-bit identical and reusable. Every token *after* Token 2 (`Rules`, `Tools`, `Docs`, `Chat`, `Ask`) attends back to `Time`, so its attention weights shift and every downstream Key and Value vector changes across deep layers! That is why **prompt caching is strictly prefix-only**: it is a mathematical consequence of causal attention, not an arbitrary billing quirk.
+<CausalPrefixWhyLab client:visible={{ rootMargin: '600px' }} />
 
-*(Curious how many gigabytes of GPU memory those cached Key and Value tensors actually occupy, or whether self-hosting beats API bills? Test any model in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/) or simulate local rigs vs 24/7 monthly VPS plans in the [LLM Simulation Lab](/tools/llm-rig-lab/).)*
+During **prefill**, a [causal Transformer](/learn/transformers/) computes keys and values for each token in its attention layers. Through [self-attention](/learn/self-attention/), a later position can depend on earlier ones. So a repeated passage following a different introduction can acquire different representations.
 
-Click any token below to mutate that single word and watch the exact causal cascade ripple across the attention triangle:
+Why save keys and values? Each new token supplies its own query. To read the earlier tokens it compares that query with their keys, then mixes their values. Their **old queries** already did their job when processing the prefix. Reusing its keys and values avoids recomputing those earlier positions, though the new query still has to read them.
 
-<CausalPrefixWhyLab client:load />
+Only one position precedes the edit. That first token, `Sys`, cannot see the change. Later tokens can, so their deeper states may differ even if their own text stays the same. The highlighted region shows where change **can** propagate. It does not mean every number in that region must change.
+
+Now change `Docs` at position five. Four of seven positions still match. Those first four rows contain `1 + 2 + 3 + 4 = 10` of the triangle’s 28 allowed query–key pairs. The diagram therefore shows about 57% of positions and 36% of pairs reusable. Neither percentage predicts time to first token (TTFT) on its own.
+
+Estimate storage for these tensors in the [KV cache calculator](/tools/llm-vram-calculator/) or compare hardware in the [LLM simulation lab](/tools/llm-rig-lab/).
 
 ---
 
@@ -50,93 +70,90 @@ Click any token below to mutate that single word and watch the exact causal casc
 
 ## The 5-minute TTL cliff and when caching actually loses money
 
-Keeping gigabytes of cached KV tensors hot in fast server memory is expensive for AI providers, so every cached prefix comes with a **TTL (Time-To-Live)** expiration timer and provider-specific write/read pricing:
+A **time to live (TTL)** sets how long a cached entry can remain available. Treat the prices in these labs as illustrative scenarios. Verify the current model and request settings before budgeting.
 
-- **Anthropic Claude & AWS Bedrock (Explicit Breakpoints):** Up to 4 explicit `cache_control` checkpoints, a massive **90% read discount (`0.10x`)**, and a one-time cold **write surcharge** (`1.25x` for the 5-minute sliding TTL, or `2.0x` for the extended 1-hour TTL). Every cache hit resets the clock!
-- **OpenAI & Google Gemini (Automatic Prefix Matching):** Zero write surcharge (`1.0x`), automatic prefix matching once your static prefix crosses `1,024` to `2,048` tokens, and `50%` to `75%` read discounts (`0.50x` to `0.25x`) with an automatic sliding inactivity window (or explicit storage TTL on Gemini).
+Compare two-minute and seven-minute pauses in the five-minute scenario. Then switch to the one-hour option. What happens if the session ends after just two turns?
 
-Because Anthropic and Bedrock charge extra on the cold write, **prompt caching can actually lose money** in two surprisingly common scenarios:
+<CacheTtlTimelineLab client:visible={{ rootMargin: '600px' }} />
 
-1. **The 5-Minute TTL Cliff:** Suppose a human reviewer takes **7 minutes** between replies while using a **5-minute TTL**. On every single turn, the cache expired 2 minutes earlier, forcing you to pay the `1.25x` write fee over and over with **zero cache hits**! Switching to the **1-hour TTL** fixes the cliff instantly.
-2. **One-Shot Batch Jobs:** Turning on write-surcharge caching for single-turn prompts that never get reused pays `1.25x` up front with zero follow-up reads to earn it back.
+For two turns, price just the repeated prefix and call one ordinary copy 1 unit. With a five-minute lifetime, a two-minute gap costs `1.25 + 0.10 = 1.35`. A seven-minute gap means two writes, or `2.50`. The one-hour option gets a hit at seven minutes, yet costs `2.00 + 0.10 = 2.10`. Both seven-minute cases cost more than the two uncached copies. A third request seven minutes later brings the one-hour total to **2.20** against **3** uncached.
 
-Drag the **Gap Between Turns** slider past **5 minutes** below (or tap **Slow Human Review** and **One-Shot Batch**) to watch the break-even curve invert live:
+- **With a write surcharge**, the first request costs extra. In our example a five-minute write costs 1.25 times the normal input rate. A read costs 0.10 times that rate. The first hit saves 0.90, enough to repay the extra quarter.
+- **Without a write surcharge**, a discounted read can save money immediately, assuming no separate storage charges. Automatic matching alone tells you nothing about the write price.
 
-<CacheTtlTimelineLab client:load />
+### Claude, OpenAI, Gemini and Bedrock prompt caching
+
+<ComparisonTable
+  caption="How to check whether a second request reused the first"
+  columns={['API', 'Where to set the cache boundary', 'What to inspect in the response']}
+  rows={[
+    ['Anthropic Messages', 'Use cache_control at the top level for automatic placement or on a content block for an explicit boundary.', 'Compare cache_creation_input_tokens and cache_read_input_tokens in usage.'],
+    ['OpenAI Responses', 'Implicit placement is available. Check whether the model also allows explicit breakpoints.', 'Read usage.input_tokens_details.cached_tokens and check cache_write_tokens where available.'],
+    ['Gemini Interactions', 'Keep a shared prefix for implicit caching. Check model support before relying on explicit storage.', 'Check usage.total_cached_tokens against usage.total_input_tokens.'],
+    ['Amazon Bedrock Converse', 'Check model support for implicit caching or place a cachePoint on an eligible block.', 'Compare cacheReadInputTokens with cacheWriteInputTokens in usage.'],
+  ]}
+/>
+
+**How long must a prompt be?** For a model requiring a 1,024-token prefix, a 900-token handbook followed immediately by 2,000 unique tokens falls short. At 1,200 shared tokens it clears that threshold, though the service may still round down or miss. A model with a 4,096-token minimum would fail both tests.
+
+Check the rules for [Claude](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), [OpenAI](https://developers.openai.com/api/docs/guides/prompt-caching), [Gemini](https://ai.google.dev/gemini-api/docs/caching) and [Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html). Match the exact API and model to the usage fields, minimum length and fee schedule.
+
+**What if the prefix matches and no tokens were reused?** A matching prefix makes the request eligible. The server also needs access to the stored entry. For example, [Bedrock’s caching guide](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html) explains how a request can reach a different server. Try two identical requests close together on the same model and check the reported read count before diagnosing a change in the prompt.
+
+Two patterns can erase the expected savings.
+
+1. **Slow review.** A seven-minute pause outlasts a five-minute TTL. A one-hour entry could survive, but at twice the input price for a write you need two discounted reads to come out ahead.
+2. **One-off requests.** A write at 1.25 times the regular price adds a quarter of the prefix cost. If no later request uses the entry, there is no saving to offset that charge.
 
 ---
 
 <div id="production-checklist" class="scroll-mt-24"></div>
 
-## Production prompt caching checklist: 4 rules that save 80%+
+<div id="production-prompt-caching-checklist-4-rules-that-save-80" class="scroll-mt-24" aria-hidden="true"></div>
 
-Whether you are building [RAG & AI Agents](/learn/rag-and-ai-agents/), multi-turn coding assistants, or document analysts, four simple prompt-engineering habits keep your cache hit rate above 85%:
+## Checking prompt caching in production
 
-1. **Order Blocks Strictly Static-to-Dynamic:** Always stack prompts from least-changing to most-changing: `System Rules -> Tool Schemas -> Long Reference Docs -> Frozen Prior History -> Live Metadata / RAG Snippets -> New User Message`.
-2. **Keep Tool Schemas and JSON Keys Deterministic:** Adding one tool mid-session, shuffling dictionary key order, or injecting user-specific IDs inside Block 1 silently zeroes your cache. Put per-turn variables inside the final user message instead.
-3. **Match TTL Strategy to Real Traffic Gaps:** Use Anthropic's 5-minute TTL for rapid agent loops and active chat, switch to the 1-hour TTL for human-in-the-loop reviews with 6 to 45 minute pauses, and disable write-surcharge breakpoints on 1-turn batch requests.
-4. **Track Cache Hit Rate in Production Logs:** Log `cache_read_input_tokens / total_input_tokens` on every API response. If that ratio suddenly drops from `88%` to `0%` after a deploy, inspect Block 1 first for an accidental timestamp, UUID, or A/B test flag!
+For a [retrieval or agent workflow](/learn/rag-and-ai-agents/), compare cost and latency on representative traffic before and after a change.
+
+1. **Group stable content where possible.** Instructions, reusable tools and reference material may form a long prefix. Keep request-specific content later where the API permits, preserving message roles and trust boundaries.
+2. **Check the serialized request.** A reordering of tools or a new identifier may change an earlier token. Compare two requests to locate the first difference. A long enough prefix before it may still be reusable.
+3. **Match lifetime to reuse.** Count how often the next request arrives in time. Check whether that saves enough to cover writes and storage.
+4. **Measure reuse.** Check the cached input token count in each response. Divide by all input tokens using the provider’s accounting rules. Compare the total session cost, including writes and storage, against an uncached baseline.
+
+For example, Claude processes tools, then system content, then messages for prefix matching. If a deployment shuffles the tool list, even a stable system prompt can lose reuse. Compare the tool order first. In Messages usage, add ordinary input, cache creation and cache read tokens to get total input. A request with 19,000 read tokens, zero written and 290 ordinary input tokens reused about 98.5% of its input. That ratio measures reuse on one request, while the 74.5% above measures savings across the session.
+
+### How can the cache hit rate be high while savings are low?
+
+Imagine ten requests. Nine read 100 cached tokens each. The tenth sends 9,100 new tokens and reads none. Nine of the ten requests had a **cache hit**, yet only 900 of 10,000 input tokens were reused. The request hit rate is 90% and the reused token share is 9%.
+
+To estimate the bill, group usage by model, provider and cache duration. Apply each rate to its own input, write, read and output counts. Include storage charges where applicable. Compare with the same requests at ordinary rates. A frequently reused short prefix may be a much smaller opportunity than the one long document that changes at the start of every request.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See the Exact Prompt Caching Cost & Break-Even Formulas" tag="Thesis / Reference">
-  **1. Multi-Turn Input Cost with Prompt Caching:** Consider an <InlineMath latex="M" />-turn session whose prompt has <InlineMath latex="P" /> cacheable static prefix tokens and <InlineMath latex="U" /> dynamic tail tokens, at base input price <InlineMath latex="c" /> (USD per token), cache write multiplier <InlineMath latex="w" />, and cache read multiplier <InlineMath latex="r" /> (assuming all turns arrive within the sliding TTL):
+<DeepDive title="Calculate when a prefix starts saving money" tag="Thesis / Reference">
+  **1. Input cost over several turns.** Assume <InlineMath latex="M" /> requests, each with the same <InlineMath latex="P" /> prefix tokens and <InlineMath latex="U" /> new tokens. Let <InlineMath latex="c" /> be dollars per input token. Charge <InlineMath latex="w" /> times that rate for the first write and <InlineMath latex="r" /> times the rate for each later read. Every later request hits the cache. Exclude storage and output fees.
 
   <MathBlock latex="C_{\text{baseline}}(M) = M \cdot c \cdot (P + U)" />
 
   <MathBlock latex="C_{\text{cached}}(M) = c \Big[ \big(w \cdot P + U\big) + (M - 1)\big(r \cdot P + U\big) \Big]" />
 
-  **2. Exact Break-Even Number of Warm Cache Hits (<InlineMath latex="H^*" />):** Turn 1 incurs an extra write surcharge of <InlineMath latex="(w - 1) P" />, while each subsequent warm cache hit saves <InlineMath latex="(1 - r) P" />. Prompt caching becomes strictly cheaper once the number of warm hits <InlineMath latex="H = M - 1" /> satisfies:
+  **2. First profitable hit count.** A write adds <InlineMath latex="c(w - 1) P" /> in cost and each warm hit saves <InlineMath latex="c(1 - r)P" />. For a positive prefix cost and no extra storage fees, the smallest number of hits that pays back the write and leaves a saving is
 
-  <MathBlock latex="H^* = \left\lceil \frac{w - 1}{1 - r} \right\rceil" />
+  <MathBlock latex="H^* = \left\lfloor \frac{w - 1}{1 - r} \right\rfloor + 1, \qquad w \ge 1, \quad 0 \le r < 1" />
 
-  - **Anthropic / Bedrock 5-min TTL** (<InlineMath latex="w = 1.25,\; r = 0.10" />): <InlineMath latex="H^* = \lceil 0.25 / 0.90 \rceil = 1" /> warm hit (breaks even immediately on **Turn 2**!).
-  - **Anthropic 1-hour TTL** (<InlineMath latex="w = 2.00,\; r = 0.10" />): <InlineMath latex="H^* = \lceil 1.00 / 0.90 \rceil = 2" /> warm hits (breaks even on **Turn 3**!).
-  - **OpenAI / Gemini Automatic** (<InlineMath latex="w = 1.00" />): <InlineMath latex="H^* = 0" /> (zero Turn-1 penalty; profitable on the very first cache hit!).
+  - **Five-minute example.** At 1.25 per write and 0.10 per read, one hit covers the surcharge.
+  - **One-hour example.** At 2.00 per write and 0.10 per read, two hits are required.
+  - **No surcharge.** The first request costs the same as uncached input. One discounted hit makes the total strictly cheaper.
 
-  **3. Causal Prefix Reuse Law:** In an <InlineMath latex="N" />-token prompt under causal masking (<InlineMath latex="j \le i" />), mutating 1-indexed token <InlineMath latex="k" /> preserves exactly <InlineMath latex="(k - 1)/N" /> of cached KV tokens and <InlineMath latex="\frac{(k-1)k}{N(N+1)}" /> of lower-triangular attention pairs, while invalidating every layer's Key and Value tensors for indices <InlineMath latex="i \ge k" />.
+  **3. Prefix reuse.** In a fixed causal decoder, editing token `k` leaves the first `k − 1` positions unaffected. An unchanged later token may still have the same first-layer key and value before context mixing. Its deeper states can depend on the edit. Actual reuse can be smaller than the common prefix because providers may round down to whole cache blocks.
 </DeepDive>
 
-<DeepDive title="See Clean Anthropic & OpenAI Prompt Caching Code" tag="Optional Code">
-  <CodeBlock language="python">{`# 1. Anthropic Claude: explicit cache_control breakpoint on static prefix
-# Push dynamic values (timestamp, user query) into the final user message!
-response = anthropic_client.messages.create(
-    model="claude-sonnet-4-5",
-    max_tokens=1024,
-    system=[
-        {
-            "type": "text",
-            "text": SYSTEM_RULES + "\\n" + CODEBASE_DOCS,  # 15K+ static tokens
-            # Use {"type": "ephemeral", "ttl": "1h"} for slow human review loops
-            "cache_control": {"type": "ephemeral"},
-        }
-    ],
-    tools=STATIC_TOOL_SCHEMAS,
-    messages=[
-        *PRIOR_FROZEN_HISTORY,
-        {
-            "role": "user",
-            "content": f"[time={now_iso()}] Why does payment retry fail on timeout?",
-        },
-    ],
-)
-print("Cache read tokens:", response.usage.cache_read_input_tokens)
-
-
-# 2. OpenAI Automatic Prefix Caching: zero extra flags needed!
-# Keep static system + tools + docs identical (>= 1,024 tokens) at the top.
-oai_resp = openai_client.responses.create(
-    model="gpt-4.1",
-    instructions=SYSTEM_RULES + "\\n" + CODEBASE_DOCS,
-    input=f"[time={now_iso()}] Why does payment retry fail on timeout?",
-)
-print("Cached tokens:", oai_resp.usage.input_tokens_details.cached_tokens)`}</CodeBlock>
+<DeepDive title="Compare a cold write, a warm prefix and repeated expiry in Python" tag="Optional Code">
+<CodeBlock language="python" filename="prompt-caching.py">{examplePromptCachingPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Congratulations: you just completed Path 05 (Modern AI & LLMs)!**
+**Return to the original bill.**
 
-Ready to see how these models actually fit, compress, stream, and execute on real consumer GPUs, Apple Silicon Macs, and self-hosted servers? Continue straight into **[Path 06: Local LLMs & AI Hardware](/learn/local-llm-hardware/)** (8 visual guides covering VRAM & memory bandwidth, all 20+ quantization formats like GGUF Q4_K_M and NVFP4, [KV Cache & Context Cliffs](/learn/kv-cache-context-window/), MoE streaming, GPU offloading, Ollama vs. llama.cpp vs. Strata/Basalt, and [vLLM vs. SGLang](/learn/llm-serving-engines/)).
-
-Or jump straight into the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/), simulate custom rigs vs. 24/7 VPS hosting in the [LLM Simulation Lab](/tools/llm-rig-lab/), or browse the complete [Visual Library](/learn/) anytime.
+After moving the timestamp, check the cached token count and the gap between requests. If your own server stores those keys and values, how much memory will it need? Follow the same question into [local LLM hardware](/learn/local-llm-hardware/), [KV cache sizing](/learn/kv-cache-context-window/) or [serving multiple users](/learn/llm-serving-engines/). You can also return to the [full guide library](/learn/).

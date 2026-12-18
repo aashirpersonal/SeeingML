@@ -4,33 +4,34 @@ chapterId: "logistic-regression"
 type: "narrative"
 order: 1
 title: "Logistic Regression Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 13
 keyPoints:
   - "Logistic regression predicts the probability of a yes/no outcome (between 0% and 100%) by bending a straight-line score through an S-shaped sigmoid curve."
-  - "Turning a probability into a yes/no action requires a decision threshold. Lowering the threshold catches more real cases at the cost of extra false alarms."
-  - "Instead of squared error, logistic regression shrinks Log-Loss (binary cross-entropy), which harshly punishes confident wrong predictions and keeps optimization smooth."
+  - "Turning a probability into a yes/no action requires a decision threshold. Lowering it can catch more real cases and trigger extra false alarms."
+  - "Log loss (binary cross-entropy) penalizes confident wrong predictions. For a linear logistic model it is convex, although the unpenalized loss may have no finite minimum."
   - "Even with many features, plain logistic regression draws a single straight dividing boundary. When patterns wrap around each other, you need smarter features or a non-linear model."
 ---
 
+import exampleLogisticRegressionPy from './logistic-regression.py?raw';
 import { WhyLinearBreaksLab } from '@components/labs/logistic-regression/WhyLinearBreaksLab';
 import { SigmoidThresholdLab } from '@components/labs/logistic-regression/SigmoidThresholdLab';
 import { LogLossExplorerLab } from '@components/labs/logistic-regression/LogLossExplorerLab';
 import { DecisionBoundary2DLab } from '@components/labs/logistic-regression/DecisionBoundary2DLab';
 import { WhenLogisticBreaksLab } from '@components/labs/logistic-regression/WhenLogisticBreaksLab';
 
-**Logistic regression** is the classic machine learning tool for answering **yes-or-no questions** with a probability: Is this email spam? Does this scan need a specialist? Is this late-night card payment fraud?
+**Logistic regression** turns a weighted score into a probability with an S-shaped curve called a **sigmoid**. A bank can then choose the probability at which it flags a purchase.
 
-Think about that text from your bank: *"Did you just spend £460 at an electronics store abroad?"* Unlike house prices (where linear regression predicts any pound figure), fraud only has two real outcomes: **Safe (0)** or **Fraud (1)**.
+Take a **£380 electronics purchase** that turned out to be fraud. The bank has 14 past purchases marked legitimate (0) or fraudulent (1). Here the model sees only the amount.
 
-You might wonder why we do not just reuse a straight line from linear regression. **Try it below.** Start on **Straight Line**, click **+ Add £2,200 Luxury Wire Fraud** to watch one huge confirmed fraud break the line, then switch to **S-Curve** to see the fix.
+Start on **Straight Line**. The £380 purchase sits just above the 50% alarm threshold. If you add a confirmed **£2,200** fraud, will the bank still flag the £380 purchase? Try it, then repeat with **S-Curve**.
 
 <div id="why-linear-breaks" class="scroll-mt-24"></div>
 
 <WhyLinearBreaksLab client:load />
 
-A straight line fails in two fatal ways on yes/no data. First, it shoots past 100% and dips below 0%, producing nonsense probabilities like **-3% chance of fraud** on an £18 morning coffee and **130% chance of fraud** on larger bills. Second, a single huge £2,200 fraud forces the straight ruler to flatten out so it does not overshoot 100%, dragging its 50% cutoff so far right that real £380 frauds slip through unblocked. Meanwhile, the **sigmoid S-curve** levels off smoothly near 100% and barely flinches.
+Adding the transfer moves the straight line’s 50% crossing from about **£349 to £414**. The very same £380 purchase now slips through. A straight line can even return values below 0% or above 100%.
 
-**Logistic regression** fixes both problems with one elegant trick: it takes the exact same weighted score, then feeds it through an S-shaped **sigmoid curve** that smoothly squeezes every output between **0% and 100%**.
+The sigmoid stays between 0 and 1. Its midpoint here stays near £299 in both fits. The large transfer already sits on the flat upper end of the S-curve. The model gives it a probability very close to its label of 1, so this example exerts little pressure on the fit. A huge legitimate purchase scored as almost certain fraud could still move the curve. Keeping probabilities in range solves one problem. Checking whether they match actual outcomes takes a separate test.
 
 ---
 
@@ -38,37 +39,39 @@ A straight line fails in two fatal ways on yes/no data. First, it shoots past 10
 
 A probability by itself does not block a stolen card. Your bank still has to decide: *how suspicious is suspicious enough to freeze the payment and text the customer?*
 
-That cutoff is the **decision threshold**. By default, models use **50%**, but in real life you almost never leave it there. Grab the amber threshold bar on the chart below and drag it up and down to feel the real tug-of-war between **missed frauds** (called **false negatives**) and **false alarms on innocent shoppers** (called **false positives**). You can also experiment with the curve's midpoint and steepness underneath to see how the learned probability curve differs from your alarm cutoff.
+The [decision threshold](https://scikit-learn.org/stable/modules/classification_threshold.html) converts a score into an action. Start at 50% and move the amber bar. Which transaction changes sides first? Now change the curve's midpoint or steepness while keeping the bar fixed.
 
 <div id="sigmoid-threshold" class="scroll-mt-24"></div>
 
-<SigmoidThresholdLab client:load />
+<SigmoidThresholdLab client:visible={{ rootMargin: '600px' }} />
 
-Notice the clean separation of responsibilities:
-- The **S-curve** (learned from past transactions) estimates honest probabilities.
-- The **decision threshold** (chosen by humans based on real-world costs) decides where to pull the alarm: lower it to prevent dangerous missed frauds (**false negatives**), or raise it to avoid annoying innocent shoppers with false alarms (**false positives**).
+Notice which part changed in each experiment.
+- The **S-curve** estimates a probability from the features.
+- The **decision threshold** controls who gets an alert. With scores fixed, lowering it can catch more fraud and can also increase false alarms.
 
 ---
 
 ## How logistic regression scores its mistakes (Log-Loss)
 
-In linear regression, we judged a line by squaring every miss (called **Mean Squared Error**). On yes/no probabilities, squared error is far too polite. If a payment is real fraud and your model confidently insists there is only a **1% chance of fraud**, squared error barely hands out a mild penalty of 0.98.
+Squared error is a valid way to score probabilities. For a confirmed fraud scored at 1%, it gives (1 − 0.01)² = 0.9801. Its maximum is 1. [Log loss](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.log_loss.html) gives increasingly unlikely outcomes a much steeper penalty.
 
-Logistic regression uses **Log-Loss** (also called **binary cross-entropy**) instead. Log-Loss stays tiny when the model is confident and right, stays modest when the model admits it is unsure (50/50), and **shoots sharply skyward** whenever the model is dead certain and dead wrong. Predicting a 1% chance on a real fraud incurs a harsh Log-Loss penalty of **4.61**, and that penalty climbs toward infinity as a wrong prediction gets closer to 0%.
+For an actual fraud, predicting 10% gives **log-loss** of about **2.30**. At 1% the loss is **4.61**. What do you expect at 0.1%? Each tenfold drop adds the same penalty. This score is also called **binary cross-entropy**.
 
 Slide the predicted probability on the left to feel that penalty spike, then hit **Let It Learn** on the right to watch the S-curve tighten itself automatically by stepping down Log-Loss.
 
 <div id="log-loss" class="scroll-mt-24"></div>
 
-<LogLossExplorerLab client:load />
+<LogLossExplorerLab client:visible={{ rootMargin: '600px' }} />
 
-Because Log-Loss punishes overconfident blunders so fiercely, logistic regression naturally learns **well-calibrated probabilities**: when it says a purchase has an 80% chance of being fraud, roughly 8 out of 10 similar transactions really are fraud.
+At 0.1% the loss reaches about **6.91**. Why does this matter for training? With a sigmoid near zero, moving the raw score barely changes the probability. Squared error inherits that flat spot even when the label is 1. Log loss rises so steeply near a confidently wrong prediction that it cancels the flattening. For a single example its slope with respect to the raw score is **probability minus label**. At 0.1% for a fraud this is 0.001 − 1 = −0.999, a strong push to increase the score.
+
+Now check [calibration](https://scikit-learn.org/stable/modules/calibration.html) on fresh data. Of 100 transactions scored close to 80%, about 80 should be fraud if the model is well calibrated there. If only 30 are, investigate before using that score to block payments.
 
 ---
 
 ## Using multiple clues at once: the 2D decision boundary
 
-No real bank judges fraud from price alone. A £520 furniture purchase 15 km from your home looks completely normal; a £480 phone purchase 360 km away screams stolen card.
+Consider a £520 purchase close to home and a £480 purchase 360 km away. Could the smaller purchase get the higher risk score?
 
 Just like multiple linear regression, logistic regression gives **each clue its own weight** (one for price, one for distance from home) and passes their sum through the sigmoid curve. Where the combined probability hits your alarm threshold, you get a clean **decision boundary** slicing the map into a Safe Zone and a Fraud Alert Zone.
 
@@ -76,14 +79,30 @@ Click anywhere on the map below to drop new Fraud or Safe transactions and watch
 
 <div id="decision-boundary" class="scroll-mt-24"></div>
 
-<DecisionBoundary2DLab client:load />
+<DecisionBoundary2DLab client:visible={{ rootMargin: '600px' }} />
+
+Imagine moving away from home with the amount held fixed. If distance has a positive weight, the raw score rises. At a fixed threshold, a lower amount can offset the extra distance if amount also has a positive weight. All pairs that exactly balance along the cutoff form a straight line. Moving only the threshold slides that line parallel to itself.
+
+### How to interpret logistic regression coefficients
+
+Suppose the model estimates a 20% chance of fraud for a payment. That gives odds of 20 to 80, or **one to four**. Increasing one feature by one unit adds its coefficient, here 0.693, to the log-odds while every other input stays fixed. Since the exponential of 0.693 is about two, the feature doubles the odds.
+
+The new odds are two to four, so the probability is **2 / (2 + 4) = 33.3%**. If you started at 50% instead, doubling the odds would take you from one to one to two to one, or 66.7%. The same coefficient can change two probabilities by different amounts.
+
+### Should a payment with a 20% risk trigger an alert?
+
+For a simple illustration, assume investigating a legitimate transaction costs £5 and missing a fraudulent one costs £45. Give the two correct decisions zero cost. For a well-calibrated risk of 20%, an alert has an expected cost of 0.80 × £5 = £4. Doing nothing costs 0.20 × £45 = £9 on average.
+
+The two options tie when the risk is 10%. That cutoff is specific to these costs and assumes unlimited review capacity. Change the cost of missed fraud or cap the number of alerts and you should revisit it. Use validation examples to choose the rule, then evaluate the complete system on untouched data.
+
+**Check calibration before spending money on a probability.** Among 100 future payments scored near 20%, you would expect roughly 20 frauds if the scores were well calibrated. Five observed frauds would be a reason to investigate the period, sample size and customer mix. A model can order risky payments correctly even while overstating their probabilities. See [probability calibration](https://scikit-learn.org/stable/modules/calibration.html) for reliability diagrams and calibration on held-out data.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the exact math, log-odds, MLE & statistical assumptions" tag="Thesis / Reference">
   **1. Log-odds (the logit link function):** Logistic regression models the natural log of the odds as a linear function of the inputs:
 
-  <MathBlock latex="\ln\!\left(\frac{p}{1 - p}\right) = z = b + w_1 x_1 + w_2 x_2 + \dots + w_p x_p = \mathbf{x}^\top \boldsymbol{\beta}" />
+  <MathBlock latex="\ln\!\left(\frac{p}{1 - p}\right) = z = b + w_1 x_1 + w_2 x_2 + \dots + w_d x_d = \mathbf{x}^\top \boldsymbol{\beta}" />
 
   **2. Sigmoid (inverse logit):** Solving for the probability <InlineMath latex="p = P(Y = 1 \mid \mathbf{x})" /> yields the logistic sigmoid:
 
@@ -95,49 +114,41 @@ Click anywhere on the map below to drop new Fraud or Safe transactions and watch
 
   <MathBlock latex="\mathcal{L}(\boldsymbol{\beta}) = -\frac{1}{n} \sum_{i=1}^{n} \left[\, y_i \ln \hat{p}_i + (1 - y_i) \ln(1 - \hat{p}_i) \,\right]" />
 
-  **4. No closed-form solution, yet a single global bowl:** Setting the gradient <InlineMath latex="\nabla_{\boldsymbol{\beta}}\mathcal{L} = \frac{1}{n}\mathbf{X}^\top(\hat{\mathbf{p}} - \mathbf{y}) = \mathbf{0}" /> produces a non-linear system with no Normal Equation shortcut. However, the Hessian <InlineMath latex="\mathbf{H} = \frac{1}{n}\mathbf{X}^\top \mathbf{W} \mathbf{X}" /> (with diagonal weights <InlineMath latex="W_{ii} = \hat{p}_i(1-\hat{p}_i) > 0" />) is positive semi-definite everywhere, making <InlineMath latex="\mathcal{L}" /> **convex**. Gradient descent, L-BFGS, or Newton-Raphson (IRLS) reliably find the global optimum.
+  **4. Convexity and its limits.** For one fraud, squared error after the sigmoid has slope −2p(1 − p)² with respect to the raw score. It goes from about −0.002 at p = 0.001 to −0.25 at p = 0.5. The slope gets more negative as the score rises, so the loss as a function of that score cannot be convex. The log-loss slope p − 1 rises throughout.
 
-  **5. Classical assumptions & complete separation:** Logistic regression does *not* require normally distributed features or equal variance across groups. It *does* assume (1) independent observations, (2) linearity in the **log-odds**, (3) absence of severe multicollinearity, and (4) sufficient sample size per predictor. Under **complete or quasi-complete separation** (Albert &amp; Anderson, 1984), where a plane separates the classes with zero overlap, unregularized weights diverge to <InlineMath latex="\pm\infty" />; adding **L2 regularization** (<InlineMath latex="\lambda\|\mathbf{w}\|_2^2" />) keeps weights finite and probabilities calibrated.
+  For average log loss, setting the gradient <InlineMath latex="\nabla_{\boldsymbol{\beta}}\mathcal{L} = \frac{1}{n}\mathbf{X}^\top(\hat{\mathbf{p}} - \mathbf{y}) = \mathbf{0}" /> produces a non-linear system with no Normal Equation shortcut. However, the Hessian <InlineMath latex="\mathbf{H} = \frac{1}{n}\mathbf{X}^\top \mathbf{W} \mathbf{X}" /> (with diagonal weights <InlineMath latex="W_{ii} = \hat{p}_i(1-\hat{p}_i) > 0" />) is positive semi-definite everywhere, making <InlineMath latex="\mathcal{L}" /> **convex**. Every finite local minimum is global. Convexity alone guarantees neither a unique solution nor the existence of a finite minimum.
+
+  **5. When the slope can grow forever.** Give one legitimate transaction a feature of −1 and one fraud a feature of +1. With a zero intercept and slope 1, the model assigns each correct outcome about 73% probability. A slope of 2 raises both to 88%. Every further increase reduces log loss. No finite slope reaches the limiting loss of zero.
+
+  This is [complete separation](https://stats.oarc.ucla.edu/other/mult-pkg/faq/general/faqwhat-is-complete-or-quasi-complete-separation-in-logistic-regression-and-what-are-some-strategies-to-deal-with-the-issue/). In quasi-complete separation some observations lie on the boundary while others can still move farther onto the correct side. An L2 penalty charges for squared weight size and can stabilize these fits.
+
+  **6. Assumptions.** The usual likelihood treats observations as independent and models the log-odds as linear in the supplied features. The features need no Normal distribution. A small sample or strongly correlated features can make individual coefficients hard to estimate. Check calibration separately on held-out examples.
 </DeepDive>
 
-<DeepDive title="See how clean this is in Python" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
-from sklearn.linear_model import LogisticRegression
+<DeepDive title="Turn one model score into two alert decisions" tag="Python">
 
-# Features: [Amount (£), Distance from home (km)]
-X = np.array([
-    [45, 5], [110, 18], [220, 12], [520, 15], [160, 210],
-    [480, 360], [640, 260], [790, 140], [920, 420], [310, 450],
-])
-y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+  The ten invented records can be separated perfectly. The pipeline scales each feature and uses [scikit-learn’s default L2 penalty](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html). Scaling matters because the penalty compares coefficient sizes. The example illustrates a threshold decision. Ten records give little evidence about calibration.
 
-model = LogisticRegression()
-model.fit(X, y)
-
-# Predict probability for a £450 purchase 300 km from home
-prob = model.predict_proba([[450, 300]])[0, 1]
-threshold = 0.35  # stricter bank fraud cutoff
-alert = prob >= threshold
-print(f"Fraud probability: {prob:.1%} | Alert triggered: {alert}")`}</CodeBlock>
+<CodeBlock language="python" filename="logistic-regression.py">{exampleLogisticRegressionPy}</CodeBlock>
 </DeepDive>
 
 ---
 
 ## Where logistic regression breaks (and how one clue saves it)
 
-Because logistic regression combines clues with a weighted sum, its decision boundary is **always straight** (a straight line in 2D, or a flat sheet in 3D). That simplicity makes it fast, easy to interpret, and hard to **overfit** (memorizing noisy quirks in past examples instead of real patterns). The catch arrives whenever the true pattern can no longer be split by one straight fence (meaning it is not **linearly separable**).
+With two raw features, a fixed cutoff on a linear score gives a straight decision boundary. Perfect separation is unusual and unnecessary for useful probabilities. The harder question is whether the features let the score rise and fall where it needs to.
 
-Consider **card-testing fraud**. Scammers who steal a card number often run two very different transactions: a **tiny £4 to £15 probe** to check if the card works, followed by a **huge £700+ cash-out**. Meanwhile, your normal everyday spending sits right in the middle (£120 to £380).
+Consider **card-testing fraud**. In this invented example the same stolen card is used twice, first for a **tiny £4 to £15 probe**, then for a **huge £700+ cash-out**. Meanwhile, your normal everyday spending sits right in the middle (£120 to £380).
 
-Inspect **1. Raw Amount (Breaks)** below, then switch to **2. Distance From Usual Spend (Fixed!)** to watch a simple **feature transform** (building a helpful new clue column, here how far a purchase strays from your usual £240 spend) turn a failing straight-line model into a clean separator.
+Inspect **1. Raw Amount**. Can any single cutoff on amount catch both groups and spare the middle? Now switch to **2. Distance From Usual Spend**. Try two more amounts, £10 and £470. Where do they land relative to the usual spend of £240?
 
 <div id="when-it-breaks" class="scroll-mt-24"></div>
 
-<WhenLogisticBreaksLab client:load />
+<WhenLogisticBreaksLab client:visible={{ rootMargin: '600px' }} />
 
-Before deploying logistic regression on a real yes/no problem, run four practical checks:
+Both purchases land £230 from £240. The £700 cash-out lies even farther away at £460. A single cutoff on that distance can now flag both tails while sparing the middle. Before using a classifier on new examples, consider these four checks.
 
 1. **Can one straight fence separate the classes?** If fraud examples wrap around or sit on both sides of safe ones, either build a domain-smart clue (like distance from normal spend) or switch to a model that can draw curved boundaries, such as decision trees, random forests, or neural networks.
 2. **Did you pick a real-world threshold?** Never blindly stick with 50% when missed frauds (**false negatives**) and false alarms on innocent shoppers (**false positives**) carry wildly different costs.
 3. **Are the classes heavily imbalanced?** If 99% of payments are Safe, plain accuracy can fool you (guessing "Safe" every time scores 99% while catching zero fraud). Look closely at how many real frauds you caught, how many alerts were real alarms, and whether predicted probabilities match reality (for example, checking whether "80% risk" alarms really turn out to be fraud about 8 out of 10 times; we explore this deeply in our [Imbalanced Data](/learn/imbalanced-data/) guide).
-4. **Is a gentle weight-shrinking penalty turned on?** If a clue separates your past examples too cleanly, plain logistic regression can crank its weights to extremes and grow overconfident. Turning on a gentle weight-shrinking penalty (called **regularization**) keeps weights sensible so predicted probabilities stay realistic on brand-new transactions.
+4. **Do the weights keep growing?** Perfect separation can drive unpenalized logistic regression toward ever larger weights. A penalty on weight size can help. Recheck calibration on new data.

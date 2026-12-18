@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "calc-q1",
       "type": "multiple-choice",
-      "question": "At weight w = 3.0, the slope of your error curve is +4.5. To push the error DOWNHILL, which way should Gradient Descent nudge w?",
+      "question": "For the loss curve L(w) = 0.5w^2 at w = 2.0, you estimate the slope with the forward secant (L(2.0 + h) - L(2.0)) / h. With h = 0.5 the estimate is 2.25; what happens when you shrink h to 0.05?",
       "options": [
-        "Decrease w (move left, opposite to the positive slope)",
-        "Increase w (move right, in the same direction as the positive slope)",
-        "Keep w completely frozen because +4.5 means you are already at the bottom",
-        "Multiply w by +4.5"
+        "It jumps to 22.5, growing 10 times because you divide by a smaller h.",
+        "It moves to 2.025, getting 10 times closer to the tangent slope of 2.0.",
+        "It stays at 2.25, because a curve's secant slope is independent of h.",
+        "It drops to 0.225, shrinking 10 times because step width h shrank 10 times."
       ],
-      "correct": 0,
-      "explanation": "A positive slope (+4.5) means nudging w upward makes the error climb uphill. To walk downhill instead, Gradient Descent steps in the opposite direction by nudging w slightly smaller (to the left).",
+      "correct": 1,
+      "explanation": "Because both the rise L(2.0 + h) - L(2.0) and run h shrink together, their ratio approaches the exact instantaneous slope L'(2.0) = 2.0 rather than vanishing or blowing up. At h = 0.05 the forward secant is 2.025, differing from the tangent by only 0.025.",
       "linkedObjective": "calc-obj-1"
     },
     {
       "id": "calc-q2",
       "type": "multiple-choice",
-      "question": "On a 2D elevation contour map of a loss landscape, which direction does the Gradient compass (+∇L) always point?",
+      "question": "At a point on a smooth 2D loss surface, the nonzero gradient vector is (+3, -4). If you take a tiny step of fixed Euclidean length, which direction increases the loss fastest?",
       "options": [
-        "Steepest uphill, crossing the elevation contour rings at a 90-degree angle",
-        "Steepest downhill straight into the valley minimum",
-        "Flat along a single contour ring at constant elevation",
-        "Always straight East along the first weight axis"
+        "Along (-3, +4), perpendicular to the local equal-loss contour.",
+        "Along (+4, +3), moving tangent to the local equal-loss contour.",
+        "Along (+3, -4), perpendicular to the local equal-loss contour.",
+        "Along (0, -4), following just the axis with the steeper slope."
       ],
-      "correct": 0,
-      "explanation": "Stacking every knob's slope creates a compass arrow (+∇L) that always points steepest uphill, straight across the elevation contour rings at 90 degrees. That is why Gradient Descent flips the sign (-∇L) to walk steepest downhill.",
+      "correct": 2,
+      "explanation": "Under Euclidean distance, a nonzero gradient (+3, -4) points perpendicular to the contour in the direction of steepest ascent with slope magnitude 5 (beating 4 along (0, -4) and 0 along (+4, +3)), while (-3, +4) points steepest downhill. When the gradient is (0, 0), there is no unique uphill direction.",
       "linkedObjective": "calc-obj-4"
     },
     {
       "id": "calc-q3",
       "type": "true-or-false",
-      "statement": "Whenever every knob's slope reaches zero (completely flat ground), you are guaranteed to be sitting at the lowest possible valley of the loss landscape.",
+      "statement": "For the 2D loss surface L(w1, w2) = w1^2 - w2^2, observing that both partial derivatives equal zero at the point (0, 0) proves that (0, 0) is a local valley minimum of the loss.",
       "correct": false,
-      "explanation": "False! Flat ground (slope = 0) happens in three very different places: a U-shaped valley (minimum), an upside-down arch (hilltop maximum), and a flat saddle shelf in the middle of a slope. That is why the shape around a flat spot and optimizers with momentum matter.",
+      "explanation": "Although both partial derivatives are zero at (0, 0), moving along w1 raises L = w1^2 - w2^2 while moving along w2 lowers it. Zero gradient indicates a flat stationary point, which can be a minimum, a maximum, or a saddle point like this one.",
       "linkedObjective": "calc-obj-2"
     },
     {
       "id": "calc-q4",
       "type": "multiple-choice",
-      "question": "A model's error depends on two weights, w1 and w2. To measure the partial derivative along w2, what do you do with w1?",
+      "question": "A loss surface L(w1, w2) sits at current weights w1 = 2 and w2 = -1. To measure the partial derivative dL/dw2 at this point, what slice of the surface do you take?",
       "options": [
-        "Freeze w1 at its current value and measure only how fast error changes as you nudge w2",
-        "Change w1 and w2 at the exact same time and add both movements together",
-        "Reset w1 to zero before measuring any slope",
-        "Ignore the slope and simply read the current value of w1"
+        "Hold w2 fixed at -1 and measure the slope of L as w1 varies near 2.",
+        "Nudge w1 and w2 equally together and divide the loss change by that step.",
+        "Reset w1 to 0 first and measure the slope of L as w2 varies near -1.",
+        "Hold w1 fixed at 2 and measure the slope of L as w2 varies near -1."
       ],
-      "correct": 0,
-      "explanation": "A partial derivative turns a multi-weight mountain into an ordinary 1D slice by freezing every knob except one. Because w1 stays completely still, any part of the error that depends only on w1 stays constant and adds zero to the slope along w2.",
+      "correct": 3,
+      "explanation": "A partial derivative dL/dw2 slices the loss surface along the w2 axis while freezing every other parameter at its current value (here w1 = 2, not 0). Measuring that slice's slope near w2 = -1 isolates how sensitive loss is to w2 alone.",
       "linkedObjective": "calc-obj-3"
     }
   ]

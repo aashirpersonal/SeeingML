@@ -8,8 +8,8 @@ interface MethodConfig {
   fullName: string;
   era: string;
   accentVar: string;
-  gpuBlocks: number;
-  gpuLabel: string;
+  roleCount: number;
+  roles: string;
   bestFor: string;
   tradeoff: string;
   summaryIdle: string;
@@ -23,12 +23,12 @@ const METHODS: readonly MethodConfig[] = [
     fullName: 'Human-Judge RL (RLHF / PPO)',
     era: 'ChatGPT era (2022)',
     accentVar: 'var(--color-domain-5)',
-    gpuBlocks: 4,
-    gpuLabel: 'Very Heavy: 4 giant models loaded in GPU memory at once',
-    bestFor: 'Nuanced human judgment like warmth, helpfulness, and tricky safety edge cases with no single right answer.',
-    tradeoff: 'Needs huge GPU memory to juggle 4 models together, and the training loop is delicate to keep steady.',
+    roleCount: 4,
+    roles: 'Policy, reference, reward model and value function.',
+    bestFor: 'Human judgments about tone, clarity and helpfulness.',
+    tradeoff: 'A reward model can favor shortcuts. Check new replies against human preferences.',
     summaryIdle: 'RLHF first trains a separate Judge model from human rankings, then uses that Judge to grade replies while coaching the AI. Click "Run 1 Coaching Step" to watch the Judge nudge Reply A up!',
-    summaryStepped: 'Coaching step applied! Reply A earned a high Judge score (+2.4), so the model raised Reply A\'s odds to 84% while keeping a Frozen Copy nearby so its language stays natural.',
+    summaryStepped: 'The reward model favored A. The illustrated update increases its probability. A real update also depends on the training objective and learning rate.',
   },
   {
     id: 'dpo',
@@ -36,25 +36,25 @@ const METHODS: readonly MethodConfig[] = [
     fullName: 'Direct Pair Nudge (DPO)',
     era: 'Simpler shortcut (2023)',
     accentVar: 'var(--color-domain-4)',
-    gpuBlocks: 2,
-    gpuLabel: 'Light: Only 2 models in GPU memory (no Judge model!)',
-    bestFor: 'Most teams fine-tuning open models on a real budget: simple, steady, and learns directly from Good vs. Bad reply pairs.',
+    roleCount: 2,
+    roles: 'Policy and reference. Reference scores can be precomputed.',
+    bestFor: 'Learning from an existing set of preferred and rejected replies.',
     tradeoff: 'Only learns from the fixed list of Good/Bad pairs you already collected unless you gather new pairs later.',
     summaryIdle: 'DPO throws away the separate Judge model completely! It shows Reply A (Good) and Reply B (Bad) side by side and nudges the AI directly. Click "Run 1 Coaching Step" to see the direct nudge!',
-    summaryStepped: 'Coaching step applied with half the GPU memory! Without any Judge model, DPO pushed Good Reply A up to 84% and pushed Rude Reply B down to 16% in one clean pass.',
+    summaryStepped: 'The preferred reply gains probability here too. DPO uses the relative likelihoods of the pair under the policy and its reference, without fitting a separate reward model.',
   },
   {
     id: 'rlvr',
-    tabLabel: '3. Auto-Graded Practice (Reasoning RL)',
+    tabLabel: '3. Graded reasoning (GRPO)',
     fullName: 'Auto-Graded Practice (Reasoning RL / GRPO)',
     era: 'Thinking models (2024+)',
     accentVar: 'var(--color-accent)',
-    gpuBlocks: 2,
-    gpuLabel: 'Light + Fast Checker: 2 models + automatic math/code grader',
+    roleCount: 2,
+    roles: 'Policy and reference, with a separate answer checker.',
     bestFor: 'Math, coding, and logic problems where a computer test can verify the final answer, unlocking step-by-step double-checking.',
-    tradeoff: 'Only works when an automatic test can grade Pass or Fail; it cannot judge humor or warmth by itself.',
-    summaryIdle: 'For math or code, no human judge is needed! The AI tries 4 solution paths, an automatic checker marks Pass or Fail, and winning thinking steps get reinforced. Click "Run 1 Coaching Step"!',
-    summaryStepped: 'Coaching step applied! Paths 1 and 3 passed the automated math check (408), so their careful step-by-step habits grew from 25% to 44% each while the sloppy shortcuts faded to 6%.',
+    tradeoff: 'An answer checker may miss flawed intermediate steps or fail to capture what people value.',
+    summaryIdle: 'Check the four paths yourself first. The grader only checks whether the answer to 17 × 24 is 408. What could it miss?',
+    summaryStepped: 'Paths 1 and 3 pass the final-answer check. They gain probability in this illustration. Passing alone would not prove that all the intermediate steps were correct.',
   },
 ];
 
@@ -106,7 +106,7 @@ export function RlhfVsDpoLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: active.accentVar }} aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: How Models Learn Taste &amp; Reasoning (RLHF vs. DPO vs. Reasoning RL)
+            Three ways to learn from feedback
           </span>
         </div>
 
@@ -114,13 +114,16 @@ export function RlhfVsDpoLab() {
           type="button"
           aria-pressed={stepApplied}
           onClick={() => setStepApplied((prev) => !prev)}
-          className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+          className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90"
         >
           {stepApplied ? 'Reset Odds to Before Step' : 'Run 1 Coaching Step ->'}
         </button>
       </div>
 
       <div className="p-4 sm:p-5">
+        <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          Scores and updates are illustrative. Roles can share weights, so their count alone cannot predict memory use.
+        </p>
         {/* 3 Method Tabs */}
         <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Choose Stage 3 coaching method">
           {METHODS.map((m) => {
@@ -133,11 +136,11 @@ export function RlhfVsDpoLab() {
                 onClick={() => handleSelect(m.id)}
                 className={`min-h-[48px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-2 text-left text-xs transition-colors ${
                   isSelected
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
-                <span className="block font-mono text-[10px] opacity-85">{m.era}</span>
+                <span className="block font-mono text-[10px]">{m.era}</span>
                 <span className="mt-0.5 block font-bold">{m.tabLabel}</span>
               </button>
             );
@@ -155,7 +158,7 @@ export function RlhfVsDpoLab() {
             {selected === 'rlhf' && (
               <>
                 <text x={340} y={20} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-text-subtle)">
-                  RLHF Pipeline: Needs 4 Heavy Models in GPU Memory Together
+                  PPO example with four roles
                 </text>
 
                 {/* Dashed GPU container */}
@@ -171,7 +174,7 @@ export function RlhfVsDpoLab() {
                   strokeDasharray="6 4"
                 />
                 <text x={40} y={49} fontSize="10" fontWeight="700" fill="var(--color-domain-5)">
-                  GPU RAM (4 Models Loaded!)
+                  Policy, reference, reward and value
                 </text>
 
                 {/* Box 1: AI Being Trained */}
@@ -211,7 +214,7 @@ export function RlhfVsDpoLab() {
             {selected === 'dpo' && (
               <>
                 <text x={340} y={20} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-domain-4)">
-                  DPO Shortcut: Skips the Judge Model Completely (Only 2 Models!)
+                  DPO uses preference pairs directly
                 </text>
 
                 {/* Left: Pair Input */}
@@ -238,7 +241,7 @@ export function RlhfVsDpoLab() {
                   strokeWidth="1.8"
                 />
                 <text x={246} y={49} fontSize="10" fontWeight="700" fill="var(--color-domain-4)">
-                  GPU RAM (Only 2 Models!)
+                  Policy and reference
                 </text>
 
                 <rect x={246} y={58} width={114} height={62} rx={7} fill="var(--color-domain-4)" fillOpacity={0.22} stroke="var(--color-domain-4)" strokeWidth="1.8" />
@@ -269,7 +272,7 @@ export function RlhfVsDpoLab() {
                   No Score Estimator!
                 </text>
                 <text x={586} y={114} textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--color-domain-4)">
-                  50% Less GPU RAM
+                  No reward model
                 </text>
 
                 {/* Bottom flow caption */}
@@ -327,7 +330,7 @@ export function RlhfVsDpoLab() {
                 {/* Bottom flow caption */}
                 <rect x={24} y={144} width={632} height={28} rx={6} fill="var(--color-bg-elevated)" />
                 <text x={340} y={162} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--color-text-muted)">
-                  Zero human label bottleneck: AI learns to double-check its own steps because verified winners get rewarded!
+                  An exact-answer checker rewards the result. It may miss errors in how that result was reached.
                 </text>
               </>
             )}
@@ -335,7 +338,7 @@ export function RlhfVsDpoLab() {
         </div>
 
         {/* Concrete Prompt & Live Example Showcase */}
-        <div className="mb-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 text-xs">
+        <div className="mb-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 lg:min-h-[160px] text-xs">
           {selected !== 'rlvr' ? (
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--color-bg-subtle)] px-3 py-2 font-mono text-xs text-[var(--color-text)]">
@@ -358,14 +361,14 @@ export function RlhfVsDpoLab() {
                 >
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-bold text-[var(--color-domain-4)]">
-                      Reply A: Clear &amp; Warm (Preferred ✓)
+                      Reply A · Preferred
                     </span>
-                    <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                      {selected === 'rlhf' ? 'Judge Score: +2.4' : 'Direct Nudge ↑'}
+                    <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--color-bg)]">
+                      {selected === 'rlhf' ? 'Judge +2.4' : 'Direct Nudge ↑'}
                     </span>
                   </div>
                   <div className="leading-relaxed text-[var(--color-text)]">
-                    &quot;Thanks for inviting me! I keep weekends reserved for family, so I won&apos;t be able to join. Happy to jump in first thing Monday at 9 AM.&quot;
+                    &quot;Thanks for inviting me. I’m with family this weekend. Could we meet on Monday?&quot;
                   </div>
                   <div className="mt-2.5">
                     <div className="mb-1 flex items-center justify-between text-[10.5px]">
@@ -387,19 +390,18 @@ export function RlhfVsDpoLab() {
                   style={{
                     borderColor: 'var(--color-domain-6)',
                     background: 'var(--color-bg-subtle)',
-                    opacity: stepApplied ? 0.72 : 1,
                   }}
                 >
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-bold text-[var(--color-domain-6)]">
-                      Reply B: Rude / Rambling (Rejected ×)
+                      Reply B · Rejected
                     </span>
-                    <span className="rounded-full bg-[var(--color-domain-6)] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                      {selected === 'rlhf' ? 'Judge Score: -1.8' : 'Direct Nudge ↓'}
+                    <span className="rounded-full bg-[var(--color-domain-6)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--color-bg)]">
+                      {selected === 'rlhf' ? 'Judge −1.8' : 'Direct Nudge ↓'}
                     </span>
                   </div>
                   <div className="leading-relaxed text-[var(--color-text-muted)]">
-                    &quot;No way, I never work weekends and honestly this meeting could have been an email anyway. Stop scheduling stuff on Saturday.&quot;
+                    &quot;No way. This could have been an email. Stop scheduling things on Saturdays.&quot;
                   </div>
                   <div className="mt-2.5">
                     <div className="mb-1 flex items-center justify-between text-[10.5px]">
@@ -427,30 +429,29 @@ export function RlhfVsDpoLab() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {REASONING_PATHS.map((path) => {
                   const pct = stepApplied ? (path.pass ? 44 : 6) : 25;
                   return (
                     <div
                       key={path.id}
-                      className="rounded-[var(--radius-md)] border p-2.5 transition-all"
+                      className="rounded-[var(--radius-md)] border px-2 py-1 transition-all"
                       style={{
                         borderColor: path.pass ? 'var(--color-domain-4)' : 'var(--color-border)',
                         background: path.pass && stepApplied ? 'var(--color-tip-subtle)' : 'var(--color-bg-subtle)',
-                        opacity: stepApplied && !path.pass ? 0.62 : 1,
                       }}
                     >
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span className="font-bold text-[var(--color-text)]">{path.label}</span>
                         <span
-                          className="rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-white"
+                          className="rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--color-bg)]"
                           style={{ background: path.pass ? 'var(--color-domain-4)' : 'var(--color-domain-6)' }}
                         >
                           {path.pass ? 'PASS ✓ (+1)' : 'FAIL × (0)'}
                         </span>
                       </div>
                       <div className="font-mono text-[11px] text-[var(--color-text-muted)]">{path.steps}</div>
-                      <div className="mt-2 flex items-center gap-2">
+                      <div className="mt-1 flex items-center gap-2">
                         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--color-border)]">
                           <div
                             className="h-full rounded-full transition-all duration-300"
@@ -470,11 +471,11 @@ export function RlhfVsDpoLab() {
           )}
         </div>
 
-        {/* GPU Memory Meter + Best For + Trade-off */}
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+        {/* Model roles + Best For + Trade-off */}
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3 lg:min-h-[92px]">
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 text-xs">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              GPU Memory Needed
+              Model roles shown
             </span>
             <div className="my-2 flex gap-1.5" aria-hidden="true">
               {[1, 2, 3, 4].map((slot) => (
@@ -482,12 +483,12 @@ export function RlhfVsDpoLab() {
                   key={slot}
                   className="h-2.5 flex-1 rounded-sm transition-colors"
                   style={{
-                    background: slot <= active.gpuBlocks ? active.accentVar : 'var(--color-border)',
+                    background: slot <= active.roleCount ? active.accentVar : 'var(--color-border)',
                   }}
                 />
               ))}
             </div>
-            <span className="block leading-relaxed text-[var(--color-text-muted)]">{active.gpuLabel}</span>
+            <span className="block leading-relaxed text-[var(--color-text-muted)]">{active.roles}</span>
           </div>
 
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 text-xs">

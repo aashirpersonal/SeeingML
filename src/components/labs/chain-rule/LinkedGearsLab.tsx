@@ -424,7 +424,7 @@ export function LinkedGearsLab() {
               </strong>
               . Even though you turned the pedals <strong>{dx}</strong>{' '}
               {dx === 1 ? 'time' : 'times'}, the back wheel moves <strong>0 turns</strong>. In a
-              neural network, one flat zero-slope step stops learning the exact same way!
+              neural network, a zero local derivative blocks this path. Another path could still contribute.
             </>
           ) : (
             <>

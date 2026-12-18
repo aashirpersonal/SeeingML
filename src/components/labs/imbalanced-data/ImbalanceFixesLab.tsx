@@ -471,7 +471,7 @@ export function ImbalanceFixesLab() {
                 onClick={() => setSmoteLeak(true)}
                 className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                   smoteLeak
-                    ? 'bg-[#b84444] text-white'
+                    ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -483,7 +483,7 @@ export function ImbalanceFixesLab() {
                 onClick={() => setSmoteLeak(false)}
                 className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                   !smoteLeak
-                    ? 'bg-[#2e7d5b] text-white'
+                    ? 'bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >

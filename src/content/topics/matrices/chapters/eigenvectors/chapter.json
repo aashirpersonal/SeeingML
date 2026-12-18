@@ -5,9 +5,9 @@
   "slug": "eigenvalues-and-eigenvectors",
   "title": "Eigenvalues and Eigenvectors",
   "shortTitle": "Eigenvalues & Eigenvectors",
-  "tagline": "Spin a probe arrow to catch the rare directions that refuse to tilt under a matrix warp, and see why they power PCA and PageRank.",
-  "overview": "An interactive visual guide to Eigenvectors, Eigenvalues, Power Iteration, and the Spectral Theorem for Machine Learning. Spin a probe vector until A*v locks onto v, compare stretch/shrink/flip/zero eigenvalues, run Google PageRank's Power Iteration step by step, and connect symmetric covariance matrices directly to PCA.",
-  "realWorldHook": "When a matrix bends all of space, almost every arrow gets knocked sideways, except a few invariant axes that only stretch or shrink, and those axes literally define PCA and Google PageRank.",
+  "tagline": "Which arrows stay on the same line, and what does their length tell you?",
+  "overview": "Find eigenvectors on a rotating diagram. Explore eigenvalue signs, try power iteration and connect the axes of a covariance matrix to PCA.",
+  "realWorldHook": "Rotate a globe around its axis, then rotate a sheet by a quarter turn. Which directions survive each move?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,7 +25,7 @@
     {
       "id": "eig-obj-3",
       "bloom": "apply",
-      "text": "Trace how Power Iteration repeatedly multiplies by A and normalizes to isolate the dominant eigenvector behind PageRank and large-scale PCA."
+      "text": "Trace power iteration and recognize when a unique dominant direction can be recovered."
     },
     {
       "id": "eig-obj-4",
@@ -36,15 +36,15 @@
   "faq": [
     {
       "question": "What are eigenvalues and eigenvectors in plain English?",
-      "answer": "When a matrix stretches, squishes, or shears space, almost every arrow gets knocked off its original line. An eigenvector is a special direction that stays on its exact same span line after the transformation, and its eigenvalue is simply the factor by which that arrow gets stretched, shrunk, or flipped."
+      "answer": "A matrix sends an eigenvector to a multiple of itself. That multiple is the eigenvalue. An eigenvector must be nonzero, even when its image is zero."
     },
     {
       "question": "How do you find eigenvalues and eigenvectors step by step?",
       "answer": "For a small matrix A, solve the characteristic equation det(A - lambda*I) = 0 to find each eigenvalue lambda, then substitute each lambda back into (A - lambda*I)v = 0 to solve for the eigenvector direction v. For large real-world matrices in ML (like PageRank or PCA), computers use fast iterative methods like Power Iteration or SVD."
     },
     {
-      "question": "What are Eigenvectors and Eigenvalues in plain English?",
-      "answer": "When a square matrix A warps space, most arrows change both length and direction. An Eigenvector is a special non-zero arrow whose direction stays completely unchanged (remaining on its own line), and its Eigenvalue (lambda) is simply the stretch, shrink, or flip factor along that line: A*v = lambda*v."
+      "question": "When can power iteration miss the dominant direction?",
+      "answer": "For a real symmetric matrix with a unique largest eigenvalue in magnitude, the starting vector must have a component along that eigenvector. An exactly perpendicular start misses it. A negative dominant eigenvalue flips the sign between steps."
     },
     {
       "question": "Why are Eigenvectors so important in Machine Learning?",
@@ -52,7 +52,7 @@
     },
     {
       "question": "Does every 2x2 matrix have real eigenvectors?",
-      "answer": "No! A pure 90-degree rotation turns every non-zero arrow off its original line, so it has zero real eigenvectors (only complex ones). However, the Spectral Theorem guarantees that every real symmetric matrix (such as every ML covariance matrix) has purely real eigenvalues and perpendicular eigenvectors."
+      "answer": "A quarter turn in the plane has no real eigenvectors. In contrast, a real symmetric matrix has a basis of perpendicular unit eigenvectors."
     },
     {
       "question": "How is a zero eigenvalue connected to the Determinant?",
@@ -64,7 +64,7 @@
       "id": "eig-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Eigenvectors & Eigenvalues Explained Visually"
     },
@@ -78,13 +78,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "intermediate",
   "previousChapterId": "matrix-multiplication",
   "nextChapterId": "derivatives-gradients",
   "seo": {
     "title": "Eigenvalues and Eigenvectors Explained Visually | SeeingML",
-    "description": "Learn eigenvalues and eigenvectors visually: spin vectors to find invariant axes, step through Power Iteration, and link covariance matrices to PCA.",
+    "description": "Find eigenvectors on a rotating diagram. Explore eigenvalue signs, try power iteration and connect the axes of a covariance matrix to PCA.",
     "keywords": [
       "eigenvalues and eigenvectors",
       "eigenvectors and eigenvalues",
@@ -95,11 +95,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/eigenvalues-and-eigenvectors/",
     "ogTitle": "Eigenvalues and Eigenvectors Explained Visually | SeeingML",
-    "ogDescription": "Learn eigenvalues and eigenvectors visually: spin vectors to find invariant axes, step through Power Iteration, and link covariance matrices to PCA.",
+    "ogDescription": "Find eigenvectors on a rotating diagram. Explore eigenvalue signs, try power iteration and connect the axes of a covariance matrix to PCA.",
     "ogImage": "https://seeingml.com/og/eigenvalues-and-eigenvectors.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Eigenvalues and Eigenvectors Explained Visually | SeeingML",
-    "twitterDescription": "Learn eigenvalues and eigenvectors visually: spin vectors to find invariant axes, step through Power Iteration, and link covariance matrices to PCA.",
+    "twitterDescription": "Find eigenvectors on a rotating diagram. Explore eigenvalue signs, try power iteration and connect the axes of a covariance matrix to PCA.",
     "twitterImage": "https://seeingml.com/og/eigenvalues-and-eigenvectors.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -111,5 +111,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

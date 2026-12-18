@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "ce-q1",
       "type": "multiple-choice",
-      "question": "You encode Car Brand as Audi = 1, BMW = 2, Ford = 3, Toyota = 4 and feed it into Linear Regression to predict resale price. What is the main flaw?",
+      "question": "You encode four shipping carriers as Alpha = 1, Beta = 2, Gamma = 3, and Delta = 4, then fit a linear regression with an intercept to predict shipping cost in dollars. What flaw does this encoding introduce?",
       "options": [
-        "Linear Regression assumes prices step up or down by one fixed amount alphabetically, inventing a fake ranking between brands",
-        "Linear Regression cannot handle the number 4",
-        "It creates too many columns for memory to store",
-        "There is no flaw because brand names are sorted alphabetically"
+        "It forces Delta's prediction to equal four times Alpha's cost",
+        "It creates four extra columns that duplicate the intercept",
+        "It prevents the intercept from estimating baseline order costs",
+        "It forces a fake order with equal dollar steps between codes"
       ],
-      "correct": 0,
-      "explanation": "Unordered categories have no natural numeric ladder. Assigning 1, 2, 3, 4 tricks straight-line models into inventing fake spacing. One-Hot Encoding gives each car brand its own independent 0/1 switch instead.",
+      "correct": 3,
+      "explanation": "A linear model with an intercept multiplies the integer code by one slope, forcing predictions to step up or down by the same dollar amount across carriers. Because of the intercept, code 4 is rarely four times code 1's prediction, yet the equal spacing still distorts unordered categories.",
       "linkedObjective": "ce-obj-1"
     },
     {
       "id": "ce-q2",
       "type": "multiple-choice",
-      "question": "Which column is the best match for Ordinal Encoding (1, 2, 3, 4) rather than One-Hot Encoding?",
+      "question": "You one-hot encode a 3-category Fuel Type column (Gas, Diesel, Electric) for a plain linear regression with an intercept. Why should you drop one of the three 0/1 columns?",
       "options": [
-        "Hotel Star Rating (1-Star, 2-Star, 3-Star, 4-Star, 5-Star)",
-        "Payment Method (Visa, Mastercard, PayPal, Apple Pay)",
-        "Country of Birth (UK, India, Brazil, Japan)",
-        "Favorite Color (Red, Blue, Green)"
+        "Dropping one 0/1 column makes the remaining two uncorrelated",
+        "Keeping three 0/1 columns causes matrix explosion on 3 levels",
+        "Keeping three 0/1 columns imposes an artificial rank on fuels",
+        "The three 0/1 columns sum to 1 and duplicate the intercept column"
       ],
-      "correct": 0,
-      "explanation": "Hotel star ratings carry a genuine built-in progression from lowest to highest, making Ordinal Encoding natural and compact in a single column.",
+      "correct": 3,
+      "explanation": "On every row, the three fuel indicators add up to 1, duplicating the constant intercept column and making the individual weights non-unique. Dropping one indicator removes that exact redundancy and makes the omitted fuel the baseline.",
       "linkedObjective": "ce-obj-2"
     },
     {
       "id": "ce-q3",
       "type": "multiple-choice",
-      "question": "In Target Encoding, why do we apply Smoothing to blend rare categories toward the citywide average?",
+      "question": "You target-encode Street Name to predict house sale prices in dollars. You apply smoothing toward the citywide mean using all training rows, then use those smoothed averages directly to train a tree model on the same rows. Does smoothing alone prevent target leakage?",
       "options": [
-        "To stop rare categories seen only 1 or 2 times from overfitting to noisy 0% or 100% flukes while letting busy categories keep their own true average",
-        "To convert every category into alphabetical order",
-        "To force all categories to share the exact same number",
-        "To delete rare categories automatically"
+        "Yes, blending toward the citywide mean eliminates label leakage on training rows",
+        "No, smoothing works for binary labels but breaks down on continuous dollar prices",
+        "Yes, as long as the smoothing weight is larger than each street's house count",
+        "No, each row's price still leaks into its own feature without out-of-fold encoding"
       ],
-      "correct": 0,
-      "explanation": "Smoothing blends each category's raw average back toward the citywide average based on sample size, calming down tiny 1-home flukes while letting busy streets keep their real evidence.",
+      "correct": 3,
+      "explanation": "Smoothing shrinks noisy rare streets toward the citywide mean, but computing averages in-fold still puts each house's own price into its encoded feature. Preventing target leakage requires computing smoothed averages out-of-fold using only other training folds.",
       "linkedObjective": "ce-obj-4"
     },
     {
       "id": "ce-q4",
       "type": "true-or-false",
-      "statement": "One-Hot Encoding a column with 50,000 unique customer ZIP codes is a great default choice for a small tabular dataset.",
+      "statement": "A linear model can reliably estimate a separate fraud rate for each of 35,000 merchants from 40,000 transactions just by one-hot encoding their IDs.",
       "correct": false,
-      "explanation": "False! Creating 50,000 binary columns that are 99.998% empty zeros bloats memory and causes overfitting. High-cardinality columns work far better with Smoothed Target Encoding (computed on practice training rows only) or Learned Embeddings.",
+      "explanation": "Sparse storage can keep the table compact, but at least 30,000 merchants have only one transaction. One observation gives little evidence about future fraud. Compare regularized indicators with grouping rare stores or using out-of-fold target encoding. Evaluate on transactions held back from fitting.",
       "linkedObjective": "ce-obj-3"
     }
   ]

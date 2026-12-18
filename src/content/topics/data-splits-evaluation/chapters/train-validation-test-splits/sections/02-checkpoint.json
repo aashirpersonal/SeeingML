@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "tvt-q1",
       "type": "multiple-choice",
-      "question": "A data scientist rescales all 5,000 customer incomes using the full dataset's average and spread first, then splits the rows 80/20 into train and test sets. What went wrong?",
+      "question": "Before splitting 6,000 apartment listings 80/20 into training and test sets, an analyst rescales floor area using the average and spread of all 6,000 listings. Which diagnosis of this workflow is right?",
       "options": [
-        "Preprocessing data leakage: the test set's average and extreme values leaked into the training numbers before splitting",
-        "An 80/20 split is never allowed for customer datasets",
-        "Rescaling numbers only works on text columns, not incomes",
-        "Nothing went wrong as long as the rows were shuffled randomly first"
+        "Scaling all rows first works fine as long as the monthly rent target is rescaled too",
+        "One shared scale leaks data; fit separate scaling on the training and test splits",
+        "Training used test statistics. Fit the scaler on training rows only.",
+        "It is safe after random shuffling, since both splits then share the same feature scale"
       ],
-      "correct": 0,
-      "explanation": "Always split first, then compute rescaling averages, spreads, and missing-value rules on the Training Set only. Computing them on the full dataset leaks test-set information into training.",
+      "correct": 2,
+      "explanation": "Computing the average and spread across all 6,000 listings leaks test-set information into training before evaluation. Split first, compute scaling numbers on the training set alone, and apply those same numbers to the test set.",
       "linkedObjective": "tvt-obj-3"
     },
     {
       "id": "tvt-q2",
       "type": "multiple-choice",
-      "question": "You want to forecast next month's grocery store demand using three years of daily sales records. Which split is honest?",
+      "question": "A tree scores 100% on its training rows. A second tree scores 94% there. What can you conclude about performance on fresh examples?",
       "options": [
-        "Chronological split: train on the earliest 30 months, validate on months 31 to 33, and test on the final 3 months",
-        "Randomly shuffle all 1,095 days and take 20% for the test set",
-        "Put every Monday in the test set and all other days in training",
-        "Duplicate the summer months so train and test look identical"
+        "You need results on held-out examples to compare them",
+        "The larger training score sets a lower bound on future accuracy",
+        "The second tree is more accurate because it memorized less",
+        "The first tree will also get every new example right"
       ],
       "correct": 0,
-      "explanation": "Shuffling time-ordered rows randomly lets the model peek at neighboring future days to guess today. A chronological split mirrors real production forecasting.",
-      "linkedObjective": "tvt-obj-3"
+      "explanation": "Training results describe rows the trees saw. Use validation data to compare choices, then reserve a final test for the chosen model.",
+      "linkedObjective": "tvt-obj-1"
     },
     {
       "id": "tvt-q3",
       "type": "multiple-choice",
-      "question": "A team tests 30 different model setups directly on their test set and reports the highest score (93%) to leadership. Why is 93% likely misleading?",
+      "question": "A team trains 40 candidate churn models, scores all 40 on the same 500-customer test set, and reports the best score (89%) as expected live accuracy. Which assessment is right?",
       "options": [
-        "Repeatedly picking the top score on the same reused exam rewards whichever lucky guess happened to match that exam's quirks, inflating the score above real unseen performance",
-        "Testing 30 models makes the computer round numbers upward",
-        "A model can never score above 90% in real life",
-        "Because they did not train on the test set directly, 93% is guaranteed to be exact"
+        "Testing 40 models pulls the top score down; report the winner's training score instead",
+        "Reusing one test set stays safe if you reshuffle the train and test rows after every ten models",
+        "The choice depends on test scores. Move model selection to validation.",
+        "The 89% score stays unbiased because none of the 40 models trained its weights on test rows"
       ],
-      "correct": 0,
-      "explanation": "Every peek at the test set to pick a winner contaminates its independence and opens an illusion gap. Tune on a separate Validation Set and unlock the sealed Test Vault once at the end.",
+      "correct": 2,
+      "explanation": "Selecting the top scorer across 40 trials rewards whichever model got lucky on that test set's quirks, inflating the estimate, and a high training score cannot distinguish learning from memorization. Use a validation split to choose among models and keep the test set sealed for one final check.",
       "linkedObjective": "tvt-obj-2"
     },
     {
       "id": "tvt-q4",
       "type": "true-or-false",
-      "statement": "If a hospital dataset has 10 X-ray scans per patient across 200 patients, randomly splitting individual scans 80/20 is safe.",
+      "statement": "A team wants to predict next week’s activity for existing subscribers. Every subscriber who appears in training must be excluded from the future test period.",
       "correct": false,
-      "explanation": "False! A random scan-level split puts the same patient's X-rays into both Training and Test, letting the model recognize a patient's unique ribcage or scanner tag instead of diagnosing disease. Always use a Group Split so all 10 scans of each patient stay together in one pile.",
+      "explanation": "Returning subscribers are the intended population. Keep the dates in order and use only history and labels already available at each forecast. Hold out identities when measuring performance on new subscribers.",
       "linkedObjective": "tvt-obj-4"
     }
   ]

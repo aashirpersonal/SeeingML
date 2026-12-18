@@ -7,28 +7,30 @@ const CY = 144;
 const MAX_STEPS = 16;
 
 export function GradientBowlScalingLab() {
-  const [scaled, setScaled] = useState(false);
+  const [mode, setMode] = useState(0);
+  const scaled = mode > 0;
+  const correlated = mode === 2;
   const [stepCount, setStepCount] = useState(4);
 
-  // Exact gradient descent on f(x, y) = 0.5 * (a * x^2 + b * y^2)
-  // Unscaled canyon: (a = 0.095, b = 1.0), lr = 1.82 -> dramatic wall-to-wall bouncing!
-  // Scaled circular bowl: (a = 1.0, b = 1.0), lr = 0.52 -> straight glide to the bottom!
+  // Negative cross term in screen coordinates because the SVG vertical axis points down.
+  // In weight coordinates the standardized Hessian has r = 0.99 and eigenvalues 0.01, 1.99.
   const trail = useMemo(() => {
-    const a = scaled ? 1.0 : 0.095;
-    const b = 1.0;
-    const lr = scaled ? 0.52 : 1.82;
-    let x = scaled ? -96 : -225;
-    let y = scaled ? -56 : -47;
+    const a = scaled ? 1 : 0.095;
+    const b = scaled ? 1 : 2;
+    const cross = correlated ? -0.99 : 0;
+    const lr = 0.9;
+    let x = -90;
+    let y = -22;
     const pts: Array<{ x: number; y: number }> = [{ x, y }];
     for (let i = 0; i < MAX_STEPS; i++) {
-      const gx = a * x;
-      const gy = b * y;
+      const gx = a * x + cross * y;
+      const gy = b * y + cross * x;
       x -= lr * gx;
       y -= lr * gy;
       pts.push({ x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) });
     }
     return pts;
-  }, [scaled]);
+  }, [scaled, correlated]);
 
   const visible = trail.slice(0, Math.min(trail.length, stepCount + 1));
   const start = visible[0];
@@ -40,16 +42,13 @@ export function GradientBowlScalingLab() {
     .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(CX + p.x).toFixed(1)},${(CY + p.y).toFixed(1)}`)
     .join(' ');
 
-  const reaction =
-    stepCount === 0
-      ? 'The ball starts on the outer rim of the mistake bowl. Click "Take 1 Step" or slide forward to watch how the bowl shape guides every update.'
-      : !scaled
-        ? stepCount < 10
-          ? `Step ${stepCount} of ${MAX_STEPS}: Because Salary is thousands of times bigger than Age, the mistake bowl stretches into a narrow canyon. Watch the ball bounce wildly from wall to wall (distance left: ${distToOpt})! Keep stepping or switch to "Scaled (Smooth Bowl)".`
-          : `Even after ${stepCount} steps, the unscaled ball is still zigzagging through the steep canyon (distance left: ${distToOpt}). Switch to "Scaled (Smooth Bowl)" to turn this canyon into a smooth circle!`
-        : reachedBottom
-          ? `Reached Bottom! With fair scales, the mistake bowl is a true circle, so the ball glided straight into the Lowest Error in just a handful of steps with zero wild bouncing.`
-          : `Step ${stepCount} of ${MAX_STEPS}: With fair scales, the mistake bowl is a smooth circle! Every single step glides straight toward the Lowest Error (only ${distToOpt} left to go). Take 1 or 2 more steps to reach the bottom!`;
+  const reaction = stepCount === 0
+    ? 'All three runs start at the same offset from the minimum. Where will one update take the point?'
+    : correlated
+      ? 'Both columns have unit spread but almost duplicate each other. The shallow direction slows progress. The ratio of steepest to shallowest curvature is 199.'
+      : scaled
+        ? 'These columns have equal spread and zero correlation. The circular contours make each update point directly at the minimum.'
+        : 'Unequal scales give this quadratic a narrow valley. The point oscillates along one axis while its other coordinate changes slowly.';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -62,45 +61,27 @@ export function GradientBowlScalingLab() {
             aria-hidden="true"
           />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: Why Gradient Descent Zigzags on Unscaled Bowls
+            One learning rate, three loss surfaces
           </span>
         </div>
 
         <div
           className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
           role="group"
-          aria-label="Toggle unscaled canyon versus scaled circular bowl"
+          aria-label="Choose the input scales and correlation"
         >
-          <button
-            type="button"
-            aria-pressed={!scaled}
-            onClick={() => setScaled(false)}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
-              !scaled
-                ? 'bg-[var(--color-domain-6)] text-white'
-                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-            }`}
-          >
-            Unscaled (Steep Canyon)
-          </button>
-          <button
-            type="button"
-            aria-pressed={scaled}
-            onClick={() => setScaled(true)}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
-              scaled
-                ? 'bg-[var(--color-accent)] text-white'
-                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-            }`}
-          >
-            Scaled (Smooth Bowl)
-          </button>
+          {['Unscaled', 'Scaled', 'Scaled and correlated'].map((label,i)=>(
+            <button type="button" key={label} aria-pressed={mode===i} onClick={()=>setMode(i)}
+              className="min-h-10 cursor-pointer rounded-md px-3 py-1 text-xs font-medium aria-pressed:bg-[var(--color-accent)]/15 aria-pressed:text-[var(--color-accent-text)]">
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Guided prompt */}
       <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)]/60 px-5 py-2 text-xs text-[var(--color-text-muted)]">
-        Step 1: Click &quot;Take 1 Step&quot; or drag the slider to trace the unscaled zigzag. Step 2: Switch to &quot;Scaled (Smooth Bowl)&quot; to see a circular bowl!
+        These illustrative quadratic losses share the same starting point and learning rate of 0.9. Compare their paths at the same step.
       </div>
 
       {/* SVG Contour Plot */}
@@ -108,7 +89,8 @@ export function GradientBowlScalingLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label="Top-down mistake bowl contours comparing gradient descent zigzagging in an unscaled canyon versus gliding straight in a scaled circular bowl"
+          role="img"
+          aria-label={`Quadratic loss at step ${stepCount}. Distance remaining in plot units is about ${distToOpt}.`}
         >
           {/* Mistake Bowl Contours (true circles rx === ry when scaled!) */}
           {[1, 2, 3, 4].map((ring) => (
@@ -116,13 +98,14 @@ export function GradientBowlScalingLab() {
               key={ring}
               cx={CX}
               cy={CY}
-              rx={scaled ? ring * 28 : ring * 68}
-              ry={scaled ? ring * 28 : ring * 21}
+              rx={ring * 28}
+              transform={correlated ? `rotate(45 ${CX} ${CY})` : undefined}
+              ry={ring * 28 * (correlated ? Math.sqrt(1/199) : scaled ? 1 : Math.sqrt(0.095/2))}
               fill="none"
               stroke="var(--color-border)"
               strokeWidth="1.25"
               opacity={0.8}
-              className="transition-all duration-300"
+              className="motion-safe:transition-all motion-safe:duration-300"
             />
           ))}
 
@@ -180,12 +163,10 @@ export function GradientBowlScalingLab() {
 
           {/* Top status title & subtle axis labels */}
           <text x={16} y={22} fontSize="11" fontWeight="600" fill="var(--color-text-muted)">
-            {scaled
-              ? 'Circular bowl (equal scales) → direct straight path to bottom'
-              : 'Narrow canyon (mismatched scales) → steep walls cause wild bouncing'}
+            {correlated ? 'Unit spread, correlation 0.99' : scaled ? 'Unit spread, correlation 0' : 'Unequal spread, correlation 0'}
           </text>
           <text x={W - 14} y={H - 10} textAnchor="end" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)">
-            Weight on Age (horizontal) vs. Weight on Salary (vertical)
+            Weight 1 (horizontal) and weight 2 (vertical)
           </text>
         </svg>
       </div>
@@ -218,7 +199,7 @@ export function GradientBowlScalingLab() {
           </div>
 
           <span className="font-mono text-xs text-[var(--color-text-muted)]">
-            Distance left to bottom:{' '}
+            Distance to minimum ·{' '}
             <strong
               className={
                 reachedBottom || distToOpt <= 6
@@ -226,7 +207,7 @@ export function GradientBowlScalingLab() {
                   : 'text-[var(--color-domain-6)]'
               }
             >
-              {reachedBottom ? 'Reached Bottom!' : distToOpt}
+              {reachedBottom ? 'Within 1.5 units' : distToOpt}
             </strong>
           </span>
         </div>

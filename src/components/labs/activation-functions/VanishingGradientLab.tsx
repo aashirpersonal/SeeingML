@@ -7,12 +7,12 @@ const MODES = {
     factor: 0.25,
     factorLabel: '0.25',
     colorVar: 'var(--color-domain-6)',
-    activeBtnClass: 'bg-[#a83030] text-white',
+    activeBtnClass: 'bg-[var(--color-domain-6)] text-[var(--color-bg)]',
     whisperDesc: 'Each layer whispers at 1/4 volume',
   },
   tanh: {
     label: 'Tanh',
-    subtitle: 'Tanh: typical curved-region slope is around 0.42 per layer',
+    subtitle: 'Tanh: slope at input 1 is about 0.42 per layer',
     factor: 0.42,
     factorLabel: '0.42',
     colorVar: 'var(--color-domain-5)',
@@ -25,7 +25,7 @@ const MODES = {
     factor: 1.0,
     factorLabel: '1.00',
     colorVar: 'var(--color-domain-4)',
-    activeBtnClass: 'bg-[#1a8a5e] text-white',
+    activeBtnClass: 'bg-[var(--color-domain-4)] text-[var(--color-bg)]',
     whisperDesc: 'Each active layer repeats at full volume',
   },
 } as const;
@@ -107,7 +107,7 @@ export function VanishingGradientLab() {
             </span>
           </div>
           <div className="mt-1 text-[11px] text-[var(--color-text-subtle)]">
-            Feedback starts at 100% at the output and multiplies by the layer learning slope at every step back to Layer 1.
+            All weights are one here. Each step multiplies the incoming gradient by the selected activation slope.
           </div>
         </div>
 
@@ -190,7 +190,7 @@ export function VanishingGradientLab() {
                 Louder than Sigmoid, yet still fading (Layer 1 hears {layer1.pct}%):
               </strong>{' '}
               Tanh reaches slope <span className="font-mono text-[var(--color-text)]">1.00</span> right at zero,
-              but most real neuron scores land farther out on its curved bends (around slope{' '}
+              but this example uses a score of 1 at each layer (slope{' '}
               <span className="font-mono text-[var(--color-text)]">0.42</span>). Across 6 layers, feedback still
               shrinks to <span className="font-mono text-[var(--color-text)]">{layer1.pct}%</span>, slowing deep
               training. Click <strong className="text-[var(--color-text)]">ReLU</strong> above to keep feedback at

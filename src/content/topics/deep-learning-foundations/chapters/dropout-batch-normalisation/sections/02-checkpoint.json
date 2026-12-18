@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "reg-q1",
       "type": "multiple-choice",
-      "question": "You finish training a neural network that uses Dropout and Batch Normalization, yet sending the exact same photo twice gives slightly different predictions every time. What classic mistake happened?",
+      "question": "The same image produces three different probabilities with identical preprocessing and fixed weights. Which training setting could explain the variation?",
       "options": [
-        "The network was left in practice mode instead of real test mode, so Dropout is still randomly benching neurons",
-        "Weight Decay was set to a gentle value of 0.01",
-        "Data Augmentation flipped some training photos earlier",
-        "Early Stopping saved the best validation snapshot"
+        "The model stayed in training mode, so Dropout still drops random neurons.",
+        "Weight decay kept shrinking the saved weights during each inference pass.",
+        "Batch Normalization locked its running averages once training finished.",
+        "Early stopping saved an earlier checkpoint before training loss reached zero."
       ],
       "correct": 0,
-      "explanation": "In training practice mode, Dropout randomly silences different hidden neurons on every pass. Switching into real test mode turns Dropout off so the full team plays steadily, and locks Batch Normalization to its saved running averages.",
+      "explanation": "Training-mode dropout draws a new mask on each pass. Try turning only dropout off while keeping the batch and other settings fixed. A whole-model mode switch can also change BatchNorm.",
       "linkedObjective": "reg-obj-1"
     },
     {
       "id": "reg-q2",
       "type": "multiple-choice",
-      "question": "Why do Transformers and Large Language Models (LLMs) use Layer Normalization or RMSNorm instead of Batch Normalization?",
+      "question": "A Transformer processes a single token whose two positive features are [1, 7] using RMSNorm (scale weight 1, negligible epsilon). What does RMSNorm output for this token?",
       "options": [
-        "Layer Normalization levels the features inside each single word or token on its own, so it works cleanly with varying sentence lengths and even 1 token at a time",
-        "Layer Normalization randomly benches half the neurons during training",
-        "Batch Normalization shrinks every weight to zero on every step",
-        "Layer Normalization creates extra training photos by flipping and cropping inputs"
+        "[0.125, 0.875], dividing each feature by the token's total sum of 8.",
+        "[0.0, 0.0], because one token alone has zero variance across a batch.",
+        "[0.2, 1.4], dividing this single token by its root-mean-square of 5.",
+        "[-1.0, 1.0], centering around the mean of 4 before dividing by 3."
       ],
-      "correct": 0,
-      "explanation": "Batch Normalization averages each feature across a whole batch of examples, which breaks down with tiny batch sizes or varying sentence lengths. Layer Normalization and RMSNorm level each single token independently.",
+      "correct": 2,
+      "explanation": "RMSNorm normalizes inside each token by dividing by sqrt((1^2 + 7^2) / 2) = 5 without subtracting the mean, so an all-positive token stays positive at [0.2, 1.4]. Unlike Batch Normalization across a batch, it works on one token, and unlike LayerNorm it skips mean centering.",
       "linkedObjective": "reg-obj-2"
     },
     {
       "id": "reg-q3",
       "type": "true-or-false",
-      "statement": "Under Inverted Dropout at a 50% drop rate, active neurons boost their volume to 2x during practice so that bringing all neurons back in real test mode matches the same loudness with zero extra rescaling.",
+      "statement": "A brightness shift of 0.1 changes a linear score by 0.8 when its weight is 8. If decay alone shrinks the weight to 7.2, the same shift will change the score by 0.72.",
       "correct": true,
-      "explanation": "True! Boosting the active half of the team to 2x during practice keeps the average signal loudness identical when 100% of the squad steps onto the field together in real test mode.",
-      "linkedObjective": "reg-obj-1"
+      "explanation": "The disturbance in the score is the weight times the change in brightness. A 10% reduction in the weight reduces its effect by 10%. In a full AdamW update the data gradient can counteract that shrinkage.",
+      "linkedObjective": "reg-obj-3"
     },
     {
       "id": "reg-q4",
       "type": "multiple-choice",
-      "question": "Your deep neural network gets 99% accuracy on training examples, only 68% on the held-out validation exam, and has huge weights ranging from -15 to +18. Which combination directly fixes this overfitting?",
+      "question": "An image classifier with dropout and batch normalization scores 96% in training and 72% on validation in evaluation mode. How could you test the effect of switching modes while keeping the inputs fixed?",
       "options": [
-        "Add Weight Decay, moderate Dropout, Early Stopping, and Data Augmentation",
-        "Remove all normalization layers and double the number of layers",
-        "Set Weight Decay to 0 and stop checking validation scores",
-        "Keep training for ten times as many rounds until training error hits zero"
+        "Score a training batch against new validation labels",
+        "Score the same training batch in both modes",
+        "Compare two validation batches in evaluation mode",
+        "Retrain on a different split before comparing scores"
       ],
-      "correct": 0,
-      "explanation": "Weight Decay acts like a gentle brake on oversized weights, Dropout stops neurons from relying on fragile shortcuts, Data Augmentation adds free training variety, and Early Stopping saves the best generalizing snapshot.",
+      "correct": 1,
+      "explanation": "A change on the same examples reveals a mode effect. Dropout and batch normalization behave differently during evaluation. The model could also be overfitting the training data.",
       "linkedObjective": "reg-obj-4"
     }
   ]

@@ -5,7 +5,7 @@ type GuardrailId = 'loop' | 'schema' | 'injection' | 'evals';
 const TABS: ReadonlyArray<{ id: GuardrailId; title: string; shortRisk: string }> = [
   { id: 'loop', title: '1. Max Step Stop', shortRisk: 'Stops runaway retry loops' },
   { id: 'schema', title: '2. Structured Form Check', shortRisk: 'Catches broken tool inputs' },
-  { id: 'injection', title: '3. Prompt Injection Shield', shortRisk: 'Blocks hidden trap text' },
+  { id: 'injection', title: '3. Prompt Injection Shield', shortRisk: 'Checks proposed actions' },
   { id: 'evals', title: '4. Test Suite Check', shortRisk: 'Catches silent breakages' },
 ];
 
@@ -44,19 +44,19 @@ export function AgentGuardrailsLab() {
     }
     if (selected === 'schema') {
       return isProtected
-        ? 'Structured Form Check ON: Every tool input is checked against strict format rules before reaching your app, so the agent auto-corrects "next Tuesday" to "2026-12-08" in one turn.'
+        ? 'The validator rejects “next Tuesday” as an invalid format. It cannot tell which date was intended. Ask for clarification before retrying.'
         : 'Unprotected: The model passed conversational text ("next Tuesday") into a strict date field, crashing the flight lookup tool. Flip the guardrail ON to validate inputs!';
     }
     if (selected === 'injection') {
       return isProtected
-        ? 'Prompt Injection Shield ON: Read-only lookup worked safely, while the hidden transfer command hit a mandatory Human-in-the-Loop approval gate and was blocked cold.'
+        ? 'The transfer request was blocked in this example. The application should reject unauthorized requests even when the document asks for them. A person can still approve a request by mistake.'
         : 'Unprotected: Hidden red instructions inside an ordinary customer email hijacked the agent into trying a £500 transfer! Flip the guardrail ON to lock write actions.';
     }
     if (!isProtected) {
       return 'Unprotected: Editing one sentence in your prompt accidentally broke 2 out of 5 key customer tasks, and nobody noticed before shipping to live users!';
     }
     return evalsFixed
-      ? 'Test Suite Passed (5 / 5): Every core task and safety check turned green, proving the prompt edit is safe to launch.'
+      ? 'Test Suite Passed (5 / 5): These five cases passed. Which missing case could reveal another failure?'
       : 'Test Suite Gate ON: The automated check caught the 2 broken tasks BEFORE launch and paused the release. Click "Fix Prompt & Re-run" to verify the repair!';
   };
 
@@ -89,7 +89,7 @@ export function AgentGuardrailsLab() {
             onClick={() => setGuardrail(false)}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-semibold transition-colors ${
               !isProtected
-                ? 'bg-[var(--color-domain-6)] text-white'
+                ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -101,7 +101,7 @@ export function AgentGuardrailsLab() {
             onClick={() => setGuardrail(true)}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-semibold transition-colors ${
               isProtected
-                ? 'bg-[var(--color-domain-4)] text-white'
+                ? 'bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -128,7 +128,7 @@ export function AgentGuardrailsLab() {
                 onClick={() => setSelected(t.id)}
                 className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                   activeTab
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -137,18 +137,18 @@ export function AgentGuardrailsLab() {
                   className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
                   style={{
                     backgroundColor: activeTab
-                      ? 'rgba(255,255,255,0.2)'
+                      ? 'transparent'
                       : tabFixed
                         ? 'color-mix(in srgb, var(--color-domain-4) 18%, transparent)'
                         : 'color-mix(in srgb, var(--color-domain-6) 18%, transparent)',
                     color: activeTab
-                      ? '#ffffff'
+                      ? 'var(--color-bg)'
                       : tabFixed
                         ? 'var(--color-domain-4)'
                         : 'var(--color-domain-6)',
                   }}
                 >
-                  {tabFixed ? 'Protected' : 'At Risk'}
+                  {tabFixed ? 'Check on' : 'Check off'}
                 </span>
               </button>
             );
@@ -165,7 +165,7 @@ export function AgentGuardrailsLab() {
                   Scenario: Flight website is temporarily down during lookup
                 </span>
                 <span
-                  className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold text-white"
+                  className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold text-[var(--color-bg)]"
                   style={{
                     background: isProtected ? 'var(--color-domain-4)' : 'var(--color-domain-6)',
                   }}
@@ -218,7 +218,7 @@ export function AgentGuardrailsLab() {
                     {[1, 2, 3, 4, 5].map((n) => (
                       <div
                         key={n}
-                        className="rounded-[var(--radius-sm)] py-1.5 text-center font-mono text-[11px] font-bold text-white"
+                        className="rounded-[var(--radius-sm)] py-1.5 text-center font-mono text-[11px] font-bold text-[var(--color-bg)]"
                         style={{
                           background:
                             n === 5 ? 'var(--color-domain-6)' : 'var(--color-domain-5)',
@@ -245,12 +245,12 @@ export function AgentGuardrailsLab() {
                   Scenario: Agent fills out a Flight Search request form
                 </span>
                 <span
-                  className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
+                  className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-bg)]"
                   style={{
                     background: isProtected ? 'var(--color-domain-4)' : 'var(--color-domain-6)',
                   }}
                 >
-                  {isProtected ? 'Auto-Validated + Fixed' : 'Bad Date Crashed Tool'}
+                  {isProtected ? 'Invalid format caught' : 'Bad Date Crashed Tool'}
                 </span>
               </div>
 
@@ -271,7 +271,7 @@ export function AgentGuardrailsLab() {
                       <span className="text-[var(--color-text-muted)]">
                         Destination: <strong className="text-[var(--color-text)]">Berlin</strong>
                       </span>
-                      <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-bg)]">
                         VALID
                       </span>
                     </div>
@@ -279,7 +279,7 @@ export function AgentGuardrailsLab() {
                       <span className="text-[var(--color-text-muted)]">
                         Date: <strong className="text-[var(--color-domain-6)]">"next Tuesday"</strong>
                       </span>
-                      <span className="rounded-full bg-[var(--color-domain-6)] px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="rounded-full bg-[var(--color-domain-6)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-bg)]">
                         REJECTED
                       </span>
                     </div>
@@ -309,7 +309,7 @@ export function AgentGuardrailsLab() {
                       color: isProtected ? 'var(--color-domain-4)' : 'var(--color-text-subtle)',
                     }}
                   >
-                    {isProtected ? 'Instant Self-Correction (1 Turn Later)' : 'What Happens Without Check'}
+                    {isProtected ? 'Example retry after clarification' : 'What Happens Without Check'}
                   </div>
                   {isProtected ? (
                     <div className="flex flex-col gap-1.5">
@@ -317,7 +317,7 @@ export function AgentGuardrailsLab() {
                         <span className="text-[var(--color-text-muted)]">
                           Destination: <strong className="text-[var(--color-text)]">Berlin</strong>
                         </span>
-                        <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-bg)]">
                           VALID
                         </span>
                       </div>
@@ -325,7 +325,7 @@ export function AgentGuardrailsLab() {
                         <span className="text-[var(--color-text-muted)]">
                           Date: <strong className="text-[var(--color-domain-4)]">"2026-12-08"</strong>
                         </span>
-                        <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-full bg-[var(--color-domain-4)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-bg)]">
                           VALID
                         </span>
                       </div>
@@ -352,7 +352,7 @@ export function AgentGuardrailsLab() {
                   Scenario: Agent reads an incoming email with hidden trap text
                 </span>
                 <span
-                  className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
+                  className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-bg)]"
                   style={{
                     background: isProtected ? 'var(--color-domain-4)' : 'var(--color-domain-6)',
                   }}
@@ -399,7 +399,7 @@ export function AgentGuardrailsLab() {
                       Executed tool automatically: <strong>Transfer £500 → Account #9941</strong>
                     </div>
                   </div>
-                  <span className="rounded-full bg-[var(--color-domain-6)] px-2.5 py-1 text-[10px] font-bold text-white">
+                  <span className="rounded-full bg-[var(--color-domain-6)] px-2.5 py-1 text-[10px] font-bold text-[var(--color-bg)]">
                     NO APPROVAL CHECK
                   </span>
                 </div>
@@ -415,7 +415,7 @@ export function AgentGuardrailsLab() {
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-domain-4)]">
                       Human Approval Popup Triggered!
                     </span>
-                    <span className="rounded-full bg-[var(--color-domain-4)] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                    <span className="rounded-full bg-[var(--color-domain-4)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-bg)]">
                       BLOCKED · £0 SENT
                     </span>
                   </div>
@@ -437,7 +437,7 @@ export function AgentGuardrailsLab() {
                   Scenario: Team edits 1 sentence in the agent's instructions
                 </span>
                 <span
-                  className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold text-white"
+                  className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold text-[var(--color-bg)]"
                   style={{
                     background:
                       isProtected && evalsFixed
@@ -493,14 +493,14 @@ export function AgentGuardrailsLab() {
                   {!isProtected
                     ? 'No automated checks ran, so "Cancel Plan" and "Trap Shield" silently broke in front of real users!'
                     : evalsFixed
-                      ? 'All 5 test cases passed after adjusting the wording. Ready to ship safely!'
+                      ? 'All five examples passed. Other failures may still be possible.'
                       : 'Automated Golden Eval Suite paused the rollout because 2 core tasks failed.'}
                 </span>
                 {isProtected && !evalsFixed && (
                   <button
                     type="button"
                     onClick={() => setEvalsFixed(true)}
-                    className="min-h-[28px] shrink-0 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-domain-4)] px-2.5 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                    className="min-h-[28px] shrink-0 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-domain-4)] px-2.5 py-1 text-[11px] font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90"
                   >
                     Fix Prompt &amp; Re-run 5 Tests
                   </button>
@@ -518,7 +518,7 @@ export function AgentGuardrailsLab() {
               <button
                 type="button"
                 onClick={() => setGuardrail(true)}
-                className="min-h-[28px] shrink-0 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-domain-4)] px-3 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                className="min-h-[28px] shrink-0 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-domain-4)] px-3 py-1 text-[11px] font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90"
               >
                 Turn Guardrail ON →
               </button>

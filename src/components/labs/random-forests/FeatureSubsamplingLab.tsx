@@ -19,8 +19,8 @@ const RF_TREES = [
 export function FeatureSubsamplingLab() {
   const [mode, setMode] = useState<'bagging' | 'rf'>('bagging');
   const trees = mode === 'bagging' ? BAGGING_TREES : RF_TREES;
-  const similarityPct = mode === 'bagging' ? 86 : 28;
-  const wobbleDropPct = mode === 'bagging' ? 14 : 71;
+  const debtPct = trees.filter(t => t.root === 'Debt Ratio').length / trees.length * 100;
+  const uniqueRoots = new Set(trees.map(t => t.root)).size;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -43,7 +43,7 @@ export function FeatureSubsamplingLab() {
             onClick={() => setMode('bagging')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
               mode === 'bagging'
-                ? 'bg-[var(--color-domain-5)] font-semibold text-[#1c1714]'
+                ? 'bg-[var(--color-domain-5)] font-semibold text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -55,7 +55,7 @@ export function FeatureSubsamplingLab() {
             onClick={() => setMode('rf')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
               mode === 'rf'
-                ? 'bg-[var(--color-accent)] font-semibold text-white'
+                ? 'bg-[var(--color-accent)] font-semibold text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -67,7 +67,7 @@ export function FeatureSubsamplingLab() {
       <div className="p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-[var(--color-text-muted)]">
-            Compare the top split chosen by 5 trees trained on the same 6-column loan table:
+            Compare the first questions in five illustrative trees using the same six columns.
           </span>
           <span
             className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -118,42 +118,42 @@ export function FeatureSubsamplingLab() {
         <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              How Similar the Trees Are
+              First question uses debt ratio
             </span>
             <div
               className={`mt-1 font-mono text-sm font-bold sm:text-base ${
                 mode === 'bagging' ? 'text-[var(--color-domain-5)]' : 'text-[var(--color-domain-4)]'
               }`}
             >
-              {mode === 'bagging' ? '86% Similar (Near-identical clones)' : '28% Similar (Genuinely diverse experts)'}
+              {debtPct}% of trees
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   mode === 'bagging' ? 'bg-[var(--color-domain-5)]' : 'bg-[var(--color-domain-4)]'
                 }`}
-                style={{ width: `${similarityPct}%` }}
+                style={{ width: `${debtPct}%` }}
               />
             </div>
           </div>
 
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Error Wobble Drop (100 Trees)
+              Distinct first questions
             </span>
             <div
               className={`mt-1 font-mono text-sm font-bold sm:text-base ${
                 mode === 'bagging' ? 'text-[var(--color-domain-5)]' : 'text-[var(--color-domain-4)]'
               }`}
             >
-              {mode === 'bagging' ? 'Only 14% less error wobble' : '71% less error wobble!'}
+              {uniqueRoots} out of {trees.length}
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   mode === 'bagging' ? 'bg-[var(--color-domain-5)]' : 'bg-[var(--color-domain-4)]'
                 }`}
-                style={{ width: `${wobbleDropPct}%` }}
+                style={{ width: `${uniqueRoots / trees.length * 100}%` }}
               />
             </div>
           </div>
@@ -161,8 +161,8 @@ export function FeatureSubsamplingLab() {
 
         <div aria-live="polite" className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
           {mode === 'bagging'
-            ? 'Problem: When every tree sees all 6 columns at every split, one superstar clue (Debt Ratio) wins the top split in every single tree! Asking 100 near-identical clones to vote barely cancels out their shared mistakes (only 14% less error wobble).'
-            : 'Fixed! At every split, each tree only peeks at 2 random columns out of 6. Temporarily hiding Debt Ratio forces other trees to unlock patterns in Credit Score, Savings, and Income. Diverse experts drop tree similarity from 86% to 28% and cut error wobble by 71%!'}
+            ? 'All five trees choose debt ratio first. Check the questions underneath it to see where they differ.'
+            : 'The trees begin with different questions. To tell whether that helps, compare predictions on the same validation customers.'}
         </div>
       </div>
     </div>

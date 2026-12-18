@@ -22,7 +22,7 @@ export function PositionalEncodingLab() {
   const [swappedWhileOff, setSwappedWhileOff] = useState(false);
   const [swappedWhileOn, setSwappedWhileOn] = useState(false);
 
-  const tokens = swapped ? ['Man', 'bites', 'dog'] : ['Dog', 'bites', 'man'];
+  const tokens = swapped ? ['man', 'bites', 'dog'] : ['dog', 'bites', 'man'];
 
   const handleSwap = () => {
     setSwapped((prev) => !prev);
@@ -35,11 +35,9 @@ export function PositionalEncodingLab() {
 
   const takeaway = !posOn
     ? swappedWhileOff
-      ? `Aha! You flipped the human sentence to "${tokens.join(' ')}", yet the Model's Word Bag stayed 100% identical ({bites, dog, man}). Bare Self-Attention cannot tell who bit whom! Now switch Position Info ON.`
-      : 'Position Info is OFF right now. Click "Swap Words" above and watch what happens inside the Model\'s Word Bag below.'
-    : swappedWhileOn
-      ? `Fixed! Swapping now moves "${tokens[0]}" into Slot 1 (0 deg clock stamp) and "${tokens[2]}" into Slot 3 (120 deg clock stamp). Each word gets a unique wave and rotation stamp (RoPE), so the model immediately knows "${tokens[0]}" did the biting!`
-      : `Position Info is ON! "${tokens[0]}" now wears Slot 1 (0 deg) and "${tokens[2]}" wears Slot 3 (120 deg). Click "Swap Words" to watch them trade clock-hand stamps!`;
+      ? 'The word set stayed the same. In unmasked attention without positions, the outputs for “dog” and “man” trade places while the “bites” row stays fixed. Turn on position information.'
+      : 'Assume one token per word and no mask. Swap the nouns. What changes in the input row order? What happens to the set of words?'
+    : `The first slot now contains “${tokens[0]}”. The clocks illustrate position. RoPE rotates pairs of query and key coordinates, giving the model information it can learn to use.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -65,7 +63,7 @@ export function PositionalEncodingLab() {
             aria-pressed={!posOn}
             onClick={() => setPosOn(false)}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-semibold transition-colors ${
-              !posOn ? 'bg-[var(--color-domain-6)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+              !posOn ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             Position Info: OFF
@@ -75,7 +73,7 @@ export function PositionalEncodingLab() {
             aria-pressed={posOn}
             onClick={() => setPosOn(true)}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-semibold transition-colors ${
-              posOn ? 'bg-[var(--color-domain-4)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+              posOn ? 'bg-[var(--color-domain-4)] text-[var(--color-bg)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             Position Info: ON
@@ -122,7 +120,7 @@ export function PositionalEncodingLab() {
           <button
             type="button"
             onClick={handleSwap}
-            className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
+            className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-bg)]"
           >
             Swap Words ("{swapped ? 'Dog bites man' : 'Man bites dog'}")
           </button>
@@ -164,7 +162,7 @@ export function PositionalEncodingLab() {
                 strokeWidth="1.4"
               />
               <text x={340} y={28} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="var(--color-domain-6)">
-                Model&apos;s Unordered Word Bag (No Slot Numbers!)
+                Same set of words, ignoring row order
               </text>
 
               {/* All-to-all orderless links inside the bag */}
@@ -198,7 +196,7 @@ export function PositionalEncodingLab() {
               {/* Verdict strip */}
               <text x={340} y={208} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--color-domain-6)">
                 {swappedWhileOff
-                  ? 'Bug caught! You swapped the sentence, yet the bag stayed 100% IDENTICAL!'
+                  ? 'The noun rows swap. The middle row stays fixed.'
                   : 'Who bit whom? Model cannot tell! Click "Swap Words" above to prove it.'}
               </text>
             </g>
@@ -253,7 +251,7 @@ export function PositionalEncodingLab() {
                       rx={11}
                       fill="var(--color-domain-4)"
                     />
-                    <text x={cx} y={33} textAnchor="middle" fontSize="11" fontWeight="700" fill="#ffffff">
+                    <text x={cx} y={33} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-bg)">
                       {slotMeta.slot}
                     </text>
 
@@ -301,7 +299,7 @@ export function PositionalEncodingLab() {
 
               {/* Verdict strip */}
               <text x={340} y={200} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="var(--color-domain-4)">
-                Order saved! "{tokens[0]}" = Slot 1 (0 deg) and "{tokens[2]}" = Slot 3 (120 deg) -&gt; Who bit whom? {tokens[0]}!
+                “{tokens[0]}” is in slot 1 (0°) and “{tokens[2]}” is in slot 3 (120°).
               </text>
             </g>
           )}

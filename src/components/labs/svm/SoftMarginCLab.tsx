@@ -36,7 +36,7 @@ const PRESETS = {
     margin: '6.4 units (Razor Thin!)',
     insideStreet: '0 inside (Warped!)',
     testAcc: '76% (Overfit to 1 Outlier!)',
-    note: 'Strict C = 50 acts like a perfectionist: it shoves the highway sharply up-right just to get that ONE noisy coral outlier onto the Defect side, squeezing the street down to 6.4 units and hurting unseen test accuracy!',
+    note: 'Strict C = 50 acts like a perfectionist: it shoves the highway sharply up-right just to get that ONE noisy coral outlier onto the Defect side, squeezing the street down to 6.4 units and potentially hurting predictions on new chips.',
   },
 } as const;
 

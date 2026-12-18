@@ -4,118 +4,147 @@ chapterId: "llm-text-generation"
 type: "narrative"
 order: 1
 title: "How LLMs Generate Text Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 9
 keyPoints:
-  - "Every LLM builds its reply one word at a time (autoregressive generation): score every word in its dictionary, pick one, glue it onto the sentence, and repeat until the Stop signal (<EOS>) wins."
-  - "Temperature (T) divides raw confidence scores before turning them into percentages: T = 0 always locks onto the #1 word, T = 0.7 feels natural, and T above 1.5 flattens scores so nonsense words sneak in."
-  - "Top-P (Nucleus Sampling) adapts the word pool to match confidence, shrinking to 1 word on obvious facts and opening up on creative prompts where a fixed Top-K count is too rigid."
-  - "Because next-token generation optimizes plausible phrasing rather than checking a database, teams guard against confident hallucinations, Lost in the Middle, people-pleasing (sycophancy), and prompt injection."
+  - "An autoregressive decoder scores the next tokens, chooses one and appends it to the input. A token can be shorter than a word."
+  - "Lower positive temperatures sharpen the distribution. Zero here is a shortcut for choosing a highest-scoring token without sampling."
+  - "Top-k sets a fixed number of candidates. Top-p sets a probability target. Either can discard a token you wanted."
+  - "A fluent answer may still contradict its sources. Check factual claims independently and keep action permissions outside the model."
 ---
 
+import exampleLlmTextGenerationPy from './llm-text-generation.py?raw';
 import { AutoregressiveLoopLab } from '@components/labs/llm-generation/AutoregressiveLoopLab';
 import { TemperatureLab } from '@components/labs/llm-generation/TemperatureLab';
 import { TopKTopPLab } from '@components/labs/llm-generation/TopKTopPLab';
 import { HallucinationModesLab } from '@components/labs/llm-generation/HallucinationModesLab';
 
-When an AI assistant streams a crisp 40-line Python script or a heartfelt poem onto your screen, it does NOT plan the whole paragraph in advance like a human essayist.
+**Temperature** changes how strongly a language model favors its highest-scoring next token. Lower positive values favor it more. **Top-k** keeps a fixed number of candidates. **Top-p** keeps just enough of the most likely candidates to reach a chosen probability total.
 
-Instead, it runs ONE gloriously simple loop, one word (or word-piece token) at a time: feed your prompt into the [Transformer](/learn/transformers/), score every word in its ~100,000-word vocabulary for what fits **next**, pick one winner, glue it onto the end of the sentence, and feed that slightly longer sentence straight back in! In machine learning, this one-word-at-a-time feedback loop is called **autoregressive generation**.
+A [Transformer](/learn/transformers/) scores the options again after each choice. Start with “The corner cafe serves the best…” The example gives `espresso` 52% of the probability and `coffee` 28%. Which choices would survive a top-p cutoff of 80%?
 
-Click **Glue Word & Predict Next** below to step through five turns until the special **`<EOS>` (End-of-Sequence, or "Stop / Done")** signal cleanly ends the sentence!
+The lab always picks the most likely option from a preset list. Add **espresso** and watch how the next choices change. Compare turns four and five. Does the period itself stop the model?
 
 <div id="autoregressive-loop" class="scroll-mt-24"></div>
 
 <AutoregressiveLoopLab client:load />
 
+The first two choices reach exactly 80%. If you sampled from those two, `espresso` would get `52 / 80 = 65%` and `coffee` would get 35%. The lab takes the greedy path instead. After `espresso`, the top choice becomes `in`. This dependence on the growing prefix is what **autoregressive decoding** means.
+
+On turn four the period wins. The model can still start a second sentence. On turn five it picks the designated **end-of-sequence token** (`<EOS>`), which stops this loop. A length limit or configured stop sequence can also end generation. When an answer cuts off halfway through a JSON object, check the stop reason before changing the sampling settings.
+
 ---
 
-## The Temperature Dial: from strict robot (`T = 0.0`) to wild chaos (`T = 1.8`)
+<div id="the-temperature-dial-from-strict-robot-t--00-to-wild-chaos-t--18" class="scroll-mt-24" aria-hidden="true"></div>
 
-Before an LLM picks its next word, it assigns every candidate a **raw confidence score** (called a **logit**, written `z`). Higher scores mean a better fit. A math step called **Softmax** then converts those raw scores into percentages that add up to 100%.
+## Temperature and the next-token distribution
 
-Open any AI playground or API and the very first dial you meet is **Temperature (`T`)**. There is zero mystery behind it: right before Softmax turns raw scores into percentages, we simply divide every raw score by `T` (`z / T`). Dividing by a tiny `T` stretches the gap between scores so the #1 word dominates; dividing by a big `T` squashes scores closer together so weird tail words steal real chances.
+A **logit** is a raw score for a candidate token. Softmax converts the scores into probabilities that sum to one. A high probability means the model favors that continuation. It tells you little on its own about whether a claim is true.
 
-Drag the **Temperature Dial** below from `0.0` up to `2.0`, watch the two coral nonsense tail words (`"gravity"` and `"purple"`), and click **Roll 1 Sample Word** to experience each setting live!
+A positive **temperature** divides the scores before softmax. Lower temperatures make gaps larger. Higher temperatures flatten the distribution. At zero this example switches to **greedy decoding**, choosing a highest-scoring token directly. That cannot guarantee valid JSON or a correct fact.
+
+Set the dial to `1.0`. Note the two leading tokens, then try `2.0`. Did they change order? Try several samples and compare the variety of outcomes.
 
 <div id="temperature-dial" class="scroll-mt-24"></div>
 
-<TemperatureLab client:load />
+<TemperatureLab client:visible={{ rootMargin: '600px' }} />
+
+### What changes between temperatures 0.5, 1 and 2?
+
+This dial uses a different set of candidates from the opening example. The logit for `espresso` is 4.8 and the one for `latte` is 4.1. At temperature 1, the odds of espresso against latte are `exp(4.8 − 4.1)`, about **2 to 1**. At 0.5 the gap doubles, and the odds rise to about **4 to 1**. At 2 they fall to about **1.42 to 1**. The order stays the same at every positive temperature.
+
+Now suppose you apply top-p **after** temperature, as in the Python example. Use the same six cafe scores with a 90% cutoff.
+
+<ComparisonTable
+  caption="The smallest set reaching 90% of the cafe distribution"
+  columns={['Temperature', 'Candidates kept', 'Mass before renormalizing']}
+  rows={[
+    ['0.5', 'Espresso and latte', '93.3%'],
+    ['1', 'Espresso, latte and croissants', '91.8%'],
+    ['2', 'Espresso, latte, croissants and matcha', '90.7%'],
+  ]}
+/>
+
+A fixed top-p setting can therefore admit more choices as temperature rises. To isolate the effect of temperature, try a run with no truncation first.
 
 ---
 
-## Pruning the weird tail: why Top-P (Nucleus Sampling) beats Top-K
+<div id="pruning-the-weird-tail-why-top-p-nucleus-sampling-beats-top-k" class="scroll-mt-24" aria-hidden="true"></div>
 
-Even at a sensible temperature (`T = 0.8`), thousands of tiny `0.001%` nonsense words sit out in the long tail of a 100,000-word vocabulary. Add 10,000 tiny chances together and sooner or later a bizarre word hijacks your sentence!
+## Top-k vs. top-p (nucleus sampling)
 
-To slice off that garbage tail before rolling the weighted die, AI systems rely on one of two cutoff rules:
+Imagine the first three tokens hold 60%, 30% and 6% of the probability. The remaining 4% is spread across many candidates. How many would you keep?
 
-- **Fixed Top-K (for example, `K = 3`):** Always keep a fixed number of top choices (like the top 3 words), even when 1 word is obviously right or 5 words are equally good.
-- **Adaptive Top-P (for example, `P = 0.90`, called Nucleus Sampling):** Keep just enough top words so their probabilities add up to **90%**, shrinking automatically to 1 word on factual prompts and widening to 5 words on open creative prompts!
+Compare two rules on exactly that set of scores.
 
-Start in **Fixed Top-K (`K = 3`)** on the **Factual Prompt** below to spot the flaw, then flip to **Adaptive Top-P (`90%`)** and switch to **Open Creative Prompt**!
+- **Top-k with k = 3** keeps the first three tokens, covering 96% of the mass.
+- **[Top-p sampling](https://arxiv.org/abs/1904.09751) with p = 0.90** stops after two. They already reach 90%. Renormalizing the survivors gives the first token a two-in-three chance.
+
+What happens to the first two tokens’ relative chances? They started at `60 ÷ 30 = 2` to 1. Removing the tail divides both probabilities by the same total, so the ratio stays 2 to 1. Lowering temperature to 0.5 instead squares the ratio to 4 to 1. That is why filtering and cooling produce different kinds of concentration.
+
+Switch between the factual and creative examples. How many choices survive each rule? If the highest-scoring token is a mistake, narrowing the pool can make that mistake more likely.
 
 <div id="topk-vs-topp" class="scroll-mt-24"></div>
 
-<TopKTopPLab client:load />
+<TopKTopPLab client:visible={{ rootMargin: '600px' }} />
+
+In the first prompt, Paris alone holds 94%. Top-p at 90% keeps only Paris. In the chest example the first four choices add to 87%. Including `dust` brings the total to 95%, so five survive. Top-k at three keeps 98% of the mass for the first prompt and just 73% for the second.
+
+**Which should you tune?** Use top-k to cap how many alternatives can enter a draw. Use top-p to retain a chosen share of probability as the prompt changes. With a 94% score on a wrong answer, both greedy decoding and a 90% nucleus pick that error every time. A higher cutoff might admit a correction but supplies no way to recognize it.
 
 ---
 
-## Why smart LLMs still slip up: four real-world failure modes
+<div id="why-smart-llms-still-slip-up-four-real-world-failure-modes" class="scroll-mt-24"></div>
 
-Once you realize an LLM is picking plausible next words from one shared stream of text (rather than looking up verified records in a database), four famous real-world quirks immediately make total sense:
+## Four failures that changing temperature cannot fix
 
-1. **Confident Guessing (Hallucinations):** Asked for a private figure or obscure citation it never saw, the model smoothly invents a plausible-sounding fake source.
-2. **Lost in the Middle:** Given a giant 60-page document, models reliably recall facts near the start and end while overlooking details buried halfway through.
-3. **People-Pleasing (Sycophancy):** Nudged with a leading wrong question, models coached to sound polite can bend and agree with the mistake.
-4. **Hidden Instruction Tricks (Prompt Injection):** Because your rules and outside webpage text enter the exact same word stream, a hidden command inside outside text can hijack the reply.
+In each example, ask what evidence or authority the model would need to respond correctly.
 
-Click each failure mode below to inspect the mini-chat slip-up and toggle the engineering fix!
+1. **Hallucination.** A citation can look convincing even if the paper does not exist. Check the title, authors and publication against an independent index.
+2. **[Lost in the middle](https://arxiv.org/abs/2307.03172).** Moving the same clue within a long document can change how reliably a model uses it.
+3. **Sycophancy.** A model can agree with a mistaken premise. Ask the question again without suggesting an answer and compare both replies with the evidence.
+4. **Prompt injection.** A retrieved page can contain instructions that conflict with the task. A tool that changes an account should check permissions independently.
+
+Inspect the scripted conversations. For each proposed fix, identify one way the answer could still fail.
 
 <div id="llm-failure-modes" class="scroll-mt-24"></div>
 
-<HallucinationModesLab client:load />
+<HallucinationModesLab client:visible={{ rootMargin: '600px' }} />
+
+To test a citation assistant, put a known paper and a plausible invented title in separate requests. Save the source records, then compare several samples per request with only one setting changed. Score title and author matches separately from valid JSON. A model that reliably formats a nonexistent paper has solved the formatting problem alone.
+
+### Can the model generate several tokens in one pass?
+
+[Speculative decoding](https://arxiv.org/abs/2211.17192) lets a smaller model propose a continuation such as `espresso in town`. The target model scores those proposed positions together. In a greedy example, if the target agrees on `espresso in` but favors `London` next, keep the first two tokens, append `London` and discard any remaining draft. The next attempt starts from the corrected prefix.
+
+For random sampling, the original algorithm uses an acceptance test and a correction distribution to preserve the target distribution. Matching the most likely token alone would change it. The benefit depends on how much of the draft survives and how much the proposal and verification cost.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See Temperature Softmax, Perplexity, Nucleus Sampling & Speculative Decoding" tag="Thesis / Reference">
-  **1. Temperature-Scaled Softmax &amp; Autoregressive Factorization:** A causal language model factorizes the joint probability of a token sequence <InlineMath latex="(x_1, \dots, x_n)" /> via the chain rule of probability, sampling each token from temperature-scaled logits <InlineMath latex="\mathbf{z}_t \in \mathbb{R}^{|V|}" />:
+<DeepDive title="Calculate temperature, top-p and perplexity" tag="Thesis / Reference">
+  **1. Sequence probability.** The probability of a sequence is the product of the conditional probabilities of its tokens. To change the sampling distribution at step <InlineMath latex="t" />, divide the scores <InlineMath latex="\mathbf{z}_t" /> by a positive temperature <InlineMath latex="T" /> before softmax.
 
   <MathBlock latex="P(x_1, \dots, x_n) = \prod_{t=1}^{n} P(x_t \mid x_{<t}), \qquad P_T(v \mid x_{<t}) = \frac{\exp(z_{t,v} / T)}{\sum_{j=1}^{|V|} \exp(z_{t,j} / T)}" />
 
-  As <InlineMath latex="T \to 0^+" />, <InlineMath latex="P_T" /> converges to a Dirac delta at <InlineMath latex="\arg\max_v z_{t,v}" /> (Greedy Decoding); as <InlineMath latex="T \to \infty" />, <InlineMath latex="P_T" /> converges to the uniform distribution <InlineMath latex="1/|V|" />.
+  For finite logits and one highest score, the probability of that token approaches one as positive temperature approaches zero. If several scores tie for first place, they share the limiting mass equally. At very high temperature the probabilities approach a uniform distribution.
 
-  **2. Nucleus (Top-P) Sampling (Holtzman et al., 2020):** Rather than fixing cardinality <InlineMath latex="K" />, Nucleus Sampling selects the smallest vocabulary prefix <InlineMath latex="V^{(p)}" /> (sorted descending by probability) whose cumulative mass satisfies <InlineMath latex="\sum_{v \in V^{(p)}} P(v \mid x_{<t}) \ge p" />, then renormalizes strictly over <InlineMath latex="V^{(p)}" />.
+  **2. Nucleus sampling.** Sort tokens from highest to lowest probability. Keep the shortest prefix <InlineMath latex="V^{(p)}" /> whose mass satisfies <InlineMath latex="\sum_{v \in V^{(p)}} P(v \mid x_{<t}) \ge p" />. Divide the remaining probabilities by their sum. When the cumulative probability equals the threshold, stop there.
 
-  **3. Perplexity &amp; Speculative Decoding:** Language model quality is evaluated via **Perplexity** <InlineMath latex="\operatorname{PPL} = \exp\!\left(-\frac{1}{n}\sum_{t=1}^{n} \ln P(x_t \mid x_{<t})\right)" /> (interpretable as the model's average "effective branching factor" per token). In production serving, **Speculative Decoding** (Leviathan et al., 2023) lets a tiny draft model guess 4 to 6 tokens ahead while the giant target LLM verifies ALL of them in ONE parallel forward pass, yielding **2× to 3× faster streaming with mathematically identical output distributions!**
+  **3. Perplexity.** For a held-out sequence, <InlineMath latex="\operatorname{PPL} = \exp\!\left(-\frac{1}{n}\sum_{t=1}^{n} \ln P(x_t \mid x_{<t})\right)" /> measures how much probability the model gives to the observed tokens. If every observed token has probability 0.25, perplexity is 4. Compare models on the same data and tokenization. Perplexity alone cannot establish factual accuracy.
 </DeepDive>
 
-<DeepDive title="See Temperature + Top-P Nucleus Sampling in Pure PyTorch" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
-import torch.nn.functional as F
+<DeepDive title="Compare next-token counts at three temperatures" tag="Python">
 
-def sample_next_token(logits, temperature=0.7, top_p=0.90):
-    if temperature <= 0.0:
-        return torch.argmax(logits, dim=-1)  # Greedy decoding
+  The first loop changes only temperature. Greedy selection at zero is a separate case. The next loop applies top-p or top-k separately **after** rescaling. Compare the probabilities as well as the 1,000 draws. A rare token can go unobserved even when it has a chance. Uses PyTorch.
 
-    probs = F.softmax(logits / temperature, dim=-1)
-    sorted_probs, sorted_idx = torch.sort(probs, descending=True)
-    cum_probs = torch.cumsum(sorted_probs, dim=-1)
+  With these four scores and a 90% cutoff, at 0.5 the first two tokens hold **94.2%** and the last two are removed. At 2 the first three cover only **87.0%**, so all four remain. A fixed top-k of two keeps the same two candidates at either positive temperature.
 
-    # Keep smallest prefix whose cumulative mass reaches top_p (always keep rank 0)
-    mask = (cum_probs - sorted_probs) > top_p
-    sorted_probs[mask] = 0.0
-    sorted_probs /= sorted_probs.sum(dim=-1, keepdim=True)
-
-    pick = torch.multinomial(sorted_probs, num_samples=1)
-    return sorted_idx.gather(-1, pick)`}</CodeBlock>
+<CodeBlock language="python" filename="llm-text-generation.py">{exampleLlmTextGenerationPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Wait: why does an LLM actually ANSWER your question instead of finishing it like a webpage?**
+**Why does a model answer a question at all?**
 
-A raw pretrained Transformer trained purely on internet next-token prediction is NOT a helpful assistant yet: type *"Explain gravity to a 10-year-old"* and a raw base model might just print *"Explain magnetism to a 10-year-old"* like a list of homework prompts!
+“Explain gravity to a ten-year-old” could be the beginning of an answer or the first item on a worksheet. Both are plausible text continuations.
 
-How do labs turn raw internet autocomplete into helpful, honest, reasoning assistants (and how can YOU customize an open 70B model on a single GPU)?
-
-Next up: [Fine-Tuning, LoRA & RLHF (Post-Training)](/learn/fine-tuning-lora-rlhf/).
+Compare three replies to that prompt in [fine-tuning, LoRA and RLHF](/learn/fine-tuning-lora-rlhf/).

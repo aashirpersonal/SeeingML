@@ -5,9 +5,9 @@
   "slug": "random-forests",
   "title": "Random Forests",
   "shortTitle": "Random Forests",
-  "tagline": "Average hundreds of decorrelated decision trees trained on random bootstrap bags to crush variance and win on tabular datasets out of the box.",
-  "overview": "An interactive visual guide to Random Forests (Bagging + feature subsampling). Watch 1 jagged tree smooth into a 100-tree probability surface, draw bootstrap bags to see ~36.8% Out-of-Bag validation rows, see why max_features=sqrt(p) decorrelates trees, and compare biased MDI against Permutation Importance.",
-  "realWorldHook": "Ask one person to guess the weight of an ox at a country fair and they might miss by 200 pounds. Average 500 independent guesses and the crowd lands within a single pound. Random Forests apply that exact Wisdom of the Crowd to Decision Trees.",
+  "tagline": "Could a hundred trees repeat one mistake?",
+  "overview": "Explore random forests by tracking a customer across trees. Trace bootstrap samples, calculate out-of-bag predictions and check feature importance.",
+  "realWorldHook": "A loyal customer files six support tickets. Does every tree treat that as evidence they will leave?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,17 +15,17 @@
     {
       "id": "rf-obj-1",
       "bloom": "understand",
-      "text": "Explain how averaging many diverse Decision Trees dramatically reduces variance and smooths jagged axis-aligned boundaries without overfitting as tree count grows."
+      "text": "Explain how averaging reduces variability and why shared errors can persist as the forest grows."
     },
     {
       "id": "rf-obj-2",
       "bloom": "apply",
-      "text": "Explain Bootstrap Aggregating (Bagging) and derive why roughly 36.8% (1/e) of rows remain Out-of-Bag (OOB) for free zero-leakage validation."
+      "text": "Explain why a large bootstrap sample leaves about 36.8% of rows out of a tree and identify which trees can predict a row out of bag."
     },
     {
       "id": "rf-obj-3",
       "bloom": "analyse",
-      "text": "Contrast plain Bagging against Random Forests using Breiman's variance formula, showing why random feature subsampling (max_features) lowers pairwise tree correlation rho."
+      "text": "Compare bagging with random feature subsampling and explain how lower pairwise correlation can help a forest."
     },
     {
       "id": "rf-obj-4",
@@ -36,15 +36,15 @@
   "faq": [
     {
       "question": "Is Random Forest supervised or unsupervised, and why is it good for classification?",
-      "answer": "Random Forest is a supervised learning algorithm trained on labeled examples. It excels at classification and tabular data because averaging dozens or hundreds of diverse decision trees (each built on a bootstrap sample and random feature subset) dramatically reduces overfitting compared to a single tree."
+      "answer": "A random forest learns from labeled examples. Combining class predictions from many trees can stabilize decisions on new data, especially when different trees make different mistakes."
     },
     {
       "question": "What is the difference between Bagging and a Random Forest?",
-      "answer": "Both train many Decision Trees on random bootstrap samples of rows. Plain Bagging lets every tree consider all features at every split (producing correlated look-alike trees), whereas a Random Forest randomly restricts each split to a subset of features (commonly sqrt(p)), decorrelating the trees for much stronger variance reduction."
+      "answer": "Bagging draws new samples of rows. A random forest can also restrict the candidate features at each split. This may reduce correlation between trees, though it can make individual trees weaker."
     },
     {
       "question": "Does adding more trees (n_estimators) cause a Random Forest to overfit?",
-      "answer": "No! Unlike Gradient Boosting, growing more independent trees in a Random Forest does not overfit the training data. Variance smoothly declines and flattens out toward a steady floor; the only downside of 2,000 trees instead of 200 is extra compute time and memory."
+      "answer": "More trees tend to stabilize the average. A stable predictor can still be poor. Check validation error, memory use and latency."
     },
     {
       "question": "What is Out-of-Bag (OOB) error in Random Forests?",
@@ -56,7 +56,7 @@
     },
     {
       "question": "When should you pick Random Forests vs. Gradient Boosting (XGBoost / LightGBM)?",
-      "answer": "Random Forests are a rock-solid, parallelizable, nearly tuning-free baseline that rarely blows up on noisy data. Gradient Boosting usually squeezes out higher accuracy on clean structured competitions, but requires careful tuning of learning rate, depth, and early stopping to prevent overfitting."
+      "answer": "Random forests average independently fitted trees to reduce variability. Boosting fits a sequence of corrections. Compare validation performance, inference cost and training time for your own problem."
     }
   ],
   "sections": [
@@ -64,7 +64,7 @@
       "id": "rf-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Random Forests Explained Visually"
     },
@@ -78,13 +78,13 @@
     }
   ],
   "order": 3,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": "decision-trees",
   "nextChapterId": "gradient-boosting",
   "seo": {
     "title": "Random Forest Visualization & Interactive Guide | SeeingML",
-    "description": "See how Random Forests work visually: compare bagging, bootstrap samples, random feature subsets, out-of-bag error, and feature importance in 4 live labs.",
+    "description": "Explore random forests by tracking a customer across trees. Trace bootstrap samples, calculate out-of-bag predictions and check feature importance.",
     "keywords": [
       "random forest",
       "random forests",
@@ -96,11 +96,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/random-forests/",
     "ogTitle": "Random Forest Visualization & Interactive Guide | SeeingML",
-    "ogDescription": "See how Random Forests work visually: compare bagging, bootstrap samples, random feature subsets, out-of-bag error, and feature importance in 4 live labs.",
+    "ogDescription": "Explore random forests by tracking a customer across trees. Trace bootstrap samples, calculate out-of-bag predictions and check feature importance.",
     "ogImage": "https://seeingml.com/og/random-forests.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Random Forest Visualization & Interactive Guide | SeeingML",
-    "twitterDescription": "See how Random Forests work visually: compare bagging, bootstrap samples, random feature subsets, out-of-bag error, and feature importance in 4 live labs.",
+    "twitterDescription": "Explore random forests by tracking a customer across trees. Trace bootstrap samples, calculate out-of-bag predictions and check feature importance.",
     "twitterImage": "https://seeingml.com/og/random-forests.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -112,5 +112,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

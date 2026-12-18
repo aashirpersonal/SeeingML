@@ -7,6 +7,8 @@ const PAD = { top: 24, right: 24, bottom: 48, left: 60 };
 const PW = W - PAD.left - PAD.right;
 const PH = H - PAD.top - PAD.bottom;
 
+const MAX_ROUNDS = 35;
+
 export function ShrinkageLearningRateLab() {
   const [lrMode, setLrMode] = useState<'high' | 'low'>('high');
   const [rounds, setRounds] = useState(14);
@@ -17,8 +19,14 @@ export function ShrinkageLearningRateLab() {
   const sx = (hr: number) => Number((PAD.left + ((hr - 5.5) / 16) * PW).toFixed(1));
   const sy = (y: number) => Number((PAD.top + ((270 - y) / 270) * PH).toFixed(1));
 
+  const fullModel = useMemo(() => trainGbm1D(BIKE_TRAIN, MAX_ROUNDS, lr, 2), [lr]);
+  const best = useMemo(() => fullModel.trees.map((_, i) => ({
+    rounds: i + 1,
+    rmse: rmseGbm1D({ ...fullModel, trees: fullModel.trees.slice(0, i + 1) }, BIKE_TEST),
+  })).reduce((a, b) => a.rmse <= b.rmse ? a : b), [fullModel]);
+
   const result = useMemo(() => {
-    const model = trainGbm1D(BIKE_TRAIN, rounds, lr, 2);
+    const model = { ...fullModel, trees: fullModel.trees.slice(0, rounds) };
     const pts: string[] = [];
     for (let i = 0; i <= 64; i++) {
       const hr = 6 + (i / 64) * 15;
@@ -27,26 +35,15 @@ export function ShrinkageLearningRateLab() {
     return {
       path: pts.join(' '),
       trainRmse: rmseGbm1D(model, BIKE_TRAIN),
-      testRmse: rmseGbm1D(model, BIKE_TEST),
+      validationRmse: rmseGbm1D(model, BIKE_TEST),
     };
-  }, [rounds, lr]);
+  }, [rounds, fullModel]);
 
   const treeWord = rounds === 1 ? 'tree' : 'trees';
 
-  const takeaway =
-    lrMode === 'high'
-      ? rounds === 1
-        ? `After just 1 tree with Reckless Step Size (lr = 0.85), the model has taken one big rough swing (Practice Miss: ${result.trainRmse} bikes, Unseen Test Miss: ${result.testRmse} bikes). Slide Rounds upward to watch big leaps chase noisy blips!`
-        : rounds <= 4
-          ? `At ${rounds} ${treeWord} with Reckless Step Size (lr = 0.85), each tree jumps 85% of the way onto leftover errors. Practice Miss drops fast (${result.trainRmse} bikes), and the line is already bending toward noisy training hours.`
-          : `Overfitting in action! At ${rounds} ${treeWord} with Reckless Step Size (lr = 0.85), Practice Miss plunges to ${result.trainRmse} bikes because the curve snaps straight onto the noisy 11:00 spike and 15:00 dip. On clean unseen hours (green diamonds), Unseen Test Miss stays stuck high at ${result.testRmse} bikes! Switch to Gentle Step Size (lr = 0.15) to compare.`
-      : rounds <= 4
-        ? `Warming up gently! At ${rounds} ${treeWord} with Gentle Step Size (lr = 0.15), each tree only nudges predictions 15% of the way, so the wave has not reached the full commute peaks yet (Unseen Test Miss: ${result.testRmse} bikes). Keep sliding Rounds toward 14!`
-        : rounds <= 9
-          ? `Building momentum smoothly! At ${rounds} ${treeWord} with Gentle Step Size (lr = 0.15), small steady steps trace the real morning and evening rush hours without snapping onto noisy outliers. Unseen Test Miss improves to ${result.testRmse} bikes.`
-          : rounds <= 22
-            ? `Sweet spot! At ${rounds} ${treeWord} with Gentle Step Size (lr = 0.15), small cautious nudges smooth out the noisy 11:00 and 15:00 hours and cut Unseen Test Miss down to ${result.testRmse} bikes (beating Reckless Step Size by a wide margin!).`
-            : `Starting to overfit late! Even with Gentle Step Size (lr = 0.15), pushing all the way to ${rounds} ${treeWord} lets later trees chip away at the noisy 11:00 and 15:00 blips. Practice Miss keeps falling (${result.trainRmse} bikes), while Unseen Test Miss creeps up to ${result.testRmse} bikes, showing why we pair gentle steps with Early Stopping.`;
+  const takeaway = result.validationRmse === best.rmse
+    ? `At ${rounds} ${treeWord}, validation error reaches the lowest displayed value for this learning rate (${best.rmse} bikes). Switch rates without changing the tree count. Does the best round move?`
+    : `Each tree adds ${Math.round(lr * 100)}% of its predicted correction. Validation error is ${result.validationRmse} bikes. Compare with round ${best.rounds}, where it reaches ${best.rmse}. Which curve fits the training points more closely?`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -67,7 +64,7 @@ export function ShrinkageLearningRateLab() {
               lrMode === 'high' ? 'bg-[var(--color-domain-6)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
-            Reckless Step Size (lr = 0.85)
+            Large Step Size (lr = 0.85)
           </button>
           <button
             type="button"
@@ -84,7 +81,7 @@ export function ShrinkageLearningRateLab() {
 
       <div className="px-4 pb-2 pt-3">
         <div className="mb-2 px-1 text-[11px] text-[var(--color-text-muted)]">
-          <strong className="text-[var(--color-text)]">Try this:</strong> Slide Rounds from 1 to 35 in both modes and watch how closely the curve tracks the green unseen test diamonds!
+          <strong className="text-[var(--color-text)]">Try this:</strong> Slide Rounds from 1 to 35 in both modes and watch how closely the curve tracks the green validation diamonds.
         </div>
 
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" aria-label={`Gradient boosting fit with learning rate ${lr} and ${rounds} ${treeWord}`}>
@@ -147,7 +144,7 @@ export function ShrinkageLearningRateLab() {
           })}
 
           <text x={PAD.left + PW / 2} y={H - 7} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Filled dots = Noisy Practice Hours · Green diamonds = Clean Unseen Test Hours
+            Filled dots = Noisy Practice Hours · Green diamonds = Validation Hours
           </text>
         </svg>
       </div>
@@ -165,7 +162,7 @@ export function ShrinkageLearningRateLab() {
           id={sliderId}
           type="range"
           min={1}
-          max={35}
+          max={MAX_ROUNDS}
           step={1}
           value={rounds}
           onChange={(e) => setRounds(Number(e.target.value))}
@@ -183,10 +180,10 @@ export function ShrinkageLearningRateLab() {
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 text-center">
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Unseen Test Miss (Test RMSE)
+              Validation error (RMSE)
             </span>
-            <div className={`mt-0.5 font-mono text-base font-bold ${result.testRmse <= 30 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}`}>
-              {result.testRmse} bikes
+            <div className={`mt-0.5 font-mono text-base font-bold ${result.validationRmse <= 30 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}`}>
+              {result.validationRmse} bikes
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const CNN_PARAMS = 32 * (3 * 3 * 3 + 1); // 896 shared weights
+const CNN_PARAMS = 32 * 3 * 3 * 3; // Both layers exclude biases
 
 const SIZES = [
   {
@@ -68,7 +68,7 @@ export function MlpVsCnnParamsLab() {
             color: 'var(--color-domain-6)',
           }}
         >
-          MLP needs {ratio}× MORE weights!
+          Dense layer has about {ratio}× as many weights
         </span>
       </div>
 
@@ -174,7 +174,7 @@ export function MlpVsCnnParamsLab() {
                 />
               </div>
               <div className="mt-1 font-mono text-[11px] text-[var(--color-text-subtle)]">
-                32 × (3×3 × 3 + 1) = 896 shared weights (32 filters, each with 27 RGB weights + 1 baseline)
+                32 × 3 × 3 × 3 = 864 shared weights (biases excluded in both layers)
               </div>
             </div>
 
@@ -201,8 +201,8 @@ export function MlpVsCnnParamsLab() {
           >
             <strong className="text-[var(--color-text)]">Takeaway ({active.label}): </strong>
             A dense MLP wires a separate weight to every single color value in the {active.res}×{active.res} grid, exploding to{' '}
-            <strong className="text-[var(--color-text)]">{active.mlpParams.toLocaleString()} weights</strong> in just ONE layer (and forgetting what a cat looks like if it shifts 5 pixels left!). A CNN shares the exact same{' '}
-            <strong className="text-[var(--color-text)]">32 tiny 3×3 templates (896 weights total)</strong> across the entire image at every resolution!
+            <strong className="text-[var(--color-text)]">{active.mlpParams.toLocaleString()} weights</strong> in one layer. A CNN shares the exact same{' '}
+            <strong className="text-[var(--color-text)]">32 tiny 3×3 templates (864 weights total)</strong> across the entire image at every resolution!
           </div>
         </div>
       </div>

@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "nn-q1",
       "type": "multiple-choice",
-      "question": "Inside a single neuron (Perceptron) computing z = w₁x₁ + w₂x₂ + b, what do the weights (w₁, w₂) and bias (b) do to the straight decision line?",
+      "question": "A single neuron computes z = 2x1 + 3x2 + b and predicts class 1 when z > 0. If you raise b from 0 to 6 while keeping both weights fixed, how does the decision boundary change?",
       "options": [
-        "Weights tilt the angle of the straight decision line, while bias slides the line back and forth to make the neuron more or less picky",
-        "Weights turn straight lines into circles, while bias deletes noisy data points",
-        "Bias rotates the line by 90 degrees while weights have no effect on the line",
-        "Both simply copy the raw input numbers unchanged"
+        "It shifts parallel with the same slope and expands the class 1 region.",
+        "It bends into a curved boundary instead of staying a single straight line.",
+        "It rotates to a steeper slope around the origin while keeping zero fixed.",
+        "It shifts parallel with the same slope and shrinks the class 1 region."
       ],
       "correct": 0,
-      "explanation": "Changing the weights changes how much each clue counts, which tilts the angle of the straight decision line. Changing the bias shifts the starting baseline up or down, sliding the line across the chart to make the score harder or easier to cross zero.",
+      "explanation": "The weights fix the straight boundary's slope, while the bias slides it parallel without rotating. Raising b from 0 to 6 increases z everywhere by 6, expanding the region where z > 0.",
       "linkedObjective": "nn-obj-1"
     },
     {
       "id": "nn-q2",
       "type": "multiple-choice",
-      "question": "Why is a single Perceptron mathematically stuck at 3 out of 4 (75%) accuracy on the XOR staircase switch puzzle?",
+      "question": "A single neuron with a sigmoid output is trained on a two-sensor alarm that triggers only when exactly one sensor is on (XOR), yet it still misclassifies states after 500 training steps. Why will 5,000 more training steps not solve this model?",
       "options": [
-        "Because one neuron can only draw one straight line, and no single straight line can separate opposite diagonal corners",
-        "Because the XOR puzzle needs more rounds of training",
-        "Because single neurons cannot use negative weights",
-        "Because the XOR puzzle has too many switches to fit on one chart"
+        "Sigmoid outputs stay positive, so the bias cannot shift the cutoff line.",
+        "A single neuron cannot learn one positive weight and one negative weight.",
+        "Four binary examples are too few for gradient descent to fit a classifier.",
+        "One neuron draws one straight boundary, which cannot isolate opposite corners."
       ],
-      "correct": 0,
-      "explanation": "No matter how you rotate or slide one straight cut, putting both green ON corners on one side always traps an OFF corner on the wrong side. Adding a hidden layer of 2 neurons lets the network combine two straight fences into a green diagonal ribbon and solve all 4 corners (100%).",
+      "correct": 3,
+      "explanation": "A single neuron cuts the 2D input plane with one straight line, so extra training cannot put (0, 1) and (1, 0) on one side while keeping (0, 0) and (1, 1) on the other. Adding a hidden layer combines two straight cuts to solve XOR.",
       "linkedObjective": "nn-obj-2"
     },
     {
       "id": "nn-q3",
       "type": "true-or-false",
-      "statement": "Adding more ReLU hidden neurons inserts more bendable hinge joints into the line, allowing a neural network to trace practically any smooth curve.",
+      "statement": "To fit a continuous daily temperature curve over a 24-hour span, a network with one hidden layer of ReLU neurons and a linear output can match the curve within any small target error given enough hidden neurons and tuned weights and biases.",
       "correct": true,
-      "explanation": "True! That is the exact visual idea behind the Universal Approximation Theorem: connecting enough straight hinged sticks (ReLU neurons) lets a network follow almost any smooth curve as closely as needed.",
+      "explanation": "Each ReLU hidden neuron adds a bendable hinge joint to the piecewise-linear output. Summing enough placed hinges lets one hidden layer approximate any continuous curve on a bounded interval as closely as needed.",
       "linkedObjective": "nn-obj-3"
     },
     {
       "id": "nn-q4",
       "type": "multiple-choice",
-      "question": "If one huge flat hidden layer can theoretically trace any curve, why do modern deep neural networks stack many layers deep instead?",
+      "question": "You are modeling traffic signs built from shared edges, corners, and simple shapes. Why can a deep multi-layer network represent this kind of structured pattern with fewer parameters than one wide hidden layer?",
       "options": [
-        "Stacking layers builds reusable building blocks step by step (pixels -> edges -> parts -> full objects), needing far fewer weights than one giant flat layer",
-        "Because shallow single-layer networks cannot run on modern computers",
-        "Because deeper layers remove the need for any training examples",
-        "Because the Universal Approximation Theorem stops working on 2D charts"
+        "A single wide hidden layer cannot approximate smooth curves or sharp corners.",
+        "Stacking layers eliminates the need to learn bias terms on hidden neurons.",
+        "Adding extra layers removes the need for non-linear activations below them.",
+        "Later layers can reuse simple shared features learned by earlier layers."
       ],
-      "correct": 0,
-      "explanation": "Depth lets early layers learn shared simple shapes like edges and curves, which middle layers assemble into reusable parts like wheels. Because those exact same parts work across bicycles, scooters, cars, and buses, a deep network solves hard real-world tasks with far fewer total weights.",
+      "correct": 3,
+      "explanation": "When a problem has reusable hierarchical structure, deeper layers can combine shared low-level parts instead of learning every variation separately. That efficiency relies on suitable structure and does not apply automatically to unstructured patterns.",
       "linkedObjective": "nn-obj-4"
     }
   ]

@@ -4,107 +4,133 @@ chapterId: "normalisation-scaling"
 type: "narrative"
 order: 1
 title: "Feature Scaling and Normalization Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 8
 keyPoints:
-  - "Whenever one column is measured in tens (Age) and another in tens of thousands (Annual Salary), the big-unit column completely hijacks distance formulas and weight penalties."
-  - "Min-Max (0 to 1) breaks badly if one outlier enters, crushing all normal rows into 0.00 to 0.08. Standard (Z-Score) is a strong clean default, while Robust Scaling (Median and middle half) shrugs off outliers."
-  - "Feature scaling turns stretched, narrow mistake canyons into smooth circular bowls so gradient descent walks straight to the lowest error in a fraction of the steps."
-  - "Distance, gradient, and spread models (KNN, Ridge/Lasso, Neural Nets, PCA) need scaling; decision tree models (Random Forests, XGBoost) do not. Always compute scaling rulers on Practice (Training) rows only."
+  - "A change of units alone can change who looks closest when distance treats each numerical unit equally."
+  - "Min-max scaling uses the extremes, standardization uses the mean and standard deviation, and robust scaling uses the median and interquartile range."
+  - "Scaling can speed up gradient descent. Two identical standardized columns still provide just one independent direction."
+  - "Fit each scaler on training data alone. Check whether scaling helps for your model. Ordinary threshold splits in a decision tree usually preserve the same order."
 ---
 
+import exampleFeatureScalingNormalizationPy from './feature-scaling-normalization.py?raw';
 import { WhyScaleMattersLab } from '@components/labs/scaling/WhyScaleMattersLab';
 import { ThreeScalersLab } from '@components/labs/scaling/ThreeScalersLab';
 import { GradientBowlScalingLab } from '@components/labs/scaling/GradientBowlScalingLab';
 import { WhichModelsNeedScalingLab } from '@components/labs/scaling/WhichModelsNeedScalingLab';
 
-Suppose a bank recommends savings plans by finding the most similar customer to **you** (age **28**, earning **£52,000**). Two candidates sit in the database:
+**Feature scaling** changes the units a model uses to compare inputs. Min-max normalization measures a value relative to a range. Standardization measures how many standard deviations it sits from the mean. Can that choice change who counts as your nearest neighbour?
 
-- **Candidate B:** Age **62**, earning **£52,400** (nearly identical salary, 34 years older).
-- **Candidate C:** Age **29**, earning **£58,000** (same life stage, £6k higher salary).
+You’re 28 and earn £52,000. A bank is looking for a similar customer.
 
-Putting every column onto a fair, shared scale, known as **feature scaling** (**normalization** and **standardization**), stops giant numbers from overpowering smaller clues when a model measures similarity or adjusts its weights.
+- **B** is 62 and earns £52,400.
+- **C** is 29 and earns £58,000.
 
-Clearly Candidate C is far closer to a 28-year-old. Toggle between **Unscaled** and **Scaled** below to watch the geometry snap into proportion and see why raw math disagrees until both clues speak the same language.
+B is 34 years older but earns just £400 more. C is only a year older but earns £6,000 more. A straight-line distance gives a one-pound change the same weight as one year if you feed it those raw numbers.
+
+Choose **Unscaled** and check which customer wins. Before switching to **Scaled**, predict the result if 12 years and £18,000 each count as one unit.
 
 <div id="why-scale-matters" class="scroll-mt-24"></div>
 
 <WhyScaleMattersLab client:load />
 
-Because £6,000 numerically swamps 34 years by nearly 200-to-1, **unscaled distance effectively deletes Age from your dataset**. Rescaling every feature to a shared scale restores equal footing immediately.
+**Try changing only the salary unit.** In pounds, B’s distance is √(34² + 400²) ≈ 401, compared with about 6,000 for C. In thousands of pounds, B’s distance becomes √(34² + 0.4²) ≈ 34 and C’s becomes √(1² + 6²) ≈ 6.1. C wins without a single customer changing jobs.
+
+The scaled lab uses training spreads of 12 years and £18,000. Divide each gap by its spread before squaring and the distances become 2.83 for B and 0.34 for C. Converting both salaries and their spread to thousands now leaves the answer unchanged. [A nearest-neighbour example](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_scaling_importance.html) shows how strongly the choice of units can change a model. Whether the new ranking helps depends on what you want to predict.
 
 ---
 
 ## Normalization vs. Standardization: Min-Max, Z-Score & RobustScaler
 
-Three scalers cover 95% of real machine learning workflows:
-- **Min-Max Normalization (0 to 1):** Squishes the smallest value to `0` and the largest value to `1`. Great for fixed-range clues like pixel brightness or bounded audio, yet fragile if even one extreme outlier appears.
-- **Standardization (Z-Score):** Centers the typical average at `0` and measures how many typical spread steps (standard deviations) each value sits above or below average. A reliable everyday default for clean data.
-- **Robust Scaling (Median & Middle Half, or IQR):** Centers on the middle value (median) and measures spread using only the middle 50% of rows (called the interquartile range, or **IQR**), so extreme outliers cannot crush ordinary rows.
+Compare three common ways to put age and salary on a more useful scale.
+- **[Min-max scaling](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.MinMaxScaler.html)** maps the training minimum and maximum to 0 and 1 for a nonconstant feature. New values may go outside that interval.
+- **[Standardization](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html)** subtracts the training mean and divides by the training standard deviation for a nonconstant column. One unit then represents one training standard deviation.
+- **[Robust scaling](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.RobustScaler.html)** usually subtracts the median and divides by the interquartile range. This makes the scale less sensitive to an extreme salary. The salary itself can still be extreme.
 
-Toggle through all three scalers below with the **£520k CEO Outlier** turned on to see how the 10 ordinary workers bunch up or spread cleanly across the model's working window.
+Try all three methods with the **£520k CEO Outlier** turned on. Predict what will happen to the highest of the other ten salaries when you switch that one data point off.
 
 <div id="three-scalers" class="scroll-mt-24"></div>
 
-<ThreeScalersLab client:load />
+<ThreeScalersLab client:visible={{ rootMargin: '600px' }} />
+
+### Follow the £66,000 salary through all three scalers
+
+Refit each scaler twice, first on the ten workers, then including the CEO. The £66,000 salary stays fixed. Its z-score even changes sign because the mean rises from £46,400 to about £89,455.
+
+<ComparisonTable caption="Where £66,000 lands using the lab’s training salaries" columns={["Method","Without CEO","With CEO","Calculation with CEO in £ thousands"]} rows={[
+  ["Min-max","1.00","0.077","(66 − 28) / (520 − 28)"],
+  ["Standardization","1.66","−0.17","(66 − 89.45) / 136.62"],
+  ["Robust scaling","1.11","0.88","(66 − 48) / 20.5"]
+]} />
+
+If the CEO first arrives **after** fitting on ten salaries, use the original range. The CEO’s min-max value becomes (520 − 28) / (66 − 28) ≈ **12.95**. Clipping it to 1 would make £520,000 indistinguishable from £66,000 on this feature. If a physical limit is known in advance, such as 255 for an unsigned 8-bit pixel, dividing by that fixed limit avoids estimating a maximum.
+
+**Which comparison matters?** Choose min-max scaling when the endpoints are meaningful and stable. Try standardization when you want a typical fluctuation in salary to count about as much as a typical fluctuation in age. If a few salaries set the scale for everyone else, compare the robust version on validation data. None of these choices turns a skewed distribution into a bell curve.
+
+Here normalization means min-max scaling of a column. In text search you may instead encounter [unit normalization](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.Normalizer.html), which divides each nonzero **row** by its length. That preserves direction and discards magnitude.
 
 <Callout type="warning">
-  <strong>Always fit your scaler on Practice (Training) rows only.</strong> Compute your scaling minimums, maximums, averages, or medians strictly on the Training rows, then freeze those numbers and reuse that exact ruler on your Unseen Test rows. Scaling the entire dataset before splitting lets future exam clues leak into training and makes your test score look artificially rosy.
+  <strong>Split before fitting.</strong> Fit the scaler on the training rows and reuse it unchanged on validation and test rows. For cross-validation, put the scaler and model in the same pipeline so each fold estimates its own scaling parameters. Otherwise validation values can influence training.
 </Callout>
 
 ---
 
-## Why neural networks and linear models train dramatically faster after scaling
+<div id="why-neural-networks-and-linear-models-train-dramatically-faster-after-scaling" class="scroll-mt-24"></div>
 
-Many models learn by rolling downhill inside a mistake bowl, taking small adjustment steps called **gradient descent** until they reach the lowest error at the bottom. If one column is 1,000× bigger than another, a tiny weight tweak on `Salary (£50,000)` causes a massive swing in predictions while the same tweak on `Age (30)` barely moves anything, stretching the bowl into a narrow canyon where the ball bounces wildly side to side!
+## When scaling speeds up linear models and neural networks, and when correlation slows them down
 
-Toggle between **Unscaled (Steep Canyon)** and **Scaled (Smooth Bowl)** below, then step forward to watch the ball stop bouncing off the walls and walk straight to the lowest error.
+In linear regression, adding 0.01 to the weight on a £52,000 salary moves the prediction by 520. Adding 0.01 to the weight on age 28 moves it by 0.28. Squared error can rise steeply in one direction and barely change in another. Gradient descent multiplies both slopes by one learning rate. Why can’t we just raise it until the slow weight catches up?
+
+Set the step counter to zero. Take one step in **Unscaled** and watch which coordinate crosses the centre. Compare **Scaled**, then **Scaled and correlated** at the same step.
 
 <div id="gradient-bowl" class="scroll-mt-24"></div>
 
-<GradientBowlScalingLab client:load />
+<GradientBowlScalingLab client:visible={{ rootMargin: '600px' }} />
+
+**The steep direction limits the learning rate.** In the unscaled experiment, one unit from the minimum along the steep axis gives a slope of 2. At the lab’s learning rate of 0.9, a step moves 1.8 units, crossing the minimum and leaving 0.8 units to go in the other direction. Raise the rate to 1 and you would bounce between +1 and −1 forever. Go higher and the swings grow. On the shallow axis, the same 0.9 rate closes only 0.9 × 0.095 = **8.55%** of the gap.
+
+**Equal scales help when the columns are uncorrelated here.** Each step now removes **90%** of the remaining gap along either axis. But if the columns nearly duplicate each other, raising one weight while lowering the other barely affects predictions. At correlation 0.99, the slope one unit along this shallow direction is just 0.01. Each step closes **0.9%** of that gap. With exact copies, the two columns give only one independent direction, a [rank](/learn/vector-spaces-basis/) of one. No learning rate can identify two separate effects from them.
+
+**What carries over to a neural network?** Each first-layer unit starts with a weighted sum. For one example, the gradient of a weight equals the incoming error signal at that sum times its input. Feed in 52,000 and 28, and the salary weight gets a much bigger update at the same learning rate. Scaling can bring typical updates closer together. The best rate still depends on the network and optimizer.
 
 ---
 
 ## Which models need scaling (and which don't)?
 
-Not every algorithm cares about units. Models that measure **straight-line distances**, **roll downhill** to tune weights, or **penalize large weights** (like K-Nearest Neighbors, Ridge and Lasso regression, Neural Networks, and PCA) all rely on fair feature scales. Meanwhile, **decision tree models** (like Decision Trees, Random Forests, and XGBoost) only check one column at a time using sorted threshold cutoffs, so stretching a column by 1,000× never changes which rows go left or right.
+Compare models that use distances, penalties on weights or input variance with an ordinary decision tree. Multiplying a column by a positive constant preserves its ordering, so the same threshold partitions remain available to an exact axis-aligned tree. Distance rankings can change.
 
-Try multiplying Salary by 1,000 in the quick comparison below, then filter the six everyday models to build a crisp mental checklist.
+Try multiplying Salary by 1,000 in the quick comparison below, then filter the six everyday models to see which decisions changed.
 
 <div id="which-models" class="scroll-mt-24"></div>
 
-<WhichModelsNeedScalingLab client:load />
+<WhichModelsNeedScalingLab client:visible={{ rootMargin: '600px' }} />
+
+<ComparisonTable caption="How to choose a scaling comparison for validation" columns={["Model","What the units change","What to compare"]} rows={[
+  ["KNN or RBF SVM","Distances between rows","Standardized features versus domain-specific weights"],
+  ["Ridge or Lasso","Penalty for the same change in prediction","Scale first, then tune penalty strength"],
+  ["Neural network","Size of the first layer’s gradient steps","Compare training curves at suitable learning rates"],
+  ["PCA","Which features supply most variance","Raw units versus equal starting variances"],
+  ["Decision tree or random forest","Threshold labels usually change while the split groups stay the same","Start with raw units"]
+]} />
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the three scaling formulas, condition numbers & L2 penalty bias" tag="Thesis / Reference">
-  **1. The Three Standard Transformations (all parameters estimated strictly on Training Set):**
+  **Scaling formulas.** Estimate every quantity on training rows. Check for a zero range, standard deviation or interquartile range before dividing. A feature with many repeated values can have zero interquartile range even when its extremes differ.
 
   <MathBlock latex="x_{\text{minmax}} = \frac{x - x_{\min}}{x_{\max} - x_{\min}}, \qquad x_{\text{z}} = \frac{x - \bar{x}}{s}, \qquad x_{\text{robust}} = \frac{x - \text{median}(x)}{Q_3 - Q_1}" />
 
-  **2. Optimization Condition Number:** For quadratic loss <InlineMath latex="\frac{1}{2}\mathbf{w}^\top \mathbf{H} \mathbf{w}" />, gradient descent convergence rate depends on the **condition number** <InlineMath latex="\kappa(\mathbf{H}) = \lambda_{\max}/\lambda_{\min}" />. When feature scales differ by <InlineMath latex="10^3" />, <InlineMath latex="\kappa" /> grows by <InlineMath latex="10^6" />, requiring orders of magnitude more steps (or adaptive optimizers like Adam / L-BFGS). Standardizing features drives <InlineMath latex="\kappa" /> close to 1.
+  **Conditioning.** In a positive definite quadratic, the [condition number](https://numpy.org/doc/stable/reference/generated/numpy.linalg.cond.html) in the Euclidean norm is the ratio of the largest to the smallest curvature. For two standardized columns with correlation 0.99 the curvatures are proportional to 1.99 and 0.01. Their ratio is 199 even after scaling.
 
-  **3. Why Ridge & Lasso Require Scaling:** Penalized regression adds <InlineMath latex="\lambda \sum w_j^2" /> (or <InlineMath latex="\lambda \sum |w_j|" />). If feature <InlineMath latex="x_1" /> is measured in kilometres and <InlineMath latex="x_2" /> in metres, equivalent effects require a 1,000× larger weight on kilometres, causing the penalty to crush the kilometre feature unfairly while leaving metres untouched.
+  **Ridge and Lasso penalties.** Consider two equivalent models using kilometres and metres respectively. To produce the same effect, the coefficient for kilometres must be 1,000 times as large. The absolute penalty on that coefficient becomes 1,000 times larger and the squared penalty one million times larger if you keep the same penalty strength.
 </DeepDive>
 
-<DeepDive title="See leak-free scaling inside a Pipeline in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler, RobustScaler
-from sklearn.neighbors import KNeighborsClassifier
+<DeepDive title="Compare two scalers after one extreme reading" tag="Python">
 
-# Standard default for clean numeric columns
-clean_pipe = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=5))
+  Remove the multiplier on the first training value and compare the two scale estimates again. Uses scikit-learn.
 
-# Outlier-safe default for skewed money/traffic columns
-robust_pipe = make_pipeline(RobustScaler(), KNeighborsClassifier(n_neighbors=5))
-
-# Fit strictly on X_train; transform X_test using frozen training stats
-robust_pipe.fit(X_train, y_train)
-print("Honest test score:", round(robust_pipe.score(X_test, y_test), 3))`}</CodeBlock>
+<CodeBlock language="python" filename="feature-scaling-normalization.py">{exampleFeatureScalingNormalizationPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Next step: how machines measure similarity and distance**
-
-Now that every clue sits on an honest scale, how does a search engine, music recommender, or AI embedding actually judge whether two items are "similar"? Next up in [Distance Metrics & Cosine Similarity](/learn/similarity-distance/), we compare straight-line distance, city-block distance, Cosine angle, and why high dimensions distort everyday geometry.
+How should a recommender compare two items once you have chosen units? [Distance Metrics & Cosine Similarity](/learn/similarity-distance/) tests three ways to measure distance and another way to compare direction.

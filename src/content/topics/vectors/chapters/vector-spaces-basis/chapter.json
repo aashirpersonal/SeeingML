@@ -5,9 +5,9 @@
   "slug": "vector-spaces-basis",
   "title": "Vector Spaces, Span & Basis",
   "shortTitle": "Span, Basis & Rank",
-  "tagline": "See how two basis arrows tile an entire 2D plane, watch dependent columns collapse into a 1D rail, and rotate rulers like PCA.",
-  "overview": "An interactive visual guide to Vector Spaces, Linear Combinations, Span, Linear Independence, Basis, and Matrix Rank for Machine Learning. Hit target pins using linear combinations, witness rank collapse from collinear features, rotate orthonormal rulers without moving a data point, and inspect rank in real ML tables and LoRA.",
-  "realWorldHook": "Adding both Distance_km and Distance_miles to your dataset gives you two columns, yet zero extra dimensions, and crashes standard regression.",
+  "tagline": "What happens when two controls move a point along the same line? Try to reach a destination off that line.",
+  "overview": "Steer a point with two arrows, change its coordinates and see why duplicate features leave matrix rank unchanged. Connect low-rank updates to LoRA.",
+  "realWorldHook": "Your delivery spreadsheet lists the same distance twice, in kilometres and miles. Can a model tell how much credit each column deserves?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -20,12 +20,12 @@
     {
       "id": "vs-obj-2",
       "bloom": "analyse",
-      "text": "Distinguish linearly independent vectors (full-dimension span) from linearly dependent vectors (collapsed subspace) and connect dependence directly to multicollinearity."
+      "text": "Tell spanning from independence and explain why redundant columns make fitted coefficients ambiguous."
     },
     {
       "id": "vs-obj-3",
       "bloom": "apply",
-      "text": "Explain Change of Basis geometrically: rotating orthonormal basis rulers gives the exact same physical point cleaner, compressed coordinates (as in PCA)."
+      "text": "Compute coordinates in an orthonormal basis and explain what is lost only after a coordinate is discarded."
     },
     {
       "id": "vs-obj-4",
@@ -39,7 +39,7 @@
       "answer": "The Span of a set of vectors is every point in space you can reach by stretching, shrinking, flipping, and adding those vectors together (a*v1 + b*v2 + ...). Two non-parallel 2D vectors span the entire flat 2D plane; two parallel vectors only span a 1D line."
     },
     {
-      "question": "Why does linear dependence break Linear Regression?",
+      "question": "What happens to linear regression when columns are linearly dependent?",
       "answer": "When one feature column is an exact linear combination of others (such as keeping both kilometres and miles, or all one-hot categories plus an intercept), the feature matrix becomes rank-deficient and X^T X becomes singular (non-invertible), meaning infinitely many weight combinations give identical predictions."
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "question": "How is Matrix Rank related to LoRA in modern LLMs?",
-      "answer": "Matrix Rank counts the true number of independent dimensions in a matrix. LoRA intentionally restricts huge weight updates (like 4096 x 4096) to a tiny rank-r product (e.g., r = 8 or 16), saving over 99% of trainable parameters while preserving adaptation quality."
+      "answer": "LoRA learns an update as a product of two smaller matrices. The shared inner dimension bounds the rank of that update. The original weights can remain full rank."
     }
   ],
   "sections": [
@@ -56,7 +56,7 @@
       "id": "vs-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Vector Spaces, Span & Basis Explained Visually"
     },
@@ -70,13 +70,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": "vectors-dot-products",
   "nextChapterId": "matrix-multiplication",
   "seo": {
-    "title": "Vector Space, Span & Basis Explained Visually | SeeingML",
-    "description": "See vector spaces, linear combinations, span, basis, and matrix rank interactively: collapse dependent axes and connect low rank directly to PCA and LoRA.",
+    "title": "Vector Spaces, Span, Basis and Matrix Rank | SeeingML",
+    "description": "Steer a point with two arrows, change its coordinates and see why duplicate features leave matrix rank unchanged. Connect low-rank updates to LoRA.",
     "keywords": [
       "vector space",
       "span linear algebra",
@@ -86,12 +86,12 @@
       "linear algebra for machine learning"
     ],
     "canonicalUrl": "https://seeingml.com/learn/vector-spaces-basis/",
-    "ogTitle": "Vector Space, Span & Basis Explained Visually | SeeingML",
-    "ogDescription": "See vector spaces, linear combinations, span, basis, and matrix rank interactively: collapse dependent axes and connect low rank directly to PCA and LoRA.",
+    "ogTitle": "Vector Spaces, Span, Basis and Matrix Rank | SeeingML",
+    "ogDescription": "Steer a point with two arrows, change its coordinates and see why duplicate features leave matrix rank unchanged. Connect low-rank updates to LoRA.",
     "ogImage": "https://seeingml.com/og/vector-spaces-basis.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Vector Space, Span & Basis Explained Visually | SeeingML",
-    "twitterDescription": "See vector spaces, linear combinations, span, basis, and matrix rank interactively: collapse dependent axes and connect low rank directly to PCA and LoRA.",
+    "twitterTitle": "Vector Spaces, Span, Basis and Matrix Rank | SeeingML",
+    "twitterDescription": "Steer a point with two arrows, change its coordinates and see why duplicate features leave matrix rank unchanged. Connect low-rank updates to LoRA.",
     "twitterImage": "https://seeingml.com/og/vector-spaces-basis.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -103,5 +103,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

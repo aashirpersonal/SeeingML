@@ -60,7 +60,7 @@ export function KnnRadiusLab() {
       takeaway = `Outlier overruled! Polling K = ${k} neighbors lets the surrounding Light Roast beans outvote the stray Dark bean (${res.lightScore} Light vs. ${res.darkScore} Dark).`;
     }
   } else if (k === 1) {
-    takeaway = `At K = 1, your mystery cup copies its single closest coffee (${res.winner} Roast, distance ${res.radius}). Drag "?" next to the labeled Noisy Outlier in the top-left Dark zone (or click "Test Noisy Outlier") to see why trusting just 1 neighbor is risky.`;
+    takeaway = `At K = 1, your mystery cup copies its single closest coffee (${res.winner} Roast, distance ${res.radius}). Drag "?" next to the labeled Noisy Outlier in the top-left Dark zone (or click "Try Noisy Outlier") to see why trusting just 1 neighbor is risky.`;
   } else if (k >= 11) {
     takeaway = `With K = ${k}, the search ring pulls in ${k} of all 22 coffees (${res.lightScore} Light vs. ${res.darkScore} Dark, predicting ${res.winner} Roast). Notice how wide the circle stretches, blurring smaller local pockets.`;
   } else {
@@ -256,7 +256,7 @@ export function KnnRadiusLab() {
               }}
               className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
             >
-              Test Noisy Outlier
+              Try Noisy Outlier
             </button>
             <button
               type="button"

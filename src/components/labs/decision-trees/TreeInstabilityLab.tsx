@@ -92,7 +92,7 @@ export function TreeInstabilityLab() {
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#c45c5c]" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 4: Two Weaknesses of a Single Decision Tree
           </span>
@@ -109,7 +109,7 @@ export function TreeInstabilityLab() {
             onClick={() => setMode('instability')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
               mode === 'instability'
-                ? 'bg-[#c45c5c] text-white'
+                ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -121,7 +121,7 @@ export function TreeInstabilityLab() {
             onClick={() => setMode('staircase')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
               mode === 'staircase'
-                ? 'bg-[#c45c5c] text-white'
+                ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -139,7 +139,7 @@ export function TreeInstabilityLab() {
             <button
               type="button"
               onClick={() => setFlipped((f) => !f)}
-              className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
+              className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-bg)]"
             >
               {flipped ? 'Reset to Original 24 Loans' : 'Tweak Just 3 Borderline Loans'}
             </button>
@@ -147,16 +147,16 @@ export function TreeInstabilityLab() {
 
           <div className="mb-2 flex flex-wrap items-center gap-3 px-1 text-[11px] text-[var(--color-text-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#4aaa80]" aria-hidden="true" />
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
               Approved
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c45c5c]" aria-hidden="true" />
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
               Rejected
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[#d4904a] bg-[#d4904a]/20"
+                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[var(--color-domain-5)] bg-[var(--color-domain-5)]/20"
                 aria-hidden="true"
               />
               {flipped ? 'Amber Ring = 3 Flipped Borrowers' : 'Amber Ring = 3 Borderline Rows to Tweak'}
@@ -186,7 +186,7 @@ export function TreeInstabilityLab() {
                   y={y}
                   width={Number((sx(r.xMax) - x).toFixed(1))}
                   height={Number((sy(r.yMin) - y).toFixed(1))}
-                  fill={r.approved ? '#4aaa80' : '#c45c5c'}
+                  fill={r.approved ? 'var(--color-domain-4)' : 'var(--color-domain-6)'}
                   fillOpacity={0.18}
                   stroke="var(--color-text-subtle)"
                   strokeDasharray="4 2"
@@ -267,7 +267,7 @@ export function TreeInstabilityLab() {
                         cx={cx}
                         cy={cy}
                         r={11.5}
-                        fill="#d4904a"
+                        fill="var(--color-domain-5)"
                         fillOpacity={flipped ? 0.28 : 0.16}
                       />
                       <circle
@@ -275,7 +275,7 @@ export function TreeInstabilityLab() {
                         cy={cy}
                         r={10.5}
                         fill="none"
-                        stroke="#d4904a"
+                        stroke="var(--color-domain-5)"
                         strokeWidth={flipped ? '2.4' : '1.8'}
                         strokeDasharray={flipped ? undefined : '3 2'}
                       />
@@ -285,7 +285,7 @@ export function TreeInstabilityLab() {
                     cx={cx}
                     cy={cy}
                     r={5.2}
-                    fill={p.approved ? '#4aaa80' : '#c45c5c'}
+                    fill={p.approved ? 'var(--color-domain-4)' : 'var(--color-domain-6)'}
                     stroke="var(--color-bg)"
                     strokeWidth="1.6"
                   />
@@ -338,7 +338,7 @@ export function TreeInstabilityLab() {
                 onClick={() => setStairDepth('shallow')}
                 className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                   stairDepth === 'shallow'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -350,7 +350,7 @@ export function TreeInstabilityLab() {
                 onClick={() => setStairDepth('jagged')}
                 className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                   stairDepth === 'jagged'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -362,7 +362,7 @@ export function TreeInstabilityLab() {
           <div className="mb-2 flex flex-wrap items-center gap-3 px-1 text-[11px] text-[var(--color-text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[#4aaa80]"
+                className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[var(--color-domain-4)]"
                 aria-hidden="true"
               />
               True Diagonal Rule
@@ -373,7 +373,7 @@ export function TreeInstabilityLab() {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[#c45c5c] bg-[#c45c5c]/20"
+                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[var(--color-domain-6)] bg-[var(--color-domain-6)]/20"
                 aria-hidden="true"
               />
               Coral Ring = Staircase Corner Error
@@ -393,7 +393,7 @@ export function TreeInstabilityLab() {
                   y={PAD.top}
                   width={Number((sx(s.x2) - sx(s.x1)).toFixed(1))}
                   height={Number((sy(s.y) - PAD.top).toFixed(1))}
-                  fill="#4aaa80"
+                  fill="var(--color-domain-4)"
                   fillOpacity={0.16}
                 />
                 <rect
@@ -401,7 +401,7 @@ export function TreeInstabilityLab() {
                   y={sy(s.y)}
                   width={Number((sx(s.x2) - sx(s.x1)).toFixed(1))}
                   height={Number((PAD.top + PH - sy(s.y)).toFixed(1))}
-                  fill="#c45c5c"
+                  fill="var(--color-domain-6)"
                   fillOpacity={0.14}
                 />
                 <line
@@ -431,7 +431,7 @@ export function TreeInstabilityLab() {
               y1={sy(88)}
               x2={sx(800)}
               y2={sy(24)}
-              stroke="#4aaa80"
+              stroke="var(--color-domain-4)"
               strokeWidth="2.4"
               strokeDasharray="6 4"
             />
@@ -481,15 +481,15 @@ export function TreeInstabilityLab() {
                 <g key={pt.id}>
                   {!pt.correct && (
                     <>
-                      <circle cx={cx} cy={cy} r={10.5} fill="#c45c5c" fillOpacity={0.22} />
-                      <circle cx={cx} cy={cy} r={9.5} fill="none" stroke="#c45c5c" strokeWidth="2" />
+                      <circle cx={cx} cy={cy} r={10.5} fill="var(--color-domain-6)" fillOpacity={0.22} />
+                      <circle cx={cx} cy={cy} r={9.5} fill="none" stroke="var(--color-domain-6)" strokeWidth="2" />
                     </>
                   )}
                   <circle
                     cx={cx}
                     cy={cy}
                     r={4.8}
-                    fill={pt.approved ? '#4aaa80' : '#c45c5c'}
+                    fill={pt.approved ? 'var(--color-domain-4)' : 'var(--color-domain-6)'}
                     stroke="var(--color-bg)"
                     strokeWidth="1.5"
                   />

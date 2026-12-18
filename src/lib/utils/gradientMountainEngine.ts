@@ -152,7 +152,7 @@ export const OPTIMIZER_META: Record<OptimizerId, OptimizerMeta> = {
     lightColor: '#c43e3e',
     hexDark: 0xe06c6c,
     hexLight: 0xc43e3e,
-    role: 'Steps strictly opposite the local slope under its feet.',
+    role: 'Steps against the current gradient estimate.',
   },
   momentum: {
     id: 'momentum',
@@ -162,7 +162,7 @@ export const OPTIMIZER_META: Record<OptimizerId, OptimizerMeta> = {
     lightColor: '#bd6d14',
     hexDark: 0xe5a04b,
     hexLight: 0xbd6d14,
-    role: 'Builds heavy bowling-ball inertia that cancels opposite bounces.',
+    role: 'Carries part of the previous motion into the next step. Opposing gradients can cancel.',
   },
   adam: {
     id: 'adam',
@@ -172,7 +172,7 @@ export const OPTIMIZER_META: Record<OptimizerId, OptimizerMeta> = {
     lightColor: '#5647b8',
     hexDark: 0x8b7fe8,
     hexLight: 0x5647b8,
-    role: 'Combines Momentum with automatic per-axis braking and boosting.',
+    role: 'Scales each smoothed gradient using recent squared gradients on that axis.',
   },
   adamw: {
     id: 'adamw',
@@ -412,7 +412,7 @@ export const SURFACES: Record<SurfaceId, SurfaceDefinition> = {
     shortName: 'Narrow Canyon',
     subtitle: '25x steeper across the cliffs than down the floor',
     intuition:
-      'Real neural network loss surfaces are stretched into steep, narrow gorges. Vanilla SGD slams wall-to-wall across the cliffs while Momentum cancels opposite bounces and Adam adapts each axis.',
+      'The loss curves 25 times more sharply across this valley than along it. Compare the sideways motion of SGD, momentum and Adam at the same rate.',
     domain: [DOMAIN_MIN, DOMAIN_MAX],
     defaultDrop: [-2.15, 0.88],
     defaultLr: 0.19,
@@ -441,9 +441,9 @@ export const SURFACES: Record<SurfaceId, SurfaceDefinition> = {
     id: 'saddle-pass',
     name: 'Saddle Pass',
     shortName: 'Saddle Pass',
-    subtitle: 'Uphill left and right, downhill front and back',
+    subtitle: 'Uphill along z, downhill along x near the saddle',
     intuition:
-      'In high dimensions, flat mountain passes (saddle points) outnumber local minima. Vanilla SGD nearly stalls along the flat spine while Momentum and Adam push cleanly over the ridge.',
+      'The slope approaches zero near the saddle. Prior motion or a noisy gradient can move a point away. Compare the paths with noise on and off.',
     domain: [DOMAIN_MIN, DOMAIN_MAX],
     defaultDrop: [-0.0073, 1.85],
     defaultLr: 0.16,
@@ -459,7 +459,7 @@ export const SURFACES: Record<SurfaceId, SurfaceDefinition> = {
     shortName: 'Rosenbrock',
     subtitle: 'Curved banana valley that rewards adaptive steps',
     intuition:
-      'Optimization\'s famous curved banana-shaped trench: descending into the valley is easy, yet steering smoothly around the tight hairpin bend to the true minimum requires adaptive per-axis step sizes.',
+      'The slope points across the curved valley as well as along it. Try reducing the learning rate for SGD, then compare how Adam and AdamW follow the bend.',
     domain: [DOMAIN_MIN, DOMAIN_MAX],
     defaultDrop: [-1.42, 0.92],
     defaultLr: 0.12,

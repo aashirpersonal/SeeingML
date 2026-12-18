@@ -5,9 +5,9 @@
   "slug": "vectors-dot-products",
   "title": "Vectors, Norms & Dot Products",
   "shortTitle": "Vectors & Dot Products",
-  "tagline": "See every ML data row and embedding as an arrow in space, add and scale vectors visually, and feel why Dot Products measure alignment.",
-  "overview": "An interactive visual guide to Vectors, Vector Norms (L1/L2), and the Dot Product for Machine Learning. Slide vector coordinates to connect geometry with feature arrays, test tip-to-tail addition and scalar flips, rotate arrows to see the Dot Product shadow projection, and compare L1, L2, and unit normalization.",
-  "realWorldHook": "Every customer profile, image pixel grid, and ChatGPT word embedding is just a list of numbers, and every list of numbers is an arrow pointing somewhere in space.",
+  "tagline": "Two films point in different directions. Can the less aligned film still get a higher recommendation score?",
+  "overview": "Add walking directions, rotate a movie preference vector and compare L1 and L2 lengths. See why the dot product depends on both direction and size.",
+  "realWorldHook": "A walk of four blocks east and three north has two lengths. Which one matters to a taxi driver, and which to a bird?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -40,15 +40,15 @@
     },
     {
       "question": "What does the Dot Product measure intuitively?",
-      "answer": "The Dot Product measures how strongly two arrows point in the same direction (weighted by their lengths): positive when they agree (< 90 degrees), exact 0 when perpendicular/unrelated (90 degrees), and negative when opposing (> 90 degrees). It powers neurons (w·x) and Self-Attention (Q·K)."
+      "answer": "The dot product combines lengths and alignment. For nonzero inputs, dividing by both lengths gives cosine similarity. A zero vector has dot product zero with every vector but no direction."
     },
     {
       "question": "What is the difference between L1 Norm and L2 Norm?",
-      "answer": "The L2 Norm measures straight-line Euclidean length sqrt(sum v_i^2) and is used in Ridge/AdamW weight decay and K-Means. The L1 Norm sums absolute city-block steps sum(|v_i|) and drives Lasso feature selection to zero out noisy weights."
+      "answer": "L1 sums absolute coordinates. L2 takes the square root of the sum of squared coordinates. Lasso penalizes the L1 norm of weights, which can set some weights to zero. Ridge penalizes their squared L2 norm."
     },
     {
       "question": "What does normalizing a vector to unit length mean?",
-      "answer": "Dividing every coordinate of a vector v by its L2 length ||v||_2 keeps its exact direction while setting its length to 1.0. The dot product of two unit vectors equals their exact Cosine Similarity."
+      "answer": "Divide each coordinate of a nonzero vector by its L2 length. The unit vector points in the same direction, and the dot product of two unit vectors equals their cosine similarity. A zero vector has no direction to keep."
     }
   ],
   "sections": [
@@ -56,7 +56,7 @@
       "id": "vec-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Vectors, Norms & Dot Products Explained Visually"
     },
@@ -70,13 +70,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": null,
   "nextChapterId": "vector-spaces-basis",
   "seo": {
-    "title": "Dot Product, Vectors & Norms Explained Visually | SeeingML",
-    "description": "Build geometric intuition for vectors, L1/L2 norms, and the dot product in 4 interactive labs: drag arrows, watch projection shadows, and connect to ML.",
+    "title": "Vectors, Norms and the Dot Product | SeeingML",
+    "description": "Add walking directions, rotate a movie preference vector and compare L1 and L2 lengths. See why the dot product depends on both direction and size.",
     "keywords": [
       "dot product",
       "vectors linear algebra",
@@ -86,12 +86,12 @@
       "cosine similarity dot product"
     ],
     "canonicalUrl": "https://seeingml.com/learn/vectors-dot-products/",
-    "ogTitle": "Dot Product, Vectors & Norms Explained Visually | SeeingML",
-    "ogDescription": "Build geometric intuition for vectors, L1/L2 norms, and the dot product in 4 interactive labs: drag arrows, watch projection shadows, and connect to ML.",
+    "ogTitle": "Vectors, Norms and the Dot Product | SeeingML",
+    "ogDescription": "Add walking directions, rotate a movie preference vector and compare L1 and L2 lengths. See why the dot product depends on both direction and size.",
     "ogImage": "https://seeingml.com/og/vectors-dot-products.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Dot Product, Vectors & Norms Explained Visually | SeeingML",
-    "twitterDescription": "Build geometric intuition for vectors, L1/L2 norms, and the dot product in 4 interactive labs: drag arrows, watch projection shadows, and connect to ML.",
+    "twitterTitle": "Vectors, Norms and the Dot Product | SeeingML",
+    "twitterDescription": "Add walking directions, rotate a movie preference vector and compare L1 and L2 lengths. See why the dot product depends on both direction and size.",
     "twitterImage": "https://seeingml.com/og/vectors-dot-products.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -103,5 +103,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

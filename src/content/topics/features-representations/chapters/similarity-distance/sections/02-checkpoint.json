@@ -4,58 +4,58 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "sd-q1",
       "type": "multiple-choice",
-      "question": "You are building a document search engine comparing short 2-sentence user queries against 10-page manuals. Which similarity metric ignores length differences best?",
+      "question": "A search query counts two words: solar = 2 and battery = 1. A long guide has counts (20, 10), while a short memo has counts (1, 2). You want to rank the document matching the query's topic mix higher regardless of length. Which metric ranks the long guide ahead of the short memo?",
       "options": [
-        "Cosine Similarity, because it compares vector direction (topic angle) regardless of total word count",
-        "Raw unscaled Euclidean distance",
-        "Chebyshev distance",
-        "Subtracting the two word counts"
+        "Cosine similarity, which compares topic angle instead of length",
+        "Raw Manhattan distance, which sums per-word count differences",
+        "Raw Euclidean distance, which scores straight-line count gaps",
+        "Raw Chebyshev distance, which uses the largest single word gap"
       ],
       "correct": 0,
-      "explanation": "Cosine Similarity ignores arrow length and compares purely the angle between topic directions, so short and long texts on the same subject score close to 1.0.",
+      "explanation": "The long guide points in the exact same direction as the query (cosine similarity 1.0 versus 0.8 for the short memo), so Cosine similarity ignores total word count. Raw Euclidean, Manhattan, and Chebyshev distances penalize length differences and rank the short memo closer.",
       "linkedObjective": "sd-obj-3"
     },
     {
       "id": "sd-q2",
       "type": "multiple-choice",
-      "question": "A delivery drone flies diagonally across rooftops while a courier van drives strictly north/south and east/west on city streets. Which pair of distances matches them?",
+      "question": "A warehouse crane drives its x-axis and y-axis motors at the same time at 1 meter per second each, so a move finishes as soon as the farther axis arrives. Moving from (2 m, 3 m) to (6 m, 10 m), which distance metric equals the crane's travel time in seconds?",
       "options": [
-        "Drone = Euclidean (L2); Courier van = Manhattan (L1)",
-        "Drone = Manhattan (L1); Courier van = Cosine",
-        "Both use Chebyshev distance",
-        "Drone = L1; Courier van = L2"
+        "Manhattan (L1) distance, which adds the horizontal and vertical gaps",
+        "Euclidean (L2) distance, which measures the straight diagonal path",
+        "Chebyshev (L-infinity) distance, which takes the largest axis gap",
+        "Cosine distance, which measures the angle between the two positions"
       ],
-      "correct": 0,
-      "explanation": "Euclidean (L2) measures straight-line diagonal distance across rooftops, while Manhattan (L1) adds up east/west and north/south city blocks.",
+      "correct": 2,
+      "explanation": "Because both motors run at once, the shorter 4-meter x-move finishes while the crane completes the 7-meter y-move. Taking the largest single coordinate gap is the definition of Chebyshev (L-infinity) distance.",
       "linkedObjective": "sd-obj-2"
     },
     {
       "id": "sd-q3",
       "type": "multiple-choice",
-      "question": "What happens to a K-Nearest Neighbors classifier when you append 150 random noise columns to a 5-feature dataset?",
+      "question": "A 4-feature K-Nearest Neighbors model separates two classes cleanly, but after an engineer appends 200 unrelated standardized noise columns, its predictions degrade sharply. What geometric effect explains this drop?",
       "options": [
-        "Distances crowd together so nearest and farthest neighbors look almost equally far away, ruining accuracy (Curse of Dimensionality)",
-        "KNN automatically ignores the 150 noise columns",
-        "Euclidean distances shrink to zero",
-        "Points cluster tightly at the center of the cube"
+        "Distances crowd together, making nearest and farthest neighbors look alike",
+        "Noise columns widen the relative gap between nearest and farthest neighbors",
+        "Euclidean distances shrink toward zero as the 200 noise columns accumulate",
+        "Points crowd tightly into the center of the space, erasing the outer shell"
       ],
       "correct": 0,
-      "explanation": "The 150 random noise columns drown out the 5 genuine signal columns, pushing space into the outer shell and making nearest and farthest neighbors look nearly equally far away.",
+      "explanation": "Each noise column adds a random squared gap. As independent noise accumulates, distances can become similar in relative size while random fluctuations overwhelm the differences that separated the classes. Check whether removing those columns improves validation results.",
       "linkedObjective": "sd-obj-4"
     },
     {
       "id": "sd-q4",
       "type": "true-or-false",
-      "statement": "If all vectors are first scaled to length 1 (unit vectors), ranking neighbors by straight-line Euclidean distance produces the exact same order as ranking by Cosine Similarity.",
+      "statement": "A table stores features in the order [distance, time]. Swapping both columns in every row, including the query, leaves all Euclidean distances unchanged.",
       "correct": true,
-      "explanation": "True! Once every arrow is shrunk or stretched to length 1 so all tips sit on the same circle, a smaller angle always means a shorter straight-line distance between tips, so Euclidean distance and Cosine Similarity rank neighbors in the exact same order.",
-      "linkedObjective": "sd-obj-3"
+      "explanation": "The differences change order but the sum of their squares stays the same. Swapping just the query would compare the wrong coordinates.",
+      "linkedObjective": "sd-obj-1"
     }
   ]
 }

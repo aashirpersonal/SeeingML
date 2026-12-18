@@ -44,12 +44,10 @@ export function ContextShiftLab() {
   const cy = sy(50);
 
   const takeawayText = !contextual
-    ? sentence === 'river'
-      ? 'Notice the trap: even though the sentence clearly mentions "river", this old frozen map pins "bank" at one permanent blurry midpoint halfway between water and money. Try clicking the cash sentence (it still will not budge!), then switch to Contextual (Reads Neighbors) above.'
-      : 'Still stuck in the middle! Switching to "deposited cash" did not move "bank" at all because static dictionaries only store ONE frozen coordinate per spelling. Now click Contextual (Reads Neighbors) above to watch it glide to the right meaning!'
+    ? 'Switch sentences. A static lookup gives “bank” the same vector in both. Which other words help you choose the right meaning?'
     : sentence === 'river'
-      ? 'Watch it glide! Reading the nearby word "river" pulls "bank" smoothly out of the center and right into the River / Nature neighborhood beside "river", "shore", and "water". Switch to the cash sentence to watch it cross the map!'
-      : 'Clean jump! Spotting "deposited cash" slides "bank" straight into the Money / Finance neighborhood next to "money", "vault", and "loan". Modern language models reshape every word coordinate using its surrounding words.';
+      ? 'Here the context places “bank” near “shore” and “water”. Switch to the cash sentence and compare its new neighbors.'
+      : 'With the cash clue, “bank” appears near “vault” and “loan”. Switch back to the frozen map. Which vector stays fixed?';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -90,6 +88,9 @@ export function ContextShiftLab() {
       </div>
 
       <div className="px-4 pb-2 pt-3">
+        <p className="mb-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          This sketch uses preset positions. The input embedding for “bank” stays fixed. Its representation inside a model can change with context.
+        </p>
         <div className="mb-2.5 px-1 text-xs text-[var(--color-text-muted)]">
           Step 1: Switch sentences below while on the frozen map. Step 2: Turn on{' '}
           <strong className="text-[var(--color-text)]">Contextual (Reads Neighbors)</strong> above and watch &quot;bank&quot; glide!

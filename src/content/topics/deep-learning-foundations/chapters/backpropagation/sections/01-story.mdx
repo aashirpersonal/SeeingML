@@ -4,135 +4,187 @@ chapterId: "backpropagation"
 type: "narrative"
 order: 1
 title: "Backpropagation Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 10
 keyPoints:
-  - "Training runs in two sweeps: the Forward Pass (left to right) turns an Input into a Prediction and scores the Error (Loss), and the Backward Pass (right to left) assigns every weight its exact Blame (Gradient)."
-  - "Backpropagation applies the Chain Rule backward: each station multiplies the blame arriving from ahead by how strongly its own knob moves the next station."
-  - "Repeated multiplication across deep layers can shrink blame toward zero (Vanishing Gradients) or blow it up into NaN overflow (Exploding Gradients), prevented by balanced starting weights (He / Xavier initialization), Skip Connections, and Gradient Clipping."
-  - "Instead of nudging each weight one at a time (a Numerical Gradient Check), Backpropagation scores exact blame for billions of weights together in one single backward sweep."
+  - "The forward pass computes the prediction and loss. The backward pass finds how sensitive that loss is to each parameter."
+  - "Along a chain, multiply local derivatives. Where branches meet, add their contributions."
+  - "Repeated multiplication can shrink or amplify a gradient. Large gradients can destabilize updates before they exceed the numerical range."
+  - "Backpropagation reuses intermediate values to find many derivatives in one reverse sweep. Finite differences provide an independent approximate check."
 ---
 
+import exampleBackpropagationPy from './backpropagation.py?raw';
 import { ForwardBackwardGraphLab } from '@components/labs/backpropagation/ForwardBackwardGraphLab';
 import { BlameGameStepLab } from '@components/labs/backpropagation/BlameGameStepLab';
 import { ChainRuleMultiplierLab } from '@components/labs/backpropagation/ChainRuleMultiplierLab';
 import { NumericalCheckLab } from '@components/labs/backpropagation/NumericalCheckLab';
 
-Imagine a three-station pizza kitchen (**Dough -> Oven -> Delivery**) trying to get a fresh pizza to a customer's door in 20 minutes. Today it arrives 6 minutes late. How do you fix tomorrow's timing? You walk **backward** from the front door: how much delay came from Delivery, how much came from the Oven, and how much started back at Dough?
+**Backpropagation** calculates how sensitive the final loss is to each weight. It starts at the loss and works backwards through the network using the [chain rule](/learn/the-chain-rule/). An optimizer then uses those gradients to update the weights.
 
-**Backpropagation** (popularized by Rumelhart, Hinton &amp; Williams in 1986) runs that exact backward blame-check inside a neural network!
+Follow one number through the five boxes below. With input 2, first weight 1 and bias 0.5, the first score is `2 × 1 + 0.5 = 2.5`. ReLU passes that positive score through. The second weight, 1.5, gives a prediction of **3.75** against a target of **8**.
 
-To see every station clearly, Lab 1 shrinks a neural network down to a tiny kitchen line with five boxes from left to right:
+That’s the **forward pass**. On the **backward pass**, read each “blame” value as a sensitivity. A step that completely blocks a change also blocks the gradient along that path.
 
-- **Input** (written `x = 2.0`): the order ticket entering the line (fixed data, not a knob we tune).
-- **Score** (written `z1`): station 1 multiplies the Input by its tuning knob, **Layer 1 Weight** (`w1`), and adds a steady offset called a **bias** (`+ 0.5`).
-- **Active Output** (written `h`): a one-way switch (**ReLU**, from the previous chapter) lets positive scores pass straight through (`x1 ON`) or shuts zero and negative scores down to `0.00` (`x0 OFF`).
-- **Prediction** (written `ŷ`): station 2 multiplies that Active Output by a second knob, **Layer 2 Weight** (`w2`), to produce the network's final guess.
-- **Error / Loss**: compares the Prediction against the target (`8.0`) and scores how far off the guess landed.
-
-Every training round makes two sweeps across those five stations:
-
-1. **Forward Pass (Green arrows, left to right):** Push the **Input** through **Score**, **Active Output**, and **Prediction**, then measure the **Error (Loss)** against target `8.0`.
-2. **Backward Pass (Coral arrows, right to left):** Walk backward from the Error, multiplying each station's local sensitivity (how much a tiny nudge there moves the next station) by the blame arriving from ahead. That chained multiplication is the **Chain Rule**, and the final blame score each weight receives is its **Gradient** (written in math as `∂Loss / ∂w`, meaning "how fast the Error moves when this weight changes").
-
-Use the pass toggle below to inspect **1. Forward** and **2. Backward** separately or together, then drag **Layer 1 Weight (`w1`)** and **Layer 2 Weight (`w2`)**. Try dragging `w1` negative (below `-0.2`) to watch the `ReLU` gate flip to `x0 OFF` and block backward blame from reaching `w1`!
+Compare the forward and backward views. Try a first weight of −0.2, then −0.3. The bias here is 0.5. Which setting closes the ReLU gate, and what happens to the first weight’s gradient?
 
 <div id="forward-backward" class="scroll-mt-24"></div>
 
 <ForwardBackwardGraphLab client:load />
 
+## Backpropagation step by step
+
+Return the first weight to 1. The signed error is `3.75 − 8 = −4.25`. The graph uses **half squared error**, so the loss is `(−4.25)² ÷ 2 = 9.03125` before rounding. Differentiating the square brings down a factor of two that cancels the half. The gradient at the prediction is therefore −4.25.
+
+Read the multiplication `prediction = w2 × h` backward twice. To find the effect of changing one factor, multiply the incoming gradient by the other factor.
+
+<ComparisonTable caption="One backward pass through the original graph" columns={["Quantity", "Local multiplier", "Gradient of the loss"]} rows={[
+  ["Second weight w2", "Hidden output h = 2.5", "−4.25 × 2.5 = −10.625"],
+  ["Hidden output h", "Second weight w2 = 1.5", "−4.25 × 1.5 = −6.375"],
+  ["First score z1", "Active ReLU slope = 1", "−6.375 × 1 = −6.375"],
+  ["Bias b1", "Adding 1 to b1 adds 1 to z1", "−6.375 × 1 = −6.375"],
+  ["First weight w1", "Input x = 2", "−6.375 × 2 = −12.75"]
+]} />
+
+The last two rows use the same incoming gradient to calculate derivatives for two different parameters. Each derivative tells us what happens if we vary that parameter alone.
+
+At `w1 = −0.2`, the score is 0.1 and ReLU is active. At −0.3 the score is −0.1. Now the hidden output and its local slope are both zero. All three parameter gradients vanish on this example, even though the prediction is zero and the loss is 32. A large error alone cannot tell you whether a parameter can change it locally.
+
+### What if two predictions use the same hidden output?
+
+Go back to the open gate with `h = 2.5`. Keep the original prediction and give the network a second job. It now also predicts `3 × h = 7.5` for a target of 5. Add the two half squared losses. Would increasing the shared hidden output improve the total?
+
+- The first prediction is too low. Its contribution to the gradient at `h` is `−4.25 × 1.5 = −6.375`.
+- The new prediction is too high. Its contribution is `+2.5 × 3 = +7.5`.
+
+Moving `h` changes both predictions at once. **Add the two contributions** to get `−6.375 + 7.5 = +1.125`. Increasing `h` a little now raises the total loss. Continuing back through the open gate gives `+1.125 × 1 × 2 = +2.25` for the first weight. The second task has reversed the direction that would help the first one alone.
+
+This also explains the transpose in the matrix formula below. On the way forward a column of weights, 1.5 and 3, sends one hidden value to two outputs. On the way back that same column becomes a row. Its [dot product](/learn/matrix-multiplication/) with the two incoming gradients adds their contributions.
+
 ---
 
-## How Backpropagation Updates Neural Network Weights
+<div id="how-backpropagation-updates-neural-network-weights" class="scroll-mt-24" aria-hidden="true"></div>
 
-Notice a classic distinction that trips up beginners: **Backpropagation** only *measures* the blame (the gradient) for each weight. By itself, it does not move a single knob! Just like a kitchen audit report tells you *which* station ran slow before anyone changes a recipe, Backpropagation hands every weight a blame score, and a separate update step turns the knobs afterward.
+## How an optimizer uses the gradient
 
-Why do we **subtract** that blame score when turning each knob? Think about what the sign of blame means:
+The backward pass measures the **gradient** of the loss with respect to each weight. None of the weights has moved yet. [PyTorch’s automatic differentiation guide](https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html) shows where those derivatives are stored. A separate optimizer uses them to choose an update.
 
-- Suppose the network's **Prediction** (`3.00`) is way too low compared to Target `8.00`. Turning a weight **up** lifts the Prediction closer to `8.00` and pushes the Error **down**, so its blame score is **negative** (at Step 0 below, `w1` gets `-15.0`).
-- To nudge the weight gently instead of leaping wildly, we multiply the blame by a small fraction called the **step size** (also known as the **learning rate**, which we will explore deeply in the next chapter; here we use `0.04`) and subtract it:
+Reset for a new example. This time the first weight is 0.8, the bias is 0.4 and the second weight is 1.5. The input is still 2. The prediction starts at 3, short of the target of 8.
 
-  `new weight = old weight - step size × blame`
+- Increasing the first weight a little raises this prediction. Would that increase or decrease the loss?
+- The gradient for this weight is −15. A gradient descent step uses a learning rate of 0.04 here.
 
-- Subtracting a negative number is the same as adding! On Step 1 below, `w1` moves from `0.80` to `0.80 - 0.04 × (-15.0) = 0.80 + 0.60 = 1.40`, lifting the Prediction sharply toward `8.00`.
-- And if the Prediction ever overshoots *above* `8.00`, blame flips **positive**, so subtracting a positive nudge automatically pulls the knobs gently back **down**.
+  `new weight = old weight − learning rate × gradient`
 
-Click **Run 1 Backprop Step ->** below repeatedly to watch `w1`, `b1`, and `w2` apply that exact rule, watch how a tiny overshoot on Step 2 automatically corrects itself, and see Error drop smoothly toward `0.00`!
+- Predict the first weight after one step. Check it against the displayed update.
+- All three parameters move together. What happens to their gradient signs if the prediction passes the target?
+
+Press **Run 1 Backprop Step**. To check your arithmetic, the first change should have magnitude 0.60.
 
 <div id="blame-steps" class="scroll-mt-24"></div>
 
-<BlameGameStepLab client:load />
+<BlameGameStepLab client:visible={{ rootMargin: '600px' }} />
+
+### Why all three updates use the old weights
+
+The second example starts with hidden output 2 and signed error −5. The gradient for `w1` is now `−5 × 1.5 × 2 = −15`. The bias gets −7.5 and `w2` gets `−5 × 2 = −10`.
+
+- `w1` becomes `0.80 − 0.04 × (−15) = 1.40`.
+- `b1` becomes `0.40 − 0.04 × (−7.5) = 0.70`.
+- `w2` becomes `1.50 − 0.04 × (−10) = 1.90`.
+
+The new prediction is `1.90 × (2 × 1.40 + 0.70) = 6.65`. If you had updated `w2` first and used 1.90 in the backward pass, you would have calculated −19 for the first weight. That mixes two different network states. Finish the derivatives at the original point before moving any weight.
 
 ---
 
-## Why deep chains vanish or explode (and how Gradient Clipping saves you)
+<div id="why-deep-chains-vanish-or-explode-and-how-gradient-clipping-saves-you" class="scroll-mt-24" aria-hidden="true"></div>
 
-Because Backpropagation multiplies local slopes backward through every layer (`layer 4 × layer 3 × layer 2 × layer 1`), any steady drift away from `1.0×` compounds exponentially across a deep stack:
+## When gradient clipping helps
 
-- If every layer shrinks the signal to `0.3×`, after just 4 layers only `0.3 × 0.3 × 0.3 × 0.3 = 0.008×` survives. Early layers hear practically nothing and freeze in place (**Vanishing Gradients**).
-- If every layer boosts the signal by `2.2×`, after 4 layers it snowballs to `23.4×`. Across 20 or 50 layers, the numbers grow past the largest value a computer can represent and turn into **`NaN`** ("Not a Number"), crashing a multi-day training run (**Exploding Gradients**).
+In a chain, the backward pass multiplies the local slopes. Even a small change in the typical multiplier matters when it repeats.
 
-Engineers keep deep blame chains healthy using three practical safeguards:
+- If every layer shrinks the signal to 0.3 times its incoming value, four layers leave just 0.0081 of the original. The gradient can become too small to drive a useful update.
+- If every layer multiplies by `2.2`, four layers give about `23.4×` and fifty give about `1.32 × 10¹⁷`. The latter fits in FP32 but exceeds the [finite range of FP16](https://numpy.org/doc/stable/reference/generated/numpy.finfo.html). Even without overflow, a huge gradient can send the next update far past the minimum.
 
-1. **Balanced starting weights (`1.0×` per layer):** Choose initial random weights scaled carefully to each layer's width so signals neither fade nor snowball on the first pass (known officially as **He initialization** for ReLU networks and **Xavier initialization** for smooth S-curve layers).
-2. **Shortcut lanes across layers:** Wire a direct bypass path that lets blame travel past a block of layers without being shrunk to zero (**Skip Connections**, the backbone of modern ResNets and Transformers).
-3. **Capping runaway blame:** Put a safe speed limit on how large a blame update can get so one wild training batch can never blow weights up into `NaN` overflow, while keeping the exact same downhill direction (**Gradient Clipping**).
+Check where the gradient starts growing or shrinking before choosing a remedy.
 
-Lab 3 starts in danger mode with **Huge Weights (`2.2×`)**. First click **Gradient Clipping: OFF** to switch the safety cap ON and watch the runaway bars snap back to `5.0×`, then compare **Balanced Start (`1.0×`)** and **Tiny Weights (`0.3×`)** against the `1.0×` healthy baseline!
+1. **Initialization** sets the starting scale. He initialization accounts for the inactive side of ReLU. Xavier initialization balances input and output widths and is a common starting point for tanh. Neither guarantees a multiplier of one on every path.
+2. **Skip connections** add a path that bypasses a block. Contributions from different paths can still cancel.
+3. **Gradient clipping** rescales a finite gradient when its norm exceeds a chosen threshold. If the backward pass already produced invalid numbers, clipping alone cannot recover them.
+
+The lab caps each scalar bar separately at five. Compare the capped and uncapped bars, then try **Tiny Weights**. A common alternative in training scales the whole gradient vector down together if its length exceeds a limit.
 
 <div id="chain-multiplier" class="scroll-mt-24"></div>
 
-<ChainRuleMultiplierLab client:load />
+<ChainRuleMultiplierLab client:visible={{ rootMargin: '600px' }} />
+
+### Clipping by value vs clipping by norm
+
+Take the gradient `[6, 8]`. Capping each component at 5 gives `[5, 5]`. This changes its direction and leaves a length of about 7.07. Its original length was `√(6² + 8²) = 10`, so clipping the **global norm** at 5 multiplies both components by 0.5 and gives `[3, 4]`. The direction stays the same. Under plain gradient descent with a learning rate of 0.04, that clipped gradient produces a step of length 0.20.
+
+If the gradients are already near zero, neither method increases them. Inspect the activation slopes and scales layer by layer.
 
 ---
 
-## Sanity-Checking Backpropagation: Why One Backward Sweep Beats Wiggling Weights
+<div id="sanity-checking-backpropagation-why-one-backward-sweep-beats-wiggling-weights" class="scroll-mt-24" aria-hidden="true"></div>
 
-How can you be 100% sure Backpropagation's Chain Rule math is not magic or slightly wrong? You can measure the exact same slope by hand!
+## Checking the backward pass with finite differences
 
-Take one knob (`w1`), nudge it upward by a small wiggle, run the network forward a second time to measure the new Error, and divide how much the Error changed by how far you wiggled the knob:
+What if the backward calculation has a mistake? Check one weight independently by estimating the local slope.
 
-`(New Error - Old Error) / Wiggle Size`
+Hold every other parameter fixed. Increase the first weight by a small amount and run the forward pass again. Divide the change in loss by the change in weight.
 
-That hands-on verification trick is called a **Numerical Gradient Check** (also known as finite differences). When the wiggle is wide, a straight line connecting two far-apart points cuts across the curved Error bowl and gives a rough estimate. Shrink the wiggle until it is microscopic, and the manual wiggle estimate snaps right onto Backpropagation's exact slope (`-12.75`).
+`(new loss − original loss) / change in weight`
 
-So if wiggling finds the exact same slope, why does every modern AI model rely on Backpropagation instead? Because wiggling only tests **one knob at a time**: a model with 1 billion weights would need over **1 billion** extra forward runs just to take *one* training step! Backpropagation (formally called **Reverse-Mode Automatic Differentiation**) reuses the numbers saved during a single Forward Pass to compute exact blame for **all 1 billion weights simultaneously** in one backward sweep.
+Use the same quantity the backward pass differentiated. Here a small increase in `w1` raises the **signed error** three times as much, giving a slope of +3. Since the prediction starts too low, raising it also brings it closer to the target. The **loss** should therefore have a negative slope.
 
-Lab 4 starts with a rough **Large Wiggle (`0.50`)**. Click **Medium Wiggle (`0.10`)** and then **Tiny Wiggle (`0.001`)** to watch the green 2-point wiggle line snap cleanly onto the purple Backprop slope!
+This [numerical gradient check](https://docs.pytorch.org/docs/stable/generated/torch.autograd.gradcheck.gradcheck.html) returns to the original bias of 0.5 with first weight 1 and second weight 1.5. Compare the estimate with the backward pass (−12.75). An extremely small step can lose precision when two floating-point values are nearly identical.
+
+Finite differences check one coordinate at a time and depend on the step size. **Reverse-mode automatic differentiation** reuses intermediate values from the forward pass to compute gradients for all the weights in one backward sweep.
+
+Reduce the step from 0.50 to 0.001. The lines may overlap on screen, so read the numerical difference. Is it exactly zero?
 
 <div id="numerical-check" class="scroll-mt-24"></div>
 
-<NumericalCheckLab client:load />
+<NumericalCheckLab client:visible={{ rootMargin: '600px' }} />
+
+### Why the smallest step still misses by 0.0045
+
+With the gate open, increasing `w1` by a step of `ε` raises the prediction by `3ε`. Expand the half squared loss and divide its change by `ε`.
+
+<MathBlock latex="\frac{(-4.25+3\varepsilon)^2-(-4.25)^2}{2\varepsilon}=-12.75+4.5\varepsilon" />
+
+At 0.50 the estimate is −10.50. At 0.001 it is −12.7455. A **central difference** compares the losses at equal distances on either side and divides by twice the distance. On this quadratic the two errors cancel if both points stay on the same active branch.
+
+If the check disagrees, keep the data and any random masks fixed, try several step sizes and check for a ReLU corner between the two points. A central check of a million coordinates takes two million forward evaluations. A single scalar loss needs one forward evaluation and one reverse sweep to obtain all its parameter gradients.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Vectorized Reverse-Mode Autograd, VJP & Residual Skip Highways" tag="Thesis / Reference">
-  **1. Vectorized Backpropagation (Reverse-Mode AD, Linnainmaa, 1970; Rumelhart et al., 1986):** For layer <InlineMath latex="\ell" /> with pre-activation <InlineMath latex="\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\mathbf{h}^{(\ell-1)} + \mathbf{b}^{(\ell)}" /> and activation <InlineMath latex="\mathbf{h}^{(\ell)} = \phi(\mathbf{z}^{(\ell)})" />, define the local error signal <InlineMath latex="\boldsymbol{\delta}^{(\ell)} = \frac{\partial \mathcal{L}}{\partial \mathbf{z}^{(\ell)}}" />. Walking backward from <InlineMath latex="\ell = L" /> down to <InlineMath latex="1" /> computes exact parameter gradients using cached forward activations:
+  **1. Vectorized backpropagation**
+
+  For layer <InlineMath latex="\ell" /> with pre-activation <InlineMath latex="\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\mathbf{h}^{(\ell-1)} + \mathbf{b}^{(\ell)}" /> and activation <InlineMath latex="\mathbf{h}^{(\ell)} = \phi(\mathbf{z}^{(\ell)})" />, define the local error signal <InlineMath latex="\boldsymbol{\delta}^{(\ell)} = \frac{\partial \mathcal{L}}{\partial \mathbf{z}^{(\ell)}}" />. Start with the loss derivative at the output. For each earlier layer with an elementwise activation, use the next layer’s signal and the saved forward values. The gradients below are for one example.
 
   <MathBlock latex="\boldsymbol{\delta}^{(\ell)} = \Big(\big(\mathbf{W}^{(\ell+1)}\big)^\top \boldsymbol{\delta}^{(\ell+1)}\Big) \odot \phi'\!\big(\mathbf{z}^{(\ell)}\big)" />
 
   <MathBlock latex="\frac{\partial \mathcal{L}}{\partial \mathbf{W}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)}\big(\mathbf{h}^{(\ell-1)}\big)^\top, \qquad \frac{\partial \mathcal{L}}{\partial \mathbf{b}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)}" />
 
-  Every backward step is a single **Vector-Jacobian Product (VJP)** costing roughly <InlineMath latex="2\times" /> the FLOPs of the forward pass, regardless of whether the network contains 100 or 100 billion parameters (trading RAM to cache <InlineMath latex="\mathbf{h}^{(\ell)}" />, or recomputing slices via *gradient checkpointing*).
+  A backward sweep uses vector-Jacobian products. The work depends on the operations and model size. Saving activations costs memory, while recomputing them during the backward pass costs time.
 
-  **2. Why Residual Skip Connections Revolutionized Depth (He et al., 2016):** Writing a block as <InlineMath latex="\mathbf{h}^{(\ell+1)} = \mathbf{h}^{(\ell)} + \mathcal{F}(\mathbf{h}^{(\ell)})" /> gives a backward Jacobian of <InlineMath latex="\mathbf{I} + \frac{\partial \mathcal{F}}{\partial \mathbf{h}^{(\ell)}}" />. That identity term <InlineMath latex="\mathbf{I}" /> creates an unobstructed **gradient superhighway** straight back to Layer 1, letting 100-layer ResNets and Transformers train without vanishing gradients!
+  **2. Residual skip connections**
+
+  Writing a block as <InlineMath latex="\mathbf{h}^{(\ell+1)} = \mathbf{h}^{(\ell)} + \mathcal{F}(\mathbf{h}^{(\ell)})" /> gives a Jacobian of <InlineMath latex="\mathbf{I} + \frac{\partial \mathcal{F}}{\partial \mathbf{h}^{(\ell)}}" />. The identity term provides a direct path. Other contributions can still oppose it.
 </DeepDive>
 
-<DeepDive title="See the Exact 5-Line PyTorch Autograd Loop (With Gradient Clipping)" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
+<DeepDive title="Inspect the loss before and after one update" tag="Python">
 
-# Standard PyTorch training step (notice zero_grad + backward + clip + step!)
-optimizer.zero_grad()                             # 1. clear old .grad buffers
-preds = model(X_batch)                            # 2. Forward Pass
-loss = loss_fn(preds, y_batch)                    # 3. compute scalar Loss
-loss.backward()                                   # 4. Backprop (fills every .grad!)
-torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)  # prevent explosions
-optimizer.step()                                  # 5. nudge weights downhill`}</CodeBlock>
+  The PyTorch example fits a line with mean squared error over three examples. It clears the previous gradients, runs the forward pass, calls `loss.backward()`, clips the global gradient norm and only then calls `optimizer.step()`. Try reducing the learning rate by a factor of ten. How much does the loss change?
+
+<CodeBlock language="python" filename="backpropagation.py">{exampleBackpropagationPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Now that every weight has its blame score: how big a step should we take?**
+**How large a step should we take?**
 
-Backpropagation hands you the compass pointing straight uphill (so moving in the opposite direction walks downhill). Yet walking downhill on a twisted million-dimensional mountain valley is trickier than it sounds: take too small a step and training takes weeks; take too big a step and you catapult off the cliff!
+A gradient tells you how the loss changes locally. What might happen if you move so far that the slope has changed sign by the time you stop?
 
 That brings us straight to [Gradient Descent, Learning Rate & Adam](/learn/gradient-descent/).

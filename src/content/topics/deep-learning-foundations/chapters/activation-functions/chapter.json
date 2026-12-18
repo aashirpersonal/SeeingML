@@ -5,9 +5,9 @@
   "slug": "activation-functions",
   "title": "Activation Functions (ReLU, Sigmoid & GELU)",
   "shortTitle": "Activation Functions",
-  "tagline": "Why every neural layer needs a non-linear bend, how ReLU cured vanishing gradients, and why modern LLMs love GELU.",
-  "overview": "An interactive visual guide to Activation Functions in neural networks. Prove why stacking linear layers collapses to one line, inspect output values and live gradient slopes for ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU, watch Sigmoid gradients vanish across 6 layers, and rescue Dying ReLU neurons.",
-  "realWorldHook": "Stack ten magnifying glasses in a row and a straight ruler still looks straight. Put one tiny hinge in the middle, and suddenly you can fold straight lines into any shape on Earth. That hinge is an Activation Function.",
+  "tagline": "Can a thermostat learn that both hotter and colder rooms feel worse?",
+  "overview": "Explore ReLU, sigmoid, tanh and GELU on a thermostat. Compare slopes, trace a six-layer gradient and see what happens when every input turns negative.",
+  "realWorldHook": "The thermostat needs to respond differently on either side of 70°F. How many straight lines can do that?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "act-obj-1",
       "bloom": "understand",
-      "text": "Prove visually and algebraically why deep networks without non-linear activation functions collapse into a single linear transformation."
+      "text": "Prove visually and algebraically why deep networks made of affine layers collapse into one affine map, even with biases."
     },
     {
       "id": "act-obj-2",
@@ -25,34 +25,38 @@
     {
       "id": "act-obj-3",
       "bloom": "analyse",
-      "text": "Diagnose the Vanishing Gradient problem in deep Sigmoid/Tanh stacks by tracing how sub-unit slopes (<= 0.25) multiply exponentially toward zero across layers."
+      "text": "Trace activation slopes and weights together to identify when a gradient can vanish."
     },
     {
       "id": "act-obj-4",
       "bloom": "evaluate",
-      "text": "Identify the Dying ReLU failure mode when large negative biases zero out all gradients, and resolve it using Leaky ReLU, GELU, or lower learning rates with He initialization."
+      "text": "Recognize a zero ReLU gradient and compare the negative-side slopes of Leaky ReLU and GELU."
     }
   ],
   "faq": [
     {
       "question": "Why do neural networks need activation functions at all?",
-      "answer": "Without a non-linear activation function between layers, multiplying matrix after matrix (W2 * (W1 * x)) algebraically collapses into one single linear matrix multiplication (W_combined * x). Even a 100-layer network could only draw straight lines until you add non-linearities like ReLU or GELU."
+      "answer": "Stacking affine layers combines their weight matrices and biases into a single affine map. A nonlinear activation lets the network use different slopes on different inputs, as the two thermostat sensors do on opposite sides of 70°F."
     },
     {
       "question": "Why did ReLU replace Sigmoid in hidden layers of deep neural networks?",
-      "answer": "Sigmoid's maximum derivative is only 0.25 and drops near 0 for large positive or negative inputs, so multiplying slopes across many layers makes gradients vanish exponentially (0.25^6 = 0.00024). ReLU keeps a constant derivative of 1.0 for all positive inputs and computes in a single comparison."
+      "answer": "Each sigmoid derivative is at most 0.25. Multiplying many such factors can shrink a gradient unless other factors compensate. ReLU has slope one for positive inputs, but zero on its negative side."
     },
     {
       "question": "What is the Dying ReLU problem and how do you fix it?",
-      "answer": "If a big gradient step pushes a neuron's bias deeply negative so every training input produces z < 0, ReLU outputs 0 with exact derivative 0 forever, permanently killing that neuron. Fixes include using a sane learning rate, He initialization, or switching to Leaky ReLU, SiLU/Swish, or GELU."
+      "answer": "A ReLU with negative scores on every training example receives zero gradient through that path. Check several batches. After a sudden change, try an earlier checkpoint and a smaller step. Leaky ReLU keeps a slope on the negative side."
     },
     {
-      "question": "Why do modern LLMs like GPT and Gemini use GELU or SwiGLU instead of plain ReLU?",
-      "answer": "GELU (Gaussian Error Linear Unit) behaves like a smooth, probabilistic version of ReLU without a sharp kink at zero, letting small negative signals carry slight gradients. Combined with gating (SwiGLU), it delivers noticeably smoother optimization and lower perplexity in billion-parameter Transformers."
+      "question": "How do GELU and SwiGLU differ?",
+      "answer": "GELU smoothly scales an input using a Gaussian cumulative probability. SwiGLU multiplies a SiLU-activated projection by a second projection. Both introduce a nonlinear response, but only the second combines two branches this way."
     },
     {
       "question": "Which activation function should go on the FINAL output layer?",
-      "answer": "Match the output activation strictly to your task: None (linear) for regression predicting continuous numbers, Sigmoid for binary yes/no probability, and Softmax for mutually exclusive multi-class probabilities that sum to 100%."
+      "answer": "A real-valued prediction may use a linear output. A binary probability can use sigmoid. For mutually exclusive classes, softmax can convert logits to probabilities. Many training losses expect raw logits."
+    },
+    {
+      "question": "What is the difference between ReLU and GELU?",
+      "answer": "ReLU clips negative scores to zero. GELU weights scores smoothly by a Gaussian cumulative probability. At −1 the GELU output is about −0.16 and the slope is negative. Leaky ReLU instead keeps a fixed positive slope for negative scores."
     }
   ],
   "sections": [
@@ -60,7 +64,7 @@
       "id": "act-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Activation Functions Explained Visually"
     },
@@ -74,28 +78,30 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": "neural-networks",
   "nextChapterId": "backpropagation",
   "seo": {
     "title": "ReLU & Activation Functions Explained Visually | SeeingML",
-    "description": "Compare ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU activation functions interactively: see vanishing gradients, dead neurons, and why linearity collapses.",
+    "description": "Explore ReLU, sigmoid, tanh and GELU on a thermostat. Compare slopes, trace a six-layer gradient and see what happens when every input turns negative.",
     "keywords": [
       "relu activation function",
       "activation functions",
       "sigmoid vs relu",
       "gelu activation",
       "vanishing gradient",
-      "dying relu"
+      "dying relu",
+      "relu vs gelu",
+      "relu vs leaky relu"
     ],
     "canonicalUrl": "https://seeingml.com/learn/activation-functions/",
     "ogTitle": "ReLU & Activation Functions Explained Visually | SeeingML",
-    "ogDescription": "Compare ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU activation functions interactively: see vanishing gradients, dead neurons, and why linearity collapses.",
+    "ogDescription": "Explore ReLU, sigmoid, tanh and GELU on a thermostat. Compare slopes, trace a six-layer gradient and see what happens when every input turns negative.",
     "ogImage": "https://seeingml.com/og/activation-functions.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "ReLU & Activation Functions Explained Visually | SeeingML",
-    "twitterDescription": "Compare ReLU, Sigmoid, Tanh, Leaky ReLU, and GELU activation functions interactively: see vanishing gradients, dead neurons, and why linearity collapses.",
+    "twitterDescription": "Explore ReLU, sigmoid, tanh and GELU on a thermostat. Compare slopes, trace a six-layer gradient and see what happens when every input turns negative.",
     "twitterImage": "https://seeingml.com/og/activation-functions.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +113,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

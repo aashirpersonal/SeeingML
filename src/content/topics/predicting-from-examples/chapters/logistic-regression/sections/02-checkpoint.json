@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "logr-q1",
       "type": "multiple-choice",
-      "question": "Why does linear regression fail when you fit it directly to 0 (Safe) and 1 (Fraud) card outcomes?",
+      "question": "A lender fits a line to labels 0 and 1 to estimate the chance of a missed payment. At a high debt level the line predicts 1.13. What failed?",
       "options": [
-        "It can predict impossible probabilities below 0% or above 100%, and one extreme £2,200 fraud can flatten the line so real £380 frauds slip through",
-        "Linear regression cannot handle pound amounts larger than £100",
-        "Linear regression only works when there are at least 10 input features",
-        "Linear regression always outputs exactly 50% for every example"
+        "A straight line can leave the probability range",
+        "The predicted class must have three possible labels",
+        "The threshold needs to be set higher than 1.13",
+        "The training labels should use percentages up to 100"
       ],
       "correct": 0,
-      "explanation": "A straight line extends below 0% and above 100% (producing nonsense probabilities like -3% or 130%) and gets flattened by extreme outlier points such as a single £2,200 confirmed fraud, dragging its 50% cutoff past real £380 frauds. The sigmoid S-curve stays bounded between 0% and 100% and levels off smoothly.",
+      "explanation": "A linear score has no probability bounds. A sigmoid maps the score into the probability range. Influential observations can still change the fitted boundary.",
       "linkedObjective": "logr-obj-1"
     },
     {
       "id": "logr-q2",
       "type": "multiple-choice",
-      "question": "A hospital uses logistic regression to flag patients who need a follow-up scan. Missing a sick patient is far worse than doing an extra check. How should they adjust the decision threshold?",
+      "question": "A team uses a 50% cutoff for flagging pumps that may fail. Missing a failure costs much more than an extra inspection. Which change could catch more failures with the same model?",
       "options": [
-        "Lower the threshold (for example, from 50% down to 20%) so borderline cases get checked",
-        "Raise the threshold to 95% so only near-certain cases get scanned",
-        "Remove the sigmoid function completely",
-        "Switch from Log-Loss back to Mean Squared Error"
+        "Raise the cutoff to 80%",
+        "Lower the cutoff to 20%",
+        "Inspect only the highest 1%",
+        "Round scores before using 50%"
       ],
-      "correct": 0,
-      "explanation": "Lowering the threshold flags more potential cases, reducing dangerous missed detections (false negatives) at the acceptable cost of extra follow-up checks (false positives).",
+      "correct": 1,
+      "explanation": "Lowering the threshold adds the pumps scoring from 20% to just below 50%. This can catch more failures at the price of more false alarms.",
       "linkedObjective": "logr-obj-2"
     },
     {
       "id": "logr-q3",
       "type": "multiple-choice",
-      "question": "A fraud model predicts only a 1% chance of fraud on a transaction that turns out to be real fraud. Why does Log-Loss react so strongly?",
+      "question": "A pump failed. One model gave that outcome a 1% chance, another 0.1%. Why does the second prediction cost so much more under log loss?",
       "options": [
-        "The Log-Loss penalty curve shoots up steeply when a confident prediction is wrong, pushing the model toward honest probabilities",
-        "Log-Loss multiplies the transaction's pound amount by 100",
-        "Log-Loss deletes the example from the training set",
-        "Log-Loss ignores false negatives completely"
+        "The penalty changes only when a prediction crosses the decision cutoff",
+        "The penalty grows as the true outcome’s probability approaches zero",
+        "The score measures the distance from a predicted probability of 50%",
+        "The score weights rare failures by their frequency in the test data"
       ],
-      "correct": 0,
-      "explanation": "The Log-Loss penalty curve shoots up steeply whenever a confident prediction is wrong. Predicting only a 1% fraud chance on a real fraud incurs a harsh penalty of 4.61 (compared to almost zero, 0.01, when predicting 99% fraud), forcing the model to stay honest about uncertainty.",
+      "correct": 1,
+      "explanation": "For a failure, log loss is −ln(p). Reducing p from 0.01 to 0.001 raises the loss from about 4.61 to 6.91. Squared error on these probabilities stays below one.",
       "linkedObjective": "logr-obj-3"
     },
     {
       "id": "logr-q4",
       "type": "true-or-false",
-      "statement": "If fraud occurs at both very tiny amounts (£5) and very large amounts (£900) while normal spending sits in the middle (£200), a plain logistic regression model using raw amount alone can separate all three regions cleanly.",
+      "statement": "If greenhouse seedlings fail at both very cold temperatures (5 degrees Celsius) and very hot temperatures (40 degrees Celsius) while thriving in the middle (22 degrees Celsius), a plain logistic regression model using raw temperature alone can cleanly separate both failure tails from the healthy middle.",
       "correct": false,
-      "explanation": "False! On a single raw amount axis, plain logistic regression can only place one straight cutoff. Separating both outer tails from normal middle spending requires either a feature transform (such as distance from usual spend) or a model that can draw curved boundaries.",
+      "explanation": "A plain logistic regression model on one raw input can place only one threshold cutoff, labeling one side as failure and the other as healthy. Separating two outer failure tails from a safe middle requires an engineered non-linear feature, such as distance from 22 degrees Celsius, or a non-linear model.",
       "linkedObjective": "logr-obj-4"
     }
   ]

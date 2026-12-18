@@ -5,9 +5,9 @@
   "slug": "probability-distributions",
   "title": "Probability Distributions (Normal, Binomial & CLT)",
   "shortTitle": "Probability Distributions",
-  "tagline": "The recurring shapes behind real-world data: bell curves, click counts, arrival rates, waiting times, and the Central Limit Theorem.",
-  "overview": "An interactive visual guide to probability distributions for machine learning. Explore the Normal bell curve and 68-95-99.7 rule on London commutes, compare Binomial, Poisson, and Exponential distributions interactively, watch the Central Limit Theorem emerge from non-normal data, and tame right skew with log transforms.",
-  "realWorldHook": "Why do adult heights form a symmetric bell curve, bus wait times drop off steeply from zero, and averages of messy data mysteriously turn into bell curves every time?",
+  "tagline": "How likely is a late arrival when your commute averages 32 minutes and you have 40 minutes to spare?",
+  "overview": "Model commute delays, calls and clicks. Compare Normal, Binomial and Poisson probabilities, then test when sample means still look nothing like a bell.",
+  "realWorldHook": "How often will a 32-minute commute make you late for a meeting in 40 minutes? A few severe delays can change the answer.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,7 +25,7 @@
     {
       "id": "pd-obj-3",
       "bloom": "understand",
-      "text": "Explain why the Central Limit Theorem makes sample averages roughly Normal even when the underlying data is heavily skewed or flat."
+      "text": "Explain how the spread of sample means changes with batch size and why rare extremes can delay a Normal approximation."
     },
     {
       "id": "pd-obj-4",
@@ -36,7 +36,7 @@
   "faq": [
     {
       "question": "What is a probability distribution in plain English?",
-      "answer": "A probability distribution is a visual map showing which outcomes are common and which are rare. Taller peaks mean outcomes happen often; low flat tails mean those extremes happen rarely."
+      "answer": "A probability distribution assigns probabilities to possible events. For counts, each possible number can have a probability. For a continuous density, the area over an interval gives the probability of falling in that interval."
     },
     {
       "question": "What is the 68-95-99.7 rule for the Normal distribution?",
@@ -44,15 +44,15 @@
     },
     {
       "question": "What is the difference between Binomial and Poisson distributions?",
-      "answer": "Use Binomial when you count successes out of a fixed number of trials (such as clicks out of 20 emails). Use Poisson when you count random events arriving inside a window of time or space with no fixed upper limit (such as calls arriving per hour)."
+      "answer": "A binomial model counts successes in a fixed number of independent trials with the same success probability. A Poisson model can describe arrivals over a fixed interval when events occur individually at a steady rate with independent counts in disjoint intervals."
     },
     {
       "question": "Why is the Central Limit Theorem so important in statistics and machine learning?",
-      "answer": "The Central Limit Theorem guarantees that when you average enough independent random samples, the distribution of those averages approaches a Normal bell curve regardless of how lopsided the original data was. That lets us build reliable confidence intervals and hypothesis tests."
+      "answer": "For independent draws from the same distribution with finite, positive variance, the standardized sample mean approaches a Normal distribution as sample size grows. Highly skewed observations can require large samples. There is no universal cutoff."
     },
     {
       "question": "Why do data scientists apply log transforms to skewed features like prices or incomes?",
-      "answer": "Money, traffic, and company sizes grow multiplicatively, producing extreme right tails that distort linear models and distance calculations. Taking log(x) or log1p(x) compresses extreme upper tails into a balanced, symmetric scale."
+      "answer": "A log turns ratios into differences. It can compress a long upper tail when values span many multiples. Check the shape afterwards and handle zeros or negatives explicitly."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "pd-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 11,
       "contentPath": "sections/01-story.mdx",
       "title": "Probability Distributions Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 12,
   "difficulty": "foundational",
   "previousChapterId": "descriptive-statistics",
   "nextChapterId": "data-quality-outliers",
   "seo": {
-    "title": "Probability Distribution: Interactive Guide | SeeingML",
-    "description": "Explore probability distributions visually: reshape Normal bell curves, compare Binomial and Poisson shapes, and watch the Central Limit Theorem live.",
+    "title": "Probability Distributions & Central Limit Theorem | SeeingML",
+    "description": "Model commute delays, calls and clicks. Compare Normal, Binomial and Poisson probabilities, then test when sample means still look nothing like a bell.",
     "keywords": [
       "probability distribution",
       "probability distributions",
@@ -91,12 +91,12 @@
       "log transformation"
     ],
     "canonicalUrl": "https://seeingml.com/learn/probability-distributions/",
-    "ogTitle": "Probability Distribution: Interactive Guide | SeeingML",
-    "ogDescription": "Explore probability distributions visually: reshape Normal bell curves, compare Binomial and Poisson shapes, and watch the Central Limit Theorem live.",
+    "ogTitle": "Probability Distributions & Central Limit Theorem | SeeingML",
+    "ogDescription": "Model commute delays, calls and clicks. Compare Normal, Binomial and Poisson probabilities, then test when sample means still look nothing like a bell.",
     "ogImage": "https://seeingml.com/og/probability-distributions.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Probability Distribution: Interactive Guide | SeeingML",
-    "twitterDescription": "Explore probability distributions visually: reshape Normal bell curves, compare Binomial and Poisson shapes, and watch the Central Limit Theorem live.",
+    "twitterTitle": "Probability Distributions & Central Limit Theorem | SeeingML",
+    "twitterDescription": "Model commute delays, calls and clicks. Compare Normal, Binomial and Poisson probabilities, then test when sample means still look nothing like a bell.",
     "twitterImage": "https://seeingml.com/og/probability-distributions.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

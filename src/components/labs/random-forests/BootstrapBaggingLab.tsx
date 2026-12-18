@@ -29,7 +29,7 @@ export function BootstrapBaggingLab() {
           <button
             type="button"
             onClick={() => setBagSeed(nextTree)}
-            className="min-h-[30px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+            className="min-h-[30px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-[var(--color-bg)] hover:underline"
           >
             Draw Tree #{nextTree} →
           </button>
@@ -70,8 +70,8 @@ export function BootstrapBaggingLab() {
                 <span
                   className={`mt-1.5 inline-block rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
                     isOob
-                      ? 'bg-[var(--color-domain-5)]/20 text-[var(--color-domain-5)]'
-                      : 'bg-[var(--color-domain-4)]/20 text-[var(--color-domain-4)]'
+                      ? 'bg-[var(--color-bg)] text-[var(--color-domain-5)]'
+                      : 'bg-[var(--color-bg)] text-[var(--color-domain-4)]'
                   }`}
                 >
                   {isOob ? 'OOB (0x)' : `In Bag (${c}x)`}

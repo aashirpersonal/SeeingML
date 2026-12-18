@@ -1,5 +1,5 @@
 // Semantic cross-guide links keyed by chapter.id so every guide connects
-// contextually to 3-4 closely related guides across paths (hub-and-spoke SEO).
+// contextually to closely related guides across paths (hub-and-spoke SEO).
 export const RELATED_GUIDE_IDS: Record<string, readonly string[]> = {
   // Path 01: How Machines Learn
   'linear-regression': ['gradient-descent', 'overfitting-underfitting', 'feature-engineering'],
@@ -32,7 +32,7 @@ export const RELATED_GUIDE_IDS: Record<string, readonly string[]> = {
   'activation-functions': ['neural-networks', 'backpropagation', 'dropout-batch-normalisation'],
   'backpropagation': ['the-chain-rule', 'gradient-descent', 'neural-networks'],
   'gradient-descent': ['derivatives-gradients', 'backpropagation', 'normalisation-scaling'],
-  'dropout-batch-normalisation': ['overfitting-underfitting', 'neural-networks', 'transformers'],
+  'dropout-batch-normalisation': ['overfitting-underfitting', 'neural-networks', 'transformers', 'normalisation-scaling'],
   'convolutional-neural-networks': ['neural-networks', 'dropout-batch-normalisation', 'transformers'],
 
   // Path 05: Modern AI & LLMs
@@ -46,20 +46,20 @@ export const RELATED_GUIDE_IDS: Record<string, readonly string[]> = {
   'prompt-caching': ['kv-cache-context-window', 'llm-serving-engines', 'rag-and-ai-agents', 'transformers'],
 
   // Path 06: Local LLMs & AI Hardware
-  'local-llm-hardware': ['llm-quantization', 'kv-cache-context-window', 'gpu-offloading-parallelism', 'local-llm-engines'],
-  'llm-quantization': ['local-llm-hardware', 'kv-cache-context-window', 'local-llm-engines', 'fine-tuning-lora-rlhf'],
+  'local-llm-hardware': ['llm-quantization', 'kv-cache-context-window', 'gpu-offloading-parallelism', 'local-llm-engines', 'llm-text-generation', 'transformers'],
+  'llm-quantization': ['local-llm-hardware', 'kv-cache-context-window', 'local-llm-engines', 'fine-tuning-lora-rlhf', 'transformers'],
   'kv-cache-context-window': ['prompt-caching', 'llm-inference-prefill-decode', 'llm-serving-engines', 'self-attention'],
-  'llm-inference-prefill-decode': ['kv-cache-context-window', 'mixture-of-experts-moe', 'llm-serving-engines', 'llm-text-generation'],
+  'llm-inference-prefill-decode': ['kv-cache-context-window', 'mixture-of-experts-moe', 'llm-serving-engines', 'llm-text-generation', 'prompt-caching'],
   'mixture-of-experts-moe': ['gpu-offloading-parallelism', 'local-llm-engines', 'llm-quantization', 'transformers'],
   'gpu-offloading-parallelism': ['mixture-of-experts-moe', 'local-llm-hardware', 'local-llm-engines', 'llm-serving-engines'],
   'local-llm-engines': ['llm-serving-engines', 'llm-quantization', 'mixture-of-experts-moe', 'gpu-offloading-parallelism'],
-  'llm-serving-engines': ['local-llm-engines', 'kv-cache-context-window', 'llm-inference-prefill-decode', 'prompt-caching'],
+  'llm-serving-engines': ['local-llm-engines', 'kv-cache-context-window', 'llm-inference-prefill-decode', 'prompt-caching', 'rag-and-ai-agents'],
 
   // Visual Math Toolkit
   'vectors-dot-products': ['similarity-distance', 'self-attention', 'vector-spaces-basis'],
   'vector-spaces-basis': ['matrix-multiplication', 'principal-component-analysis', 'fine-tuning-lora-rlhf'],
   'matrix-multiplication': ['neural-networks', 'eigenvectors', 'convolutional-neural-networks'],
-  'eigenvectors': ['principal-component-analysis', 'matrix-multiplication', 'vector-spaces-basis'],
+  'eigenvectors': ['principal-component-analysis', 'matrix-multiplication', 'vector-spaces-basis', 'backpropagation'],
   'derivatives-gradients': ['gradient-descent', 'the-chain-rule', 'linear-regression'],
   'the-chain-rule': ['backpropagation', 'derivatives-gradients', 'neural-networks'],
 };

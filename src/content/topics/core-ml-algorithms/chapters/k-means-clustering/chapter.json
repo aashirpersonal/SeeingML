@@ -5,9 +5,9 @@
   "slug": "k-means-clustering",
   "title": "K-Means Clustering",
   "shortTitle": "K-Means Clustering",
-  "tagline": "Discover natural groups inside completely unlabeled data using Lloyd's two-step loop, the Elbow Method, Silhouette Score, and K-Means++.",
-  "overview": "An interactive visual guide to K-Means Unsupervised Clustering. Step through Lloyd's Assign-and-Move algorithm watching WCSS Inertia drop, pick the right K with a synced Elbow Curve and Silhouette Score, compare bad random starts against K-Means++, and see when to switch to DBSCAN or Gaussian Mixture Models.",
-  "realWorldHook": "You open a city grocery delivery startup with 5,000 customer addresses and budget for 4 dispatch hubs. Nobody hands you neighborhood labels: K-Means automatically slides those 4 hubs straight into the natural centers of demand.",
+  "tagline": "Four hubs for 32 homes. What does it cost to shorten the longest trips?",
+  "overview": "Step through K-Means clustering on a delivery map. Compare squared distances, choose K with an elbow and silhouette plot and try K-Means++ seeding.",
+  "realWorldHook": "You have 32 delivery addresses and room for four hubs. How does a layout change when one long trip matters more than several short ones?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,12 +25,12 @@
     {
       "id": "km-obj-3",
       "bloom": "analyse",
-      "text": "Diagnose why unlucky random centroid starts get stuck in poor local minima and explain how K-Means++ (D(x)^2 seeding) fixes initialization reliably."
+      "text": "Explain why starts can lead to different local solutions and calculate relative seed probabilities under the original K-Means++ rule."
     },
     {
       "id": "km-obj-4",
       "bloom": "evaluate",
-      "text": "Identify K-Means geometric assumptions (equal spherical clusters + scaled features) and choose DBSCAN or Gaussian Mixture Models (GMM) when shapes are curved or elliptical."
+      "text": "Explain when nearest-centre boundaries fail, how units affect them and when to try DBSCAN or Gaussian mixtures."
     }
   ],
   "faq": [
@@ -44,11 +44,11 @@
     },
     {
       "question": "What is K-Means++ and why is it the default in scikit-learn?",
-      "answer": "Standard random starts can drop two initial centroids into the same cluster and trap Lloyd's algorithm in a bad local minimum forever. K-Means++ spreads initial centroids far apart by choosing each new seed with probability proportional to squared distance D(x)^2 from existing centroids."
+      "answer": "K-Means++ starts with a randomly chosen observation. Later seeds are drawn from the observations with probability proportional to squared distance from the nearest existing seed. This encourages spread. Scikit-learn uses a greedy version that compares several candidates at each later step. Different starts can still lead to different solutions."
     },
     {
       "question": "Do you need to scale features before running K-Means?",
-      "answer": "Yes! Because K-Means assigns points using Euclidean distance, a column measured in thousands (such as annual spend in pounds) will completely dominate a small-scale column (such as website visits) unless you run StandardScaler first."
+      "answer": "Euclidean distance depends on units. Standardizing can help when comparing unlike features such as spending and visits. For map coordinates in the same distance units, preserving the relative scale may be more meaningful."
     },
     {
       "question": "When should you use DBSCAN or GMM instead of K-Means?",
@@ -60,7 +60,7 @@
       "id": "km-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "K-Means Clustering Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 6,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 11,
   "difficulty": "foundational",
   "previousChapterId": "support-vector-machines",
   "nextChapterId": null,
   "seo": {
     "title": "K-Means Clustering Visualization & Guide | SeeingML",
-    "description": "Step through K-Means clustering interactively: move centroids, watch Voronoi cells converge, pick K with the Elbow & Silhouette method, and compare DBSCAN.",
+    "description": "Step through K-Means clustering on a delivery map. Compare squared distances, choose K with an elbow and silhouette plot and try K-Means++ seeding.",
     "keywords": [
       "k means clustering",
       "k means clustering visualization",
@@ -92,11 +92,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/k-means-clustering/",
     "ogTitle": "K-Means Clustering Visualization & Guide | SeeingML",
-    "ogDescription": "Step through K-Means clustering interactively: move centroids, watch Voronoi cells converge, pick K with the Elbow & Silhouette method, and compare DBSCAN.",
+    "ogDescription": "Step through K-Means clustering on a delivery map. Compare squared distances, choose K with an elbow and silhouette plot and try K-Means++ seeding.",
     "ogImage": "https://seeingml.com/og/k-means-clustering.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "K-Means Clustering Visualization & Guide | SeeingML",
-    "twitterDescription": "Step through K-Means clustering interactively: move centroids, watch Voronoi cells converge, pick K with the Elbow & Silhouette method, and compare DBSCAN.",
+    "twitterDescription": "Step through K-Means clustering on a delivery map. Compare squared distances, choose K with an elbow and silhouette plot and try K-Means++ seeding.",
     "twitterImage": "https://seeingml.com/og/k-means-clustering.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

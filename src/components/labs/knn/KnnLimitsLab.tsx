@@ -229,24 +229,24 @@ export function KnnLimitsLab() {
 
             <div className="mb-3 flex flex-col gap-2">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Predictions answered per second on 1 million stored rows
+                Candidates checked in this illustration
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between text-[11px]">
                   <span className="text-[var(--color-text-muted)]">Checking every row one by one</span>
-                  <span className="font-mono font-semibold text-[var(--color-domain-6)]">~14 answers / sec</span>
+                  <span className="font-mono font-semibold text-[var(--color-domain-6)]">24 of 24</span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                  <div className="h-full rounded-full bg-[var(--color-domain-6)]" style={{ width: '10%' }} />
+                  <div className="h-full rounded-full bg-[var(--color-domain-6)]" style={{ width: '100%' }} />
                 </div>
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between text-[11px]">
                   <span className="text-[var(--color-text-muted)]">Shortcut map (HNSW index)</span>
-                  <span className="font-mono font-semibold text-[var(--color-domain-4)]">~18,000 answers / sec</span>
+                  <span className="font-mono font-semibold text-[var(--color-domain-4)]">6 of 24</span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                  <div className="h-full rounded-full bg-[var(--color-domain-4)]" style={{ width: '94%' }} />
+                  <div className="h-full rounded-full bg-[var(--color-domain-4)]" style={{ width: '25%' }} />
                 </div>
               </div>
             </div>
@@ -256,7 +256,7 @@ export function KnnLimitsLab() {
               className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--color-text-muted)]"
             >
               {useShortcutMap
-                ? 'Much faster! A neighborhood shortcut map (like HNSW) hops across a few signposts straight to the closest cluster, answering ~18,000 queries per second instead of scanning every stored row.'
+                ? 'The shortcut visits six candidates in this sketch. A real approximate search may miss a closer point, so check its results against a full scan.'
                 : 'KNN does almost no upfront math during training: it simply keeps the entire table in memory and measures distance to every single row when a question arrives. Click "Shortcut Map / HNSW (Fast)" above to see how engineers skip distant rows!'}
             </div>
           </div>
@@ -488,26 +488,26 @@ export function KnnLimitsLab() {
             {/* Share of distance bar */}
             <div className="mb-3">
               <div className="mb-1 flex items-center justify-between text-[11px]">
-                <span className="text-[var(--color-text-muted)]">How much Salary vs. Age steers distance</span>
+                <span className="text-[var(--color-text-muted)]">Alex’s squared distance</span>
                 <span
                   className="font-mono font-semibold"
                   style={{ color: scaled ? 'var(--color-domain-4)' : 'var(--color-domain-6)' }}
                 >
-                  {scaled ? 'Balanced: 50% Salary, 50% Age' : 'Hijacked: 99.9% Salary, 0.1% Age'}
+                  {scaled ? '69.2% salary, 30.8% age' : 'Over 99.99% salary'}
                 </span>
               </div>
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
                 <div
                   className="h-full transition-all duration-300"
                   style={{
-                    width: scaled ? '50%' : '99%',
+                    width: scaled ? '69.23%' : '99.99999%',
                     backgroundColor: scaled ? 'var(--color-domain-4)' : 'var(--color-domain-6)',
                   }}
                 />
                 <div
                   className="h-full transition-all duration-300"
                   style={{
-                    width: scaled ? '50%' : '1%',
+                    width: scaled ? '30.77%' : '0.00001%',
                     backgroundColor: 'var(--color-accent)',
                   }}
                 />

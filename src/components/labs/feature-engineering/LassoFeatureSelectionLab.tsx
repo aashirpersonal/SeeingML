@@ -4,9 +4,9 @@ const FEATURES = [
   { name: 'Floor Area (m²)', real: true, baseWeight: 92 },
   { name: 'Near Tube Station', real: true, baseWeight: 68 },
   { name: 'Bedrooms', real: true, baseWeight: 48 },
-  { name: 'House Number (Junk)', real: false, baseWeight: 22 },
-  { name: 'Seller Birth Month (Junk)', real: false, baseWeight: 18 },
-  { name: 'Listing Weekday (Junk)', real: false, baseWeight: 14 },
+  { name: 'House Number', real: false, baseWeight: 22 },
+  { name: 'Seller Birth Month', real: false, baseWeight: 18 },
+  { name: 'Listing Weekday', real: false, baseWeight: 14 },
 ] as const;
 
 export function LassoFeatureSelectionLab() {
@@ -22,7 +22,7 @@ export function LassoFeatureSelectionLab() {
   const junkAlive = weights.filter((w) => !w.real && w.weight > 0).length;
   const realAlive = weights.filter((w) => w.real && w.weight > 0).length;
 
-  const testErrorK =
+  const validationErrorK =
     penalty === 0
       ? 29
       : penalty <= 12
@@ -36,16 +36,14 @@ export function LassoFeatureSelectionLab() {
   const isSweetSpot = penalty <= 26 && junkAlive === 0 && realAlive === 3;
   const isTooStrict = penalty > 26;
 
-  // Check penalty > 26 BEFORE junkAlive === 0 && realAlive === 3 so high penalties
-  // accurately warn that real clues are getting over-squeezed as test error climbs back up!
   const reaction =
     penalty === 0
-      ? 'At Shrinkage Penalty (λ) = 0, all 3 random junk columns keep noisy weights, hurting unseen test error (£29k). Slide the penalty up toward 22 to watch Lasso squeeze them to exact zero!'
+      ? 'All six features have weight. Which reaches zero first as you increase the penalty?'
       : isTooStrict
-        ? `Too strict! At Shrinkage Penalty (λ) = ${penalty}, all junk is gone, yet the heavy weight tax is now squeezing real clues (like Bedrooms) too hard, pushing unseen test error back up to £${testErrorK}k. Dial it back into the 22 to 26 sweet spot!`
+        ? 'All three noise features stay at zero. The useful weights are still shrinking, though. Compare the bedrooms weight here and at 22.'
         : isSweetSpot
-          ? `Sweet spot! At Shrinkage Penalty (λ) = ${penalty}, Lasso squeezed all 3 junk columns to EXACT ZERO while keeping all 3 genuine clues alive, cutting unseen test error down to £${testErrorK}k. Try dragging past 26 to see what happens when the tax gets too strict!`
-          : `Shrinking away noise (${junkAlive} junk clue${junkAlive === 1 ? '' : 's'} left, test error £${testErrorK}k). Push Shrinkage Penalty (λ) up to 22 to prune the remaining noise down to exact zero.`;
+          ? 'All three noise features are at zero. In this example their starting weights were the smallest. In real data a useful feature can disappear first.'
+          : `${junkAlive} noise feature${junkAlive === 1 ? '' : 's'} still active. Compare the remaining coefficients with the validation error.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -53,28 +51,32 @@ export function LassoFeatureSelectionLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 4: Pruning Junk Columns to Exact Zero With Lasso (L1)
+            Which weights reach zero under Lasso?
           </span>
         </div>
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
-          Unseen Test Error:{' '}
+          Example validation error:{' '}
           <strong className={isSweetSpot ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}>
-            £{testErrorK}k
+            £{validationErrorK}k
           </strong>
         </span>
       </div>
 
       <div className="p-5">
+        <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          This simplified Lasso example subtracts λ from each positive weight down to zero.
+          The starting weights and validation errors are illustrative. No house prices are fitted here.
+        </p>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-text-subtle)]">
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
-              Real Clues ({realAlive}/3 active)
+              Assumed signal ({realAlive}/3 active)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
-              Random Junk Columns ({junkAlive}/3 active)
+              Assumed noise ({junkAlive}/3 active)
             </span>
           </div>
           <span
@@ -89,10 +91,10 @@ export function LassoFeatureSelectionLab() {
             {penalty === 0
               ? 'No Pruning'
               : isTooStrict
-                ? 'Over-Squeezing Real Clues!'
+                ? 'Validation error rose'
                 : isSweetSpot
-                  ? 'Sweet Spot (Clean Model!)'
-                  : 'Pruning Noise...'}
+                  ? 'Lowest illustrated error'
+                  : 'Shrinkage in progress'}
           </span>
         </div>
 
@@ -155,9 +157,9 @@ export function LassoFeatureSelectionLab() {
           className="w-full accent-[var(--color-accent)]"
         />
         <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--color-text-subtle)]">
-          <span>0 (No Tax)</span>
-          <span className="text-[var(--color-domain-4)]">22 to 26 (Sweet Spot)</span>
-          <span className="text-[var(--color-domain-6)]">32 (Too Strict)</span>
+          <span>0 · No penalty</span>
+          <span className="text-[var(--color-domain-4)]"></span>
+          <span className="text-[var(--color-domain-6)]">32 · Larger penalty</span>
         </div>
 
         <div

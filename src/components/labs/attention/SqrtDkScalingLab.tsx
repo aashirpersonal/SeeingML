@@ -42,20 +42,13 @@ export function SqrtDkScalingLab() {
       : dk === 16
         ? { label: 'Getting loud', tone: 'var(--color-domain-5)' }
         : dk === 64
-          ? { label: 'Too loud (Freezing!)', tone: 'var(--color-domain-6)' }
-          : { label: 'Overloaded (Frozen!)', tone: 'var(--color-domain-6)' };
+          ? { label: 'Concentrated', tone: 'var(--color-domain-6)' }
+          : { label: 'Very concentrated', tone: 'var(--color-domain-6)' };
 
   const rawMeterPct = Math.min(100, Math.max(10, Math.round((topRaw / MAX_RAW_TOP) * 100)));
   const scaledMeterPct = Math.max(8, Math.round((topScaled / MAX_RAW_TOP) * 100));
 
-  const takeaway =
-    dk === 4
-      ? `At a tiny vector width of 4 numbers, the raw top score (${fmtSigned(topRaw)}) is still mild, so unscaled Softmax stays spread out (${topUnscaledPct}% vs ${runnerUpUnscaledPct}%). Now click 16, 64, and 256 to see what happens inside real AI models!`
-      : dk === 16
-        ? `At 16 numbers wide, summing 16 pairs already pushes the raw top score up to ${fmtSigned(topRaw)}, squeezing the runner-up word down to just ${runnerUpUnscaledPct}%. Keep clicking up to 64 and 256!`
-        : dk === 64
-          ? `At 64 numbers wide (a real Transformer size!), raw match scores explode to ${fmtSigned(topRaw)}. Unscaled Softmax slams one word to ${topUnscaledPct}% and crushes the rest near 0%, freezing learning! Dividing by √64 (= ${scale}) turns the score volume right back down to a calm ${fmtSigned(topScaled, 2)}.`
-          : `Total Softmax freeze! Multiplying and adding 256 pairs explodes the raw top score to ${fmtSigned(topRaw)}, slamming one word to ${topUnscaledPct}% and flattening every other word to 0.0% so the model can no longer learn smoothly. Dividing by √256 (= ${scale}) keeps the top score calm at ${fmtSigned(topScaled, 2)}!`;
+  const takeaway = `These example scores multiply a fixed pattern by √${dk}. The largest raw score is ${fmtSigned(topRaw)}, giving ${topUnscaledPct}% of the weight versus ${runnerUpUnscaledPct}% for the runner-up (rounded). Dividing by ${scale} returns the largest score to ${fmtSigned(topScaled, 2)}. With learned vectors the scaled scores can still be uneven.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -77,7 +70,7 @@ export function SqrtDkScalingLab() {
           <div className="text-xs text-[var(--color-text-muted)]">
             <strong className="text-[var(--color-text)]">Guided experiment:</strong> Click{' '}
             <span className="font-mono font-semibold text-[var(--color-text)]">4 -&gt; 16 -&gt; 64 -&gt; 256</span>{' '}
-            to watch raw match scores explode and freeze Softmax!
+            to see how one score can dominate the weights.
           </div>
 
           <div
@@ -170,7 +163,7 @@ export function SqrtDkScalingLab() {
                 Scaled (Divided by √{dk} = ÷ {scale})
               </span>
               <span className="rounded bg-[var(--color-domain-4)] px-2 py-0.5 font-mono text-[10.5px] font-bold text-white">
-                Calm &amp; learnable
+                Scaled example
               </span>
             </div>
 
@@ -189,8 +182,8 @@ export function SqrtDkScalingLab() {
                 />
               </div>
               <div className="mt-1 flex justify-between font-mono text-[10px] text-[var(--color-text-subtle)]">
-                <span>Always steady!</span>
-                <span>Never explodes</span>
+                <span>Same pattern</span>
+                <span>by construction</span>
               </div>
             </div>
 

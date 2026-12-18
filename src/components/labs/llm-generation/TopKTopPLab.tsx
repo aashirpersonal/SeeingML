@@ -62,23 +62,15 @@ export function TopKTopPLab() {
         ? 'Fixed K = 3 keeps 3 words: 94% + 2.5% + 1.5% = 98% (even though "Paris" alone is already 94%!)'
         : 'Fixed K = 3 stops at 3 words: 28% + 24% + 21% = 73% (drops "silver" 14% and "dust" 8%!)';
 
-  const guidedTip =
-    method === 'topk' && promptKey === 'factual'
-      ? 'Step 1: Look at how Fixed Top-K forces "Lyon" and "located" into the pool. Now click Adaptive Top-P (90%)!'
-      : method === 'topp' && promptKey === 'factual'
-        ? 'Step 2: Shrunk cleanly to 1 word! Now switch to Open Creative Prompt to see Top-P widen automatically.'
-        : method === 'topp' && promptKey === 'creative'
-          ? 'Aha! The exact same 90% rule now keeps 5 vivid words. Flip back to Fixed Top-K (3) to compare!'
-          : 'Notice how Fixed Top-K slices off after 3 words, throwing away great story choices like "silver" and "dust".';
+  const guidedTip = 'These are preset probabilities. Keep the prompt fixed and predict how many tokens each rule retains.';
 
-  const note =
-    method === 'topp'
-      ? promptKey === 'factual'
-        ? 'Smart! On a factual prompt where "Paris" already reaches 94% (>= 90% target), Adaptive Top-P (Nucleus Sampling) automatically shrinks the pool to JUST 1 word ("Paris"), blocking "Lyon" completely!'
-        : 'Adaptive! On an open story prompt, the exact same Top-P = 90% rule expands smoothly to 5 vivid choices ("gold", "letters", "a", "silver", "dust") while still pruning the weakest tail word ("spiders")!'
-      : promptKey === 'factual'
-        ? 'Clunky! Fixed Top-K (K = 3) always forces 3 words into the dice roll even though "Paris" is 94% certain, keeping silly distractions like "Lyon" and "located" alive!'
-        : 'Too rigid! Fixed Top-K (K = 3) cuts off strictly after 3 words on an open story prompt, throwing away strong creative options like "silver" (14%) and "dust" (8%)!';
+  const note = method === 'topp'
+    ? promptKey === 'factual'
+      ? 'The first token crosses the 90% threshold alone. What happens if the leading token is wrong?'
+      : 'The first four tokens cover 87%. Adding “dust” takes the cumulative probability to 95%, enough to stop.'
+    : promptKey === 'factual'
+      ? 'Top-k keeps three candidates here, even though “Paris” holds 94% of the probability. Try the same rule on the story.'
+      : 'The first three tokens cover 73%. With the same k, this prompt loses a larger share of its original probability.';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -130,7 +122,7 @@ export function TopKTopPLab() {
               onClick={() => setMethod('topk')}
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-semibold transition-colors ${
                 method === 'topk'
-                  ? 'bg-[var(--color-domain-5)] text-[#1c1714]'
+                  ? 'bg-[var(--color-domain-5)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -183,7 +175,7 @@ export function TopKTopPLab() {
                     key={it.word}
                     title={`"${it.word}": ${formatPct(it.prob)} (${kept ? 'kept' : 'pruned'})`}
                     className={`flex h-full items-center justify-center overflow-hidden border-r border-[var(--color-bg)] text-[10px] font-bold transition-all duration-300 last:border-r-0 ${barColor} ${
-                      kept ? 'text-white' : 'text-[var(--color-text-subtle)] opacity-45'
+                      kept ? 'text-white' : 'text-[var(--color-text-subtle)]'
                     }`}
                     style={{ width: `${it.prob * 100}%` }}
                   >
@@ -233,7 +225,7 @@ export function TopKTopPLab() {
                     ? method === 'topp'
                       ? 'border-[var(--color-domain-4)] bg-[var(--color-tip-subtle)] text-[var(--color-text)]'
                       : 'border-[var(--color-domain-5)] bg-[var(--color-warning-subtle)] text-[var(--color-text)]'
-                    : 'border-dashed border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)] opacity-55'
+                    : 'border-dashed border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)]'
                 }`}
               >
                 <span className="block text-[10px] text-[var(--color-text-subtle)]">#{i + 1}</span>

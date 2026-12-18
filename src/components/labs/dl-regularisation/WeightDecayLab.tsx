@@ -29,7 +29,7 @@ const WD_PRESETS = {
     testError: '14.8 (Overfitted Wiggles)',
     testErrorShort: '14.8 (High)',
     color: 'var(--color-domain-6)',
-    note: 'Weight Brake OFF (λ = 0): without any gentle tax on weight size, opposing weights grow huge (+8.4 and -7.2) to chase every noisy training dot, swinging wildly between dots and hurting unseen Test Error. Try clicking Gentle Brake (λ = 0.01) to calm the curve!',
+    note: 'Weight Brake OFF (λ = 0): without any gentle tax on weight size, opposing weights grow huge (+8.4 and -7.2) to chase every noisy training dot, swinging wildly between dots and hurting unseen Validation error. Try clicking Gentle Brake (λ = 0.01) to calm the curve!',
   },
   sweet: {
     buttonLabel: 'Gentle Brake (λ = 0.01)',
@@ -39,7 +39,7 @@ const WD_PRESETS = {
     testError: '4.1 (Smooth & Accurate!)',
     testErrorShort: '4.1 (Best!)',
     color: 'var(--color-domain-4)',
-    note: 'Gentle Weight Brake (λ = 0.01): nudging every weight slightly toward zero on each training step shrinks the noisy spikes down to compact numbers (+1.4, -1.1). The model curve glides cleanly across the real arch and drops Test Error to 4.1! Try Too Heavy (λ = 0.50) to see what happens when the brake is slammed too hard.',
+    note: 'Gentle Weight Brake (λ = 0.01): nudging every weight slightly toward zero on each training step shrinks the noisy spikes down to compact numbers (+1.4, -1.1). The model curve glides cleanly across the real arch and drops Validation error to 4.1! Try Too Heavy (λ = 0.50) to see what happens when the brake is slammed too hard.',
   },
   heavy: {
     buttonLabel: 'Too Heavy (λ = 0.50)',
@@ -49,7 +49,7 @@ const WD_PRESETS = {
     testError: '19.6 (Underfitted Flat Line)',
     testErrorShort: '19.6 (Worst)',
     color: 'var(--color-domain-5)',
-    note: 'Weight Brake Too Heavy (λ = 0.50): slamming the brake crushes nearly every weight toward zero (+0.2, -0.1), starving the network of enough flexibility to bend around the real arch. That flat line causes Underfitting and pushes Test Error even higher (19.6).',
+    note: 'Weight Brake Too Heavy (λ = 0.50): slamming the brake crushes nearly every weight toward zero (+0.2, -0.1), starving the network of enough flexibility to bend around the real arch. That flat line causes Underfitting and pushes Validation error even higher (19.6).',
   },
 } as const;
 
@@ -98,7 +98,7 @@ export function WeightDecayLab() {
             aria-hidden="true"
           />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: How Weight Decay (Weight Brake) Calms Giant Weights
+            Weight decay with illustrative curves and validation errors
           </span>
         </div>
 
@@ -134,7 +134,7 @@ export function WeightDecayLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label={`Prediction curve and training dots under weight brake setting ${active.buttonLabel}. Test Error is ${active.testError}.`}
+          aria-label={`Prediction curve and training dots under weight brake setting ${active.buttonLabel}. Validation error is ${active.testError}.`}
         >
           {/* Crisp top-left chart legend */}
           <circle
@@ -174,7 +174,7 @@ export function WeightDecayLab() {
             Model Curve
           </text>
 
-          {/* Top-right Test Error badge */}
+          {/* Top-right Validation error badge */}
           <rect
             x={W - PAD.right - 258}
             y={8}
@@ -192,7 +192,7 @@ export function WeightDecayLab() {
             fontWeight="700"
             fill={active.color}
           >
-            Test Error: {active.testError}
+            Validation error: {active.testError}
           </text>
 
           {/* Horizontal grid lines + Y tick labels */}
@@ -303,7 +303,7 @@ export function WeightDecayLab() {
             </span>
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
-            <span className="block text-[11px] text-[var(--color-text-subtle)]">Test Error</span>
+            <span className="block text-[11px] text-[var(--color-text-subtle)]">Validation error</span>
             <span className="font-mono font-semibold" style={{ color: active.color }}>
               {active.testErrorShort}
             </span>

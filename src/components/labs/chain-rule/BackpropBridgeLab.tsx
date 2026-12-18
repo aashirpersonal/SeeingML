@@ -31,8 +31,6 @@ interface ScalePreset {
   params: string;
   forwardPasses: string;
   reversePasses: string;
-  speedup: string;
-  barPct: number;
 }
 
 const SCALES: ScalePreset[] = [
@@ -42,8 +40,6 @@ const SCALES: ScalePreset[] = [
     params: '4',
     forwardPasses: '4 separate passes',
     reversePasses: '1 sweep',
-    speedup: '4× faster',
-    barPct: 24,
   },
   {
     id: 'million',
@@ -51,8 +47,6 @@ const SCALES: ScalePreset[] = [
     params: '1,000,000',
     forwardPasses: '1,000,000 passes',
     reversePasses: '1 sweep',
-    speedup: '1,000,000× faster',
-    barPct: 84,
   },
   {
     id: 'llm',
@@ -60,8 +54,6 @@ const SCALES: ScalePreset[] = [
     params: '175,000,000,000',
     forwardPasses: '175 Billion passes',
     reversePasses: '1 sweep',
-    speedup: '175B× faster',
-    barPct: 100,
   },
 ];
 
@@ -111,7 +103,7 @@ export function BackpropBridgeLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 4: Forward Mode (4 Passes) vs. Backprop (1 Sweep)
+            Forward vs reverse mode
           </span>
         </div>
 
@@ -728,7 +720,7 @@ export function BackpropBridgeLab() {
                 backgroundColor: 'color-mix(in srgb, var(--color-domain-4) 14%, transparent)',
               }}
             >
-              {scale.speedup}
+              Derivative sweeps only
             </span>
           </div>
 
@@ -764,14 +756,8 @@ export function BackpropBridgeLab() {
               <span className="mt-1 block font-mono text-base font-bold text-[var(--color-text)]">
                 {scale.forwardPasses}
               </span>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                <div
-                  className="h-full rounded-full bg-[var(--color-domain-6)] transition-all duration-300"
-                  style={{ width: `${scale.barPct}%` }}
-                />
-              </div>
               <span className="mt-1.5 block text-[11px] leading-relaxed text-[var(--color-text-muted)]">
-                Must run one separate pass for each of the {scale.params} weights.
+                One pass per weight when tracking one input direction at a time.
               </span>
             </div>
 
@@ -788,14 +774,8 @@ export function BackpropBridgeLab() {
               <span className="mt-1 block font-mono text-base font-bold text-[var(--color-domain-4)]">
                 {scale.reversePasses}
               </span>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                <div
-                  className="h-full rounded-full bg-[var(--color-domain-4)] transition-all duration-300"
-                  style={{ width: '4%' }}
-                />
-              </div>
               <span className="mt-1.5 block text-[11px] leading-relaxed text-[var(--color-text-muted)]">
-                Starts at 1 Loss score and computes all {scale.params} weight slopes together!
+                One backward pass after a forward evaluation gives all {scale.params} derivatives.
               </span>
             </div>
           </div>

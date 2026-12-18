@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "gen-q1",
       "type": "multiple-choice",
-      "question": "You are building a strict SQL / JSON extractor that must output reliable, reproducible syntax with zero creative surprises. What Temperature setting fits best?",
+      "question": "Two possible tokens have logits 4 and 2. What happens when you change the sampling temperature from 1 to 2?",
       "options": [
-        "Very low Temperature (T = 0.0 to 0.2), sharpening probabilities onto the highest-confidence valid words",
-        "Very high Temperature (T = 1.9)",
-        "Deleting the <EOS> stop signal",
-        "Picking completely at random across all 100,000 words"
+        "Their gap doubles and the leading token gains probability",
+        "The lower logit overtakes the higher one in rank",
+        "Their gap halves and the less likely token gains probability",
+        "Both logits rise while their probability ratio stays fixed"
       ],
-      "correct": 0,
-      "explanation": "Low Temperature divides raw scores by a tiny number so Softmax concentrates nearly 100% onto the single safest #1 word, keeping low-probability tail words from breaking JSON or SQL syntax.",
+      "correct": 2,
+      "explanation": "Divide both logits by temperature. The gap becomes 1, so softmax assigns the weaker option more probability without reversing the order.",
       "linkedObjective": "gen-obj-2"
     },
     {
       "id": "gen-q2",
       "type": "multiple-choice",
-      "question": "Why does Adaptive Top-P (Nucleus Sampling, e.g., P = 0.90) generally beat Fixed Top-K (e.g., K = 3) across varied prompts?",
+      "question": "Three tokens have probabilities 0.60, 0.25 and 0.15. How many survive top-k with k = 1 and top-p with p = 0.80, applied separately?",
       "options": [
-        "Top-P adjusts the word pool size to match confidence: shrinking to 1 word on obvious facts while widening to many rich choices on open creative prompts",
-        "Top-P skips turning raw scores into percentages",
-        "Top-P always picks the 3rd most likely word",
-        "Top-P removes the need for a prompt"
+        "Two under each rule",
+        "Two for top-k, one for top-p",
+        "One for top-k, two for top-p",
+        "One under each rule"
       ],
-      "correct": 0,
-      "explanation": "Fixed Top-K forces the same number of choices on both obvious facts ('The capital of France is Paris') and wide-open stories ('She opened the old chest and saw...'), whereas Top-P keeps just enough top words to reach 90% cumulative probability.",
+      "correct": 2,
+      "explanation": "The first token covers 60%. Adding the second reaches 85%, enough to cross the top-p threshold. Top-k keeps the specified count.",
       "linkedObjective": "gen-obj-3"
     },
     {
       "id": "gen-q3",
       "type": "true-or-false",
-      "statement": "While generating a reply one word at a time, an LLM knows when to finish because it predicts and picks a special learned End-of-Sequence (<EOS>) stop signal from its vocabulary.",
+      "statement": "Once a model samples a token, the next prediction can depend on that token as well as the original prompt.",
       "correct": true,
-      "explanation": "True! <EOS> ('Stop / Done') sits inside the vocabulary just like any regular word. Once the answer feels complete, <EOS> climbs to the top probability and cleanly halts the one-word-at-a-time loop.",
+      "explanation": "The new token becomes part of the prefix used to predict the following token. This is the autoregressive loop.",
       "linkedObjective": "gen-obj-1"
     },
     {
       "id": "gen-q4",
       "type": "multiple-choice",
-      "question": "Your chatbot answers questions about a 60-page uploaded PDF, yet keeps missing exact pricing rules sitting on page 31 while nailing page 1 and page 60. What known failure mode is this?",
+      "question": "A model repeatedly cites a paper that does not exist, even with greedy decoding. What is the most direct way to check the next citation?",
       "options": [
-        "Lost in the Middle: long prompts often focus heavily on the start and end while overlooking the middle; pull only the top matching paragraphs with an open-book document lookup instead",
-        "Running out of dictionary words halfway through the PDF",
-        "Setting Temperature to 0.0 so the model skips numbers",
-        "Repeating the same punctuation mark over and over"
+        "Verify the title and authors against a trusted index",
+        "Repeat greedy decoding with the same prompt",
+        "Increase the output limit to include an abstract",
+        "Ask the same model for a confidence percentage"
       ],
       "correct": 0,
-      "explanation": "Even with giant prompt limits, burying key facts in the middle of a massive text dump hurts recall. Fetching just the 3 to 5 most relevant paragraphs with an open-book document lookup fixes the problem.",
+      "explanation": "A plausible sequence of words can describe a fictional paper. An independent bibliographic record gives evidence the generated text cannot supply.",
       "linkedObjective": "gen-obj-4"
     }
   ]

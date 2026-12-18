@@ -5,9 +5,9 @@
   "slug": "llm-inference-prefill-decode",
   "title": "Prefill vs. Decode, Tokens/sec, Batching & Speculative Decoding",
   "shortTitle": "Prefill, Decode & Batching",
-  "tagline": "See why LLM prefill maxes out GPU compute while text generation bottlenecks on memory bandwidth, how continuous batching multiplies throughput, and how speculative decoding and MTP double speed with zero quality loss.",
-  "overview": "An interactive visual guide to LLM inference speed. Toggle a GPU Bottleneck X-Ray between compute-bound Prefill (TTFT) and memory-bandwidth-bound Decode (tok/s), animate Static vs. Continuous Batching on a 3-lane conveyor belt to erase wasted GPU space, and race Standard Decode against Speculative Decoding and Multi-Token Prediction (MTP / DFlash2).",
-  "realWorldHook": "You paste a 16,000-token codebase into your local LLM. For eight seconds nothing happens while your GPU fans roar at 92% compute. Then the first word pops out, compute drops to 8%, and words trickle out one by one while the VRAM memory highway sits 94% jammed.",
+  "tagline": "Why does a long prompt leave you waiting for the first word, then stream the rest quickly?",
+  "overview": "Trace time to first token, compare prefill and decode, schedule five requests with continuous batching and test a speculative draft one pass at a time.",
+  "realWorldHook": "The same assistant answers a question immediately but pauses when you attach a long file.",
   "layout": "visual-story",
   "isFlagship": true,
   "wideStage": true,
@@ -16,57 +16,65 @@
     {
       "id": "pd-obj-1",
       "bloom": "understand",
-      "text": "Distinguish compute-bound Prefill (Time-To-First-Token, governed by TFLOPS) from memory-bandwidth-bound Decode (tokens/sec and TPOT, governed by GB/s) on consumer GPUs, unified memory Macs, and CPUs."
+      "text": "Distinguish prompt processing from generation."
     },
     {
       "id": "pd-obj-2",
       "bloom": "analyse",
-      "text": "Diagnose why GPU compute utilization sits near 8% to 15% during single-user local text generation and why high-bandwidth Apple Silicon decodes fast yet pauses longer on 32K prefills."
+      "text": "Break down time to first token into queue and processing times."
     },
     {
       "id": "pd-obj-3",
       "bloom": "evaluate",
-      "text": "Compare Static Batching against Continuous (iteration-level) Batching to explain how amortizing a single weight read across concurrent users multiplies aggregate GPU throughput while eliminating idle padding bubbles."
+      "text": "Compare the same requests under two schedules."
     },
     {
       "id": "pd-obj-4",
       "bloom": "understand",
-      "text": "Explain how Speculative Decoding, built-in Multi-Token Prediction (MTP), and parallel DFlash2 drafters verify multiple candidate tokens in one memory pass while preserving a 100% exact output distribution."
+      "text": "Explain when a draft can be accepted."
     },
     {
       "id": "pd-obj-5",
       "bloom": "apply",
-      "text": "Predict when speculative decoding delivers 1.7x to 2.2x gains (predictable code at low batch sizes) versus when it stalls (high-concurrency compute-saturated batches or VRAM-starved 8 GB MoE streaming rigs)."
+      "text": "Choose which latency or throughput measure to optimize."
     }
   ],
   "faq": [
     {
       "question": "What is the difference between prefill and decode in LLMs?",
-      "answer": "Prefill is Phase 1, where the GPU reads all of your prompt tokens together in parallel using dense matrix multiplications (compute-bound, limited by TFLOPS) to build the initial KV cache. Decode is Phase 2, generating one new word at a time by reading the entire active model weights from memory for every single token (memory-bandwidth-bound, limited by GB/s)."
+      "answer": "Prefill processes many input positions together, builds the KV cache and supplies scores for the first output token. Decode uses the growing context to generate subsequent tokens. A large prefill often depends on arithmetic speed while one stream can be limited by memory bandwidth."
     },
     {
       "question": "What is Time-To-First-Token (TTFT) and why does it slow down on long prompts?",
-      "answer": "Time-To-First-Token (TTFT) is the wait between pressing Enter and seeing the very first generated token appear. It equals the duration of the Prefill phase. Because Prefill compute scales linearly with prompt length plus a quadratic self-attention term, a 32K-token prompt requires over 8x more math than a 4K prompt, taking roughly 17 seconds on an RTX 4090 or over 90 seconds on an M4 Max for a 32B Q4 model."
+      "answer": "Time to first token measures the delay between sending a request and receiving its first generated token. A longer uncached prompt requires more input processing and attention work. A wait that grows only under load can come from the queue. Model loading, sampling and transport also count."
     },
     {
       "question": "What is a good tokens per second (tok/s) speed for local LLMs?",
-      "answer": "Humans read comfortably at roughly 5 to 7 tokens per second (about 225 to 300 words per minute). For interactive local chat, 15 to 30 tok/s feels snappy and ahead of your eyes. For agentic coding, long reasoning chains, or multi-step tool loops, 60 to 150+ tok/s makes iteration feel instantaneous. Under 5 tok/s feels noticeably sluggish."
+      "answer": "Subtract first-token latency from your deadline and divide the remaining token count by the seconds left. For 101 tokens in six seconds with a one-second startup, aim for at least 20 tokens per second. A 501-token reply on that deadline needs 100 tokens per second."
     },
     {
       "question": "Why is my GPU compute at 10 percent during local LLM text generation?",
-      "answer": "At batch size 1, generating one token requires loading all active model weights (for example 19.9 GB for Qwen 3 32B Q4) across the VRAM memory bus just to multiply them by a single token vector. Even on an RTX 4090 with 1,008 GB/s bandwidth, the memory bus hits ~94% saturation while its 330 TFLOPS of Tensor Cores sit roughly 90% idle waiting for weights to arrive."
+      "answer": "One stream can spend much of each step waiting for weights and cached data. A utilization reading alone cannot identify the cause. Check memory traffic, whether layers run on the CPU and whether the application pauses between requests."
     },
     {
       "question": "What is continuous batching in LLM serving?",
-      "answer": "Continuous batching (also called iteration-level or in-flight batching) schedules requests at every single decode token step instead of locking a fixed group together. The instant a short reply finishes and emits an end-of-sequence token, a waiting user slides straight into that freed GPU slot, eliminating the 30% to 50% idle padding waste of static batching."
+      "answer": "The scheduler can replace a finished sequence with a waiting one between generation steps. This reduces idle slots when requests have different lengths. A wider batch may improve total output per second while increasing the gap between tokens for an individual user."
     },
     {
       "question": "How does speculative decoding speed up LLMs without losing quality?",
-      "answer": "A tiny draft model or built-in prediction head quickly guesses k tokens ahead (typically 3 to 4), and the large target model verifies all k tokens in ONE parallel memory pass. Through mathematical rejection sampling, matching drafts are accepted in bulk and the first mismatch is replaced by the target model's exact token, guaranteeing a 100% identical output distribution."
+      "answer": "A cheaper model proposes several tokens for the target to check together. Greedy verification keeps the matching prefix and corrects the first mismatch. Exact speculative sampling preserves the target distribution by adjusting acceptance and replacement probabilities. A speed gain depends on how much time those steps save after drafting costs."
     },
     {
-      "question": "What is Multi-Token Prediction (MTP) and DFlash2?",
-      "answer": "Multi-Token Prediction (MTP) builds lightweight lookahead heads directly into modern LLMs (such as DeepSeek and Qwen 4) during training so the model drafts its own future tokens without loading a separate draft model into VRAM. DFlash2 and Eagle-3 extend this idea by drafting an entire block of candidate tokens in parallel, pushing models like Qwen 4 35B-A3B from ~235 tok/s to ~350+ tok/s on an RTX 4090."
+      "question": "How do multi-token prediction (MTP) and DFlash differ?",
+      "answer": "MTP can use extra prediction modules trained with the model. DFlash trains a separate drafter that uses information from the target to propose a block in parallel. DFlash2 adds local convolutions and a selector that considers nearby token choices. Check support for the specific target and draft weights."
+    },
+    {
+      "question": "How do I convert TPOT to tokens per second?",
+      "answer": "Divide 1,000 by average milliseconds per output token. If a 41-token reply takes two seconds from first token to last, its 40 gaps average 50 ms. That gives 20 tokens per second after startup. Check individual gaps as well if the stream stutters."
+    },
+    {
+      "question": "Why can speculative decoding make a server slower?",
+      "answer": "A busy server may already be using its compute capacity. Checking guesses competes with serving other requests, and discarded guesses still cost time. A separate drafter can also push weights or cache out of GPU memory. Compare throughput and per-user latency at your usual load."
     }
   ],
   "sections": [
@@ -74,7 +82,7 @@
       "id": "llm-inference-prefill-decode-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 9,
+      "estimatedMinutes": 16,
       "contentPath": "sections/01-story.mdx",
       "title": "Prefill vs. Decode, Tokens/sec, Batching & Speculative Decoding"
     },
@@ -88,13 +96,13 @@
     }
   ],
   "order": 4,
-  "estimatedMinutes": 10,
+  "estimatedMinutes": 17,
   "difficulty": "foundational",
   "previousChapterId": "kv-cache-context-window",
   "nextChapterId": "mixture-of-experts-moe",
   "seo": {
-    "title": "Prefill vs Decode, Batching & Speculative Decoding | SeeingML",
-    "description": "See why LLM prefill is compute-bound while decode is memory-bound, how continuous batching boosts tok/s, and how speculative decoding and MTP work.",
+    "title": "Prefill vs Decode & Speculative Decoding | SeeingML",
+    "description": "Trace time to first token, compare prefill and decode, schedule five requests with continuous batching and test a speculative draft one pass at a time.",
     "keywords": [
       "prefill vs decode llm",
       "speculative decoding explained",
@@ -108,12 +116,12 @@
       "llm inference bottleneck"
     ],
     "canonicalUrl": "https://seeingml.com/learn/llm-inference-prefill-decode/",
-    "ogTitle": "Prefill vs Decode, Batching & Speculative Decoding | SeeingML",
-    "ogDescription": "See why LLM prefill is compute-bound while decode is memory-bound, how continuous batching boosts tok/s, and how speculative decoding and MTP work.",
+    "ogTitle": "Prefill vs Decode & Speculative Decoding | SeeingML",
+    "ogDescription": "Trace time to first token, compare prefill and decode, schedule five requests with continuous batching and test a speculative draft one pass at a time.",
     "ogImage": "https://seeingml.com/og/llm-inference-prefill-decode.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Prefill vs Decode, Batching & Speculative Decoding | SeeingML",
-    "twitterDescription": "See why LLM prefill is compute-bound while decode is memory-bound, how continuous batching boosts tok/s, and how speculative decoding and MTP work.",
+    "twitterTitle": "Prefill vs Decode & Speculative Decoding | SeeingML",
+    "twitterDescription": "Trace time to first token, compare prefill and decode, schedule five requests with continuous batching and test a speculative draft one pass at a time.",
     "twitterImage": "https://seeingml.com/og/llm-inference-prefill-decode.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -125,5 +133,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-13T00:00:00Z",
-  "updatedAt": "2026-12-14T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

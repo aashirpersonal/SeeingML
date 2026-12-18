@@ -41,22 +41,22 @@ export function ChainRuleMultiplierLab() {
       : isExploding
         ? clip
           ? { label: 'Runaway Capped at 5.0×!', color: 'var(--color-domain-4)' }
-          : { label: 'Exploding (> 5.0×, NaN risk!)', color: 'var(--color-domain-6)' }
+          : { label: 'Above the 5.0× limit', color: 'var(--color-domain-6)' }
         : isHealthy
           ? { label: 'Healthy Flow (~1.0×)', color: 'var(--color-domain-4)' }
           : { label: 'Growing Fast (> 1.8×)', color: 'var(--color-domain-5)' };
 
   const takeaway = isVanishing
-    ? `Vanishing signal! Multiplying by ${scale.toFixed(1)}× across 4 layers shrinks blame all the way down to ${formatFactor(finalRaw)}×. Early layers hear almost nothing and stop learning. Notice gradient clipping cannot rescue a vanished signal: click Balanced Start (1.0×) to see how balanced starting weights keep feedback alive.`
+    ? `At ${scale.toFixed(1)}× per step the final factor is ${formatFactor(finalRaw)}×. Would an upper cap increase it?`
     : isFading
-      ? `Signal fading: at ${scale.toFixed(1)}× per layer, blame fades to ${formatFactor(finalRaw)}× after 4 layers. Across a 50-layer network, this quiet fade shrinks to zero. Click Balanced Start (1.0×) to hold blame steady near the healthy baseline.`
+      ? `After four factors the signal is ${formatFactor(finalRaw)}×. Try a multiplier of one.`
       : isExploding && !clip
-        ? `Exploding blame! Multiplying by ${scale.toFixed(1)}× four times snowballs blame to ${formatFactor(finalRaw)}×! In a deep network, numbers overflow past computer limits into NaN ("Not a Number") and crash training. Click "Gradient Clipping: OFF" above to cap the runaway signal, or switch to Balanced Start (1.0×).`
+        ? `The signal grows to ${formatFactor(finalRaw)}×. This value is still finite. Compare it with the capped display.`
         : isExploding && clip
-          ? `Saved by gradient clipping! Raw blame snowballed to ${formatFactor(finalRaw)}×, which would have wrecked the weights, but gradient clipping held every layer safely at the 5.0× ceiling while keeping the exact downhill direction intact.`
+          ? `The raw result is ${formatFactor(finalRaw)}×. Each bar is capped separately here. Global norm clipping instead rescales a whole gradient vector together.`
           : isHealthy
-            ? `Healthy blame flow! At ${scale.toFixed(1)}× per layer, blame stays right near the 1.0× healthy baseline (${formatFactor(finalRaw)}× after 4 layers), so both early and late layers learn together. Balanced starting weights (He / Xavier initialization) and skip connections are designed to keep networks in this zone.`
-            : `Growing fast: at ${scale.toFixed(1)}× per layer, blame reaches ${formatFactor(finalRaw)}× after just 4 layers. Stack 15 or 20 layers and it explodes into NaN! Drag the slider higher to trigger an explosion, then test gradient clipping or Balanced Start (1.0×).`;
+            ? `After four multipliers the result is ${formatFactor(finalRaw)}×. What happens when each factor is exactly one?`
+            : `After four multipliers the result is ${formatFactor(finalRaw)}×. The effect of a longer chain depends on the factors and numerical precision.`;
 
   const presets = [
     { label: 'Tiny Weights (0.3×)', val: 3 },

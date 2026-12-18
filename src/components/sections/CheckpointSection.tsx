@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type {
   CheckpointContent,
   CheckpointQuestion,
@@ -16,6 +16,18 @@ export function CheckpointSection({ checkpoint, sectionIcon }: CheckpointSection
   const [selections, setSelections] = useState<Record<string, number | boolean | number[]>>({});
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
 
+  const [index, setIndex] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
+  const question = checkpoint.questions[index];
+
+  function moveTo(next: number) {
+    setIndex(next);
+    requestAnimationFrame(() => {
+      panel.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: 'start' });
+    });
+  }
+
   function handleSelect(questionId: string, value: number | boolean | number[]) {
     if (revealed.has(questionId)) return;
     setSelections((prev) => ({ ...prev, [questionId]: value }));
@@ -26,6 +38,7 @@ export function CheckpointSection({ checkpoint, sectionIcon }: CheckpointSection
   }
 
   function handleResetAll() {
+    moveTo(0);
     setSelections({});
     setRevealed(new Set());
   }
@@ -52,18 +65,29 @@ export function CheckpointSection({ checkpoint, sectionIcon }: CheckpointSection
         )}
       </div>
 
-      <div className="mt-8 flex flex-col gap-5">
-        {checkpoint.questions.map((q, i) => (
-          <QuestionBlock
-            key={q.id}
-            question={q}
-            index={i}
-            selection={selections[q.id]}
-            isRevealed={revealed.has(q.id)}
-            onSelect={(val) => handleSelect(q.id, val)}
-            onReveal={() => handleReveal(q.id)}
-          />
-        ))}
+      <div className="mt-6 scroll-mt-20" ref={panel} tabIndex={-1}
+        role="group" aria-label={`Question ${index + 1} of ${checkpoint.questions.length}`}>
+        <QuestionBlock
+          key={question.id}
+          question={question}
+          index={index}
+          selection={selections[question.id]}
+          isRevealed={revealed.has(question.id)}
+          onSelect={(val) => handleSelect(question.id, val)}
+          onReveal={() => handleReveal(question.id)}
+        />
+        <div className="mt-3 flex items-center justify-between gap-2 text-sm">
+          <button type="button" className="min-h-11 cursor-pointer text-[var(--ink-accent)] disabled:cursor-default disabled:opacity-50"
+            disabled={index === 0} onClick={() => moveTo(index - 1)}>← Previous</button>
+          <span aria-live="polite">{index + 1} of {checkpoint.questions.length}</span>
+          {index < checkpoint.questions.length - 1 ? (
+            <button type="button" className="min-h-11 cursor-pointer text-[var(--ink-accent)]"
+              onClick={() => moveTo(index + 1)}>Next →</button>
+          ) : (
+            <button type="button" className="min-h-11 cursor-pointer text-[var(--ink-accent)]"
+              onClick={handleResetAll}>Start again</button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -108,9 +132,9 @@ function QuestionBlock({
   })();
 
   return (
-    <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-5 sm:p-6">
+    <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 sm:p-6">
       <div className="flex items-start gap-3.5">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] font-mono text-xs font-semibold text-[var(--color-text-muted)]">
+        <span className="hidden sm:flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] font-mono text-xs font-semibold text-[var(--color-text-muted)]">
           {index + 1}
         </span>
 
@@ -156,19 +180,14 @@ function QuestionBlock({
               <button
                 type="button"
                 onClick={onReveal}
-                className={`min-h-[38px] cursor-pointer rounded-[var(--radius-md)] px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                className={`min-h-[44px] cursor-pointer rounded-[var(--radius-md)] px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                   hasSelection || question.type === 'ordering'
-                    ? 'bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)]'
+                    ? 'bg-[var(--ink-accent)] text-[var(--action-ink)] hover:opacity-90'
                     : 'border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                 }`}
               >
                 {hasSelection || question.type === 'ordering' ? 'Check Answer' : 'Show Answer'}
               </button>
-              {!hasSelection && question.type !== 'ordering' && (
-                <span className="text-xs text-[var(--color-text-subtle)]">
-                  Pick an option first, or peek anytime
-                </span>
-              )}
             </div>
           ) : (
             <div
@@ -190,10 +209,12 @@ function QuestionBlock({
                     color: isCorrect ? 'var(--color-domain-4)' : 'var(--color-domain-6)',
                   }}
                 >
-                  {isCorrect ? '✓ Spot on' : '✗ Not quite. Here is why:'}
+                  {isCorrect ? 'Correct' : 'Try another approach'}
                 </p>
               )}
               <p className="text-sm leading-relaxed text-[var(--color-text-muted)]">
+                {question.type === 'multiple-choice' && <strong>Answer {String.fromCharCode(65 + question.correct)}. </strong>}
+                {question.type === 'true-or-false' && <strong>{question.correct ? 'True. ' : 'False. '}</strong>}
                 {question.explanation}
               </p>
             </div>
@@ -245,7 +266,7 @@ function MCOptions({
                     : undefined
               }
               className={[
-                'flex min-h-[42px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border px-3.5 py-2.5 text-left text-sm transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-default',
+                'flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border px-3.5 py-2.5 text-left text-sm transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-default',
                 isThisCorrect || isThisWrong
                   ? 'font-medium text-[var(--color-text)]'
                   : isSelected
@@ -317,7 +338,7 @@ function TFOptions({
                   : undefined
             }
             className={[
-              'min-h-[42px] cursor-pointer rounded-[var(--radius-md)] border px-6 py-2 text-sm font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-default',
+              'min-h-[44px] cursor-pointer rounded-[var(--radius-md)] border px-6 py-2 text-sm font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-default',
               isThisCorrect || isThisWrong
                 ? 'text-[var(--color-text)]'
                 : isSelected

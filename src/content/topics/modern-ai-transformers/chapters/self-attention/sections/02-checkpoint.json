@@ -4,58 +4,58 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "att-q1",
       "type": "multiple-choice",
-      "question": "In the Library Search analogy of Self-Attention, what do Query (Q), Key (K), and Value (V) represent?",
+      "question": "Two visible tokens receive attention weights 0.75 and 0.25. Their scalar values are 4 and 12. What does the attention head return before the output projection?",
       "options": [
-        "Q = the word's Question Card (what clue it seeks), K = each word's Topic Tag (book spine label), V = each word's Useful Meaning Notes blended into the result",
-        "Q = the input text, K = the learning rate, V = the batch size",
-        "Q = the output percentage, K = the word ID number, V = the error score",
-        "All three are frozen copies of the word's position in the sentence"
+        "10",
+        "16",
+        "8",
+        "6"
       ],
-      "correct": 0,
-      "explanation": "Every word compares its Question Card (Q) against every word's Topic Tag (K) via a match score (dot product), turns those scores into spotlight percentages with Softmax, and blends the matching Meaning Notes (V) together.",
+      "correct": 3,
+      "explanation": "The weighted sum is 0.75 × 4 + 0.25 × 12 = 6. The keys helped score the tokens, while the values supply the content.",
       "linkedObjective": "att-obj-2"
     },
     {
       "id": "att-q2",
       "type": "multiple-choice",
-      "question": "What goes wrong if you skip dividing raw match scores (Q · K) by √d_k when each word's vector is wide (such as 128 or 256 numbers wide)?",
+      "question": "An attention head has key dimension 64. The query and key have a dot product of 16. What is the standard scaled score before softmax?",
       "options": [
-        "Adding so many pairs makes raw match scores explode huge, slamming Softmax into a rigid 100% / 0% spike where learning freezes",
-        "All spotlight percentages become negative numbers",
-        "The Causal Mask stops hiding future words",
-        "Every sentence gets shortened to a single word"
+        "2",
+        "0.25",
+        "8",
+        "16"
       ],
       "correct": 0,
-      "explanation": "Multiplying and adding 128 or 256 pairs makes raw match scores boom like an overloaded speaker. Dividing by the square root of the vector width (√d_k) turns the scores back down to a calm range so Softmax stays smooth and trainable.",
+      "explanation": "Divide by the square root of 64, which is 8. Scaling helps keep large dot products from making softmax too concentrated.",
       "linkedObjective": "att-obj-3"
     },
     {
       "id": "att-q3",
       "type": "multiple-choice",
-      "question": "When an AI model practices predicting the next word in a sentence, how does a Causal Mask stop a word from peeking at future words to its right?",
+      "question": "Two attention heads see the same sequence and mask but attend to different words. What enables that difference?",
       "options": [
-        "It blocks all future words to the right (setting their pre-Softmax score to -∞) so Softmax gives them an exact 0% spotlight",
-        "It deletes all future words from the training book permanently",
-        "It multiplies future words' match scores by 100",
-        "It forces the model to read sentences backwards from right to left"
+        "Each token is assigned to exactly one head",
+        "The second head receives a different vocabulary",
+        "Each head must see a different input sentence",
+        "They can learn different query and key projections"
       ],
-      "correct": 0,
-      "explanation": "A Causal Mask puts one-way blinders on every word by setting all future words to its right to negative infinity (-∞) before Softmax, forcing their spotlight weight to exact 0% so the model genuinely practices predicting what comes next.",
+      "correct": 3,
+      "explanation": "Different projections can score the same pair of tokens differently. Heads may learn distinct patterns, although a specific role is not guaranteed.",
       "linkedObjective": "att-obj-4"
     },
     {
       "id": "att-q4",
       "type": "true-or-false",
-      "statement": "Multi-Head Attention runs several specialist spotlights in parallel so different heads can track subjects, pronouns, descriptions, and structure at the same time.",
-      "correct": true,
-      "explanation": "True! Running many parallel specialist heads lets a single layer capture different kinds of links simultaneously, such as who did an action and which description belongs to which noun, before combining all their notes together.",
-      "linkedObjective": "att-obj-4"
+      "statement": "In a decoder with causal attention and a sequence of at least two tokens, replacing only the final token can change the first token’s hidden state from the same forward pass when dropout is off.",
+      "correct": false,
+      "explanation": "The first position cannot read later tokens. The changed final token can affect its own state, but the mask blocks every path from that token back to the first.",
+      "linkedObjective": "att-obj-1"
     }
   ]
 }

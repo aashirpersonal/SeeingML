@@ -29,13 +29,13 @@ export function MultiFeaturePriceLab() {
       label: `${sizeSqm} m²`,
       value: sizePart,
       color: 'var(--color-accent)',
-      textColor: '#ffffff',
+      textColor: 'var(--color-bg)',
     },
     {
       label: `${bedrooms} bed`,
       value: bedPart,
       color: 'var(--color-domain-3)',
-      textColor: '#ffffff',
+      textColor: 'var(--color-bg)',
     },
     ...(nearTube
       ? [
@@ -43,7 +43,7 @@ export function MultiFeaturePriceLab() {
             label: 'Near Tube',
             value: tubePart,
             color: 'var(--color-domain-4)',
-            textColor: '#ffffff',
+            textColor: 'var(--color-bg)',
           },
         ]
       : []),

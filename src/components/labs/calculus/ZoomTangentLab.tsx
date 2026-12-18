@@ -79,7 +79,7 @@ export function ZoomTangentLab() {
               : 'bg-[var(--color-bg)] text-[var(--color-text-muted)]'
           }`}
         >
-          Secant = {secantSlope.toFixed(2)} vs Exact = {trueSlope.toFixed(2)}
+          Secant = {secantSlope.toFixed(3)} vs Exact = {trueSlope.toFixed(2)}
         </span>
       </div>
 
@@ -126,7 +126,7 @@ export function ZoomTangentLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label={`Error curve f(x) = 0.5 x squared at x = ${x0.toFixed(1)} with horizontal gap Δx = ${dx.toFixed(2)}, secant slope ${secantSlope.toFixed(2)}, and exact tangent slope ${trueSlope.toFixed(2)}`}
+          aria-label={`Error curve f(x) = 0.5 x squared at x = ${x0.toFixed(1)} with horizontal gap Δx = ${dx.toFixed(2)}, secant slope ${secantSlope.toFixed(3)}, and exact tangent slope ${trueSlope.toFixed(2)}`}
         >
           <defs>
             <clipPath id={clipId}>
@@ -389,7 +389,7 @@ export function ZoomTangentLab() {
         <div aria-live="polite" className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
           {snapped ? (
             <>
-              <strong>Snapped onto the exact derivative!</strong> With tiny gap <strong>Δx = {dx.toFixed(2)}</strong>, the coral secant slope (<strong>{secantSlope.toFixed(2)}</strong>) matches the green tangent speedometer (<strong>{trueSlope.toFixed(2)}</strong>).{' '}
+              <strong>Close, with a gap of {gap.toFixed(3)}.</strong> With Δx = {dx.toFixed(2)}, the secant slope is {secantSlope.toFixed(3)} and the tangent slope is {trueSlope.toFixed(3)}.{' '}
               {Math.abs(trueSlope) < 0.05
                 ? 'At x = 0.0, the tangent goes completely flat right at the bottom of the bowl.'
                 : trueSlope > 0
@@ -398,11 +398,11 @@ export function ZoomTangentLab() {
             </>
           ) : gap >= 0.45 ? (
             <>
-              Across a wide gap of <strong>Δx = {dx.toFixed(2)}</strong>, the coral secant line measures an average slope of <strong>{secantSlope.toFixed(2)}</strong>, missing the exact green speedometer slope (<strong>{trueSlope.toFixed(2)}</strong>) by <strong>{gap.toFixed(2)}</strong>. Shrink <strong>Δx</strong> toward <strong>0.05</strong> to watch the two lines snap together!
+              Across a wide gap of <strong>Δx = {dx.toFixed(2)}</strong>, the coral secant line measures an average slope of <strong>{secantSlope.toFixed(3)}</strong>, missing the exact green speedometer slope (<strong>{trueSlope.toFixed(2)}</strong>) by <strong>{gap.toFixed(3)}</strong>. Shrink <strong>Δx</strong> toward <strong>0.05</strong> to watch the two lines approach each other.
             </>
           ) : (
             <>
-              Getting closer! With <strong>Δx = {dx.toFixed(2)}</strong>, the gap between the coral average slope (<strong>{secantSlope.toFixed(2)}</strong>) and the green instant slope (<strong>{trueSlope.toFixed(2)}</strong>) has narrowed to <strong>{gap.toFixed(2)}</strong>. Keep shrinking <strong>Δx</strong> toward <strong>0.05</strong>.
+              Getting closer! With <strong>Δx = {dx.toFixed(2)}</strong>, the gap between the coral average slope (<strong>{secantSlope.toFixed(3)}</strong>) and the green instant slope (<strong>{trueSlope.toFixed(2)}</strong>) has narrowed to <strong>{gap.toFixed(3)}</strong>. Keep shrinking <strong>Δx</strong> toward <strong>0.05</strong>.
             </>
           )}
         </div>

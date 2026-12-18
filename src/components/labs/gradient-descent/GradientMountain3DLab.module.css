@@ -1,0 +1,238 @@
+/* Inline guide only. The embed and fullscreen view keep their own sizing. */
+@media (min-width: 1024px) and (max-height: 1040px) {
+  .inline {
+    & > .bar,
+    & .camera,
+    & .playback {
+      padding: 0.25rem 0.625rem;
+    }
+
+    & > .bar:first-child > :first-child {
+      flex: 1;
+    }
+
+    /* Leave room for the site header and both toolbars. The canvas absorbs
+       spare space, but the text and controls can grow beyond this minimum. */
+    & .stage {
+      min-height: clamp(33.625rem, 100dvh - 11.375rem, 49rem);
+      grid-template-columns: minmax(0, 1fr) 36%;
+    }
+
+    & .stage > div {
+      grid-column: span 1;
+    }
+
+    & .camera {
+      padding-inline: 0.5rem;
+      column-gap: 0.25rem;
+    }
+
+    & .camera > :first-child {
+      flex: 1;
+      min-width: 12rem;
+    }
+
+    & .camera button {
+      padding-inline: 0.25rem;
+    }
+
+    & .viewport {
+      flex: 1;
+      min-height: 13.5rem;
+      height: auto;
+    }
+
+    /* The fallback map uses the same viewport as the 3D scene. */
+    & .viewport > :has(> [data-scene-error]) {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      justify-items: center;
+      padding: 0.5rem;
+    }
+
+    & .viewport [data-scene-error] + svg {
+      width: auto;
+      height: 100%;
+    }
+
+    /* The pointer readout takes the place of the interaction hint. */
+    & .readout + .hint {
+      display: none;
+    }
+
+    & .charts {
+      grid-template-columns: 11.75rem minmax(0, 1fr);
+      gap: 0.375rem;
+      padding: 0.375rem;
+    }
+
+    & .charts > div {
+      grid-column: span 1;
+      padding: 0.375rem;
+    }
+
+    & .contour {
+      max-width: clamp(7.875rem, 50dvh - 14.625rem, 10.25rem);
+    }
+
+    & .mapPrefix {
+      display: none;
+    }
+
+    & .race {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 9rem;
+      align-items: center;
+      column-gap: 0.375rem;
+    }
+
+    & .race > :first-child {
+      grid-column: span 2;
+    }
+
+    & .results {
+      grid-template-columns: 1fr;
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      margin: 0;
+    }
+
+    & .results > div {
+      justify-content: space-between;
+    }
+
+    & .results > div:only-child {
+      grid-row: span 2;
+    }
+
+    & .coach {
+      padding: 0.25rem 0.75rem;
+    }
+
+    & .story {
+      padding: 0.625rem 0.75rem;
+    }
+
+    & .chapters {
+      gap: 0.5rem;
+    }
+
+    & .chapters h3 {
+      margin-top: 0.25rem;
+      line-height: 1.25;
+    }
+
+    & .chapters p {
+      margin-top: 0.25rem;
+      line-height: 1.4;
+    }
+
+    & .chapters > div > div + div {
+      padding-block: 0.375rem;
+    }
+
+    & .notice {
+      line-height: 1.4;
+    }
+
+    & .story input,
+    & .sandbox input {
+      display: block;
+    }
+
+    & .presets button {
+      padding-block: 0.1875rem;
+    }
+
+    & .racers {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    & .racers button {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 0 0.25rem;
+      padding: 0.25rem;
+      align-content: start;
+    }
+
+    & .racers button > div,
+    & .racers button > div > div {
+      display: contents;
+    }
+
+    & .racerCue {
+      grid-area: 2 / 2 / 3 / -1;
+    }
+
+    & .storyFooter {
+      margin-top: 0.375rem;
+      padding-top: 0.375rem;
+    }
+
+    & .sandbox > div {
+      padding-block: 0.625rem;
+      gap: 0.5rem;
+    }
+
+    /* The same five terrain buttons are already in the rail above the canvas. */
+    & .duplicateTerrains {
+      display: none;
+    }
+
+    & .sandbox p {
+      line-height: 1.4;
+    }
+
+    & .switches {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    & .switches button {
+      padding-inline: 0.375rem;
+      gap: 0.375rem;
+    }
+  }
+}
+
+/* A narrow laptop still needs the full plot width for the four loss traces. */
+@media (min-width: 1024px) and (max-width: 1199px) and (max-height: 1040px) {
+  .inline > .bar:not(:first-child) button {
+    padding-inline: 0.4375rem;
+  }
+  .inline .camera {
+    min-height: 2.75rem;
+  }
+  .inline .camera > :first-child {
+    min-width: 0;
+  }
+  .inline .viewport {
+    min-height: 11.5rem;
+  }
+  .inline .playback {
+    padding-inline: 0.5rem;
+    column-gap: 0.5rem;
+  }
+  .inline .race {
+    display: flex;
+  }
+  .inline .race > svg {
+    height: 6.5rem;
+  }
+  .inline .results {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    align-self: stretch;
+  }
+  .inline .story {
+    padding: 0.5rem;
+  }
+  .inline .chapters > div > div + div {
+    padding-inline: 0.375rem;
+  }
+  .inline .coach p {
+    line-height: 1.4;
+  }
+}

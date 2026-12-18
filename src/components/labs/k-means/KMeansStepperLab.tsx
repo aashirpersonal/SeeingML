@@ -46,7 +46,7 @@ export function KMeansStepperLab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-[var(--color-text-muted)]">
-          <span>Total Distance Score (WCSS):</span>
+          <span>Sum of squared distances (WCSS):</span>
           <strong className="text-[var(--color-accent-text)]">
             {frame.wcss === null ? 'Unassigned' : frame.wcss.toLocaleString()}
           </strong>

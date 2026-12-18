@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "tf-q1",
       "type": "multiple-choice",
-      "question": "Inside a single Transformer block, how do Self-Attention and the Feed-Forward MLP divide the work?",
+      "question": "A transformer adds a sublayer’s output to its input through a residual connection. If the sublayer returns a zero vector, what leaves the addition before any further normalization?",
       "options": [
-        "Self-Attention lets different words swap clues across the sentence; the Feed-Forward MLP lets each word think privately on its own",
-        "Self-Attention runs only on the last word, while the MLP connects words across paragraphs",
-        "Both desks perform the exact same word-to-word matching",
-        "The MLP splits text into tokens while Self-Attention saves files"
+        "Twice the input",
+        "A vector of ones",
+        "The zero vector",
+        "The input vector"
       ],
-      "correct": 0,
-      "explanation": "Self-Attention is the only desk where words communicate across the sentence, while the Feed-Forward MLP processes each word independently and holds most of the model's learned factual memory.",
+      "correct": 3,
+      "explanation": "The shortcut carries the input around the sublayer. At the addition, x + 0 equals x.",
       "linkedObjective": "tf-obj-1"
     },
     {
       "id": "tf-q2",
       "type": "multiple-choice",
-      "question": "What happens if you remove Positional Encoding (and RoPE) from a bare Self-Attention layer and feed it 'Dog bites man' vs. 'Man bites dog'?",
+      "question": "A full, unmasked self-attention layer has no position information or dropout. What happens if you swap two input rows, keeping all weights fixed?",
       "options": [
-        "Both sentences look 100% identical to the model because bare Self-Attention sees an unordered bag of words",
-        "The model crashes immediately with a math error",
-        "Self-Attention automatically switches to reading right to left",
-        "Only nouns receive attention weights"
+        "The matching output rows swap too",
+        "All rows become the same average vector",
+        "Only the final output row changes",
+        "Every output row stays in its old position"
       ],
       "correct": 0,
-      "explanation": "Because bare Self-Attention compares every word against every other word all at once, it has no built-in sense of word order. Position stamps (wave patterns or RoPE clock-hand rotations) let the model tell Slot 1 apart from Slot 3.",
+      "explanation": "The same projections act on each position. Swapping the tokens also swaps the corresponding attention rows and columns, so the outputs follow the permutation.",
       "linkedObjective": "tf-obj-2"
     },
     {
       "id": "tf-q3",
       "type": "multiple-choice",
-      "question": "Why does turning on the KV Cache speed up word-by-word LLM generation by over 100x on long conversations?",
+      "question": "In a full attention layer you double prompt length while keeping model dimensions fixed. What happens to the number of query-key pairs and the total size of a standard KV cache across the prompt?",
       "options": [
-        "It saves sticky-note summaries (Key and Value vectors) of earlier words in GPU memory so each new word only checks saved notes instead of re-reading the whole conversation",
-        "It deletes half of the model's weights during generation",
-        "It lets the model peek ahead at future words",
-        "It shrinks the vocabulary down to 10 words"
+        "Both quantities double",
+        "Pairs double, cache quadruples",
+        "Pairs quadruple, cache doubles",
+        "Both quantities quadruple"
       ],
-      "correct": 0,
-      "explanation": "In a Writer (Decoder-Only) model, earlier words never look ahead at future words, so their Key and Value summaries never change. Caching them in GPU memory cuts per-word work from N x N (re-reading everything) down to 1 x N (checking saved notes once).",
+      "correct": 2,
+      "explanation": "The attention matrix has one axis per query and one per key. The persistent cache stores one set of keys and values per token.",
       "linkedObjective": "tf-obj-4"
     },
     {
       "id": "tf-q4",
       "type": "true-or-false",
-      "statement": "A Reader (Encoder-Only) Transformer like BERT lets every word look both left and right at the same time, making it ideal for semantic search and classification rather than streaming open-ended chat replies.",
+      "statement": "A text classifier using a bidirectional encoder can let its first token attend to the last word of a complete sentence.",
       "correct": true,
-      "explanation": "True! Reading in both directions builds rich text understanding for search and classification, while Writer (Decoder-Only) models like GPT, Claude, and Gemini only look backward so they can stream answers word by word.",
+      "explanation": "A bidirectional encoder can use both directions of context. A causal decoder masks future positions.",
       "linkedObjective": "tf-obj-3"
     }
   ]

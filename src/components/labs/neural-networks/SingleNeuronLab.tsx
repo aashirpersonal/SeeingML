@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { BEACH_DAYS, sigmoid } from '@lib/utils/neuralNetworks';
+import { BEACH_DAYS } from '@lib/utils/neuralNetworks';
 
 const W = 680;
 const H = 264;
@@ -39,8 +39,8 @@ function clipHalfPlane(w1: number, w2: number, b: number, keepPositive: boolean)
     const c = box[(i + 1) % box.length];
     const va = score(a);
     const vc = score(c);
-    const aIn = va >= 0;
-    const cIn = vc >= 0;
+    const aIn = keepPositive ? va >= 0 : va > 0;
+    const cIn = keepPositive ? vc >= 0 : vc > 0;
     if (aIn) out.push(a);
     if (aIn !== cIn && Math.abs(va - vc) > 1e-9) {
       const t = va / (va - vc);
@@ -72,11 +72,12 @@ export function SingleNeuronLab() {
   const sy = (v: number) => Number((PAD.top + ((10 - v) / 10) * PH).toFixed(1));
 
   const evalRes = useMemo(() => {
-    let correct = 0;
-    for (const d of BEACH_DAYS) {
-      const prob = sigmoid(w1 * d.x1 + w2 * d.x2 + b);
-      if ((prob >= 0.5) === d.go) correct++;
-    }
+    // Weights, inputs and bias use tenths. Compare integer hundredths so ties go to Go.
+    const days = BEACH_DAYS.map((day) => {
+      const score = w1Int * Math.round(day.x1 * 10) + w2Int * Math.round(day.x2 * 10) + bInt * 10;
+      return { ...day, correct: (score >= 0) === day.go };
+    });
+    const correct = days.filter((day) => day.correct).length;
 
     let line: { x1: number; y1: number; x2: number; y2: number } | null = null;
     if (Math.abs(w2) > 0.05) {
@@ -109,6 +110,7 @@ export function SingleNeuronLab() {
     }
 
     return {
+      days,
       correct,
       misses: BEACH_DAYS.length - correct,
       acc: Math.round((correct / BEACH_DAYS.length) * 100),
@@ -118,7 +120,7 @@ export function SingleNeuronLab() {
       bestGoCorner,
       bestStayCorner,
     };
-  }, [w1, w2, b]);
+  }, [w1, w2, b, w1Int, w2Int, bInt]);
 
   const w2Sign = w2 >= 0 ? '+' : '-';
   const bSign = b >= 0 ? '+' : '-';
@@ -163,7 +165,7 @@ export function SingleNeuronLab() {
         <div className="font-mono font-semibold text-[var(--color-accent-text)]">
           Beach Score = {w1.toFixed(1)} × Temp {w2Sign} {Math.abs(w2).toFixed(1)} × Sun {bSign}{' '}
           {Math.abs(b).toFixed(1)}{' '}
-          <span className="font-sans font-normal text-[var(--color-text-muted)]">(&gt; 0 means Go!)</span>
+          <span className="font-sans font-normal text-[var(--color-text-muted)]">(≥ 0 means Go)</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -297,12 +299,10 @@ export function SingleNeuronLab() {
           )}
 
           {/* Data points with crisp amber miss rings */}
-          {BEACH_DAYS.map((d) => {
-            const pred = sigmoid(w1 * d.x1 + w2 * d.x2 + b) >= 0.5;
-            const ok = pred === d.go;
+          {evalRes.days.map((d) => {
             return (
               <g key={d.id}>
-                {!ok && (
+                {!d.correct && (
                   <circle
                     cx={sx(d.x1)}
                     cy={sy(d.x2)}
@@ -418,20 +418,17 @@ export function SingleNeuronLab() {
         >
           {isSolved ? (
             <span>
-              <strong className="text-[var(--color-domain-4)]">Perfect 12/12!</strong> Every Beach Day sits cleanly
-              inside the green zone and every Stay Home day sits in the coral zone. Notice how the two weights (w₁,
-              w₂) tilt the angle of the line, while Bias (b) slides it across the chart to make the neuron more or
-              less picky.
+              <strong className="text-[var(--color-domain-4)]">Perfect 12/12!</strong> Every day is classified correctly.
+              Try changing the bias by one step. Which day is closest to switching sides?
             </span>
           ) : (
             <span>
               <strong className="text-[var(--color-domain-5)]">
-                {evalRes.misses} {evalRes.misses === 1 ? 'day still missed' : 'days still missed'} (dashed amber{' '}
+                {evalRes.misses} {evalRes.misses === 1 ? 'day still missed' : 'days still missed'} (dashed{' '}
                 {evalRes.misses === 1 ? 'ring' : 'rings'}).
               </strong>{' '}
-              Slide <strong>Bias (b)</strong> lower to push the boundary up toward the sunny days, and adjust{' '}
-              <strong>Temp Weight (w₁)</strong> or <strong>Sun Weight (w₂)</strong> to rotate its tilt until all 12
-              dots are cleanly separated.
+              The bias shifts every score equally. A score of exactly zero counts as Go. Try changing one
+              weight and watch whether the same days cross the line.
             </span>
           )}
         </div>

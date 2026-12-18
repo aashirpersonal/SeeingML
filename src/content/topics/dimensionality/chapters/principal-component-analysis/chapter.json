@@ -5,9 +5,9 @@
   "slug": "principal-component-analysis",
   "title": "Principal Component Analysis (PCA)",
   "shortTitle": "PCA",
-  "tagline": "How to rotate and compress dozens of correlated features into a few clean axes without throwing away the real story.",
-  "overview": "An interactive visual guide to Principal Component Analysis (PCA) and dimensionality reduction. Rotate a projection line to discover PC1 as both maximum variance and minimum reconstruction error, inspect an interactive scree plot, see why unscaled units hijack PC1, and compare PCA against t-SNE and UMAP.",
-  "realWorldHook": "How do you photograph a 3D teapot from a single angle so everyone still recognizes its spout and handle? PCA finds the exact camera angle that preserves the most spread.",
+  "tagline": "If a projection keeps 99% of the spread, will you still be able to tell two homes apart?",
+  "overview": "Rotate a projection, read a scree plot and see how PCA can erase a useful label while retaining 99% of the variance. Compare PCA, t-SNE and UMAP.",
+  "realWorldHook": "If you could save just one number per flat, could combining area and price retain more of the variation than either feature alone?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,48 +15,48 @@
     {
       "id": "pca-obj-1",
       "bloom": "understand",
-      "text": "Explain geometrically why Principal Component 1 simultaneously maximizes projected variance and minimizes orthogonal reconstruction error."
+      "text": "Explain why PC1 minimizes squared perpendicular misses, construct PC2 from what remains and reconstruct a point from its scores."
     },
     {
       "id": "pca-obj-2",
       "bloom": "apply",
-      "text": "Read an explained-variance scree plot and choose the number of components k to hit a target information retention threshold."
+      "text": "Read the explained variance of each component and test whether a reduced feature set still helps prediction."
     },
     {
       "id": "pca-obj-3",
       "bloom": "analyse",
-      "text": "Diagnose why unscaled features let high-magnitude columns hijack PC1 and apply StandardScaler strictly on Training data before PCA."
+      "text": "Compare PC1 in raw and standardized coordinates, and apply training means and scales to a new example."
     },
     {
       "id": "pca-obj-4",
       "bloom": "evaluate",
-      "text": "Choose appropriately between PCA (linear pipelines), t-SNE (local 2D exploration), and UMAP (scalable local + global visualization)."
+      "text": "Compare PCA, t-SNE and UMAP using neighbourhood preservation and the ability to project new observations."
     }
   ],
   "faq": [
     {
       "question": "What is Principal Component Analysis (PCA) and how does it work?",
-      "answer": "Principal Component Analysis (PCA) is a dimensionality reduction technique that rotates correlated features onto new perpendicular axes called principal components, ordered from highest variance (PC1) to lowest. Dropping the lowest-variance components compresses wide tables while preserving most of the underlying signal."
+      "answer": "PCA centres the input columns and finds perpendicular directions in order of decreasing variance. It replaces each row with scores along the selected directions. Keeping fewer scores compresses the data but can discard useful patterns."
     },
     {
-      "question": "What does Principal Component Analysis (PCA) do in simple terms?",
-      "answer": "PCA rotates your coordinate axes to line up with the directions where your data spreads out the most, then drops the flat, low-spread trailing directions. It compresses many correlated columns into fewer uncorrelated super-features while preserving most of the information."
+      "question": "Can different PCA solvers return different axes?",
+      "answer": "A principal direction can point either way without changing its axis. Equal eigenvalues can also permit multiple choices of directions that explain the same variance."
     },
     {
-      "question": "Why must you standardize features before running PCA?",
-      "answer": "PCA searches for directions with the largest variance. If one column is in pounds (£25,000 to £120,000) and another is in bedrooms (1 to 4), pounds have a billion times larger variance (squared spread) and hijack 99.8% of PC1 unless you standardize first."
+      "question": "When should you standardize features before PCA?",
+      "answer": "Standardize when differences in units would dominate the directions of greatest spread. When all features use the same meaningful unit, preserving their relative variances may be appropriate. Fit the transformation on training data."
     },
     {
       "question": "How do you choose how many PCA components (k) to keep?",
-      "answer": "Plot a scree chart of each component's explained variance ratio and pick the 'elbow' or choose the smallest k whose cumulative variance exceeds your threshold (commonly 85% to 95%, or k = 2 strictly for 2D charts)."
+      "answer": "Choose based on your task. For reconstruction, compare retained variance and reconstruction error. For prediction, compare validation results across candidate component counts, fitting PCA anew inside each training fold."
     },
     {
       "question": "What is the difference between PCA, t-SNE, and UMAP?",
-      "answer": "PCA is a fast linear projection ideal for ML preprocessing pipelines and transforming new unseen data. t-SNE and UMAP are non-linear methods built primarily for 2D/3D human visualization of complex clusters, where UMAP runs faster and preserves fairer global layout than t-SNE."
+      "answer": "PCA learns a linear map. t-SNE and UMAP can highlight neighbourhoods in nonlinear visualizations. The apparent gaps between groups are unreliable evidence of original distances. UMAP can transform new rows, whereas scikit-learn’s t-SNE lacks that operation."
     },
     {
       "question": "Does PCA use the target label y when compressing features?",
-      "answer": "No. PCA is completely unsupervised: it preserves the directions of maximum input spread, not necessarily the directions that best separate target classes. If a tiny-variance clue happens to predict y strongly, PCA can discard it."
+      "answer": "No. PCA uses variation in the inputs to choose its directions. A small-variance feature that predicts the label can disappear when you keep only the first few components."
     }
   ],
   "sections": [
@@ -64,7 +64,7 @@
       "id": "pca-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "Principal Component Analysis Explained Visually"
     },
@@ -78,13 +78,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 11,
   "difficulty": "foundational",
   "previousChapterId": "feature-engineering",
   "nextChapterId": null,
   "seo": {
-    "title": "Principal Component Analysis (PCA) Visualized | SeeingML",
-    "description": "Visualize Principal Component Analysis (PCA): rotate PC1 to maximize variance, inspect scree plots, test the scaling trap, and compare PCA vs t-SNE/UMAP.",
+    "title": "Principal Component Analysis (PCA) and Variance | SeeingML",
+    "description": "Rotate a projection, read a scree plot and see how PCA can erase a useful label while retaining 99% of the variance. Compare PCA, t-SNE and UMAP.",
     "keywords": [
       "principal component analysis",
       "pca visualization",
@@ -95,12 +95,12 @@
       "umap"
     ],
     "canonicalUrl": "https://seeingml.com/learn/principal-component-analysis/",
-    "ogTitle": "Principal Component Analysis (PCA) Visualized | SeeingML",
-    "ogDescription": "Visualize Principal Component Analysis (PCA): rotate PC1 to maximize variance, inspect scree plots, test the scaling trap, and compare PCA vs t-SNE/UMAP.",
+    "ogTitle": "Principal Component Analysis (PCA) and Variance | SeeingML",
+    "ogDescription": "Rotate a projection, read a scree plot and see how PCA can erase a useful label while retaining 99% of the variance. Compare PCA, t-SNE and UMAP.",
     "ogImage": "https://seeingml.com/og/principal-component-analysis.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Principal Component Analysis (PCA) Visualized | SeeingML",
-    "twitterDescription": "Visualize Principal Component Analysis (PCA): rotate PC1 to maximize variance, inspect scree plots, test the scaling trap, and compare PCA vs t-SNE/UMAP.",
+    "twitterTitle": "Principal Component Analysis (PCA) and Variance | SeeingML",
+    "twitterDescription": "Rotate a projection, read a scree plot and see how PCA can erase a useful label while retaining 99% of the variance. Compare PCA, t-SNE and UMAP.",
     "twitterImage": "https://seeingml.com/og/principal-component-analysis.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -112,5 +112,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

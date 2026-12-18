@@ -171,7 +171,7 @@ export function buildLloydFrames(
       centroids: startCentroids,
       assignments: null,
       wcss: null,
-      note: 'Zero neighborhood labels exist! We drop 4 starting hubs (centroids) near the middle of the city. Every home pin starts gray and unassigned. Click Next Step to assign each home to its closest hub.',
+      note: 'The gray homes have no assigned hub yet. Select Next Step to connect each home to the nearest hub.',
     },
   ];
 
@@ -191,12 +191,12 @@ export function buildLloydFrames(
 
     let assignNote: string;
     if (!changed) {
-      assignNote = `Converged (stopped moving)! Zero homes switched hubs, so the loop finishes cleanly at a Total Distance Score (WCSS) of ${wcssAssign.toLocaleString()}.`;
+      assignNote = `No homes switched hubs. The assignments have stopped changing, with a final sum of squared distances of ${wcssAssign.toLocaleString()}.`;
     } else if (!prevAssignments) {
-      assignNote = `Every home locks onto whichever hub (centroid) is closest in straight-line distance. Total Distance Score (WCSS) = ${wcssAssign.toLocaleString()}. Click Next Step to slide each hub to its group center.`;
+      assignNote = `Each home joins its nearest hub. Square each distance and add the results to get WCSS = ${wcssAssign.toLocaleString()}. Click Next Step to slide each hub to its group center.`;
     } else {
       const noun = switchedIndices.length === 1 ? 'home switched' : 'homes switched';
-      assignNote = `${switchedIndices.length} border ${noun} to a closer hub (highlighted with rings) in straight-line distance, dropping Total Distance Score (WCSS) to ${wcssAssign.toLocaleString()}.`;
+      assignNote = `${switchedIndices.length} border ${noun} to a closer hub. Rings mark the changes. The sum of squared distances is now ${wcssAssign.toLocaleString()}.`;
     }
 
     frames.push({
@@ -220,7 +220,7 @@ export function buildLloydFrames(
       prevCentroids: centroids,
       assignments,
       wcss: wcssMove,
-      note: `Each hub (centroid) glides from its faded ghost ring to the exact center of gravity (average X, average Y) of its assigned homes, cutting Total Distance Score (WCSS) down to ${wcssMove.toLocaleString()}!`,
+      note: `Each hub moves to the average coordinates of its homes, rounded to tenths. The old positions are shown as rings. The sum of squared distances is now ${wcssMove.toLocaleString()}.`,
     });
 
     centroids = nextCentroids;

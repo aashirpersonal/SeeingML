@@ -4,21 +4,26 @@ chapterId: "gradient-descent"
 type: "narrative"
 order: 1
 title: "Gradient Descent & Optimizers Explained Visually in 3D"
-estimatedMinutes: 8
+estimatedMinutes: 11
 keyPoints:
-  - "The Learning Rate (step size) scales every downhill weight update: too small crawls forever, the sweet spot glides cleanly to the bottom, and too large overshoots until numbers overflow to NaN."
-  - "In steep, narrow canyons, plain Vanilla SGD wastes energy zig-zagging across the walls; Momentum smooths out opposite bounces like a heavy bowling ball, and Adam adds automatic per-knob braking."
-  - "Deep neural landscapes contain far more flat saddle points than local minima: Momentum, Adam, and gentle mini-batch noise help weights push over flat passes and escape shallow decoy valleys."
-  - "Pairing AdamW (Adam with decoupled weight decay) and Mini-Batch training with Warmup + Cosine Decay stabilizes early updates while landing weights softly at the lowest floor."
+  - "The learning rate scales each update. A step can cross the bottom and still get closer to it. A larger step can send the next point farther away."
+  - "Momentum combines recent gradients. Adam uses a separate scale for each parameter based on past squared gradients."
+  - "A zero gradient can occur at a minimum, maximum or saddle point. The local slope alone does not distinguish them."
+  - "A warmup phase limits early steps. A cosine schedule can lower the learning rate later. Compare schedules under the same training budget."
 ---
 
+import exampleGradientDescentPy from './gradient-descent.py?raw';
 import { GradientMountain3DLab } from '@components/labs/gradient-descent/GradientMountain3DLab';
 import { MiniBatchNoiseLab } from '@components/labs/gradient-descent/MiniBatchNoiseLab';
 import { LrScheduleLab } from '@components/labs/gradient-descent/LrScheduleLab';
 
-Picture standing on a foggy mountain range at night trying to reach the lowest valley floor. [Backpropagation](/learn/backpropagation/) hands you a compass pointing straight downhill. Now you face the single most important knob in Deep Learning: **how big a stride should you take, and how do you avoid getting trapped on narrow cliffs or flat mountain passes?** Stepping downhill repeatedly to shrink prediction error is **gradient descent**, powered in modern deep learning by tuned step sizes and adaptive optimizers like **Adam** and **AdamW**.
+**Gradient descent** adjusts a model’s weights to reduce its loss, a measure of prediction error. [Backpropagation](/learn/backpropagation/) computes the gradient. Plain gradient descent subtracts that gradient multiplied by the **learning rate**.
 
-**Start with Step 1 below and click Next Step** (or click anywhere directly on the 3D topographic mountain to drop racers at your own starting coordinates). Watch the 3D terrain morph across five classic optimization landscapes while the **synced 2D contour minimap** and **live loss curves** track every single stride.
+For a weight of 3 and a gradient of 4, a learning rate of 0.1 gives `3 − 0.1 × 4 = 2.6`. Doubling the rate doubles the step. It doesn’t guarantee twice the improvement.
+
+Why subtract? A gradient of +4 means that a tiny increase of 0.001 in the weight raises loss by about 0.004. Moving the same distance the other way lowers it by about 0.004. For a longer move, that estimate gets less reliable because the slope itself can change.
+
+In **1. Step Size**, choose **Bounce** (0.88) on the Alpine Bowl. Move the **Step** slider from 0 to 1. Check the contour map. Can a step cross the bottom and still reduce the loss? Predict what will change when you repeat with **Overshoot** (1.18).
 
 <div id="loss-mountain-3d" class="scroll-mt-24"></div>
 
@@ -30,25 +35,73 @@ Picture standing on a foggy mountain range at night trying to reach the lowest v
 
 ## Learning Rate, Optimizers, and Non-Convex Traps
 
-Now that you have watched the racing orbs carve trails down all five 3D landscapes, three mental models explain almost every training curve you will ever debug:
+Try the same learning rate on the bowl and in the canyon. Why might a step that works on one fail on the other?
 
 ### 1. Learning Rate (`η`): Crawl, Glide, Bounce, or Explode
-Your stride size is the **Learning Rate** (`η`, pronounced "eta"). Every update follows the steepest downhill slope (`-∇L`) scaled by `η`.
-- **Too small (`0.04`):** tiny shuffling steps crawl toward the basin and burn compute budgets.
-- **Sweet spot (`0.25`):** smooth, decisive strides land directly on the global floor in a handful of steps.
-- **Too large (`0.88` to `1.18+`):** once `η` crosses a valley's curvature speed limit, each leap sails across the bottom onto an even higher opposite cliff until loss overflows into `NaN` ("Not a Number").
+On the Alpine Bowl, loss is `x² + 0.78z²`. The x slope is `2x`, so after a plain descent step the new x is `(1 − 2η)x`. Start at x = 2 and z = 0 to isolate this effect.
+
+<ComparisonTable caption="First two steps on the x axis, before any display rounding" columns={["Learning rate", "Multiplier", "First x", "Second x", "Behavior"]} rows={[
+  ["0.04", "0.92", "1.84", "1.6928", "Shrinks slowly"],
+  ["0.25", "0.50", "1", "0.5", "Halves each step"],
+  ["0.88", "−0.76", "−1.52", "1.1552", "Crosses zero and shrinks"],
+  ["1.00", "−1", "−2", "2", "Repeats at constant loss"],
+  ["1.18", "−1.36", "−2.72", "3.6992", "Moves farther away"]
+]} />
+
+At a rate of 1, the z multiplier is `1 − 1.56 = −0.56`. If both coordinates start away from zero, the loss initially falls as z shrinks. Watch x on the contour map to catch the persistent oscillation. A falling loss early on can hide a rate that prevents convergence. The lab stops trajectories that leave its plotting range.
 
 ### 2. Vanilla SGD vs. Momentum vs. Adam vs. AdamW
-Real neural networks rarely sit inside neat round bowls. Their loss mountains resemble **steep, narrow canyons** (25x steeper across the cliffs than lengthwise down the valley floor):
-- **Vanilla SGD** only checks the slope right under its boots, so it slams back and forth across steep canyon walls while barely inching down the valley.
-- **SGD + Momentum** keeps a rolling velocity of past gradients like a heavy bowling ball: opposite cliff bounces cancel out while steady downhill pushes build speed.
-- **Adam** combines **Momentum** with **automatic per-parameter scaling**: it divides steep directions by their running gradient magnitude (braking hard on cliffs) while boosting flat directions down the canyon floor.
-- **AdamW** fixes a subtle bug in classic L2 regularization by applying **decoupled weight decay** directly to each weight rather than mixing it into Adam's adaptive denominator, keeping regularization clean and predictable across modern Transformers and vision models.
+In a narrow canyon the slope can be much steeper across the valley than along it. A single step size has to serve both axes.
+- **Plain descent** can bounce across the steep direction while making little progress along the valley. The lab uses the full surface gradient. In stochastic training a batch estimates that gradient.
+- [SGD with momentum](https://docs.pytorch.org/docs/stable/generated/torch.optim.SGD.html) keeps a running direction. Opposing gradients can cancel while consistent ones reinforce each other.
+- [Adam](https://arxiv.org/abs/1412.6980) combines a moving average of gradients with a scale derived from recent squared gradients for each coordinate.
+- **AdamW** applies [weight decay separately](https://arxiv.org/abs/1711.05101) from Adam’s adaptive gradient update. With Adam this differs from adding an L2 penalty to the loss.
+
+Open **3. Optimizer Race** and follow the coordinate across the canyon, `z`. All three start at 0.88 with a learning rate of 0.19. The first slope is `10 × 0.88 = 8.8`. Plain descent subtracts `0.19 × 8.8 = 1.672` and crosses the floor. Momentum starts with no previous motion, so its first step matches.
+
+<ComparisonTable caption="Position across the canyon in the default race, rounded to three decimal places" columns={["Optimizer", "Step 1", "Step 2", "Step 3"]} rows={[
+  ["Plain SGD", "−0.792", "+0.713", "−0.642"],
+  ["Momentum", "−0.792", "−0.708", "+0.709"],
+  ["Adam", "+0.690", "+0.503", "+0.323"]
+]} />
+
+Now look at step two. The new slope at −0.792 is −7.92. Plain SGD crosses back. Momentum keeps 85% of its previous direction, giving `0.85 × 8.8 − 7.92 = −0.44`. It moves just `0.19 × 0.44 ≈ 0.084` toward the centre. Adam stayed on the original side. Its first move was only 0.19. Where did the 8.8 go?
+
+#### How Adam uses a gradient twice
+
+Each coordinate keeps two numbers. A moving average **m** tracks the signed gradient. A moving average **v** tracks its square, so large gradients count even when their signs alternate. Adam divides the corrected direction by the square root of the corrected second average, then multiplies by the learning rate.
+
+To isolate the arithmetic, give every optimizer the same two gradients, `[10, 0.1]` then `[−10, 0.1]`. This is a separate example. Use a rate of 0.01 and let Adam retain 90% of the old **m** and 99.9% of the old **v**. Ignore the tiny offset that prevents division by zero.
+
+**Step 1.** Both averages start at zero. The first gradient contributes only 10% to `m` and its square contributes only 0.1% to `v`. In the first coordinate that gives `m = 1` and `v = 0.1`. Dividing immediately would give `1 / √0.1 ≈ 3.16`, purely because the two averages started empty and fill at different rates.
+
+**Bias correction** divides each average by the total weight assigned to observed gradients. On step one, `1 / 0.1 = 10` and `0.1 / 0.001 = 100`. The corrected ratio is `10 / √100 = 1`. The second coordinate gives `0.1 / √0.01 = 1` too. Adam subtracts about `[0.01, 0.01]`. This same cancellation explains the first move of 0.19 in the lab.
+
+**Step 2.** Only the steep slope reverses. Will Adam take a full step back?
+
+<ComparisonTable caption="Adam after the second gradient" columns={["Quantity", "Reversing slope", "Steady slope"]} rows={[
+  ["Signed average m", "0.9 × 1 − 0.1 × 10 = −0.1", "0.9 × 0.01 + 0.1 × 0.1 = 0.019"],
+  ["Squared average v", "0.999 × 0.1 + 0.001 × 100 = 0.1999", "0.00001999"],
+  ["Correct m by dividing by 1 − 0.9²", "−0.5263", "0.1"],
+  ["Correct v by dividing by 1 − 0.999²", "100", "0.01"],
+  ["Amount to subtract", "−0.000526", "+0.01"]
+]} />
+
+The steep gradients almost cancel in the numerator, while the denominator still remembers their size. Adam moves back only about **0.00053** across the valley and advances **0.01** along it. Plain SGD subtracts `[−0.1, 0.001]`, undoing its entire first move across the valley. On a real surface the paths soon see different gradients, as in the race. Tune the rate for each optimizer before comparing their validation losses.
+
+#### What AdamW changes
+
+Give two weights values of 2 and 0.2. Suppose the data gradient is zero and both optimizers have empty histories. Use a learning rate of 0.01 and a decay coefficient of 0.1.
+
+- **Adam with an L2 penalty** adds `0.1 × weight` to the gradient before updating both averages. The resulting gradients are 0.2 and 0.02. On the first step Adam divides each by its magnitude, so both weights lose about 0.01. That removes 0.5% of the larger weight and 5% of the smaller one.
+- **AdamW** shrinks the weights separately, by `0.01 × 0.1 = 0.001` of each weight. One loses 0.002 and the other 0.0002. Both shrink by 0.1%. The adaptive update sees only the zero data gradient.
+
+On the mountain, weight decay pulls coordinates toward zero. Try **5. Sandbox** on Rosenbrock Ridge. The loss minimum lies away from the origin, so this extra pull can work against the direction that lowers training loss.
 
 ### 3. Local Minima vs. Saddle Points
-In 2D textbook sketches, getting stuck in a **local minimum** (a shallow decoy valley higher than the true global basin) looks like the main danger. In million-parameter neural networks, however, **saddle points** (flat mountain passes that slope uphill along some axes and downhill along others) vastly outnumber local minima!
+At a local minimum, nearby points have equal or greater loss. At a stationary saddle the gradient is zero, yet some nearby points have lower loss and others have higher loss. For example, at the origin of `x² − z²` both slopes vanish. Moving 0.1 along x raises loss by 0.01, while moving 0.1 along z lowers it by 0.01.
 - Plain **Vanilla SGD** slows to a crawl near a flat saddle spine because the local gradient nearly vanishes.
-- **Momentum** carries inertia straight over the pass, **Adam** amplifies the tiny downhill slope via per-axis normalization, and **Mini-Batch noise** gently nudges weights off flat ridges and out of shallow decoy traps.
+- Momentum can carry a moving point through a flat patch. Start exactly at a stationary point with zero velocity and an exact gradient, though, and even Adam has no direction to follow without another source of movement.
 
 ---
 
@@ -56,73 +109,83 @@ In 2D textbook sketches, getting stuck in a **local minimum** (a shallow decoy v
 
 Suppose your training dataset has 1 million photos. Showing the model all 1 million photos once is called one **Epoch** (one full pass through the entire dataset).
 
-Before taking a single downhill step, how many photos should you check? You have three choices:
-- **Full-Batch Gradient Descent:** average the slope over all 1 million photos before taking just one slow step per epoch. It overflows GPU memory on big datasets and can settle into narrow dead-end traps.
-- **Single Example (Batch = 1):** update weights after every individual photo. One mislabeled photo yanks the weights sideways, and it leaves almost all of the GPU's parallel math lanes idle.
-- **Mini-Batch (32 to 256 photos):** grab tidy random chunks of 64 photos at a time. Mini-batches fit inside GPU memory, keep parallel GPU math running at full speed, update weights thousands of times per epoch, and add just enough gentle random wobble to shake loose from narrow dead-end traps!
+Before taking a single downhill step, how many photos should you check?
 
-Compare all three trajectories below on the exact same GPU time budget!
+- **Full batch.** Average the gradients of all one million photos for one update. You can accumulate that gradient in pieces if the images do not all fit in memory.
+- **Batch size one.** Each photo gets its own update. A mislabeled example can send the next step in a poor direction.
+- **Mini-batch.** A group of 64 photos shares an update. This averages some of the noise while still letting you update many times in an epoch.
+
+These trajectories are **illustrations** of gradient noise. Before switching views, predict which path will change direction most often. To compare training speed, time the same model on your hardware.
 
 <div id="mini-batch" class="scroll-mt-24"></div>
 
-<MiniBatchNoiseLab client:load />
+<MiniBatchNoiseLab client:visible={{ rootMargin: '600px' }} />
+
+### Count optimizer steps before comparing runs
+
+One million photos divided into groups of 64 gives **15,625 updates per epoch**. If only 16 photos fit in memory, split each group into four equal parts. With a mean loss per part, divide each loss by four before backpropagation, accumulate the gradients and take one step after all four parts. Clear the gradients before starting the next group.
+
+For a sum of independent example losses this reproduces the larger batch mean up to rounding. BatchNorm can give a different result because each forward pass sees only 16 photos. Updating the weights after every 16 photos would also change the calculation and give 62,500 updates.
+
+Record examples processed, optimizer steps, elapsed time and validation loss. To compare noise, hold the number of examples fixed. To compare training speed, measure time to the same validation target.
 
 ---
 
-## Why one fixed learning rate is never enough (Warmup + Cosine Decay)
+<div id="why-one-fixed-learning-rate-is-never-enough-warmup--cosine-decay" class="scroll-mt-24" aria-hidden="true"></div>
 
-Early in training, you want brisk strides to cover big distance quickly, yet not on Step 1 when freshly randomized weights and Adam's first few speed estimates can jump wildly. Late in training, you want to ease off the throttle like a **landing aircraft**, taking tiny, delicate adjustments so weights touch down softly at the lowest floor without rattling off the valley walls.
+## When to try learning rate warmup and cosine decay
 
-That two-stage speed plan is called **Warmup + Cosine Decay**: ramp the step size up gently over the first few passes (**Warmup**), then curve it smoothly down along a gentle wave (**Cosine Decay**) toward zero.
+A large first update can spoil a useful starting point. Try limiting those first steps while the optimizer collects information about the gradient.
 
-Switch between **Constant**, **Step Decay**, and **Warmup + Cosine** below and drag the **Pass (Epoch)** slider to inspect the exact schedule used to train modern language and vision models!
+During **warmup** the rate rises to a chosen peak. A [cosine schedule](https://docs.pytorch.org/docs/stable/generated/torch.optim.lr_scheduler.CosineAnnealingLR.html) can then lower it toward a chosen minimum. The schedule determines the rate, while the loss still depends on the gradients and data.
+
+Compare **Constant**, **Step Decay** and **Warmup + Cosine**. Drag the epoch slider to the start and end of each example. When would the same gradient produce the largest step?
 
 <div id="lr-schedule" class="scroll-mt-24"></div>
 
-<LrScheduleLab client:load />
+<LrScheduleLab client:visible={{ rootMargin: '600px' }} />
+
+In the chart, the cosine schedule reaches 0.003 at epoch 12. Halfway from epoch 12 to 100, at epoch 56, the rate is halfway between the peak and the floor of 0.00012. That gives **0.00156**. Step decay is already at 0.00090 then. The curves describe learning rates, so you still need validation results to choose between them.
+
+Check what advances your scheduler. A 100-epoch schedule called after each of 15,625 updates per epoch would finish its first decay inside epoch one. The code below uses one update per epoch. Its first five updates warm up from 0.003. Update 6 uses the peak rate of 0.03.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Momentum, Adam & Decoupled AdamW Update Equations" tag="Thesis / Reference">
-  **1. Convex Step-Size Stability Bound:** On an <InlineMath latex="L" />-smooth quadratic bowl <InlineMath latex="\frac{1}{2} \mathbf{w}^\top \mathbf{H} \mathbf{w}" /> with largest Hessian eigenvalue <InlineMath latex="\lambda_{\max}" />, vanilla Gradient Descent converges if and only if <InlineMath latex="0 < \eta < \frac{2}{\lambda_{\max}}" />. On our 3D Alpine Bowl <InlineMath latex="L(x, z) = x^2 + 0.78 z^2" />, <InlineMath latex="\lambda_{\max} = \partial^2 L / \partial x^2 = 2" />, yielding the exact divergence threshold <InlineMath latex="\eta = 1.0" />!
+  **1. Convex step-size stability bound**
 
-  **2. Polyak Momentum &amp; Adam (Kingma &amp; Ba, 2015):** Given mini-batch gradient <InlineMath latex="\mathbf{g}_t = \nabla_{\boldsymbol{\theta}} \mathcal{L}_t" />, Adam tracks exponentially decayed moving averages of the 1st moment (mean direction) and 2nd raw moment (uncentered variance) with bias correction for early steps:
+  Consider a positive definite quadratic bowl <InlineMath latex="\frac{1}{2} \mathbf{w}^\top \mathbf{H} \mathbf{w}" /> with largest Hessian eigenvalue <InlineMath latex="\lambda_{\max}" />. Vanilla gradient descent reaches a minimum in the limit from every starting point if and only if <InlineMath latex="0 < \eta < \frac{2}{\lambda_{\max}}" />. On our 3D Alpine Bowl <InlineMath latex="L(x, z) = x^2 + 0.78 z^2" />, <InlineMath latex="\lambda_{\max} = \partial^2 L / \partial x^2 = 2" />, so a nonzero x coordinate flips sign without shrinking at <InlineMath latex="\eta = 1.0" />.
+
+  **2. Momentum and Adam**
+
+  A simple momentum update stores a running direction <InlineMath latex="\mathbf{p}_t = \beta\mathbf{p}_{t-1} + \mathbf{g}_t" /> and subtracts <InlineMath latex="\eta\mathbf{p}_t" /> from the parameters.
+
+  Given a mini-batch gradient <InlineMath latex="\mathbf{g}_t = \nabla_{\boldsymbol{\theta}} \mathcal{L}_t" />, Adam tracks exponentially decayed moving averages of the 1st moment (mean direction) and 2nd raw moment (mean of squares), with bias correction for early steps.
 
   <MathBlock latex="\mathbf{m}_t = \beta_1 \mathbf{m}_{t-1} + (1 - \beta_1)\mathbf{g}_t, \qquad \mathbf{v}_t = \beta_2 \mathbf{v}_{t-1} + (1 - \beta_2)\mathbf{g}_t^2" />
 
   <MathBlock latex="\hat{\mathbf{m}}_t = \frac{\mathbf{m}_t}{1 - \beta_1^t}, \qquad \hat{\mathbf{v}}_t = \frac{\mathbf{v}_t}{1 - \beta_2^t}, \qquad \boldsymbol{\theta}_t = \boldsymbol{\theta}_{t-1} - \eta \frac{\hat{\mathbf{m}}_t}{\sqrt{\hat{\mathbf{v}}_t} + \varepsilon}" />
 
-  Standard defaults are <InlineMath latex="\beta_1 = 0.9" />, <InlineMath latex="\beta_2 = 0.999" /> (or <InlineMath latex="0.95" /> for LLMs), and <InlineMath latex="\varepsilon = 10^{-8}" />.
+  One example uses <InlineMath latex="\beta_1 = 0.9" />, <InlineMath latex="\beta_2 = 0.999" />, and <InlineMath latex="\varepsilon = 10^{-8}" />.
 
-  **3. Why Modern Practice Uses AdamW (Loshchilov &amp; Hutter, 2019):** Classic L2 regularization adds <InlineMath latex="\lambda \boldsymbol{\theta}" /> inside <InlineMath latex="\mathbf{g}_t" />, which Adam mistakenly rescales by <InlineMath latex="1 / \sqrt{\hat{\mathbf{v}}_t}" />, weakening regularization on large-gradient weights. **AdamW** decouples weight decay directly onto the parameter update: <InlineMath latex="\boldsymbol{\theta}_t \leftarrow (1 - \eta\lambda)\boldsymbol{\theta}_{t-1} - \eta\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{v}}_t} + \varepsilon)" />.
+  **3. AdamW** (Loshchilov &amp; Hutter, 2019)
+
+  Classic L2 regularization adds <InlineMath latex="\lambda \boldsymbol{\theta}" /> inside <InlineMath latex="\mathbf{g}_t" />. That term affects both moving averages. **AdamW** applies the decay separately. <InlineMath latex="\boldsymbol{\theta}_t \leftarrow (1 - \eta\lambda)\boldsymbol{\theta}_{t-1} - \eta\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{v}}_t} + \varepsilon)" />.
 </DeepDive>
 
-<DeepDive title="See AdamW + Cosine Annealing Schedule in PyTorch" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
+<DeepDive title="Track the loss during warmup and decay" tag="Python">
 
-# Modern Deep Learning default: AdamW (decoupled weight decay) + Cosine Decay
-optimizer = torch.optim.AdamW(
-    model.parameters(),
-    lr=3e-4,              # Andrej Karpathy's classic AdamW starting sweet spot
-    weight_decay=0.01,    # decoupled L2 shrinkage
-)
-scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-    optimizer,
-    T_max=100,            # total epochs
-    eta_min=1e-5,         # gentle landing floor
-)
+  Check the learning rate used on updates 5 and 6. The PyTorch scheduler advances after each update, so printing the rate before `optimizer.step()` tells you which rate actually moved the weights.
 
-for epoch in range(100):
-    train_one_epoch(model, train_loader, optimizer)
-    scheduler.step()`}</CodeBlock>
+<CodeBlock language="python" filename="gradient-descent.py">{exampleGradientDescentPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Fast optimization creates a new danger: memorizing the training set!**
+**Does a lower training loss help with new photos?**
 
-With activation functions like ReLU and GELU, Backpropagation, and Adam (plus its weight-shrinking variant, **AdamW**) working together, a deep neural network is so powerful that it can memorize every single training photo or sentence cleanly in minutes.
+A model might remember the background of each training image. If the camera changes, the predictions can get worse even as training loss keeps falling.
 
-How do deep learning engineers keep million-parameter networks stable AND force them to generalize to unseen data?
+Which settings change what the network sees during training?
 
-Next up: [Dropout, Batch Norm & Weight Decay](/learn/dropout-batch-normalization/).
+Explore [Dropout, Batch Norm & Weight Decay](/learn/dropout-batch-normalization/).

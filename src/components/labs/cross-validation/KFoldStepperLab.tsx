@@ -88,7 +88,7 @@ export function KFoldStepperLab() {
               onClick={() => handleChangeK(nFolds)}
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
                 k === nFolds
-                  ? 'bg-[var(--color-accent)] text-white'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -153,11 +153,11 @@ export function KFoldStepperLab() {
                     return (
                       <div
                         key={sliceIdx}
-                        className={`flex h-6 flex-1 items-center justify-center rounded-[3px] font-mono text-[10px] font-semibold transition-opacity ${
+                        className={`flex h-6 flex-1 items-center justify-center rounded-[3px] font-mono text-[10px] font-semibold ${
                           isVal
                             ? 'border border-[var(--color-domain-5)] text-[var(--color-text)]'
-                            : 'bg-[var(--color-accent)] text-white'
-                        } ${isActive ? 'opacity-100' : 'opacity-60'}`}
+                            : 'bg-[var(--color-accent)] text-[var(--color-bg)]'
+                        }`}
                         style={
                           isVal
                             ? {
@@ -214,7 +214,7 @@ export function KFoldStepperLab() {
             <button
               type="button"
               onClick={handlePlay}
-              className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+              className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-[var(--color-bg)] transition-colors hover:bg-[var(--color-accent-hover)]"
             >
               {playing ? 'Pause' : activeFold >= k - 1 ? 'Replay All Folds' : 'Run All Folds'}
             </button>

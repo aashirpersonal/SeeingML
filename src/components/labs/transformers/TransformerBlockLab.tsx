@@ -15,6 +15,10 @@ interface BlockStage {
   takeaway: string;
 }
 
+const EXAMPLE_VECTOR = [0.1, 9.4, -6.2];
+const RMS = Math.sqrt(EXAMPLE_VECTOR.reduce((sum, x) => sum + x * x, 0) / EXAMPLE_VECTOR.length + 1e-6);
+const SCALED = EXAMPLE_VECTOR.map((x) => x / RMS);
+
 const STAGES: readonly BlockStage[] = [
   {
     id: 'norm',
@@ -24,11 +28,11 @@ const STAGES: readonly BlockStage[] = [
     techSubtitle: 'Pre-Norm (RMSNorm)',
     accent: 'var(--color-domain-3)',
     whatHappens:
-      'Before entering either desk, the model gently rescales each word\'s numbers so signals never spike too loud or fade to zero. Doing this before each desk keeps 32 to 96 stacked blocks calm and stable.',
-    bankBefore: 'Raw bumpy signal: [0.1, 9.4, -6.2]',
-    bankAfter: 'Steady balanced signal: [0.2, 1.3, -0.9]',
+      'RMSNorm divides each component of one token’s vector by a common scale, then applies learned gains. This example sets the gains to one.',
+    bankBefore: `Input vector [${EXAMPLE_VECTOR.join(', ')}]`,
+    bankAfter: `Divide by ${RMS.toFixed(2)} to get [${SCALED.map((x) => x.toFixed(2)).join(', ')}]`,
     takeaway:
-      'Step 1 (Pre-Norm): Leveling each word\'s signal volume before both desks keeps deep Transformers stable from layer 1 to layer 96.',
+      'Compare the signs and the relative sizes. Scaling the whole vector controls its magnitude while preserving its direction before the learned gains.',
   },
   {
     id: 'attn',
@@ -38,7 +42,7 @@ const STAGES: readonly BlockStage[] = [
     techSubtitle: 'Multi-Head Self-Attention',
     accent: 'var(--color-accent)',
     whatHappens:
-      'This is the ONLY place in the block where different words talk to each other. Every word scans the sentence for context clues so ambiguous words learn what they mean right here.',
+      'Each attention head combines information from positions allowed by its mask. Here we let “bank” use the whole sentence.',
     bankBefore: '"bank" alone (could mean money OR river)',
     bankAfter: '"bank" spots "river" + "flooded" -> muddy shoreline!',
     takeaway:
@@ -52,25 +56,25 @@ const STAGES: readonly BlockStage[] = [
     techSubtitle: 'Residual Skip Highway (+)',
     accent: 'var(--color-domain-4)',
     whatHappens:
-      'Instead of erasing a word\'s old meaning and starting over, a bypass lane carries a clean copy of the original notes around the desk and simply ADDS the new insight with a + sign.',
+      'The residual path adds the input vector to the output of a sublayer. The next part of the block receives the sum.',
     bankBefore: 'Original "bank" + new river clue from Desk 1',
     bankAfter: 'Blended "bank" (keeps base identity + new context)',
     takeaway:
-      'Step 3 (Residual Skip): The glowing + highway protects original notes from getting overwritten and gives training signals a clean express lane back to Layer 1.',
+      'The skip path gives gradients a direct route through the addition. There is another addition after the feed-forward network.',
   },
   {
     id: 'mlp',
     stepNum: 4,
     pillLabel: '4. Think Privately (MLP)',
-    plainTitle: 'Desk 2: Think Alone & Recall Facts',
+    plainTitle: 'Desk 2: Combine Features Within a Token',
     techSubtitle: 'Feed-Forward MLP (SwiGLU)',
     accent: 'var(--color-domain-5)',
     whatHappens:
-      'Each word steps into a private thinking booth with zero cross-word talking. Inside, a small neural network expands 4x wider to digest the new clues and pull up stored world facts from the model\'s weights.',
+      'The same feed-forward network acts separately at every position. It can combine features already present in the vector for “bank”.',
     bankBefore: '"bank" enters private booth alone with river context',
-    bankAfter: 'Recalls facts: soil edges, water overflow, erosion',
+    bankAfter: 'Example output feature: a river edge',
     takeaway:
-      'Step 4 (Feed-Forward MLP): Desk 2 processes each word independently inside a private booth where most of the model\'s learned factual memory lives.',
+      'The context came from attention. The MLP transforms that information at each position and its output is added back to the residual path.',
   },
 ];
 
@@ -105,7 +109,7 @@ export function TransformerBlockLab() {
         <button
           type="button"
           onClick={goNext}
-          className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+          className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90"
         >
           {stageIdx < STAGES.length - 1 ? `Next Step (${stageIdx + 2}/4) ->` : 'Restart at Step 1 ->'}
         </button>
@@ -118,7 +122,7 @@ export function TransformerBlockLab() {
             <strong className="text-[var(--color-text)]">"The river bank flooded"</strong> across all 4 stages.
           </span>
           <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--color-text-subtle)]">
-            Stacked 32 to 96x deep
+            One block in a stack
           </span>
         </div>
 
@@ -138,13 +142,13 @@ export function TransformerBlockLab() {
                 onClick={() => setStageIdx(idx)}
                 className={`min-h-[44px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                   selected
-                    ? 'border-transparent text-white'
+                    ? 'border-transparent text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                 }`}
                 style={selected ? { background: stage.accent } : undefined}
               >
                 <span className="block">{stage.pillLabel}</span>
-                <span className={`mt-0.5 block font-mono text-[10px] ${selected ? 'text-white/90' : 'text-[var(--color-text-subtle)]'}`}>
+                <span className={`mt-0.5 block font-mono text-[10px] ${selected ? 'text-[var(--color-bg)]' : 'text-[var(--color-text-subtle)]'}`}>
                   {stage.techSubtitle}
                 </span>
               </button>
@@ -326,7 +330,7 @@ export function TransformerBlockLab() {
                 textAnchor="middle"
                 fontSize="18"
                 fontWeight="800"
-                fill={isSkip ? '#ffffff' : 'var(--color-text)'}
+                fill={isSkip ? 'var(--color-bg)' : 'var(--color-text)'}
               >
                 +
               </text>
@@ -392,7 +396,7 @@ export function TransformerBlockLab() {
                 Think alone
               </text>
               <text x={503} y={137} textAnchor="middle" fontSize="9.5" fontFamily="var(--font-mono)" fill={isMlp ? 'var(--color-domain-5)' : 'var(--color-text-subtle)'}>
-                Desk 2 (1x-&gt;4x-&gt;1x)
+                Desk 2 (MLP)
               </text>
             </g>
 
@@ -421,7 +425,7 @@ export function TransformerBlockLab() {
                 textAnchor="middle"
                 fontSize="18"
                 fontWeight="800"
-                fill={isSkip ? '#ffffff' : 'var(--color-text)'}
+                fill={isSkip ? 'var(--color-bg)' : 'var(--color-text)'}
               >
                 +
               </text>
@@ -472,19 +476,8 @@ export function TransformerBlockLab() {
                 <text x={42} y={195} fontSize="11.5" fontWeight="700" fill="var(--color-domain-3)">
                   Volume Check:
                 </text>
-                {/* Uneven bars */}
-                <rect x={144} y={197} width={10} height={8} rx={2} fill="var(--color-domain-6)" />
-                <rect x={158} y={177} width={10} height={28} rx={2} fill="var(--color-domain-6)" />
-                <rect x={172} y={193} width={10} height={12} rx={2} fill="var(--color-domain-6)" />
-                <text x={198} y={195} fontSize="12" fontWeight="700" fill="var(--color-text-subtle)">
-                  -&gt;
-                </text>
-                {/* Balanced bars */}
-                <rect x={222} y={187} width={10} height={18} rx={2} fill="var(--color-domain-3)" />
-                <rect x={236} y={184} width={10} height={21} rx={2} fill="var(--color-domain-3)" />
-                <rect x={250} y={188} width={10} height={17} rx={2} fill="var(--color-domain-3)" />
-                <text x={278} y={195} fontSize="11.5" fill="var(--color-text-muted)">
-                  Wild spikes smoothed before Desk 1 and Desk 2
+                <text x={147} y={195} fontSize="12" fontFamily="var(--font-mono)" fill="var(--color-text)">
+                  [{EXAMPLE_VECTOR.join(', ')}] ÷ {RMS.toFixed(2)} ≈ [{SCALED.map((x) => x.toFixed(2)).join(', ')}]
                 </text>
               </g>
             )}
@@ -554,7 +547,7 @@ export function TransformerBlockLab() {
                 </text>
                 <rect x={252} y={176} width={170} height={30} rx={7} fill="color-mix(in srgb, var(--color-domain-5) 18%, var(--color-bg))" stroke="var(--color-domain-5)" strokeWidth="1.8" strokeDasharray="4 2" />
                 <text x={337} y={195} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-domain-5)">
-                  4x Wider Fact Lookup
+                  Gated hidden features
                 </text>
                 <text x={436} y={195} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--color-domain-5)">
                   -&gt;

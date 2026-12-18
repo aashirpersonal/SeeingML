@@ -449,7 +449,7 @@ export function PowerIterationLab() {
                 3<sup>6</sup> = 729×
               </strong>{' '}
               against 1<sup>6</sup> = 1×. Starting from a sideways guess at 125°, Power Iteration automatically snapped
-              to <strong className="text-[var(--color-text)]">{current.deg.toFixed(1)}°</strong> and recovered the exact
+              to <strong className="text-[var(--color-text)]">{current.deg.toFixed(1)}°</strong> and approximated the
               stretch factor <strong className="text-[var(--color-domain-4)]">3.00</strong>!
             </span>
           )}

@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "fe-q1",
       "type": "multiple-choice",
-      "question": "Why is wrapping 'Month of Year (1 to 12)' onto two clock-rim coordinates (sin and cos) better than leaving it as plain numbers 1 to 12 for a weather model?",
+      "question": "You use sine and cosine together to encode hour of day. What happens to hours 23 and 0 on this clock?",
       "options": [
-        "It places December (12) right next to January (1) smoothly instead of pretending they sit 11 months apart",
-        "It deletes summer months automatically",
-        "It turns every month into a yes-or-no flag",
-        "Plain numbers cannot be stored in a spreadsheet"
+        "They become exactly the same point",
+        "They sit at opposite ends of a diameter",
+        "They sit eleven hourly steps apart",
+        "They sit one hourly step apart"
       ],
-      "correct": 0,
-      "explanation": "Clock-rim coordinates (sin and cos) wrap the calendar smoothly around a circle, so December (12) and January (1) sit immediately next to each other instead of at opposite ends of a number line.",
+      "correct": 3,
+      "explanation": "The clock wraps around at midnight. The two coordinates keep neighboring hours close without merging them.",
       "linkedObjective": "fe-obj-1"
     },
     {
       "id": "fe-q2",
       "type": "multiple-choice",
-      "question": "A room temperature sensor shows Pearson correlation r = 0.01 with machine failure, yet plotting it shows failures spike steeply whenever the room is EITHER too cold OR too hot. Why did r miss it?",
+      "question": "Agronomy records show Pearson correlation r = -0.02 between fertilizer dose (kg per hectare) and wheat yield (tons per hectare), yet a scatter plot reveals yield peaks sharply at moderate doses and drops when soil gets too little or too much. Why is r near zero?",
       "options": [
-        "Pearson r only detects straight-line relationships, so symmetric U-shaped curves cancel out near zero",
-        "Pearson r cannot be computed on temperature values",
-        "The sensor is guaranteed to be pure noise",
-        "Only clues with r above 0.90 are useful in machine learning"
+        "A near-zero Pearson r shows fertilizer dose carries no useful signal",
+        "Pearson r requires both columns to share identical physical units first",
+        "Pearson r captures straight-line trends, so rise and fall cancel out",
+        "Pearson r misses high doses unless the feature is log-scaled first"
       ],
-      "correct": 0,
-      "explanation": "Because Pearson r only checks for a straight-line trend, the downward slope on the cold side and the upward slope on the hot side cancel each other out near zero. Always plot a clue before dropping it just because r looks small.",
+      "correct": 2,
+      "explanation": "Pearson r measures only straight-line trends, so an upward slope on the left and a downward slope on the right cancel out near zero. A near-zero linear correlation can still hide a strong curved relationship.",
       "linkedObjective": "fe-obj-2"
     },
     {
       "id": "fe-q3",
       "type": "multiple-choice",
-      "question": "When predicting hospital bills, you accidentally include both patient weight in kilograms AND patient weight in pounds (r = 1.00). What breaks in plain linear regression?",
+      "question": "A plain linear regression for house prices includes floor area in square metres from tax records and in square feet from listings. The two columns have correlation 0.999. Which problem should you watch for?",
       "options": [
-        "The two duplicate clues trigger multicollinearity, making the individual weights on kg and lbs swing wildly and cancel each other out",
-        "The practice dataset shrinks by 50%",
-        "Both columns automatically turn into exact zeros",
-        "Nothing changes at all when interpreting each column's weight"
+        "Predictions on new homes that share the same twin columns become unreliable",
+        "Both area columns get assigned identical zero weights by plain regression",
+        "The two individual weights can change sharply after small data shifts",
+        "The model's training error spikes sharply compared to using just one column"
       ],
-      "correct": 0,
-      "explanation": "Redundant twin columns cause multicollinearity: the model can assign a giant positive weight to kilograms and a giant negative weight to pounds that cancel each other out, scrambling what each individual weight means.",
+      "correct": 2,
+      "explanation": "One coefficient can rise while the other falls, with little change to the overall prediction. Small differences between training samples can produce very different estimates of each individual effect.",
       "linkedObjective": "fe-obj-3"
     },
     {
       "id": "fe-q4",
       "type": "true-or-false",
-      "statement": "Checking correlations across the ENTIRE spreadsheet (including your unseen test rows) to pick the top 10 columns gives you an honest test score.",
+      "statement": "As long as your final held-out test set stays untouched, fitting a scaler and Lasso feature selector once on all training rows before running 5-fold cross-validation produces leak-free tuning scores.",
       "correct": false,
-      "explanation": "False! Picking winning columns using unseen test rows peeks at the test answers ahead of time, leaking information and faking an unrealistically high score. Always choose and filter features using your practice (training) rows only.",
+      "explanation": "Fitting the scaler and Lasso selector on all training rows lets each inner validation fold influence scaling and feature selection before it is scored. To keep tuning scores leak-free, fit the entire scaler and Lasso pipeline separately inside each training fold.",
       "linkedObjective": "fe-obj-4"
     }
   ]

@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "act-q1",
       "type": "multiple-choice",
-      "question": "You build a 12-layer neural network that only multiplies inputs by weights and adds biases, with NO activation functions in between. What kinds of patterns can it learn?",
+      "question": "Every layer of a network, including the output, only multiplies by weights and adds biases. With one input and one output, what shape can adding ten more such layers produce?",
       "options": [
-        "Only straight flat lines, because stacking straight-line layers always collapses into a single straight-line layer",
-        "Wavy curves and V-shapes as long as you train it for 1,000 rounds",
-        "Circles and rings automatically because it has 12 layers",
-        "Sharp staircase boxes like a decision tree"
+        "One straight line, possibly flat",
+        "A staircase with ten new steps",
+        "A wave with several turning points",
+        "Two line segments meeting in a V"
       ],
       "correct": 0,
-      "explanation": "Just like stacking ten magnifying glasses still keeps a ruler straight, plugging one straight-line rule into another always simplifies into one combined straight line (Linear Collapse). You need a non-linear activation hinge like ReLU to bend it.",
+      "explanation": "Composing affine maps gives another affine map. With one input the result is y = mx + b. A bend needs a nonlinear operation.",
       "linkedObjective": "act-obj-1"
     },
     {
       "id": "act-q2",
       "type": "multiple-choice",
-      "question": "Why do deep 10-layer networks using Sigmoid inside every hidden layer suffer from Vanishing Gradients?",
+      "question": "In a 10-layer chain of single-neuron Sigmoid layers, biases keep every neuron's pre-activation at z = 0 (where Sigmoid's slope is 0.25). When every weight is w = 1, the gradient shrinks toward zero; if instead every weight is w = 6, what happens to the gradient magnitude flowing back to layer 1?",
       "options": [
-        "Sigmoid's learning slope is at most 0.25 (and nearly 0 at its flat outer ends), so multiplying those small slopes across 10 layers shrinks early-layer feedback almost to zero",
-        "Sigmoid outputs negative infinity on large inputs",
-        "Sigmoid has a sharp corner at zero and cannot draw a smooth curve",
-        "Sigmoid forces every weight in the network to become a whole number"
+        "It grows across layers because each layer multiplies by 6 times 0.25.",
+        "It stays unchanged because larger weights only scale the forward pass.",
+        "It still shrinks because Sigmoid's slope stays capped at 0.25 per layer.",
+        "It drops to zero at once because a weight of 6 saturates every Sigmoid."
       ],
       "correct": 0,
-      "explanation": "Like a game of telephone where every layer whispers at a quarter volume, multiplying 0.25 ten times shrinks the learning signal below one-millionth (0.000001), starving early layers. ReLU keeps a steady 1.0 learning slope on active inputs so feedback flows cleanly backward.",
+      "explanation": "Backpropagation multiplies each layer's activation slope by its weight, scaling the gradient by w × 0.25 per layer. With w = 1 that factor is 0.25 and gradients vanish, whereas with w = 6 the factor is 1.5 and gradients grow across layers.",
       "linkedObjective": "act-obj-3"
     },
     {
       "id": "act-q3",
       "type": "multiple-choice",
-      "question": "During training with Standard ReLU, you notice that 40% of neurons in a hidden layer output 0.00 on every single training example and stop updating completely. What happened, and how can you fix it?",
+      "question": "A ReLU neuron has a negative input for every example. Its local slope is zero. Which replacement gives it a small positive slope for those same inputs?",
       "options": [
-        "Dying ReLU: a big negative update pushed those neurons' scores below zero for every example; switch to Leaky ReLU or GELU, or lower the learning rate",
-        "Vanishing gradients caused by Softmax on the output layer",
-        "Linear collapse from stacking too many hidden layers",
-        "The neuron outputs grew too large and overflowed"
+        "Leaky ReLU with negative-side slope 0.01",
+        "A second ordinary ReLU after the first one",
+        "ReLU after multiplying each input by two",
+        "ReLU followed by a larger output multiplier"
       ],
       "correct": 0,
-      "explanation": "Once a Standard ReLU neuron lands below zero on every training example, both its output and its learning slope stay frozen at 0.00 forever. Leaky ReLU and GELU keep a small learning slope alive for negative scores, and a lower learning rate helps prevent giant negative bias jumps.",
+      "explanation": "A small slope lets a gradient pass through the negative side. Scaling an ordinary ReLU’s zero output leaves the original problem in place.",
       "linkedObjective": "act-obj-4"
     },
     {
       "id": "act-q4",
       "type": "true-or-false",
-      "statement": "When training a 5-class image classifier (Cat, Dog, Bird, Fish, or Horse), putting Softmax on the final output layer ensures all 5 predicted probabilities lie between 0% and 100% and add up to 100%.",
-      "correct": true,
-      "explanation": "True! Softmax is built for picking one winner out of 3 or more mutually exclusive categories: it converts the final layer's scores into clean probabilities between 0% and 100% that always add up to 100%.",
+      "statement": "When a hidden neuron receives a large positive pre-activation score like z = 8, switching from Sigmoid to Tanh keeps its activation slope close to 1 because Tanh outputs span from -1 to +1.",
+      "correct": false,
+      "explanation": "Tanh reaches its peak slope of 1 only at z = 0, and like Sigmoid it flattens toward a zero slope on large positive or negative inputs. At z = 8, Tanh is already saturated near +1 with a slope close to zero.",
       "linkedObjective": "act-obj-2"
     }
   ]

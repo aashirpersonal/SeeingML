@@ -4,36 +4,37 @@ chapterId: "cross-validation"
 type: "narrative"
 order: 1
 title: "Cross-Validation Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 10
 keyPoints:
-  - "On small or medium datasets, a single random split can swing wildly by 20+ points purely depending on which examples happen to land in the validation pile."
-  - "K-fold cross-validation rotates every chunk through the exam seat once, giving you both a reliable average score and a spread (standard deviation) showing stability."
-  - "Always match the fold rule to your data structure: balanced folds (Stratified K-Fold) for rare classes, grouped folds (Group K-Fold) when multiple rows share one patient or user, and forward-in-time splits (Walk-Forward CV) for time series."
-  - "5-fold and 10-fold cross-validation hit the practical sweet spot between training-size accuracy and compute time. Preprocess fresh inside every fold so zero validation stats leak into training."
+  - "A new split changes the examples used to fit the model and the examples used to score it. With only eight validation cases, each mistake costs 12.5 percentage points."
+  - "K-fold cross-validation holds out each group once. The mean summarizes performance across these folds and the standard deviation describes how much the scores vary."
+  - "Use stratification for class coverage, grouped folds for unseen people and forward splits for forecasts."
+  - "Five or ten folds often balance training size and cost. Fit preprocessing inside each fold so held-out examples cannot affect training."
 ---
 
+import exampleCrossValidationPy from './cross-validation.py?raw';
 import { SplitRouletteLab } from '@components/labs/cross-validation/SplitRouletteLab';
 import { KFoldStepperLab } from '@components/labs/cross-validation/KFoldStepperLab';
 import { GroupAndTimeCVLab } from '@components/labs/cross-validation/GroupAndTimeCVLab';
 import { ChoosingKTradeoffLab } from '@components/labs/cross-validation/ChoosingKTradeoffLab';
 
-Would you write a five-star restaurant review after tasting one lucky dish on a quiet Tuesday? Probably not. You would taste across several different evenings before trusting your verdict.
+**K-fold cross-validation** estimates performance on new examples by rotating the validation group. Divide the data into K groups, train on all but one, then repeat until each group has been held out once.
 
-Small machine learning datasets face the exact same luck problem. Suppose a clinic has **40 patients** for a new blood-test classifier. If you take a single 80/20 split, 32 patients go into training and only **8 patients** land in the validation exam. If 2 tricky borderline patients happen to fall inside those 8, your score plunges; if all 8 happen to be clear-cut cases, your score looks miraculous.
+Why repeat the work? A clinic has **40 patients**. A single 80/20 split leaves eight for validation. The first model gets six right, or 75%. How much would two extra mistakes cost?
 
-Click **Try Another Random 80/20 Split** below to watch the exact same model on the exact same 40 patients bounce wildly just from changing which 8 patients happen to land in the exam.
+Select **Try Another Random 80/20 Split** twice. Each split refits the same kind of model on 32 patients. Compare the lowest and highest scores.
 
 <div id="split-roulette" class="scroll-mt-24"></div>
 
 <SplitRouletteLab client:load />
 
-Notice how dangerous a single split is when rows are scarce: two engineers running the exact same code with different random shuffles could report **63%** or **100%** and walk away with completely opposite conclusions. We need a way to test the model across **all 40 patients** instead of gambling on one lucky draw.
+The next two models get five and seven answers right. That difference of two patients moves accuracy from 62.5% to 87.5%, a **25-point swing**. What would all five groups tell you together?
 
 ---
 
 ## Rotating the exam seat: K-fold cross-validation
 
-Instead of trusting one lucky 20% slice, chop your dataset into **K equal slices** (say, 5 slices of 8 patients each) and let every slice take a turn in the exam seat. In machine learning, each slice is called a **fold**, and this rotating-exam technique is called **K-fold cross-validation**.
+Split the development data into **K folds** of nearly equal size. Five folds give our clinic eight patients each.
 
 Here is how a 5-fold run works:
 - In Round 1, Fold 1 sits in the validation exam while Folds 2, 3, 4, and 5 train the model.
@@ -44,28 +45,32 @@ Switch between **3-Fold**, **5-Fold**, and **10-Fold** below and click **Run All
 
 <div id="kfold-stepper" class="scroll-mt-24"></div>
 
-<KFoldStepperLab client:load />
+<KFoldStepperLab client:visible={{ rootMargin: '600px' }} />
 
-Averaging all K rounds gives you **two** valuable numbers instead of one fragile guess: the **mean score** (your expected average performance) and the **standard deviation** (the spread showing how steady your model stays from slice to slice).
+The **mean** summarizes performance across these folds. The **standard deviation** describes how much their scores differ. Two models can tie on the mean and have quite different spreads.
+
+Each fresh fit must learn its **preprocessing** too. Imagine a small fold where the training values are 2, 4 and 6, with one more value missing. Fill the gap with their mean of 4. If a held-out value of 20 helped determine the fill, the mean would rise to 8. The validation patient would have changed a training row before being scored. Recompute the fill from scratch when the fold rotates.
 
 <Callout type="tip">
-  <strong>Bonus tip for uneven outcomes:</strong> If only 5% of patients have a rare illness, a plain shuffle might accidentally drop zero sick patients into one fold. Using <strong>balanced folds</strong> (officially called <strong>Stratified K-Fold</strong>) keeps the exact same healthy-to-sick ratio inside every slice.
+  <strong>What if only two patients have the illness?</strong> How many of five validation groups could contain a positive case? [Stratified K-Fold](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.StratifiedKFold.html) spreads rare cases as evenly as possible. Even then, at least three groups have no positives, so you cannot measure recall in those groups.
 </Callout>
 
 ---
 
 ## When plain K-fold quietly leaks: groups and time series
 
-Standard K-fold assumes every row is an independent stranger. In real-world projects, rows frequently travel in clusters or move forward along a calendar:
+Plain K-fold is easiest to interpret when rows are independent draws from the population you plan to serve. Check what a held-out row represents.
 
-1. **Multiple rows per person or group:** A hospital table often stores 4 MRI scans for each patient. Plain shuffled K-fold scatters the same patient's scans into both Train and Validation, letting the model cheat by memorizing each person's skull shape instead of learning the illness. **Patient-grouped folds** (officially **Group K-Fold**) lock all scans from the same person together on one side of the split.
-2. **Time-ordered records:** Shuffling quarterly sales lets future quarters sit in the training set while the model guesses earlier quarters. **Forward-in-time splits** (officially **Walk-Forward cross-validation**) keep every training window strictly in the past and every validation exam strictly in the future.
+1. **Repeated records.** Four scans per patient can leak identity across a random split. To evaluate on new patients, give [GroupKFold](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupKFold.html) the patient ID for each scan. A person's records stay together.
+2. **Time-ordered records.** Predicting future sales from past quarters calls for [forward splits](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html). Train only on earlier quarters, then evaluate on a later period. Leave a gap if labels arrive late.
 
-Inspect both leaks below (each tab starts in the broken setup!) and toggle to the safe fix to watch an inflated fake score turn into an honest one.
+In each tab, inspect who or what appears on both sides of a split before changing the rule. Why could a lower score be more useful?
 
 <div id="group-and-time" class="scroll-mt-24"></div>
 
-<GroupAndTimeCVLab client:load />
+<GroupAndTimeCVLab client:visible={{ rootMargin: '600px' }} />
+
+A score may fall when you remove familiar patients or information from the future. That drop can make it a better estimate for the real task. If tomorrow’s appointments include returning patients, their known history is fair to use. Evaluate on later visits and limit each prediction to information available at that time.
 
 ---
 
@@ -74,18 +79,45 @@ Inspect both leaks below (each tab starts in the broken setup!) and toggle to th
 If rotating folds is helpful, how many folds should you pick? You could split your data into 2 big halves (**2-Fold**), 5 slices (**5-Fold**), 10 slices (**10-Fold**), or go all the way to **K = n**, where **n** simply means the **total number of rows in your table**. Setting K = n is called **Leave-One-Out cross-validation**: if your table has 1,000 rows, you run 1,000 rounds, holding out just 1 single row as the exam each time.
 
 Why not always pick the smallest K to save time, or the biggest K to train on more rows?
-- **Too few folds (like 2-Fold):** Each round trains on only **50%** of your rows. Because the model learns from half a textbook, its cross-validation score looks slightly harsher (lower) than the score your final model will earn when retrained on 100% of the data.
-- **Too many folds (like Leave-One-Out):** Training on every row except 1 removes that harshness, yet you pay for **n** full model trainings (painfully slow on large tables!) and the nearly identical training sets can actually make fold-to-fold scores noisier.
+- **Two folds** train each model on half the data. If learning is still improving with sample size, the score may be pessimistic for a final model trained on all available development rows.
+- **Leave-one-out** trains on all but one row each time. It requires as many fits as there are rows. Similar training sets can produce strongly related errors.
 
 <Callout type="insight">
-  <strong>Do not confuse two meanings of "bias":</strong> When people say 2-Fold has <em>score-underestimation bias</em> (pessimistic bias), they mean the <strong>validation score looks slightly weaker than the full model really is</strong> because each fold trained on fewer rows. That is completely separate from <em>model bias</em> (a stiff model, like forcing a straight line through curved data).
+  <strong>A low score alone cannot establish bias.</strong> A validation estimate can be pessimistic when training on fewer rows hurts performance. Model bias is a different problem. For example, a straight line may miss a bend even with plenty of training data.
 </Callout>
 
-Click each option below to see how your data bar slices up, how harsh the score estimate becomes, and how many full model trainings you have to pay for.
+Suppose you can afford **ten fits** per experiment. Would you spend all ten, or would five tell you as much? Follow patient 17 as you reshuffle the same 40 patients. The rows below count fits. Training time per fit can also change.
 
 <div id="choosing-k" class="scroll-mt-24"></div>
 
-<ChoosingKTradeoffLab client:load />
+<ChoosingKTradeoffLab client:visible={{ rootMargin: '600px' }} />
+
+With shuffle 17, five and ten folds both score **70%**. Reshuffle once to get shuffle 14. Five folds now score **82.5%**, while ten score **72.5%**. The patients stayed the same. Grouping them differently changed which examples each model learned from.
+
+Raise the budget to 40 fits and try again. Leave-one-out stays at **75%** because each patient's training set always contains the other 39 people. This example uses a deterministic threshold rule. A single favorable shuffle is a poor reason to pick a fold count.
+
+**Reordering the same people and recruiting new people answer different questions.** The order cannot change this leave-one-out score. Replace a single unusual patient, though, and that person’s data change 39 of the 40 training sets. If a decision boundary moves, several errors may change together. Averaging offers less protection when errors move together. How much less depends on the model and data.
+
+Five folds train on 32 patients per round, ten on 36. Try five when fits are costly. Ten can help when those four extra cases improve learning, provided each smaller validation fold still lets you measure what matters.
+
+### K-fold, stratified K-fold or leave-one-out?
+
+A rare label and a repeated person pose different problems. With two positives in 40 records, **five disjoint validation folds cannot each contain a positive**. A stratified split can put one in each of two folds. The other three folds still have no positive cases. Reporting a zero recall for each empty fold would describe a scoring convention, not a failure to recognize a case.
+
+<ComparisonTable caption="Choose the boundary before the fold count" columns={["What must stay separate?","Method","Check after splitting"]} rows={[
+["Independent rows with similar class proportions","Stratified K-fold","Count positives in each fold"],
+["Performance on unseen people","Group K-fold","No patient ID crosses the boundary"],
+["Past and future appointments","Forward time split","Training labels were known before validation began"],
+["One independent observation at a time","Leave-one-out","Every row is tested once. Training sets overlap heavily."]
+]}/>
+
+When you collect the 40 out-of-fold predictions into a single list, every patient has a prediction made without their row. Compute a confusion matrix from that list. If you compare thresholds on the same list, you are now using it for model selection. Keep a separate evaluation for the selected threshold.
+
+### How much does nested cross-validation cost?
+
+Suppose the clinic is comparing three model settings. Use five outer folds to evaluate the entire choice procedure. Each time, set eight patients aside. On the remaining 32 patients, run four inner folds for each of the three settings. Fit the winning setting once more on all 32 before predicting the outer eight.
+
+That is **5 × (3 × 4 + 1) = 65 fits**, before fitting a final deployment model. Why spend those extra fits? A setting that happened to do well on a few difficult inner patients can win the search by luck. The outer eight let you check it on people who played no part in that win. The outer patients never choose their own setting. [Nested cross-validation](https://scikit-learn.org/stable/auto_examples/model_selection/plot_nested_cross_validation_iris.html) costs more precisely because it repeats that selection. Keep groups, preprocessing and time boundaries intact in both loops.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -96,34 +128,23 @@ Click each option below to see how your data bar slices up, how harsh the score 
 
   **2. Bias and variance of the CV estimator (Kohavi, 1995; Hastie, Tibshirani &amp; Friedman, *ESL* Ch. 7.10):**
   - Small <InlineMath latex="K" /> (e.g., <InlineMath latex="K=2" />) fits each model on only <InlineMath latex="\frac{K-1}{K}n = 50\%" /> of the dataset, introducing **pessimistic upward bias** in estimated error when learning curves are still steep.
-  - Leave-One-Out CV (<InlineMath latex="K=n" />) trains on <InlineMath latex="n-1" /> rows (almost zero bias), yet the <InlineMath latex="n" /> training sets overlap by <InlineMath latex="(n-2)/n" />, producing strongly positively correlated fold errors whose average can exhibit higher variance than <InlineMath latex="K=5" /> or <InlineMath latex="10" />, at <InlineMath latex="n\times" /> compute cost.
-  - Note for rigorous thesis reporting (Bates, Hastie &amp; Tibshirani, 2024, *JASA*): naive fold standard errors <InlineMath latex="s/\sqrt{K}" /> underestimate true confidence interval width because folds share training data. Report both the fold mean/SD and, whenever possible, an untouched external test set.
+  - **Leave-one-out** fits n models to n − 1 observations each. Two such training sets share n − 2 rows. Overlap can induce dependence between errors, but cannot determine its sign or size. An always-negative classifier ignores its training set and would make independent errors on independent labels. For less stable rules, the average can vary more across new datasets than an estimate from five or ten folds. Compare n fits with K fits and account for time per fit.
+  [Bates, Hastie and Tibshirani](https://arxiv.org/abs/2104.00673) explain why shared training data can make an interval based on <InlineMath latex="s/\sqrt{K}" /> too narrow. Report the fold mean and spread as descriptive results. Reserve an untouched test set for final evaluation.
 
-  **3. Nested Cross-Validation (Varma &amp; Simon, 2006):** When a small dataset cannot spare a separate final test vault *and* you are tuning hyperparameters (like Ridge <InlineMath latex="\lambda" /> or tree depth), standard K-fold reports an optimistically biased winning score. **Nested CV** places an inner K-fold loop inside each outer training fold strictly to choose hyperparameters, then evaluates the winning pipeline once on the untouched outer fold.
+  **3. Nested Cross-Validation (Varma &amp; Simon, 2006):** When a small dataset cannot spare a separate final test vault *and* you are tuning hyperparameters (like Ridge <InlineMath latex="\lambda" /> or tree depth), reporting the best inner score can reward settings that happened to suit those validation examples. **Nested CV** places an inner K-fold loop inside each outer training fold strictly to choose hyperparameters, then evaluates the winning pipeline once on the untouched outer fold.
 </DeepDive>
 
-<DeepDive title="See leak-free Stratified, Group & TimeSeries CV in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.model_selection import StratifiedKFold, GroupKFold, TimeSeriesSplit, cross_val_score
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LogisticRegression
+<DeepDive title="Check class, group and time boundaries" tag="Python">
 
-# CRITICAL: Put StandardScaler INSIDE the Pipeline so it refits cleanly inside every fold!
-pipe = make_pipeline(StandardScaler(), LogisticRegression())
+  Inspect the first time split. Which rows would a random shuffle allow the model to see too early? Uses NumPy and scikit-learn.
 
-# 1. Classification with rare classes -> Stratified 5-Fold
-cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-scores = cross_val_score(pipe, X, y, cv=cv, scoring="accuracy")
-print(f"5-Fold CV: {scores.mean():.3f} ± {scores.std():.3f}")
-
-# 2. Multiple scans per patient -> GroupKFold(n_splits=5).split(X, y, groups=patient_ids)
-# 3. Time-ordered data -> TimeSeriesSplit(n_splits=5)`}</CodeBlock>
+<CodeBlock language="python" filename="cross-validation.py">{exampleCrossValidationPy}</CodeBlock>
 </DeepDive>
 
 ---
 
 ## Three rules to keep cross-validation honest
 
-1. **Preprocess fresh inside every fold:** Never compute feature scaling stats (each column's average and spread), missing-value fill-ins, or category encodings on the entire table before splitting, because that leaks information from the held-out validation slice into training. Bundle your data-prep steps with the model so each fold learns its scaling rules strictly from its own training slices, then applies those exact same numbers to its held-out validation slice.
-2. **Pick the right fold rule for your data:** Use **balanced folds** for classification when classes are uneven, **patient-grouped folds** whenever multiple rows share a person, customer, or store ID, and **forward-in-time splits** whenever rows follow a calendar timeline. (Open the optional code block above to see ready-to-run Python examples of all three.)
+1. **Refit preprocessing.** Fit the scaler, imputer and encoder using only the training portion of each fold. A pipeline can repeat these steps for every split.
+2. **Choose the right boundary.** Hold out groups to evaluate on unseen people, hold out later dates to evaluate forecasts and stratify when compatible with those boundaries. Check actual class counts in each fold.
 3. **Watch out when classes are rare:** Even spotless 10-fold cross-validation can still report a deceptive **99% accuracy** if 99% of your rows belong to one class. Next up in [Imbalanced Data](/learn/imbalanced-data/), we unpack why plain accuracy misleads on rare events and how to measure rare-class predictions honestly.

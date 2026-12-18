@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { guideStyle as s } from '@lib/data/localLlmGuideData';
 
 type Mode = 'dense' | 'moe';
 type RoomIconId = 'code' | 'math' | 'geo' | 'bio' | 'sql' | 'logic' | 'style' | 'facts';
@@ -66,7 +67,7 @@ export function DenseVsMoeRouterLab() {
   return (
     <section
       aria-label="Dense versus Mixture of Experts hospital floor plan lab"
-      className="not-prose my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"
+      className={s.frame}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
@@ -75,8 +76,8 @@ export function DenseVsMoeRouterLab() {
             style={{ background: activeColor }}
             aria-hidden="true"
           />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Hospital Floor Plan (Dense vs. MoE)
+          <span className="text-sm font-semibold text-[var(--color-text)]">
+            Dense vs MoE routing
           </span>
         </div>
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
@@ -86,18 +87,14 @@ export function DenseVsMoeRouterLab() {
 
       <div className="px-4 pb-3.5 pt-3.5 sm:px-5">
         <p className="mb-3 text-xs text-[var(--color-text-muted)]">
-          <strong className="text-[var(--color-text)]">Try it:</strong> Click any word pill and flip between{' '}
-          <span className="font-semibold text-[var(--color-text)]">Dense</span> and{' '}
-          <span className="font-semibold text-[var(--color-text)]">MoE</span> to see why MoE wakes up only 2 specialist
-          rooms instead of all 8.
+          Pick a word, then switch the route. This teaching example gives groups names to help you follow them. Real experts learn from training and can serve many purposes.
         </p>
 
-        {/* Only 2 tactile controls: Mode toggle + 4 clickable word pills */}
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="inline-flex flex-wrap gap-1.5" role="group" aria-label="Architecture mode">
             {([
-              { id: 'dense', label: 'Dense (32B)' },
-              { id: 'moe', label: 'MoE (35B-A3B)' },
+              { id: 'dense', label: 'Dense' },
+              { id: 'moe', label: 'MoE' },
             ] as const).map((opt) => {
               const pressed = mode === opt.id;
               return (
@@ -106,13 +103,7 @@ export function DenseVsMoeRouterLab() {
                   type="button"
                   aria-pressed={pressed}
                   onClick={() => setMode(opt.id)}
-                  className={`min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-xs font-semibold transition-colors motion-reduce:transition-none ${
-                    pressed
-                      ? opt.id === 'moe'
-                        ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
-                        : 'border-[var(--color-domain-1)] bg-[var(--color-domain-1)] text-white'
-                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                  }`}
+                  className={s.option}
                 >
                   {opt.label}
                 </button>
@@ -129,11 +120,7 @@ export function DenseVsMoeRouterLab() {
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setWordIdx(idx)}
-                  className={`min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border px-2.5 py-1 font-mono text-xs transition-colors motion-reduce:transition-none ${
-                    selected
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] font-bold text-[var(--color-accent-text)]'
-                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                  }`}
+                  className={s.option}
                 >
                   &ldquo;{w.token}&rdquo;
                 </button>
@@ -143,9 +130,32 @@ export function DenseVsMoeRouterLab() {
         </div>
 
         {/* Illustrated Hospital Floor Plan SVG */}
+        <div className="space-y-2 sm:hidden">
+          <div className={s.note}>“{word.token}” · {isMoe ? 'Choose two groups' : 'Use all eight groups'}</div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {ROOMS.map(room=>{
+              const active=!isMoe || word.rooms.includes(room.id);
+              return <div key={room.id}
+                className="grid place-items-center gap-1 rounded-md border p-1 py-2 text-xs"
+                style={{
+                  borderColor: active ? activeColor : 'var(--color-border)',
+                  backgroundColor: active ? `color-mix(in srgb, ${activeColor} 18%, var(--color-bg))` : 'var(--color-bg)'
+                }}>
+                <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
+                  <path d={ICON_PATHS[room.icon]} fill="none" stroke="currentColor" strokeWidth="1.4" />
+                </svg>
+                {room.label}
+                <strong>{active?'On':'Off'}</strong>
+              </div>
+            })}
+          </div>
+          <div className="rounded-md border border-[var(--color-domain-8)] p-2 text-center text-xs">
+            General clinic · Always active
+          </div>
+        </div>
         <svg
           viewBox="0 0 720 225"
-          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
+          className="hidden sm:block h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
           role="img"
           aria-label={
             isMoe
@@ -153,7 +163,7 @@ export function DenseVsMoeRouterLab() {
               : `Dense floor plan waking all 8 specialist rooms plus General Clinic for "${word.token}"`
           }
         >
-          {/* Hospital Wing Outer Wall (same ~20 GB VRAM footprint in both modes) */}
+          {/* Stored groups */}
           <rect
             x="180" y="12" width="526" height="201" rx="14"
             fill="var(--color-bg)"
@@ -162,7 +172,7 @@ export function DenseVsMoeRouterLab() {
             strokeDasharray={isMoe ? '6 4' : undefined}
           />
           <text x="194" y="26" fontSize="9.5" fontWeight="700" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)" letterSpacing="0.06em">
-            {isMoe ? 'VRAM DESK · 21.2 GB STORED' : 'VRAM DESK · 19.9 GB STORED'}
+            8 GROUPS + SHARED WORK
           </text>
 
           {/* Central Hospital Corridor */}
@@ -205,7 +215,7 @@ export function DenseVsMoeRouterLab() {
             {isMoe ? 'Top-2 Pick' : 'Pages All 8'}
           </text>
           <text x="79" y="164" textAnchor="middle" fontSize="9.5" fontFamily="var(--font-mono)" fill={activeColor}>
-            {isMoe ? '2.2 GB read' : '19.9 GB read'}
+            {isMoe ? '2 selected' : '8 selected'}
           </text>
 
           {/* 8 Icon-Labeled Specialist Rooms */}
@@ -243,31 +253,29 @@ export function DenseVsMoeRouterLab() {
           </text>
         </svg>
 
-        {/* 2 Big Scannable Numbers */}
         <div className="mt-3.5 grid grid-cols-2 gap-3">
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">VRAM Desk</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">Stored groups</div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-              <span className="font-mono text-xl font-bold text-[var(--color-text)]">{isMoe ? '21.2 GB' : '19.9 GB'}</span>
-              <span className="font-mono text-xs text-[var(--color-text-muted)]">{isMoe ? 'reads 2.2 GB/word' : 'reads 19.9 GB/word'}</span>
+              <span className="font-mono text-xl font-bold text-[var(--color-text)]">8</span>
+              <span className="font-mono text-xs text-[var(--color-text-muted)]">plus shared work</span>
             </div>
           </div>
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">Speed (RTX 4090)</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">Active groups</div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-              <span className="font-mono text-xl font-bold" style={{ color: activeColor }}>{isMoe ? '~235 tok/s' : '~36 tok/s'}</span>
-              <span className="font-mono text-xs text-[var(--color-text-muted)]">{isMoe ? '6.5x faster' : '1.0x baseline'}</span>
+              <span className="font-mono text-xl font-bold" style={{ color: activeColor }}>{isMoe ? 2 : 8}</span>
+              <span className="font-mono text-xs text-[var(--color-text-muted)]">plus shared work</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Fixed-height 1-line bottom caption (CLS = 0) */}
       <div className="flex min-h-[50px] items-center border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2.5 sm:px-5">
         <p aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
           {isMoe
-            ? `MoE Router beams "${word.token}" straight to ${rA} + ${rB} plus the always-on General Clinic, reading only ~2.2 GB of its 21.2 GB desk (~235 tok/s).`
-            : `Dense mode pages all 8 specialist rooms for "${word.token}", forcing your GPU to read all 19.9 GB on every single word (~36 tok/s).`}
+            ? `For “${word.token}” this router selects ${rA} and ${rB}. The other six groups stay available for the next token.`
+            : `For “${word.token}” every part of the dense feed-forward layer runs. The eight rooms here stand for eight slices of that one layer.`}
         </p>
       </div>
     </section>

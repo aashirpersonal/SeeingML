@@ -469,7 +469,7 @@ export function EigenvalueSignLab() {
               of its original length.{' '}
               {step < 5
                 ? 'Step higher toward k = 5 to watch the arrow vanish right into the center dot!'
-                : 'After 5 steps, only 3% of the starting signal survives. Repeated eigenvalues between 0 and 1 are the exact cause of vanishing gradients.'}
+                : 'After 5 steps, only 3% of the starting signal survives. Repeated small factors can also shrink gradients in a network.'}
             </span>
           )}
           {active.id === 'steady' && (

@@ -5,9 +5,9 @@
   "slug": "mixture-of-experts-moe",
   "title": "Mixture of Experts (MoE) Explained: Dense vs. MoE & Streaming",
   "shortTitle": "Mixture of Experts (MoE)",
-  "tagline": "See how Mixture of Experts models deliver 35B to 671B knowledge at 3B to 37B speed, why Total Parameters set VRAM while Active Parameters set tok/s, and how 3-tier Zipfian expert streaming runs giant MoEs on 8-16 GB GPUs.",
-  "overview": "An interactive visual guide to Mixture of Experts (MoE) LLMs. Watch a token router pick specialists vs. dense models reading every weight, simulate 3-tier Zipfian hot-expert streaming across VRAM, System RAM, and NVMe with O(1) lookup tables, and explore 2025-2026 architectures like Qwen 4 35B-A3B, gpt-oss 120B, and DeepSeek R1.",
-  "realWorldHook": "Two 20 GB models sit on the exact same RTX 4090: Qwen 3 32B Dense generates 36 tokens per second, while Qwen 4 35B-A3B flies past 235 tokens per second with even more total parameters. How can a bigger model run 6.5x faster on the exact same GPU?",
+  "tagline": "A router picks eight of 256 experts for one token. Where do you keep the other 248?",
+  "overview": "Trace a Mixture of Experts router, test cache reuse and separate active parameters from stored weights and lookup tables in Qwen4-35B-A3B.",
+  "realWorldHook": "A model labeled 35B-A3B activates about three billion parameters per token. Can you download just those three billion?",
   "layout": "visual-story",
   "isFlagship": true,
   "wideStage": true,
@@ -16,52 +16,56 @@
     {
       "id": "moe-obj-1",
       "bloom": "understand",
-      "text": "Explain how Mixture of Experts (MoE) replaces one giant feed-forward network with a lightweight router, dozens of specialist sub-networks, and an always-on shared expert."
+      "text": "Distinguish active parameters from stored weights."
     },
     {
       "id": "moe-obj-2",
       "bloom": "analyse",
-      "text": "Distinguish Total Parameters (which determine total memory footprint in VRAM or RAM) from Active Parameters (which determine active bytes read per token and single-stream decode tok/s)."
+      "text": "Compare a dense layer with a routed layer."
     },
     {
       "id": "moe-obj-3",
       "bloom": "apply",
-      "text": "Configure 3-tier Zipfian expert streaming (GPU VRAM hot cache, System RAM warm pool, and NVMe SSD O(1) lookup tables) in Strata, Basalt, or llama.cpp ClassLRU to run 35B-class MoEs on 8 GB to 16 GB GPUs."
+      "text": "Compute cache hits from a sequence of requests and a slot limit."
     },
     {
       "id": "moe-obj-4",
       "bloom": "evaluate",
-      "text": "Compare flagship 2025-2026 Dense and MoE architectures (Llama 3.1 8B, Qwen 3 32B, Qwen 4 35B-A3B, Llama 3.3 70B, gpt-oss 120B, DeepSeek R1 671B) to pick the right model and minimum hardware rig."
+      "text": "Assess when moving experts to host memory helps or hurts."
     }
   ],
   "faq": [
     {
       "question": "What is Mixture of Experts (MoE) in LLMs?",
-      "answer": "Mixture of Experts (MoE) is a sparse Transformer architecture that replaces each massive dense feed-forward layer with many smaller specialist sub-networks (experts) plus a lightweight router gate. For every token, the router activates only the top K specialists (typically 2 to 8 out of 64 to 256) along with an always-on shared expert, delivering large-model knowledge at small-model decode speed."
+      "answer": "A router scores several small neural networks called experts at each routed layer. It combines the outputs of the selected experts. Some models also run a shared expert on every token."
     },
     {
-      "question": "Dense vs. MoE LLM: what is the difference?",
-      "answer": "A dense LLM activates 100% of its parameters on every single token, so a 32B Q4_K_M model reads all 19.9 GB of weights per word (~36 tok/s on an RTX 4090). A sparse MoE LLM stores a large pool of specialist experts in memory but activates only a small fraction per token, so Qwen 4 35B-A3B reads only ~2.2 GB per word and reaches ~235 tok/s base on the same GPU."
+      "question": "What is the difference between a dense LLM and an MoE?",
+      "answer": "A dense model uses the same feed-forward network for every token in a layer. An MoE can select different networks for adjacent tokens. That can reduce work per token even when the MoE stores more weights."
     },
     {
       "question": "What does 35B-A3B mean in an LLM name?",
-      "answer": "In a model name like Qwen 4 35B-A3B, 35B is the Total Parameter count stored across all experts and shared layers (requiring ~21.2 GB at Q4_K_M quantization), while A3B means only 3.0 billion Active Parameters are read and computed for each token. Total parameters govern memory capacity needed; active parameters govern tokens-per-second speed."
+      "answer": "Qwen4-35B-A3B has a 35 billion parameter backbone with about 3 billion active per token. The active weights are already included in the 35 billion. Its model card lists another 20 billion n-gram parameters and 2 billion for multi-token prediction."
     },
     {
       "question": "Why do MoE models still need lots of VRAM if only 3B parameters are active?",
-      "answer": "Because the router chooses a different subset of experts for every word, and the engine does not know which experts the next token will request until the router runs. To achieve full GPU speed with zero PCIe stalls, all 35B total weights (~21.2 GB in Q4_K_M) must stay loaded in fast memory ready to be called instantly."
+      "answer": "The next token can select a different set. Keeping every expert in VRAM avoids fetching missing weights. Engines that keep some experts in system RAM can use less VRAM at the cost of transfers or extra CPU work."
     },
     {
-      "question": "How can an 8 GB GPU run a 35B or 180B MoE model?",
-      "answer": "Modern 3-tier MoE streaming engines like Strata, Basalt, and llama.cpp ClassLRU exploit Zipfian routing skew: roughly 15% to 25% of experts handle 70% to 80% of real token traffic. The engine pins attention and the shared backbone in VRAM, caches the hottest routed experts in remaining VRAM (~70%+ hit rate on 8 GB), streams cold misses from System RAM over PCIe DMA, and avoids slow NVMe spills as long as you have enough System RAM (such as 32 GB for 35B-A3B)."
+      "question": "Can a large MoE run on an 8 GiB GPU?",
+      "answer": "Some 35B packs can run with host RAM and expert offloading. Check the memory left after the shared layers, cache and buffers. A 180B model at four bits per weight would need about 84 GiB just for weights, well beyond an 8 GiB GPU and 32 GiB of RAM together."
     },
     {
-      "question": "What is an O(1) sparse lookup table in modern LLMs?",
-      "answer": "An O(1) sparse lookup table (such as Per-Layer Embeddings, N-gram tables, or Engram memory) stores factual or token-specific embeddings in a direct-indexed table (for example 2.1 GB on Qwen 4 35B-A3B). Because generating one token only reads a single tiny ~4 KB row in constant O(1) time instead of scanning gigabytes, engines like Strata and Basalt can leave the table lazily on an NVMe SSD (--ple-io ssd) and save gigabytes of GPU VRAM with virtually zero speed penalty."
+      "question": "How does an n-gram lookup table affect memory?",
+      "answer": "A sparse lookup table stores vectors for token sequences. O(1) describes how the indexing work scales with table size. Reading the selected rows still takes time. A runtime may keep them in RAM or fetch them from an SSD."
     },
     {
       "question": "When is a dense model better than an MoE model?",
-      "answer": "A dense model is better when your total system memory (VRAM plus RAM) is very tight (for example an 8 GB GPU with only 16 GB RAM where Llama 3.1 8B fits completely in VRAM), when you serve huge multi-user batches where high concurrency triggers almost every MoE expert at once, or when you want simpler single-GPU fine-tuning without router load-balancing overhead."
+      "answer": "A smaller dense model is a good starting point if it fits entirely on the GPU and meets your accuracy target. It also avoids choosing which experts to adapt during fine-tuning. For batches, compare throughput at your actual concurrency because different requests may use different experts."
+    },
+    {
+      "question": "Does caching the busiest 20% of experts guarantee an 80% hit rate?",
+      "answer": "No. Requests can revisit an expert only after it has been evicted. Count hits and bytes moved for each layer, compare cold and warm prompts, and check whether the engine excludes some transfers from its reported hit rate."
     }
   ],
   "sections": [
@@ -69,7 +73,7 @@
       "id": "mixture-of-experts-moe-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 9,
+      "estimatedMinutes": 15,
       "contentPath": "sections/01-story.mdx",
       "title": "Mixture of Experts (MoE) Explained: Dense vs. MoE & Streaming"
     },
@@ -83,13 +87,13 @@
     }
   ],
   "order": 5,
-  "estimatedMinutes": 10,
+  "estimatedMinutes": 16,
   "difficulty": "foundational",
   "previousChapterId": "llm-inference-prefill-decode",
   "nextChapterId": "gpu-offloading-parallelism",
   "seo": {
-    "title": "Mixture of Experts (MoE) Explained: Dense vs MoE | SeeingML",
-    "description": "Learn Mixture of Experts (MoE) visually: Dense vs MoE routing, 35B-A3B active vs total params, 3-tier Zipfian expert streaming on 8 GB GPUs, and DeepSeek R1.",
+    "title": "Mixture of Experts (MoE) | Routing & Memory | SeeingML",
+    "description": "Trace a Mixture of Experts router, test cache reuse and separate active parameters from stored weights and lookup tables in Qwen4-35B-A3B.",
     "keywords": [
       "mixture of experts",
       "mixture of experts explained",
@@ -103,12 +107,12 @@
       "zipfian expert cache"
     ],
     "canonicalUrl": "https://seeingml.com/learn/mixture-of-experts-moe/",
-    "ogTitle": "Mixture of Experts (MoE) Explained: Dense vs MoE | SeeingML",
-    "ogDescription": "Learn Mixture of Experts (MoE) visually: Dense vs MoE routing, 35B-A3B active vs total params, 3-tier Zipfian expert streaming on 8 GB GPUs, and DeepSeek R1.",
+    "ogTitle": "Mixture of Experts (MoE) | Routing & Memory | SeeingML",
+    "ogDescription": "Trace a Mixture of Experts router, test cache reuse and separate active parameters from stored weights and lookup tables in Qwen4-35B-A3B.",
     "ogImage": "https://seeingml.com/og/mixture-of-experts-moe.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Mixture of Experts (MoE) Explained: Dense vs MoE | SeeingML",
-    "twitterDescription": "Learn Mixture of Experts (MoE) visually: Dense vs MoE routing, 35B-A3B active vs total params, 3-tier Zipfian expert streaming on 8 GB GPUs, and DeepSeek R1.",
+    "twitterTitle": "Mixture of Experts (MoE) | Routing & Memory | SeeingML",
+    "twitterDescription": "Trace a Mixture of Experts router, test cache reuse and separate active parameters from stored weights and lookup tables in Qwen4-35B-A3B.",
     "twitterImage": "https://seeingml.com/og/mixture-of-experts-moe.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -120,5 +124,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-13T00:00:00Z",
-  "updatedAt": "2026-12-13T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

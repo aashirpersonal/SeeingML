@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "cnn-q1",
       "type": "multiple-choice",
-      "question": "You slide a 3×3 filter across a 16×16 grid using a 1-pixel zero border (padding = 1) and moving 1 cell per step (stride = 1). What is the output grid size?",
+      "question": "You slide a 3x3 convolution filter across a 28x28 grayscale image using 1-pixel zero padding on all sides (P = 1) and stride S = 2. What is the spatial size of the output feature map?",
       "options": [
-        "16×16 (Same Padding: the 1-pixel border of zeros cancels the 2 border cells a 3×3 filter normally trims off)",
-        "14×14",
-        "8×8",
-        "32×32"
+        "14x14, halving the grid using stride 2 and 1-pixel padding.",
+        "13x13, losing an extra border cell despite 1-pixel padding.",
+        "28x28, keeping full resolution because padding equals 1 pixel.",
+        "15x15, dividing the padded 30x30 grid directly by stride 2."
       ],
       "correct": 0,
-      "explanation": "A 3×3 filter with a 1-pixel border of zeros and step size 1 is called Same Padding. It lets the filter inspect edge pixels fairly and keeps the grid the exact same width and height across deep layers.",
+      "explanation": "Applying floor((N + 2P - K) / S) + 1 with N = 28, P = 1, K = 3, and S = 2 gives floor(27 / 2) + 1 = 13 + 1 = 14 on each side. One-pixel padding preserves spatial size only at stride 1, whereas stride 2 downsamples the map by half.",
       "linkedObjective": "cnn-obj-2"
     },
     {
       "id": "cnn-q2",
       "type": "multiple-choice",
-      "question": "You double a color photo's resolution from 224×224 pixels up to 448×448 pixels. How many MORE learnable weights does a 32-filter 3×3 CNN layer need?",
+      "question": "A convolutional layer right before Batch Normalization has 32 filters of size 3x3 with no bias terms and takes a 3-channel RGB image. If you raise the input image size from 128x128 pixels to 256x256 pixels, how many learnable convolution weights does this layer have?",
       "options": [
-        "Zero extra weights (it stays at 896 shared weights because the exact same 32 tiny 3×3 filters slide across every spot)",
-        "4× as many weights",
-        "2× as many weights",
-        "100× as many weights"
+        "3,456 weights, rising 4 times because the total pixel count grew 4 times.",
+        "288 weights, since each 3x3 filter reuses one grid across all 3 channels.",
+        "1,728 weights, doubling because both image height and image width doubled.",
+        "864 weights, unchanged because the same 32 filters slide across every pixel."
       ],
-      "correct": 0,
-      "explanation": "Parameter sharing means the CNN layer reuses the exact same 32 compact 3×3 filters everywhere on the photo, regardless of image width and height. A bigger photo simply requires more sliding steps, not more weights!",
+      "correct": 3,
+      "explanation": "With no bias before Batch Normalization, each of the 32 filters has 3 × 3 × 3 = 27 weights across the 3 RGB channels, totaling 32 × 27 = 864 weights. Spatial weight sharing slides those exact filters over every position, so larger images add zero weights.",
       "linkedObjective": "cnn-obj-4"
     },
     {
       "id": "cnn-q3",
       "type": "multiple-choice",
-      "question": "What two benefits does 2×2 Max Pooling deliver inside a Convolutional Neural Network?",
+      "question": "A 4x4 feature map (rows and columns indexed 0 to 3) has one bright value of 9 among zeros and passes through non-overlapping 2x2 Max Pooling (stride 2). Compare Shift 1 (moving the 9 from column 0 to column 1 in row 0) against Shift 2 (moving it from column 1 to column 2 in row 0).",
       "options": [
-        "Shrinks the feature map area by 4× AND keeps strong detections steady when a pattern shifts by 1 pixel",
-        "Removes the need to learn any 3×3 filter weights",
-        "Adds extra zero-padding borders around the image",
-        "Doubles the image height and width"
+        "Both shifts keep the 9 in the top-left cell despite crossing column 1.",
+        "Both shifts move the 9 one cell right whenever the feature shifts right.",
+        "Shift 1 averages the 9 to 2.25 in the top-left cell, and Shift 2 moves it.",
+        "Shift 1 keeps the 9 in the top-left cell, while Shift 2 moves it right."
       ],
-      "correct": 0,
-      "explanation": "Keeping only the single loudest score in each 2×2 neighborhood shrinks the grid area 4× while keeping strong detections unchanged even when an edge or cat ear nudges over by a pixel.",
+      "correct": 3,
+      "explanation": "Non-overlapping 2x2 Max Pooling groups columns 0-1 into the top-left output and columns 2-3 into the top-right output while keeping the peak value of 9 rather than averaging to 2.25. Shift 1 stays inside the same window, whereas Shift 2 crosses the pooling boundary and shifts the 9 one cell right.",
       "linkedObjective": "cnn-obj-3"
     },
     {
       "id": "cnn-q4",
       "type": "true-or-false",
-      "statement": "In a modern CNN, engineers manually hard-code fixed numbers like [-1, 0, +1] inside every convolutional layer rather than letting Backpropagation learn the filter weights.",
+      "statement": "One standard RGB filter produces three output maps because its red, green and blue patch scores are 8, −3 and 1.",
       "correct": false,
-      "explanation": "False! While hand-written edge filters like [-1, 0, +1] help build visual intuition, real CNNs start with random numbers and use Backpropagation to automatically learn the best edge, texture, and shape filters from labeled images.",
+      "explanation": "The three scores belong to one filter at one location. They sum to 6 before bias, giving one cell in one map. Three output maps would require three ordinary filters.",
       "linkedObjective": "cnn-obj-1"
     }
   ]

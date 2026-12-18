@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "vec-q1",
       "type": "multiple-choice",
-      "question": "Two non-zero vectors u and v have a Dot Product of exactly 0.0. What does that tell you geometrically?",
+      "question": "Two non-zero feature vectors are u = [2, -3] and v = [6, 4]. What is their dot product, and what does it tell you geometrically?",
       "options": [
-        "They are perpendicular (orthogonal at 90 degrees), sharing zero directional alignment",
-        "They are exact copies pointing in the same direction",
-        "They point 180 degrees opposite to each other",
-        "One of them must contain negative infinity"
+        "0, meaning the two arrows point 180 degrees apart in opposite directions",
+        "24, meaning the two arrows align closely and cast a large positive shadow",
+        "0, meaning the two arrows meet at 90 degrees with zero shadow onto each other",
+        "-10, meaning the two arrows point more than 90 degrees away from each other"
       ],
-      "correct": 0,
-      "explanation": "Because the Dot Product equals (length of u) * (length of v) * cos(angle), a dot product of 0 for two non-zero arrows means cos(angle) = 0, which is a clean 90-degree right angle.",
+      "correct": 2,
+      "explanation": "Multiplying matching entries gives (2 times 6) plus (-3 times 4), which equals 12 minus 12, or 0. For two non-zero vectors, a dot product of 0 means they are perpendicular (90 degrees), whereas opposite vectors give a negative dot product.",
       "linkedObjective": "vec-obj-3"
     },
     {
       "id": "vec-q2",
       "type": "multiple-choice",
-      "question": "What happens to an arrow v = [3, 4] when you divide every coordinate by its Straight-Line (L2) length of 5.0?",
+      "question": "A row stores [6, 8] for six comedies and eight dramas. Draw it as an arrow from the origin, with comedies on the horizontal axis. Where does it end and how long is it?",
       "options": [
-        "It becomes a unit vector [0.6, 0.8] with length 1.0 pointing in the exact same direction",
-        "It rotates 90 degrees clockwise",
-        "Its coordinates all become 0",
-        "Its length doubles to 10"
+        "At (8, 6), length 10",
+        "At (6, 8), length 10",
+        "At (6, 8), length 14",
+        "At (8, 6), length 14"
       ],
-      "correct": 0,
-      "explanation": "Dividing every coordinate by the straight-line L2 length (5.0) keeps the exact same direction while shrinking the arrow to length 1.0. For two unit vectors, their dot product turns directly into Cosine Similarity.",
-      "linkedObjective": "vec-obj-4"
+      "correct": 1,
+      "explanation": "Coordinate order determines the endpoint. The length is the square root of 6² + 8², which is 10.",
+      "linkedObjective": "vec-obj-1"
     },
     {
       "id": "vec-q3",
       "type": "true-or-false",
-      "statement": "Multiplying a vector by a negative scalar (such as -0.1 during Gradient Descent) shrinks or stretches the arrow and flips it 180 degrees in the opposite direction.",
+      "statement": "Multiplying a non-zero gradient vector g = [4, -6] by the scalar -0.5 halves its length and flips its direction 180 degrees to [-2, 3].",
       "correct": true,
-      "explanation": "True! The minus sign flips the arrow 180 degrees (turning an uphill direction into a downhill step) while the number 0.1 shrinks the step size.",
+      "explanation": "Scaling by -0.5 shrinks each coordinate to half its size and reverses every sign, turning the arrow 180 degrees in the opposite direction. Gradient descent uses this negative scaling to step downhill against the uphill gradient.",
       "linkedObjective": "vec-obj-2"
     },
     {
       "id": "vec-q4",
       "type": "multiple-choice",
-      "question": "What are the Straight-Line (L2 / Euclidean) and City-Block (L1 / Manhattan) norms of the vector v = [3, -4]?",
+      "question": "A small model has the two-feature weight vector w = [-5, 12]. What are its straight-line (L2) norm and its city-block (L1) norm?",
       "options": [
-        "L2 = 5.0 and L1 = 7.0",
-        "L2 = 7.0 and L1 = 5.0",
-        "L2 = -1.0 and L1 = 1.0",
-        "Both equal 12.0"
+        "L2 is 169 and L1 is 17, using the squared sum for L2 and the absolute sum for L1",
+        "L2 is 17 and L1 is 13, using the absolute sum for L2 and diagonal length for L1",
+        "L2 is 13 and L1 is 7, using diagonal length for L2 and the signed sum for L1",
+        "L2 is 13 and L1 is 17, using diagonal length for L2 and absolute sum for L1"
       ],
-      "correct": 0,
-      "explanation": "Straight-line L2 = sqrt(3^2 + (-4)^2) = sqrt(25) = 5.0, while city-block L1 adds absolute steps: |3| + |-4| = 3 + 4 = 7.0.",
+      "correct": 3,
+      "explanation": "The straight-line (L2) norm takes the square root of 25 plus 144 (169), giving 13. The city-block (L1) norm adds the absolute sizes 5 plus 12, giving 17 without letting the negative sign cancel out.",
       "linkedObjective": "vec-obj-4"
     }
   ]

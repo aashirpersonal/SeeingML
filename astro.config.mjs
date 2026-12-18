@@ -17,5 +17,10 @@ export default defineConfig({
   ],
   vite: {
     plugins: [tailwindcss()],
+    // Both scenes load on demand. Prebundle their shared dependencies before
+    // a reader opens the first 3D guide, including after a cold dev start.
+    optimizeDeps: {
+      include: ['three', 'three/addons/controls/OrbitControls.js'],
+    },
   },
 });

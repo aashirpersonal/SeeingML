@@ -5,9 +5,9 @@
   "slug": "self-attention",
   "title": "Self-Attention & the Attention Mechanism",
   "shortTitle": "Self-Attention",
-  "tagline": "Understand the exact spotlight powering modern AI: Query, Key, Value dot products, sqrt(d_k) scaling, Multi-Head Attention, and Causal Masks.",
-  "overview": "An interactive visual guide to Scaled Dot-Product Self-Attention. Flip one word to watch pronoun attention arcs jump from animal to street, trace Query/Key/Value math step by step, prove why dividing by sqrt(d_k) stops Softmax saturation, and explore Multi-Head Attention and Causal Masks.",
-  "realWorldHook": "Read 'The animal didn't cross the street because it was too tired.' Instantly your eyes snap from 'it' back to 'animal'. Swap 'tired' for 'wide' and your spotlight jumps to 'street'. Self-Attention teaches computers that exact instant connection.",
+  "tagline": "Swap one word and compare bidirectional attention with a causal mask. Follow queries, keys and values through one head.",
+  "overview": "Compare two readings of the same sentence with and without a causal mask. Calculate a query–key score, turn it into a weight and track how the resulting value mixture depends on the other tokens.",
+  "realWorldHook": "An animal did not cross a street because it was too tired. Change tired to wide. Could a model at the word it already know the ending?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "att-obj-1",
       "bloom": "understand",
-      "text": "Explain intuitively how Self-Attention lets every token dynamically attend to relevant context tokens across the entire sequence in O(1) path length."
+      "text": "Predict which tokens a position can use under a causal or bidirectional attention mask."
     },
     {
       "id": "att-obj-2",
@@ -25,30 +25,30 @@
     {
       "id": "att-obj-3",
       "bloom": "analyse",
-      "text": "Explain why dividing dot products by sqrt(d_k) keeps logit variance near 1 and prevents Softmax from collapsing into saturated 1/0 spikes with vanishing gradients."
+      "text": "Explain why dividing by the square root of key width controls the spread of attention scores under independent, unit-variance assumptions."
     },
     {
       "id": "att-obj-4",
       "bloom": "evaluate",
-      "text": "Distinguish Multi-Head Attention (parallel specialist subspaces) and Causal Masking (-infinity upper triangle for autoregressive LLMs) from bidirectional encoder attention."
+      "text": "Distinguish the role of multiple attention heads from the visibility rules imposed by a mask."
     }
   ],
   "faq": [
     {
       "question": "What is self-attention in Transformers and LLMs?",
-      "answer": "Self-attention is the mechanism inside Transformers that lets every token in a sentence look directly at every other token, score their relevance via Query-Key dot products, and blend their Value vectors into a context-aware representation (so 'it' links to 'animal' or 'street' depending on context)."
+      "answer": "Each query scores the keys at allowed positions. Softmax turns those scores into weights for combining value vectors. A bidirectional encoder can use later context. A causal decoder cannot look ahead."
     },
     {
       "question": "What are Query (Q), Key (K), and Value (V) in Self-Attention?",
-      "answer": "Think of searching a library: Query (Q) represents what the current word is looking for, Key (K) represents the index label on every word's spine, and Value (V) holds the actual meaning content to pass along. Dot products between Q and K score relevance, Softmax turns those scores into weights, and the output blends the matching Values."
+      "answer": "The query is the vector at the position gathering information. Each key helps score a possible source position. The corresponding value supplies what the head mixes into the result."
     },
     {
       "question": "Why does Scaled Dot-Product Attention divide by sqrt(d_k)?",
-      "answer": "When Q and K have dimension d_k (such as 64 or 128), their dot product sums d_k multiplications, causing its variance to grow proportionally to d_k. Huge raw scores push Softmax into flat 100%/0% saturation where gradients vanish; dividing by sqrt(d_k) normalizes variance right back to 1."
+      "answer": "If all query and key entries are independent with zero mean and unit variance, the dot product has variance d_k. Dividing by its square root restores unit variance. This reduces the risk of a very peaked softmax but cannot eliminate it."
     },
     {
       "question": "Why do Transformers use Multi-Head Attention instead of one giant head?",
-      "answer": "One attention head outputs only a single weighted average per token. Running 32 to 128 smaller heads in parallel lets different heads specialise simultaneously: one tracks pronoun coreference, another links adjectives to nouns, another matches code parentheses, and their outputs concatenate cleanly."
+      "answer": "Different projections let heads produce different mixtures at one position. A final projection combines their outputs. Some patterns may overlap and a fixed role for each head is not guaranteed."
     },
     {
       "question": "What is a Causal Mask in GPT and decoder-only LLMs?",
@@ -56,7 +56,7 @@
     },
     {
       "question": "What is the main computational bottleneck of standard Self-Attention?",
-      "answer": "Every token compares its Query against every token's Key across sequence length N, creating an N x N attention matrix with O(N^2) time and memory complexity (mitigated in hardware by FlashAttention and Grouped-Query Attention)."
+      "answer": "Dense self-attention scores a quadratic number of query–key pairs as the sequence grows. FlashAttention avoids writing a full score matrix to device memory. Grouped-query attention saves space in the key and value cache."
     }
   ],
   "sections": [
@@ -64,7 +64,7 @@
       "id": "att-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "Self-Attention Explained Visually"
     },
@@ -78,7 +78,7 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 11,
   "difficulty": "intermediate",
   "previousChapterId": "tokenisation-embeddings",
   "nextChapterId": "transformers",
@@ -112,5 +112,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-01T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

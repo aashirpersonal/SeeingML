@@ -4,113 +4,129 @@ chapterId: "data-quality-outliers"
 type: "narrative"
 order: 1
 title: "Missing Data and Outliers Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
-  - "Blank spreadsheet cells (marked as NaN) are rarely harmless accidents. Dropping incomplete rows can silently erase entire high-risk groups; filling blanks (imputation) with the Practice-only median plus a 0/1 'was missing' flag preserves both the rows and the clue."
-  - "Standard average-and-spread fences (Z-score) suffer from masking: one giant typo inflates the average spread so much that smaller outliers slip past unnoticed. The middle-half fence (1.5x IQR) ignores outer extremes and stays unbothered."
-  - "Never delete outliers blindly. Fix physically impossible typos (like age 240), keep genuine rare signals (like a real VIP order or card fraud), and cap extreme spikes or log-scale heavy real tails."
-  - "Before modeling, check for three silent data bugs: fake missing-value codes like -999, mixed units inside one column (like lbs and kg), and duplicate rows leaking into your Test set."
+  - "Dropping rows can remove an entire group. A missingness flag distinguishes a reported value from a replacement. Test whether that information helps on fresh examples."
+  - "One extreme receipt can inflate the standard deviation enough to hide another. An IQR fence resists an isolated error but can move if many records are wrong."
+  - "Check the source of each flagged value. Correct confirmed errors and decide how to treat genuine extremes based on the prediction task."
+  - "Check for disguised missing values, inconsistent units and duplicate records across training and test data."
 ---
 
+import exampleDataQualityOutliersPy from './data-quality-outliers.py?raw';
 import { MissingDataStrategiesLab } from '@components/labs/data-quality/MissingDataStrategiesLab';
 import { OutlierFenceLab } from '@components/labs/data-quality/OutlierFenceLab';
 import { TypoVsSignalLab } from '@components/labs/data-quality/TypoVsSignalLab';
 import { SilentBugsLab } from '@components/labs/data-quality/SilentBugsLab';
 
-Clean textbook CSV files barely exist outside university homework. Real datasets arrive with blank cells, broken sensors, duplicated exports, and impossible typos. Spending twenty minutes cleaning your table often boosts model performance more than switching algorithms ever could. Knowing how to diagnose **missing data** and **outliers** safely before modeling prevents silent errors downstream.
+A **missing value** means you lack an observation. An **outlier** is an observation that stands out from the rest. Both deserve a closer look before you remove a row.
 
-Start with **blank cells** (missing values). Spreadsheets and machine learning tools mark an empty numeric cell as **`NaN`** (short for **Not a Number**). Most models cannot run math on a `NaN`, so you either drop that row or use **imputation**: filling each blank cell with a sensible stand-in number, such as the column's **median** (the middle value when sorted).
+A clinic asks ten people about income. Three leave it blank. Dropping those rows keeps 70% of the survey. Does it also keep roughly 70% of each risk group?
 
-Suppose a clinic asks ten patients to report their household income, and the three highest-risk patients leave that optional box blank. Click through **Drop Rows**, **Fill With Mean**, and **Median + Missing Flag** below to see what each choice quietly does to your dataset.
+Start on **Drop Rows** and count who remains. Then try **Fill With Mean** and **Median + Missing Flag**. Replacing a blank with an estimate is called **imputation**. Which option gives the model a separate column recording the original blanks?
 
 <div id="missing-data" class="scroll-mt-24"></div>
 
 <MissingDataStrategiesLab client:load />
 
-Notice the power of adding one extra 0/1 column (**Income Missing? Flag**): instead of pretending those three blanks never happened, your model gets to learn *from* the missingness itself. Always compute your fill-in median strictly from your **Practice (Training) rows only**, then reuse that same number on unseen Test rows so future test answers never leak in.
+In this fictional survey, dropping three rows removes **all three** people in the elevated group. The seven reported incomes average £45k. The simulation knows that the full group averages £75.5k, a number a real analyst would rarely have.
+
+Rows 7 and 8 both show £46k after median imputation. Row 8 reported that income. Row 7 received it as a replacement. A [missingness indicator](https://scikit-learn.org/stable/modules/impute.html) records whether an answer was blank before filling it. Fit any imputation rule on training rows and check whether the pattern persists on fresh data.
 
 ---
 
+## MCAR, MAR and MNAR in the clinic survey
+
+The seven reported incomes total £315k. Filling three blanks with £45k leaves the mean at **£45k**. Using £46k instead gives (£315k + 3 × £46k) / 10 = **£45.3k**. Both methods restore the row count. Neither recovers the true mean. To understand why, ask how the blanks arose.
+
+Mean fill also makes the incomes look more alike. Each added £45k contributes zero squared deviation from the mean. You now divide the same sum of squares by ten instead of seven when describing the whole table. The apparent variance drops **30%** without learning a single new income.
+
+- **Missing completely at random (MCAR).** A random scanner fault erases some answers independently of every survey value.
+- **Missing at random (MAR).** A form version recorded in the data makes the income box harder to find. Within each version, answering is independent of income and other unobserved values.
+- **Missing not at random (MNAR).** Even among otherwise similar respondents using the same form, higher earners are more likely to skip the question.
+
+Under the form-version explanation, use the reported incomes from each version to estimate the average for its own group, provided enough people answered in each. If nobody using one version answered, the survey alone cannot tell you that group’s mean. A missingness flag still lets you distinguish those rows when making predictions.
+
+The blank cells alone cannot distinguish these explanations. Check the collection process. If the mean matters, try a range of plausible incomes for the missing group and report how much your conclusion changes.
+
 ## Catching outliers: why Z-score gets tricked (the masking trap)
 
-Now look at extreme numbers (**outliers**) sitting far outside the pack in a bakery's daily checkout log. Two classic rulers compete in almost every data workflow:
+Compare two ways to flag unusual daily sales in a bakery.
 
-- **The Average-and-Spread Ruler (Z-Score):** First compute the column's **average (mean)** and its **standard deviation**, written with the Greek letter **`σ`** (the typical distance points sit from the average). Any day sitting more than `2.5` or `3` steps of `σ` past the average (`±2.5σ` or `±3σ`) gets flagged.
-- **The Middle-Half Ruler (Tukey IQR Fence):** Line up all days from lowest to highest. Find the **25% mark (`Q1`)** and the **75% mark (`Q3`)**. The width of that middle half, **`Q3 - Q1`**, is the **`IQR`** (middle-half spread). Anything sitting more than `1.5 × IQR` past `Q3` (or below `Q1`) gets flagged.
+- **Z-score** measures the distance from the mean in standard deviations. The lab flags values more than 2.5 standard deviations away on either side.
+- **Tukey’s IQR fence** uses the quartiles. Subtract 1.5 times the interquartile range from Q1 for the lower limit and add the same amount to Q3 for the upper limit.
 
-Follow the two steps inside the lab below: first inject the giant **£2,900 scanner typo**, then flip between **Average ± 2.5 SD Fence** and **Middle-Half Fence (1.5× IQR)** to watch the giant typo blind the Z-Score ruler completely.
+Find the **£760** day first. Would changing a different receipt affect whether it gets flagged? Inject the **£2,900 scanner typo**, then compare **Average ± 2.5 SD Fence** and **Middle-Half Fence (1.5× IQR)**.
 
 <div id="outlier-fences" class="scroll-mt-24"></div>
 
-<OutlierFenceLab client:load />
+<OutlierFenceLab client:visible={{ rootMargin: '600px' }} />
 
-Because the average (mean) and standard deviation (`σ`) pull violently toward any single extreme number, one massive typo stretches the Z-Score fence so wide that it **masks** (hides) the suspicious £760 day sitting right beside it. Because `Q1` and `Q3` look only at the middle half of the sorted list and ignore the outer ends, the middle-half (`IQR`) fence stays calm and catches both extremes.
+Before the typo, the £760 day has a z-score of (760 − 407.33) / 109.53 ≈ **3.22**. After it, the same calculation gives (760 − 563.13) / 612.63 ≈ **0.32**. The upper limit jumps from £681 to £2,095.
+
+The typo pushed up the mean and standard deviation. That brought the £760 observation inside the widened limits, a problem known as [masking](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35h.htm). The quartiles barely moved in this small example, so both receipts remained visible to the IQR rule.
+
+A bakery that occasionally caters weddings might have a long right tail even with perfect bookkeeping. The IQR fence could flag every wedding. Compare those days with other large bookings before deciding that any of the amounts need correcting.
 
 ---
 
 ## Should you delete an outlier? Ask where it came from
 
-Flagging an extreme number only starts the conversation. Automatically deleting every flagged row is one of the worst habits in applied machine learning, because an extreme value can mean three completely different things:
+What would you do with each flagged row? Start by checking the record and the purpose of your model.
 
-- **An impossible data-entry typo** (like a patient listed as 240 years old), which should be marked blank (`NaN`) and filled cleanly with the median.
-- **A real rare signal** (like a genuine $250k VIP order or a high-value credit card fraud alert), which you must **keep** (and put on a **log scale** if numbers span orders of 10) because those rare spikes are often the exact event you care about predicting.
-- **A true one-off disruption** (like a 180-minute blizzard delay), where **capping** extreme spikes at a sensible ceiling (like the 99th percentile) or training with an outlier-resistant error rule keeps one freak day from ruining everyday estimates.
+- **A data-entry error.** For a recorded age of 240 years, check the original entry. If it cannot be corrected, treat the value as missing.
+- **A genuine rare event.** If the task is to detect unusually large orders, removing every large order could erase the signal.
+- **An exceptional disruption.** A blizzard delay matters to a system predicting late deliveries. Capping the delay might help a different model of ordinary days, but it hides the true cost of disruptions.
 
-Test all three real-world cases below and toggle between the broken move and the right fix to watch the chart react live.
+Compare the choices below. Which would change if your task were to predict the cost of the worst delays?
 
 <div id="typo-vs-signal" class="scroll-mt-24"></div>
 
-<TypoVsSignalLab client:load />
+<TypoVsSignalLab client:visible={{ rootMargin: '600px' }} />
+
+**What does capping cost?** Suppose a genuine 180-minute delay is capped at 90 minutes. A prediction of 80 minutes would appear to miss by 10 minutes instead of 100. If the goal is actual delay, keep the original values for evaluation. To reduce extreme errors’ influence during training, compare absolute error with squared error. Doubling a miss doubles its absolute loss and quadruples its squared loss.
+
+For a positive order amount used as an input, a logarithm can shrink very large gaps while keeping the amounts distinct. Winsorising instead replaces observations beyond a chosen limit with the limit itself. Estimate any percentile limits on training rows only.
 
 ---
 
 ## Three silent bugs that never throw a Python error
 
-Your code can run cleanly with zero warnings while silently training on garbage. Machine learning tools only recognize true blank cells (`NaN`) as missing data: they never guess that `-999` means blank, they never notice that two branches logged pounds and kilograms in the same column, and they never warn you if duplicate customer rows leaked into your Test set.
+A numeric column can contain a missing-value code such as `-999` or measurements in incompatible units. A perfectly valid customer record can also appear in both training and test sets.
 
-Inspect the three live 5-row spreadsheets below, starting in their broken raw state, then click **Apply Cleanup Fix** to see how each silent bug distorts your averages and test scores.
+Inspect each five-row table before clicking **Apply Cleanup Fix**. Which error could survive a check of every column’s minimum and maximum?
 
 <div id="silent-bugs" class="scroll-mt-24"></div>
 
-<SilentBugsLab client:load />
+<SilentBugsLab client:visible={{ rootMargin: '600px' }} />
+
+The duplicate passes both range checks. User B-19 appears in rows 102 and 104. If one is an accidental copy, remove the copy. If these are genuine repeat applications and the goal is prediction for new applicants, keep each applicant’s records in one split.
+
+For the other tables, confirm the sentinel code in the data dictionary before replacing it with `NaN`, and check branch units before converting 165 pounds to about 74.8 kilograms. Apply these corrections before calculating medians or outlier limits.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Rubin's missingness taxonomy (MCAR/MAR/MNAR) & Modified Z-Score" tag="Thesis / Reference">
-  **1. Rubin's Missing-Data Mechanisms (Little &amp; Rubin, 2002):** Let <InlineMath latex="M" /> denote the binary missingness mask and <InlineMath latex="X = (X_{\text{obs}}, X_{\text{mis}})" />:
-  - **MCAR (Missing Completely at Random):** <InlineMath latex="P(M \mid X) = P(M)" />. Dropping rows is unbiased, though it reduces statistical power.
-  - **MAR (Missing at Random):** <InlineMath latex="P(M \mid X) = P(M \mid X_{\text{obs}})" />. Missingness depends on *other observed columns* (e.g. older patients skipping an online form). Dropping rows biases estimates; model-based imputation (MICE / IterativeImputer) recovers unbiased estimates.
-  - **MNAR (Missing Not at Random):** <InlineMath latex="P(M \mid X)" /> depends on the *unobserved missing value itself* (e.g. high earners hiding income). Adding a missingness indicator column <InlineMath latex="M_j" /> is critical for predictive models.
+  **Missing-data mechanisms.** The distinction affects what you can infer about missing values.
+  - **MCAR.** Missingness is independent of both observed and missing values. Discarding incomplete rows can still waste information.
+  - **MAR.** Once the recorded information is taken into account, missingness no longer depends on unobserved values. [Multiple imputation](https://pmc.ncbi.nlm.nih.gov/articles/PMC2714692/) can help when its assumptions and model are appropriate. Filling in one number does not account for the full uncertainty.
+  - **MNAR.** Missingness still depends on unobserved values after conditioning on what was recorded. A flag may improve prediction, but it cannot by itself recover the missing values or remove selection bias.
 
-  **2. Tukey IQR Fence & Iglewicz-Hoaglin Modified Z-Score:** Standard Z-score <InlineMath latex="z_i = (x_i - \bar{x})/s" /> has a 0% breakdown point. Both Tukey's fence and the MAD-based Modified Z-Score achieve a 50% breakdown point:
+  **Tukey IQR fence and modified Z-score.** One arbitrarily large value can inflate the mean and standard deviation without bound. The upper quartile, and hence the upper IQR fence, can diverge when roughly a quarter of observations are replaced. The median and MAD resist contamination up to roughly half under usual continuous-data assumptions. Check for zero MAD before dividing.
 
   <MathBlock latex="\text{IQR Fence: }\left[\,Q_1 - 1.5\cdot\text{IQR},\;\; Q_3 + 1.5\cdot\text{IQR}\,\right]" />
 
   <MathBlock latex="M_i = \frac{0.6745\,(x_i - \text{median}(x))}{\text{MAD}}, \qquad \text{flag if } |M_i| > 3.5" />
 
-  Here <InlineMath latex="0.6745 = \Phi^{-1}(0.75)" /> scales <InlineMath latex="\text{MAD}" /> to match <InlineMath latex="\sigma" /> for Normal data. For multivariate outliers (rows where every single column looks normal alone, yet their *combination* is bizarre, like a 10 m² mansion with 6 bedrooms), use **Mahalanobis distance** or **Isolation Forests**.
+  For Normal data, the [raw median absolute deviation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.median_abs_deviation.html) is roughly 0.6745 times the standard deviation in the population. Divide the raw MAD by this factor to estimate the standard deviation. For unusual combinations of otherwise ordinary values, investigate multivariate methods such as Mahalanobis distance or isolation forests.
 </DeepDive>
 
-<DeepDive title="See leak-free imputation + missing flags in Python" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
-from sklearn.impute import SimpleImputer
-from sklearn.pipeline import make_pipeline
-from sklearn.linear_model import Ridge
+<DeepDive title="Fill a missing value, keep its flag and check the bakery receipts" tag="Python">
 
-# Convert hidden -999 sentinel codes to real NaN first
-X_train = np.where(X_train == -999, np.nan, X_train)
-X_test  = np.where(X_test  == -999, np.nan, X_test)
+  First compare the two test rows after imputation. Then remove the £2,900 typo from the bakery data and rerun the fence calculation. Which values still need a closer look? Uses NumPy and scikit-learn.
 
-# Fit median imputer on Train ONLY, and auto-append binary missingness flags!
-pipe = make_pipeline(
-    SimpleImputer(strategy="median", add_indicator=True),
-    Ridge(alpha=1.0),
-)
-pipe.fit(X_train, y_train)`}</CodeBlock>
+<CodeBlock language="python" filename="data-quality-outliers.py">{exampleDataQualityOutliersPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Next step: turning text categories into safe numbers**
-
-Your numeric columns are now clean, inspected, and leak-free. What about text columns like `"Hackney"`, `"Camden"`, `"Card"`, or `"Small / Medium / Large"`? Next up in [Categorical Encoding](/learn/one-hot-encoding/), we see how to turn text into numbers without tricking your model into fake math.
+Once you have a rule for blanks and unusual values, consider what happens to text columns. [Categorical Encoding](/learn/one-hot-encoding/) asks how to represent a neighbourhood or a cup size.

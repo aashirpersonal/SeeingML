@@ -4,113 +4,152 @@ chapterId: "principal-component-analysis"
 type: "narrative"
 order: 1
 title: "Principal Component Analysis Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 10
 keyPoints:
-  - "PCA rotates your coordinate axes to align with the direction of widest spread (PC1), simultaneously maximizing captured variance and minimizing perpendicular drop-line miss (reconstruction error)."
-  - "Read a scree plot like a mountain cliff flattening into gravel: keep just enough leading components to retain 85% to 95% of variance while dropping tiny noise axes."
-  - "Always rescale every column to mean 0 and equal spread (SD = 1) using training data before PCA so large-unit columns like income in pounds never swallow 99.8% of PC1."
-  - "Use PCA inside fast, repeatable ML workflows (it ignores labels y, so check whether tiny-spread features carry target signal); switch to t-SNE or UMAP to untangle curved 2D clusters visually."
+  - "PCA finds perpendicular axes in centred data. The first captures the most variance and minimizes the sum of squared distances to the line."
+  - "A scree plot ranks axes by variance. A narrow direction can still separate two classes perfectly."
+  - "Choose scales that reflect the question. Fit scaling and PCA on training data and reuse them on fresh examples."
+  - "PCA ignores labels. Check prediction on held-out rows, and check whether a two-dimensional map preserves the neighbours that matter for the task."
 ---
 
+import examplePrincipalComponentAnalysisPy from './principal-component-analysis.py?raw';
 import { FindPC1DirectionLab } from '@components/labs/pca/FindPC1DirectionLab';
 import { PCAScreeVarianceLab } from '@components/labs/pca/PCAScreeVarianceLab';
 import { PCAScalingTrapLab } from '@components/labs/pca/PCAScalingTrapLab';
 import { PcaVsTsneUmapLab } from '@components/labs/pca/PcaVsTsneUmapLab';
 
-Imagine holding a 3D teapot in front of a lamp and casting its shadow onto a flat 2D wall. If you point the spout straight toward the wall, the shadow collapses into an unrecognizable blob. Turn the teapot sideways, and suddenly the shadow captures the handle, body, and spout clearly.
+**Principal component analysis (PCA)** reduces the number of coordinates you need to describe data. It builds new axes from the original features and lets you keep the directions with the most spread.
 
-**Principal Component Analysis (PCA)** does that exact camera rotation for wide tables of numbers. When dozens of columns move together (such as floor area, rooms, garden size, and property price), PCA finds the best **new rotated axes** so just the first few capture almost all of the real variation.
+Suppose you can keep just one number for each of 18 flats, combining floor area and price. In this illustrative dataset, both features use comparable units and we subtract each feature’s mean. The horizontal axis keeps **64% of the variance**. Which way should you turn it to capture more?
 
-To score any candidate camera angle, PCA measures **variance**: the total spread of the data cloud, calculated as squared distance from the center. When you project each point straight onto a candidate line, the cloud's total variance splits cleanly into two parts: the **captured variance** (how wide the green projected shadows spread along the line) plus the **reconstruction error** (the total squared length of the perpendicular amber drop lines from each dot to its shadow). By Pythagoras' theorem on centered data, those two parts always sum to the exact same fixed total, so rotating the line to maximize spread automatically shrinks the drop-line miss to its smallest possible value.
+[Principal component analysis](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html) calls the direction with the greatest variance the **first principal component**, or PC1.
 
-Drag the **Projection Axis Angle** slider below and watch both effects lock in at the exact same angle: the green projected shadows stretch to their widest spread, AND the amber dashed drop lines shrink to their shortest possible length.
+The green shadow of each flat lands on the line. Its signed distance from the centre is the one number you keep, called a **score**. The strip below the plot lines up all 18 scores on a fixed scale. Each amber line shows how far a flat sits from its shadow.
+
+Try to capture 95% of the variance before using **Snap to PC1**. Then switch to **3D** to add annual upkeep. What happens to the scores when you orbit the camera? What happens when you tilt the line?
 
 <div id="find-pc1" class="scroll-mt-24"></div>
 
 <FindPC1DirectionLab client:load />
 
-Notice the subtle difference from Linear Regression: Linear Regression minimizes **vertical** miss lines to predict a target `y`, while PCA minimizes **perpendicular (orthogonal)** drop lines, treating all input features symmetrically.
+In **2D**, turning the line from 0° to 37° raises the share of variance kept from **64% to 99%**. The sum of squared misses falls from 16.0 to 0.6.
 
-Just remember one crucial caveat: PCA is completely **unsupervised**, meaning it ignores answer labels `y` and ONLY chases wide spread across the input columns. If a subtle, tiny-spread measurement happens to be the exact clue that separates Healthy patients from Sick patients, blind PCA may throw that signal away.
+In **3D**, keep the turn at 37° and the tilt at 0°. The scores stay the same, but upkeep adds variation that the line misses. Those scores now explain only **70%** of the total. A 36° turn and 31° tilt capture **92%**. Orbiting the camera leaves every score unchanged.
+
+For each centred point, its projection and the origin form a right triangle. The two shorter sides are the distance along the axis and the perpendicular miss. Their squares add to a fixed total, the squared distance to the origin.
+
+Add that relationship across all 18 flats. Maximizing the captured variance minimizes the sum of squared perpendicular misses. By comparison, ordinary regression of price on area minimizes squared vertical misses.
+
+**Feature selection or dimensionality reduction?** Keeping area and discarding price is feature selection. Keeping a projection that combines area and price is feature extraction. To reconstruct a flat from its score, multiply that score by the unit direction and add back the feature means. You recover its shadow. If you first standardized the features, undo that scaling as well.
+
+### Where does PC2 come from?
+
+Subtract each flat’s shadow from its centred point. The amber misses are all that remain. They lie **perpendicular** to PC1, so measuring them along PC1 again would give 18 zeros. In two dimensions there is just one perpendicular line. In three dimensions there is a whole plane to choose from. Turn a line in that plane until the remaining points cast shadows with the most variance. That gives **PC2**.
+
+For a simple calculation, approximate the 37° axis by `[0.8, 0.6]` and choose `[−0.6, 0.8]` for PC2. Each has length one and their dot product is zero. Where would a new flat at `[1, 2]` in our centred area and price units land?
+
+- **PC1 score** = 0.8 × 1 + 0.6 × 2 = **2**. Its shadow is `2 × [0.8, 0.6] = [1.6, 1.2]`.
+- **PC2 score** = −0.6 × 1 + 0.8 × 2 = **1**. Add `[−0.6, 0.8]` back to the shadow and you recover `[1, 2]`.
+
+The first score follows the general rise in price with area. The positive second score tells you this flat is smaller and pricier than its shadow. Two flats could share the first score and lie on opposite sides of the line.
+
+Repeat the procedure in the space perpendicular to every axis kept so far. With PCA’s fitted axes, the different score columns are uncorrelated on the training data. If two varied together linearly, a slight turn towards or away from the second could have given the earlier axis more variance. And because the axes are perpendicular, the squared length captured in a plane is the sum of the two squared scores. Add those across the flats and the variance shares add up too.
+
+Here both price and area are known measurements. If your goal is to **predict price**, leave it out of the PCA inputs. Including it would put the answer into the score.
+
+PCA learns from features alone. Could the direction it drops be the only one that distinguishes two groups?
 
 ---
 
 ## How many components should you keep? (The Scree Plot)
 
-Once PCA rotates an 8-column housing dataset into 8 perpendicular components (`PC1` through `PC8`), each axis comes ranked from most informative (`46%` of total variance) down to near-noise (`1%`).
+In this example, the first direction captures 46% of housing variance. The eighth captures 1%. Take two homes with identical scores on the first seven components and opposite signs on component eight. Suppose that sign alone determines the insurance label in this fictional pair.
 
-To pick how many components to keep, analysts look at a **Scree Plot**, named after a mountain gravel slope where a steep rocky cliff drops abruptly into a flat apron of tiny pebbles (called *scree*). In the same way, the first few components form a steep cliff of real signal before bending at an "elbow" into flat pebbles of noise. Most workflows keep enough leading components to hold **85% to 95%** of total variance.
+A **scree plot** orders components by variance. Its elbow suggests a cutoff for reconstructing the table. If you care about a prediction, compare the candidate cutoffs using validation data.
 
-Click any bar on the **Scree Plot** below to test different cutoffs and watch how much total information survives.
+Select the fewest components that retain 90% of the variance. Then compare seven and eight components. When can you distinguish the two homes using only the retained scores?
 
 <div id="scree-plot" class="scroll-mt-24"></div>
 
-<PCAScreeVarianceLab client:load />
+<PCAScreeVarianceLab client:visible={{ rootMargin: '600px' }} />
+
+Add the bars from the left. Three components retain 46 + 24 + 13 = **83%**. The fourth brings the total to **90%**, so four suffice for a goal of at least 90%. A 95% goal takes six because the fifth brings you only to 94%.
+
+Keeping seven captures **99%**, yet the two homes still have identical inputs. Any deterministic classifier using only those seven scores must give them the same prediction. The last percentage point matters here. For a real classification task, compare several component counts with a model using all original features. Fit each version inside the same training folds and check its validation errors.
 
 ---
 
-## Why Principal Component Analysis (PCA) Requires Feature Scaling First
+<div id="why-principal-component-analysis-pca-requires-feature-scaling-first" class="scroll-mt-24" aria-hidden="true"></div>
 
-Because PCA hunts purely for large variance (squared spread), raw measurement units can hijack it instantly. Always rescale every column to mean 0 and equal spread (standard deviation = 1) using only your training data before running PCA, then apply that same rescaling to unseen test rows.
+## When does PCA need feature scaling?
 
-Start on the broken **Raw Unscaled Units** view below, then switch to **Rescaled to Equal Spread (SD = 1)** to watch a single large-unit column lose its monopoly over PC1.
+An income in pounds can swamp a count of bedrooms. Standardizing puts them on comparable scales. If all columns measure the same quantity and their relative spread matters, you might prefer to keep their original scales.
+
+Compare **Raw Unscaled Units** with **Rescaled to Equal Spread**. Which features matter most to the first component in each view? Choose the units based on the problem and fit scaling on training data.
 
 <div id="pca-scaling" class="scroll-mt-24"></div>
 
-<PCAScalingTrapLab client:load />
+<PCAScalingTrapLab client:visible={{ rootMargin: '600px' }} />
+
+### Calculate one home’s PC1 score
+
+The bars show **squared coefficients** of a unit direction. With raw units that direction points almost entirely along income. After standardization the squared coefficients are about 30% for income, 37% for area and 33% for bedrooms. Those percentages describe the direction of PC1. The scree plot above answers a separate question about the amount of variance a component captures.
+
+Take the first home in the table. Its income is £25,000, its floor area is 35 m² and it has one bedroom. Use each column’s mean and standard deviation from all eight homes in this illustration.
+
+<ComparisonTable caption="Projecting the first home onto the standardized PC1 direction" columns={["Feature","Standardized value","PC1 coefficient","Contribution to score"]} rows={[
+  ["Income","(25,000 − 68,500) / 30,356 ≈ −1.43","0.546","−0.78"],
+  ["Floor area","(35 − 82.75) / 31.46 ≈ −1.52","0.612","−0.93"],
+  ["Bedrooms","(1 − 2.375) / 0.992 ≈ −1.39","0.572","−0.79"]
+]} />
+
+Adding the contributions gives a score of about **−2.50**. A solver might return the opposite direction, flipping every score’s sign. The projected homes and the variance explained stay the same. For a new home reuse the training means, scales and signed coefficients.
 
 ---
 
 ## Beyond straight projections: PCA vs. t-SNE vs. UMAP
 
-PCA can only rotate and flatten space along straight lines. Because it learns fixed rotated axes during training, it projects brand-new unseen customer or song records instantaneously without refitting, making it the go-to compressor inside fast production workflows.
+Suppose you recommend the three songs closest to a listener’s favourite. Will a two-dimensional map give them the same playlist?
 
-When a music catalog or complex collection of measurements lives on curved, folded shapes that a flat shadow squashes together, analysts turn to **t-SNE** or **UMAP**: curved neighborhood mapmakers that unroll folded clusters into 2D while keeping local neighbors close. Standard **t-SNE** builds crisp local islands for one-off 2D exploration, yet it distorts how far apart separate islands sit and requires refitting the whole map for new points; **UMAP** runs faster, keeps a fairer global layout of separate islands, and supports mapping new points.
+We gave 15 fictional songs four scores from 0 to 10 for tempo, bass, acoustic sound and energy. We fitted each map to those scores. Genre only sets the colour. PCA keeps the two directions with the most variance. [t-SNE](https://scikit-learn.org/stable/modules/generated/sklearn.manifold.TSNE.html) and UMAP build nonlinear maps that try to keep nearby songs together.
 
-Start on **PCA** below to see straight-line flattening tangle curved music genres in the middle, then switch to **t-SNE** and **UMAP** to see when each tool shines.
+With **Pulse** pinned, predict how many of its three neighbours will stay in the top three on t-SNE. Try seed **17**, then **42**. The seed changes the random starting positions while the song scores stay fixed.
 
 <div id="pca-tsne-umap" class="scroll-mt-24"></div>
 
-<PcaVsTsneUmapLab client:load />
+<PcaVsTsneUmapLab client:visible={{ rootMargin: '600px' }} />
+
+**Check Pulse.** Its original neighbours are Rush (3.38 units away), Drift (7.14) and Steps (7.30). PCA keeps all three. At seed 17, t-SNE places Rush, Gale and Brass closest, so **1 of 3** survives. At seed 42, Steps replaces Gale and the count rises to **2 of 3**. UMAP keeps all three at both seeds, in a different order from the original.
+
+That count describes one song. Try **Steps** and check whether PCA still keeps all three. On either nonlinear map, [distances between apparent clusters](https://distill.pub/2016/misread-tsne/) can mislead. Check the original scores before interpreting a gap.
+
+What if a new song arrives tomorrow? PCA can reuse the training mean, any training scales and the fitted axes. [UMAP’s transform](https://umap-learn.readthedocs.io/en/latest/transform.html) can place new songs on a fitted map. Scikit-learn’s t-SNE has no transform for new rows.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the Covariance Eigendecomposition, SVD & Eckart-Young Optimality" tag="Thesis / Reference">
-  **1. Variance Maximization & Covariance Eigenvectors (Pearson, 1901; Hotelling, 1933):** Given centered (and usually standardized) data matrix <InlineMath latex="\mathbf{X} \in \mathbb{R}^{n \times d}" /> with sample covariance <InlineMath latex="\mathbf{\Sigma} = \frac{1}{n-1}\mathbf{X}^\top \mathbf{X}" />, finding the unit vector <InlineMath latex="\mathbf{v}_1" /> maximizing projected variance reduces to an eigenvalue problem:
+  **Variance maximization and covariance eigenvectors.** Given a centred data matrix <InlineMath latex="\mathbf{X} \in \mathbb{R}^{n \times d}" /> with sample covariance <InlineMath latex="\mathbf{\Sigma} = \frac{1}{n-1}\mathbf{X}^\top \mathbf{X}" />, finding the unit vector <InlineMath latex="\mathbf{v}_1" /> maximizing projected variance reduces to an eigenvalue problem.
 
   <MathBlock latex="\max_{\|\mathbf{v}\|_2 = 1} \;\mathbf{v}^\top \mathbf{\Sigma}\,\mathbf{v} \quad \Longrightarrow \quad \mathbf{\Sigma}\,\mathbf{v}_j = \lambda_j\,\mathbf{v}_j" />
 
   The eigenvectors <InlineMath latex="\mathbf{v}_1, \dots, \mathbf{v}_d" /> form an orthonormal basis ordered by eigenvalues <InlineMath latex="\lambda_1 \ge \lambda_2 \ge \dots \ge \lambda_d \ge 0" />. The **explained variance ratio** of component <InlineMath latex="j" /> is simply <InlineMath latex="\lambda_j / \sum_{m=1}^{d} \lambda_m" />.
 
-  **2. Singular Value Decomposition (SVD) & Exact Reconstruction Optimality:** Numerical libraries avoid forming <InlineMath latex="\mathbf{X}^\top \mathbf{X}" /> directly and instead compute <InlineMath latex="\mathbf{X} = \mathbf{U}\mathbf{S}\mathbf{V}^\top" /> (so <InlineMath latex="\lambda_j = s_j^2 / (n-1)" />). By the **Eckart-Young-Mirsky theorem**, keeping the top <InlineMath latex="k" /> components yields the unique rank-<InlineMath latex="k" /> linear approximation <InlineMath latex="\hat{\mathbf{X}}_k = \mathbf{U}_k \mathbf{S}_k \mathbf{V}_k^\top" /> minimizing Frobenius reconstruction error <InlineMath latex="\|\mathbf{X} - \hat{\mathbf{X}}_k\|_F^2" />.
+  **Reconstruction.** For centred data with singular value decomposition <InlineMath latex="\mathbf{X}=\mathbf{U}\mathbf{S}\mathbf{V}^\top" />, the covariance eigenvalues are <InlineMath latex="\lambda_j=s_j^2/(n-1)" />. The Eckart-Young-Mirsky theorem gives <InlineMath latex="\hat{\mathbf{X}}_k=\mathbf{U}_k\mathbf{S}_k\mathbf{V}_k^\top" /> as a best approximation of rank at most k under squared Frobenius error. Equal singular values at the cutoff can make that choice non-unique.
 
-  **3. Unsupervised Caveat & Non-Linear Alternatives:** Because PCA ignores labels <InlineMath latex="y" />, a small-variance direction carrying decisive classification signal can be discarded (whereas supervised **Linear Discriminant Analysis (LDA)** explicitly maximizes between-class separation). For non-linear manifolds, **t-SNE** (van der Maaten &amp; Hinton, 2008) minimizes KL divergence between local Gaussian and Student-t neighborhood affinities, while **UMAP** (McInnes et al., 2018) optimizes fuzzy topological graphs with faster scaling and stronger global preservation.
+  **Labels and projection.** [Compare PCA with linear discriminant analysis](https://scikit-learn.org/stable/auto_examples/decomposition/plot_pca_vs_lda.html) on the same labelled observations. LDA uses class information to choose directions. For prediction, compare performance on held-out examples and keep preprocessing inside each training fold.
 </DeepDive>
 
-<DeepDive title="See leak-free StandardScaler + PCA in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.decomposition import PCA
-from sklearn.linear_model import LogisticRegression
+<DeepDive title="Set a variance target for PCA" tag="Python">
 
-# Fit StandardScaler AND PCA strictly on X_train!
-# n_components=0.90 automatically picks the fewest PCs keeping 90% variance.
-pipe = make_pipeline(
-    StandardScaler(),
-    PCA(n_components=0.90, random_state=42),
-    LogisticRegression(),
-)
-pipe.fit(X_train, y_train)
+Compare the 75% and 90% targets with all 13 original features. Do more components help classification on these validation rows? Scikit-learn’s full PCA solver chooses enough components to **exceed** a fractional target. At exact equality that differs from the lab’s inclusive cutoff. Once you choose a model, evaluate it on the separate test rows just once.
 
-pca = pipe.named_steps["pca"]
-print("Components kept:", pca.n_components_)
-print("Explained variance ratios:", pca.explained_variance_ratio_.round(3))`}</CodeBlock>
+<CodeBlock language="python" filename="principal-component-analysis.py">{examplePrincipalComponentAnalysisPy}</CodeBlock>
+
+  On this split, five components capture about 81% and eight capture about 92%. Both models classify 35 of 36 validation wines correctly. All 13 original features yield 36 of 36. Is one more correct prediction on such a small sample enough reason to keep every feature? Check the pattern across several training folds if that decision matters.
 </DeepDive>
 
 ---
 
-**Congratulations: you just completed Path 02!**
+Return to those 18 flats. Would you keep one number per home to draw a map of typical prices and sizes? A 99% share makes a strong case. If you are looking for unusually expensive small flats, inspect the perpendicular misses first. The detail you care about may be exactly what that first score leaves out.
 
-Across **Working With Data**, you mastered data types, summary statistics, probability distributions and the Central Limit Theorem, missing data & outlier cleaning, categorical encoding, feature scaling, distance metrics & Cosine similarity, feature engineering & Lasso selection, and PCA compression.
-
-Ready to put clean, engineered data to work inside real algorithms? Continue straight into [Path 03: Core ML Models (K-Nearest Neighbors)](/learn/k-nearest-neighbors/) or browse the full [Visual Library](/learn/).
+How would losing that detail change which homes look alike? Try [K-Nearest Neighbors](/learn/k-nearest-neighbors/) next or browse the [Visual Library](/learn/).

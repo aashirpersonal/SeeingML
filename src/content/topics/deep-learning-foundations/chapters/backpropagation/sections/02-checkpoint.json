@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "bp-q1",
       "type": "multiple-choice",
-      "question": "During a backward pass, weight w1 receives a negative blame score (gradient) of -12.75. Which direction should the update rule nudge w1 to shrink the Error?",
+      "question": "For a weight currently at w = 2.0, backpropagation computes a gradient (local sensitivity dL/dw) of -4.0, and the optimizer uses learning rate 0.1. What is the new value of w after one gradient descent step?",
       "options": [
-        "Increase w1, because subtracting a negative blame (old weight - step size × (-12.75)) adds a positive nudge",
-        "Decrease w1 by 12.75 immediately",
-        "Set w1 to exactly 0",
-        "Leave w1 frozen permanently"
+        "6.0, moving up because the full gradient of 4.0 is added to w.",
+        "2.4, moving up because subtracting a negative gradient adds 0.4.",
+        "-2.0, moving down because the gradient of -4.0 is added directly.",
+        "1.6, moving down because a negative gradient subtracts 0.4 from w."
       ],
-      "correct": 0,
-      "explanation": "A negative blame score means increasing w1 pushes the Error down. Subtracting a negative blame in (new weight = old weight - step size × blame) automatically lifts w1 upward.",
+      "correct": 1,
+      "explanation": "A negative gradient of -4.0 means nudging w upward lowers the loss locally. Gradient descent computes w - lr × grad = 2.0 - 0.1 × (-4.0) = 2.4, increasing w to move downhill on the loss.",
       "linkedObjective": "bp-obj-2"
     },
     {
       "id": "bp-q2",
       "type": "multiple-choice",
-      "question": "Why do modern AI models use Backpropagation instead of measuring every weight's slope with a Numerical Gradient Check (wiggling one weight at a time)?",
+      "question": "You train a neural network with 10 million weights on a single scalar loss. Why is one reverse-mode backpropagation pass vastly cheaper than estimating every weight's slope by nudging each weight slightly and re-running the forward pass?",
       "options": [
-        "Backpropagation reuses saved Forward Pass values to compute exact blame for all billions of weights together in one single backward sweep, whereas wiggling requires separate extra forward runs for every single weight",
-        "Wiggling a weight cannot approximate slopes on smooth Error curves",
-        "Backpropagation works without ever measuring a prediction Error",
-        "Backpropagation only calculates blame for the final output layer"
+        "It skips the forward pass once starting weights have been initialized.",
+        "It computes slopes for a single chosen layer during each training iteration.",
+        "It nudges the output layer's weights once and copies those slopes backward.",
+        "It reuses saved forward values to get all 10 million slopes in one sweep."
       ],
-      "correct": 0,
-      "explanation": "Wiggling 1 billion weights individually would require over 1 billion extra forward runs per training step. Backpropagation (Reverse-Mode Automatic Differentiation) scores every weight together in one backward sweep.",
+      "correct": 3,
+      "explanation": "Nudging each weight one at a time requires an extra forward pass per parameter, or 10 million passes per step. Reverse-mode backpropagation reuses saved forward values to compute exact local sensitivities for all 10 million weights in one backward sweep.",
       "linkedObjective": "bp-obj-4"
     },
     {
       "id": "bp-q3",
       "type": "multiple-choice",
-      "question": "While training a deep network, the blame signal snowballs across layers until numbers overflow into NaN ('Not a Number'). Which safeguard directly caps runaway blame before it wrecks the weights?",
+      "question": "A network’s gradients are large but still finite. Before the optimizer step you want their combined norm to be at most 5 while preserving direction. What should you do?",
       "options": [
-        "Gradient Clipping, paired with balanced starting weights (He / Xavier initialization) and Skip Connections",
-        "Removing every ReLU gate from the network",
-        "Doubling the step size (learning rate) after each step",
-        "Skipping the Forward Pass every other step"
+        "Clamp each gradient component independently to the interval [−5, 5]",
+        "Divide the gradient vector by 5 after every backward pass",
+        "Change the learning rate to 5 for the next optimizer step",
+        "Scale the gradient vector down only when its norm exceeds 5"
       ],
-      "correct": 0,
-      "explanation": "Gradient Clipping puts a safe ceiling on overly large blame scores while preserving their exact downhill direction, stopping Exploding Gradients from turning into NaN.",
+      "correct": 3,
+      "explanation": "Global norm clipping multiplies the vector by 5 divided by its norm when that norm exceeds 5. If the gradients already contain infinities or NaNs, skip the update and investigate the overflow.",
       "linkedObjective": "bp-obj-3"
     },
     {
       "id": "bp-q4",
       "type": "true-or-false",
-      "statement": "Backpropagation changes the network's weights automatically during the backward sweep, so no separate weight-update step is needed.",
+      "statement": "After a forward pass computes the loss on a batch, running the backward pass updates every weight to its new value directly, leaving the optimizer with no update step to perform.",
       "correct": false,
-      "explanation": "False! Backpropagation only measures and assigns each weight's blame score (gradient) by walking backward from the Error. A separate update step then uses those blame scores and a step size (learning rate) to nudge every weight downhill.",
+      "explanation": "The backward pass only computes each weight's local sensitivity (gradient) by multiplying derivatives right-to-left on the computation graph. A separate optimizer step then uses those gradients and the learning rate to change the weights.",
       "linkedObjective": "bp-obj-1"
     }
   ]

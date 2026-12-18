@@ -1,7 +1,7 @@
 {
   "name": "seeingml",
   "version": "2.11.0",
-  "description": "Interactive visual ML learning platform & engineering tools: 40 visual guides, 160 hands-on labs, LLM VRAM & GPU Planner (145+ models), and Confusion Matrix / ROC-AUC Calculator.",
+  "description": "Interactive machine learning guides, visual experiments and local LLM planning tools.",
   "homepage": "https://seeingml.com",
   "repository": {
     "type": "git",
@@ -18,6 +18,7 @@
     "validate:figures": "tsx src/scripts/validate-figures.ts",
     "validate:client-load": "tsx src/scripts/validate-client-load.ts",
     "validate:all": "npm run validate:figures && npm run validate:client-load",
+    "generate:guides": "tsx src/scripts/guide-index.ts --write-index",
     "generate:og": "node scripts/generate-og-png.mjs"
   },
   "keywords": [

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSceneRenderer } from '../sceneRenderer';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   ALL_OPTIMIZERS,
@@ -392,11 +393,7 @@ export class GradientMountainThreeScene {
     this.lastWidth = width;
     this.lastHeight = height;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
+    this.renderer = createSceneRenderer();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -748,7 +745,9 @@ export class GradientMountainThreeScene {
 
     this.intersectionObserver = new IntersectionObserver(
       (entries) => {
-        const nextVisible = entries[0]?.isIntersecting ?? true;
+        // This observer has one host. A fast scroll can queue both an exit
+        // and an entry before delivery. Only the last record describes it now.
+        const nextVisible = entries[entries.length - 1]?.isIntersecting ?? true;
         if (nextVisible && !this.isVisible && !this.isDestroyed) {
           this.clock.getDelta();
           this.renderer.render(this.scene, this.camera);
@@ -1117,7 +1116,7 @@ export class GradientMountainThreeScene {
       const curWX = domainToWorld(curDomX);
       const curWZ = domainToWorld(curDomZ);
 
-      const isExplodedNow = sA.exploded || (sB.exploded && frac > 0.35);
+      const isExplodedNow = sA.exploded;
       const baseMeshY = sA.exploded
         ? this.sampleCurrentMeshY(sA.x, sA.z) + 0.85
         : sB.exploded
@@ -1322,7 +1321,7 @@ export class GradientMountainThreeScene {
       });
     }
 
-    // Exploded "NaN! Diverged" floating badges for any diverged active racers
+    // Exploded "Outside range" floating badges for any diverged active racers
     for (const opt of this.state.enabledOptimizers) {
       const rv = this.racers[opt];
       const traj = this.state.trajectories[opt];
@@ -1337,7 +1336,7 @@ export class GradientMountainThreeScene {
         );
         labels.push({
           id: `explode-${opt}`,
-          text: `${OPTIMIZER_META[opt].shortName}: NaN! Diverged`,
+          text: `${OPTIMIZER_META[opt].shortName}: Outside range`,
           x: ePt.x,
           y: ePt.y,
           visible: ePt.visible,

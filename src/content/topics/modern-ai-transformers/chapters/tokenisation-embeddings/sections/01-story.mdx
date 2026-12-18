@@ -4,107 +4,142 @@ chapterId: "tokenisation-embeddings"
 type: "narrative"
 order: 1
 title: "Tokenization & Embeddings Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 10
 keyPoints:
-  - "AI language models cannot read raw letters directly: they slice text into reusable word pieces (Subword Tokens built with Byte-Pair Encoding / BPE) and assign each piece an integer ID."
-  - "Slicing words into multi-letter pieces explains famous quirks like the 'strawberry' letter-counting riddle, uneven multi-digit number splits, and extra tokens for emojis and non-English text."
-  - "An Embedding turns each plain token ID into a coordinate on a map of meaning where related words cluster into tight neighborhoods (measured by Cosine Similarity) and relationships form parallel arrows."
-  - "Unlike older static word maps that froze each spelling in one spot, modern models adjust a word's position based on nearby words so 'river bank' and 'cash at the bank' land in completely different neighborhoods."
+  - "A tokenizer maps text to IDs. Byte-pair encoding learns a vocabulary by repeatedly merging adjacent pieces."
+  - "Letters, words and tokens have different counts. A leading space or a different vocabulary can change the split."
+  - "An embedding table gives each ID a vector. Cosine similarity compares directions of nonzero vectors on a scale from −1 to 1."
+  - "With trained weights held fixed, each token ID retrieves the same starting vector. A later layer can use clues such as river or savings to change its representation of bank."
 ---
 
+import exampleTokenizationEmbeddingsPy from './tokenization-embeddings.py?raw';
 import { BpeTokenizerLab } from '@components/labs/embeddings/BpeTokenizerLab';
 import { EmbeddingMapLab } from '@components/labs/embeddings/EmbeddingMapLab';
 import { VectorAnalogyLab } from '@components/labs/embeddings/VectorAnalogyLab';
 import { ContextShiftLab } from '@components/labs/embeddings/ContextShiftLab';
 
-When you type `"Unbelievable coffee prices!"` into ChatGPT, Claude, or Gemini, the neural network inside cannot read letters, words, or emojis directly. Neural networks only do math with numbers!
+**Tokenization** splits text into pieces and assigns each piece an ID. The model uses each ID to look up an **embedding**, a list of numbers it can work with.
 
-How do you turn a sentence into numbers cleanly? Memorizing every word and typo in human history would require an impossibly huge dictionary, while feeding one letter at a time stretches short sentences into painfully long chains. Instead, modern models slice text into reusable word pieces, like Lego bricks: common words like `" coffee"` stay whole as 1 piece, while longer words like `"Unbelievable"` snap into smaller familiar pieces (`"Un"` + `"believ"` + `"able"`), and every piece gets an integer ID.
+How many pieces does `strawberry` need? One vocabulary might include the whole word, while another splits it. Even a space can belong to the piece that follows it.
 
-This step is called **Subword Tokenization**, usually built with **Byte-Pair Encoding (BPE)**. It is called Byte-Pair because during setup, the computer scans billions of sentences and repeatedly merges the most frequent side-by-side pairs of characters or pieces until it builds a reusable ~100,000-piece vocabulary.
+[Byte-pair encoding (BPE)](https://aclanthology.org/P16-1162/) learns reusable pieces by merging frequent adjacent pairs. Try one rule by hand. In `b a n a n a`, merging every `a n` pair leaves `b an an a`. At encoding time the tokenizer applies the learned rules in priority order.
 
-Click through the 4 text samples below to inspect the exact pieces and IDs the model receives, including the real secret behind the famous **"strawberry" riddle**!
+Switch between two vocabularies on the same four texts. We saved the token IDs and bytes directly from [tiktoken](https://github.com/openai/tiktoken). Pick **Strawberry** and find the three letters `r` inside the word. How many tokens contain them? Then try **Text and emoji**. Does the token count stay the same when the text stays the same?
 
 <div id="bpe-tokeniser" class="scroll-mt-24"></div>
 
 <BpeTokenizerLab client:load />
 
+## How many tokens contain the three r’s in strawberry?
+
+In this question, `cl100k_base` gives the space and the whole word `strawberry` one ID, **73700**. Counting occurrences of the separate token ` r` misses every r inside the word. The spelling is recoverable from the vocabulary. A model can learn it, and a program can decode the word and count the letters directly.
+
+The reverse happens with the rocket. Its UTF-8 bytes are `F0 9F 9A 80`. The preceding space adds `20`. Compare how the two vocabularies group the same five bytes.
+
+- `cl100k_base` splits them into `20 F0 9F`, `9A` and `80`.
+- `o200k_base` groups them into `20 F0 9F 9A` and `80`.
+
+A token can end halfway through a character. To reconstruct the original text, join the bytes before decoding them as UTF-8. A replacement character from decoding a single piece can be a sign of an incomplete sequence.
+
+In **Numbers**, `2026` splits into `202` and `6`. A four-digit year takes two positions here. When budgeting space for a table of dates, count the actual tokens, including separators and spaces.
+
+### How BPE decides which pair to join
+
+A tokenizer can set boundaries **before** learning merges. This is called pre-tokenization. Imagine splitting `red apple` into `red` and ` apple` first. The leading space can merge with the `a` inside the second chunk. A pair spanning the `d` and that space is off limits. The boundary rules are part of the tokenizer.
+
+Suppose the only two words in a tiny training set are `banana` and `band`. The pair `a n` occurs three times, compared with two for `b a`. After the first merge, `b an` occurs twice and can become `ban`. A byte-level tokenizer can then reuse `ban` in `bandit` and fall back to the individual bytes for any unseen pieces. The [tiktoken teaching implementation](https://github.com/openai/tiktoken/blob/main/tiktoken/_educational.py) shows the separate steps of learning the rules and applying them.
+
 ---
 
 ## From BPE Tokenization to Word Embeddings
 
-Wait: token ID `6891` (`" coffee"`) and token ID `6892` could be completely unrelated words! Remember the [Categorical Encoding trap](/learn/one-hot-encoding/)? Plain integer IDs carry zero sense of similarity.
+In `cl100k_base`, the piece ` coffee` has ID 11033. Does that make 11034 a similar drink? As with [neighbourhood codes](/learn/one-hot-encoding/), an ID is only an address.
 
-To represent meaning, imagine placing every word onto a giant map using coordinates. On a tiny 2-number map, `"king"` might sit at `(6.2, 7.4)` right next door to `"queen"` at `(7.8, 6.6)`, while `"cat"` sits across town at `(-7.4, 6.8)` and `"Paris"` sits far below at `(-7.6, -6.8)`. Real language models use the exact same idea with a much richer map (often 1,536 to 12,288 coordinates per word!) so every shade of meaning has room.
+An **embedding matrix** holds a learned list of numbers at each address. Picture two of those numbers as coordinates. In the illustration below, nearby points represent words used in similar contexts. The map is arranged for teaching.
 
-Each token's list of coordinates is called a **Word Embedding**, and the giant learned lookup table storing one coordinate row for every token ID is called an **Embedding Matrix**. During training on trillions of words, tokens appearing in similar contexts naturally drift into tight neighborhoods. To measure how close two words sit on this map, models use [Cosine Similarity](/learn/similarity-distance/): how closely two arrows pointing from the center line up in the same direction, from `0%` (unrelated) to `100%` (same direction).
+An embedding is a vector. [Cosine similarity](/learn/similarity-distance/) compares the directions of two nonzero vectors. It ranges from −1 for opposite directions to +1 for matching directions. A score of zero means the vectors are perpendicular.
 
-Click any word dot on the 2D meaning map below (or use the quick-pick buttons) to inspect its 3 closest neighbors!
+Choose a dot and predict its three closest neighbors by angle. Would doubling one vector’s length change its ranking?
 
 <div id="embedding-map" class="scroll-mt-24"></div>
 
-<EmbeddingMapLab client:load />
+<EmbeddingMapLab client:visible={{ rootMargin: '600px' }} />
+
+On this map `king` has coordinates (6.2, 7.4) and `queen` has (7.8, 6.6). Their dot product is `6.2 × 7.8 + 7.4 × 6.6 = 97.2`. Divide by the product of their lengths, about 98.64, and the cosine is about **0.985**. Double both coordinates of `king` and both the dot product and the denominator double. The angle stays fixed.
+
+### How does an embedding learn where to move?
+
+Start with a tiny prediction task inspired by [Word2Vec](https://arxiv.org/abs/1310.4546). Did the word `cup` appear near `coffee`? Give each input word two coordinates. Use a separate, fixed detector for `cup` with weights `[2, 0]`. The dot product with that detector gives a score, and a sigmoid turns the score into a probability.
+
+1. **Look up** `coffee`. Its row starts at `[0, 1]`. The score is `2 × 0 + 0 × 1 = 0`, so the predicted probability is 0.5.
+2. **Check the example.** In “a cup of coffee” the target is 1. For [logistic loss](/learn/logistic-regression/), the slope at the score is `prediction − target = −0.5`. Multiply by the detector weights to get the gradient for the row, `[−1, 0]`.
+3. **Update the selected row.** Subtract 0.1 times the gradient. The row moves to `[0.1, 1]`. Its new score is 0.2, so it now predicts about 55%.
+
+If `tea` starts at `[0, −1]` and appears near `cup`, its first coordinate also increases by 0.1. The two rows move **in the same direction**, yet the distance between them is still 2. Similarity can emerge over many contexts and contrasting examples. A single shared neighbor guarantees very little.
+
+In a next-token model the loss travels back through many layers before it reaches the embedding table. The training target and the route differ, but the selected row can still learn from a prediction error.
+
+For a model with 100,000 vocabulary rows and 768 features, the lookup table has **76.8 million** entries. The six IDs from **Coffee prices** select just six rows, producing a 6 × 768 array. The same ` coffee` piece has ID 12525 in `o200k_base`. Keep a model paired with its tokenizer so that each ID reaches the row trained for it.
 
 ---
 
-## Doing arithmetic with ideas: `King - Man + Woman = Queen`
+<div id="doing-arithmetic-with-ideas-king---man--woman--queen" class="scroll-mt-24"></div>
 
-Even more astonishing: a meaning map does not just group similar words together; **relationships between concepts turn into consistent directional steps!** If stepping right turns `"Man"` into `"Woman"`, taking that exact same step from `"King"` lands you right on `"Queen"`.
+## Can you reuse the direction between two words?
 
-Pick one of the three classic discoveries below (**Royalty**, **Capital Cities**, or **Verb Tenses**) and walk through Steps **1 -> 2 -> 3** to watch the exact same arrow solve each analogy!
+[Mikolov and colleagues](https://aclanthology.org/N13-1090/) tested whether differences between learned word vectors could capture relationships such as grammatical tense. In this small map we arranged the points so the offsets line up. In a learned space the match may be approximate or absent.
+
+Pick **Royalty**, **Capital Cities** or **Verb Tenses**. Predict where the translated arrow will end before revealing the nearest point.
 
 <div id="vector-analogies" class="scroll-mt-24"></div>
 
-<VectorAnalogyLab client:load />
+<VectorAnalogyLab client:visible={{ rootMargin: '600px' }} />
+
+In **Capital Cities**, subtract France (18, 26) from Paris (58, 74) to get the offset (40, 48). Add it to Japan (44, 22) and you reach Tokyo (84, 70). The familiar `king − man + woman` example uses the same operation. With learned vectors, test the offset on other countries and rank the nearest candidate cities. One tidy parallelogram tells you little about the next capital.
 
 ---
 
 ## Static vs. Contextual Embeddings: the `"bank"` test
 
-Now try a tricky puzzle. Where on the meaning map should the word `"bank"` live? In `"I sat peacefully by the river bank,"` it belongs next to `"river"`, `"water"`, and `"shore"`. In `"I deposited cash at the bank,"` it belongs next to `"money"`, `"vault"`, and `"loan"`.
+Compare “I sat by the river bank” with “I deposited cash at the bank.” Which earlier word helps you interpret `bank` in each sentence?
 
-Early embedding dictionaries like **Word2Vec** (Mikolov et al., 2013) were **Static Embeddings**: every spelling got **one frozen map pin forever**, mashing `"river bank"` and `"money bank"` into one awkward midpoint! Modern language models fix this with **Contextual Embeddings**: the lookup table gives `"bank"` a starting spot, and then the model reads nearby words (using a spotlight mechanism called **Self-Attention**, which we will explore visually in the very next guide) to slide `"bank"` smoothly into the right neighborhood.
+Word2Vec and [GloVe](https://aclanthology.org/D14-1162/) are examples of **static embeddings**. The same vocabulary entry for `bank` returns the same vector in both sentences. A Transformer builds a **contextual representation** from the other tokens it is allowed to read. In a causal decoder, only clues up to and including that position can affect it.
 
-The lab below starts on the old frozen map so you can see `"bank"` stuck in the middle. Switch sentences first, then toggle on **Contextual (Reads Neighbors)** to watch `"bank"` glide cleanly to the matching neighborhood!
+Try each sentence on the fixed map, then switch to **Contextual**. The motion illustrates possible hidden states. The original lookup table stays in place.
 
 <div id="context-shift" class="scroll-mt-24"></div>
 
-<ContextShiftLab client:load />
+<ContextShiftLab client:visible={{ rootMargin: '600px' }} />
+
+Move the clue to the end. In “The bank approved” and “The bank collapsed”, assume identical token IDs up to and including `bank`. A fixed causal model in evaluation mode gives that position the same state in both cases. The later verb can use the noun. The noun cannot use the later verb.
+
+A search system often needs **one vector for the whole passage**. One approach combines several contextual rows by averaging them, excluding padding. Another uses the output of a designated summary position. How well that vector matches a search query depends on what the encoder was trained to do.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Byte-Pair Encoding (BPE), Embedding Matrices & Distributional Semantics" tag="Thesis / Reference">
-  **1. Byte-Pair Encoding (Sennrich et al., 2016; Radford et al., 2019):** Starting from the 256 raw UTF-8 bytes, BPE iteratively counts all adjacent token pairs across a training corpus and merges the single most frequent pair into a brand-new vocabulary symbol until reaching target vocabulary size <InlineMath latex="|V|" /> (typically <InlineMath latex="50{,}000" /> to <InlineMath latex="256{,}000" />). Because every string decomposes down to UTF-8 bytes in the worst case, Byte-Level BPE achieves **zero Out-of-Vocabulary (`<UNK>`) errors** on any language or code snippet.
+  **1. Starting symbols.** BPE can start from characters. A byte-level version can start from all 256 possible byte values instead. If it keeps those base symbols, every UTF-8 byte sequence has a representation, even when no longer piece matches. An uncommon word may still require many pieces.
 
-  **2. Learned Embedding Lookup Table:** An embedding layer stores a trainable parameter matrix <InlineMath latex="\mathbf{E} \in \mathbb{R}^{|V| \times d_{\text{model}}}" />. For token index <InlineMath latex="t \in \{0, \dots, |V|-1\}" />, its initial vector is the row lookup:
+  **2. Looking up an embedding.** The table <InlineMath latex="\mathbf{E} \in \mathbb{R}^{|V| \times d_{\text{model}}}" /> has one row per token in the vocabulary. Selecting row <InlineMath latex="t" /> gives the same result as multiplying by a vector with a 1 at index <InlineMath latex="t" /> and zeros everywhere else.
 
   <MathBlock latex="\mathbf{e}_t = \mathbf{E}_{t, :} = \mathbf{e}_{\text{one-hot}}(t)^\top \mathbf{E} \in \mathbb{R}^{d_{\text{model}}}" />
 
-  Similarity between two embeddings (or full document embeddings inside [Vector Databases & HNSW](/learn/vector-databases/) for RAG) is ranked via **Cosine Similarity**, invariant to vector length:
+  A [vector database](/learn/vector-databases/) can rank document embeddings using cosine similarity. Multiplying either nonzero vector by a positive scalar leaves this score unchanged.
 
   <MathBlock latex="\cos(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{u}\|_2\,\|\mathbf{v}\|_2} \in [-1, +1]" />
 
-  **3. Distributional Hypothesis (Firth, 1957; Mikolov et al., 2013):** *"You shall know a word by the company it keeps."* Optimizing next-token cross-entropy (or Skip-Gram negative sampling) forces embeddings to factorize Pointwise Mutual Information (Levy &amp; Goldberg, 2014), naturally encoding semantic axes like gender, geography, and tense as linear directions.
+  **3. What the geometry can tell you.** Words that appear in similar contexts can acquire similar vectors. That includes opposites such as `hot` and `cold`, which both fit “a ___ drink.” The training objective matters. A precise connection to a shifted word–context statistics matrix was shown for [skip-gram with negative sampling](https://papers.nips.cc/paper/5477-neural-word-embedding-as-implicit-matrix-factorization), a different objective from next-token prediction.
 </DeepDive>
 
-<DeepDive title="See Tokenization & nn.Embedding Lookup in Python" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
-import torch.nn as nn
+<DeepDive title="Look up repeated pieces in an embedding table" tag="Python">
 
-# Vocabulary of 50,257 BPE tokens mapped into 768-dim vectors (GPT-2 scale)
-vocab_size, d_model = 50_257, 768
-embed_table = nn.Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
+  Trace both copies of “lock” to one row. In the second example, predict which rows change when only “coffee” receives a training example. Uses PyTorch.
 
-# Batch of 1 sentence encoded as 6 subword token IDs
-token_ids = torch.tensor([[1844, 42910, 489, 6891, 7609, 0]])
-vectors = embed_table(token_ids)
-print("Embedding tensor shape:", vectors.shape)  # torch.Size([1, 6, 768])`}</CodeBlock>
+<CodeBlock language="python" filename="tokenization-embeddings.py">{exampleTokenizationEmbeddingsPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**How did `"bank"` know to jump straight toward `"river"` or `"money"`?**
+**What if the clue comes after `bank`?**
 
-The embedding table gave `"bank"` a neutral starting coordinate. What exact mathematical spotlight scanned the rest of the sentence, spotted `"river"` or `"cash"`, and pulled `"bank"` to the right meaning?
-
-Welcome to the single most famous mechanism in modern AI: [Self-Attention Explained](/learn/self-attention/).
+The answer depends on which direction information can travel. Test that restriction in [self-attention](/learn/self-attention/).

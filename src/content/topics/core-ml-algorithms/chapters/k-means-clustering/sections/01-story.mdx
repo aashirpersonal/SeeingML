@@ -4,86 +4,111 @@ chapterId: "k-means-clustering"
 type: "narrative"
 order: 1
 title: "K-Means Clustering Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 10
 keyPoints:
   - "K-Means is Unsupervised Learning: with zero labels, it repeats two tiny steps (Assign each home to its closest hub, Move each hub to the group center) until the hubs stop moving."
-  - "Because WCSS (total squared distance to assigned hubs) always shrinks toward 0 as K grows, combine the Elbow Curve bend with the peak Silhouette Score to choose a sensible K."
-  - "K-Means++ fixes unlucky random starts by spreading starting hubs far apart, strongly preferring empty areas far away from hubs already placed."
-  - "Always put features on the same scale before running K-Means, and switch to DBSCAN (curved rings and chains) or Gaussian Mixture Models (stretched oval clouds) when groups are not round blobs."
+  - "More clusters can reduce the best attainable squared error. Check the elbow and silhouette together and ask whether the groups are useful."
+  - "K-Means++ chooses starting centres from actual observations, giving more weight to points far from existing centres."
+  - "Choose units that preserve the distances you care about. If a cluster bends around another cluster, check whether a centroid can describe it."
 ---
 
+import exampleKMeansClusteringPy from './k-means-clustering.py?raw';
 import { KMeansStepperLab } from '@components/labs/k-means/KMeansStepperLab';
 import { ElbowMethodLab } from '@components/labs/k-means/ElbowMethodLab';
 import { InitTrapLab } from '@components/labs/k-means/InitTrapLab';
 import { WhenKMeansBreaksLab } from '@components/labs/k-means/WhenKMeansBreaksLab';
 
-Suppose a grocery delivery startup hands you 32 customer homes plotted on a city map and asks: *"Where should we build 4 local dispatch hubs so vans drive the shortest total distance?"*
+**K-Means clustering** groups unlabelled points around K centres. It tries to minimise the sum of **squared distances** from each point to its centre. That choice matters if you’re placing delivery hubs.
 
-Notice there are **no right-answer neighborhood labels** anywhere in the table (welcome to **Unsupervised Learning**!). **K-Means Clustering** solves this puzzle by placing `K` center pins, our delivery **hubs (called centroids)**, and repeating an extraordinarily simple two-step loop called **Lloyd's Algorithm**:
+Put one hub on a road with two homes at kilometre zero and one at kilometre nine. A hub at zero gives trips of 0, 0 and 9 km. Move it to kilometre three and the trips become 3, 3 and 6 km. Total travel **rises from 9 to 12 km**, yet the sum of squared distances **falls from 81 to 54**. The longest trip’s contribution drops by 45, while the two short trips add only 18. Here’s how to repeat that calculation with several hubs.
 
-1. **Assign:** Every home locks onto whichever hub (centroid) is closest in straight-line distance.
-2. **Move:** Each hub slides to the exact center of gravity (average X, average Y) of its assigned homes.
+1. **Assign** each home to its nearest hub, or centroid, by straight-line distance.
+2. **Move** each hub to the mean position of its assigned homes. Average the horizontal coordinates and the vertical coordinates separately.
 
-How do we score whether a hub layout is getting better? Add up the squared straight-line distance from every home to its assigned delivery hub. In machine learning, that total distance score is called **WCSS** (**Within-Cluster Sum of Squares**, often nicknamed **Inertia**): a lower score means tighter, happier neighborhoods with shorter delivery drives.
+The **within-cluster sum of squares (WCSS)**, also called **inertia**, adds up those squared distances. Try the two steps above with four hubs and 32 homes.
 
-We repeat Assign and Move until zero homes switch hubs and every hub **stops moving** (in ML, we say the algorithm **converges**). Click **Next Step** below to watch 4 hubs dropped near the middle of the city glide straight into the 4 real neighborhoods while WCSS plummets!
+Choose **Next Step** to assign the homes. Which numbered hub will move furthest? Advance once more and compare its new position with the dashed ring it left behind.
 
 <div id="lloyd-stepper" class="scroll-mt-24"></div>
 
 <KMeansStepperLab client:load />
 
-Notice something reassuring: every single Assign step and every single Move step lowers (or keeps equal) your Total Distance Score (WCSS), so K-Means is guaranteed to stop moving (converge) in just a handful of rounds!
+Why can neither step raise WCSS? Each home already chooses its nearest available hub in the assignment step. For a fixed group, move its hub one kilometre away from the mean in any direction. Some journeys may shorten. But when you expand and add the squares, the offsets from the mean sum to zero. All that remains of the move is 1² for each home. For a group of three, the total rises by 3 km². Going back to the mean recovers that saving. A stable solution can still be worse than one reached from different starting points. Later you’ll compare two ways of choosing those points.
 
 ---
 
 ## How do you pick K? (Elbow Method + Silhouette Score)
 
-Wait: in the real world, nobody tells you up front whether your city has `3`, `4`, or `7` customer neighborhoods!
+If you can open more sites, how many are worth paying for?
 
-You might think: *"Just pick whichever `K` gives the lowest WCSS!"* Careful: putting a dedicated delivery hub inside every single customer's living room (`K = 32`) gives **zero WCSS**, which is completely useless! Because adding more hubs always shrinks WCSS toward `0`, we pair two visual checks instead:
+At 32 hubs, every home could have its own hub and the squared cost could reach zero. What would it cost to operate those extra sites?
 
-- **Elbow Curve:** Plot WCSS as `K` rises from `1` to `8` and look for the sharp "elbow" bend where adding another hub suddenly stops giving a big drop in total distance.
-- **Silhouette Score:** A cleanliness grade from `-1` to `+1` that compares how close each home is to its own hub versus the nearest rival hub. Near `+1` means super crisp, separate groups; around `0` means overlapping borders; and a negative score means a home was assigned to the wrong hub.
+- **Elbow curve** plots squared cost against the number of hubs. Look for a bend where the next hub buys much less improvement.
+- The [silhouette score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.silhouette_samples.html) compares a home's average distance to other homes in its own group with its smallest average distance to another group. Near +1 means a good fit. A negative score suggests another group may fit better. Average these individual scores for a dataset-wide score. With just one group there is no second group to compare against, so K = 1 has no silhouette score.
 
-Lab 2 starts at `K = 2` (too few hubs). Drag the **K** slider upward to discover where the **Elbow Curve** bends sharply AND the **Silhouette Score** hits its peak!
+Try `K = 2` through `8`. Do the bend in the WCSS curve and the peak silhouette suggest the same answer on this map? If they disagree, compare the group assignments and the actual cost of opening a hub.
 
 <div id="elbow-silhouette" class="scroll-mt-24"></div>
 
-<ElbowMethodLab client:load />
+<ElbowMethodLab client:visible={{ rootMargin: '600px' }} />
+
+On this map, moving from three to four hubs cuts the squared cost from 14,971 to 2,588. A fifth saves just **365** more. The average silhouette also peaks at four, around 0.75. If four sites are affordable, those are two reasons to investigate that plan first.
 
 ---
+
+### Calculate one silhouette score by hand
+
+On a straight road, one cluster contains homes at 0, 2 and 4 km. The other holds homes at 5 and 9 km. For the home at 4, distances to its own neighbours are 4 and 2. Their mean is **3 km**. Across the boundary the distances are 1 and 5. That mean is also **3 km**.
+
+The silhouette is the difference between those means divided by the larger one. Here it is **(3 − 3) / 3 = 0**. The nearest individual neighbour lives in the other group. The nearest centroid is in the home’s own group. Looking at all the neighbours tells a third story, a tie.
+
+Now move the home at 9 to 7 and keep the assignments fixed. The mean distance to the other group falls to 2 km, so the score becomes **−1/3**. Inspect several homes with negative scores before committing to another hub. They may all sit along a single awkward boundary.
 
 ## Escaping the bad start trap: K-Means++
 
-Lloyd's two-step loop always lowers WCSS on every step, yet where you drop the starting hubs still matters a lot! Because hubs only nudge locally toward their current group center, an unlucky starting drop can leave the map **stuck in a weak layout** forever.
+On the **2D city** map, two hubs start in the same neighbourhood. Each hub moves to the mean of the homes it serves. If all those homes are nearby, what could pull either hub across town?
 
-If two randomly dropped hubs accidentally land inside the same top-left neighborhood, they slice one neighborhood needlessly in half while another hub stays trapped straddling two distant neighborhoods on the right.
+[K-Means++](https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf) picks its first hub uniformly at random from the homes. Each later pick is also a home, weighted by squared distance to its nearest chosen hub. A home twice as far away has four times the chance of selection. The lab replays one draw so you can compare runs. The unlucky starts are hand-placed examples.
 
-The fix is **K-Means++** (the smart starting strategy used by default in modern ML tools): it drops the first hub at random, then **spreads starting hubs out by strongly preferring empty areas far away from hubs already placed**. Toggle between **Unlucky Random Start** and **K-Means++ (Smart Spread)** below and trace the dashed Start rings to see the difference!
+Now place four hubs in a **3D warehouse** with 32 bins. Two groups sit directly above two others. We measure width (x), depth (y) and height (z) in metres. Each line connects a bin to its assigned hub.
+
+With **Unlucky Random Start**, choose **Move hubs**, then **Assign bins**. Will hub 4 ever leave the gap between levels? Predict what happens to the final WCSS if you move just hub 2 from **x = 3** to **x = 9**. Try it, then compare with **K-Means++**.
 
 <div id="kmeans-plusplus" class="scroll-mt-24"></div>
 
-<InitTrapLab client:load />
+<InitTrapLab client:visible={{ rootMargin: '600px' }} />
+
+<details class="deep-dive try-prediction" data-practice-objective="km-obj-3">
+  <summary>Why does changing one starting coordinate save 136 m²?</summary>
+  <p>Each group has eight bins at the corners of a cube. Each bin is one metre from its group centre along each axis. With one hub per group, each bin contributes 1² + 1² + 1² = 3 m². Moving hub 2 to x = 9 leads to this layout, as does the illustrated K-Means++ draw. Both finish at <strong>32 × 3 = 96 m²</strong>.</p>
+  <p>In the unlucky run, splitting the upper left group saves 1 m² per bin along x, or 8 m². But hub 4 serves both groups on the right. Their centres sit at heights 2 and 8, so the hub stays at their mean height of 5. The extra cost is 16 × 3² = 144 m². That gives <strong>96 − 8 + 144 = 232 m²</strong>. No bin has a closer hub, and every hub sits at its group mean. This is a local minimum.</p>
+</details>
 
 ---
 
+### Can K-Means++ still pick two nearby homes?
+
+Yes. With one hub at zero and remaining homes at 1, 2 and 5, the original K-Means++ rule gives them weights 1, 4 and 25. The home at 5 has a **25 in 30** chance of selection. The closer two share the remaining five chances. No location in the empty stretch between homes can be the next seed.
+
+[Scikit-learn's K-Means](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html) uses a greedy variant that tries several candidates at a step. To check whether your result depends on initialization, run several seeds and compare both inertia and the assignments of boundary homes.
+
 ## When K-Means breaks (and what to pick instead)
 
-Because K-Means only measures plain straight-line distance to a single center point, it can only divide the map using **straight halfway fences** between hubs. That quietly assumes every real group is a **compact, roughly round blob of similar size**.
+A home changes its nearest hub when it crosses the **straight line halfway between two hubs**. A single straight boundary cannot keep one ring intact inside another. K-Means tends to work best when groups are compact, roughly round and similar in spread.
 
-When real data forms curves, rings, or long stretched ribbons, two other clustering workhorses shine:
+Two alternatives use different ideas of a group.
 
-- **DBSCAN:** Follows dense connected chains of neighboring dots, making it great for curved rings, snakes, and scattered outlier dots.
-- **Gaussian Mixture Models (GMM):** Fits flexible, stretched oval clouds instead of equal circles, following long or tilted groups cleanly.
+- **DBSCAN** follows chains of dense neighbourhoods. It can trace a ring while leaving isolated homes unassigned.
+- **Gaussian mixture models (GMMs)** with full covariances can fit tilted, elliptical groups. Each home receives a probability of belonging to each group.
 
-Click through the three shapes below to see where K-Means shines, where its straight halfway fence breaks down, and how switching to **DBSCAN** or **GMM** fixes it!
+Compare the illustrated partitions with [other clustering methods](https://scikit-learn.org/stable/modules/clustering.html). DBSCAN needs a neighborhood size and density threshold. A mixture model needs a suitable number of components.
 
 <div id="when-kmeans-breaks" class="scroll-mt-24"></div>
 
-<WhenKMeansBreaksLab client:load />
+<WhenKMeansBreaksLab client:visible={{ rootMargin: '600px' }} />
 
 <Callout type="tip">
-  <strong>Always put features on the same scale first!</strong> Just like <a href="/learn/k-nearest-neighbors/">KNN</a> and <a href="/learn/support-vector-machines/">SVMs</a>, K-Means measures straight-line distance across every column. If one column uses huge numbers (like Annual Spend in dollars) and another uses tiny numbers (like Visits per Month), the big-number column will completely overpower the clusters unless you scale your columns first.
+  <strong>Choose your units before clustering.</strong> Like <a href="/learn/k-nearest-neighbors/">KNN</a> and distance-based <a href="/learn/support-vector-machines/">SVMs</a>, K-Means cares about scale. If both map axes measure kilometres, scaling them differently would distort the city. For unrelated units, compare scaled and unscaled features.
 </Callout>
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
@@ -101,29 +126,20 @@ Click through the three shapes below to see where K-Means shines, where its stra
 
   <MathBlock latex="s(i) = \frac{b(i) - a(i)}{\max\!\big(a(i),\, b(i)\big)} \in [-1, +1]" />
 
-  Values near <InlineMath latex="+1" /> indicate crisp, well-separated clusters; values near <InlineMath latex="0" /> indicate overlapping borders; negative values signal misassigned points.
+  A negative value means another group is closer on average. It warrants investigation. The score requires at least two groups and fewer groups than observations. Scikit-learn gives a singleton a score of zero.
 </DeepDive>
 
-<DeepDive title="See StandardScaler + K-Means++ & Silhouette Selection in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.cluster import KMeans
-from sklearn.metrics import silhouette_score
+<DeepDive title="Compare inertia and silhouette for six values of K" tag="Python">
 
-X_scaled = StandardScaler().fit_transform(X)
+  Treat the two simulated coordinates as kilometres so the units match. Look for a point where inertia keeps falling but the silhouette score starts getting worse. Uses scikit-learn.
 
-# Sweep K and check both Inertia (Elbow) and Silhouette Score
-for k in range(2, 8):
-    km = KMeans(n_clusters=k, init="k-means++", n_init="auto", random_state=42)
-    labels = km.fit_predict(X_scaled)
-    sil = silhouette_score(X_scaled, labels)
-    print(f"K={k} | Inertia={km.inertia_:8.1f} | Silhouette={sil:.3f}")`}</CodeBlock>
+<CodeBlock language="python" filename="k-means-clustering.py">{exampleKMeansClusteringPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Congratulations: you just completed Path 03!**
+**Would you build the four hubs here?**
 
-Across **Core ML Models**, you mastered all six classical workhorses of applied machine learning: **K-Nearest Neighbors**, **Decision Trees**, **Random Forests**, **Gradient Boosting (XGBoost / LightGBM / CatBoost)**, **Support Vector Machines**, and **K-Means Clustering**.
+Check road distances, journey times and which sites are available. K-Means optimized squared distances on a flat map. A river with a single bridge could change your decision entirely.
 
 Ready to step from classical algorithms into Deep Learning? Continue straight into [Path 04: Neural Networks & the Perceptron](/learn/neural-networks/) or browse the complete [Visual Library](/learn/).

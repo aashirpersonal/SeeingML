@@ -1,86 +1,30 @@
 import { useState } from 'react';
+import capture from './tokenizer-examples.json';
 
-interface TokenChip {
-  readonly text: string;
-  readonly id: number;
-  readonly isByte?: boolean;
-  readonly sliceIndex: number;
-}
+const { encodings } = capture;
+type Encoding = keyof typeof encodings;
+type Sample = keyof typeof encodings.cl100k_base;
 
-interface TokenizerSample {
-  readonly label: string;
-  readonly raw: string;
-  readonly slices: readonly string[];
-  readonly tokens: readonly TokenChip[];
-  readonly byteNote?: string;
-  readonly lesson: string;
-}
-
-const EXAMPLES: Record<string, TokenizerSample> = {
+const EXAMPLES: Record<Sample, { label: string; lesson: string }> = {
   everyday: {
-    label: '1. Everyday Sentence',
-    raw: 'Unbelievable coffee prices!',
-    slices: ['Un', 'believ', 'able', ' coffee', ' prices', '!'],
-    tokens: [
-      { text: 'Un', id: 1844, sliceIndex: 0 },
-      { text: 'believ', id: 42910, sliceIndex: 1 },
-      { text: 'able', id: 489, sliceIndex: 2 },
-      { text: ' coffee', id: 6891, sliceIndex: 3 },
-      { text: ' prices', id: 7609, sliceIndex: 4 },
-      { text: '!', id: 0, sliceIndex: 5 },
-    ],
+    label: 'Coffee prices',
     lesson:
-      'Common words like " coffee" stay whole as 1 piece (including their leading space), while rarer words like "Unbelievable" snap cleanly into reusable Lego-like pieces ("Un" + "believ" + "able") so the model never gets stuck on an unfamiliar word.',
+      'Switch the vocabulary. “Unbelievable” takes three tokens in each, but the boundary in the middle moves. Even the identical piece “ coffee” gets a different ID.',
   },
   strawberry: {
-    label: '2. The "Strawberry" Riddle',
-    raw: 'How many r in strawberry?',
-    slices: ['How', ' many', ' r', ' in', ' straw', 'berry', '?'],
-    tokens: [
-      { text: 'How', id: 4438, sliceIndex: 0 },
-      { text: ' many', id: 1690, sliceIndex: 1 },
-      { text: ' r', id: 436, sliceIndex: 2 },
-      { text: ' in', id: 304, sliceIndex: 3 },
-      { text: ' straw', id: 34276, sliceIndex: 4 },
-      { text: 'berry', id: 17118, sliceIndex: 5 },
-      { text: '?', id: 30, sliceIndex: 6 },
-    ],
+    label: 'Strawberry',
     lesson:
-      'Aha! Now you see why AI models historically struggled to count the 3 "r"s in "strawberry": the model NEVER sees individual letters s-t-r-a-w-b-e-r-r-y. It receives just TWO numbered IDs: [34276, 17118].',
+      'All three r’s in “strawberry” sit inside a single token, together with the space before the word. One token can contain many letters.',
   },
   code: {
-    label: '3. Numbers & Code',
-    raw: 'total = 2026 + 48192',
-    slices: ['total', ' =', ' 202', '6', ' +', ' 481', '92'],
-    tokens: [
-      { text: 'total', id: 2860, sliceIndex: 0 },
-      { text: ' =', id: 284, sliceIndex: 1 },
-      { text: ' 202', id: 1049, sliceIndex: 2 },
-      { text: '6', id: 21, sliceIndex: 3 },
-      { text: ' +', id: 1343, sliceIndex: 4 },
-      { text: ' 481', id: 24107, sliceIndex: 5 },
-      { text: '92', id: 4994, sliceIndex: 6 },
-    ],
+    label: 'Numbers',
     lesson:
-      'Multi-digit numbers get chopped into uneven 2- or 3-digit chunks ("202" + "6" and "481" + "92") depending on how often they appeared during training, which is a big reason raw language models used to slip on mental arithmetic until they gained calculator and code tools.',
+      'The digits of 2026 split into 202 and 6. Now look at the spaces. The one before the equals sign belongs to its token, but the one before 202 is a token of its own.',
   },
   multilingual: {
-    label: '4. Non-English & Emoji',
-    raw: 'Bonjour 🚀',
-    slices: ['Bon', 'jour', ' ', '🚀'],
-    tokens: [
-      { text: 'Bon', id: 33288, sliceIndex: 0 },
-      { text: 'jour', id: 22195, sliceIndex: 1 },
-      { text: ' ', id: 220, sliceIndex: 2 },
-      { text: 'piece 1/4 (F0)', id: 9468, isByte: true, sliceIndex: 3 },
-      { text: 'piece 2/4 (9F)', id: 248, isByte: true, sliceIndex: 3 },
-      { text: 'piece 3/4 (9A)', id: 222, isByte: true, sliceIndex: 3 },
-      { text: 'piece 4/4 (80)', id: 128, isByte: true, sliceIndex: 3 },
-    ],
-    byteNote:
-      'Unfamiliar emoji fallback: the single rocket emoji 🚀 breaks down into 4 raw byte pieces (piece 1/4 through piece 4/4) so no unknown symbol can ever crash the model!',
+    label: 'Text and emoji',
     lesson:
-      'When the tokenizer meets an unfamiliar emoji or less common script, it falls back safely to raw byte pieces so nothing ever crashes. The trade-off is cost: emojis and non-English languages often use 2x to 4x more tokens per sentence than English.',
+      'The same nine characters take four tokens in cl100k_base and three in o200k_base. The first byte group includes the space before the rocket.',
   },
 };
 
@@ -99,13 +43,18 @@ const SLICE_PALETTE = [
 ];
 
 export function BpeTokenizerLab() {
-  const [key, setKey] = useState<string>('everyday');
-  const [activeSlice, setActiveSlice] = useState<number | null>(null);
-  const active = EXAMPLES[key];
+  const [key, setKey] = useState<Sample>('everyday');
+  const [encoding, setEncoding] = useState<Encoding>('cl100k_base');
+  const [pinnedSlice, setPinnedSlice] = useState<number | null>(null);
+  const [previewSlice, setPreviewSlice] = useState<number | null>(null);
+  const activeSlice = previewSlice ?? pinnedSlice;
+  const active = encodings[encoding][key];
 
-  const handleSelectSample = (sampleKey: string) => {
-    setKey(sampleKey);
-    setActiveSlice(null);
+  const select = (sample: Sample, vocabulary: Encoding) => {
+    setKey(sample);
+    setEncoding(vocabulary);
+    setPinnedSlice(null);
+    setPreviewSlice(null);
   };
 
   return (
@@ -114,7 +63,7 @@ export function BpeTokenizerLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Inside a BPE Subword Tokenizer (Text to IDs)
+            Compare two token vocabularies
           </span>
         </div>
 
@@ -126,42 +75,64 @@ export function BpeTokenizerLab() {
 
       <div className="p-5">
         <div className="mb-2.5 text-xs text-[var(--color-text-muted)]">
-          Step 1: Pick a sample sentence below. Step 2: Click or hover any token chip to highlight where it came from!
+          Recorded with tiktoken {capture.version}. Pick a sample and switch the encoding to see
+          where the same text splits.
         </div>
 
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Choose text sample">
-          {Object.entries(EXAMPLES).map(([k, ex]) => (
+        <div
+          className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4"
+          role="group"
+          aria-label="Choose text sample"
+        >
+          {(Object.keys(EXAMPLES) as Sample[]).map((k) => (
             <button
               key={k}
               type="button"
               aria-pressed={key === k}
-              onClick={() => handleSelectSample(k)}
+              onClick={() => select(k, encoding)}
               className={`min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border px-2.5 py-1.5 text-xs font-semibold leading-snug transition-colors ${
                 key === k
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                  ? 'border-[var(--color-accent)] bg-[var(--ink-accent)] text-[var(--action-ink)]'
                   : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
-              {ex.label}
+              {EXAMPLES[k].label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          className="mb-4 flex flex-wrap items-center gap-2 font-mono text-xs"
+          role="group"
+          aria-label="Choose vocabulary"
+        >
+          {(Object.keys(encodings) as Encoding[]).map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={encoding === name}
+              onClick={() => select(key, name)}
+              className="min-h-10 cursor-pointer border-b-2 border-transparent px-1 text-[var(--color-text-muted)] aria-pressed:border-[var(--ink-accent)] aria-pressed:text-[var(--ink-accent)]"
+            >
+              {name} ({encodings[name][key].tokens.length})
             </button>
           ))}
         </div>
 
         <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4">
           <span className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-            Raw Input String (Color-Sliced Into Reusable Pieces)
+            Original text
           </span>
 
           <div className="mt-2 flex flex-wrap items-baseline gap-y-1 font-mono text-sm font-semibold text-[var(--color-text)]">
-            <span className="mr-0.5 text-[var(--color-text-subtle)]">"</span>
             {active.slices.map((slice, idx) => {
               const isHighlighted = activeSlice === idx;
               const isDimmed = activeSlice !== null && !isHighlighted;
               return (
                 <span
                   key={`${key}-slice-${idx}`}
-                  onMouseEnter={() => setActiveSlice(idx)}
-                  onMouseLeave={() => setActiveSlice(null)}
+                  onMouseEnter={() => setPreviewSlice(idx)}
+                  onMouseLeave={() => setPreviewSlice(null)}
                   className={`rounded-t px-0.5 py-0.5 whitespace-pre transition-opacity ${
                     SLICE_PALETTE[idx % SLICE_PALETTE.length]
                   } ${isHighlighted ? 'ring-2 ring-[var(--color-accent)]' : ''} ${
@@ -172,12 +143,11 @@ export function BpeTokenizerLab() {
                 </span>
               );
             })}
-            <span className="ml-0.5 text-[var(--color-text-subtle)]">"</span>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Subword Token Chips &amp; Vocabulary IDs Seen by the Model
+              Tokens and IDs · {encoding}
             </span>
             <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
               <span
@@ -186,11 +156,15 @@ export function BpeTokenizerLab() {
               >
                 ␣
               </span>
-              <span>= leading space attached to word</span>
+              <span>= space</span>
             </span>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Inspect individual token chips">
+          <div
+            className="mt-2.5 flex flex-wrap gap-2"
+            role="group"
+            aria-label="Inspect individual token chips"
+          >
             {active.tokens.map((tok, i) => {
               const paletteIdx = tok.isByte ? 3 : tok.sliceIndex % CHIP_PALETTE.length;
               const isHighlighted = activeSlice === tok.sliceIndex;
@@ -200,26 +174,34 @@ export function BpeTokenizerLab() {
                 <button
                   key={`${key}-${tok.text}-${i}`}
                   type="button"
-                  aria-pressed={isHighlighted}
-                  onClick={() => setActiveSlice(isHighlighted ? null : tok.sliceIndex)}
-                  onMouseEnter={() => setActiveSlice(tok.sliceIndex)}
-                  onMouseLeave={() => setActiveSlice(null)}
+                  aria-pressed={pinnedSlice === tok.sliceIndex}
+                  onClick={() => {
+                    setPreviewSlice(null);
+                    setPinnedSlice((prev) => (prev === tok.sliceIndex ? null : tok.sliceIndex));
+                  }}
+                  onFocus={() => setPreviewSlice(tok.sliceIndex)}
+                  onBlur={() => setPreviewSlice(null)}
+                  onMouseEnter={() => setPreviewSlice(tok.sliceIndex)}
+                  onMouseLeave={() => setPreviewSlice(null)}
                   className={`min-h-[42px] cursor-pointer rounded-[var(--radius-md)] border px-2.5 py-1.5 text-left font-mono text-xs transition-all ${
                     CHIP_PALETTE[paletteIdx]
                   } ${tok.isByte ? 'border-dashed' : ''} ${
-                    isHighlighted ? 'ring-2 ring-[var(--color-accent)] ring-offset-1 ring-offset-[var(--color-bg)]' : ''
+                    isHighlighted
+                      ? 'ring-2 ring-[var(--color-accent)] ring-offset-1 ring-offset-[var(--color-bg)]'
+                      : ''
                   } ${isDimmed ? 'opacity-45' : 'opacity-100'}`}
                 >
                   <span className="block font-bold">{displayLabel}</span>
-                  <span className="block text-[10px] opacity-85">ID {tok.id}</span>
+                  <span className="block text-[10px]">ID {tok.id}</span>
                 </button>
               );
             })}
           </div>
 
-          {active.byteNote && (
+          {key === 'multilingual' && (
             <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-domain-3)]/40 bg-[var(--color-domain-3)]/10 px-3 py-2 text-xs text-[var(--color-text)]">
-              {active.byteNote}
+              Dashed chips show bytes in hexadecimal. 20 is the space. F0 9F 9A 80 forms 🚀. Select
+              a chip to highlight the span it helps encode.
             </div>
           )}
         </div>
@@ -228,8 +210,7 @@ export function BpeTokenizerLab() {
           aria-live="polite"
           className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
-          <strong className="text-[var(--color-text)]">Takeaway: </strong>
-          {active.lesson}
+          {EXAMPLES[key].lesson}
         </div>
       </div>
     </div>

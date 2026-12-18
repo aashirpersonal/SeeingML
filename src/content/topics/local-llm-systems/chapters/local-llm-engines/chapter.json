@@ -5,9 +5,9 @@
   "slug": "local-llm-engines",
   "title": "Local LLM Engines: Ollama, llama.cpp, LM Studio, MLX, Strata & Basalt",
   "shortTitle": "Local LLM Engines",
-  "tagline": "X-ray how Ollama and LM Studio wrap llama.cpp and Apple MLX, compare all 9 local LLM engines head-to-head, and match ik_llama.cpp, ExLlamaV3, Strata, Basalt, and KTransformers to your exact rig.",
-  "overview": "A visual beginner-to-power-user guide to every major local LLM runtime. X-ray the 3-layer stack of all 9 local engines interactively, compare Ollama vs. LM Studio vs. llama.cpp, Apple MLX, Strata, Basalt, ExLlamaV3, ik_llama.cpp, and KTransformers side by side, and match the fastest runner to your exact hardware.",
-  "realWorldHook": "You install Ollama on a $4,000 Mac Studio M4 Max or try to squeeze a 35B MoE model onto an 8 GB gaming GPU and wonder why friends get 25% to 200% faster tokens per second on the exact same model file. The secret is separating the model file, the playback engine underneath, and the friendly wrapper sitting on top.",
+  "tagline": "Follow one reply from the chat window to the CPU or GPU. See what changes when you switch engines.",
+  "overview": "How local LLM engines turn a prompt into a reply. Compare Ollama, llama.cpp, LM Studio, MLX, Strata and Basalt on CPU, Mac and GPU setups.",
+  "realWorldHook": "Two chat apps give the same answer. One starts sooner, the other finishes first. Which part of the system made the difference?",
   "layout": "visual-story",
   "isFlagship": true,
   "wideStage": true,
@@ -16,61 +16,65 @@
     {
       "id": "lle-obj-1",
       "bloom": "understand",
-      "text": "Distinguish model file formats (GGUF, MLX, EXL3, NVFP4) from core inference engines (llama.cpp, Apple MLX, ExLlamaV3, Strata, Basalt, KTransformers) and user-friendly wrapper apps (Ollama, LM Studio)."
+      "text": "Trace a chat request through tokenization, prefill, sampling and decoding."
     },
     {
       "id": "lle-obj-2",
       "bloom": "analyse",
-      "text": "Explain how llama.cpp executes GGML tensor kernels across CUDA, Metal, Vulkan, ROCm, and CPU SIMD while powering Ollama, LM Studio, and hybrid CPU+GPU offloading."
+      "text": "Explain how llama.cpp assigns work to CPU and GPU backends."
     },
     {
       "id": "lle-obj-3",
       "bloom": "evaluate",
-      "text": "Compare Ollama, LM Studio, and raw llama.cpp across ease of setup, Apple MLX support, KV cache flags, day-1 model updates, and MoE offloading controls."
+      "text": "Compare LM Studio, Ollama and direct engine access."
     },
     {
       "id": "lle-obj-4",
       "bloom": "understand",
-      "text": "Differentiate the six specialist local engines: Apple MLX unified Metal shaders, ExLlamaV3 trellis CUDA kernels, ik_llama.cpp SIMD hybrid quants, Strata 3-tier MoE streaming, Basalt Blackwell NVFP4 + DFlash2, and KTransformers NUMA AMX server hybrids."
+      "text": "Explain where a selected expert runs on supported Strata and Basalt configurations."
     },
     {
       "id": "lle-obj-5",
       "bloom": "apply",
-      "text": "Choose the optimal local LLM engine for any hardware setup (RTX 30/40, Blackwell RTX 50, AMD GPU, Apple Silicon Mac, or dual-socket Xeon/EPYC server) and recognize when multi-user concurrency calls for vLLM or SGLang."
+      "text": "Choose a runner and design a fair comparison on the intended workload."
     }
   ],
   "faq": [
     {
       "question": "What is llama.cpp?",
-      "answer": "llama.cpp is a zero-dependency C++ and GGML inference engine that runs quantized LLMs in GGUF format across NVIDIA CUDA, Apple Metal, AMD ROCm, Vulkan, and desktop CPUs. It powers half of the local AI ecosystem: beginner apps like Ollama and LM Studio run llama.cpp underneath to execute matrix math, while direct llama-server unlocks full flags like KV quantization, --n-cpu-moe, ClassLRU caching, and RPC splitting."
+      "answer": "llama.cpp is a C and C++ inference library with a command line and server. Its backends execute the operations of a model on the CPU or supported accelerators. Apps can embed the library."
     },
     {
       "question": "Ollama vs. LM Studio: which is better for beginners?",
-      "answer": "Both are beginner-friendly wrappers, so pick based on how you like to work and your operating system. Choose Ollama if you want a 1-command terminal install ('ollama run qwen3:32b'), lightweight background daemon, and effortless integration with coding tools. Choose LM Studio if you prefer a visual desktop GUI with built-in Hugging Face search, VRAM fit warnings, GPU offload sliders, and native Apple MLX speed on Mac."
+      "answer": "Ollama suits a terminal or local API workflow. LM Studio offers a graphical library, chat interface and separate runtimes. Both have developer tools."
     },
     {
       "question": "Ollama vs. llama.cpp: what is the difference?",
-      "answer": "Ollama is a polished Go daemon and CLI wrapper that downloads curated models and delegates the actual tensor math to an embedded llama.cpp runtime. Running llama.cpp (llama-server) directly removes wrapper delay and gives you day-1 support for brand-new models, custom IQ4_XS imatrix quants, exact KV cache quantization (-ctk/-ctv), ClassLRU MoE caching (--moe-cache-mib), and heterogeneous multi-GPU splits."
+      "answer": "Ollama manages model downloads and serving. Running llama.cpp directly gives you control over the exact build, GGUF and supported flags."
     },
     {
       "question": "Is Apple MLX faster than Ollama on Mac?",
-      "answer": "Yes. On M1 through M5 Apple Silicon Macs, Apple MLX (via mlx-lm or LM Studio's MLX backend) typically runs 15% to 25% faster than Ollama's Metal llama.cpp backend at the same 4-bit size. MLX compiles fused Metal compute shaders directly over zero-copy Unified Memory and also supports native Multi-Token Prediction (MTP) and Thunderbolt 5 RDMA multi-Mac clustering via mlx.launch."
+      "answer": "It depends on the actual backend. Ollama can itself use MLX on Apple silicon with supported models. Check the artifact and build before attributing a speed difference to an app."
     },
     {
       "question": "How do Strata and Basalt run huge MoE models on consumer GPUs?",
-      "answer": "Sparse Mixture-of-Experts (MoE) models only activate a few experts per token, and real conversations heavily reuse a small Zipfian set of hot experts. Strata pins attention and shared layers in VRAM, dynamically caches hot experts in leftover VRAM, streams cache misses from pinned DDR5 RAM over async PCIe DMA, and optionally streams cold KV pages (--kv-streaming) so 35B to 180B MoEs run smoothly on 8 GB to 24 GB GPUs. Basalt adds Blackwell native NVFP4 Tensor Cores, O(1) lazy SSD lookup tables (--ple-io ssd), and DFlash2 speculative decoding for peak single-user throughput."
+      "answer": "A mixture-of-experts model activates only some experts per token. Strata can compute overflow experts on the CPU on supported paths. Basalt can place experts on a peer GPU in supported multi-card setups. Both need enough memory for the remaining weights and working state."
     },
     {
       "question": "When should I use ExLlamaV3 instead of llama.cpp?",
-      "answer": "Choose ExLlamaV3 (served via TabbyAPI) when you have an NVIDIA CUDA GPU (RTX 30, 40, or 50 series) and 100% of the model weights plus Q4/Q6 KV cache fit inside VRAM with zero CPU spillover. Its custom CUDA kernels and EXL3 trellis quantization hit exact fractional bit rates (like 3.5, 4.0, or 6.0 bpw) with superior quality-per-bit and top single-user speed. Stick to llama.cpp or Strata whenever layers spill into host RAM or you use AMD or Mac hardware."
+      "answer": "Try ExLlamaV3 when you have a compatible GPU and EXL3 weights. Compare against a GGUF deployment on your own prompts, including output quality."
     },
     {
       "question": "What is KTransformers used for?",
-      "answer": "KTransformers is a specialized heterogeneous Linux server engine built to run giant frontier MoE models like 671B DeepSeek-R1 on a single 24 GB to 32 GB NVIDIA GPU paired with 512 GB of dual-socket server DDR5 RAM. It splits the Transformer graph so heavy MLA attention executes on CUDA while routed MoE experts run directly in NUMA-pinned server RAM via Intel AMX or AMD EPYC AVX-512 kernels."
+      "answer": "KTransformers supports heterogeneous execution. It can assign different parts of a compatible model to CPU and GPU resources."
     },
     {
       "question": "When should I switch from Ollama to vLLM or SGLang?",
-      "answer": "Stay on local engines (Ollama, LM Studio, llama.cpp, MLX, Strata, or Basalt) for 1 to 3 simultaneous users, personal coding assistants, laptops, Macs, or hybrid GPU+RAM offloading. Switch to production serving engines like vLLM, SGLang, or TensorRT-LLM once you serve 5 to 50+ concurrent API users on dedicated Linux NVIDIA or AMD GPUs and need PagedAttention, continuous iteration-level batching, or RadixAttention prefix sharing."
+      "answer": "When simultaneous requests begin queueing, measure waiting time and throughput with your actual request distribution. Consider a serving engine when it improves those results within budget."
+    },
+    {
+      "question": "Ollama vs Basalt. Which should I try first?",
+      "answer": "Start with Ollama for a supported model and a simple local API. Test Basalt for a supported Blackwell configuration and matching model pack. Record the build, device, format and context before timing either."
     }
   ],
   "sections": [
@@ -78,7 +82,7 @@
       "id": "local-llm-engines-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 10,
+      "estimatedMinutes": 25,
       "contentPath": "sections/01-story.mdx",
       "title": "Local LLM Engines: Ollama, llama.cpp, LM Studio, MLX, Strata & Basalt"
     },
@@ -92,13 +96,13 @@
     }
   ],
   "order": 7,
-  "estimatedMinutes": 11,
+  "estimatedMinutes": 26,
   "difficulty": "foundational",
   "previousChapterId": "gpu-offloading-parallelism",
   "nextChapterId": "llm-serving-engines",
   "seo": {
-    "title": "Ollama vs LM Studio vs llama.cpp, MLX, Strata, Basalt | SeeingML",
-    "description": "Compare Ollama, LM Studio, llama.cpp, Apple MLX, Strata, Basalt, ExLlamaV3, ik_llama.cpp & KTransformers with a 3-layer stack X-ray and visual matchups.",
+    "title": "Local LLM Engines: Ollama, llama.cpp, MLX, Strata & Basalt",
+    "description": "How local LLM engines turn a prompt into a reply. Compare Ollama, llama.cpp, LM Studio, MLX, Strata and Basalt on CPU, Mac and GPU setups.",
     "keywords": [
       "ollama",
       "llama cpp",
@@ -114,15 +118,17 @@
       "basalt llm engine",
       "ktransformers",
       "ik_llama.cpp",
-      "local llm engines"
+      "local llm engines",
+      "ollama vs basalt",
+      "basalt vs strata vs llama.cpp"
     ],
     "canonicalUrl": "https://seeingml.com/learn/local-llm-engines/",
-    "ogTitle": "Ollama vs LM Studio vs llama.cpp, MLX, Strata, Basalt | SeeingML",
-    "ogDescription": "Compare Ollama, LM Studio, llama.cpp, Apple MLX, Strata, Basalt, ExLlamaV3, ik_llama.cpp & KTransformers with a 3-layer stack X-ray and visual matchups.",
+    "ogTitle": "Local LLM Engines: Ollama, llama.cpp, MLX, Strata & Basalt",
+    "ogDescription": "How local LLM engines turn a prompt into a reply. Compare Ollama, llama.cpp, LM Studio, MLX, Strata and Basalt on CPU, Mac and GPU setups.",
     "ogImage": "https://seeingml.com/og/local-llm-engines.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Ollama vs LM Studio vs llama.cpp, MLX, Strata, Basalt | SeeingML",
-    "twitterDescription": "Compare Ollama, LM Studio, llama.cpp, Apple MLX, Strata, Basalt, ExLlamaV3, ik_llama.cpp & KTransformers with a 3-layer stack X-ray and visual matchups.",
+    "twitterTitle": "Local LLM Engines: Ollama, llama.cpp, MLX, Strata & Basalt",
+    "twitterDescription": "How local LLM engines turn a prompt into a reply. Compare Ollama, llama.cpp, LM Studio, MLX, Strata and Basalt on CPU, Mac and GPU setups.",
     "twitterImage": "https://seeingml.com/og/local-llm-engines.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -134,5 +140,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-13T00:00:00Z",
-  "updatedAt": "2026-12-14T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

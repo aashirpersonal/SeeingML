@@ -6,111 +6,132 @@ order: 1
 title: "Support Vector Machines Explained Visually"
 estimatedMinutes: 8
 keyPoints:
-  - "An SVM finds the single widest empty buffer highway (Maximum Margin) between classes, giving new noisy test points maximum breathing room."
-  - "Only the boundary dots sitting directly on or inside the highway curbs (Support Vectors) determine the line; far-away interior dots have zero effect."
-  - "The Soft-Margin strictness dial C balances highway width against training errors: forgiving small C ignores noisy outliers for a wide street, while strict huge C twists into narrow overfit lines."
-  - "The RBF Kernel Trick draws smooth curved boundaries (like rings) in 2D without building expensive extra columns, tuned by bell-hill width gamma (and always rescale columns to the same range first!)."
+  - "For separable classes a hard-margin linear SVM looks for the widest empty band between them."
+  - "Support vectors are examples with nonzero coefficients in the fitted decision function."
+  - "A large C places more weight on avoiding margin violations. A soft margin permits violations on either side of the boundary."
+  - "The RBF kernel compares pairs by distance. Gamma controls how quickly similarity falls as points move apart."
 ---
 
+import exampleSupportVectorMachinesPy from './support-vector-machines.py?raw';
 import { MaxMarginRoadLab } from '@components/labs/svm/MaxMarginRoadLab';
 import { SoftMarginCLab } from '@components/labs/svm/SoftMarginCLab';
 import { KernelTrickLab } from '@components/labs/svm/KernelTrickLab';
 import { RbfGammaLab } from '@components/labs/svm/RbfGammaLab';
 
-Suppose two rows of microchip test readings sit cleanly apart: green **Pass** chips in the top-right, coral **Defect** chips in the bottom-left. You could draw a thousand different straight lines that achieve 100% training accuracy. Which line will survive brand-new, slightly noisy chips tomorrow?
+A linear **support vector machine (SVM)** can separate two classes by finding the widest empty band between them. In this **hard-margin** case, the decision boundary runs down the middle. The closest training points that determine the boundary are the **support vectors**.
 
-A **Support Vector Machine (SVM)** answers with brilliant geometric simplicity: *build the widest possible empty highway between the two classes, and paint the decision boundary straight down the center!*
+Two sensor readings locate each microchip on a chart. Both lines in the first two experiments sort **all 14 chips** correctly into Pass and Defect. If a reading drifts a little, which line leaves more room for error?
 
-Click through the 4 experiments below, starting from **1. Risky Thin Line**: compare a tight, risky cut against the **Maximum-Margin Highway**, then watch what happens when you nudge a **far-away interior dot** versus one of the ringed dots touching the road curbs!
+Compare **1. Risky Thin Line** with **2. Max-Margin Highway**. Look at the ringed chips along the dashed edges. Before trying steps 3 and 4, predict which will shift the boundary more, moving a distant chip or moving a ringed one.
 
 <div id="max-margin" class="scroll-mt-24"></div>
 
 <MaxMarginRoadLab client:load />
 
-Look at Experiment 3 vs. Experiment 4: you could move every far-away interior dot across the room and the highway would stay frozen to the decimal. Only those few boundary dots sitting directly on the two road curbs hold the entire highway in place, which is literally why they are called **Support Vectors**.
+Compare Experiments 3 and 4. Moving an interior point leaves this boundary alone **while the point stays outside the margin on the correct side**. What if you move it across the curb? It may become a support vector and change the fit.
 
 ---
 
 ## Real data is messy: the Soft-Margin C dial
 
-Real-world factories and hospitals rarely give you perfectly separated dots. Often one stray Defect chip lands inside Pass territory. If you demand a strict **Hard Margin** with zero mistakes, either no straight line exists or the highway twists into a razor-thin sliver.
+A defective chip lands among the passing examples. Can any straight line still separate the groups?
 
-Modern SVMs therefore use a **Soft Margin** tuned by a strictness dial called **`C`**. Think of **`C`** as the fine for letting dots step inside the buffer street: small **`C`** is forgiving and keeps the highway wide, while huge **`C`** is strict and bends the road to avoid every mistake. Switch between **`C = 0.1 (Forgiving)`**, **`C = 1.0 (Balanced)`**, and **`C = 50 (Strict)`** below!
+A [soft-margin SVM](https://scikit-learn.org/stable/modules/svm.html) allows some readings inside the band or on the wrong side. Raise **C** to penalize those violations more heavily. Predict which chip the line will move toward. These diagrams illustrate possible fits.
 
 <div id="soft-margin-c" class="scroll-mt-24"></div>
 
-<SoftMarginCLab client:load />
+<SoftMarginCLab client:visible={{ rootMargin: '600px' }} />
+
+Look at the chips **inside the band**. A chip can be classified correctly and still count as a violation. Imagine two possible lines. The SVM pays a penalty for narrowing the band, then adds **C × total violation**. Suppose the wider band incurs a penalty of 1 and has 3 units of violation. A narrower band incurs a penalty of 3 and has 1 unit of violation.
+
+At C = 0.5, the wider band wins, 2.5 against 3.5. At C = 2, the narrower band wins, 5 against 7. Fitting a mislabeled chip can now be worth giving up some margin, even if it hurts future decisions.
 
 ---
 
 ## The Kernel Trick: separating concentric circles with a flat cut
 
-Wait: what if safe Pass microchips cluster inside a tight central voltage-temperature circle while overheating or undervolted Defect chips surround them in an outer ring? No straight 2D line can ever separate an inner circle from an outer ring!
+The defective chips now surround the passing ones. Imagine drawing a straight line across the chart. If all the defective chips lie on one side, the passing chips they enclose must be on that side too.
 
-Watch the famous **Kernel Trick** solve this in three clicks below: lift the outer dots upward by how far they sit from the center, like raising a trampoline rim while the center stays low (giving each dot a vertical height `z`). Instantly one flat horizontal sheet slices cleanly between the lifted outer ring and the low inner core, and projecting that flat cut back down onto the 2D chart gives a crisp closed loop!
+Give each chip a third coordinate. Measure its distance **d** from (50, 50) and set its height to **d² / 18**. The chips sit on a bowl. Slice the bowl with a horizontal plane at height **h** and predict Pass for every chip on or below the plane. From above, the edge of the slice is a circle.
+
+Pin a chip in the top view. Raise the plane from **12** to **42** and watch the circle grow. Before you try **70**, predict which kind of chip will cross next.
 
 <div id="kernel-trick" class="scroll-mt-24"></div>
 
-<KernelTrickLab client:load />
+<KernelTrickLab client:visible={{ rootMargin: '600px' }} />
 
-The real magic of the **Kernel Trick** is that an SVM never actually builds and stores giant extra height columns in memory. Instead, it plugs any pair of 2D dots into a compact closeness shortcut called a **Kernel Function**. The most popular choice is the **RBF (Radial Basis Function) Kernel**, which imagines a smooth bell-shaped hill around every training dot and checks how close two dots sit on those hills, achieving smooth curved boundaries at low cost!
+At the boundary, d² / 18 = h, so the **radius is √(18 × h)**. At height 42 the radius is √756 ≈ 27.50. Check the defective chip at (85, 50). Its distance is 35, so its height is 35² / 18 ≈ 68.06. Raising the plane to 70 lets it through.
+
+- At **12**, the circle misses five passing chips. **19 of 24** predictions are correct.
+- At **42**, the circle encloses all ten passing chips and no defective chips. **24 of 24** are correct.
+- At **70**, seven defective chips slip inside. **17 of 24** are correct.
+
+Here we chose an **explicit feature** and moved the plane by hand. An SVM can learn a plane using a **kernel**, which computes dot products in a feature space without having to list the new coordinates.
+
+For example, a quadratic kernel can square the dot product of (1, 2) and (2, 0) to get 4. Try the longer route by replacing each pair (a, b) with (a², √2 × a × b, b²). You get (1, 2√2, 4) and (4, 0, 0). Their dot product also gives 4.
+
+The **radial basis function (RBF) kernel** uses a different feature space. The bowl measures each chip’s distance from a fixed center. RBF similarity depends on the distance **between two chips**. Identical readings have similarity 1, and similarity falls as the readings move apart.
 
 ---
 
 ## Tuning RBF Gamma (γ): smooth hills vs. sharp overfit bubbles
 
-With an **RBF (Radial Basis Function)** kernel, every training dot radiates a smooth bell-shaped hill of influence around itself: nearby spots feel that dot's pull strongly, while distant spots feel almost nothing. The **`gamma` (`γ`)** dial controls how wide or narrow each bell hill is:
+Only support vectors contribute kernel terms to a fitted SVM. Their influence depends on their coefficients and on the width of the similarity curves. [Try comparing C and gamma together](https://scikit-learn.org/stable/auto_examples/svm/plot_rbf_parameters.html).
 
 - **Small `γ` (wide hills)**: broad, overlapping hills blend together into gentle, almost flat boundaries (risk of underfitting curved groups).
-- **Balanced `γ` (medium hills)**: smooth hills trace the natural curve between classes while ignoring stray noisy dots.
-- **Huge `γ` (narrow hills)**: needle-sharp hills wrap tiny private bubbles around every single training dot, including outliers (classic overfitting!).
+- **Medium gamma** can follow the main curve in this example.
+- **High gamma** confines influence to small regions. An outlier may acquire its own island.
 
 Start on **Small `γ` (Too Broad)** below, then step through Balanced and Huge **`γ`** while watching the ringed green outlier in the bottom-right corner!
 
 <div id="rbf-gamma" class="scroll-mt-24"></div>
 
-<RbfGammaLab client:load />
+<RbfGammaLab client:visible={{ rootMargin: '600px' }} />
 
-One golden rule before leaving this page: because an SVM measures highway widths and bell-hill distances directly across your chart axes, **always rescale every feature column to the same range before training**. Otherwise, a column with huge numbers (like salary in thousands) will completely dominate a small-number column (like voltage in single digits) and warp the highway!
+What would happen if you measured one chip reading in millivolts instead of volts? The same physical gap becomes a thousand times larger on one axis. [Scale the readings](/learn/feature-scaling-normalization/) when that difference in units would distort the distances.
+
+### How C and gamma interact in an RBF SVM
+
+Consider two pairs of scaled sensor readings. One pair is one unit apart, the other two units apart. The RBF kernel gives them similarity `exp(−γ × distance²)`.
+
+<ComparisonTable
+  caption="Doubling the distance quadruples the value multiplied by gamma"
+  columns={["Gamma", "Distance 1", "Distance 2", "Interpretation"]}
+  rows={[
+    ["0.1", "0.905", "0.670", "Both pairs still look fairly similar"],
+    ["1", "0.368", "0.018", "The second pair shares little influence"],
+    ["10", "0.000045", "Below 0.000001", "Even the closer readings look very different"]
+  ]}
+/>
+
+**Gamma** sets the reach of each comparison. **C** sets how heavily the fit penalizes violations of the margin. Holding gamma at 10 and raising C makes it easier to justify a tiny region around a mislabeled chip. Lowering C can make leaving the violation cheaper, but it cannot make those two readings similar again.
+
+If both training and validation scores are low, try a broader range of gamma and C. If only training looks good, check the boundary around isolated chips and try smaller values. Use the same folds each time and fit the scaler on the training portion of each fold.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See the Primal Quadratic Program, Hinge Loss & Dual Mercer Kernels" tag="Thesis / Reference">
-  **1. Soft-Margin Primal Objective (Cortes &amp; Vapnik, 1995):** Given labeled pairs <InlineMath latex="(\mathbf{x}_i, y_i)" /> with <InlineMath latex="y_i \in \{-1, +1\}" />, maximizing the geometric margin <InlineMath latex="2 / \|\mathbf{w}\|_2" /> while allowing slack violations <InlineMath latex="\xi_i \ge 0" /> is equivalent to the strictly convex quadratic program:
+  **1. Soft-Margin Primal Objective (Cortes &amp; Vapnik, 1995)**. Given labeled pairs <InlineMath latex="(\mathbf{x}_i, y_i)" /> with <InlineMath latex="y_i \in \{-1, +1\}" />, the SVM balances a wide margin <InlineMath latex="2 / \|\mathbf{w}\|_2" /> against the cost of violations <InlineMath latex="\xi_i \ge 0" /> by solving this convex quadratic program.
 
   <MathBlock latex="\min_{\mathbf{w}, b, \boldsymbol{\xi}} \;\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_{i=1}^{n} \xi_i \qquad \text{subject to}\quad y_i(\mathbf{w}^\top \mathbf{x}_i + b) \ge 1 - \xi_i,\;\;\xi_i \ge 0" />
 
-  Eliminating <InlineMath latex="\xi_i" /> reveals the equivalent unconstrained **L2-Regularized Hinge Loss** formulation: <InlineMath latex="\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_{i=1}^{n} \max\!\big(0,\; 1 - y_i(\mathbf{w}^\top \mathbf{x}_i + b)\big)" />. Notice that any point strictly outside the margin (<InlineMath latex="y_i f(\mathbf{x}_i) > 1" />) incurs **exact zero loss and zero gradient**, proving why interior points never move the hyperplane!
+  Eliminating <InlineMath latex="\xi_i" /> gives the equivalent unconstrained **L2-regularized hinge loss** objective <InlineMath latex="\frac{1}{2}\|\mathbf{w}\|_2^2 + C \sum_{i=1}^{n} \max\!\big(0,\; 1 - y_i(\mathbf{w}^\top \mathbf{x}_i + b)\big)" />. A point contributes zero hinge loss and zero gradient while it stays beyond the margin on the correct side, where <InlineMath latex="y_i(\mathbf{w}^\top \mathbf{x}_i + b) > 1" />. Moving it inside the margin can change the fitted plane.
 
-  **2. Lagrangian Dual &amp; Kernel Substitution:** Introducing Lagrange multipliers <InlineMath latex="0 \le \alpha_i \le C" />, the optimal weight vector satisfies <InlineMath latex="\mathbf{w}^* = \sum_{i=1}^{n} \alpha_i y_i \mathbf{x}_i" />, where <InlineMath latex="\alpha_i > 0" /> holds *exclusively* for **Support Vectors**. Because both training and prediction depend only on pairwise dot products <InlineMath latex="\mathbf{x}_i^\top \mathbf{x}_j" />, replacing them with any positive semi-definite **Mercer Kernel** <InlineMath latex="K(\mathbf{x}_i, \mathbf{x}_j) = \phi(\mathbf{x}_i)^\top \phi(\mathbf{x}_j)" /> implicitly operates in high (or infinite!) dimensional Hilbert space:
+  **2. Lagrangian Dual &amp; Kernel Substitution:** Introducing Lagrange multipliers <InlineMath latex="0 \le \alpha_i \le C" />, the optimal weight vector satisfies <InlineMath latex="\mathbf{w}^* = \sum_{i=1}^{n} \alpha_i y_i \mathbf{x}_i" />, where <InlineMath latex="\alpha_i > 0" /> holds *exclusively* for **Support Vectors**. The dual training problem is
+  <MathBlock latex="\max_\alpha\ \sum_i \alpha_i-\tfrac12\sum_{i,j}\alpha_i\alpha_j y_i y_j\,\mathbf{x}_i^\top\mathbf{x}_j \quad\text{with}\quad \sum_i\alpha_i y_i=0,\;\ 0\le\alpha_i\le C" />
+
+  The only place the input coordinates appear is in the dot products. Since both this training objective and prediction use <InlineMath latex="\mathbf{x}_i^\top \mathbf{x}_j" />, replacing them with any positive semi-definite **Mercer Kernel** <InlineMath latex="K(\mathbf{x}_i, \mathbf{x}_j) = \phi(\mathbf{x}_i)^\top \phi(\mathbf{x}_j)" /> implicitly operates in high (or infinite!) dimensional Hilbert space:
 
   <MathBlock latex="K_{\text{RBF}}(\mathbf{x}, \mathbf{z}) = \exp\!\big(-\gamma\,\|\mathbf{x} - \mathbf{z}\|_2^2\big), \qquad f(\mathbf{x}) = \operatorname{sign}\!\left(\sum_{i \in \text{SV}} \alpha_i y_i\,K(\mathbf{x}_i, \mathbf{x}) + b\right)" />
 </DeepDive>
 
-<DeepDive title="See Leak-Free StandardScaler + RBF SVM in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.svm import SVC
-from sklearn.model_selection import GridSearchCV
+<DeepDive title="Tune the RBF kernel inside each fold" tag="Python">
 
-# StandardScaler is mandatory before SVC so every axis shares unit scale!
-pipe = make_pipeline(
-    StandardScaler(),
-    SVC(kernel="rbf", probability=True, random_state=42),
-)
+  The Wine dataset has three classes. Scikit-learn’s [SVC trains one classifier per pair](https://scikit-learn.org/stable/modules/svm.html#multi-class-classification), so the three contests are A against B, A against C and B against C. Each contributes a vote. A signed decision score records which side a point is on and how strongly the classifier favours it. Treating it as a probability would require a separate calibration step.
 
-# Jointly tune margin strictness C and RBF reach gamma via Cross-Validation
-grid = GridSearchCV(
-    pipe,
-    param_grid={
-        "svc__C": [0.1, 1.0, 10.0],
-        "svc__gamma": ["scale", 0.05, 0.5],
-    },
-    cv=5,
-)
-grid.fit(X_train, y_train)
-print("Best SVM params:", grid.best_params_)
-print("Support vectors used:", grid.best_estimator_.named_steps["svc"].n_support_)`}</CodeBlock>
+  Restrict the search to small values of C and inspect the number of support vectors. More support vectors generally mean more kernel comparisons for each prediction.
+
+<CodeBlock language="python" filename="support-vector-machines.py">{exampleSupportVectorMachinesPy}</CodeBlock>
 </DeepDive>
 
 ---

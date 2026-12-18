@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "cr-q1",
       "type": "multiple-choice",
-      "question": "In a three-gear chain, the middle gear turns 4 times per pedal turn (du/dx = 4), and the back wheel turns 3 times per middle-gear turn (dy/du = 3). By the Chain Rule, what is the total multiplier dy/dx?",
+      "question": "In a linked calculation x -> u -> y, increasing x raises u at rate du/dx = 5, while increasing u lowers y at rate dy/du = -2. By the Chain Rule, what is the combined rate of change dy/dx?",
       "options": [
-        "12 (multiply the linked ratios: 3 * 4 = 12)",
-        "7 (add the linked ratios: 3 + 4 = 7)",
-        "0.75 (divide 3 by 4)",
-        "1 (subtract 3 from 4)"
+        "-10, multiplying the two linked stage rates across the chain.",
+        "-0.4, dividing the outer stage rate by the inner stage rate.",
+        "3, adding the two stage rates along the sequential path.",
+        "7, summing the size of both stage rates without the minus."
       ],
       "correct": 0,
-      "explanation": "Along a single sequential chain x -> u -> y, local ratios multiply: dy/dx = (dy/du) * (du/dx) = 3 * 4 = 12.",
+      "explanation": "For sequential stages x -> u -> y, the Chain Rule multiplies local sensitivities: dy/dx = (dy/du) × (du/dx) = (-2) × 5 = -10. Adding rates applies to parallel branches, not composed stages.",
       "linkedObjective": "cr-obj-1"
     },
     {
       "id": "cr-q2",
       "type": "multiple-choice",
-      "question": "In a skip-connection block y = F(x) + x, suppose the deep neural path F(x) currently has a tiny slope of 0.02. What is the combined slope dy/dx?",
+      "question": "In a residual skip-connection block y = F(x) + x, the learned branch F(x) currently has local slope dF/dx = -1.0 at input x. What is the combined derivative dy/dx?",
       "options": [
-        "1.02 (parallel paths add: 0.02 from F(x) plus 1.00 from the direct skip path)",
-        "0.02 (the skip path is ignored during training)",
-        "0.00 (multiplying by the skip path zeroes out F(x))",
-        "50.0 (dividing 1.00 by 0.02)"
+        "-1.0, because multiplying the branch slope by the skip path gives -1.",
+        "0.0, because the branch slope of -1.0 cancels the skip slope of +1.0.",
+        "2.0, because parallel paths add the magnitudes of both branch slopes.",
+        "1.0, because the direct skip connection keeps a slope of 1 despite F(x)."
       ],
-      "correct": 0,
-      "explanation": "By the Multivariable Chain Rule, parallel paths that combine into y add their slopes together: 0.02 from F(x) plus 1.00 from the direct skip path (+x) equals 1.02!",
+      "correct": 1,
+      "explanation": "Parallel paths add their signed derivatives, giving dy/dx = dF/dx + 1 = -1.0 + 1.0 = 0.0. Although a skip connection helps when F'(x) is small or positive, a branch slope of -1.0 cancels the skip gradient down to zero.",
       "linkedObjective": "cr-obj-3"
     },
     {
       "id": "cr-q3",
       "type": "true-or-false",
-      "statement": "Reverse-Mode Chain Rule (Backpropagation) computes exact slopes for all 100 million weights of a neural network in a single backward sweep starting from the single Loss score.",
+      "statement": "For a differentiable dense network with a million weights and one scalar loss, one reverse sweep after the forward pass can compute every weight derivative. Forward mode using one coordinate direction per pass would take a million passes to do the same.",
       "correct": true,
-      "explanation": "True! Because training funnels millions of weights down to 1 single Loss score, walking backward shares the downstream slopes and finds every weight's slope in 1 sweep instead of 100 million forward passes.",
+      "explanation": "Reverse mode propagates the sensitivity of one loss to every weight. A single forward tangent along one weight coordinate supplies just that coordinate’s derivative.",
       "linkedObjective": "cr-obj-4"
     },
     {
       "id": "cr-q4",
       "type": "multiple-choice",
-      "question": "Inside a neuron y = sigmoid(w * x), why does an extreme pre-activation score (like u = 8.0) make weight updates stall?",
+      "question": "In a nested neuron u = wx and y = sigmoid(u), suppose x = 4 and w = 2.5, giving u = 10 where Sigmoid's local slope dy/du is about 0.000045. What is the overall weight sensitivity dy/dw?",
       "options": [
-        "The S-shaped sigmoid curve flattens out in its upper tail near 1.0, making its local slope dy/du nearly 0 and shrinking the Chain Rule product dy/dw = (dy/du) * (du/dw) close to zero",
-        "Weight w automatically turns into infinity",
-        "The Chain Rule stops working for positive numbers",
-        "Input x gets deleted from memory"
+        "About 4.000045, adding Sigmoid's local slope 0.000045 to du/dw = 4.",
+        "About 4.0, since du/dw = 4 dominates once Sigmoid flattens near 1.",
+        "About 0.00018, multiplying Sigmoid's flat slope 0.000045 by du/dw = 4.",
+        "About 0.00011, multiplying Sigmoid's flat slope 0.000045 by w = 2.5."
       ],
-      "correct": 0,
-      "explanation": "Because the Chain Rule multiplies local slopes together, one flat saturated sigmoid link (with slope dy/du around 0.0003) shrinks the entire learning signal dy/dw close to zero.",
+      "correct": 2,
+      "explanation": "By the Chain Rule, dy/dw = (dy/du) × (du/dw) = 0.000045 × 4 = 0.00018, because the derivative of wx with respect to w is x = 4. Even a sizable input factor of 4 gets choked near zero when multiplied by one flat saturated activation slope.",
       "linkedObjective": "cr-obj-2"
     }
   ]

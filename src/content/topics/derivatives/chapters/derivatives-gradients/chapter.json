@@ -5,9 +5,9 @@
   "slug": "derivatives-gradients",
   "title": "Derivatives, Slopes & the Gradient",
   "shortTitle": "Derivatives & Gradients",
-  "tagline": "Zoom into a curve to turn a chord into a derivative, slice a 2D bowl into partial slopes, and follow the Gradient compass downhill.",
-  "overview": "An interactive visual guide to Derivatives, Critical Points, Partial Derivatives, and the Gradient Vector for Machine Learning. Shrink step size h to snap a secant onto a tangent, compare peaks, saddles, and valleys at slope zero, slice a 2D loss surface into 1D partial derivatives, and walk downhill with the Gradient compass.",
-  "realWorldHook": "Every neural network learns by asking one single calculus question millions of times per second: if I nudge this weight slightly up, does my error go up or down?",
+  "tagline": "Can the slope be zero while the loss keeps falling?",
+  "overview": "Explore derivatives and gradients by zooming in on a curve. Compare secant and tangent slopes, find stationary points and trace a downhill step.",
+  "realWorldHook": "Two slopes look identical at this zoom. Can you predict the difference before reading the numbers?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -20,7 +20,7 @@
     {
       "id": "calc-obj-2",
       "bloom": "analyse",
-      "text": "Distinguish why slope = 0 alone can signal a Valley Minimum, a Hilltop Maximum, or a Flat Saddle Shelf that stalls naive optimizers."
+      "text": "Use nearby values to distinguish a local minimum, maximum and stationary inflection. Explain what a saddle looks like in two dimensions."
     },
     {
       "id": "calc-obj-3",
@@ -30,25 +30,25 @@
     {
       "id": "calc-obj-4",
       "bloom": "evaluate",
-      "text": "Explain why the Gradient Vector (+grad L) always points steepest uphill perpendicular to contour lines, making -grad L the steepest downhill direction for Gradient Descent."
+      "text": "Relate a nonzero gradient to steepest ascent and descent under Euclidean distance and explain what happens when the gradient vanishes."
     }
   ],
   "faq": [
     {
       "question": "What is a derivative in plain English for Machine Learning?",
-      "answer": "A derivative measures sensitivity: if you nudge one model weight slightly upward, how fast and in which direction does the prediction error change? A positive derivative means nudging up increases error (so move left!); a negative derivative means nudging up lowers error (so move right!)."
+      "answer": "A derivative measures how fast an output changes at one point. If the loss derivative is positive, a sufficiently small decrease in the weight lowers the loss. If it is negative, a sufficiently small increase lowers the loss."
     },
     {
       "question": "Why isn't slope = 0 guaranteed to be the lowest error?",
-      "answer": "The tangent line goes completely flat (slope = 0) at three distinct places: a valley minimum (curved upward), a hilltop maximum (curved downward), and a flat saddle point (flat in the middle of a slope). Deep neural networks have far more saddle points than bad local minima."
+      "answer": "Zero derivative can occur at a minimum, maximum or stationary inflection. On a surface, a saddle can have zero gradient even though one direction leads downhill."
     },
     {
       "question": "What is the difference between a Derivative and a Partial Derivative?",
       "answer": "A regular derivative measures slope for a function of a single variable f(x). A partial derivative measures slope for a multi-weight function L(w_1, w_2, ..., w_n) by holding every weight frozen except one and taking an ordinary 1D derivative along that single axis."
     },
     {
-      "question": "Why does the Gradient vector always point steepest uphill?",
-      "answer": "The directional slope along any unit direction u equals the dot product grad(L) · u = ||grad(L)|| cos(theta). By Cauchy-Schwarz, cos(theta) is maximized (+1) when u aligns with +grad(L) (steepest uphill) and minimized (-1) when u aligns with -grad(L) (steepest downhill)."
+      "question": "When does the gradient give a unique steepest direction?",
+      "answer": "For a differentiable scalar function, the slope along a unit direction is the dot product of that direction with the gradient. With Euclidean length and a nonzero gradient, alignment maximizes the slope. At zero every first-order directional slope is zero."
     }
   ],
   "sections": [
@@ -56,7 +56,7 @@
       "id": "calc-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 8,
       "contentPath": "sections/01-story.mdx",
       "title": "Derivatives, Slopes & the Gradient Explained Visually"
     },
@@ -70,13 +70,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 9,
   "difficulty": "foundational",
   "previousChapterId": "eigenvectors",
   "nextChapterId": "the-chain-rule",
   "seo": {
     "title": "Gradient Calculus & Derivatives Visualized | SeeingML",
-    "description": "Build visual intuition for derivatives, partial derivatives, and gradients: zoom into tangent slopes, inspect saddle points, and read loss contours.",
+    "description": "Explore derivatives and gradients by zooming in on a curve. Compare secant and tangent slopes, find stationary points and trace a downhill step.",
     "keywords": [
       "gradient calculus",
       "derivatives",
@@ -88,11 +88,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/derivatives-gradients/",
     "ogTitle": "Gradient Calculus & Derivatives Visualized | SeeingML",
-    "ogDescription": "Build visual intuition for derivatives, partial derivatives, and gradients: zoom into tangent slopes, inspect saddle points, and read loss contours.",
+    "ogDescription": "Explore derivatives and gradients by zooming in on a curve. Compare secant and tangent slopes, find stationary points and trace a downhill step.",
     "ogImage": "https://seeingml.com/og/derivatives-gradients.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Gradient Calculus & Derivatives Visualized | SeeingML",
-    "twitterDescription": "Build visual intuition for derivatives, partial derivatives, and gradients: zoom into tangent slopes, inspect saddle points, and read loss contours.",
+    "twitterDescription": "Explore derivatives and gradients by zooming in on a curve. Compare secant and tangent slopes, find stationary points and trace a downhill step.",
     "twitterImage": "https://seeingml.com/og/derivatives-gradients.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -104,5 +104,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { guideStyle as s } from '@lib/data/localLlmGuideData';
 
 type NodeId = 'root' | 'turn1' | 'turn2' | 'ragB';
 type PromptId = 'turn1' | 'turn2' | 'ragB';
@@ -36,27 +37,24 @@ const PROMPTS: readonly PromptSpec[] = [
   { id: 'ragB',  label: '3. RAG Branch B', path: ['root', 'ragB'] },
 ];
 
-const PREFILL_TOK_PER_SEC = 3500;
-
 interface TreeState {
   readonly activePrompt: PromptId | null;
   readonly cached: readonly NodeId[];
   readonly hits: readonly NodeId[];
   readonly misses: readonly NodeId[];
   readonly reusedPct: number;
-  readonly savedSec: number;
+  readonly computedTokens: number;
   readonly caption: string;
 }
 
 const INITIAL_STATE: TreeState = {
-  activePrompt: 'turn1',
-  cached: ['root', 'turn1'],
+  activePrompt: null,
+  cached: [],
   hits: [],
-  misses: ['root', 'turn1'],
+  misses: [],
   reusedPct: 0,
-  savedSec: 0,
-  caption:
-    'Turn 1 started on a cold cache and computed 6.3K tokens (System + Tools + Turn 1). Now click "2. Agent Turn 2"!',
+  computedTokens: 0,
+  caption: 'This prefix has no cached tokens. Send a prompt to store its path.',
 };
 
 function edgePath(parent: TreeNode, child: TreeNode): string {
@@ -69,7 +67,11 @@ function edgePath(parent: TreeNode, child: TreeNode): string {
 }
 
 export function RadixAttentionTreeLab() {
-  const [state, setState] = useState<TreeState>(INITIAL_STATE);
+  const [alternate, setAlternate] = useState(false);
+  const [original, setOriginal] = useState<TreeState>(INITIAL_STATE);
+  const [changed, setChanged] = useState<TreeState>(INITIAL_STATE);
+  const state = alternate ? changed : original;
+  const setState = alternate ? setChanged : setOriginal;
 
   function runPrompt(prompt: PromptSpec) {
     const cachedSet = new Set<NodeId>(state.cached);
@@ -91,69 +93,51 @@ export function RadixAttentionTreeLab() {
     const computedTokens = misses.reduce((sum, id) => sum + NODES[id].tokens, 0);
     const totalTokens = reusedTokens + computedTokens;
     const reusedPct = totalTokens > 0 ? Math.round((reusedTokens / totalTokens) * 100) : 0;
-    const savedSec = Number((reusedTokens / PREFILL_TOK_PER_SEC).toFixed(1));
+    const caption = hits.length === 0
+      ? `${prompt.label} starts on a cold branch. Compute all ${computedTokens} tokens.`
+      : misses.length === 0
+        ? `The whole ${reusedTokens}-token prefix matches in this example. A real runtime may still process the final token or an incomplete block.`
+        : `${prompt.label} reuses ${reusedTokens} prefix tokens and adds ${computedTokens} new tokens.`;
 
-    const caption =
-      hits.length === 0
-        ? `${prompt.label} ran on a cold branch and computed ${(computedTokens / 1000).toFixed(1)}K tokens. Click the next prompt to reuse its glowing prefix!`
-        : misses.length === 0
-          ? `${prompt.label} matched 100% from cache (${(reusedTokens / 1000).toFixed(1)}K tokens reused, ${savedSec.toFixed(1)}s saved with zero prefill)!`
-          : `${prompt.label} reused ${reusedPct}% (${(reusedTokens / 1000).toFixed(1)}K tokens) straight from the green trunk, computing only ${(computedTokens / 1000).toFixed(1)}K new tokens and saving ${savedSec.toFixed(1)}s!`;
-
-    setState({ activePrompt: prompt.id, cached: nextCached, hits, misses, reusedPct, savedSec, caption });
+    setState({ activePrompt: prompt.id, cached: nextCached, hits, misses, reusedPct, computedTokens, caption });
   }
 
   function resetTree() {
-    setState({
-      activePrompt: null,
-      cached: [],
-      hits: [],
-      misses: [],
-      reusedPct: 0,
-      savedSec: 0,
-      caption:
-        'Tree cleared to empty VRAM. Click "1. Agent Turn 1", then "2. Agent Turn 2", then "3. RAG Branch B" to watch the shared trunk light up.',
-    });
+    setOriginal(INITIAL_STATE);
+    setChanged(INITIAL_STATE);
+    setAlternate(false);
   }
 
   return (
     <section
       aria-label="SGLang RadixAttention Branching Prefix Tree Interactive Lab"
-      className="not-prose my-7 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"
+      className={s.frame}
     >
-      {/* Top Bar + 2 Scannable Numbers */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 2: SGLang RadixAttention Prefix Tree
+          <span className="text-sm font-semibold text-[var(--color-text)]">
+            RadixAttention prefix tree
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums">
           <span className="text-[var(--color-text-muted)]">
-            Prefix Reused:{' '}
-            <strong className="text-sm" style={{ color: state.reusedPct > 0 ? 'var(--color-domain-4)' : 'var(--color-text)' }}>
-              {state.reusedPct}%
-            </strong>
+            Prefix reused{' '}
+            <strong className="text-sm text-[var(--color-text)]">{state.reusedPct}%</strong>
           </span>
           <span className="text-[var(--color-text-muted)]">
-            Prefill Saved:{' '}
-            <strong className="text-sm" style={{ color: state.savedSec > 0 ? 'var(--color-domain-4)' : 'var(--color-text)' }}>
-              {state.savedSec.toFixed(1)}s
-            </strong>
+            Tokens to process{' '}
+            <strong className="text-sm text-[var(--color-text)]">{state.computedTokens}</strong>
           </span>
         </div>
       </div>
 
       <div className="px-4 pb-3 pt-3.5 sm:px-5">
         <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          <strong className="text-[var(--color-text)]">Try it:</strong> Click the 3 incoming prompts
-          in order to watch SGLang reuse the glowing green shared prefix trunk instead of
-          recomputing from scratch.
+          Send Turn 1 and Turn 2. Change the first token from A to B and repeat Turn 2. Both branches stay in memory until you reset the tree. This example assumes exact matches and no eviction.
         </p>
 
-        {/* Single Clean Control Group: 3 Request Pills + Reset Tree */}
         <div className="mb-3.5 flex flex-wrap items-center gap-2" role="group" aria-label="Incoming prompts">
           {PROMPTS.map((prompt) => {
             const isSelected = state.activePrompt === prompt.id;
@@ -163,11 +147,7 @@ export function RadixAttentionTreeLab() {
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => runPrompt(prompt)}
-                className={`min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                  isSelected
-                    ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
-                    : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-4)] hover:text-[var(--color-text)]'
-                }`}
+                className={s.option}
               >
                 {prompt.label}
               </button>
@@ -175,23 +155,45 @@ export function RadixAttentionTreeLab() {
           })}
           <button
             type="button"
+            aria-pressed={alternate}
+            onClick={() => setAlternate(value => !value)}
+            className={s.option}
+          >
+            {alternate ? 'Restore first token A' : 'Change first token to B'}
+          </button>
+          <button
+            type="button"
             onClick={resetTree}
-            className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            className={s.option}
           >
             Reset Tree
           </button>
         </div>
 
         {/* Big Illustrated Branching Prefix Tree SVG */}
+        <div className="space-y-2 sm:hidden">
+          {NODE_LIST.map(node=>{
+            const status = state.hits.includes(node.id) ? 'Reused'
+                : state.misses.includes(node.id) ? 'New'
+                : state.cached.includes(node.id) ? 'Cached' : 'Empty';
+            return <div key={node.id} style={{marginLeft:node.id==='root'?0:node.id==='turn2'?32:16}}
+              className="border-l-2 border-[var(--color-border)] pl-2">
+              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-xs">
+                <strong>{node.title}{node.id==='root'&&(alternate?' · B':' · A')}</strong>
+                <div className={s.note}>{node.tokens} tokens · {status}</div>
+              </div>
+            </div>
+          })}
+        </div>
         <svg
           viewBox="0 0 720 220"
-          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
+          className="hidden sm:block h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
           role="img"
-          aria-label={`SGLang RadixAttention prefix tree: ${state.reusedPct}% prefix reused, saving ${state.savedSec.toFixed(1)} seconds of prefill compute.`}
+          aria-label={`SGLang RadixAttention prefix tree: ${state.reusedPct}% prefix reused, ${state.computedTokens} tokens require prefill under prefix ${alternate ? "B" : "A"}.`}
         >
           <style>{`
             @keyframes radixFlow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
-            @media (prefers-reduced-motion: no-preference) { .radix-flow-edge { animation: radixFlow 1.05s linear infinite; } }
+            @media (prefers-reduced-motion: no-preference) { .radix-flow-edge { animation: radixFlow 1.05s linear 2; } }
           `}</style>
 
           {/* Branching Tree Edges */}
@@ -235,7 +237,7 @@ export function RadixAttentionTreeLab() {
                   ? 'var(--color-bg-elevated)'
                   : 'var(--color-bg-subtle)';
             const stroke = isHit ? 'var(--color-domain-4)' : isMiss ? 'var(--color-domain-5)' : 'var(--color-border)';
-            const badgeText = isHit ? 'REUSED · 0ms!' : isMiss ? 'COMPUTE' : isCached ? 'CACHED' : 'EMPTY';
+            const badgeText = isHit ? 'REUSED' : isMiss ? 'COMPUTE' : isCached ? 'CACHED' : 'EMPTY';
             const badgeColor = isHit ? 'var(--color-domain-4)' : isMiss ? 'var(--color-domain-5)' : 'var(--color-text-subtle)';
 
             return (
@@ -244,7 +246,7 @@ export function RadixAttentionTreeLab() {
                   <rect x={node.x - 3} y={node.y - 3} width={node.w + 6} height={node.h + 6} rx="13" fill="none" stroke="var(--color-domain-4)" strokeWidth="4" strokeOpacity="0.22" />
                 )}
                 <rect x={node.x} y={node.y} width={node.w} height={node.h} rx="10" fill={fill} stroke={stroke} strokeWidth={isHit || isMiss ? 2.1 : 1.2} strokeDasharray={isCached ? undefined : '5 4'} />
-                <text x={node.x + 12} y={node.y + 23} fontSize="12" fontWeight="700" fill="var(--color-text)">{node.title}</text>
+                <text x={node.x + 12} y={node.y + 23} fontSize="12" fontWeight="700" fill="var(--color-text)">{node.title}{node.id === 'root' && (alternate ? ' · B' : ' · A')}</text>
                 <text x={node.x + 12} y={node.y + 44} fontSize="10" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">{node.tokLabel}</text>
                 <text x={node.x + node.w - 11} y={node.y + 44} textAnchor="end" fontSize="9.5" fontWeight="800" fontFamily="var(--font-mono)" fill={badgeColor}>{badgeText}</text>
               </g>
@@ -254,7 +256,7 @@ export function RadixAttentionTreeLab() {
           {/* Minimal Visual Legend in Lower-Right Corner */}
           <rect x="508" y="132" width="188" height="62" rx="10" fill="var(--color-bg-subtle)" stroke="var(--color-border-subtle)" strokeWidth="1" />
           <circle cx="523" cy="148" r="4" fill="var(--color-domain-4)" />
-          <text x="534" y="151.5" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">Reused Trunk (0ms)</text>
+          <text x="534" y="151.5" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">Reused prefix</text>
           <circle cx="523" cy="164" r="4" fill="var(--color-domain-5)" />
           <text x="534" y="167.5" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">New Prefill Compute</text>
           <circle cx="523" cy="180" r="4" fill="var(--color-border)" />
@@ -262,7 +264,6 @@ export function RadixAttentionTreeLab() {
         </svg>
       </div>
 
-      {/* Fixed-Height Dynamic 1-Line Caption (CLS = 0) */}
       <div className="flex min-h-[48px] items-center border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2.5 sm:px-5">
         <p aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
           {state.caption}

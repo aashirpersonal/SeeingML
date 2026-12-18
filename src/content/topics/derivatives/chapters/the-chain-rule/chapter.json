@@ -5,9 +5,9 @@
   "slug": "the-chain-rule",
   "title": "The Chain Rule",
   "shortTitle": "The Chain Rule",
-  "tagline": "Feel the Chain Rule as linked spinning gears, trace gradients through a real sigmoid neuron, and see why skip connections and Backprop work.",
-  "overview": "An interactive visual guide to the Chain Rule and Multivariable Chain Rule for Machine Learning. Spin interlocking gears to multiply local derivatives, trace forward and backward signals through a sigmoid neuron, toggle Transformer residual skip branches, and see why Reverse-Mode Chain Rule (Backpropagation) beats Forward-Mode by billions.",
-  "realWorldHook": "Backpropagation is not a separate algorithm from calculus: it is literally the Chain Rule walked backward from a single scalar Loss through billions of weights in one pass.",
+  "tagline": "Two gears multiply a change. What happens when two paths bring it back together?",
+  "overview": "Explore the chain rule with gears and a sigmoid neuron. Add branch derivatives, test a skip connection and compare forward and reverse differentiation.",
+  "realWorldHook": "One turn drives two more gears. Trace the same multiplication through a neural network.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,18 +25,18 @@
     {
       "id": "cr-obj-3",
       "bloom": "analyse",
-      "text": "Apply the Multivariable Chain Rule to branching graphs (multiply along each path, then sum across parallel paths) to explain why Residual Skip Connections prevent vanishing gradients."
+      "text": "Add contributions from parallel paths and predict when a residual connection will reinforce or cancel a branch gradient."
     },
     {
       "id": "cr-obj-4",
       "bloom": "evaluate",
-      "text": "Explain why Reverse-Mode Automatic Differentiation (Backpropagation) outperforms Forward-Mode by a factor of N when mapping N parameters to 1 scalar loss."
+      "text": "Compare sweep counts for one-direction forward mode and reverse mode with many parameters and one scalar output."
     }
   ],
   "faq": [
     {
       "question": "What is the chain rule and when do you use it?",
-      "answer": "The chain rule calculates the derivative of a nested (composite) function f(g(x)) by multiplying the outer rate of change by the inner rate of change: f'(g(x)) * g'(x). Use it whenever one variable passes through a sequence of functions, such as layers inside a neural network during backpropagation."
+      "answer": "Use the chain rule when one function takes another function’s output as its input. For f(g(x)), multiply f′(g(x)) by g′(x). Evaluate each derivative at the input that function actually receives."
     },
     {
       "question": "How do you apply the chain rule step by step?",
@@ -44,19 +44,19 @@
     },
     {
       "question": "What is the Chain Rule in plain English?",
-      "answer": "When one variable drives a second, which drives a third (x -> u -> y), the total sensitivity dy/dx simply multiplies the step-by-step gear ratios: (dy/du) * (du/dx). If u moves 3x faster than x, and y moves 2x faster than u, then y moves 6x faster than x."
+      "answer": "When one change drives another, multiply their local rates. If the first stage doubles a small change and the second triples it, the combined response is six times the original change."
     },
     {
       "question": "What happens in the Multivariable Chain Rule when a variable splits into multiple branches?",
-      "answer": "Multiply local slopes along each individual path from input to output, and then ADD all parallel paths together. In ResNets and Transformers (y = F(x) + x), adding the identity skip path (+1.0) guarantees gradients flow backward cleanly even if F(x) has a tiny derivative."
+      "answer": "Multiply local derivatives along a path and add the contributions of parallel paths. In y = F(x) + x, the identity contributes one. If the other slope is negative one, the contributions cancel."
     },
     {
       "question": "How is the Chain Rule connected to Backpropagation?",
-      "answer": "Backpropagation IS Reverse-Mode Automatic Differentiation of the Chain Rule. Instead of differentiating one weight at a time forward from inputs, Backprop starts at the single scalar Loss (dL/dL = 1) and applies the Chain Rule backward once to get every weight's exact gradient simultaneously."
+      "answer": "After the forward evaluation, backpropagation applies the chain rule in reverse. It reuses intermediate values and adds contributions across paths to compute the gradient of a scalar loss."
     },
     {
       "question": "Why does a saturated sigmoid neuron kill gradients in the Chain Rule?",
-      "answer": "Because the Chain Rule multiplies local derivatives together, one near-zero link (like sigmoid'(u) = 0.002 on the flat tail) multiplies every upstream weight's gradient down to almost zero, halting learning in early layers."
+      "answer": "A saturated sigmoid has a very small derivative, so it can attenuate a signal along that path. Other weights or paths can change the overall result."
     }
   ],
   "sections": [
@@ -64,7 +64,7 @@
       "id": "cr-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "The Chain Rule Explained Visually"
     },
@@ -78,13 +78,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": "derivatives-gradients",
   "nextChapterId": null,
   "seo": {
     "title": "Chain Rule Explained Visually & Backpropagation | SeeingML",
-    "description": "Master the chain rule visually: turn interlocking gears to see rates multiply, trace nested neurons and skip connections, and link straight to backprop.",
+    "description": "Explore the chain rule with gears and a sigmoid neuron. Add branch derivatives, test a skip connection and compare forward and reverse differentiation.",
     "keywords": [
       "chain rule",
       "chain rule calculus",
@@ -95,11 +95,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/the-chain-rule/",
     "ogTitle": "Chain Rule Explained Visually & Backpropagation | SeeingML",
-    "ogDescription": "Master the chain rule visually: turn interlocking gears to see rates multiply, trace nested neurons and skip connections, and link straight to backprop.",
+    "ogDescription": "Explore the chain rule with gears and a sigmoid neuron. Add branch derivatives, test a skip connection and compare forward and reverse differentiation.",
     "ogImage": "https://seeingml.com/og/the-chain-rule.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Chain Rule Explained Visually & Backpropagation | SeeingML",
-    "twitterDescription": "Master the chain rule visually: turn interlocking gears to see rates multiply, trace nested neurons and skip connections, and link straight to backprop.",
+    "twitterDescription": "Explore the chain rule with gears and a sigmoid neuron. Add branch derivatives, test a skip connection and compare forward and reverse differentiation.",
     "twitterImage": "https://seeingml.com/og/the-chain-rule.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -111,5 +111,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

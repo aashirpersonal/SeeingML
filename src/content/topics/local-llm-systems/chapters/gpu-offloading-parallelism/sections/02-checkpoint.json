@@ -4,50 +4,50 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Three quick real-world offloading and multi-GPU scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "gop-q1",
       "type": "multiple-choice",
-      "question": "You run a dense 80-layer model (Llama 3.3 70B Q4_K_M) with 60 layers on GPU (-ngl 60) and only 20 layers (25%) spilled into dual-channel DDR5 RAM (75 GB/s). Why does speed crash more than 4x from ~17.3 tok/s down to ~4.1 tok/s, even though 75% of the model is still on the fast GPU?",
+      "question": "Each token needs sequential reads of 30 GB from a GPU at 1,000 GB/s and 10 GB from RAM at 75 GB/s. Ignoring other costs, what time do those reads take together?",
       "options": [
-        "Because every token must wait sequentially for both GPU and CPU RAM (t_hybrid = W_gpu / BW_gpu + W_ram / BW_ram), and DDR5 is ~13x slower than RTX 4090 VRAM so the 25% RAM slice consumes over 80% of total generation time",
-        "Because llama.cpp disables CUDA cores whenever -ngl is lower than 80 and runs the entire model on CPU",
-        "Because DDR5 RAM cannot store 4-bit quantized weights without converting them back to FP32",
-        "Because PCIe 4.0 permanently caps output speed to 5 tokens per second on all multi-layer models"
+        "About 163 ms",
+        "About 40 ms",
+        "About 133 ms",
+        "About 30 ms"
       ],
       "correct": 0,
-      "explanation": "Token time adds GPU pass time (~43 ms) plus CPU RAM pass time (~194 ms on DDR5, or ~383 ms on DDR4). Because system RAM bandwidth is 13x to 26x narrower than flagship VRAM, even a 25% dense layer spill completely dominates total latency.",
+      "explanation": "The GPU needs 30 ms and the host needs about 133 ms. The reads happen in sequence, so their times add.",
       "linkedObjective": "gop-obj-1"
     },
     {
       "id": "gop-q2",
       "type": "multiple-choice",
-      "question": "Two home workstations sit on a standard 1 GbE Ethernet LAN (0.11 GB/s, 210 us latency) and you want to split an 80-layer Llama 3.3 70B model across both machines. Which parallelism mode should you pick, and why?",
+      "question": "A link takes 149 microseconds to transmit one activation plus 210 microseconds of latency per message. Compare one forward pipeline transfer with 160 serial tensor exchanges of that size. Ignore return traffic. What are the two times?",
       "options": [
-        "Tensor Parallelism (TP), because splitting every matrix across 1 GbE LAN guarantees a 2x speedup",
-        "Pipeline Parallelism (PP), because PP crosses the slow 1 GbE wire only once per node boundary (1 hop/token), whereas TP triggers 160 AllReduce wire syncs per token and collapses into a severe network stall",
-        "Both TP and PP run at identical speed on 1 GbE LAN because token generation never sends data across Ethernet",
-        "Neither works; 1 GbE Ethernet can only run models smaller than 4 GB"
+        "0.210 ms and 33.60 ms",
+        "0.359 ms and 57.44 ms",
+        "0.359 ms and 24.05 ms",
+        "0.149 ms and 23.84 ms"
       ],
       "correct": 1,
-      "explanation": "Tensor Parallelism requires 2 x layers (160) AllReduce collectives per token, which takes ~187 ms of pure wire stall on 1 GbE LAN and drops speed to ~4.5 tok/s. Pipeline Parallelism sends just one 16 KB activation vector across the boundary (~0.4 ms), preserving ~16 tok/s.",
-      "linkedObjective": "gop-obj-3"
+      "explanation": "Each message costs 359 microseconds. Multiply that time by the number of messages. A real run can overlap work and must account for return traffic.",
+      "linkedObjective": "gop-obj-4"
     },
     {
       "id": "gop-q3",
       "type": "multiple-choice",
-      "question": "Your PC has an RTX 4090 (24 GB, 1,008 GB/s) and a secondary RTX 3060 (12 GB, 360 GB/s). You want maximum speed for a 10 GB quantized 14B model, and later for a 27 GB 32B model. What is the optimal packing strategy for each?",
+      "question": "A fast GPU has room for 20 GB of weights and a slower GPU for 10 GB. Each reads at a constant rate. Reads happen in sequence, and every split adds the same delay. With whole GB groups, which plan minimizes read time for a 12 GB model and a 24 GB model run separately?",
       "options": [
-        "Split both models 50/50 across both GPUs so each card stays cool and balanced",
-        "Put the 10 GB model on the RTX 3060 alone and spill the 27 GB model into CPU RAM",
-        "Run the 10 GB model ONLY on the RTX 4090 (Fast-Subset Dominance, CUDA_VISIBLE_DEVICES=0), and pack the 27 GB model Fastest-GPU-First (--tensor-split 83,17) so 22.4 GB stays on the 4090 and only 4.6 GB spills to the 3060",
-        "Always enable Tensor Parallelism across the RTX 4090 and RTX 3060 so the 3060 accelerates the 4090"
+        "Keep 12 GB together, split 24 GB as 16 + 8",
+        "Split 12 GB as 6 + 6 and 24 GB as 14 + 10",
+        "Keep 12 GB together, split 24 GB as 20 + 4",
+        "Split 12 GB as 8 + 4 and 24 GB as 18 + 6"
       ],
       "correct": 2,
-      "explanation": "Fast-Subset Dominance says never spread a fitting model onto a slower card (putting 33% of a 10 GB model on the 3060 cuts speed by 37%). When a 27 GB model overflows the 4090, Fastest-First packing (--tensor-split 83,17) maximizes harmonic effective bandwidth (~772 GB/s vs ~632 GB/s for 67/33).",
-      "linkedObjective": "gop-obj-4"
+      "explanation": "The smaller model fits on the faster card. The larger one needs both cards. Under these assumptions, move only the 4 GB that cannot fit.",
+      "linkedObjective": "gop-obj-3"
     }
   ]
 }

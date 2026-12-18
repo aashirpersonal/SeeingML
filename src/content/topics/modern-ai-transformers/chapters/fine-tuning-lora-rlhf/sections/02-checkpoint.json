@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "pt-q1",
       "type": "multiple-choice",
-      "question": "Why does a raw Pretrained Base Model often fail to act like a helpful assistant until Supervised Fine-Tuning (SFT) and Alignment (RLHF / DPO) are applied?",
+      "question": "A pretrained model continues questions instead of answering them. You have examples of well-formed prompts paired with the replies you want. Which step directly trains on those pairs?",
       "options": [
-        "Pretraining only teaches raw internet text continuation (autocomplete), whereas SFT and Alignment explicitly teach Q&A helpfulness, honesty, and clear instruction following",
-        "Pretrained base models have zero knowledge of English grammar",
-        "Base models cannot read questions longer than five words",
-        "Pretraining never updates any model weights"
+        "Supervised instruction tuning",
+        "Continued pretraining on raw articles",
+        "Building a nearest-neighbor index",
+        "Changing the generation temperature"
       ],
       "correct": 0,
-      "explanation": "Pretraining packs vast knowledge into the model through raw next-word autocomplete; Q&A coaching (SFT) and alignment polish shape that knowledge into a helpful conversation partner.",
+      "explanation": "Supervised fine-tuning uses demonstrations of the desired response. A retrieval index supplies context and a temperature changes sampling.",
       "linkedObjective": "pt-obj-1"
     },
     {
       "id": "pt-q2",
       "type": "multiple-choice",
-      "question": "How does LoRA adapt a giant model cheaply while adding ZERO extra waiting time once deployed?",
+      "question": "A frozen 1,000 by 500 weight matrix gets a rank-4 LoRA update. How many parameters do its two trainable factors add, ignoring biases?",
       "options": [
-        "It freezes the giant base weight grid, trains two tiny skinny strips instead, and adds their combined correction into the base grid once before going live",
-        "It permanently deletes 99% of the model's layers so the model finishes sooner",
-        "It skips weight updates completely and only edits the user's prompt",
-        "It forces every reply to stop after a single word"
+        "500,000",
+        "6,000",
+        "4,000",
+        "2,000"
       ],
-      "correct": 0,
-      "explanation": "LoRA keeps the huge original grid locked and trains two skinny helper strips (often under 1% of the weights). Multiplying those two strips creates a correction with the exact same shape as the original grid, so merging them once leaves a single normal weight grid with 0 ms extra delay.",
+      "correct": 1,
+      "explanation": "The factors have shapes 1,000 × 4 and 4 × 500. Their counts add to 6,000. The original matrix stays frozen.",
       "linkedObjective": "pt-obj-2"
     },
     {
       "id": "pt-q3",
       "type": "multiple-choice",
-      "question": "Your startup's internal HR policies and pricing tables change every week, and your chatbot must quote exact current rules with source links. Should you fine-tune or use Open-Book Search (RAG)?",
+      "question": "A support bot must quote the latest return policy and link to it. The policy changes each morning. What should you try first?",
       "options": [
-        "Use RAG (Open-Book Search) so fresh documents are looked up live with source links without constantly retraining weights",
-        "Retrain a full 70B model from scratch every Monday morning",
-        "Make the chatbot reply only in short poems",
-        "Freeze last year's handbook inside the model and hope policies never change"
+        "Add examples from last year to a permanent prompt",
+        "Train an adapter once on last month’s replies",
+        "Retrieve the current policy with each relevant request",
+        "Lower the temperature until the answers repeat"
       ],
-      "correct": 0,
-      "explanation": "RAG keeps fast-changing facts external, updatable in seconds, and verifiable with source links; save LoRA fine-tuning for steady behavior, tone, or strict output format.",
+      "correct": 2,
+      "explanation": "Retrieval can supply the current document and its source. Check that the retrieved version is current and that each answer follows the evidence.",
       "linkedObjective": "pt-obj-4"
     },
     {
       "id": "pt-q4",
       "type": "true-or-false",
-      "statement": "Direct Preference Optimization (DPO) teaches a model human preferences without training a separate Judge (Reward) model.",
+      "statement": "After SFT with LoRA, a team can freeze a copy as the reference and use DPO to update only the working adapter on pairs of replies.",
       "correct": true,
-      "explanation": "True! Instead of training and juggling a separate Judge model like RLHF does, DPO shows the model a Good Reply and a Bad Reply side by side and directly nudges the Good Reply's odds up and the Bad Reply's odds down.",
+      "explanation": "DPO computes a loss from the preferred and rejected replies under both models. LoRA restricts which parameters receive updates. Neither the shared base nor the reference adapter needs to change, and there is no separate reward model to train.",
       "linkedObjective": "pt-obj-3"
     }
   ]

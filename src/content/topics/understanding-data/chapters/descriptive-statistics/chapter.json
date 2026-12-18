@@ -5,9 +5,9 @@
   "slug": "descriptive-statistics",
   "title": "Descriptive Statistics",
   "shortTitle": "Descriptive Statistics",
-  "tagline": "How to read any dataset in minutes: data types, mean vs. median, standard deviation, IQR box plots, and why averages alone can mislead.",
-  "overview": "An interactive visual guide to descriptive statistics and data foundations for machine learning. Inspect numerical vs. categorical columns in real flat listings, drag an extreme salary to feel mean vs. median, compare two delivery apps with identical averages via standard deviation and box plots, and uncover skewed and bimodal traps.",
-  "realWorldHook": "Two takeaway apps both advertise an average 25-minute delivery time. One arrives between 22 and 28 minutes every night; the other shows up in 10 minutes or leaves you hungry for an hour.",
+  "tagline": "Can two delivery services have the same average wait but different odds of missing lunch?",
+  "overview": "Two delivery apps average 25 minutes. Compare the mean, median, standard deviation and IQR, then count how many orders actually miss a lunch deadline.",
+  "realWorldHook": "Two takeaway apps quote an average of 25 minutes. You have a 35-minute lunch break. Which service would you trust?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -44,7 +44,7 @@
     },
     {
       "question": "When should I use Median instead of Mean?",
-      "answer": "Use Median whenever your data is skewed or contains extreme outliers, such as household incomes, London rents, or website session lengths. One billionaire pulls the Mean upward for everyone, while the Median stays anchored at the true middle person."
+      "answer": "A median can describe a typical salary when a few unusually high incomes pull up the mean. If you want the total payroll, you still need the mean and employee count."
     },
     {
       "question": "What is the difference between Variance and Standard Deviation?",
@@ -56,11 +56,11 @@
     },
     {
       "question": "Why does knowing data types matter before training a machine learning model?",
-      "answer": "Models treat every input as a number. Feeding nominal labels like borough names as 1, 2, 3 tricks models into inventing fake numeric ordering, whereas ordinal ratings like A, B, C have a real sequence and continuous measurements need scaling."
+      "answer": "Data type affects which summaries make sense. A shop number identifies a business. Its average is usually meaningless. An order count measures something you can add or average."
     },
     {
       "question": "Why should you always plot a histogram even after computing mean and standard deviation?",
-      "answer": "Completely different datasets (symmetric, heavily right-skewed, or bimodal with two separate peaks) can share the exact same Mean and Standard Deviation. Plotting the histogram immediately exposes clusters, gaps, and skew."
+      "answer": "Data with identical means and standard deviations can have different tails, clusters and gaps. Try more than one bin width, since a wide bar can hide a gap between groups."
     }
   ],
   "sections": [
@@ -68,7 +68,7 @@
       "id": "ds-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 8,
       "contentPath": "sections/01-story.mdx",
       "title": "Descriptive Statistics Explained Visually"
     },
@@ -82,13 +82,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 9,
   "difficulty": "foundational",
   "previousChapterId": null,
   "nextChapterId": "probability-distributions",
   "seo": {
-    "title": "Descriptive Statistics: Visual Interactive Guide | SeeingML",
-    "description": "Learn descriptive statistics visually: drag outliers to compare mean vs median, inspect standard deviation and IQR box plots, and spot skewed shapes.",
+    "title": "Descriptive Statistics, Mean, Median and Spread | SeeingML",
+    "description": "Two delivery apps average 25 minutes. Compare the mean, median, standard deviation and IQR, then count how many orders actually miss a lunch deadline.",
     "keywords": [
       "descriptive statistics",
       "what is descriptive statistics",
@@ -99,12 +99,12 @@
       "skewness"
     ],
     "canonicalUrl": "https://seeingml.com/learn/descriptive-statistics/",
-    "ogTitle": "Descriptive Statistics: Visual Interactive Guide | SeeingML",
-    "ogDescription": "Learn descriptive statistics visually: drag outliers to compare mean vs median, inspect standard deviation and IQR box plots, and spot skewed shapes.",
+    "ogTitle": "Descriptive Statistics, Mean, Median and Spread | SeeingML",
+    "ogDescription": "Two delivery apps average 25 minutes. Compare the mean, median, standard deviation and IQR, then count how many orders actually miss a lunch deadline.",
     "ogImage": "https://seeingml.com/og/descriptive-statistics.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Descriptive Statistics: Visual Interactive Guide | SeeingML",
-    "twitterDescription": "Learn descriptive statistics visually: drag outliers to compare mean vs median, inspect standard deviation and IQR box plots, and spot skewed shapes.",
+    "twitterTitle": "Descriptive Statistics, Mean, Median and Spread | SeeingML",
+    "twitterDescription": "Two delivery apps average 25 minutes. Compare the mean, median, standard deviation and IQR, then count how many orders actually miss a lunch deadline.",
     "twitterImage": "https://seeingml.com/og/descriptive-statistics.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -116,5 +116,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

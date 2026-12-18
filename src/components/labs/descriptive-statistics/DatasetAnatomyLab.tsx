@@ -125,7 +125,7 @@ export function DatasetAnatomyLab() {
                       <span className="block text-[11px] font-semibold leading-tight">{col.label}</span>
                       <span
                         className={`mt-0.5 block text-[10px] font-normal leading-tight ${
-                          active ? 'text-white/85' : 'text-[var(--color-text-subtle)]'
+                          active ? 'text-[var(--color-bg)]' : 'text-[var(--color-text-subtle)]'
                         }`}
                       >
                         {col.role}

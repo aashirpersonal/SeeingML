@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "mat-q1",
       "type": "multiple-choice",
-      "question": "An input table X holds 32 examples with 768 features each, giving shape (32, 768). You matrix-multiply it by a layer weight grid W of shape (768, 3072). What is the output shape of X @ W?",
+      "question": "An input batch X has shape (32, 512) for 32 examples and 512 input features. A PyTorch nn.Linear(512, 2048) layer stores its weight matrix W with shape (2048, 512). Which matrix product matches inner dimensions to produce the (32, 2048) batch output?",
       "options": [
-        "(32, 3072)",
-        "(768, 768)",
-        "(3072, 32)",
-        "Shape mismatch error: these two grids cannot be multiplied"
+        "X @ W aligns inner size 512 and outputs (32, 2048)",
+        "W @ X aligns inner size 512 and outputs (2048, 32)",
+        "X @ W.T aligns inner size 512 and outputs (32, 2048)",
+        "X.T @ W.T aligns inner size 512 and outputs (32, 2048)"
       ],
-      "correct": 0,
-      "explanation": "By the Golden Shape Rule, the matching inner numbers (768 and 768) pair up one-to-one and cancel out, leaving the outer dimensions (32, 3072).",
+      "correct": 2,
+      "explanation": "PyTorch stores nn.Linear weights as (output features, input features), here (2048, 512). Transposing W to (512, 2048) matches the inner dimension 512 of X (32, 512), producing output shape (32, 2048).",
       "linkedObjective": "mat-obj-4"
     },
     {
       "id": "mat-q2",
       "type": "multiple-choice",
-      "question": "A 2x2 matrix A has det(A) = 0. What happens geometrically to the 2D plane when you apply A to every point?",
+      "question": "A 2x2 matrix A with top row [2, 4] and bottom row [1, 2] has determinant 0. When you apply A to a 2D square of area 5 square meters, what happens geometrically and why does A have no inverse?",
       "options": [
-        "The entire 2D plane collapses flat onto a 1D line (or the center point), wiping out area so A cannot be undone (no inverse)",
-        "Every arrow rotates 90 degrees with no change in area",
-        "Every arrow stays exactly where it started",
-        "Every shape doubles in area"
+        "It shifts the whole square to the origin while keeping its area",
+        "It flattens onto a 1D line of area 0, merging points irreversibly",
+        "It shrinks evenly to a smaller 2D square whose area cannot double",
+        "It flips orientation while keeping area 5, preventing a clean undo"
       ],
-      "correct": 0,
-      "explanation": "A determinant of 0 means the area multiplier is 0: 2D space gets squashed flat into a lower dimension, so no undo matrix (inverse) can ever tell where the crushed points came from (the matrix is singular).",
+      "correct": 1,
+      "explanation": "The determinant scales 2D area, so det(A) = 0 collapses the 5-square-meter square onto the 1D line through [2, 1] with area 0. Because distinct 2D points merge onto the same point on that line, no inverse matrix can uniquely recover the originals.",
       "linkedObjective": "mat-obj-2"
     },
     {
       "id": "mat-q3",
       "type": "true-or-false",
-      "statement": "For any two square matrices A and B, multiplying A @ B always gives the exact same space warp as B @ A.",
-      "correct": false,
-      "explanation": "False! Matrix multiplication chains two warps in sequence, so order matters just like putting on socks then shoes versus shoes then socks. Rotating 90 degrees then shearing lands at a completely different spot than shearing first then rotating.",
+      "statement": "For a horizontal 2x stretch S and a 90-degree counterclockwise rotation R acting on column vector [1, 0], computing (R @ S) @ [1, 0] lands at [0, 2] whereas (S @ R) @ [1, 0] lands at [0, 1].",
+      "correct": true,
+      "explanation": "Matrix products chain right-to-left on column vectors: R @ S stretches [1, 0] to [2, 0] first and then rotates it to [0, 2]. Reversing to S @ R rotates [1, 0] to [0, 1] first, where horizontal stretching leaves x = 0 unchanged, showing why multiplication order matters.",
       "linkedObjective": "mat-obj-3"
     },
     {
       "id": "mat-q4",
       "type": "multiple-choice",
-      "question": "Suppose a 2x2 matrix A has top row [3, -1] and bottom row [2, 4]. Where does the East 1-step arrow i-hat = [1, 0] land after applying A?",
+      "question": "A 2x2 transformation matrix A has top row [4, -2] and bottom row [1, 5]. Applying A to column vectors as A @ v, where does the horizontal unit vector i-hat = [1, 0] land?",
       "options": [
-        "At Column 1 (left vertical column): [3, 2]",
-        "At Row 1 (top horizontal row): [3, -1]",
-        "At Column 2 (right vertical column): [-1, 4]",
-        "At the center [0, 0]"
+        "At [4, 1], which is the first column of A",
+        "At [1, 5], which is the second row of A",
+        "At [4, -2], which is the first row of A",
+        "At [-2, 5], which is the second column of A"
       ],
       "correct": 0,
-      "explanation": "A 2x2 matrix stores where the East 1-step arrow i-hat lands in Column 1 (the left vertical column) and where the North arrow j-hat lands in Column 2. Reading down Column 1 gives [3, 2].",
+      "explanation": "Multiplying A by column vector [1, 0] selects 1 times Column 1 plus 0 times Column 2, landing on [4, 1]. The columns of A record where the standard unit vectors i-hat and j-hat land, not the rows.",
       "linkedObjective": "mat-obj-1"
     }
   ]

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { guideStyle as s } from '@lib/data/localLlmGuideData';
 
 type Mode = 'static' | 'continuous';
 
@@ -57,6 +58,7 @@ const CONTINUOUS_LANES: readonly { name: string; segments: readonly Segment[] }[
     segments: [
       { id: 'cc', label: 'User C', start: 0, len: 5, kind: 'user', color: 'var(--color-domain-3)' },
       { id: 'ce', label: 'User E', start: 5, len: 4, kind: 'user', color: 'var(--color-domain-7)' },
+      { id: 'idle', label: 'Idle', start: 9, len: 1, kind: 'waste' },
     ],
   },
 ];
@@ -96,23 +98,23 @@ export function ContinuousBatchingBeltLab() {
 
   const caption = isCont
     ? clampedTick >= 10
-      ? 'Done in 10 ticks (1.7x faster): Continuous Batching slotted waiting users immediately with zero red wasted GPU slots.'
-      : 'The instant User A finishes at Tick 3, User D drops straight into Lane 1, keeping all 3 GPU lanes busy at 97%.'
+      ? 'All five requests finish in ten ticks. E finished at tick nine, so one slot still sits idle.'
+      : 'D can start on tick four as soon as A finishes. E takes the third lane on tick six.'
     : clampedTick <= 10
-      ? 'In Static Batching, Lane 1 turns into red-hatched wasted space after User A finishes while User D sits stuck in the queue.'
-      : 'Wave 2 finally starts User D and User E only after User B finishes at Tick 10, stretching the exact same work to 17 ticks.';
+      ? 'D and E must wait until B finishes, even when another lane is available.'
+      : 'D and E start together at tick eleven. Lane three stays idle for the entire second batch.';
 
   return (
     <section
       aria-label="Static versus Continuous Batching Conveyor Belt Lab"
-      className="not-prose my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"
+      className={s.frame}
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 2: Batching Conveyor Belt
+          <span className="text-sm font-semibold text-[var(--color-text)]">
+            Static and continuous batching
           </span>
         </div>
         <span className="font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
@@ -123,46 +125,35 @@ export function ContinuousBatchingBeltLab() {
       {/* Body */}
       <div className="px-4 pb-3.5 pt-3.5 sm:px-5">
         <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          <strong className="text-[var(--color-text)]">Try it:</strong> Flip Static vs. Continuous
-          Batching and press Play to see how slotting waiting users immediately erases wasted GPU
-          space.
+          Five requests use 29 slots in total. Each lane has one slot per tick. Compare both schedules at the same tick. The totals below cover the whole run.
         </p>
 
-        {/* Only 2 Controls: Scheduler Toggle + Play/Step/Reset */}
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Batching scheduler mode">
             <button
               type="button"
               aria-pressed={!isCont}
-              onClick={() => { setMode('static'); setIsPlaying(false); setTick(6); }}
-              className={`min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                !isCont
-                  ? 'border-[var(--color-domain-6)] bg-[var(--color-domain-6)] text-white'
-                  : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-6)] hover:text-[var(--color-text)]'
-              }`}
+              onClick={() => { setMode('static'); setIsPlaying(false); setTick(clampedTick); }}
+              className={s.option}
             >
               Static Batching
             </button>
             <button
               type="button"
               aria-pressed={isCont}
-              onClick={() => { setMode('continuous'); setIsPlaying(false); setTick(6); }}
-              className={`min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                isCont
-                  ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
-                  : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-4)] hover:text-[var(--color-text)]'
-              }`}
+              onClick={() => { setMode('continuous'); setIsPlaying(false); setTick(Math.min(clampedTick, 10)); }}
+              className={s.option}
             >
               Continuous Batching
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className={s.row}>
             <button
               type="button"
               aria-pressed={isPlaying}
               onClick={() => { if (clampedTick >= maxTick) setTick(1); setIsPlaying((p) => !p); }}
-              className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 font-mono text-xs font-semibold text-white hover:opacity-90"
+              className={s.option}
             >
               {isPlaying ? 'Pause' : clampedTick >= maxTick ? 'Replay' : 'Play'}
             </button>
@@ -170,26 +161,56 @@ export function ContinuousBatchingBeltLab() {
               type="button"
               disabled={clampedTick >= maxTick}
               onClick={() => { setIsPlaying(false); setTick((t) => Math.min(maxTick, t + 1)); }}
-              className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-40"
+              className={s.option}
             >
               Step
             </button>
             <button
               type="button"
               onClick={() => { setIsPlaying(false); setTick(1); }}
-              className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+              className={s.option}
             >
               Reset
             </button>
           </div>
         </div>
 
-        {/* Illustrated Conveyor Belt SVG */}
+        <label className="mb-2 flex items-center gap-3 text-xs">
+          Tick {clampedTick}
+          <input className="h-8 min-w-0 flex-1 cursor-pointer accent-[var(--color-accent)]" type="range" min={1} max={maxTick} value={clampedTick}
+            onChange={(event) => { setIsPlaying(false); setTick(Number(event.target.value)); }} />
+        </label>
+        <div className="space-y-3 sm:hidden">
+          <div className={s.note}>Queue · {waiting.map(u=>u.label).join(', ') || 'Empty'}</div>
+          {lanes.map(lane=>{
+            const current = lane.segments.find(seg=>seg.start < clampedTick && seg.start+seg.len >= clampedTick);
+            return <div key={lane.name}>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <span>{lane.name}</span>
+                <strong>{current?.kind === 'user' ? current.label : 'Idle'}</strong>
+              </div>
+              <div className="flex gap-0.5" aria-hidden="true">
+                {Array.from({length:TOTAL_COLS},(_,i)=>{
+                  const segment = lane.segments.find(seg=>seg.start <= i && seg.start+seg.len > i);
+                  return <span key={i}
+                    className={'grid h-7 flex-1 place-items-center rounded-sm border font-mono text-xs '+(clampedTick===i+1?'outline-2 outline-[var(--color-text)]':'')}
+                    style={{
+                      opacity: i>=clampedTick ? .2 : 1,
+                      borderColor:segment?.color ?? 'var(--color-border)',
+                      backgroundColor:segment?.color ? `color-mix(in srgb, ${segment.color} 24%, var(--color-bg))` : 'var(--color-bg)'
+                    }}>
+                    {segment?.kind==='user' ? segment.id.slice(1).toUpperCase() : segment ? '·' : ''}
+                  </span>
+                })}
+              </div>
+            </div>
+          })}
+        </div>
         <svg
           viewBox="0 0 720 210"
-          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
+          className="hidden sm:block h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
           role="img"
-          aria-label={`${isCont ? 'Continuous' : 'Static'} batching conveyor belt at tick ${clampedTick} of ${maxTick} across 3 GPU lanes.`}
+          aria-label={`${isCont ? 'Continuous' : 'Static'} batching conveyor belt at tick ${clampedTick} of ${maxTick} across three slots per tick. Waiting requests: ${waiting.map(u => u.label).join(", ") || "none"}.`}
         >
           <defs>
             <pattern id={hatchId} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -222,11 +243,11 @@ export function ContinuousBatchingBeltLab() {
           {/* Conveyor Belt Frame */}
           <rect x="138" y="18" width="568" height="174" rx="12" fill="var(--color-bg-subtle)" stroke="var(--color-border)" strokeWidth="1.2" />
 
-          {/* Clickable Tick Columns */}
+          {/* Tick columns */}
           {Array.from({ length: TOTAL_COLS }, (_, i) => {
             const active = i + 1 === clampedTick;
             return (
-              <g key={i} className="cursor-pointer" onClick={() => { setIsPlaying(false); setTick(Math.min(maxTick, i + 1)); }}>
+              <g key={i}>
                 <line x1={GRID_X + i * COL_W} y1="38" x2={GRID_X + i * COL_W} y2="182" stroke="var(--color-border-subtle)" strokeWidth="1" />
                 <text x={GRID_X + i * COL_W + COL_W / 2} y="32" textAnchor="middle" fontSize="8.5" fontWeight={active ? '800' : '500'} fontFamily="var(--font-mono)" fill={active ? 'var(--color-accent-text)' : 'var(--color-text-subtle)'}>
                   T{i + 1}
@@ -274,7 +295,7 @@ export function ContinuousBatchingBeltLab() {
               <line x1={GRID_X + 10 * COL_W} y1="38" x2={GRID_X + 10 * COL_W} y2="184" stroke="var(--color-domain-4)" strokeWidth="2" strokeDasharray="4 3" />
               <rect x="504" y="84" width="176" height="54" rx="10" fill="color-mix(in srgb, var(--color-domain-4) 14%, var(--color-bg))" stroke="var(--color-domain-4)" strokeWidth="1.4" />
               <text x="592" y="106" textAnchor="middle" fontSize="11" fontWeight="800" fontFamily="var(--font-mono)" fill="var(--color-domain-4)">ALL DONE AT T10</text>
-              <text x="592" y="124" textAnchor="middle" fontSize="9.5" fontWeight="600" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">7 ticks saved (1.7x)</text>
+              <text x="592" y="124" textAnchor="middle" fontSize="9.5" fontWeight="600" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">1 unused slot</text>
             </g>
           )}
 
@@ -282,24 +303,22 @@ export function ContinuousBatchingBeltLab() {
           <line x1={GRID_X + clampedTick * COL_W} y1="36" x2={GRID_X + clampedTick * COL_W} y2="186" stroke="var(--color-accent)" strokeWidth="2.2" />
         </svg>
 
-        {/* Just 2 Big Numbers */}
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="flex items-baseline justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
-            <span className="font-mono text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">GPU Busy</span>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
+            <span className="font-mono text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">Slots used</span>
             <span className="font-mono text-xl font-extrabold sm:text-2xl" style={{ color: isCont ? 'var(--color-domain-4)' : 'var(--color-domain-6)' }}>
-              {isCont ? '97%' : '57%'}
+              {29}/{maxTick * lanes.length}
             </span>
           </div>
-          <div className="flex items-baseline justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
-            <span className="font-mono text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">Total Speed</span>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
+            <span className="font-mono text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">Total ticks</span>
             <span className="font-mono text-xl font-extrabold sm:text-2xl" style={{ color: isCont ? 'var(--color-domain-4)' : 'var(--color-text)' }}>
-              {isCont ? '1.7x' : '1.0x'}
+              {maxTick}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Fixed-Height Caption Bar (CLS = 0) */}
       <div className="flex min-h-[56px] items-center border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2.5 sm:px-5">
         <p aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
           {caption}

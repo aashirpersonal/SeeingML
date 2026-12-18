@@ -132,7 +132,7 @@ export function ActivationGalleryLab() {
             onClick={() => setShowSlope((prev) => !prev)}
             className={`inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border px-3 py-1 text-xs font-semibold transition-colors ${
               showSlope
-                ? 'border-[var(--color-domain-4)] bg-[#1a8a5e] text-white'
+                ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                 : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >

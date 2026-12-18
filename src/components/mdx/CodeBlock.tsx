@@ -12,17 +12,29 @@ interface CodeBlockProps {
 export function CodeBlock({ language, filename, children }: CodeBlockProps) {
   return (
     <div className="code-block-wrapper my-6 overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)]">
-      <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-2">
-        <span className="font-[var(--font-mono)] text-xs text-[var(--color-text-subtle)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-2">
+        <span className="min-w-0 break-all font-[var(--font-mono)] text-xs text-[var(--color-text-subtle)]">
           {filename ?? ''}
         </span>
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-3">
           <span className="text-xs uppercase tracking-wide text-[var(--color-text-subtle)]">
             {language}
           </span>
+          {filename && language === 'python' && (
+            <button
+              type="button"
+              hidden
+              data-download-example={filename}
+              aria-label={`Download ${filename}`}
+              className="min-h-9 cursor-pointer text-xs text-[var(--ink-accent)] hover:underline"
+            >
+              Download
+            </button>
+          )}
           <button
             type="button"
-            className="code-block-copy-btn cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
+            aria-label={filename ? `Copy ${filename}` : `Copy ${language} example`}
+            className="code-block-copy-btn min-h-9 cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
           >
             Copy
           </button>

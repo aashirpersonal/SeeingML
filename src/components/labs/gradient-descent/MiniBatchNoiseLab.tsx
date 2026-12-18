@@ -25,25 +25,25 @@ const BATCH_META: Record<
     shortLabel: 'Full Batch',
     label: 'Full Batch (All 1M Photos per Step)',
     stepCost: 'Just 1 slow step per full pass (epoch)',
-    gpuFit: 'Overflows GPU memory on large datasets',
+    gpuFit: 'Can accumulate the full gradient in pieces',
     color: '#4aadbd',
-    note: 'Full Batch averages the slope over every single photo before taking ONE slow step per full pass (epoch). The line is glass-smooth, yet on the same GPU clock it crawls far behind Mini-Batch (dashed green) and can settle into narrow dead-end traps.',
+    note: 'A full pass supplies one gradient. The smooth line illustrates the absence of sampling noise. Its speed is hypothetical.',
   },
   mini: {
     shortLabel: 'Mini-Batch (64)',
-    label: 'Mini-Batch (64 Photos: Sweet Spot)',
-    stepCost: 'Thousands of fast steps per full pass (epoch)',
-    gpuFit: 'Fits GPU memory & keeps parallel math lanes busy!',
+    label: 'Mini-Batch (64 Photos)',
+    stepCost: '15,625 updates per million photos',
+    gpuFit: 'Can share work across 64 examples',
     color: '#4aaa80',
-    note: 'Mini-Batch is the universal standard of Deep Learning! Grabbing 32 to 256 photos at a time keeps parallel GPU math lanes running at full speed while adding just enough gentle random wobble to shake loose from narrow dead-end traps.',
+    note: 'Each update averages 64 examples. Changing which photos enter a batch can change the direction. Measure throughput on the hardware you plan to use.',
   },
   sgd1: {
     shortLabel: 'Single Example (1)',
     label: 'Single Example (1 Photo per Step)',
     stepCost: '1 noisy step after every individual photo',
-    gpuFit: 'Leaves almost all parallel GPU math lanes idle',
+    gpuFit: 'Less parallel work across examples',
     color: '#d4904a',
-    note: 'Updating weights after EVERY individual photo causes wild zig-zagging error curves (one mislabeled photo yanks the weights sideways!) and leaves almost all parallel GPU math lanes sitting idle instead of crunching batches together.',
+    note: 'One update per photo gives a single unusual example more influence over that step. Compare the fluctuations in the illustrated curves.',
   },
 };
 
@@ -120,7 +120,7 @@ export function MiniBatchNoiseLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label={`Training error over time on the same GPU for ${active.label}, with dashed comparison curves for the other two strategies`}
+          aria-label={`Illustrative training error for ${active.label}, with dashed comparison curves for the other two strategies`}
         >
           {[0, 25, 50, 75, 100].map((v) => (
             <g key={v}>
@@ -194,7 +194,7 @@ export function MiniBatchNoiseLab() {
           })}
 
           <text x={PAD.left + PW / 2} y={H - 10} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Training Time on the Same GPU (Dashed Lines = Other Strategies)
+            Illustrative progress (dashed lines show alternatives)
           </text>
         </svg>
       </div>
@@ -203,7 +203,7 @@ export function MiniBatchNoiseLab() {
         <div className="mb-3 text-xs text-[var(--color-text-muted)]">
           Tap <span className="font-semibold text-[var(--color-text)]">Full Batch</span>,{' '}
           <span className="font-semibold text-[var(--color-text)]">Mini-Batch (64)</span>, and{' '}
-          <span className="font-semibold text-[var(--color-text)]">Single Example (1)</span> above to compare speed and smoothness on the same GPU clock:
+          <span className="font-semibold text-[var(--color-text)]">Single Example (1)</span> above to compare fluctuations. These are simulated curves.
         </div>
 
         <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">

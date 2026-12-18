@@ -13,6 +13,7 @@
  *
  * Usage:
  *   npm run build && npm run generate:og
+ *   npm run generate:og -- --brand-only  (publisher logo and homepage card only)
  */
 
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
@@ -25,6 +26,13 @@ const ROOT = resolve(__dirname, '..');
 const DIST_DIR = resolve(ROOT, 'dist');
 const CONTENT_TOPICS_DIR = resolve(ROOT, 'src', 'content', 'topics');
 const OG_OUT_DIR = resolve(ROOT, 'public', 'og');
+const LOGO_FILE = resolve(ROOT, 'public', 'images', 'seeingml-logo.png');
+// The favicon is the square, dark-surface version of the eye in Logo.astro.
+const brandMark = readFileSync(resolve(ROOT, 'public', 'favicon.svg'), 'utf8').trim();
+// In the header the eye sits directly on the page, without the favicon tile.
+const cardMark = brandMark
+  .replace(/<rect\b[^>]*\/>/, '')
+  .replace('<svg ', '<svg x="61" y="47" width="58" height="58" ');
 
 // Exact warm-dark palette tokens matching src/styles/global.css
 const COLOR_TOKENS = {
@@ -215,7 +223,7 @@ function buildMosaicPanel({ items, totalGuides }) {
   `;
 }
 
-function buildOgSvg({ badgeLabel, accent, title, subtitle, footerMeta, footerUrl, rightPanelSvg }) {
+function buildOgSvg({ filename, badgeLabel, accent, title, subtitle, footerMeta, footerUrl, rightPanelSvg }) {
   const titleLen = title.length;
   const titleSize = titleLen <= 18 ? 54 : titleLen <= 28 ? 48 : 42;
   const maxTitleChars = titleLen <= 18 ? 20 : titleLen <= 28 ? 22 : 25;
@@ -273,9 +281,14 @@ function buildOgSvg({ badgeLabel, accent, title, subtitle, footerMeta, footerUrl
   <rect x="0" y="0" width="1200" height="7" fill="url(#topBar)" />
 
   <!-- Header row: Wordmark + Path badge -->
+  ${filename === 'default.png' ? `
+  ${cardMark}
+  <text x="131" y="87" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="31" fill="#f5f0e8">
+    <tspan font-weight="700" letter-spacing="-1.7">Seeing</tspan><tspan font-weight="500" letter-spacing="-1.24">ML</tspan>
+  </text>` : `
   <text x="64" y="88" font-family="Helvetica Neue, Arial, sans-serif" font-size="31" letter-spacing="-0.4">
     <tspan font-weight="300" fill="#f5f0e8">Seeing</tspan><tspan font-weight="700" fill="#a99ff0">ML</tspan>
-  </text>
+  </text>`}
 
   <g>
     <rect x="${badgeX}" y="58" width="${badgeWidth}" height="36" rx="18" fill="#231e1b" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.3" />
@@ -303,16 +316,18 @@ function buildOgSvg({ badgeLabel, accent, title, subtitle, footerMeta, footerUrl
 </svg>`;
 }
 
-function renderPng(svgMarkup, outFile) {
+function renderPng(svgMarkup, outFile, width = 1200) {
   const resvg = new Resvg(svgMarkup, {
-    fitTo: { mode: 'width', value: 1200 },
+    fitTo: { mode: 'width', value: width },
     font: {
       loadSystemFonts: true,
       defaultFontFamily: 'Helvetica Neue',
     },
   });
   const pngBuffer = resvg.render().asPng();
-  writeFileSync(outFile, pngBuffer);
+  if (!existsSync(outFile) || !readFileSync(outFile).equals(pngBuffer)) {
+    writeFileSync(outFile, pngBuffer);
+  }
   return pngBuffer.length;
 }
 
@@ -325,6 +340,7 @@ function main() {
 
   const totalGuides = chapters.length;
   const totalLabs = chapters.reduce((sum, c) => sum + (c.interactiveCount ?? 0), 0);
+  const corePaths = new Set(chapters.map((c) => c.domainId).filter((id) => id !== 'math-toolkit'));
 
   let totalBytes = 0;
   let count = 0;
@@ -337,7 +353,7 @@ function main() {
       accent: '#7c6fcd',
       title: 'Machine Learning, Explained Visually.',
       subtitle: 'Interactive ML guides, 3D labs, and free browser tools: LLM Rig Lab, LLM VRAM Calculator, and Confusion Matrix & ROC-AUC.',
-      footerMeta: '5 Core Paths + Math Toolkit + 3 Free ML Tools · Zero signup',
+      footerMeta: `${corePaths.size} Core Paths + Math Toolkit + 3 Free ML Tools · Zero signup`,
       footerUrl: 'seeingml.com',
       rightPanelSvg: buildVisualPanel({
         visualInner: variants.get('how-machines-learn') ?? '',
@@ -449,11 +465,18 @@ function main() {
     },
   ];
 
+  renderPng(brandMark, LOGO_FILE, 512);
+  const brandOnly = process.argv.includes('--brand-only');
   for (const card of siteCards) {
+    if (brandOnly && card.filename !== 'default.png') continue;
     const svg = buildOgSvg(card);
     const bytes = renderPng(svg, resolve(OG_OUT_DIR, card.filename));
     totalBytes += bytes;
     count++;
+  }
+  if (brandOnly) {
+    console.log('Generated the publisher logo and public/og/default.png.');
+    return;
   }
 
   // 2. All individual guide OG cards

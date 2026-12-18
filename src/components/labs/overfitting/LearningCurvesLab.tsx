@@ -86,14 +86,14 @@ export function LearningCurvesLab() {
             onClick={() => setScenario('overfit')}
             className={`inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               scenario === 'overfit'
-                ? 'bg-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             <span
               className="inline-block h-2 w-2 rounded-full"
               style={{
-                backgroundColor: scenario === 'overfit' ? '#ffffff' : 'var(--color-domain-6)',
+                backgroundColor: scenario === 'overfit' ? 'var(--color-bg)' : 'var(--color-domain-6)',
               }}
               aria-hidden="true"
             />
@@ -105,14 +105,14 @@ export function LearningCurvesLab() {
             onClick={() => setScenario('underfit')}
             className={`inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               scenario === 'underfit'
-                ? 'bg-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             <span
               className="inline-block h-2 w-2 rounded-full"
               style={{
-                backgroundColor: scenario === 'underfit' ? '#ffffff' : 'var(--color-domain-5)',
+                backgroundColor: scenario === 'underfit' ? 'var(--color-bg)' : 'var(--color-domain-5)',
               }}
               aria-hidden="true"
             />

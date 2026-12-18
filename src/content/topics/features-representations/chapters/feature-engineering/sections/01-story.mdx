@@ -4,114 +4,151 @@ chapterId: "feature-engineering"
 type: "narrative"
 order: 1
 title: "Feature Engineering and Selection Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 12
 keyPoints:
-  - "Better clues usually beat bigger algorithms. Wrapping cyclical hours onto clock-rim coordinates (sin and cos) and combining clues (Width x Length) lets simple models shine."
-  - "Pearson correlation r only spots straight-line relationships. A crisp curved U-shape can score r = 0.00 while still being 100% predictive."
-  - "Redundant twin columns (like Area in m² alongside Area in sq ft) trigger multicollinearity, making linear weights swing wildly on tiny sample shifts."
-  - "Prune noisy junk columns using only your practice (training) rows, for example with Lasso (L1) shrinkage, so weak clues drop to exact zero without leaking test answers."
+  - "Sine and cosine place midnight next to 23:00. Adding area lets the value of an extra metre of width depend on the length of a room."
+  - "Pearson correlation measures linear association. A symmetric U-shaped relationship can have zero correlation even when one variable determines the other."
+  - "With two nearly equivalent measurements, individual coefficients can change substantially while their combined prediction barely moves."
+  - "Fit scaling and feature selection inside each training fold. Use validation results to choose a penalty and reserve the test set for the final evaluation."
 ---
 
+import exampleFeatureEngineeringPy from './feature-engineering.py?raw';
 import { CyclicalTimeLab } from '@components/labs/feature-engineering/CyclicalTimeLab';
 import { CorrelationExplorerLab } from '@components/labs/feature-engineering/CorrelationExplorerLab';
 import { CollinearityTwinLab } from '@components/labs/feature-engineering/CollinearityTwinLab';
 import { LassoFeatureSelectionLab } from '@components/labs/feature-engineering/LassoFeatureSelectionLab';
 
-The biggest accuracy jumps on real-world spreadsheets rarely come from a fancier algorithm: they come from giving your model clearer clues! Turning raw spreadsheet columns into smarter, easier-to-read clues is called **feature engineering**, and it routinely beats throwing a massive model at raw numbers.
+**Feature engineering** creates useful inputs from raw data. **Feature selection** chooses which inputs to keep. A courier’s pickup times show why it matters how you represent a single column.
 
-Consider two everyday examples:
-1. **Wrapping a clock around midnight:** On a plain `0 to 23` number line, `23:00` (11 PM) and `01:00` (1 AM) look 22 hours apart, even though they are only 2 hours apart! Placing each hour around a 24-hour clock rim turns time into two simple coordinates: **Horizontal Left/Right (`sin`)** and **Vertical Top/Bottom (`cos`)**. Now `23:00` and `01:00` sit right next to each other across the top of the clock, just like December and January on a 12-month calendar!
-2. **Combining clues (Interactions):** Sometimes two clues only unlock the real answer when multiplied together. A straight-line model given `Width` and `Length` separately struggles to price rooms accurately, until you add one combined clue: `Area = Width × Length`.
+Two examples use the same idea. Give the model a relationship it would otherwise have to infer.
+1. **Time of day.** The raw numbers put 23:00 and 01:00 twenty-two hours apart. On a clock the gap is two hours. [Sine and cosine features](https://scikit-learn.org/stable/auto_examples/applications/plot_cyclical_feature_engineering.html) give each hour two coordinates on that circle.
+2. **Room size.** At a fixed price per square metre, an extra metre of width is worth more in a longer room. A new area column lets a linear model use that interaction.
 
-Try both transformations below.
+Compare the cosine values at 23:00 and 01:00. Which coordinate distinguishes the two times? Then switch to the rooms. Before adding area, find the room with the largest price miss.
 
 <div id="cyclical-interactions" class="scroll-mt-24"></div>
 
 <CyclicalTimeLab client:load />
 
+For hour h, use the angle 2πh / 24. In sine and cosine order, 23:00 becomes **[−0.259, 0.966]** and 01:00 becomes **[0.259, 0.966]**. Cosine alone merges the two pickups. Sine alone merges noon with midnight. Keep both coordinates when a courier’s demand can differ on either side of midnight.
+
+In the room example, the first rule underprices the 12 m by 8 m room by £120k. It values an extra metre of width at £50k in every room. At £10k per square metre, an extra metre of width in this room adds eight square metres, worth £80k. The area rule fits these examples exactly because we set their prices using area.
+
 ---
 
 ## Measuring linear links (and avoiding the r = 0.00 trap)
 
-When a spreadsheet holds dozens of columns, you want to see which clues move together with the answer you are trying to predict. One fast check is **Pearson correlation (`r`)**, a straight-line score running from `-1.0` (perfect downward slope) through `0.0` (no straight-line trend) to `+1.0` (perfect upward slope).
+Real prices depend on other factors too. How would you tell which features to keep? **Pearson correlation** measures how closely two quantities follow a straight line, from −1 for a perfect downward trend to +1 for a perfect upward trend.
 
-Watch out for a classic catch: because `r` only looks for a *straight line*, a strong curved pattern can fool it completely! For instance, if a factory machine breaks down whenever the room is *too cold* OR *too hot*, the downward left slope and upward right slope cancel out to `r = 0.00`.
+Suppose a machine fails in very cold and very hot rooms but works well in between. If the observations are arranged symmetrically around the best temperature, the two trends can cancel. Does a small correlation settle whether temperature is useful?
 
 Drag the correlation slider below to calibrate your eye, then click **Show r = 0.00 Curved Trap!** to see why you should always look at a plot before deleting a low-`r` column.
 
 <div id="correlation" class="scroll-mt-24"></div>
 
-<CorrelationExplorerLab client:load />
+<CorrelationExplorerLab client:visible={{ rootMargin: '600px' }} />
+
+Try three temperatures, 15, 20 and 25°C, with failure counts of 5, 0 and 5. Their Pearson correlation is zero. Replace temperature with **absolute distance from 20°C** and the inputs become 5, 0 and 5, a perfect linear match on these rows. If you chose 20°C by looking at failures, estimate that centre again inside each training fold. A known operating temperature specified before collecting the data can stay fixed.
 
 ---
 
+### When should you add a polynomial or interaction feature?
+
+Square the distance from 20°C and the same three inputs become 25, 0 and 25. Multiply by 0.2 and this **polynomial feature** fits all three failure counts too. At 22°C the two models disagree. The absolute distance model predicts 2 failures and the quadratic predicts 0.8 on average. Test on more temperatures before deciding which relationship carries over.
+
+An **interaction** asks a different question. If extra heat causes trouble only under heavy load, multiply the temperature deviation by a heavy-load indicator. The product is zero on light days. Including it alongside both original inputs lets a linear model learn a different temperature slope on heavy days.
+
+A decision tree can learn an interaction by splitting on load and using a different temperature threshold on each branch. A linear model on the two raw inputs has just one temperature slope. Before adding columns, ask what your model can already express.
+
+Return to the courier. To predict the next trip, two drivers with ten late deliveries each may face very different risks. Ten late out of 20 is **50%**. Ten out of 200 is **5%**. Use the ratio from completed trips and keep the trip count so a rate based on two trips can be distinguished from one based on 200. A new driver has no denominator. Mark that case explicitly and try a rate estimated from the training fleet as a fallback.
+
+Other parts of the dispatch record call for different choices. Use [one-hot indicators](/learn/one-hot-encoding/) for a small set of van types with no natural order. Record a [missing scan](/learn/data-quality-outliers/) before filling the gap. If doubling a positive parcel weight matters more than adding a kilogram, try a [log transform](/learn/probability-distributions/). Compare each change against the same model on the same validation trips.
+
+**Data leakage** occurs when an input reveals information you would lack at prediction time. Check the timestamp on every feature. Tonight’s completed journey time would leak the answer if you were predicting its delay at pickup. In the machine example, use a load forecast saved before prediction instead of tomorrow’s recorded peak load. Test those rules on later days.
+
 ## Why twin columns scramble model weights (Multicollinearity)
 
-What happens if a spreadsheet accidentally carries **two columns saying the exact same thing**, like `Floor Area (m²)` and `Floor Area (sq ft)` (`r = 0.998`)? Because both columns carry nearly identical information, a straight-line model cannot tell how to divide credit between them, a trap called **multicollinearity**.
+Imagine two floor area measurements that differ slightly because one was rounded. Their correlation is 0.998 in this example. With an exact unit conversion the correlation would be 1. Why might even a near duplicate make individual weights hard to interpret?
 
-Click **Retrain on Slightly Different Sample** below with both twins kept versus dropping the redundant `sq ft` twin. With both twins kept, tiny nudges in the training data send the `m²` weight swinging wildly from `-£164k` to `+£218k` per `m²` while the `sq ft` weight swings in the opposite direction to cancel it out. Even though the predicted price for a 50 m² flat barely changes (staying near `£200k`), the individual weights become total nonsense!
+Compare four illustrative sets of coefficients. Track the contribution from each column and their sum for a 50 m² flat. How much does the prediction change as the coefficients change sign? Repeat with just one area column. This instability from highly related inputs is called **multicollinearity**.
 
 <div id="multicollinearity" class="scroll-mt-24"></div>
 
-<CollinearityTwinLab client:load />
+<CollinearityTwinLab client:visible={{ rootMargin: '600px' }} />
+
+In Sample 1, the two contributions in thousands of pounds are 50 × 144 = 7,200 and 538 × (−13) = −6,994. The prediction is **£206k**. In Sample 2, −4,800 and about 5,003 add to **£203k**. Explaining the first coefficient as a price for an extra square metre would require holding square feet fixed while area changes. A real extension cannot do that.
+
+For two measurements of the same quantity, keep the one with more reliable units and fewer missing values. If they describe different things, such as indoor and total floor area, check whether their difference represents useful outdoor space before dropping either.
 
 ---
 
 ## Pruning junk columns automatically with Lasso (L1)
 
-Real spreadsheets often carry deadweight columns (house numbers, seller birth months, random listing weekdays) that trick a model into memorizing noise. To clear them out automatically, we can add a **weight budget**, like a tiny tax on every clue the model wants to use. Weak, noisy clues cannot justify paying the tax, so their weights get squeezed all the way to **exact zero** and automatically dropped! This automatic pruning trick is called **Lasso (L1) regularization**, and its strictness dial is written as the shrinkage penalty `λ` (lambda).
+Suppose the housing data includes the seller’s birth month. [Lasso](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Lasso.html) penalizes the sum of absolute coefficient sizes. Some fitted coefficients can become exactly zero. In this illustration each starting weight shrinks by the same amount until it reaches zero, as in a specially scaled example with orthogonal inputs.
 
-Slide the shrinkage penalty `λ` upward below and watch the three random noise columns drop to `0.00 (Pruned!)` while the three real clues survive and unseen test error falls. Then keep sliding past `26` to see what happens when the tax gets too strict.
+**Why stop exactly at zero?** Hold the other weights fixed and try moving a zero weight to 0.01 or −0.01. With a penalty strength of one, either move costs **0.01** under Lasso (L1), but just **0.0001** under a squared penalty (L2). Halve the move. The L1 cost halves and the L2 cost falls to a quarter.
+
+That gives the absolute-value penalty a sharp corner at zero. Moving away in either direction costs a fixed amount per unit from the very first step. If the best initial improvement in squared-error loss per unit cannot pay that cost, Lasso keeps the weight at zero. The squared penalty has zero slope there, so even a small nonzero loss slope can justify a tiny weight.
+
+Predict which weight reaches zero first. Compare all the validation errors as you increase `λ`. Would you keep the setting that removes the most columns? Reserve separate test examples for the final estimate.
 
 <div id="lasso-selection" class="scroll-mt-24"></div>
 
-<LassoFeatureSelectionLab client:load />
+<LassoFeatureSelectionLab client:visible={{ rootMargin: '600px' }} />
+
+Listing weekday reaches zero first, at 14. Compare two settings that retain **exactly the same columns**. At 22 the bedrooms weight is 26 and the example validation error is £16k. At 30 the weight falls to 18 and the error rises to £22k. A larger penalty can hurt predictions even when it removes no further features.
+
+With the two area columns, shrinking one can shift work to the other. The two weights may shrink at different rates, and one can even grow while the other shrinks. A zero for square feet in one fit tells you little about the value of measuring area. Check how often the model picks each column across folds.
+
+### Filter, wrapper or embedded feature selection?
+
+<ComparisonTable caption="Three ways to choose inputs for a house-price model" columns={["Method","Example","Limitation"]} rows={[
+  ["Filter","Rank each column by its correlation with price.","May miss a curve or a useful pair."],
+  ["Wrapper","Fit models with and without each group of columns and compare validation scores.","Each new subset requires another fit."],
+  ["Embedded","Let Lasso set coefficients to zero during fitting.","Correlated columns may substitute for one another."]
+]} />
+
+A wrapper can win on luck. Try hundreds of subsets on the same validation trips and one may happen to fit that week’s road closures. To estimate how the search itself performs, repeat it inside each training portion of [nested cross-validation](/learn/cross-validation/) and score the chosen subset on the untouched outer fold.
+
+[Permutation importance](https://scikit-learn.org/stable/modules/permutation_importance.html) checks an already fitted model by shuffling a feature and measuring the score change. If both area columns remain, shuffling either one alone may underestimate how much the model relies on area when the other can substitute. Compare with removing both and refitting.
 
 <Callout type="warning">
-  <strong>Golden rule: pick your clues using practice (training) rows only!</strong> Never compute correlations or filter columns across the entire spreadsheet before setting aside your unseen test rows. Peeking at unseen test rows to choose winning columns leaks the answers ahead of time and fakes an unrealistically high test score.
+  <strong>Keep the whole selection procedure inside each fold.</strong> With five folds, fit scaling, any data-driven feature rules and Lasso on four parts and score on the fifth. Repeat for each held-out part. Scaling once before Lasso’s internal cross-validation lets validation rows influence the scale. The Python example tunes a pipeline to avoid that problem.
 </Callout>
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Pearson r, Variance Inflation Factor (VIF) & Lasso L1 Selection" tag="Thesis / Reference">
-  **1. Pearson Correlation Coefficient (<InlineMath latex="r" />):** Measures strictly *linear* covariance normalized by both standard deviations:
+  **Pearson correlation.** For two nonconstant columns, divide the covariance by the product of their standard deviations.
 
   <MathBlock latex="r_{xy} = \frac{\sum_{i=1}^{n}(x_i - \bar{x})(y_i - \bar{y})}{\sqrt{\sum_{i=1}^{n}(x_i - \bar{x})^2}\sqrt{\sum_{i=1}^{n}(y_i - \bar{y})^2}} \in [-1, 1]" />
 
-  To capture monotonic non-linear trends use **Spearman's rank correlation** (<InlineMath latex="\rho" />); to capture arbitrary curves (like Lab 2's U-shape) use **Mutual Information** <InlineMath latex="I(X; Y) = \iint p(x,y)\ln\frac{p(x,y)}{p(x)p(y)}\,dx\,dy" />.
+  **Spearman’s rank correlation** can pick up monotonic trends that bend, but it can also miss a symmetric U. **Mutual information** can detect nonlinear dependence. Its estimate can be noisy with few observations. For continuous variables with a joint density, mutual information compares that density with the product of the two marginal densities.
 
-  **2. Multicollinearity & Variance Inflation Factor (VIF):** Regressing feature <InlineMath latex="x_j" /> onto all other predictors yields <InlineMath latex="R_j^2" /> and:
+  <MathBlock latex="I(X; Y) = \iint p(x,y)\ln\frac{p(x,y)}{p(x)p(y)}\,dx\,dy" />
+
+  **Variance inflation factor (VIF).** Regress one feature on the others and use the resulting coefficient of determination in
 
   <MathBlock latex="\text{VIF}_j = \frac{1}{1 - R_j^2}" />
 
-  When <InlineMath latex="R_j^2 = 0.99" />, <InlineMath latex="\text{VIF}_j = 100" />, inflating the variance of estimated slope <InlineMath latex="\hat{w}_j" /> by 100×. Values above 5 to 10 warn against interpreting individual OLS coefficients directly.
+  With <InlineMath latex="R_j^2 = 0.99" />, the variance inflation factor is 100. Under the usual homoscedastic linear model assumptions, this compares slope variance with a design in which this feature has the same spread and is orthogonal to the other predictors.
 
-  **3. Three Feature Selection Families (Guyon &amp; Elisseeff, 2003):**
-  - **Filter methods** (Pearson, Mutual Information, ANOVA F-test): fast model-free screening, may miss feature interactions.
-  - **Wrapper methods** (Recursive Feature Elimination / forward selection): evaluate subsets directly via cross-validation; accurate yet compute-heavy.
-  - **Embedded methods** (**Lasso <InlineMath latex="\ell_1" />**, tree split importance, permutation importance): select features jointly during training. Crucially, **always run feature selection strictly inside cross-validation folds** (Ambroise &amp; McLachlan, 2002) to prevent severe selection bias!
+  With only the two area columns, r = 0.998 gives VIF = 1 / (1 − 0.998²) ≈ 250. This concerns uncertainty in an individual coefficient. It says little about the prediction error for a typical flat.
+
+  **Lasso selection.** With centred inputs and target, scikit-learn minimizes
+
+  <MathBlock latex="\frac{1}{2n}\|\mathbf{y}-\mathbf{X}\mathbf{w}\|_2^2+\alpha\sum_j |w_j|" />
+
+  The code calls the penalty strength `alpha`. It plays the role of λ in the slider. The two examples use different data and scales, so their penalty values are not interchangeable.
 </DeepDive>
 
-<DeepDive title="See cyclical encoding & Lasso feature selection in Python" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LassoCV
+<DeepDive title="Encode clock time and select features with Lasso" tag="Python">
 
-# 1. Cyclical clock encoding for hour of day (0..23)
-hour = np.array([23, 0, 1, 12])
-hour_sin = np.sin(2 * np.pi * hour / 24)
-hour_cos = np.cos(2 * np.pi * hour / 24)
+  The first example compares hours on a circle. The second uses a separate dataset to choose a penalty within cross-validation. Uses NumPy and scikit-learn.
 
-# 2. Leak-free automatic feature selection with scaled LassoCV
-lasso = make_pipeline(StandardScaler(), LassoCV(cv=5, random_state=42))
-lasso.fit(X_train, y_train)
-kept = [name for name, w in zip(feature_names, lasso[-1].coef_) if abs(w) > 1e-4]
-print("Selected features:", kept)`}</CodeBlock>
+<CodeBlock language="python" filename="feature-engineering.py">{exampleFeatureEngineeringPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Final step in Path 02: compressing dozens of correlated columns cleanly**
-
-What if you have 30 correlated sensor or financial columns where *every* column carries a slice of truth, so you cannot simply drop 25 of them? Next up in [Principal Component Analysis (PCA)](/learn/principal-component-analysis/), you will rotate and compress high-dimensional clouds into a handful of super-features while keeping almost all the information.
+[Fit preprocessing and feature selection inside each training fold](https://scikit-learn.org/stable/common_pitfalls.html). A [grid search over a pipeline](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html) lets the validation rows test the whole procedure. If many correlated sensors each carry useful information, [Principal Component Analysis (PCA)](/learn/principal-component-analysis/) offers another option. How much detail can you keep in a smaller number of directions?

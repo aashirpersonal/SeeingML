@@ -5,9 +5,9 @@
   "slug": "linear-regression",
   "title": "Linear Regression",
   "shortTitle": "Linear Regression",
-  "tagline": "How a machine learns to draw the best prediction line from real examples, and when that line can be fooled.",
-  "overview": "A complete visual, interactive guide to linear regression for beginners. Drag prediction lines on London homes, see Mean Squared Error and gradient descent in action, understand R² visually, combine multiple features, and discover how outliers and curved data break straight-line models.",
-  "realWorldHook": "You see ten London flats sell this month. A friend asks what a 75 m² flat down the street is worth. How does linear regression turn ten real sales into a prediction?",
+  "tagline": "What would you offer for a 75 m² flat? Draw a line and test how sensitive your offer is to a single sale.",
+  "overview": "Fit a line to ten London flat prices. Compare your prediction with the mean, learn what R² measures and see how a single unusual sale moves the line.",
+  "realWorldHook": "One line gets close to a 76 m² sale but misses the smallest and largest homes by over £90k each. What would you change?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 5,
@@ -48,11 +48,11 @@
     },
     {
       "question": "Why do outliers affect linear regression so strongly?",
-      "answer": "Standard linear regression minimizes squared errors, so a single extreme miss creates a massive square that dominates the score. The line tilts aggressively toward the outlier just to shrink that one square."
+      "answer": "Squaring a miss gives a large error more influence. An unusual sale can change the line considerably, especially if its floor area is also unusual."
     },
     {
       "question": "When should you not use linear regression?",
-      "answer": "Avoid plain linear regression when the true relationship is curved (like used car depreciation over time), when predicting far outside the range of past data (extrapolation), or when predicting yes/no categories instead of numbers."
+      "answer": "A single straight line can miss curved patterns. Try a squared feature or a more flexible model and evaluate on unseen examples. Extrapolating far beyond observed inputs is risky. For yes/no probabilities consider logistic regression."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "lr-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 11,
       "contentPath": "sections/01-story.mdx",
       "title": "Linear Regression Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 12,
   "difficulty": "foundational",
   "previousChapterId": null,
   "nextChapterId": "logistic-regression",
   "seo": {
-    "title": "Linear Regression Explained Visually | SeeingML",
-    "description": "Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.",
+    "title": "Linear Regression, Least Squares and R² | SeeingML",
+    "description": "Fit a line to ten London flat prices. Compare your prediction with the mean, learn what R² measures and see how a single unusual sale moves the line.",
     "keywords": [
       "linear regression",
       "linear regression explained",
@@ -91,12 +91,12 @@
       "interactive machine learning"
     ],
     "canonicalUrl": "https://seeingml.com/learn/linear-regression/",
-    "ogTitle": "Linear Regression Explained Visually | SeeingML",
-    "ogDescription": "Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.",
+    "ogTitle": "Linear Regression, Least Squares and R² | SeeingML",
+    "ogDescription": "Fit a line to ten London flat prices. Compare your prediction with the mean, learn what R² measures and see how a single unusual sale moves the line.",
     "ogImage": "https://seeingml.com/og/linear-regression.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Linear Regression Explained Visually | SeeingML",
-    "twitterDescription": "Learn linear regression interactively: drag best-fit lines, minimize squared errors, explore R-squared, and test outlier limits in 5 live labs.",
+    "twitterTitle": "Linear Regression, Least Squares and R² | SeeingML",
+    "twitterDescription": "Fit a line to ten London flat prices. Compare your prediction with the mean, learn what R² measures and see how a single unusual sale moves the line.",
     "twitterImage": "https://seeingml.com/og/linear-regression.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

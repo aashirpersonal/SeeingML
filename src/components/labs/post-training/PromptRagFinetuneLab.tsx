@@ -25,8 +25,8 @@ const LADDER_RUNGS: readonly {
     id: 'prompt',
     step: 'Rung 1',
     title: 'Prompting',
-    costTag: 'Minutes, $0',
-    role: 'Clear instructions + 3 to 5 examples',
+    costTag: 'No training step',
+    role: 'Instructions and examples',
     colorVar: 'var(--color-domain-3)',
     effortLevel: 1,
   },
@@ -43,7 +43,7 @@ const LADDER_RUNGS: readonly {
     id: 'lora',
     step: 'Rung 3',
     title: 'LoRA Fine-Tuning',
-    costTag: 'Style, format & speed',
+    costTag: 'Style and format',
     role: 'Bake steady habits into model weights',
     colorVar: 'var(--color-accent)',
     effortLevel: 3,
@@ -57,7 +57,7 @@ const GOALS: readonly GoalScenario[] = [
     activeRungs: ['rag'],
     winnerLabel: 'Rung 2: Open-Book Docs (RAG)',
     winnerColorVar: 'var(--color-domain-4)',
-    why: 'Open-Book Search (RAG) pulls today\'s exact paragraphs right before the model replies, so your bot quotes current pricing and policies with clickable source links and zero retraining.',
+    why: 'Retrieve passages from the updated documents at request time. Keep source links so a reader can check that the answer follows from the passages.',
     wrongToolTrap: 'If you fine-tune on company PDFs instead, those facts freeze inside the weights, go stale the moment a policy changes, and the model can still invent wrong numbers.',
   },
   {
@@ -66,25 +66,25 @@ const GOALS: readonly GoalScenario[] = [
     activeRungs: ['prompt'],
     winnerLabel: 'Rung 1: Prompting + Examples',
     winnerColorVar: 'var(--color-domain-3)',
-    why: 'Putting clear instructions plus 3 to 5 crisp input/output examples directly in your prompt takes 10 minutes, costs $0 in GPU training, and gives you a fast baseline to test with real users.',
-    wrongToolTrap: 'Nine out of ten teams jump straight to fine-tuning way too early, burning days gathering training data before proving whether a clearer prompt already solves 90% of the job.',
+    why: 'Start with clear instructions and a few examples. Test them on requests outside the prompt. This avoids a training run, though serving the prompt can still cost money.',
+    wrongToolTrap: 'Without a baseline, you cannot tell whether collecting training data was worth the effort.',
   },
   {
     id: 'style',
-    title: '3. Lock strict brand tone, format, and fast replies',
+    title: '3. Improve a recurring style after prompting falls short',
     activeRungs: ['lora'],
     winnerLabel: 'Rung 3: LoRA Fine-Tuning',
     winnerColorVar: 'var(--color-accent)',
-    why: 'Fine-tuning shines at teaching HOW a model acts rather than memorizing changing facts: training a compact LoRA model on a few thousand clean examples locks in your exact tone, strict JSON format, and snappy response speed.',
-    wrongToolTrap: 'Stuffing a 5-page style guide into every single prompt slows responses down, raises per-message cost, and still lets the model slip out of your exact format.',
+    why: 'A LoRA adapter can learn recurring style choices from consistent demonstrations. Compare it with the original prompt on held-out requests and validate any required output structure.',
+    wrongToolTrap: 'A large style guide can add input cost. Fine-tuning can also fail to follow an exact format. Measure the failure rate for each approach.',
   },
   {
     id: 'jargon',
-    title: '4. Specialized medical or legal terms + latest rules',
+    title: '4. Use team jargon and current product rules',
     activeRungs: ['rag', 'lora'],
     winnerLabel: 'Rung 2 + Rung 3 Combo: RAG + LoRA',
     winnerColorVar: 'var(--color-domain-5)',
-    why: 'Combine both rungs! Use LoRA fine-tuning so the model speaks your specialized domain vocabulary smoothly, and plug Open-Book Search (RAG) beside it so every answer stays grounded in the exact latest clinical guideline or law.',
+    why: 'Use retrieval for changing product rules. If examples in the prompt still leave gaps in terminology, try a LoRA adapter and compare results on fresh support requests.',
     wrongToolTrap: 'Using LoRA alone risks citing outdated rules from last year, while using RAG alone can still feel awkward if the model struggles with dense domain shorthand.',
   },
 ];
@@ -103,7 +103,7 @@ export function PromptRagFinetuneLab() {
             Interactive Lab 4: Pick Your Situation -&gt; Recommended Tool
           </span>
         </div>
-        <span className="text-[11px] font-medium text-[var(--color-text-subtle)]">
+        <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
           Click a scenario to light up the right rung
         </span>
       </div>
@@ -121,7 +121,7 @@ export function PromptRagFinetuneLab() {
                 onClick={() => setSelected(g.id)}
                 className={`min-h-[42px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                   isSelected
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -134,11 +134,11 @@ export function PromptRagFinetuneLab() {
         {/* Visual 3-Step Decision Ladder */}
         <div className="mb-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+            <span className="font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
               The 3-Step Customization Ladder (Start Simple, Climb Only When Needed)
             </span>
             <span
-              className="rounded-full px-2.5 py-0.5 font-semibold text-white"
+              className="rounded-full px-2.5 py-0.5 font-semibold text-[var(--color-bg)]"
               style={{ background: active.winnerColorVar }}
             >
               Match: {active.winnerLabel}
@@ -157,23 +157,22 @@ export function PromptRagFinetuneLab() {
                     borderColor: isLit ? rung.colorVar : 'var(--color-border-subtle)',
                     borderWidth: isLit ? '2px' : '1px',
                     background: isLit ? 'var(--color-bg-elevated)' : 'var(--color-bg-subtle)',
-                    opacity: isLit ? 1 : 0.48,
                   }}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-mono text-[10px] font-bold uppercase" style={{ color: isLit ? rung.colorVar : 'var(--color-text-subtle)' }}>
+                      <span className="font-mono text-[10px] font-bold uppercase" style={{ color: isLit ? rung.colorVar : 'var(--color-text-muted)' }}>
                         {rung.step}
                       </span>
                       {isLit ? (
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold text-[var(--color-bg)]"
                           style={{ background: rung.colorVar }}
                         >
                           {isCombo ? 'Combo ✓' : 'Best Fit ✓'}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-[var(--color-text-subtle)]">Skip for now</span>
+                        <span className="text-[10px] text-[var(--color-text-muted)]">Skip for now</span>
                       )}
                     </div>
 
@@ -188,7 +187,7 @@ export function PromptRagFinetuneLab() {
 
                   {/* Effort / Setup Height Bars */}
                   <div className="mt-3 flex items-center gap-1.5 pt-2 border-t border-[var(--color-border-subtle)]">
-                    <span className="text-[10px] text-[var(--color-text-subtle)]">Setup effort:</span>
+                    <span className="text-[10px] text-[var(--color-text-muted)]">Setup effort:</span>
                     <div className="flex gap-1" aria-hidden="true">
                       {[1, 2, 3].map((lvl) => (
                         <span

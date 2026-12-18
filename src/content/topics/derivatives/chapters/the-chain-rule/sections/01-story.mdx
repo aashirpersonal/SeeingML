@@ -4,125 +4,151 @@ chapterId: "the-chain-rule"
 type: "narrative"
 order: 1
 title: "The Chain Rule Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
-  - "The Chain Rule multiplies linked gear ratios: if the middle gear turns 2× per pedal turn and the back wheel turns 3× per middle turn, the back wheel turns 2 × 3 = 6× per pedal turn (dy/dx = (dy/du)·(du/dx))."
-  - "Inside an artificial neuron, each stage only tracks its own local slope; when the raw pre-activation score falls into the flat tails of an S-shaped sigmoid curve, that near-zero slope chokes the whole chain."
-  - "When one input splits into parallel paths (Multivariable Chain Rule), multiply along each path and ADD all parallel paths together, which is how skip connections (+1.00) keep deep gradients alive."
-  - "Backpropagation is Reverse-Mode Chain Rule: sweeping backward once from 1 single Loss score finds exact slopes for millions of weights in 1 sweep instead of millions of forward passes."
+  - "The chain rule multiplies linked rates. If the middle gear turns 2× per pedal turn and the back wheel turns 3× per middle turn, the back wheel turns 2 × 3 = 6× per pedal turn (dy/dx = (dy/du)·(du/dx))."
+  - "For a sigmoid neuron, the weight derivative depends on both the input and the local slope of the sigmoid."
+  - "Multiply along each path, then add the contributions at a branch. A skip contributes one, which can reinforce or cancel the other path."
+  - "With many inputs and one loss, reverse mode can calculate every input derivative in a single backward sweep after a forward evaluation."
 ---
 
+import exampleTheChainRulePy from './the-chain-rule.py?raw';
 import { LinkedGearsLab } from '@components/labs/chain-rule/LinkedGearsLab';
 import { NestedFunctionLab } from '@components/labs/chain-rule/NestedFunctionLab';
 import { BranchingPathsLab } from '@components/labs/chain-rule/BranchingPathsLab';
 import { BackpropBridgeLab } from '@components/labs/chain-rule/BackpropBridgeLab';
 
-Picture a bicycle with **three interlocking gears**: the front pedal gear (`x`), a middle gear (`u`), and the back wheel (`y`). Every time you turn the pedals **1 full turn**, the middle gear spins **2 times**. Every time the middle gear spins once, the back wheel spins **3 times**.
+The **chain rule** says to multiply local rates of change along a path. If the input changes the output along several paths, add the contributions from those paths. That’s how [backpropagation](/learn/backpropagation/) handles a weight that affects several later calculations.
 
-How many times does the back wheel spin for 1 turn of the pedals? You do not need a calculus textbook to figure it out: `2 × 3 = 6` full turns!
+Imagine a bicycle with two stages of gearing. One pedal turn makes the middle gear turn twice. Each turn of the middle gear makes the wheel turn three times. That’s `2 × 3 = 6` wheel turns per pedal turn.
 
-Deep learning models work just like a long chain of linked gears. An input enters Layer 1, whose output feeds Layer 2, whose output feeds Layer 3, all the way to the final error score called the **Loss**. In math notation, that nested pipeline is written `L(f₃(f₂(f₁(w))))`, meaning each layer wraps around the output of the layer before it.
+Set both ratios to 2 and keep the pedal at one turn. How many times will the wheel turn if you double the first ratio? Would doubling the second instead give a different result?
 
-When we train a neural network, we ask one essential question: *if I nudge an early weight knob `w` by a tiny amount, how much does the final output `y` move?* In calculus, each single step's multiplier is called a **local slope** (or derivative), and multiplying those linked multipliers from end to end is called **The Chain Rule**.
-
-Dial the two gear ratios (`du/dx` and `dy/du`) below, then spin the pedal knob to watch the entire Chain Rule happen right in front of you!
+Try 4 and 2, then 2 and 4. Compare the middle gear and the wheel separately. Which one can tell you where you made the change?
 
 <div id="linked-gears" class="scroll-mt-24"></div>
 
 <LinkedGearsLab client:load />
 
-You already understood the Chain Rule before ever seeing the symbols: **ratios along a single chain multiply** (`dy/dx = (dy/du) · (du/dx)`).
+The middle gear turns four times in the first setup and twice in the second. The wheel turns eight times in both. On a single chain the ratios multiply, so doubling either one doubles the final result.
+
+## How to differentiate a composite function
+
+A gear ratio stays fixed, but a derivative can change with the input. For `y = (2x + 1)³`, name the inner result `u = 2x + 1`. The outer function is `y = u³`.
+
+1. Differentiate the outside with respect to its own input. This gives `dy/du = 3u²`.
+2. Differentiate the inside to get `du/dx = 2`.
+3. Multiply and substitute the inner expression. The result is `dy/dx = 6(2x + 1)²`.
+
+At `x = 1`, the inner value is 3. The outer slope is therefore 27, and the total slope is 54. Using 1 in the outer derivative would give 6. The outer function receives 3, so that is where you must measure its slope.
 
 <Callout type="insight">
-  <strong>One jammed gear stops the whole chain.</strong> Try sliding either gear ratio down to <code>0×</code> above. Because the Chain Rule multiplies ratios together, a single zero anywhere in the chain forces the total multiplier to zero. Keep that picture in mind for the next section!
+  <strong>Try a zero ratio.</strong> Set either gear ratio to <code>0×</code>. A zero factor stops the effect along this path. Later we’ll add a second path that can still carry a change.
 </Callout>
 
 ---
 
 ## How the Chain Rule Works Inside a Neural Network
 
-Now trade bicycle gears for a real artificial neuron. It takes just two linked steps:
+A neuron first multiplies an input by a weight to produce a score, the **pre-activation** `u = w × x`. A sigmoid then converts that score to `y`, a number between zero and one.
 
-1. **Multiply to get the pre-activation (`u`):** Take an input signal `x` and multiply it by an adjustable weight knob `w` (`u = w · x`). That raw score `u`, right before any squashing curve touches it, is called the **pre-activation**.
-2. **Squash through an S-shaped curve (`y = σ(u)`):** Next, the neuron turns that raw score `u` into a probability between `0` and `1` using a smooth S-shaped curve called the **sigmoid**.
-
-Look closely at how an "S" bends. Near the center (`u = 0`), the hill is steep: even a small nudge to `u` noticeably moves the output `y`. Out in the **flat tails** (when `u` grows very positive like `+5`, or very negative like `-5`), the curve flattens almost completely against `1` or `0`. Once a neuron slides into those flat tails (called **saturation**), nudging `u` barely changes `y` at all, so the curve's local slope (`dy/du`) shrinks almost to zero.
-
-Slide `w` and `x` below and watch the live dot travel along the S-curve. Then click **Flat Tail (Saturation)** to see how one flat slope at the end chokes the learning signal for the weight behind it!
+The sigmoid rises fastest near the middle and flattens out in both tails. This flattening is called **saturation**. Slide `w` and `x`, then try **Flat Tail (Saturation)**. Which of the two local slopes shrinks?
 
 <div id="nested-neuron" class="scroll-mt-24"></div>
 
-<NestedFunctionLab client:load />
+<NestedFunctionLab client:visible={{ rootMargin: '600px' }} />
 
-Notice why this chain stays so clean and modular: the multiplication step only needs its own local slope (`du/dw = x`), and the S-curve step only needs its own local slope (`dy/du`). Neither stage has to look inside the rest of the network. Each stage simply multiplies its own local slope onto the signal passing through!
+### Same prediction, different weight derivative
+
+Keep the starting input of 2 and weight of 0.5. The score is 1 and the sigmoid output is about 0.731. The sigmoid's slope is `y × (1 − y) ≈ 0.197`. For the weight derivative, multiply by the input because `du/dw = x`. That gives `dy/dw ≈ 0.393` using unrounded values.
+
+Now set both the weight and input to 1. The score stays at 1. The output and sigmoid slope stay the same too. But the weight derivative halves because its other multiplier, the input, fell from 2 to 1.
+
+<ComparisonTable caption="Differentiate with respect to the weight while holding the input fixed" columns={["Weight", "Input", "Score", "Sigmoid slope", "Weight derivative"]} rows={[
+  ["0.5", "2", "1", "0.1966", "0.3932"],
+  ["1", "1", "1", "0.1966", "0.1966"],
+  ["3", "2", "6", "0.0025", "0.0049"]
+]} />
+
+If you need the derivative with respect to the input instead, the inner slope is `du/dx = w`. At the starting settings this gives about `0.1966 × 0.5 ≈ 0.0983`. Decide which quantity you are changing before multiplying.
 
 ---
 
 ## When paths split: the Multivariable Chain Rule (& Skip Connections!)
 
-Not every chain is a single straight line. Imagine turning up your home thermostat by `1` degree (`x`). That single knob change raises your monthly electric bill (`y`) through **two separate paths at the same time**:
+Raising a thermostat setting can change both heating and fan costs. If the heater adds `$3` per degree and the fan adds `$1` per degree, the combined rate is `$4` per degree. A reduction in another cost would enter with a negative sign.
 
-- **Path A (Heater coils):** The heating coils work harder, adding `+$3` per degree.
-- **Path B (Blower fan):** The circulation fan also runs longer, adding `+$1` per degree.
+The **multivariable chain rule** works the same way. Multiply slopes along each path, then add the signed results. In the first diagram, trace Path A through both multipliers. Predict whether turning off Path B raises or lowers the total slope.
 
-What is the total impact on your bill? You simply **add both parallel effects together**: `$3 + $1 = +$4` per degree! And if a second path pulls in the opposite direction (a negative slope), adding them lets the two paths partially cancel out.
+In a simplified [residual block](https://arxiv.org/abs/1603.05027), the input takes two routes. A learned function transforms one copy. The other goes straight to the sum. [Transformers](/learn/transformers/) also use residual connections. Here the direct path contributes a slope of one.
 
-In calculus, this rule for splitting paths is called the **Multivariable Chain Rule**, and it follows one unforgettable motto: **multiply along each path, then ADD all parallel paths together**.
-
-Modern [Transformers](/learn/transformers/) and deep image models (called **ResNets**) use this exact rule to beat the flat-tail vanishing problem! Instead of forcing the learning signal through only one deep neural block `F(x)`, they split input `x` into two parallel paths that add back together (`y = F(x) + x`): the neural layers `F(x)` on top, and a direct **skip connection** (`+ x`) underneath whose local slope is always a steady `+1.00`. Even when the deep block's slope shrinks to `0.05`, adding the skip highway (`0.05 + 1.00 = 1.05`) keeps the gradient alive across hundreds of layers.
-
-Start with the simple 2-path split below, then switch to **Skip Connection (ResNet)** and toggle the Bottom Skip Branch OFF to watch the gradient collapse!
+Switch to **Skip Connection (ResNet)**. With both paths on, predict the total slope. Disable one path, then the other. Can a branch with a negative slope make the combined signal weaker than the skip alone?
 
 <div id="branching-paths" class="scroll-mt-24"></div>
 
-<BranchingPathsLab client:load />
+<BranchingPathsLab client:visible={{ rootMargin: '600px' }} />
+
+Path A contributes `3 × 2 = 6`. Path B contributes `4 × (−1) = −4`. Together they give +2. Removing B raises the slope to +6. Multiplying all four numbers together would describe a different graph with four stages in series.
+
+### Can a skip connection cancel a gradient?
+
+In the residual view, `y = F(x) + x`. The displayed slopes add to `0.05 + 1 = 1.05`, or just 0.05 with the skip disabled.
+
+For a signed example beyond the diagram, try `F(x) = −x + 7`. The sum is always 7. Its derivative is `−1 + 1 = 0`. Both paths individually respond to the input, yet the output never moves. A blocked path and two canceling paths can produce the same zero derivative for different reasons.
 
 ---
 
 ## From the Chain Rule straight to Backpropagation
 
-Now imagine a giant factory with **1,000,000 control dials** (weights) whose outputs all combine into **1 single quality score** (the final **Loss**). You need to measure how much nudging *every single dial* changes that 1 Loss score. You have two choices for running the Chain Rule:
+Think of a network with a million weights and one loss. The goal is to find a derivative for each weight. Which end would you start from?
 
-- **Walk Forward from each dial (Forward-Mode Chain Rule):** Nudge Dial 1 and trace its ripple left-to-right all the way to the Loss. That only tells you the slope for Dial 1! To learn Dial 2's slope, you must reset and trace all the way forward again. For 1,000,000 weights, that means **1,000,000 separate passes**.
-- **Walk Backward from the 1 Loss (Reverse-Mode Chain Rule, called Backpropagation):** Start at the single Loss score on the right (whose sensitivity to itself is `1`) and walk right-to-left once, multiplying by each local slope as you go. Because every dial shares the same downstream path into that single Loss, **1 single backward sweep** delivers the exact slope for all 1,000,000 weights at the exact same time!
+- **Forward mode** propagates a direction through the calculation. Track one coordinate at a time and a million weights require a million directional sweeps. This computes derivatives directly, without a finite change to the input.
+- **Reverse mode** starts after a forward evaluation. The derivative of the loss with respect to itself is one. Multiply by each local derivative as you work backward, adding contributions where paths meet. [PyTorch’s autograd engine](https://pytorch.org/blog/overview-of-pytorch-autograd-engine/) implements this traversal.
 
-That asymmetry (millions of weights funneling down to 1 single Loss) is why modern AI training runs the Chain Rule in reverse. Step through the 4-weight network below in Forward Mode first, then flip to **Reverse Mode (Backprop)** to watch all 4 slopes light up in a single sweep!
+For that one scalar loss, **one backward sweep** can give all million weight derivatives. The work still grows with the size of the graph. The forward pass [saves intermediate values](https://docs.pytorch.org/docs/stable/notes/autograd.html) needed for local slopes, such as the sigmoid output used in `y × (1 − y)`. Recomputing some values instead can save memory at the cost of extra work.
+
+Try both directions on the four-weight diagram. Count derivative sweeps. These counts cannot predict a runtime ratio, since the cost and storage of a sweep depend on the operations in the network.
 
 <div id="reverse-mode" class="scroll-mt-24"></div>
 
-<BackpropBridgeLab client:load />
+<BackpropBridgeLab client:visible={{ rootMargin: '600px' }} />
+
+### Check the four slopes by hand
+
+One calculation with the diagram’s local slopes is `h₁ = 2w₁ + 1.5w₂`, `h₂ = w₃ + 3w₄` and `L = 0.5h₁ + 0.4h₂`. Each coefficient gives the rate of change along one edge. Start at the loss and reuse 0.5 for both weights feeding the first unit and 0.4 for both feeding the second.
+
+- Through `h₁`, the derivatives are `2 × 0.5 = 1` and `1.5 × 0.5 = 0.75`.
+- Through `h₂`, they are `1 × 0.4 = 0.4` and `3 × 0.4 = 1.2`.
+
+What if `w₁` and `w₃` are two uses of the **same parameter**? Increasing it changes both hidden units. Its loss derivative is `2 × 0.5 + 1 × 0.4 = 1.4`. A shared filter in a convolutional network accumulates contributions from all the places where it was used in the same way.
+
+Suppose you only want the effect of increasing the first two weights together at equal rates. Forward mode can carry that one direction in a single sweep. The combined slope is `(2 + 1.5) × 0.5 = 1.75`. Reverse mode gives the same answer by adding the first two entries of the gradient. The choice of direction depends on which derivatives you need.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Univariate, Multivariable & Vector Jacobian Chain Rule" tag="Thesis / Reference">
-  **1. Univariate Composition:** For differentiable <InlineMath latex="y = g(u)" /> and <InlineMath latex="u = f(x)" />:
+  **1. Univariate composition** combines differentiable functions <InlineMath latex="y = g(u)" /> and <InlineMath latex="u = f(x)" />.
 
   <MathBlock latex="\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx}" />
 
-  **2. Multivariable Total Derivative (Parallel Branches):** When <InlineMath latex="y = g(u_1, \dots, u_k)" /> and each intermediate node <InlineMath latex="u_i(x)" /> depends on <InlineMath latex="x" />, sensitivities sum over every path:
+  **2. Multivariable total derivative**
+
+  When <InlineMath latex="y = g(u_1, \dots, u_k)" /> and each intermediate node <InlineMath latex="u_i(x)" /> depends on <InlineMath latex="x" />, sensitivities sum over every path.
 
   <MathBlock latex="\frac{dy}{dx} = \sum_{i=1}^{k} \frac{\partial y}{\partial u_i}\,\frac{du_i}{dx}" />
 
-  **3. Matrix Jacobian Composition (Deep Layers):** For stacked vector layers <InlineMath latex="\mathbf{x} \xrightarrow{f} \mathbf{u} \xrightarrow{g} \mathbf{y}" />, the overall Jacobian is the matrix product <InlineMath latex="\mathbf{J}_{g \circ f}(\mathbf{x}) = \mathbf{J}_g(\mathbf{u})\,\mathbf{J}_f(\mathbf{x})" />. Reverse-mode Backpropagation evaluates **vector-Jacobian products (VJPs)** from left to right starting with the scalar loss gradient, costing only <InlineMath latex="O(1)" /> backward sweeps regardless of parameter count!
+  **3. Matrix Jacobian composition**
+
+  For stacked vector layers <InlineMath latex="\mathbf{x} \xrightarrow{f} \mathbf{u} \xrightarrow{g} \mathbf{y}" />, the overall Jacobian is the matrix product <InlineMath latex="\mathbf{J}_{g \circ f}(\mathbf{x}) = \mathbf{J}_g(\mathbf{u})\,\mathbf{J}_f(\mathbf{x})" />. For a scalar loss, start with the row of loss derivatives with respect to the output. Multiply first by the Jacobian of the outer function, then by the Jacobian of the inner function. These **vector-Jacobian products (VJPs)** can be computed without storing the complete Jacobian matrices.
 </DeepDive>
 
-<DeepDive title="See Chain Rule & Residual Skip Gradients in PyTorch" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
+<DeepDive title="Add the gradients from two paths" tag="Python">
 
-x = torch.tensor(2.0, requires_grad=True)
+  Change the coefficient of the inner path from 0.05 to −1. What survives when you add the two contributions? Uses PyTorch.
 
-# Residual block: F(x) = 0.05 * x  PLUS  skip highway + x
-f_x = 0.05 * x
-y = f_x + x
-y.backward()
-
-print("Total dy/dx (0.05 + 1.00):", x.grad.item())  # 1.05`}</CodeBlock>
+<CodeBlock language="python" filename="the-chain-rule.py">{exampleTheChainRulePy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Toolkit complete! Put every piece into action**
-
-You now hold the complete visual math foundation behind modern AI: **Vectors & Dot Products**, **Span, Basis & Rank**, **Matrices & Determinants**, **Eigenvectors & PCA**, **Derivatives & Gradients**, and **The Chain Rule**!
-
-Ready to see the Chain Rule come alive inside a multi-layer neural network? Jump directly into [Backpropagation](/learn/backpropagation/), or return to the full [Curriculum Explorer](/learn/) to pick any Machine Learning or LLM path!
+Follow the entire calculation from a prediction to a weight update in [Backpropagation](/learn/backpropagation/), or return to the [Curriculum Explorer](/learn/).

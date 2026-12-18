@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "vs-q1",
       "type": "multiple-choice",
-      "question": "You add a new column Distance_miles = 0.621 * Distance_km to an existing 3-column dataset that already contains Distance_km. What happens to the Matrix Rank?",
+      "question": "A feature table has separate columns for kilograms and a delivery charge. You add a column equal to 2.205 times the kilograms column. How does the rank change?",
       "options": [
-        "It stays 3 because Distance_miles is linearly dependent on Distance_km and adds zero new dimensions",
-        "It increases to 4 because the table now has 4 columns",
-        "It drops to 1 because kilometers and miles cancel out",
-        "It becomes infinite"
+        "It increases by one",
+        "It becomes exactly three",
+        "It decreases by one",
+        "It stays the same"
       ],
-      "correct": 0,
-      "explanation": "Matrix Rank counts true independent directions, not raw columns. A rescaled copy lies strictly inside the existing span and leaves the rank unchanged (leaving one redundant column).",
-      "linkedObjective": "vs-obj-4"
+      "correct": 3,
+      "explanation": "The new column is a multiple of an existing column. It adds no independent direction, regardless of the table’s starting rank.",
+      "linkedObjective": "vs-obj-2"
     },
     {
       "id": "vs-q2",
       "type": "true-or-false",
-      "statement": "When you perform an orthonormal Change of Basis (rotating perpendicular length-1 rulers, as in PCA), the underlying data points physically shift to brand-new locations in space.",
-      "correct": false,
-      "explanation": "False! The data points stay completely fixed in physical space. Only the perpendicular rulers rotate so the points can be described more compactly.",
+      "statement": "When PCA rotates perpendicular unit-length basis axes to give a dataset new coordinates, every data point keeps the same physical position and straight-line distance to other points.",
+      "correct": true,
+      "explanation": "An orthonormal change of basis rotates the measuring rulers without stretching, squashing, or moving the underlying points. The numerical coordinates change to match the new axes while every physical position and pairwise distance stays preserved.",
       "linkedObjective": "vs-obj-3"
     },
     {
       "id": "vs-q3",
       "type": "multiple-choice",
-      "question": "What is the geometric Span of two non-zero 2D vectors v1 = [2, 1] and v2 = [-4, -2]?",
+      "question": "A robot moves on a 2D floor using any scaled combination of two non-zero direction vectors, v1 = [3, -2] and v2 = [-9, 6]. Which region of the floor can it reach from the origin?",
       "options": [
-        "A single 1D line through the origin (because v2 = -2 * v1)",
-        "The entire 2D plane",
-        "Only the single point [0, 0]",
-        "A 3D cube"
+        "A single 1D line through the origin, because v2 equals -3 times v1 on the same line",
+        "A single point at the origin [0, 0], because the opposite signs make the two vectors cancel",
+        "The entire 2D floor, because two non-zero vectors of different lengths span two axes",
+        "Half of the 2D floor, because negative entries restrict which side the robot can reach"
       ],
       "correct": 0,
-      "explanation": "Because v2 is just -2 times v1, both arrows lie on the exact same line. No linear combination a*v1 + b*v2 can ever step off that 1D rail.",
-      "linkedObjective": "vs-obj-2"
+      "explanation": "Because v2 equals -3 times v1, the two vectors are linearly dependent and point along the same straight line. Scaling and adding them can move back and forth along that 1D line through the origin, never sideways into the rest of the 2D floor.",
+      "linkedObjective": "vs-obj-1"
     },
     {
       "id": "vs-q4",
       "type": "multiple-choice",
-      "question": "A linear model already includes a constant Baseline (1) column. You turn a pet's type into three yes/no switch columns (Is_Cat, Is_Dog, Is_Bird) where every row has exactly one 1. Why should you drop one of those three switch columns?",
+      "question": "An unregularized linear regression model already includes a constant baseline (1) column. You encode each order's single shipping tier into three 0/1 columns (Standard, Express, Overnight). Why should you drop one of those three tier columns?",
       "options": [
-        "Because Is_Cat + Is_Dog + Is_Bird = 1 on every row, matching the Baseline (1) column and making one switch linearly dependent (the Dummy Variable Trap)",
-        "Because linear models can only accept at most two yes/no columns at a time",
-        "To randomly remove outliers from the spreadsheet",
-        "Because the third category always has zero weight in any machine learning model"
+        "Keeping all three columns forces the baseline to zero and shifts every prediction downward",
+        "Keeping all three columns double-counts every order and inflates the model's predictions",
+        "The three columns sum to 1 on every row, matching the baseline so many weight sets fit equally",
+        "Dropping one tier excludes rare orders that would otherwise skew the fitted baseline weight"
       ],
-      "correct": 0,
-      "explanation": "When every row has exactly one 1 across the three pet switches, their sum always equals the constant Baseline (1) column. Knowing any two switches automatically tells you the third, so dropping one removes the redundant copy and keeps the columns linearly independent.",
+      "correct": 2,
+      "explanation": "The three shipping indicators reproduce the constant column. Dropping a tier removes this dependency. Any remaining duplicates or other linear dependencies can still prevent a unique coefficient estimate.",
       "linkedObjective": "vs-obj-4"
     }
   ]

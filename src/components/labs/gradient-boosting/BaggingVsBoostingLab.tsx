@@ -7,16 +7,18 @@ const PW = W - PAD.left - PAD.right;
 const PH = H - PAD.top - PAD.bottom;
 
 function rfValErr(t: number): number {
-  // Smoothly drops and plateaus (never overfits more trees!)
   return Number((18.5 + 19 * Math.exp(-t / 18)).toFixed(2));
 }
 
 function gbValErr(t: number): number {
-  // Dives much lower (cuts bias!) until sweet spot ~42 trees, then rises if you forget to stop early
   const base = 11.4 + 27 * Math.exp(-t / 14);
   const overfit = t > 42 ? 0.0042 * (t - 42) * (t - 42) : 0;
   return Number((base + overfit).toFixed(2));
 }
+
+const BEST_ROUND = Array.from({ length: 100 }, (_, i) => i + 1).reduce(
+  (best, t) => gbValErr(t) < gbValErr(best) ? t : best,
+);
 
 export function BaggingVsBoostingLab() {
   const [trees, setTrees] = useState(10);
@@ -28,7 +30,7 @@ export function BaggingVsBoostingLab() {
   const paths = useMemo(() => {
     const rf: string[] = [];
     const gb: string[] = [];
-    for (let t = 1; t <= 100; t += 2) {
+    for (let t = 1; t <= 100; t++) {
       rf.push(`${t === 1 ? 'M' : 'L'} ${sx(t)} ${sy(rfValErr(t))}`);
       gb.push(`${t === 1 ? 'M' : 'L'} ${sx(t)} ${sy(gbValErr(t))}`);
     }
@@ -40,11 +42,11 @@ export function BaggingVsBoostingLab() {
   const treeWord = trees === 1 ? 'tree' : 'trees';
 
   const note =
-    trees < 25
-      ? `Early stage (${trees} ${treeWord}): both teams are cutting unseen test error quickly as more trees join (Random Forest: ${curRf.toFixed(1)}%, Gradient Boosting: ${curGb.toFixed(1)}%). Keep dragging right toward 42 trees!`
-      : trees <= 55
-        ? `Sweet spot (${trees} ${treeWord}): Gradient Boosting (${curGb.toFixed(1)}%) dives far below Random Forest (${curRf.toFixed(1)}%) by fixing systematic under-fitting miss (bias). Turning on "Stop Early When Test Error Rises" pauses training right around 42 trees!`
-        : `Past the sweet spot (${trees} ${treeWord}): Random Forest stays safely flat at ${curRf.toFixed(1)}%, while unconstrained Gradient Boosting climbs back up to ${curGb.toFixed(1)}% because extra trees begin memorizing random noise. Always stop early before this climb!`;
+    trees < BEST_ROUND
+      ? 'Both validation curves fall here. Follow the boosting curve to the right. Where does adding trees start to hurt?'
+      : trees === BEST_ROUND
+        ? `At ${BEST_ROUND} trees the illustrated boosting curve reaches its lowest validation error (${curGb.toFixed(2)}%). Early stopping can keep this model if later rounds fail to improve it.`
+        : `Boosting error is now ${curGb.toFixed(2)}%, up from ${gbValErr(BEST_ROUND).toFixed(2)}% at ${BEST_ROUND} trees. Choose the round on validation data and reserve separate data for the final evaluation.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -57,15 +59,15 @@ export function BaggingVsBoostingLab() {
         </div>
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
-          Random Forest: <strong className="text-[var(--color-domain-3)]">{curRf.toFixed(1)}%</strong> · Gradient Boosting:{' '}
-          <strong className="text-[var(--color-accent-text)]">{curGb.toFixed(1)}%</strong>
+          Random Forest: <strong className="text-[var(--color-domain-3)]">{curRf.toFixed(2)}%</strong> · Gradient Boosting:{' '}
+          <strong className="text-[var(--color-accent-text)]">{curGb.toFixed(2)}%</strong>
         </span>
       </div>
 
       <div className="px-4 pb-2 pt-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[var(--color-text-muted)]">
           <span>
-            <strong className="text-[var(--color-text)]">Try this:</strong> Drag from 10 to 100 trees to find the boosting sweet spot, then keep going past 55!
+            <strong className="text-[var(--color-text)]">Illustrative curves.</strong> These shapes are examples. Drag to compare how validation error changes.
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5">
@@ -78,7 +80,7 @@ export function BaggingVsBoostingLab() {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-0.5 bg-[var(--color-domain-4)]" aria-hidden="true" />
-              Stop Early (~42)
+              Best round ({BEST_ROUND})
             </span>
           </div>
         </div>
@@ -86,7 +88,7 @@ export function BaggingVsBoostingLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
-          aria-label="Unseen test error curves comparing Random Forest flat plateau against Gradient Boosting U-shaped curve"
+          aria-label="Illustrative validation error curves comparing Random Forest flat plateau against Gradient Boosting U-shaped curve"
         >
           {[10, 20, 30, 40].map((v) => (
             <g key={v}>
@@ -105,7 +107,7 @@ export function BaggingVsBoostingLab() {
             fill="var(--color-text-subtle)"
             transform={`rotate(-90 16 ${PAD.top + PH / 2})`}
           >
-            Unseen Test Error (%)
+            Validation Error (%)
           </text>
           {[1, 25, 50, 75, 100].map((t) => (
             <text key={t} x={sx(t)} y={H - 22} textAnchor="middle" fontSize="10" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)">
@@ -114,9 +116,9 @@ export function BaggingVsBoostingLab() {
           ))}
 
           {/* Optimal Early Stopping guide */}
-          <line x1={sx(42)} x2={sx(42)} y1={PAD.top} y2={PAD.top + PH} stroke="var(--color-domain-4)" strokeDasharray="4 3" strokeWidth="1.6" />
-          <text x={sx(42) + 6} y={PAD.top + 11} fontSize="10" fontWeight="600" fill="var(--color-domain-4)">
-            Stop Early When Test Error Rises (~42)
+          <line x1={sx(BEST_ROUND)} x2={sx(BEST_ROUND)} y1={PAD.top} y2={PAD.top + PH} stroke="var(--color-domain-4)" strokeDasharray="4 3" strokeWidth="1.6" />
+          <text x={sx(BEST_ROUND) + 6} y={PAD.top + 11} fontSize="10" fontWeight="600" fill="var(--color-domain-4)">
+            Boosting minimum ({BEST_ROUND})
           </text>
 
           <path d={paths.rf} fill="none" stroke="var(--color-domain-3)" strokeWidth="2.6" strokeLinecap="round" />
@@ -127,12 +129,6 @@ export function BaggingVsBoostingLab() {
           <circle cx={sx(trees)} cy={sy(curRf)} r={5.5} fill="var(--color-domain-3)" stroke="var(--color-bg)" strokeWidth="1.8" />
           <circle cx={sx(trees)} cy={sy(curGb)} r={5.5} fill="var(--color-accent)" stroke="var(--color-bg)" strokeWidth="1.8" />
 
-          <text x={PAD.left + PW - 4} y={sy(28.5)} textAnchor="end" fontSize="10.5" fontWeight="600" fill="var(--color-accent-text)">
-            Gradient Boosting (climbs if unchecked)
-          </text>
-          <text x={PAD.left + PW - 4} y={sy(14.5)} textAnchor="end" fontSize="10.5" fontWeight="600" fill="var(--color-domain-3)">
-            Random Forest (safe flat plateau)
-          </text>
           <text x={PAD.left + PW / 2} y={H - 5} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
             Number of Trees
           </text>
@@ -150,10 +146,10 @@ export function BaggingVsBoostingLab() {
             </span>
             <button
               type="button"
-              onClick={() => setTrees(42)}
+              onClick={() => setTrees(BEST_ROUND)}
               className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-domain-4)] transition-colors hover:border-[var(--color-domain-4)]"
             >
-              Jump to Sweet Spot (42)
+              Jump to best round ({BEST_ROUND})
             </button>
           </div>
         </div>

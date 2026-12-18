@@ -59,18 +59,19 @@ export function MultiHeadCausalLab() {
   const showH1 = headView === 'h1' || headView === 'both';
   const showH2 = headView === 'h2' || headView === 'both';
 
-  const causalTakeaway = causalMask
-    ? blockedWords.length > 0
-      ? `No-Peeking Mask ON for "${activeWord}": it can read past and present words (${visibleWords.join(', ')}), while future words to its right (${blockedWords.join(', ')}) are Blocked (0%). That stops the model from cheating while practicing next-word prediction!`
-      : `No-Peeking Mask ON for "${activeWord}": because "${activeWord}" is the final word in the sentence, every other word is already in the past, so it can safely read all 5 words!`
-    : `No-Peeking Mask OFF for "${activeWord}": every word can look freely both left and right across all 5 words. That is great for search and reading tasks, but forbidden when practicing writing because "${activeWord}" would peek right at the answer!`;
+  const nextWord = CAUSAL_TOKENS[activeRow + 1];
+  const causalTakeaway = !nextWord
+    ? '“High” is the final word here. There is nothing to its right, so both masks show the same row. Select “fox” to see the difference.'
+    : causalMask
+      ? `To predict “${nextWord}”, the row for “${activeWord}” can use itself and any earlier words. Later positions get zero weight, including the answer.`
+      : `With both directions open, “${activeWord}” can see “${nextWord}”. That is useful for reading a complete sentence, but would give away the next-word answer during training.`;
 
   const headsTakeaway =
     headView === 'h1'
-      ? 'Head 1 (Subject & Pronoun Specialist) focuses on who did what: linking "it" back to "fox" (74%), "rested" back to "fox" (68%), and "ran" back to "it" (61%). Switch to Head 2 or Both Heads Together to see what a second specialist catches!'
+      ? 'Follow the arc from “it” to “fox”. Here the head gives that link 74% of the weight in the “it” row. Where does “ran” look?'
       : headView === 'h2'
-        ? 'Head 2 (Description & Context Specialist) focuses on qualities and timing: linking "fox" and "rested" back to "tired", and linking "ran" back to "after". Every arc still reads strictly left-to-right (past words only)!'
-        : 'Both Heads Together! At the exact same instant, Head 1 tracks who did the action (purple arcs above) while Head 2 tracks descriptions and timing (teal arcs below). Real LLMs run 32 to 128 specialist heads side by side in every layer and combine their notes!';
+        ? 'In this head, “ran” looks back to “after”. Switch to both heads and compare the two links from “ran”.'
+        : '“Ran” can draw on “it” in one head and “after” in another. Each head has its own weights and values. The layer combines their outputs.';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -119,7 +120,7 @@ export function MultiHeadCausalLab() {
           <>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="text-xs text-[var(--color-text-muted)]">
-                <strong className="text-[var(--color-text)]">Try it:</strong> Click any word row to see what it can read!
+                <strong className="text-[var(--color-text)]">Try it:</strong> Select a row to see which words it can use.
               </div>
 
               <div
@@ -190,7 +191,7 @@ export function MultiHeadCausalLab() {
             </div>
 
             <div className="overflow-x-auto pb-1">
-              <div className="mx-auto grid w-fit grid-cols-6 gap-1.5 text-center font-mono text-xs">
+              <div className="mx-auto grid w-full max-w-[460px] grid-cols-[1.4fr_repeat(5,minmax(0,1fr))] gap-1 text-center font-mono text-[10px] sm:gap-1.5 sm:text-xs">
                 <div className="flex items-end justify-end pr-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
                   Row
                 </div>
@@ -208,7 +209,7 @@ export function MultiHeadCausalLab() {
                         type="button"
                         aria-pressed={isActiveRow}
                         onClick={() => setActiveRow(r)}
-                        className={`flex min-h-[42px] cursor-pointer items-center justify-end rounded-[var(--radius-sm)] border px-2.5 text-xs font-bold transition-colors ${
+                        className={`flex min-h-[42px] cursor-pointer items-center justify-end rounded-[var(--radius-sm)] border px-1 text-[10px] font-bold transition-colors sm:px-2.5 sm:text-xs ${
                           isActiveRow
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
                             : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
@@ -225,23 +226,23 @@ export function MultiHeadCausalLab() {
                             type="button"
                             onClick={() => setActiveRow(r)}
                             aria-label={`Row ${rowTok}, column ${colTok}: ${blocked ? 'Blocked 0%' : 'Can see'}`}
-                            className={`flex h-[42px] w-[70px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-sm)] text-[10.5px] font-semibold leading-tight transition-all ${
+                            className={`flex h-[42px] w-full cursor-pointer flex-col items-center justify-center rounded-[var(--radius-sm)] text-[10.5px] font-semibold leading-tight transition-all ${
                               blocked
                                 ? 'border border-dashed border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/12 text-[var(--color-domain-6)]'
                                 : 'border border-[var(--color-domain-4)]/50 bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]'
                             } ${
                               isActiveRow
                                 ? 'ring-2 ring-[var(--color-accent)] ring-offset-1 ring-offset-[var(--color-bg-subtle)]'
-                                : 'opacity-50 hover:opacity-85'
+                                : 'hover:underline'
                             }`}
                           >
                             {blocked ? (
                               <>
-                                <span>Blocked</span>
-                                <span className="text-[9.5px] opacity-85">(0%)</span>
+                                <span className="hidden sm:block">Blocked</span>
+                                <span className="text-[10px]">0%</span>
                               </>
                             ) : (
-                              <span>✓ Sees</span>
+                              <span>✓<span className="hidden sm:inline"> Sees</span></span>
                             )}
                           </button>
                         );
@@ -261,7 +262,7 @@ export function MultiHeadCausalLab() {
           <>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="text-xs text-[var(--color-text-muted)]">
-                <strong className="text-[var(--color-text)]">Compare specialists:</strong> Switch between Head 1, Head 2, or both at once!
+                These are selected links with illustrative weights. Real heads can learn overlapping roles.
               </div>
 
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choose attention head view">

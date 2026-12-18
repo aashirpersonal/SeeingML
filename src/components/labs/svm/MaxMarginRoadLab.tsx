@@ -71,48 +71,28 @@ export function MaxMarginRoadLab() {
     return null;
   })();
 
-  // Highway geometry for each experiment step
-  const geom = (() => {
-    if (mode === 'skinny') {
-      return {
-        x1: 22, y1: 100, x2: 74, y2: 0,
-        upX1: 25, upY1: 100, upX2: 77, upY2: 0,
-        dnX1: 19, dnY1: 100, dnX2: 71, dnY2: 0,
-        marginWidth: '4.1 units (Risky!)',
-        isRisky: true,
-      };
-    }
-    if (mode === 'nudge-sv') {
-      // p6 moved to (40, 60) -> x+y = 100, narrowing the street & shifting center to x+y = 92
-      return {
-        x1: 0, y1: 92, x2: 92, y2: 0,
-        upX1: 0, upY1: 100, upX2: 100, upY2: 0,
-        dnX1: 0, dnY1: 84, dnX2: 84, dnY2: 0,
-        marginWidth: '11.3 units (Shifted & Narrowed!)',
-        isRisky: false,
-      };
-    }
-    // max-margin AND nudge-interior produce the EXACT SAME road (x+y = 100, curbs at 84 & 116)
-    return {
-      x1: 0, y1: 100, x2: 100, y2: 0,
-      upX1: 16, upY1: 100, upX2: 100, upY2: 16,
-      dnX1: 0, dnY1: 84, dnX2: 84, dnY2: 0,
-      marginWidth: '22.6 units (Widest Safe Street!)',
-      isRisky: false,
-    };
-  })();
-
-  const roadColor = geom.isRisky ? 'var(--color-domain-6)' : 'var(--color-accent)';
-  const polyPts = `${sx(geom.upX1)},${sy(geom.upY1)} ${sx(geom.upX2)},${sy(geom.upY2)} ${sx(geom.dnX2)},${sy(geom.dnY2)} ${sx(geom.dnX1)},${sy(geom.dnY1)}`;
+  // For x + a*y = b, perpendicular distance is |x + a*y - b| / hypot(1, a).
+  // Keep the demo's chosen lines and centre the band on each one.
+  const isRisky = mode === 'skinny';
+  const a = isRisky ? 0.52 : 1;
+  const b = isRisky ? 74 : mode === 'nudge-sv' ? 92 : 100;
+  const offset = Math.min(...points.map((p) => Math.abs(p.x + a * p.y - b)));
+  const width = (2 * offset / Math.hypot(1, a)).toFixed(1);
+  const roadColor = isRisky ? 'var(--color-domain-6)' : 'var(--color-accent)';
+  // Extend across the full height. The plot clip trims off-chart endpoints.
+  const topX = (intercept: number) => sx(intercept - 100 * a);
+  const upper = b + offset;
+  const lower = b - offset;
+  const polyPts = `${topX(upper)},${sy(100)} ${sx(upper)},${sy(0)} ${sx(lower)},${sy(0)} ${topX(lower)},${sy(100)}`;
 
   const message =
     mode === 'skinny'
-      ? 'Step 1 (Risky Thin Line): This tilted cut gets 100% training accuracy, yet it scrapes dangerously close to both classes. One tiny drop of sensor noise on a brand-new chip could cross the line. Click Step 2 to widen it!'
+      ? `All 14 chips are on the correct side. The nearest chip is only ${(offset / Math.hypot(1, a)).toFixed(1)} units from the line. Can you increase that distance without losing a single correct prediction?`
       : mode === 'max-margin'
-        ? 'Step 2 (Maximum-Margin Highway): SVM builds the single widest empty street (22.6 units) between Pass and Defect chips. Notice the 4 ringed dots touching the two dashed curbs: those are the Support Vectors holding the highway in place!'
+        ? 'Four ringed chips touch the dashed edges. These support vectors determine the widest separating band. Its full width is twice the distance from the centre line to the nearest chip.'
         : mode === 'nudge-interior'
-          ? 'Step 3 (Nudge Far Dot): Follow the amber arrow in the top-right corner. Even though we shifted that far-away Pass dot, the highway did not budge by a single pixel! Interior dots have zero effect.'
-          : 'Step 4 (Nudge Support Vector): Follow the amber arrow near the upper curb. Moving just ONE ringed Support Vector immediately shifted the entire center line and cut the street width in half (from 22.6 down to 11.3 units)!';
+          ? 'Follow the arrow in the top right. The chip moved, but the same four points still determine the boundary. The chip stayed outside the margin on the correct side.'
+          : 'The moved chip pushes the upper edge inward. The new boundary shifts and the band is half as wide as it was in step 2.';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -126,8 +106,8 @@ export function MaxMarginRoadLab() {
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
           Highway Width:{' '}
-          <strong className={geom.isRisky ? 'text-[var(--color-domain-6)]' : 'text-[var(--color-accent-text)]'}>
-            {geom.marginWidth}
+          <strong className={isRisky ? 'text-[var(--color-domain-6)]' : 'text-[var(--color-accent-text)]'}>
+            {width} units
           </strong>
         </span>
       </div>
@@ -173,28 +153,28 @@ export function MaxMarginRoadLab() {
           <g clipPath="url(#svm-road-clip)">
             <polygon points={polyPts} fill={roadColor} fillOpacity={0.14} />
             <line
-              x1={sx(geom.upX1)}
-              y1={sy(geom.upY1)}
-              x2={sx(geom.upX2)}
-              y2={sy(geom.upY2)}
+              x1={topX(upper)}
+              y1={sy(100)}
+              x2={sx(upper)}
+              y2={sy(0)}
               stroke={roadColor}
               strokeWidth="1.6"
               strokeDasharray="5 4"
             />
             <line
-              x1={sx(geom.dnX1)}
-              y1={sy(geom.dnY1)}
-              x2={sx(geom.dnX2)}
-              y2={sy(geom.dnY2)}
+              x1={topX(lower)}
+              y1={sy(100)}
+              x2={sx(lower)}
+              y2={sy(0)}
               stroke={roadColor}
               strokeWidth="1.6"
               strokeDasharray="5 4"
             />
             <line
-              x1={sx(geom.x1)}
-              y1={sy(geom.y1)}
-              x2={sx(geom.x2)}
-              y2={sy(geom.y2)}
+              x1={topX(b)}
+              y1={sy(100)}
+              x2={sx(b)}
+              y2={sy(0)}
               stroke={roadColor}
               strokeWidth="2.8"
             />

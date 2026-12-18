@@ -1,0 +1,46 @@
+---
+interface Props {
+  guides: { slug: string; shortTitle: string }[];
+  current: string;
+}
+const { guides, current } = Astro.props;
+---
+
+<ol>
+  {guides.map((g, i) => (
+    <li>
+      <a href={'/learn/' + g.slug + '/'} aria-current={g.slug === current ? 'page' : undefined}>
+        <span>{String(i + 1).padStart(2, '0')}</span>
+        {g.shortTitle}
+      </a>
+    </li>
+  ))}
+</ol>
+<style>
+  ol {
+    display: grid;
+    gap: 3px;
+  }
+  a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.8rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+    border-radius: 6px;
+  }
+  span {
+    font: 0.75rem var(--font-mono);
+  }
+  a:hover {
+    color: var(--color-text);
+    background: var(--color-bg-subtle);
+  }
+  a[aria-current] {
+    color: var(--ink-accent);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--ink-accent) 10%, transparent);
+  }
+</style>

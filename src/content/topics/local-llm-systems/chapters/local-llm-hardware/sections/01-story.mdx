@@ -4,257 +4,180 @@ chapterId: "local-llm-hardware"
 type: "narrative"
 order: 1
 title: "How Local LLMs Use Hardware: Parameters, VRAM & Bandwidth"
-estimatedMinutes: 8
+estimatedMinutes: 13
 keyPoints:
-  - "Think of local AI hardware as three specs: Desk Size (VRAM capacity in GB) decides what model fits, Reading Highway (memory bandwidth in GB/s) sets your tokens per second, and Math Speed (TFLOPS) drives long-prompt reading."
-  - "An 8B model needs 16.0 GB of weights in Full 16-bit (FP16) but only 4.9 GB in 4-bit quantization (Q4_K_M); overflowing your usable GPU desk spills books across PCIe (~26 GB/s) onto system RAM and slashes speed by 80% to 95%."
-  - "Single-user token speed is governed by memory bandwidth, not TFLOPS: an older RTX 3090 (936 GB/s) runs over 2x faster than a newer RTX 5060 Ti (448 GB/s) and over 3x faster than an RTX 4060 (272 GB/s)."
-  - "Discrete GPUs win on raw GB/s speed up to 32 GB, whereas Unified Memory machines (like a 128 GB Mac Studio M4 Max with 96 GB default usable GPU memory) let you load 70B dense and 120B MoE models on one quiet desk."
+  - "Count bytes for weights, the conversation and runtime buffers before deciding what fits."
+  - "A smaller file may free memory but can change accuracy and kernel behavior."
+  - "Capacity answers what fits. Bandwidth helps explain how quickly a resident model can produce tokens."
 ---
 
+import exampleLocalLlmHardwarePy from './local-llm-hardware.py?raw';
 import { ModelDeskSizerLab } from '@components/labs/local-llm-hardware/ModelDeskSizerLab';
 import { BandwidthHighwayLab } from '@components/labs/local-llm-hardware/BandwidthHighwayLab';
 
-Suppose you want to **run an LLM locally** on your own laptop or gaming PC: zero cloud subscriptions, zero API rate limits, and 100% private data. You download a popular open-weight AI model, click **Run**, and brace for magic.
-
-Instead, your fans roar, your PC stalls, and words trickle onto the screen at one word every two seconds while your expensive graphics card sits mostly idle. What went wrong?
-
-To understand how **any** local AI model uses your computer, forget intimidating chip diagrams and picture a reader working at a study desk with three simple specs:
-
-<ConceptStrip
-  items={[
-    {
-      icon: "desk",
-      accent: "violet",
-      tag: "Capacity · GB",
-      title: "Desk Size (VRAM)",
-      summary: "Fast memory built directly onto your graphics card that holds the open model and your active chat. If the books do not fit on this desk, speed collapses."
-    },
-    {
-      icon: "highway",
-      accent: "teal",
-      tag: "Word Speed · GB/s",
-      title: "Reading Highway (Bandwidth)",
-      summary: "How many gigabytes per second flow from memory to the chip. Every single generated word sweeps through the open books, so a wider highway types faster."
-    },
-    {
-      icon: "brain",
-      accent: "amber",
-      tag: "Math Speed · TFLOPS",
-      title: "Math Speed (TFLOPS)",
-      summary: "Trillions of Floating-Point Operations Per Second: how many math multiplications a chip crunches every second, like how fast your brain reads a huge 20-page prompt all at once."
-    }
-  ]}
-/>
-
-If a giant model spills off an 8 GB <KeyTerm id="vram">VRAM</KeyTerm> desk, your computer wheels the leftover books onto a cramped **hallway cart** (your regular System RAM, reached across **PCIe**, the motherboard slot connecting your graphics card to the rest of your computer). Every single word now requires walking back and forth down that narrow hallway!
-
-Even worse, shoppers often buy a brand-new mid-range GPU for its flashy compute **TFLOPS** (*Trillions of Floating-Point Operations Per Second*), only to discover that an older used RTX 3090 (`936 GB/s`) runs over **3x faster** than an RTX 4060 (`272 GB/s`) and over **2x faster** than a newer RTX 5060 Ti (`448 GB/s`) because its <KeyTerm id="memory-bandwidth">Memory Bandwidth</KeyTerm> highway is vastly wider.
-
-Let's open the hood visually and make every single spec click in five minutes.
-
----
+**Can you run an 8B model on an 8 GiB graphics card?** Often, with a four-bit download and a short conversation. At 16 bits each, the weights alone would overflow the card. At exactly four bits each, they take **3.73 GiB**. That leaves **4.27 GiB** for packing information, the conversation cache, runtime buffers and anything else using the card.
 
 <div id="parameters-vram" class="scroll-mt-24"></div>
 
-## What Are LLM Parameters and Why Do They Need So Much VRAM?
+<div id="what-are-llm-parameters-and-why-do-they-need-so-much-vram" class="scroll-mt-24" aria-hidden="true"></div>
 
-LLM parameters are the billions of learned numeric weights that store a model's knowledge and reasoning patterns. At standard 16-bit precision (2 bytes per weight), an 8B model needs 16.0 GB of VRAM and a 70B model needs 141.2 GB. Shrinking weights to 4-bit Q4_K_M (~4.85 bits each) cuts those footprints to 4.9 GB and 42.8 GB before adding chat context.
+## What does a parameter weigh?
 
-When you see a model named `Llama 3.1 8B` or `Qwen 3 32B`, the number with a **B** is simply its parameter count in billions. Each parameter is a decimal number fine-tuned during training so the neural network knows grammar, code syntax, logic, and world facts.
-
-To generate text smoothly, your computer cannot leave those billions of numbers parked on your SSD. It must spread **three things** out across your GPU's fast VRAM desk at the same time:
-
-- **Model Weights:** The biggest stack of books on the desk. Full 16-bit numbers (`FP16`) take 2 bytes per parameter, while everyday 4-bit compression (`Q4_K_M`) packs each parameter into ~4.85 bits, shrinking weight size by more than **3x** with minimal quality loss.
-- **Conversation Scratchpad (<KeyTerm id="kv-cache">KV Cache</KeyTerm>):** LLMs read and write in **tokens** (*word pieces, roughly three-quarters of an English word*). As your chat grows from `4K` to `64K` tokens, the model saves a scratchpad remembering earlier words in your conversation so it does not re-read everything from scratch (a concept we introduced in [Transformers & KV Cache](/learn/transformers/) and unpack visually in [Chapter 3: KV Cache & Context Windows](/learn/kv-cache-context-window/)).
-- **OS & Runtime Reserve:** Your operating system's desktop graphics manager and AI engine claim a small slice of the desk before your model even starts loading.
-
-What happens when `Weights + Chat Notes + OS Reserve` exceed your usable GPU desk? Your local engine either crashes with an Out-Of-Memory error or triggers partial <KeyTerm id="gpu-offloading">GPU Offloading</KeyTerm> (explored deeply in [Chapter 6: GPU Offloading & Parallelism](/learn/gpu-offloading-parallelism/)), spilling overflow layers across the PCIe slot (`~26 GB/s`) onto System RAM. Speed instantly falls off a cliff.
-
-Try it yourself in **Lab 1** below! It starts in the classic beginner trap (**8B Full 16-bit** overflowing an 8 GB GPU). Click **4-bit Quant** and watch the spilled books snap cleanly back onto your fast GPU desk:
+A parameter is a number the model learned during training. The **B** in 8B means billion. At two bytes per parameter, eight billion weights occupy 16 billion bytes, or 14.9 GiB. Keep the 8 GiB card fixed below and select **4-bit pack**. How much room remains once you include the conversation?
 
 <ModelDeskSizerLab client:load />
 
----
+<details class="deep-dive try-prediction" data-practice-objective="llh-obj-1">
+  <summary>Does a model with eight billion weights occupy eight gigabytes?</summary>
+  <p>Only at an average of one byte per weight before other data. At two bytes each the payload is 16 decimal GB. Parameter count alone gives no byte size.</p>
+</details>
+
+Think of <KeyTerm id="vram">VRAM</KeyTerm> as desk space. The model's weights are the books. Your conversation needs space for notes, and the engine needs room to work. Even the display can take a share.
+
+The lab uses **GiB**, where one GiB is 1,073,741,824 bytes. File sites often use decimal GB, where one GB is a billion bytes. That 16 GB payload occupies about 14.9 GiB. Always compare numbers in the same unit.
 
 <div id="quants-preview" class="scroll-mt-24"></div>
 
-## Wait: What Are "Quants" (FP16, Q8, Q4)?
+<div id="wait-what-are-quants-fp16-q8-q4" class="scroll-mt-24" aria-hidden="true"></div>
 
-Quantization (shortened to "quants") shrinks an LLM by rounding its billions of 16-bit decimal weights into smaller 8-bit, 4-bit, or 2-bit numbers, much like saving a huge raw studio photo as a sharp JPEG. Everyday 4-bit quants cut VRAM needs by more than 3x while keeping roughly 98% of the model's original intelligence.
+## Why can a 4-bit download fit?
 
-Research labs normally train and publish raw AI models in 16-bit precision (`FP16` or `BF16`), where every parameter takes two full bytes. That precision is great for training on multi-million-dollar server clusters, yet wildly wasteful for chatting at home. Across the local AI ecosystem, there are **20+ specialized quant variants**, all grouped cleanly into **4 main precision tiers**:
+[Quantization](/learn/llm-quantization/) represents numbers using fewer bits. A four-bit code takes half a byte, but groups of weights also need scales to recover their values. Some arrays of weights, called tensors, stay at higher precision. Together these bring the lab's 8B pack to **4.52 GiB**.
 
-<ComparisonTable
-  columns={["Precision Tier", "8B Model Size", "70B Model Size", "Plain-English Verdict"]}
-  rows={[
-    ["16-bit Full (FP16)", "16.0 GB", "141.2 GB", "Original research weights; rarely needed at home"],
-    ["8-bit (Q8 / FP8)", "8.5 GB", "75.0 GB", "Virtually lossless; ideal when you have spare memory"],
-    ["4-bit Everyday (Q4_K_M / NVFP4)", "4.9 GB", "42.8 GB", "The local sweet spot: over 3x smaller with ~98% quality"],
-    ["2-3 bit Squeeze (Q2 / IQ2)", "2.5 to 3.9 GB", "22.1 to 34.4 GB", "Emergency fit for giant models; noticeably less sharp"]
-  ]}
-/>
+For a first estimate, multiply **billions of parameters × average bits per weight ÷ 8** to get decimal GB. For the 70B example, use 70.6 billion parameters. The label on a model often rounds its actual count.
 
-We will unpack every single <KeyTerm id="llm-quantization">LLM Quantization</KeyTerm> variant and decode names like `Q4_K_M`, `IQ4_XS`, and `NVFP4` visually in [Chapter 2: LLM Quantization & Formats](/learn/llm-quantization/).
+<ComparisonTable caption="Estimated weight storage in decimal GB, before context or working space" columns={["Precision", "Bits per weight", "8B", "70B", "What the estimate includes"]} rows={[
+["FP16 or BF16", "16", "16.0 GB", "141.2 GB", "Two bytes per value"],
+["Q8_0", "8.5", "8.5 GB", "75.0 GB", "Eight-bit codes and a group scale"],
+["Q4_K_M", "4.85", "4.85 GB", "42.8 GB", "Example mix of tensor types"],
+["IQ4_XS", "4.25", "4.25 GB", "37.5 GB", "Compact four-bit example"],
+["Q3_K_M", "3.9", "3.9 GB", "34.4 GB", "Example three-bit mix"],
+["IQ2_S", "2.5", "2.5 GB", "22.1 GB", "Very compact mix to test carefully"]
+]}/>
 
----
+The last four rates are planning assumptions. For comparison, the published `Q4_K_M` downloads for [Llama 3.1 8B Instruct](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF) and [Llama 3.3 70B Instruct](https://huggingface.co/bartowski/Llama-3.3-70B-Instruct-GGUF) are **4.92 GB** and **42.52 GB**. Use the size of your exact download once you have it. Replace that with the runtime's reported allocation when the model loads, since the engine may repack weights or place some on the CPU.
+
+### How much room does the conversation need?
+
+In a [Transformer](/learn/transformers/), the [KV cache](/learn/kv-cache-context-window/) stores keys and values from earlier tokens so the model can refer back to them. Each token is a piece of text. Count the system instructions, chat history, current question **and the reply**. A 4,096-token window with 3,600 tokens already in use leaves at most 496 for the answer.
+
+For this 8B model the cache costs 128 KiB per token. At 4,096 tokens that is 0.5 GiB. Add 0.5 GiB of working space to get **4.52 + 0.5 + 0.5 = 5.52 GiB**. With 6.9 GiB available, you have **1.38 GiB left**. The display and other apps have already taken their share from the original 8 GiB.
+
+Double the window to 8,192 tokens and the total rises to **6.02 GiB**. At 16,384 it reaches **7.02 GiB**, missing the budget by 0.12 GiB. If your documents fit in 8,192 tokens, reduce the configured window before changing the weights. Some engines reserve the cache up front, so even a short first question can fail to load at the longer setting.
 
 <div id="vram-ram-unified" class="scroll-mt-24"></div>
 
-## VRAM vs. System RAM vs. Unified Memory (Apple Silicon & AI Boxes)
+<div id="vram-vs-system-ram-vs-unified-memory-apple-silicon--ai-boxes" class="scroll-mt-24" aria-hidden="true"></div>
 
-Discrete GPU VRAM delivers 272 to 1,792 GB/s of speed but caps at 8 to 32 GB per card. Desktop DDR4 and DDR5 system RAM hold 32 to 128 GB cheaply at just 38 to 75 GB/s. Unified memory (M4 Max at 546 GB/s; DGX Spark at 273 GB/s) exposes 96 to 108.8 GB directly to the GPU with zero PCIe bottleneck.
+## VRAM, RAM and unified memory
 
-Beginners often ask: *"My laptop has 32 GB of RAM! Why does it say my 8 GB GPU ran out of memory?"*
+**32 GiB of system RAM plus 8 GiB of dedicated VRAM still gives the GPU 8 GiB of local space.** A runtime can divide the model between processors. A unified-memory machine lets both processors draw on the same physical pool.
 
-On a traditional Windows or Linux PC, **System RAM** and **GPU VRAM** are two completely separate islands connected by a relatively narrow PCIe bridge:
+<ComparisonTable caption="Example memory pools in the bandwidth lab. Available space is assumed for each run." columns={["Where you run","Total → available","Bandwidth input","What to inspect"]} rows={[
+["CPU with DDR5 RAM","64 → 54 GiB","75 GB/s","Available system RAM and swapping"],
+["Discrete RTX 4060","8 → 6.9 GiB","272 GB/s","Free VRAM with desktop apps open"],
+["Discrete RTX 3090","24 → 23 GiB","936 GB/s","Which layers and cache fit locally"],
+["Apple M4 Max","128 → 96 GiB","546 GB/s","Shared pool and memory pressure"],
+["NVIDIA DGX Spark","128 → 108 GiB","273 GB/s","Host and GPU allocations together"]
+]}/>
 
-- **Discrete GPU VRAM (NVIDIA RTX / AMD Radeon):** Soldered right next to the GPU chip on a super-wide bus. Blazingly fast (`272` to `1,792 GB/s`), yet expensive in large capacities (`8 GB` to `32 GB` on consumer cards). On Windows, **Windows WDDM** (*Windows' desktop graphics manager, which draws your windows and taskbar*) quietly reserves about **`1.1 GB`** on the card driving your monitor, leaving `6.9 GB` usable on an 8 GB card. On headless Linux, OS reserve drops to roughly **`0.3 GB`**.
-- **CPU System RAM (DDR4 / DDR5):** Huge and affordable (`32 GB` to `128 GB+`), so you *can* load large models without a GPU at all. The catch is memory bandwidth: typical dual-channel desktop DDR4 runs at **`~38 GB/s`** and DDR5 at **`~75 GB/s`**, which is **13x to 47x slower** than flagship VRAM.
-- **<KeyTerm id="unified-memory">Unified Memory</KeyTerm> (Apple Silicon M1-M5 & NVIDIA DGX Spark):** Eliminates the wall between CPU RAM and GPU VRAM. One shared, high-bandwidth memory pool feeds both processors with zero PCIe copying! On macOS, a safety cap reserves 25% of RAM for the OS by default (`75%` wired GPU cap, giving **`96 GB` usable** on a 128 GB Mac Studio M4 Max at `546 GB/s`, tunable higher via `sysctl`). Dedicated desktop AI boxes like **NVIDIA DGX Spark GB10** offer `128 GB` unified LPDDR5X (`108.8 GB` usable at `273 GB/s`) paired with Blackwell NVFP4 compute (`1,000 TFLOPS`).
+On **CPU only**, try a small quantized model in [llama.cpp](https://github.com/ggml-org/llama.cpp). Extra DDR4 or DDR5 memory can make a larger file fit. Its speed also depends on how fast the CPU can read that memory and unpack the weights.
 
-That giant shared desk is also why unified machines shine with **<KeyTerm id="mixture-of-experts">MoE</KeyTerm>** (*Mixture-of-Experts*) models, which store many specialist sub-brains in memory yet only wake up a tiny slice per word (covered visually in [Chapter 5: Mixture of Experts](/learn/mixture-of-experts-moe/)).
+With a **discrete GPU**, [offloading](/learn/gpu-offloading-parallelism/) lets the GPU run some layers while the CPU handles the rest. In a layer split, each side can keep its own weights and pass intermediate results over PCIe at the boundary. A different problem occurs when the driver repeatedly moves memory pages between RAM and VRAM. Check placement in the engine log before attributing a slowdown to PCIe.
 
-<VersusCard
-  left={{
-    name: "Discrete GPU (RTX / RX)",
-    badge: "8 to 32 GB VRAM · Up to 1,792 GB/s",
-    icon: "chip",
-    accent: "violet",
-    pickIf: "You want blazing interactive coding and instant long-prompt reading on 8B to 32B models."
-  }}
-  right={{
-    name: "Unified Memory (Mac / Spark)",
-    badge: "36 to 128 GB+ Pool · 273 to 800 GB/s",
-    icon: "apple",
-    accent: "teal",
-    pickIf: "You want to load huge 70B dense or 120B MoE models quietly on one desk without multi-GPU wiring."
-  }}
-  metrics={[
-    { label: "Raw Word Speed", leftLabel: "Up to 1,792 GB/s", leftScore: 5, rightLabel: "273 to 800 GB/s", rightScore: 3 },
-    { label: "Desk Capacity", leftLabel: "8 to 32 GB / card", leftScore: 2, rightLabel: "Up to 128-512 GB", rightScore: 5 },
-    { label: "Prompt Math", leftLabel: "121 to 419 TFLOPS", leftScore: 5, rightLabel: "54 TF (Mac) / 1K (Spark)", rightScore: 3 },
-    { label: "Quiet & Power", leftLabel: "115W to 575W", leftScore: 2, rightLabel: "30W to 140W", rightScore: 5 }
-  ]}
-  verdict="Discrete GPUs win raw speed for models under 24 to 32 GB; Unified Memory wins capacity per dollar once you step up to 70B dense or 120B+ MoE models."
-/>
+On **unified memory**, [Apple's MLX](https://github.com/ml-explore/mlx) can use the same arrays from CPU and GPU. Apps still compete for space and bandwidth. The [40-core GPU version of M4 Max](https://support.apple.com/en-gb/122211) and the [128 GB DGX Spark](https://www.nvidia.com/en-us/products/workstations/dgx-spark/) illustrate why even systems with the same advertised capacity can have different bandwidth. Check your runtime's memory budget before relying on either example.
 
-Here is how all four consumer memory architectures stack up side by side:
+### Check what is free before you load
 
-<ComparisonTable
-  columns={["Memory Architecture", "Typical Capacity", "Usable for LLM", "Memory Bandwidth", "Best Local LLM Fit"]}
-  rows={[
-    ["CPU System RAM (DDR4 / DDR5)", "32 to 128 GB", "~80% to 88% (OS keeps 4-14 GB)", "38 to 75 GB/s", "Small 3B-8B dense models or sparse MoEs (35B-120B)"],
-    ["Discrete GPU VRAM (RTX / RX)", "8 to 32 GB per card", "Total minus ~1.1 GB Win (~0.3 GB Linux)", "272 to 1,792 GB/s", "Fastest interactive chat & coding up to 32B dense"],
-    ["Apple Silicon Unified (M4 Max)", "36 to 128 GB (up to 512 GB Ultra)", "75% default macOS wired cap (96 GB / 128 GB)", "273 to 546 GB/s (800+ Ultra)", "Quiet desktop 70B dense & 120B MoE models via MLX"],
-    ["NVIDIA DGX Spark (GB10 Unified)", "128 GB LPDDR5X", "~108.8 GB usable", "273 GB/s (+ 1,000 TF NVFP4)", "Large 70B-120B NVFP4 models, long context, 200G clusters"]
-  ]}
-/>
+- On an NVIDIA card with [NVIDIA SMI](https://docs.nvidia.com/deploy/nvidia-smi/index.html), run `nvidia-smi --query-gpu=name,memory.total,memory.used,memory.free --format=csv`. Divide MiB by 1,024 for GiB. Compare the readings before loading, after loading and during a long prompt.
+- On a supported AMD GPU, use [AMD SMI](https://rocm.docs.amd.com/projects/amdsmi/en/latest/how-to/amdsmi-cli-tool.html) with `amd-smi monitor --vram-usage`. For Linux host memory, look at the available column in [`free -h`](https://man7.org/linux/man-pages/man1/free.1.html).
+- On macOS, watch Memory Pressure and Swap Used in [Activity Monitor](https://support.apple.com/guide/activity-monitor/view-memory-usage-actmntr1004/mac).
 
-<Callout type="tip">
-  **Reclaiming "Missing" VRAM on Windows:** If your Windows 8 GB GPU runs just `0.4 GB` short of fitting a model or 16K context, close hardware-accelerated browser tabs (Chrome, Edge, and Electron apps often hold 400 to 900 MB of VRAM) or plug your display cable into your CPU's integrated graphics port so your discrete GPU runs nearly headless.
-</Callout>
-
----
+**Why can Windows show less free VRAM than Linux?** A GPU driving the desktop needs space for display buffers and graphics applications. On Windows the [application's video memory budget](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info) can change with other activity. Close an unused GPU-heavy app and repeat the measurement. If the card now shows 7.2 GiB free instead of 6.9 GiB, you recovered 0.3 GiB. Linux without a graphical desktop may leave more room, but there is no fixed saving. A display can remain active even with the monitor unplugged.
 
 <div id="bandwidth-race" class="scroll-mt-24"></div>
 
-## Why Memory Bandwidth (GB/s) Matters More Than Raw GPU Power
+<div id="why-memory-bandwidth-gbs-matters-more-than-raw-gpu-power" class="scroll-mt-24" aria-hidden="true"></div>
 
-Generating each output token forces your GPU to read every active weight from memory once. Because math finishes faster than bytes arrive, single-user token speed scales with memory bandwidth: tok/s equals roughly (GB/s x 0.78) divided by Active GB Read. That is why an older RTX 3090 (936 GB/s) beats a newer RTX 5060 Ti (448 GB/s) by over 2x despite lower TFLOPS.
+## Why can an older GPU finish first?
 
-Wait: if a graphics card boasts massive AI math power (TFLOPS), why does it sit idle waiting for memory?
+Imagine that every new output token requires one trip through a dense model's weights. Two cards can hold the same file, yet one can read it faster. That rate is **memory bandwidth**. Compare the cards below, then lower the assumed fraction of bandwidth the engine uses.
 
-As we saw in [LLM Text Generation](/learn/llm-text-generation/) (and dissect visually in [Chapter 4: Prefill vs. Decode & Speculative Decoding](/learn/llm-inference-prefill-decode/)), every local chat runs in **two distinct phases**:
+<BandwidthHighwayLab client:visible={{ rootMargin: '600px' }} />
 
-1. **<KeyTerm id="prefill-ttft">Prefill (Reading Your Prompt)</KeyTerm>:** When you paste a 4,000-word document, the GPU processes all those input tokens in parallel at once. Here, raw **compute TFLOPS** shine! That is why an RTX 4090 (`330 TFLOPS`) or DGX Spark (`1,000 TFLOPS`) chews through huge prompts dramatically faster than an M4 Max (`54 TFLOPS`).
-2. **<KeyTerm id="decode-throughput">Decode (Generating Your Reply)</KeyTerm>:** Once the model starts typing its answer, it can only produce **one token at a time** (word 1, then word 2, then word 3). To pick *each single word*, the processor has to stream **100% of the active model weights** across the memory highway into the cores, do a tiny burst of math, emit one token, and immediately stream all those gigabytes all over again!
+<details class="deep-dive try-prediction" data-practice-objective="llh-obj-5">
+  <summary>A model barely fits with one short prompt. What would you test before promising support for long chats?</summary>
+  <p>Record peak memory and first-token time on one stream. Increase context while holding the model and runtime fixed, then test the intended concurrency separately. Leave headroom for other processes.</p>
+</details>
 
-For a single person chatting locally, the math cores finish their work in microseconds and spend the rest of the time waiting on memory deliveries. Humans read comfortably at roughly **5 to 8 tokens per second** (about `~6 tok/s`, or 4 to 6 English words per second). Anything below `5 tok/s` feels sluggish; `20 to 40+ tok/s` feels effortless and instant.
+In the 8B case, the slider starts at an assumed **78%**. The 272 GB/s card would deliver about 212 GB/s. Divide by 4.85 GB read per token and you get about **44 tokens per second** for the weight reads alone. Try 39%. The 80-token reply now takes about 3.66 seconds instead of 1.83.
 
-Watch all 5 hardware tiers race live in **Lab 2** below! Click any lane to inspect how fast it completes a 60-word reply, then flip from **8B** to **32B** to watch what happens when the 8 GB RTX 4060 runs out of desk space:
+At the same assumed efficiency, the [RTX 3090 at 936 GB/s](https://www.nvidia.com/content/PDF/nvidia-ampere-ga-102-gpu-architecture-whitepaper-v2.pdf) gets about 150 tokens/s and the [RTX 5060 Ti at 448 GB/s](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/) about 72. The ratio of 2.09 comes directly from dividing 936 by 448. **These are arithmetic estimates.** Real hardware may sustain different fractions of peak bandwidth. Switch to 32B and the 16 GiB card drops out of the race because it would need a split.
 
-<BandwidthHighwayLab client:load />
+### If the model is loaded, why read it again?
 
-<CommonMistake>
-  **Buying a Local AI GPU by Clock Speed or Marketing TFLOPS:** A newer RTX 5060 Ti 16 GB has **30% more FP16 TFLOPS** (`185` vs `142`) than an older RTX 3090 24 GB. Yet on single-user local chat, the older RTX 3090 generates text **more than 2x faster** (`~135 tok/s` vs `~65 tok/s` on 8B Q4) AND holds 50% bigger models! When shopping for local LLMs, always check **VRAM GB first**, **Memory Bandwidth (GB/s) second**, and **TFLOPS third**.
-</CommonMistake>
+**Loaded into VRAM** means the GPU can reach the weights without asking your storage drive for them again. Arithmetic units still need those numbers delivered from VRAM. A processor has much smaller fast storage close to those units. For a model too large to stay there, by the time the last layer finishes, most of the first layer’s weights will have to be read again for the next token.
 
----
+Suppose one pass reads 6 GB and you generate 100 tokens one at a time. That can mean roughly **600 GB of traffic through the same 6 GB of space**. It explains why an upgrade that adds capacity without increasing bandwidth can let a bigger model load while doing very little for the original model’s speed. When a [mixture of experts](/learn/mixture-of-experts-moe/) activates only some weights, count the ones actually read in that step.
+
+### When does the bandwidth estimate break down?
+
+During **prefill** the engine can reuse the same weights across many input tokens. Arithmetic throughput, often quoted in trillions of floating-point operations per second (TFLOPS), can matter more here. Compare figures at the precision your engine actually uses. The time until the first token also includes any model loading and queueing.
+
+During **decode** a single chat usually [generates one new token per step](/learn/llm-text-generation/). Longer conversations add cache traffic. If the engine read an extra 0.5 GiB of cache per step, the 272 GB/s example would fall to about **39 tokens/s** after converting that cache to 0.54 GB. Several chats processed together can share weight reads. Measure [prompt processing and generation](/learn/llm-inference-prefill-decode/) separately.
 
 <div id="hardware-matcher" class="scroll-mt-24"></div>
 
-## How Much VRAM Do You Need to Run an LLM Locally?
+<div id="how-much-vram-do-you-need-to-run-an-llm-locally" class="scroll-mt-24" aria-hidden="true"></div>
 
-In 4-bit Q4_K_M precision, 8 GB VRAM runs 7B to 8B models (4.9 GB weights), 12 GB runs 12B to 14B, 16 GB handles 14B to 20B comfortably, and 24 GB runs 32B dense (19.9 GB) or 35B MoE models. Moving to 32 GB unlocks deep context, while 64 to 128 GB Unified Memory fits 70B dense (42.8 GB) to 120B MoEs.
+## Size your first run
 
-You do not need a $30,000 datacenter server to get remarkable private AI at home. Even a modest 8 GB gaming GPU or 16 GB laptop runs modern 8B models cleanly, while 24 GB to 128 GB machines unlock coding and reasoning assistants that rival paid cloud APIs. Notice how **MoE** models (explored in [Chapter 5: Mixture of Experts](/learn/mixture-of-experts-moe/)) appear in the stretch column: because they only read a small active fraction per token, they deliver stunning speed whenever their total weights fit in memory.
+[Try an 8B model on an 8 GiB card](/tools/llm-vram-calculator/?m=llama-3.1-8b&q=q4_k_m&ctx=8192&gpu=rtx-4060-8). Set the longest chat you expect to use. Compare the estimate with free memory and the engine's startup log. If the model fits, time a real question before [considering another GPU](/tools/llm-rig-lab/).
 
-Bookmark this quick hardware cheat sheet for everyday **4-bit (`Q4_K_M`)** local models:
+### How much VRAM do you need for 8B, 14B, 32B or 70B?
 
-<ComparisonTable
-  columns={["Memory Tier", "Example Hardware", "Best Dense Model (Q4_K_M)", "Weight Footprint", "Typical Context", "Expected Decode Speed"]}
-  rows={[
-    ["8 GB VRAM", "RTX 4060 / 5060 / 3070", "Llama 3.1 8B / Qwen 3 8B", "4.9 GB", "8K tokens", "~36 to 40 tok/s"],
-    ["12 GB VRAM", "RTX 4070 / 5070 / 3060 12G", "Gemma 4 12B / Phi-4 14B", "7.5 to 8.5 GB", "8K to 16K tokens", "~35 to 45 tok/s"],
-    ["16 GB VRAM", "RTX 5060 Ti / 4080 / RX 9070 XT", "Phi-4 14B / Ministral 14B (or 20B MoE)", "8.5 to 11.5 GB", "16K to 32K tokens", "~30 to 55 tok/s"],
-    ["24 GB VRAM", "RTX 3090 / 4090 / RX 7900 XTX", "Qwen 3 32B Dense (or 35B MoE)", "19.9 GB", "8K to 16K tokens", "~35 to 38 tok/s (235+ MoE)"],
-    ["32 GB VRAM", "RTX 5090 (GDDR7)", "Qwen 3 32B (Q5/Q6 or Q4 + 64K ctx)", "19.9 to 26.8 GB", "32K to 64K tokens", "~60 to 67 tok/s (350+ MoE)"],
-    ["64-128 GB Unified", "Mac Studio M4 Max / DGX Spark", "Llama 3.3 70B Dense / gpt-oss 120B MoE", "42.8 to 61.8 GB", "16K to 64K+ tokens", "~9 tok/s (70B) / ~80 tok/s (120B MoE)"]
-  ]}
-/>
+Use this table to pick a first test. Each row uses one conversation, the lab's packed weights, a full-history cache and 0.5 GiB of workspace. The example budgets deduct other users of memory first. The 14B, 32B and 70B cases assume 192, 256 and 320 KiB per token respectively. Each **K** here is 1,024 tokens.
 
-Want to test a specific open-source checkpoint against your exact laptop, desktop GPU, or multi-GPU build? Load a pre-filled preset right now in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/?m=llama-3.1-8b&q=q4_k_m&ctx=8192&gpu=rtx-4060-8), or compare upgrade budgets and monthly cloud VPS costs side by side in the [LLM Rig Simulation Lab](/tools/llm-rig-lab/).
+<ComparisonTable caption="Example capacity tiers for a single four-bit chat. All memory figures are GiB." columns={["Total", "Available", "Model and context", "Weights", "Cache", "Total needed", "Left"]} rows={[
+["8", "6.9", "8B at 4K", "4.52", "0.50", "5.52", "1.38"],
+["12", "11", "14B at 8K", "7.90", "1.50", "9.90", "1.10"],
+["16", "14.9", "14B at 16K", "7.90", "3.00", "11.40", "3.50"],
+["24", "23", "32B at 8K", "19.90", "2.00", "22.40", "0.60"],
+["32", "31", "32B at 32K", "19.90", "8.00", "28.40", "2.60"],
+["48", "46", "70B at 8K", "39.86", "2.50", "42.86", "3.14"],
+["64", "54", "70B at 32K", "39.86", "10.00", "50.36", "3.64"],
+["128", "96", "70B at 64K", "39.86", "20.00", "60.36", "35.64"]
+]}/>
 
----
+**A 24 GiB card for coding.** The 32B example leaves 0.60 GiB at 8K. Doubling the window costs 2 GiB more. With the same budget, choose a pack under 18.5 GiB for 16K, reduce the number of tokens, or test the 14B model. If you split across two 24 GiB cards, check each card separately. The layer balance, cache and extra buffers determine whether the 48 GiB row is achievable.
+
+**A larger machine for a sparse model.** A [mixture of experts](/learn/mixture-of-experts-moe/) uses only a subset of its weights on each step. For a hypothetical 120B model averaging 4.85 bits per weight, all experts together with the shared weights occupy about 72.75 GB or 67.75 GiB. That exceeds the entire 64 GiB machine even if only 5B parameters are active per token. With 96 GiB available you have 28.25 GiB to budget for its own cache and buffers.
+
+### Why does the model load but run slowly?
+
+1. **The first token takes a long time.** Repeat the test with the model already loaded and a fresh prompt. Then shorten the prompt. This separates cold loading from the cost of processing input.
+2. **Every token is slow.** Check the log for CPU layers, the selected GPU backend and cache placement. Time a smaller pack that fits entirely on the card with the same prompt. If it is much faster, look at CPU time, host memory bandwidth and transfers separately. A layer computed on the CPU can spend most of its time reading weights from system RAM even when very little crosses the device link.
+3. **The second chat fails.** Repeat with one stream, then two. Weights can be shared while each unrelated chat needs its own cache. Lower the number of simultaneous chats or the context per chat before buying hardware.
+
+### Should you upgrade the GPU or shorten the prompt?
+
+Imagine a report summarizer that has **6.9 GiB available** and uses the 8B setup above. Leave 0.5 GiB for working space and 4.52 GiB for the weights. At 128 KiB per token the remaining 1.88 GiB could hold about 15,400 tokens in the simplest calculation. Treat that as a ceiling. Actual allocations can round up to whole blocks and change with the backend.
+
+Now count the whole conversation. A 12,000-token report, 1,000 tokens of instructions and a 2,000-token answer need 15,000 positions, even when you send only one message. An 8K configuration cannot return that whole answer. A 16K allocation overshoots this example's memory budget.
+
+Try two changes separately.
+
+1. **Keep the model.** If your engine supports a custom limit, try a 12,288-token window with a 9,000-token excerpt. The instructions and answer bring the total to 12,000. At full allocation the cache costs 1.5 GiB and the estimate falls to 6.52 GiB. Put a fact near each end of the excerpt and check both answers.
+2. **Keep the report.** If every page matters, try a smaller weight file or supported [KV cache quantization](/learn/kv-cache-context-window/). Confirm the backend accepts the requested cache type. Check the same facts against the complete report.
+
+A faster card with exactly the same free capacity can shorten the wait and still fail the original 16K allocation. Measure the peak before choosing a replacement.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See the Exact VRAM & Bandwidth Speed Formulas" tag="Optional Math">
-  You can estimate any local model's weight size and single-user speed on the back of a napkin using two simple equations:
+<DeepDive title="Convert a file size into a bandwidth estimate" tag="Optional Python">
 
-  **1. Model Weight Memory Footprint:** Multiply total parameters in billions (<InlineMath latex="\text{Params}_B" />) by effective bits per weight (<InlineMath latex="\text{bpw}" />), then divide by 8 bits per byte:
+<CodeBlock language="python" filename="local-llm-hardware.py">{exampleLocalLlmHardwarePy}</CodeBlock>
 
-  <MathBlock latex="\text{Weight GB} = \frac{\text{Params}_B \times \text{bpw}}{8}" />
+With [llama.cpp's benchmark tool](https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md) installed, substitute your local GGUF path in `llama-bench -m model.gguf -p 512 -n 128 -r 5`. Record the engine build, backend, GPU layers and the two rates. The `pp512` test processes a 512-token prompt and `tg128` tests generation separately. To check the experience after a long prompt, also time a real chat at your target length.
 
-  - **FP16** (<InlineMath latex="16.0\text{ bpw}" />): Llama 3.1 8B = <InlineMath latex="(8.0 \times 16.0)/8 = 16.0\text{ GB}" />.
-  - **Q8_0** (<InlineMath latex="8.5\text{ bpw}" />): Llama 3.1 8B = <InlineMath latex="(8.0 \times 8.5)/8 = 8.5\text{ GB}" />.
-  - **Q4_K_M** (<InlineMath latex="4.85\text{ bpw}" />): Llama 3.1 8B = <InlineMath latex="(8.0 \times 4.85)/8 = 4.9\text{ GB}" />.
-  - Add your active KV cache and runtime overhead (`~0.4 to 0.9 GB`) to get total desk demand:
-
-  <MathBlock latex="\text{Total VRAM} = \text{Weight GB} + \text{KV Cache GB} + \text{Runtime Overhead}" />
-
-  **2. Single-Stream Memory-Bound Decode Speed:** When the entire model fits in fast memory, one generated token reads all active weights plus active KV cache once. Real-world memory controllers sustain roughly <InlineMath latex="\eta \approx 0.75\text{ to }0.82" /> (SeeingML uses <InlineMath latex="0.78" />) of theoretical peak bandwidth:
-
-  <MathBlock latex="\text{tok/s} \approx \frac{\text{Bandwidth}_{\text{GB/s}} \times \eta}{\text{Active Bytes Read}_{\text{GB}}}" />
-
-  - **RTX 4060 (`272 GB/s`) running Llama 3.1 8B Q4 (`4.9 GB` weights + `0.5 GB` KV = `5.4 GB`):** <InlineMath latex="(272 \times 0.78) / 5.4 \approx 39.3\text{ tok/s}" />.
-  - **RTX 4090 (`1,008 GB/s`) running Qwen 3 32B Q4 (`19.9 GB` weights + `1.0 GB` KV = `20.9 GB`):** <InlineMath latex="(1008 \times 0.78) / 20.9 \approx 37.6\text{ tok/s}" />.
-  - **Why MoE Models Feel Magical:** For a Mixture-of-Experts model like `Qwen 4 35B-A3B`, `Weight GB` uses all `35B` parameters (`21.2 GB` on your desk), while `Active Bytes Read` only streams the `3B` active parameters (`~2.4 to 2.9 GB` per token)!
 </DeepDive>
-
-<DeepDive title="Quick Commands to Check Your Own GPU VRAM & Memory" tag="Optional CLI">
-  Run one of these built-in commands in your terminal to inspect your exact GPU VRAM, system RAM, or Apple Silicon wired limit before downloading a model:
-
-  <CodeBlock language="bash">{`# 1. NVIDIA GPUs (Windows PowerShell, Linux, WSL2)
-# Shows total VRAM, currently used VRAM (WDDM/apps), and free VRAM
-nvidia-smi --query-gpu=name,memory.total,memory.used,memory.free --format=csv
-
-# 2. AMD Radeon GPUs (Linux ROCm)
-rocm-smi --showmeminfo vram
-
-# 3. Apple Silicon Macs (macOS Terminal)
-# Check total Unified Memory in GB (bytes / 1073741824)
-sysctl -n hw.memsize | awk '{printf "Total Unified RAM: %.0f GB\n", $1/1073741824}'
-# Check current macOS wired GPU limit (0 = default 75% cap)
-sysctl iogpu.wired_limit_mb
-
-# 4. System RAM check on Linux
-free -h`}</CodeBlock>
-</DeepDive>
-
----
-
-Now you know the iron laws of local LLM hardware: **fit the model onto your fast desk, and feed it the widest memory highway you can.**
-
-Wait: how did we magically shrink a 16.0 GB model down to 4.9 GB in Lab 1 without turning its brain to mush, and what on earth do mysterious Hugging Face filenames like `Q4_K_M`, `IQ4_XS`, `NVFP4`, and `EXL3` actually mean? Let's decode quantization visually in **Chapter 2**: [LLM Quantization & Formats Explained Visually](/learn/llm-quantization/).

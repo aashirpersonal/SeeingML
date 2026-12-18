@@ -4,50 +4,80 @@ chapterId: "decision-trees"
 type: "narrative"
 order: 1
 title: "Decision Trees Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 9
 keyPoints:
-  - "A Decision Tree learns a flowchart of simple yes/no threshold fences, picking whichever straight cut makes the two resulting buckets purest."
-  - "Gini Impurity and Shannon Entropy score bucket messiness in almost the exact same shape (0.00 = completely pure, peaking at a 50/50 mix), so standard trees use Gini simply because it is faster to compute."
-  - "Left unconstrained, a deep tree memorizes noisy outliers into tiny boxes; stopping early with Max Depth, Minimum Rows per Box, or Pruning weak branches keeps it accurate on unseen data."
+  - "At each node a decision tree selects a question that gives the largest immediate drop in weighted impurity."
+  - "Gini impurity and entropy are both zero in a pure node. Weight each child by its share of the examples to compare candidate splits."
+  - "Deep trees can memorize noisy observations. Compare depth limits, minimum leaf sizes and pruning on validation data."
   - "Single trees need zero feature scaling and are easy to explain, yet they suffer from instability (high variance) when tiny tweaks hit the data and from jagged staircases on diagonal patterns."
 ---
 
+import exampleDecisionTreesPy from './decision-trees.py?raw';
 import { TreeSplitCutLab } from '@components/labs/decision-trees/TreeSplitCutLab';
 import { TreeDepthLab } from '@components/labs/decision-trees/TreeDepthLab';
 import { GiniVsEntropyLab } from '@components/labs/decision-trees/GiniVsEntropyLab';
 import { TreeInstabilityLab } from '@components/labs/decision-trees/TreeInstabilityLab';
 
-Think of how a veteran bank officer reviews small-business loan applications. They do not calculate a complicated weighted formula in their head. They follow a crisp mental checklist: *First, is the Credit Score at least 635? If yes, is Annual Income above £45k?*
+A **decision tree** predicts by asking a sequence of yes-or-no questions. Each answer sends you down a branch until you reach a **leaf**, where the tree makes its prediction. How should it choose the first question?
 
-A **Decision Tree** discovers that exact checklist automatically from past data. At every step, it draws one straight vertical or horizontal fence through your scatter plot, trying to separate Approved loans cleanly from Rejected loans so each new bucket is as **pure** (single-color) as possible.
+A fictional bank has 12 approvals and 12 rejections. Ask whether the credit score is below 585. Four of the five applicants below that cut were rejected. The other 19 are still a mix. These labels record past decisions and tell us nothing about repayment or fairness.
 
-To measure how mixed a bucket is, the tree scores **Bucket Messiness (Gini Impurity)**: **`0.00`** means a completely pure bucket where every borrower belongs to the same class, while **`0.50`** is the messiest possible 50/50 split. At every step, the tree checks every candidate fence and picks whichever cut drops messiness the most!
+**Gini impurity** measures that mix. For two classes it runs from zero for a single label to 0.5 for an even split. The [CART split rule](https://scikit-learn.org/stable/modules/tree.html) weights each group by its size, so the larger group accounts for 19 of the 24 applicants in the score.
 
-Switch between **Credit Score** and **Annual Income** below, slide the decision fence, and watch **Purity Gain (Gini Impurity Reduction)** climb to its peak!
+Can you improve the score even if the smaller group gets more mixed? Move the vertical fence under **Cut by Credit Score**, then select **Cut by Income (£k)** to try a horizontal split. Watch the gain across both sides.
 
 <div id="split-fences" class="scroll-mt-24"></div>
 
 <TreeSplitCutLab client:load />
 
-Notice a massive everyday superpower of Decision Trees: **they do not care about feature scaling!** Whether Annual Income is written in pounds (`£46,000`) or thousands (`46`), multiplying Income by 1,000 simply shifts the cutoff number along with the units while separating the exact same borrowers.
+At a credit score cut of 665 the smaller group is more mixed, yet the Gini gain nearly doubles, from 0.047 to 0.087. The change affects 11 applicants on that side instead of five.
+
+Rewrite £46,000 as 46 thousand pounds. Which borrowers cross the fence? None, if you convert the cutoff too. The ordering stays the same.
 
 ---
 
 ## How a Decision Tree Grows: Splits, Depth & Overfitting
 
-Once the first question splits the room in two, the tree repeats the exact same trick inside each new bucket (called **recursive binary splitting**). When a bucket stops splitting, it becomes a **leaf**: a final answer box at the bottom of the tree that votes Approved or Rejected for every borrower who lands inside it.
+### Where do the cutoffs come from?
 
-One question gives a blunt **Decision Stump** (`Depth 1`, just 2 leaves). Two levels carve clean, sensible approval rules. What happens if you let the tree keep growing to `Depth 6`? Click through the depths below and watch both **Training Accuracy** (filled circles) and **Unseen Test Accuracy** (hollow diamonds)!
+Take five new applications. Sort by score and carry the decisions along.
+
+The sorted scores are **600, 620, 640, 660 and 680**. The decisions in that order are **R, R, A, R, A**, where R means rejected and A means approved.
+
+Every cutoff between 620 and 640 makes the same groups on these rows. We only need one representative for each gap, so try the four midpoints. For two labels, Gini impurity is **2 × approval fraction × rejection fraction**. Before splitting it is 2 × 2/5 × 3/5 = 0.48.
+
+<ComparisonTable
+  caption="Testing each midpoint. The left group contains scores at or below the cutoff."
+  columns={["Cutoff", "Left decisions", "Right decisions", "Weighted Gini", "Gain"]}
+  rows={[
+    ["610", "R", "R A R A", "0.400", "0.080"],
+    ["630", "R R", "A R A", "0.267", "0.213"],
+    ["650", "R R A", "R A", "0.467", "0.013"],
+    ["670", "R R A R", "A", "0.300", "0.180"]
+  ]}
+/>
+
+At **630**, the left group is pure. The right has two approvals and one rejection. Its Gini is 2 × 2/3 × 1/3 = 4/9. Weight that by 3/5 and add zero for the left. The result, 0.267, is the lowest in the table. The tree would compare that gain against the best income cut too, if income were available.
+
+Stop here and send in a score of **642**. It goes right. With equal training weights, the most common label in that leaf wins, so the tree predicts approval. The two approvals out of three describe past decisions in a very small sample.
+
+Allow another question and the tree searches again using just the rows in each branch. This is **recursive binary splitting**. The choice is **greedy**. A cut with little immediate gain may unlock excellent follow-up questions, yet the first comparison gives it no credit for them.
+
+### When should the questions stop?
+
+A tree with one split is a **stump**. Choose a hollow diamond near a training point with the opposite label. Follow its prediction as you change the depth. When does another question help the training score but hurt the validation score?
 
 <div id="tree-depth" class="scroll-mt-24"></div>
 
-<TreeDepthLab client:load />
+<TreeDepthLab client:visible={{ rootMargin: '600px' }} />
 
-Look closely at **Depth 6**: it hits `100%` on the Training circles by carving tiny surgical trap boxes around the two noisy outlier applicants, immediately misclassifying unseen Test diamonds sitting nearby (ringed in coral). That is why production trees always use simple depth brakes to stop overfitting:
+At depth 6, check the small regions around the unusual applicants. A rule that fits one borrower can misclassify nearby cases. Once you compare settings using the hollow diamonds, keep a separate test set for the final evaluation.
 
-- **Max Depth:** Cap how many follow-up questions the flowchart is allowed to ask from top to bottom.
-- **Minimum Rows per Box:** Refuse to create a final leaf unless it holds enough borrowers to represent a real pattern rather than a single noisy outlier.
-- **Pruning weak branches:** Grow the tree first, then trim back extra branches whose tiny purity gain does not justify the added complexity (formally called **cost-complexity pruning**).
+- **Maximum depth** limits the questions along any path, counting the first split.
+- **Minimum leaf size** rules out small groups directly. A minimum of two rows would disallow 610 and 670 above.
+- **Pruning** removes weak branches after training. Follow the [cost-complexity pruning example](https://scikit-learn.org/stable/auto_examples/tree/plot_cost_complexity_pruning.html) to see how a larger penalty changes the leaf count.
+
+Suppose replacing one leaf with a three-leaf branch lowers the tree’s weighted impurity by 0.012. You pay for two extra leaves. At a penalty of 0.004 per leaf they cost 0.008, so the branch earns its place in this comparison. At 0.007 each they cost 0.014, so the single leaf wins. Use validation data to choose the penalty.
 
 ---
 
@@ -55,28 +85,51 @@ Look closely at **Depth 6**: it hits `100%` on the Training circles by carving t
 
 Picture a bucket of loan applicants as a **jar of green (Approved) and coral (Rejected) marbles**. Standard decision trees offer two classic ways to score how mixed that jar is, and both give **`0.00`** when every marble is the same color and hit their peak at an even 50/50 mix:
 
-- **Gini Impurity** asks: *If you grab two marbles at random, how likely are they to be different colors?*
-- **Shannon Entropy** asks: *How many yes/no guesses would it take to figure out the color of a marble you pull blindly from the jar?*
+- **Gini impurity** asks how likely two independent draws with replacement are to have different labels.
+- **Shannon entropy** measures average surprise in bits. A rare rejection carries more information than a predictable approval.
 
 Drag the bucket mix slider below to see the marble jar shift from pure to 50/50 and watch both curves side by side, along with half-Entropy drawn as a dashed line.
 
 <div id="gini-vs-entropy" class="scroll-mt-24"></div>
 
-<GiniVsEntropyLab client:load />
+<GiniVsEntropyLab client:visible={{ rootMargin: '600px' }} />
 
-Because their curves share practically the identical arch shape, **Gini Impurity and Shannon Entropy choose the exact same split roughly 98% of the time**. Standard decision trees default to Gini simply because squaring simple fractions runs faster than calculating Entropy's curved surprise scores, so switching between them rarely moves your accuracy.
+Take ten applications, five approved. One split isolates a single approval and leaves four approvals among nine others. Another gives you groups of five with four approvals in one and one in the other. Which fence would you pick?
+
+The first leaves a weighted Gini impurity of about 0.44. The second leaves 0.32. A perfectly pure group of one can be a poor bargain when you consider all ten.
 
 ---
 
+### Can entropy choose a different split from Gini?
+
+Yes. Give a new node **eight approvals and eight rejections**. You can isolate two approvals or divide everyone into two equal groups.
+
+<ComparisonTable
+  caption="Two candidate questions for the same 16 applications. Counts show approvals and rejections."
+  columns={["Split", "Left child", "Right child", "Weighted Gini", "Weighted entropy"]}
+  rows={[
+    ["A", "2 and 0", "6 and 8", "0.429", "0.862 bits"],
+    ["B", "6 and 2", "2 and 6", "0.375", "0.811 bits"]
+  ]}
+/>
+
+Both measures prefer B in this case. Change the first question so it isolates **three** approvals. The other side now has five approvals and eight rejections. Its Gini impurity is `2 × (5/13) × (8/13)`. Multiply by 13/16 to get **0.385** across both children. Gini still prefers B. Weighted entropy falls to **0.781 bits**, so entropy switches to A. The parent is identical for both choices, so the lower weighted score gives the larger gain.
+
 ## The two blind spots of a single Decision Tree
 
-Decision Trees are fast, readable by non-technical stakeholders, and completely unfazed by feature units: multiply Annual Income by 1,000 and the cutoff simply shifts along with the units without changing a single split. So why do Kaggle winners and production teams almost never ship a **single** tree?
+What would happen if a handful of borderline borrowers left the dataset? Predict whether the first question stays the same.
 
-Explore both weaknesses below. First is **Instability** (high sensitivity to tiny data tweaks, which ML practitioners call **high variance**): because every deeper branch depends on the very first question, changing just a few borderline rows can flip the whole tree from the root down. Second is the **Staircase Trap**: whenever a real-world rule tilts diagonally, straight horizontal and vertical fences force clunky jagged steps.
+First check **instability**. A change at the root can send many borrowers down different branches. Then look at the diagonal pattern. Each horizontal or vertical cut adds a step to the staircase.
 
 <div id="tree-limits" class="scroll-mt-24"></div>
 
-<TreeInstabilityLab client:load />
+<TreeInstabilityLab client:visible={{ rootMargin: '600px' }} />
+
+### What does a regression tree predict in a leaf?
+
+Suppose the target is processing time. Three applications in one leaf took 4, 5 and 21 minutes. Under squared error, the leaf predicts their mean, **10 minutes**. Under absolute error, it predicts their median, **5 minutes**. With that second choice, total absolute error falls from 22 to 17 minutes. The chosen loss can also change which questions the tree asks.
+
+Try sending a very unusual application down the same path. A standard regression tree still returns the same value. This is why extending a trend beyond the training range is difficult for trees with constant leaves.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -91,29 +144,18 @@ Explore both weaknesses below. First is **Instability** (high sensitivity to tin
 
   **2. Regression Trees:** For continuous targets <InlineMath latex="y \in \mathbb{R}" />, CART replaces Gini with within-node **Mean Squared Error (Variance)** around each child mean <InlineMath latex="\bar{y}_L, \bar{y}_R" />, outputting the piecewise-constant leaf average <InlineMath latex="\hat{y}(x) = \bar{y}_m" />.
 
-  **3. Minimal Cost-Complexity Pruning (Weakest-Link Pruning):** Finding the globally optimal binary tree is NP-complete (Hyafil &amp; Rivest, 1976), so CART grows greedily and prunes back by minimizing penalized empirical risk across subtrees <InlineMath latex="T" /> with <InlineMath latex="|T|" /> terminal leaves:
+  **3. Minimal Cost-Complexity Pruning (Weakest-Link Pruning):** CART can prune a greedily grown tree by comparing penalized empirical risk across subtrees <InlineMath latex="T" /> with <InlineMath latex="|T|" /> terminal leaves:
 
   <MathBlock latex="R_\alpha(T) = R(T) + \alpha\,|T|" />
 
-  Larger <InlineMath latex="\alpha \ge 0" /> (`ccp_alpha` in scikit-learn) collapses leaves whose impurity reduction fails to justify an extra split, directly trading tiny training gains for dramatic test-set stability.
+  Larger <InlineMath latex="\alpha \ge 0" /> (`ccp_alpha` in scikit-learn) favours smaller trees. Weakest-link pruning compares the weighted impurity increase from replacing a whole branch by a leaf with the number of leaves removed. Check the effect on validation data.
 </DeepDive>
 
-<DeepDive title="See Pruned Decision Tree in Python (No Scaler Needed!)" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.tree import DecisionTreeClassifier, export_text
-from sklearn.model_selection import cross_val_score
+<DeepDive title="Read the cutoffs from a fitted tree" tag="Python">
 
-# Notice: NO StandardScaler needed because trees split purely on rank thresholds!
-tree = DecisionTreeClassifier(
-    criterion="gini",
-    max_depth=3,          # prevents deep memorization boxes
-    min_samples_leaf=5,   # ensures every leaf represents real volume
-    ccp_alpha=0.01,       # cost-complexity pruning penalty
-    random_state=42,
-)
-tree.fit(X_train, y_train)
+  This fictional dataset includes randomly flipped decisions. Compare training and validation accuracy as the penalty changes. Which fitted tree has the most leaves? What survives in the tree chosen by validation? Uses NumPy and scikit-learn.
 
-print("5-fold CV accuracy:", cross_val_score(tree, X_train, y_train, cv=5).mean().round(3))
-print(export_text(tree, feature_names=["credit_score", "annual_income"]))`}</CodeBlock>
+<CodeBlock language="python" filename="decision-trees.py">{exampleDecisionTreesPy}</CodeBlock>
 </DeepDive>
 
 ---

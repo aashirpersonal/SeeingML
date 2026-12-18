@@ -84,10 +84,10 @@ export function DropoutMaskLab() {
     : '';
 
   const explain = isEval
-    ? 'Real Match (Test Mode): Dropout turns OFF and all 16 hidden neurons step onto the field at 1.00x strength. Because Inverted Dropout already boosted the active players during practice, the team plays at the exact same overall loudness with zero extra rescaling!'
+    ? 'Evaluation mode leaves all activations unchanged. The scaling already happened in training.'
     : rate === 0
       ? `${modePrefix}Drop 0% in Practice Mode: all 16 hidden neurons stay on during every batch. Without benches, a few star neurons can memorize shortcuts while neighboring neurons coast (co-adaptation).`
-      : `${modePrefix}Practice Batch #${batch + 1} with Drop ${rate}%: randomly benching ${droppedCount} of ${TOTAL_HIDDEN} hidden neurons (exact ${rate}%) forces every active neuron to carry its own weight. Inverted Dropout boosts the ${activeCount} active neurons by ${scaleFactor}x so total team loudness stays at 100%.`;
+      : `${modePrefix}Illustrative batch ${batch + 1} masks ${droppedCount} of ${TOTAL_HIDDEN} units and scales the ${activeCount} survivors by ${scaleFactor}×. In ordinary dropout the count varies. The scaling preserves each activation in expectation.`;
 
   const activeNodeColor = isEval ? 'var(--color-domain-4)' : 'var(--color-accent)';
 
@@ -352,9 +352,9 @@ export function DropoutMaskLab() {
             </span>
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
-            <span className="block text-[11px] text-[var(--color-text-subtle)]">Overall Team Loudness</span>
+            <span className="block text-[11px] text-[var(--color-text-subtle)]">Expected multiplier</span>
             <span className="font-mono font-semibold text-[var(--color-domain-4)]">
-              100% (Steady Match)
+              1× on average
             </span>
           </div>
         </div>

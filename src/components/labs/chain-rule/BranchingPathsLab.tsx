@@ -102,11 +102,11 @@ export function BranchingPathsLab() {
     if (topOn && botOn) {
       return (
         <>
-          <strong className="text-[var(--color-domain-4)]">Skip highway saves the gradient!</strong>{' '}
+          <strong className="text-[var(--color-domain-4)]">The skip adds one here.</strong>{' '}
           Even though the deep neural block F(x) shrinks its slope down to <strong>+0.05</strong>,
           adding the parallel skip connection (<strong>+1.00</strong>) keeps the combined slope
           strong at <strong>+1.05</strong>. Toggle <strong>Bottom Skip Path OFF</strong> to watch
-          the gradient collapse!
+          how much remains.
         </>
       );
     }

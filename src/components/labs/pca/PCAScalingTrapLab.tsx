@@ -1,56 +1,38 @@
 import { useState } from 'react';
 
-interface FeatureShare {
-  readonly name: string;
-  readonly scaleNote: string;
-  readonly share: number;
-  readonly color: string;
+const HOMES = [
+  [25000, 35, 1], [42000, 55, 1], [44000, 78, 3], [56000, 66, 2],
+  [72000, 95, 3], [93000, 77, 2], [96000, 140, 4], [120000, 116, 3],
+];
+const NAMES = ['Annual income (£)', 'Floor area (m²)', 'Bedrooms'];
+const COLORS = ['var(--color-accent)', 'var(--color-domain-4)', 'var(--color-domain-5)'];
+
+function firstDirection(standardize:boolean) {
+  const cols = NAMES.map((name,i) => {
+    const values = HOMES.map(row=>row[i]);
+    const mean = values.reduce((a,b)=>a+b,0)/values.length;
+    const centered = values.map(x=>x-mean);
+    const sd = Math.hypot(...centered)/Math.sqrt(values.length);
+    return {name,sd,values:standardize?centered.map(v=>v/sd):centered};
+  });
+  const dot = (a:number[], b:number[])=>a.reduce((sum,x,i)=>sum+x*b[i],0);
+  const gram = cols.map(c=>cols.map(other=>dot(c.values,other.values)));
+  // Power iteration on XᵀX. The leading eigenvalue is isolated in both small examples.
+  let axis = [1,1,1];
+  for(let iteration=0; iteration<32;iteration++){
+    const next = gram.map(row=>dot(row,axis));
+    const norm = Math.hypot(...next);
+    axis = next.map(value=>value/norm);
+  }
+  return cols.map(({name,sd},i)=>({
+    name, scaleNote:standardize?'Standard deviation · 1':`Standard deviation · ${sd.toFixed(1)}`,
+    color:COLORS[i],share:100*axis[i]**2
+  }));
 }
 
 export function PCAScalingTrapLab() {
   const [scaled, setScaled] = useState(false);
-
-  const loadings: readonly FeatureShare[] = scaled
-    ? [
-        {
-          name: 'Annual Income (£)',
-          scaleNote: 'Rescaled: mean 0, spread (SD) = 1',
-          share: 38,
-          color: 'var(--color-accent)',
-        },
-        {
-          name: 'Floor Area (m²)',
-          scaleNote: 'Rescaled: mean 0, spread (SD) = 1',
-          share: 36,
-          color: 'var(--color-domain-4)',
-        },
-        {
-          name: 'Bedrooms (count)',
-          scaleNote: 'Rescaled: mean 0, spread (SD) = 1',
-          share: 26,
-          color: 'var(--color-domain-5)',
-        },
-      ]
-    : [
-        {
-          name: 'Annual Income (£25,000 to £120,000)',
-          scaleNote: 'Huge raw numbers -> massive variance (squared spread)',
-          share: 99.8,
-          color: 'var(--color-domain-6)',
-        },
-        {
-          name: 'Floor Area (35 to 140 m²)',
-          scaleNote: 'Medium raw numbers -> dwarfed by pounds',
-          share: 0.19,
-          color: 'var(--color-domain-4)',
-        },
-        {
-          name: 'Bedrooms (1 to 4)',
-          scaleNote: 'Tiny raw numbers -> practically invisible to PC1',
-          share: 0.01,
-          color: 'var(--color-domain-5)',
-        },
-      ];
+  const loadings=firstDirection(scaled);
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -62,7 +44,7 @@ export function PCAScalingTrapLab() {
             aria-hidden="true"
           />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: Why Unscaled Units Hijack PC1 Completely
+            How units change the first principal direction
           </span>
         </div>
 
@@ -81,7 +63,7 @@ export function PCAScalingTrapLab() {
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
-            Broken: Raw Unscaled Units
+            Raw Unscaled Units
           </button>
           <button
             type="button"
@@ -93,7 +75,7 @@ export function PCAScalingTrapLab() {
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
-            Fixed: Rescaled to Equal Spread (SD = 1)
+            Rescaled to Equal Spread (SD = 1)
           </button>
         </div>
       </div>
@@ -101,10 +83,10 @@ export function PCAScalingTrapLab() {
       <div className="space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-medium text-[var(--color-text)]">
-            What makes up Principal Component 1 (PC1)?
+            Squared coefficients of the PC1 direction
           </span>
           <span className="font-mono text-[var(--color-text-subtle)]">
-            {scaled ? 'Balanced across all 3 columns' : 'Income hijacks 99.8% of PC1'}
+            Eight example homes
           </span>
         </div>
 
@@ -115,13 +97,13 @@ export function PCAScalingTrapLab() {
           >
             <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-[var(--color-text)]">{l.name}</span>
-              <span className="font-mono font-bold text-[var(--color-text)]">{l.share}% of PC1</span>
+              <span className="font-mono font-bold text-[var(--color-text)]">{l.share > 99.99 ? '>99.99%' : l.share < 0.01 ? '<0.01%' : l.share.toFixed(1)+'%'}</span>
             </div>
             <div className="mb-2 text-[11px] text-[var(--color-text-subtle)]">{l.scaleNote}</div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
               <div
                 className="h-full rounded-full transition-all duration-200"
-                style={{ width: `${Math.max(1.5, l.share)}%`, backgroundColor: l.color }}
+                style={{ width: `${l.share}%`, backgroundColor: l.color }}
               />
             </div>
           </div>
@@ -131,10 +113,17 @@ export function PCAScalingTrapLab() {
           aria-live="polite"
           className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
-          {scaled
-            ? 'After rescaling every column to equal spread (mean 0, SD = 1) using training data, no unit can bully the rest. PC1 genuinely blends all three features (38% Income, 36% Floor Area, 26% Bedrooms) into one shared "overall household size and wealth" axis!'
-            : 'Because PCA chases raw variance (squared spread), £25,000 to £120,000 produces roughly a billion times larger squared spread than 1 to 4 bedrooms. Unscaled PCA simply hands you back the Income column disguised as PC1! Switch to Fixed above to rescale every column first.'}
+          {scaled ? 'All three columns now have unit spread. Their correlations determine the direction. Equal spread does not imply equal coefficients.'
+            : 'In pounds the income column varies on a much larger numerical scale. Try rescaling before comparing the three coefficients.'}
+          {' '}Each bar is the squared coefficient of a unit vector. The three values add to 100%. Prediction accuracy needs a separate test.
         </div>
+        <details className="text-xs">
+          <summary className="cursor-pointer">Inspect the example homes and method</summary>
+          <p className="my-2">Subtract each column’s mean. In the scaled view divide by its population standard deviation. Power iteration on the resulting cross-product matrix estimates the first principal direction.</p>
+          <table className="w-full text-right"><thead><tr>{NAMES.map(name=><th key={name}>{name}</th>)}</tr></thead>
+            <tbody>{HOMES.map(row=><tr key={row[0]}>{row.map((x,i)=><td key={i}>{x}</td>)}</tr>)}</tbody>
+          </table>
+        </details>
       </div>
     </div>
   );

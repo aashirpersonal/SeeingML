@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "eig-q1",
       "type": "multiple-choice",
-      "question": "If arrow v is an eigenvector of matrix A with stretch factor (eigenvalue) λ = -2, what happens when you apply matrix A to v?",
+      "question": "A nonzero vector v = [3, 4] (length 5) is an eigenvector of matrix A with eigenvalue -2. What vector results from applying A to v?",
       "options": [
-        "v flips 180 degrees to point the opposite way along its own line and doubles in length",
-        "v rotates 90 degrees counterclockwise",
-        "v shrinks to the zero point [0, 0]",
-        "v stays completely unchanged"
+        "[-4, 3], rotated 90 degrees counterclockwise with length 5",
+        "[-1.5, -2], flipped 180 degrees along its line to length 2.5",
+        "[-6, -8], flipped 180 degrees along its line to length 10",
+        "[6, 8], stretched along the same positive direction to length 10"
       ],
-      "correct": 0,
-      "explanation": "For an eigenvector, applying the matrix simply multiplies the arrow by its eigenvalue: A · v = -2 · v. The minus sign flips the arrow 180 degrees backward along its exact same line, and the 2 doubles its length.",
+      "correct": 2,
+      "explanation": "Every eigenvector satisfies A @ v = lambda × v, so scaling [3, 4] by -2 yields [-6, -8]. The negative sign reverses direction 180 degrees along the same line, and magnitude 2 doubles the length from 5 to 10.",
       "linkedObjective": "eig-obj-2"
     },
     {
       "id": "eig-q2",
       "type": "multiple-choice",
-      "question": "A 2D covariance matrix has eigenvalues λ₁ = 1.8 (along PC1) and λ₂ = 0.2 (along PC2). What share of the total data spread (variance) do you keep if you keep only PC1?",
+      "question": "A 3x3 real symmetric covariance matrix for three sensor readings has eigenvalues 8.0, 1.5, and 0.5. What is the angle between the first two principal components, and what share of total variance do you retain if you keep only PC1?",
       "options": [
-        "90% because 1.8 / (1.8 + 0.2) = 0.90",
-        "50% because there are two directions",
-        "18% because λ₁ is 1.8",
-        "20% because λ₂ is 0.2"
+        "Orthogonal (90 degrees), keeping 80% of total variance",
+        "Orthogonal (90 degrees), keeping 8% of total variance",
+        "Tilted by correlation, keeping 80% of total variance",
+        "Tilted by correlation, keeping 8% of total variance"
       ],
       "correct": 0,
-      "explanation": "For a symmetric covariance matrix, each eigenvalue equals the exact spread (variance) along its principal axis. Total variance is 1.8 + 0.2 = 2.0, so keeping PC1 captures 1.8 / 2.0 = 90% of the total spread.",
+      "explanation": "Because every covariance matrix is real and symmetric, the Spectral Theorem guarantees eigenvectors for distinct eigenvalues are orthogonal (90 degrees apart). Each eigenvalue gives the variance along its component, so PC1 retains 8.0 / (8.0 + 1.5 + 0.5) = 80% of total variance.",
       "linkedObjective": "eig-obj-4"
     },
     {
       "id": "eig-q3",
       "type": "true-or-false",
-      "statement": "A pure 90-degree rotation matrix in 2D has two real perpendicular eigenvectors.",
+      "statement": "A pure 90-degree counterclockwise rotation in the 2D plane has two real perpendicular eigenvectors because the x-axis and y-axis remain perpendicular after rotating.",
       "correct": false,
-      "explanation": "False! A 90-degree rotation turns every non-zero arrow off its starting line, so no real arrow on the 2D plane stays on its own line. That means it has zero real eigenvectors.",
-      "linkedObjective": "eig-obj-2"
+      "explanation": "A real eigenvector must stay on its own original span line after the transformation. A 90-degree rotation swings every nonzero 2D vector off its own line (mapping the x-axis onto the y-axis), so it has no real eigenvectors, only complex ones.",
+      "linkedObjective": "eig-obj-1"
     },
     {
       "id": "eig-q4",
       "type": "multiple-choice",
-      "question": "In Power Iteration, you start with almost any arrow, multiply by matrix A, and rescale back to length 1 over and over. Which direction does the arrow lock onto?",
+      "question": "You run Power Iteration (repeatedly multiplying by a matrix and normalizing to length 1) on a 2x2 matrix M with real eigenvalues 3 and 1, starting from a vector with a nonzero component along the eigenvalue-3 eigenvector, and separately on a pure 90-degree 2D rotation R. What happens in each case?",
       "options": [
-        "The eigenvector with the largest stretch magnitude (largest |λ|)",
-        "Always the horizontal x-axis [1, 0]",
-        "The eigenvector with stretch factor closest to 0",
-        "A different random angle on every single step"
+        "M converges to the eigenvalue-3 direction; R spins endlessly without locking",
+        "Both M and R converge to a fixed unit direction after enough normalizations",
+        "M converges to the eigenvalue-1 direction; R locks onto the vertical axis",
+        "M explodes to infinite length; R converges to its real perpendicular axis"
       ],
       "correct": 0,
-      "explanation": "Each step scales every eigenvector component by its own stretch factor. Because the largest stretch magnitude compounds fastest over repeated steps, its direction quickly outgrows and drowns out all smaller directions.",
+      "explanation": "Because 3 is the unique largest eigenvalue magnitude and the starting vector includes a nonzero piece along it, repeated multiplication makes that component dominate while normalization holds length at 1. A pure 90-degree rotation has no real eigenvectors, so the vector rotates endlessly instead of converging.",
       "linkedObjective": "eig-obj-3"
     }
   ]

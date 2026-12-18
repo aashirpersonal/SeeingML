@@ -21,7 +21,7 @@
     "feature-engineering"
   ],
   "order": 2,
-  "estimatedMinutes": 32,
+  "estimatedMinutes": 40,
   "difficulty": "foundational",
   "prerequisites": [
     {

@@ -4,128 +4,170 @@ chapterId: "fine-tuning-lora-rlhf"
 type: "narrative"
 order: 1
 title: "Fine-Tuning, LoRA & RLHF Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 13
 keyPoints:
-  - "Turning raw text prediction into a helpful assistant takes three stages: huge-scale reading (Pretraining), Q&A coaching (Supervised Fine-Tuning), and taste, safety, and problem-solving practice (Alignment)."
-  - "LoRA freezes the giant base weight grid and trains two tiny skinny strips instead (often under 1% of the weights), then merges them back in before launch for 0 ms extra delay."
-  - "Human-Judge RL (RLHF) trains a separate Judge model, Direct Pair Nudge (DPO) learns straight from Good vs. Bad reply pairs, and Auto-Graded Practice (Reasoning RL) uses automated math and code tests to build step-by-step thinking."
-  - "Rule of thumb: try Prompting first, use Open-Book Search (RAG) for changing facts and citations, and use LoRA Fine-Tuning to lock in consistent style, format, or speed."
+  - "Pretraining, supervised fine-tuning and preference learning use different evidence. Comparing replies to the same prompt makes those differences easier to see."
+  - "LoRA trains factors of a low-rank update. Merging a compatible adapter can remove the extra branch at inference, while the base weights still occupy memory."
+  - "A reward model can score replies, preference pairs can train a policy directly, and an automatic verifier can check some outcomes."
+  - "Try prompting as a baseline, retrieval for changing facts and adapters for recurring behavior. Test the result on fresh requests."
 ---
 
+import exampleFineTuningLoraRlhfPy from './fine-tuning-lora-rlhf.py?raw';
 import { ThreeStagePipelineLab } from '@components/labs/post-training/ThreeStagePipelineLab';
 import { LoraMatrixLab } from '@components/labs/post-training/LoraMatrixLab';
 import { RlhfVsDpoLab } from '@components/labs/post-training/RlhfVsDpoLab';
 import { PromptRagFinetuneLab } from '@components/labs/post-training/PromptRagFinetuneLab';
 
-Imagine hiring a brilliant scholar who has memorized every book, textbook, and website in a national library. Sounds unbeatable, right? Yet the very first time you ask *"Explain gravity to a 10-year-old"*, they do not answer you. Instead, they start reciting *"2. Explain magnetism to a 10-year-old. 3. Explain friction..."* because their only habit is autocompleting whatever words usually come next on a printed page!
+**Fine-tuning** trains an existing model on new examples. **LoRA** keeps the original weights fixed and learns a correction with fewer parameters. To learn which replies people prefer, **RLHF** often uses a model that scores answers. **DPO** trains directly on pairs of preferred and rejected replies.
 
-Turning a raw library-memorizer into a helpful conversation partner takes three stages:
+Ask a model to explain gravity to a ten-year-old. Why might it reply with a question about magnets?
 
-1. **Reading the whole library (Pretraining):** The model reads trillions of words just trying to guess the next word. This uses roughly 98% of the total training compute and builds raw world knowledge, yet leaves the model acting like internet autocomplete.
-2. **Q&A coaching (Supervised Fine-Tuning, or SFT):** Coaches show the model tens of thousands of clean "User asks -> Helpful answer" examples so it learns how to hold a conversation and follow instructions.
-3. **Taste, safety, and reasoning practice (Alignment via RLHF, DPO, or Reasoning RL):** Even after Q&A coaching, answers can sound stiff, wordy, or careless. This final polish teaches warmth, honesty, and careful step-by-step problem solving.
+1. **Pretraining** teaches the model to predict the next token. The prompt could be the start of a science worksheet.
+2. **Supervised fine-tuning (SFT)** shows the model examples of requests paired with helpful replies.
+3. **Preference learning** can favor an explanation a child can picture. You still need to check the science.
 
-Together, Stages 2 and 3 are called **Post-Training**: they take only about 2% of the total compute, yet completely transform how the model behaves. Start at Stage 1 below (the broken autocomplete state) and click **Next Stage** to watch the exact same prompt transform into a warm, crystal-clear answer!
+Try **Next Stage** twice. When does the model first answer the question? Compare the opening sentences of the last two illustrated replies. Which one would you read aloud to a child?
 
 <div id="three-stage-pipeline" class="scroll-mt-24"></div>
 
 <ThreeStagePipelineLab client:load />
 
+Stage two answers the question. Stage three starts with a jump the child can picture. Imagine saving the stage two answer as a demonstration. During SFT the model sees the question, then learns to predict each answer token given the earlier ones. If a teacher likes the opening about jumping better, you now have a different kind of example, **two answers and a choice**.
+
+SFT and preference training tell you **what to reward**. LoRA lets you choose **which weights can change**. You can use it for both stages.
+
 ---
 
-## Adapting giants on one GPU: LoRA (Low-Rank Adaptation)
+<div id="adapting-giants-on-one-gpu-lora-low-rank-adaptation" class="scroll-mt-24" aria-hidden="true"></div>
 
-Suppose you want to adapt a massive 70-billion-parameter open model so it matches your company's legal tone or strict output format. Rewriting every single number inside a model that huge requires an enormous cluster of server GPUs, because the computer has to keep the entire giant network active and track edits to every single weight at once.
+## LoRA and the cost of one weight update
 
-In 2021, researchers (Hu et al.) found a clever sticky-note shortcut called **LoRA (Low-Rank Adaptation)**. Picture the pretrained model as a huge printed encyclopedia that you lock shut so you never have to reprint it. Instead of rewriting a gigantic 16.78-million-entry grid (`4,096 × 4,096` frozen base weights `W₀`), you leave the original book frozen and attach two skinny trainable helper strips (`B` and `A`) on the side!
+Imagine teaching a model to answer at a consistent reading level. Full fine-tuning updates the base weights and usually needs gradients and optimizer state for them. How many values could you avoid training in just one layer?
 
-The thickness of those two strips is called the **rank (`r`)**: a thinner strip learns a light style nudge, while a wider strip gives the model more room to learn deeper new habits. Because two skinny strips contain far fewer numbers than a full square grid, LoRA shrinks the number of trainable weights by **99% or more**.
+[Low-rank adaptation (LoRA)](https://arxiv.org/abs/2106.09685) freezes the original matrix **W₀** and trains two smaller matrices, **B** and **A**. Start with a column of three numbers in B and a row of three in A. Those six numbers determine all nine cells of **BA**. The tradeoff is that every row has to be a multiple of A.
 
-Even better: once training finishes, multiplying the two skinny strips produces a correction grid with the exact same `4,096 × 4,096` shape as the original frozen grid. You simply add that correction straight into the original grid once before going live, giving you **0 ms extra delay** when serving users!
+Predict which row of **BA** will change when you set **B₂** to **2**. Try it, then select **Merge adapter**. Does the output for the same input change?
 
-Try switching the strip width below from **Thin (r=4)** to **Wide (r=64)**, then click **Merge Adapter Into Base** to see why merged LoRA runs with zero slowdown!
+The scale **α/r** multiplies the correction before you add it to W₀. Here the rank **r** is 1. Raising **α** from 1 to 2 doubles the correction while the original weights stay fixed.
 
 <div id="lora-matrix" class="scroll-mt-24"></div>
 
-<LoraMatrixLab client:load />
+<LoraMatrixLab client:visible={{ rootMargin: '600px' }} />
 
-Pair LoRA with **QLoRA** (Dettmers et al., 2023), which shrinks the frozen base weights into compact 4-bit numbers so they take a quarter of the usual memory, and a single everyday workstation GPU can adapt massive open models overnight!
+**Check the second row.** From the starting values, setting B₂ to 2 gives `2 × [2, −1, 1] = [4, −2, 2]`. Only row 2 changes. At scale 1, adding that row to `[0, 1, 0]` gives `[4, −1, 2]`. With input `[1, 1, 1]`, the merged row gives `4 − 1 + 2 = 5`. The separate calculation gives `1 + 2 × (2 − 1 + 1) = 5`. Both paths return **[3, 5, −1]**.
 
-*(Planning a local fine-tuning or inference workstation? Size exact LoRA, QLoRA, and ZeRO-3 memory in the [LLM VRAM Calculator](/tools/llm-vram-calculator/) or compare buying hardware against 24/7 monthly cloud GPUs in the [LLM Simulation Lab](/tools/llm-rig-lab/).)*
+Now change **A₁**. Why does the first **column** change? Every cell in it uses A₁. A compatible merge folds the scaled product into the base matrix once, so the layer can use one matrix at inference. Quantized weights may require a conversion and another quality check.
+
+**How many weights need training?** In the larger `4,096 × 4,096` example, the base holds 16,777,216 values. At **rank 8**, the two factors have shapes `4,096 × 8` and `8 × 4,096`. Together they contain **65,536 trainable values**, about 0.39% of the original count. Double the rank to 16 and the trainable count doubles. The base stays the same size.
+
+## LoRA fine-tuning across a model
+
+Suppose you adapt just the query and value projections in each of 32 layers. If all 64 projections are square with width 4,096, rank eight gives `64 × 65,536 = 4,194,304` trainable weights. Adapting the keys and output projections too would double that count under the same assumptions. For a rectangular projection, use `r × (input width + output width)`. Some models have narrower keys and values.
+
+In [Hugging Face PEFT](https://huggingface.co/docs/peft/en/package_reference/lora), check the layer names before setting `target_modules`. A model with separate `q_proj` and `v_proj` layers can use those names. A model with a single combined projection needs a different target. Inspect the trainable count before starting a long run. For a fair rank comparison with standard LoRA, keep `lora_alpha / r` fixed and evaluate on the same unseen questions.
+
+## QLoRA vs LoRA
+
+Both train low-rank adapters. **QLoRA** compresses the frozen model too. Even at exactly four bits per weight, 65 billion weights occupy **32.5 GB** before metadata, activations and training state. The [QLoRA paper](https://arxiv.org/abs/2305.14314) demonstrated 65B fine-tuning on a 48 GB GPU. A smaller card needs a different memory plan, such as offloading.
+
+For comparison, at 16 bits those same weights alone take **130 GB**. The original QLoRA method uses 4-bit NormalFloat (NF4) codes for the base weights and converts them to higher precision for computation. It also compresses the scales used to decode the weights and uses a paged optimizer to manage peaks in memory use.
+
+If the base barely fits before training, lowering the adapter rank leaves that large cost untouched. If training runs out of memory only on long examples, test a shorter sequence or fewer examples per step first. If the higher-precision base fits comfortably, compare both versions on the same validation data before accepting the conversion cost.
+
+Estimate the effect of batch size and context in the [VRAM calculator](/tools/llm-vram-calculator/), then compare hardware options in the [LLM simulation lab](/tools/llm-rig-lab/).
 
 ---
 
-## Alignment & reasoning: RLHF (PPO) vs. DPO vs. Reasoning RL (GRPO)
+<div id="alignment--reasoning-rlhf-ppo-vs-dpo-vs-reasoning-rl-grpo" class="scroll-mt-24"></div>
 
-Once Q&A coaching teaches a model how to answer questions, how do AI teams teach it *which* answer humans actually prefer, or teach modern reasoning models (`o1`, `DeepSeek-R1`, `Gemini Thinking`) to double-check their own math and code before replying? Three main Stage-3 coaching methods evolved between 2022 and today:
+## How do RLHF, DPO and a verifier provide feedback?
 
-1. **Human-Judge Coach (RLHF / PPO):** Human reviewers rank pairs of replies so a separate **Judge model** (Reward Model) can learn what people like. The AI then practices answering while the Judge scores each attempt, nudging the AI toward higher scores without drifting off the rails.
-2. **Direct Pair Nudge (DPO, Direct Preference Optimization):** Skip the separate Judge model completely! Show the AI a **Good Reply** next to a **Bad Reply** for the same prompt and directly nudge the Good Reply's odds up and the Bad Reply's odds down.
-3. **Auto-Graded Test Practice (Reasoning RL / GRPO):** For math or coding problems with a clear right or wrong answer, let the AI try several step-by-step paths, grade each one automatically with a math checker or code unit test, and reinforce the thinking paths that pass!
+Return to the gravity answer. A teacher can compare two explanations for clarity. A program can check an arithmetic result. Which kind of feedback would you trust for each task?
 
-Click through all three coaching setups below to compare the real prompt example, how many models sit in GPU memory, and when teams pick each approach!
+1. **Reinforcement learning from human feedback (RLHF).** In a common setup, reviewers rank replies. A [reward model](https://arxiv.org/abs/2203.02155) learns to score new ones, and an algorithm such as PPO updates the language model using those scores. The reward model can make mistakes.
+2. **[Direct preference optimization (DPO)](https://arxiv.org/abs/2305.18290).** Train on preferred and rejected replies directly. The objective favors the preferred reply relative to the rejected one, compared with a reference model. Either individual probability can move in either direction.
+3. **Verifiable rewards.** An arithmetic checker can score a proposed answer. A method such as GRPO can compare rewards within a group of attempts. The checker and the update method are separate choices. A correct final number can still hide a mistake in the working.
+
+Compare the three **illustrative** coaching setups. Check where the feedback comes from. Would a response that passed the check necessarily satisfy the child who asked the question?
 
 <div id="rlhf-vs-dpo" class="scroll-mt-24"></div>
 
-<RlhfVsDpoLab client:load />
+<RlhfVsDpoLab client:visible={{ rootMargin: '600px' }} />
+
+## DPO vs RLHF with a reward model
+
+Suppose teachers prefer “Earth pulls the ball down” to “Gravity is an attractive force” for a young reader. With a collection of such pairs, DPO can train directly on the teachers’ choices. In a common RLHF pipeline, the pairs first train a reward model. The current language model then generates fresh replies for that scorer. This gives feedback on new attempts, but the scorer might reward very short answers even when they omit a crucial detail.
+
+**How does the scorer learn?** Give it the question and each reply in turn. Suppose it awards the ball example 0 points and the abstract definition 1. A common rule feeds the score difference, −1, through a sigmoid. That gives just a 27% predicted chance of the teacher choosing the ball example. Training on that choice pushes the difference up. With the scores reversed the prediction would rise to 73%. The scorer can now grade an unseen third reply, such as one about jumping.
+
+**How could the same teacher train a LoRA adapter directly?** Start with the adapter you trained on demonstrations. Save a frozen copy of that adapter with the same base as the **reference**. For each reply, add up the log probabilities of its answer tokens under the reference and under the trainable model. DPO uses these four numbers and the teacher’s choice. Backpropagation updates only the working copy of A and B. The shared base and the reference adapter stay frozen.
+
+To see the effect, compare the probability ratio of the two complete replies. Suppose the reference assigns them probabilities of 4% and 2%, and the updated model gives them 3% and 1%. The ratio improves from **2 to 3** even though the preferred reply itself becomes less likely. DPO rewards that relative gain. Have teachers review fresh answers for clarity and accuracy separately.
+
+## GRPO vs PPO
+
+Both methods can use rewards from a learned scorer or a program. They differ in how they estimate **advantage**, a measure of how much better an attempt went than expected.
+
+- In a typical language-model implementation of [proximal policy optimization (PPO)](https://arxiv.org/abs/1707.06347), a learned critic estimates the future return from a partial reply. Training this value function costs memory and computation. The critic and the model scoring a finished answer have different jobs.
+- [Group relative policy optimization (GRPO)](https://arxiv.org/abs/2402.03300) uses several attempts at the same question to estimate a baseline. It saves the critic but pays to generate and grade the group.
+
+What makes a PPO update “proximal”? Suppose an unexpectedly good answer contained a token with probability 0.20 when sampled. During training its probability reaches 0.30 in that context. The ratio is 1.5. With a clipping setting of 0.2, the clipped PPO objective gives that positive-advantage token credit up to a ratio of 1.2. Further increases earn it no extra credit there. Other examples can still move its probability. This comparison uses the model that sampled the answer, which may already differ from the fixed reference used to control drift.
+
+Imagine a checker that accepts only the correct numerical answer. Four attempts pass on an easy question and all four fail on a hard one. Neither group reveals which attempt to favor. Track the fraction of groups with mixed scores alongside overall accuracy. If almost every group ties, inspect the questions and the checker before increasing the training budget.
 
 ---
 
-## The #1 engineering trap: Prompting vs. RAG vs. Fine-Tuning
+<div id="the-1-engineering-trap-prompting-vs-rag-vs-fine-tuning" class="scroll-mt-24"></div>
 
-Before spinning up a single GPU fine-tuning job, ask one simple question: **do you want to change what the model KNOWS (fresh facts), or HOW the model acts (behavior, format, or speed)?**
+## When to change the prompt, retrieve evidence or fine-tune
 
-Most teams reach for fine-tuning way too early, when a simpler tool on the ladder works faster and better:
+A support bot gives an outdated refund deadline in a perfectly friendly voice. Would more examples of polite replies fix it?
 
-- **Prompting:** Write clearer instructions and 3 to 5 crisp examples directly inside your request (takes minutes and costs $0 to train).
-- **Open-Book Search (RAG, Retrieval-Augmented Generation):** Look up your company's latest documents right before the model answers, handing it the exact relevant paragraphs so it can quote fresh facts with source links without retraining weights.
-- **LoRA Fine-Tuning:** Adjust the model's weights to bake in a consistent brand voice, strict output format, or compact fast model behavior.
+Start by identifying what went wrong.
 
-Click the four real-world situations below to watch the winning rung of the ladder light up every time!
+- **Prompting** gives the model instructions and examples at request time. Try this first to establish a baseline.
+- **Retrieval-augmented generation (RAG)** supplies passages from current documents. Check the version and whether the answer follows from the cited passage.
+- **LoRA fine-tuning** can teach recurring behavior from examples. Compare new responses with the baseline on requests held out of training. Validate any required output format separately.
+
+Choose a scenario below. What result would convince you that the simpler approach was already sufficient?
 
 <div id="prompt-rag-finetune" class="scroll-mt-24"></div>
 
-<PromptRagFinetuneLab client:load />
+<PromptRagFinetuneLab client:visible={{ rootMargin: '600px' }} />
+
+For the deadline, give the bot the current policy by hand. If it now quotes the right date and links to the right rule, check whether retrieval can find that rule on fresh requests. If the date is still wrong with the right paragraph in view, inspect how the model handles exceptions before training an adapter.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See LoRA Decomposition, RLHF KL-Regularized Objective & DPO Loss" tag="Thesis / Reference">
-  **1. Low-Rank Adaptation (Hu et al., 2021):** For a frozen pretrained weight matrix <InlineMath latex="\mathbf{W}_0 \in \mathbb{R}^{d \times k}" /> and chosen rank <InlineMath latex="r \ll \min(d, k)" />, LoRA parameterizes the weight delta as <InlineMath latex="\Delta \mathbf{W} = \mathbf{B}\mathbf{A}" /> with <InlineMath latex="\mathbf{B} \in \mathbb{R}^{d \times r}" /> (initialized to zero) and <InlineMath latex="\mathbf{A} \in \mathbb{R}^{r \times k}" /> (Gaussian init), scaled by <InlineMath latex="\alpha / r" />:
+  **1. The LoRA update.** Freeze the matrix <InlineMath latex="\mathbf{W}_0 \in \mathbb{R}^{d \times k}" />. Choose a small rank <InlineMath latex="r" /> and train two factors <InlineMath latex="\mathbf{B} \in \mathbb{R}^{d \times r}" /> and <InlineMath latex="\mathbf{A} \in \mathbb{R}^{r \times k}" />. The product has the same shape as the original matrix. The multiplier <InlineMath latex="\alpha / r" /> controls the size of the correction.
 
   <MathBlock latex="\mathbf{h} = \mathbf{W}_0 \mathbf{x} + \frac{\alpha}{r}\,\mathbf{B}\mathbf{A}\mathbf{x} \quad \xrightarrow{\text{merge at deploy}} \quad \mathbf{W}_{\text{merged}} = \mathbf{W}_0 + \frac{\alpha}{r}\,\mathbf{B}\mathbf{A}" />
 
-  Starting <InlineMath latex="\mathbf{B} = \mathbf{0}" /> guarantees <InlineMath latex="\Delta \mathbf{W} = \mathbf{0}" /> at step 0, preserving base capabilities cleanly.
+  With a random <InlineMath latex="\mathbf{A}" /> and <InlineMath latex="\mathbf{B} = \mathbf{0}" />, the correction starts at zero. The layer initially returns the same result as the frozen layer.
 
-  **2. KL-Regularized RLHF vs. Direct Preference Optimization (Rafailov et al., 2023):** Standard RLHF maximizes expected reward while constraining policy <InlineMath latex="\pi_\theta" /> not to drift far from reference SFT model <InlineMath latex="\pi_{\text{ref}}" /> via KL divergence penalty <InlineMath latex="\beta\,D_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})" />. DPO eliminates the explicit reward model via a closed-form change of variables over preferred (<InlineMath latex="y_w" />) vs. rejected (<InlineMath latex="y_l" />) completions:
+  **2. Learning from preferences.** One RLHF objective maximizes expected reward minus a penalty for moving away from the reference policy. The positive coefficient β sets the strength of that penalty, <InlineMath latex="\beta\,D_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})" />. Where does the DPO formula come from? For a fixed prompt, the ideal policy under this objective reweights each reference probability by <InlineMath latex="\exp(r(x,y)/\beta)" /> and normalizes the results. Taking logs and rearranging gives
+
+  <MathBlock latex="r(x,y) = \beta \log \frac{\pi^*(y\mid x)}{\pi_{\text{ref}}(y\mid x)} + C(x)" />
+
+  The normalizing term <InlineMath latex="C(x)" /> cancels when you subtract the scores for two replies to the same prompt. DPO uses the trainable policy in place of the ideal one and feeds that difference to the same sigmoid as the scorer. In the teachers’ example the input to the sigmoid is <InlineMath latex="\beta\log(3/2)" />. For prompt <InlineMath latex="x" />, compare how the model scores a preferred reply <InlineMath latex="y_w" /> and a rejected reply <InlineMath latex="y_l" /> relative to the reference model. The loss falls as the preferred reply gains ground.
 
   <MathBlock latex="\mathcal{L}_{\text{DPO}}(\theta) = -\,\mathbb{E}_{(x, y_w, y_l)}\!\left[\log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]" />
 
-  **3. Verifiable Reasoning RL (GRPO, Shao et al., 2024):** Group Relative Policy Optimization drops the critic network too, sampling <InlineMath latex="G" /> rollouts per prompt, grading each with deterministic verifiers (<InlineMath latex="r_i \in \{0, 1\}" />), and computing normalized group advantages <InlineMath latex="A_i = (r_i - \bar{r}) / \sigma_r" /> to reinforce winning chain-of-thought strategies!
+  **3. Comparing rewards within a group.** A simplified GRPO example compares several replies to the same prompt without a separate value network. Suppose a checker gives the four replies rewards `[1, 0, 1, 0]`. With population mean 0.5 and standard deviation 0.5, the standardized rewards <InlineMath latex="A_i = (r_i - \bar{r}) / \sigma_r" /> are `[1, −1, 1, −1]`. If all rewards tie, there is no relative signal. Avoid dividing by zero in that case.
 </DeepDive>
 
-<DeepDive title="See Clean LoRA Setup Using Hugging Face PEFT in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from peft import LoraConfig, get_peft_model
+<DeepDive title="Train and merge a small LoRA adapter" tag="Python">
 
-# Attach lightweight r=16 LoRA adapters to Attention Q/K/V/O projections
-lora_cfg = LoraConfig(
-    r=16,
-    lora_alpha=32,
-    target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
-    lora_dropout=0.05,
-    task_type="CAUSAL_LM",
-)
+  Here a rank-two adapter changes scores for 12 possible complete replies to one question. The short PyTorch example treats each reply as a single choice so you can inspect the probabilities. After one demonstration and one preference update, compare the frozen reference with the adapted output, then check the merge.
 
-model = get_peft_model(base_model, lora_cfg)
-model.print_trainable_parameters()  # typically ~0.2% to 0.8% trainable!
-
-# After training finishes, merge B*A directly into W0 for 0 ms latency overhead:
-merged_model = model.merge_and_unload()`}</CodeBlock>
+<CodeBlock language="python" filename="fine-tuning-lora-rlhf.py">{exampleFineTuningLoraRlhfPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Giving an aligned LLM live knowledge and real-world hands!**
+**What if the policy changes tomorrow?**
 
-Even after Pretraining, SFT, LoRA, and RLHF, a standalone LLM stays trapped inside a soundproof glass box: it cannot read your company's new Q4 PDFs, query your Postgres database, or check today's live weather!
+A model trained yesterday cannot infer the contents of a new internal document from its weights alone. A search system can supply it at request time.
 
-Before we wire up full retrieval pipelines in RAG & AI Agents, fly inside the 3D engine that makes semantic retrieval over millions of embeddings instantaneous: [Vector Databases & HNSW](/learn/vector-databases/).
+Explore how [vector databases and HNSW](/learn/vector-databases/) select candidate passages, and what they can miss.

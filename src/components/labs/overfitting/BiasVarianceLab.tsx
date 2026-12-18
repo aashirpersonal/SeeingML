@@ -171,7 +171,7 @@ export function BiasVarianceLab() {
               onClick={() => setPreset(opt.id)}
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                 preset === opt.id
-                  ? 'bg-[var(--color-accent)] text-white'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -428,14 +428,14 @@ export function BiasVarianceLab() {
             type="button"
             disabled={shownCount >= 10}
             onClick={() => setShownCount((c) => Math.min(10, c + 1))}
-            className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:text-[var(--color-text-subtle)]"
           >
             + Draw 1 More Sample ({shownCount}/10)
           </button>
           <button
             type="button"
             onClick={() => setShownCount(10)}
-            className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+            className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-bg)] hover:bg-[var(--color-accent-hover)]"
           >
             Show All 10 Samples
           </button>

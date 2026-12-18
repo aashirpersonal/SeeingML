@@ -5,9 +5,9 @@
   "slug": "feature-engineering",
   "title": "Feature Engineering and Selection",
   "shortTitle": "Feature Engineering",
-  "tagline": "How turning raw columns into smarter clues and cutting redundant or noisy junk often beats switching to a bigger model.",
-  "overview": "An interactive visual guide to feature engineering, correlation, multicollinearity, and feature selection. Encode cyclical hours onto a sine/cosine clock, multiply Width x Length into high-signal interactions, inspect Pearson correlation and the r = 0.00 curved trap, see redundant twin columns scramble weights, and prune junk with Lasso L1.",
-  "realWorldHook": "To a raw number line, 11 PM and 1 AM sit 22 hours apart even though they are just 2 hours apart on a clock. Smart features teach models the real structure of the world.",
+  "tagline": "Would a model see midnight as a gap in the day? Build features that express the pattern you want it to notice.",
+  "overview": "Encode hours on a clock, test a curved pattern with zero correlation and follow Lasso as weights shrink. Select features on each fold’s training data.",
+  "realWorldHook": "A courier sees 11 pm and 1 am as two hours apart. A model subtracting the hour numbers sees a gap of 22.",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "fe-obj-1",
       "bloom": "apply",
-      "text": "Engineer domain-smart features including cyclical sine/cosine clocks, ratios, and multiplicative interactions."
+      "text": "Create time-of-day coordinates, ratios and interactions that represent real relationships without using future outcomes."
     },
     {
       "id": "fe-obj-2",
@@ -36,7 +36,7 @@
   "faq": [
     {
       "question": "What is feature engineering in machine learning?",
-      "answer": "Feature engineering is the craft of turning raw columns into clearer, higher-signal clues using domain knowledge, such as combining Width and Length into Area, turning 24-hour clock times into sine/cosine coordinates, or dividing debt by income."
+      "answer": "Feature engineering transforms raw data into useful inputs. Examples include multiplying width by length to get area, encoding time on a circle, or dividing a trip’s distance by its duration to get average speed when the duration is positive."
     },
     {
       "question": "Why encode cyclical time (hours, months, days of week) with sine and cosine?",
@@ -44,15 +44,15 @@
     },
     {
       "question": "Why is multicollinearity (highly correlated input columns) a problem?",
-      "answer": "When two input columns carry nearly identical information (like Floor Area in m² and sq ft), linear models can assign huge opposing positive and negative weights that cancel each other out. Predictions may survive, but individual weights become unstable and impossible to interpret."
+      "answer": "If two inputs are nearly redundant, small changes in the training examples can change their coefficients substantially. Predictions may still be stable where the inputs continue moving together. Exact duplicates can make the coefficients non-unique."
     },
     {
       "question": "Does Pearson correlation r = 0 mean a feature is useless?",
-      "answer": "No. Pearson r only measures straight-line relationships. A clean curved relationship like y = x² scores r = 0.00 even when X predicts Y with 100% accuracy. Use Mutual Information or Spearman rank correlation to catch non-linear links."
+      "answer": "No. For x values of −1, 0 and 1, the rule y = x² gives 1, 0 and 1. Pearson correlation is zero because the slopes on either side cancel. Plot the data to look for curves a linear measure can miss."
     },
     {
       "question": "How does Lasso (L1) perform automatic feature selection?",
-      "answer": "Lasso adds a penalty proportional to the sum of absolute weights (|w|), whose diamond-shaped geometry drives noisy or irrelevant feature weights all the way to exact zero during training."
+      "answer": "Lasso penalizes the sum of absolute coefficients. Some coefficients can become exactly zero. This selects a subset for that fit, but correlated features can substitute for one another."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "fe-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 12,
       "contentPath": "sections/01-story.mdx",
       "title": "Feature Engineering and Selection Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 4,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 13,
   "difficulty": "foundational",
   "previousChapterId": "similarity-distance",
   "nextChapterId": "principal-component-analysis",
   "seo": {
-    "title": "Feature Engineering & Feature Selection Guide | SeeingML",
-    "description": "Master feature engineering and feature selection visually: build cyclical sin/cos time clues, spot correlation traps, remove twin columns, and test Lasso.",
+    "title": "Feature Engineering and Feature Selection | SeeingML",
+    "description": "Encode hours on a clock, test a curved pattern with zero correlation and follow Lasso as weights shrink. Select features on each fold’s training data.",
     "keywords": [
       "feature engineering",
       "feature selection",
@@ -90,12 +90,12 @@
       "correlation vs causation"
     ],
     "canonicalUrl": "https://seeingml.com/learn/feature-engineering/",
-    "ogTitle": "Feature Engineering & Feature Selection Guide | SeeingML",
-    "ogDescription": "Master feature engineering and feature selection visually: build cyclical sin/cos time clues, spot correlation traps, remove twin columns, and test Lasso.",
+    "ogTitle": "Feature Engineering and Feature Selection | SeeingML",
+    "ogDescription": "Encode hours on a clock, test a curved pattern with zero correlation and follow Lasso as weights shrink. Select features on each fold’s training data.",
     "ogImage": "https://seeingml.com/og/feature-engineering.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Feature Engineering & Feature Selection Guide | SeeingML",
-    "twitterDescription": "Master feature engineering and feature selection visually: build cyclical sin/cos time clues, spot correlation traps, remove twin columns, and test Lasso.",
+    "twitterTitle": "Feature Engineering and Feature Selection | SeeingML",
+    "twitterDescription": "Encode hours on a clock, test a curved pattern with zero correlation and follow Lasso as weights shrink. Select features on each fold’s training data.",
     "twitterImage": "https://seeingml.com/og/feature-engineering.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

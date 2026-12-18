@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "ovf-q1",
       "type": "multiple-choice",
-      "question": "Your house-price model gets $4k average error on the training set, but $58k average error on unseen test homes. What is happening?",
+      "question": "A model averages $35 error on training days and $420 on validation days drawn from the same conditions. Which problem would you investigate first?",
       "options": [
-        "Overfitting (high variance): the model memorized training quirks instead of learning the general market rule",
-        "Underfitting (high bias): the model is too simple to fit the training homes",
-        "Irreducible noise dropped to zero",
-        "The test set was accidentally too large"
+        "Underfitting (high bias): the model is too simple to capture the pattern in training days",
+        "Irreducible noise: random daily swings stop any model from scoring well on training days",
+        "Overfitting. The model may be fitting one-off variations in the training days.",
+        "Strong generalization: the tiny $35 training error confirms the model learned the true rule"
       ],
-      "correct": 0,
-      "explanation": "A huge gap between tiny training error and terrible unseen test error is the textbook signature of overfitting. The model memorized noise specific to the training houses.",
+      "correct": 2,
+      "explanation": "A large gap on comparable samples suggests overfitting. Check for unusual days, differences between splits or inconsistent measurements before attributing it to a single cause.",
       "linkedObjective": "ovf-obj-1"
     },
     {
       "id": "ovf-q2",
       "type": "multiple-choice",
-      "question": "Both your training error (32%) and validation error (34%) are painfully high and stay completely flat even when you double your training data. What should you try next?",
+      "question": "A team is deciding whether to buy 10,000 more labeled records for a classifier. Its learning curves show training error at 28% and validation error at 30%, both staying flat as training size doubles. What should they do next?",
       "options": [
-        "Give the model stronger features or more flexibility, because it is currently underfitting",
-        "Keep collecting ten times more of the exact same rows",
-        "Increase the Ridge (L2) weight-shrinking penalty tenfold",
-        "Drop half of your input features"
+        "Drop several input features to simplify the model and narrow the 2% error gap",
+        "Buy the 10,000 extra records right away so both error curves drop together",
+        "Increase Ridge (L2) weight regularization so both error curves move closer to zero",
+        "Skip buying more rows for now and add stronger features or a more flexible model"
       ],
-      "correct": 0,
-      "explanation": "When training and validation errors plateau high together, the model suffers from high bias (underfitting). Adding more rows won't help a stiff model bend; it needs richer clues or more flexibility.",
+      "correct": 3,
+      "explanation": "A high plateau on both sets suggests testing a richer model or better features. Check for noisy labels too. A small gap alone does not prove underfitting.",
       "linkedObjective": "ovf-obj-4"
     },
     {
       "id": "ovf-q3",
       "type": "multiple-choice",
-      "question": "How does weight-shrinking with Ridge (L2) regularization calm down a wildly wiggly rollercoaster curve?",
+      "question": "A flexible curve predicting hourly battery drain fits training data closely but swings wildly on validation data because its weights grew huge. How does adding Ridge (L2) regularization calm it down?",
       "options": [
-        "It adds a penalty whenever weights grow huge, pushing the model toward smoother, gentler curves unless the data genuinely calls for a bend",
-        "It deletes all noisy rows from the test set automatically",
-        "It forces every predicted value to equal the dataset average",
-        "It multiplies all input features by zero"
+        "It removes noisy training rows automatically so extreme measurements stop bending the curve",
+        "It stops gradient descent early while leaving the original squared-error loss unchanged",
+        "It penalizes squared weight size during training, shrinking huge weights to smooth the curve",
+        "It clips extreme predictions toward the training average after fitting so sharp swings vanish"
       ],
-      "correct": 0,
-      "explanation": "Overfit rollercoaster curves rely on gigantic competing positive and negative weights to yank the line violently through noisy dots. Penalizing large weights shrinks those wild swings smoothly back into a gentle curve.",
+      "correct": 2,
+      "explanation": "Ridge adds a cost proportional to the sum of squared weights. This can reduce sensitivity to noisy days. Check validation error because an excessive penalty can miss genuine bends.",
       "linkedObjective": "ovf-obj-3"
     },
     {
       "id": "ovf-q4",
       "type": "true-or-false",
-      "statement": "With a powerful enough model and enough tuning, you can reduce unseen test error all the way to 0.0 even when real-world measurements contain random unrecorded noise.",
+      "statement": "Given enough model flexibility, you can reduce expected squared error on fresh examples to zero even when sales still vary randomly for the same inputs.",
       "correct": false,
-      "explanation": "False! Total error always includes an irreducible noise floor caused by random unrecorded events not captured in your inputs. No model can predict genuinely random fluctuations on unseen data.",
+      "explanation": "Even the exact conditional mean leaves the variance of that remaining noise. A lucky finite test set might score perfectly, but average future error is still positive.",
       "linkedObjective": "ovf-obj-2"
     }
   ]

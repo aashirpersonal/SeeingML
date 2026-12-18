@@ -30,10 +30,10 @@ export function MissingDataStrategiesLab() {
 
   const reaction =
     strategy === 'drop'
-      ? `Dropping incomplete rows threw away 30% of the clinic table AND silently erased ALL 3 Elevated-risk patients! The surviving sample averages £${obsSummary.mean.toFixed(1)}k instead of the true £${trueMean}k.`
+      ? `Dropping three rows removes everyone in the elevated group. The remaining incomes average £${obsSummary.mean.toFixed(1)}k. In this fictional survey we know the complete average was £${trueMean}k.`
       : strategy === 'mean'
-        ? `Filling blanks (imputing) with the observed average (£${obsSummary.mean.toFixed(0)}k) keeps all 10 patients, yet hides the fact that those 3 answers were ever blank (shrinking spread artificially and erasing a strong risk clue).`
-        : `Best all-around default! Fill blank cells (NaN) with the Median (£${obsSummary.median.toFixed(0)}k, computed on Practice rows only) AND add the "Income Missing? Flag" column (1 = was blank, 0 = given). Now the model keeps all 10 patients AND notices that leaving income blank signals higher risk!`;
+        ? `Replacing blanks with the observed mean (£${obsSummary.mean.toFixed(0)}k) keeps every patient. The income column alone no longer records which values were missing.`
+        : `The median of the ${observed.length} reported incomes is £${obsSummary.median.toFixed(0)}k. Compare rows 7 and 8. Only the flag tells you which of those identical income values came from a blank. Check on fresh data whether the flag helps.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -42,7 +42,7 @@ export function MissingDataStrategiesLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Handling Blank Cells (NaN) Without Deleting Signal
+            Interactive Lab 1 · Compare missing income strategies
           </span>
         </div>
 
@@ -64,10 +64,10 @@ export function MissingDataStrategiesLab() {
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                 strategy === opt.id
                   ? opt.id === 'median-flag'
-                    ? 'bg-[#4aaa80] text-[#1c1714]'
+                    ? 'bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                     : opt.id === 'drop'
-                      ? 'bg-[var(--color-domain-6)] text-white'
-                      : 'bg-[#d4904a] text-[#1c1714]'
+                      ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
+                      : 'bg-[var(--color-domain-5)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -107,7 +107,7 @@ export function MissingDataStrategiesLab() {
                 ? strategy === 'mean'
                   ? `£${obsSummary.mean.toFixed(0)}k (filled mean)`
                   : strategy === 'median-flag'
-                    ? `£${obsSummary.median.toFixed(0)}k (filled median)`
+                    ? `£${obsSummary.median.toFixed(0)}k`
                     : 'NaN (row dropped)'
                 : `£${r.reportedIncomeK}k`;
 
@@ -116,7 +116,7 @@ export function MissingDataStrategiesLab() {
                   key={r.id}
                   className={`border-b border-[var(--color-border-subtle)] transition-opacity ${
                     isDropped
-                      ? 'bg-[color-mix(in_srgb,var(--color-domain-6)_10%,transparent)] line-through opacity-50'
+                      ? 'bg-[color-mix(in_srgb,var(--color-domain-6)_10%,transparent)] line-through'
                       : isBlank && strategy === 'median-flag'
                         ? 'bg-[color-mix(in_srgb,var(--color-domain-4)_8%,transparent)]'
                         : ''
@@ -126,10 +126,8 @@ export function MissingDataStrategiesLab() {
                   <td className="px-3 py-1.5 font-mono text-[var(--color-text)]">{r.age}</td>
                   <td
                     className={`px-3 py-1.5 font-mono ${
-                      isBlank
-                        ? strategy === 'drop'
-                          ? 'font-semibold text-[var(--color-domain-6)]'
-                          : 'font-semibold text-[var(--color-domain-5)]'
+                      isDropped
+                        ? 'font-semibold text-[var(--color-domain-6)]'
                         : 'text-[var(--color-text)]'
                     }`}
                   >
@@ -177,7 +175,7 @@ export function MissingDataStrategiesLab() {
             </strong>
           </span>
           <span className="text-[var(--color-text-muted)]">
-            Blank-cell clue preserved:{' '}
+            Missingness flag included:{' '}
             <strong className={strategy === 'median-flag' ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-text-subtle)]'}>
               {strategy === 'median-flag' ? 'Yes (flag column)' : 'No'}
             </strong>

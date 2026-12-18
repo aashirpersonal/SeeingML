@@ -5,9 +5,9 @@
   "slug": "logistic-regression",
   "title": "Logistic Regression",
   "shortTitle": "Logistic Regression",
-  "tagline": "How a machine turns clues into clean 0% to 100% probabilities and makes yes/no decisions, from spam filters to bank fraud alerts.",
-  "overview": "An interactive visual guide to logistic regression for beginners and researchers. See why straight lines fail on yes/no labels, shape the sigmoid S-curve and decision threshold, explore binary cross-entropy (log-loss), map 2D decision boundaries, and fix non-linear failure modes.",
-  "realWorldHook": "Your bank sends a text at 2 AM asking if a £460 purchase abroad was you. How does logistic regression turn clues like price and distance from home into a fraud probability?",
+  "tagline": "Two purchases get the same fraud score. Would you block both? Separate the model’s estimate from the decision to act.",
+  "overview": "Fit a fraud classifier, move its decision threshold and check whether the predicted probabilities match outcomes. See how log loss scores mistakes.",
+  "realWorldHook": "A bank adds one fraudulent £2,200 transfer to the records. Can that change how the model scores yesterday’s £380 purchase?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 5,
@@ -44,15 +44,15 @@
     },
     {
       "question": "Why does logistic regression use log-loss instead of Mean Squared Error?",
-      "answer": "Log-loss (binary cross-entropy) penalizes confident wrong predictions exponentially and creates a smooth single-bowl (convex) loss surface with one global minimum. Mean Squared Error paired with a sigmoid produces flat plateaus and local valleys that stall learning."
+      "answer": "Log-loss is the negative logarithm of the probability assigned to the observed class. A tenfold drop in that probability adds about 2.30 to the loss. For a linear logistic model the loss is convex, which makes optimization easier than fitting a sigmoid with squared error."
     },
     {
       "question": "Should the decision threshold in logistic regression always be 0.5?",
-      "answer": "No. A 50% threshold treats false alarms and missed detections as equally costly. In cancer screening or bank fraud detection, missing a real case is far worse than an extra check, so teams often lower the threshold to 0.2 or 0.3."
+      "answer": "A 50% cutoff is a reasonable starting point for calibrated probabilities and equal error costs. Compare cutoffs on validation examples using the actual costs of missed cases and false alarms."
     },
     {
       "question": "When does logistic regression fail?",
-      "answer": "Plain logistic regression can only draw a straight line (or flat hyperplane) between classes. It fails when one class sits inside or on both sides of another, unless you engineer non-linear features or switch to trees or neural networks."
+      "answer": "The boundary is linear in the features you supply. Adding distance from a typical amount can let one cutoff on that new feature flag both unusually high and unusually low purchases."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "logr-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 13,
       "contentPath": "sections/01-story.mdx",
       "title": "Logistic Regression Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 14,
   "difficulty": "foundational",
   "previousChapterId": "linear-regression",
   "nextChapterId": "train-validation-test-splits",
   "seo": {
-    "title": "Logistic Regression Explained Visually | SeeingML",
-    "description": "Master logistic regression visually: explore the sigmoid S-curve, classification thresholds, log-loss, and 2D decision boundaries in 5 interactive labs.",
+    "title": "Logistic Regression, Sigmoid and Log Loss | SeeingML",
+    "description": "Fit a fraud classifier, move its decision threshold and check whether the predicted probabilities match outcomes. See how log loss scores mistakes.",
     "keywords": [
       "logistic regression",
       "logistic regression explained",
@@ -91,12 +91,12 @@
       "decision boundary"
     ],
     "canonicalUrl": "https://seeingml.com/learn/logistic-regression/",
-    "ogTitle": "Logistic Regression Explained Visually | SeeingML",
-    "ogDescription": "Master logistic regression visually: explore the sigmoid S-curve, classification thresholds, log-loss, and 2D decision boundaries in 5 interactive labs.",
+    "ogTitle": "Logistic Regression, Sigmoid and Log Loss | SeeingML",
+    "ogDescription": "Fit a fraud classifier, move its decision threshold and check whether the predicted probabilities match outcomes. See how log loss scores mistakes.",
     "ogImage": "https://seeingml.com/og/logistic-regression.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Logistic Regression Explained Visually | SeeingML",
-    "twitterDescription": "Master logistic regression visually: explore the sigmoid S-curve, classification thresholds, log-loss, and 2D decision boundaries in 5 interactive labs.",
+    "twitterTitle": "Logistic Regression, Sigmoid and Log Loss | SeeingML",
+    "twitterDescription": "Fit a fraud classifier, move its decision threshold and check whether the predicted probabilities match outcomes. See how log loss scores mistakes.",
     "twitterImage": "https://seeingml.com/og/logistic-regression.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

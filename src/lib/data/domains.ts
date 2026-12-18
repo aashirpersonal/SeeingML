@@ -20,7 +20,7 @@ function makeSeo(title: string, description: string, slug: string): SEOMetadata 
   };
 }
 
-// Beginner-first learning paths (5 core paths + 1 optional Visual Math Toolkit).
+// Beginner-first learning paths (6 core paths + 1 optional Visual Math Toolkit).
 // Order is intentional: beginners interact with a real ML model in Path 01 before
 // touching abstract linear algebra or calculus.
 export const DOMAINS: readonly Domain[] = [
@@ -163,11 +163,11 @@ export const DOMAINS: readonly Domain[] = [
     slug: 'local-llm-systems',
     title: 'Local LLMs & AI Hardware',
     shortTitle: 'Local LLMs',
-    tagline: 'Run open AI models on your own GPU, Mac, or server: VRAM, every quantization format, KV cache cliffs, MoE streaming, offloading, and all 12 inference engines.',
+    tagline: 'Estimate memory for a local LLM and explore how context length, quantization and hardware change the result.',
     description:
-      'Demystify every term you see when running LLMs locally without intimidating jargon: parameters and memory bandwidth, all 20+ quantization formats (GGUF Q4_K_M, IQ4_XS, AWQ, GPTQ, NVFP4, MXFP4, EXL3, MLX), KV cache cliffs and GQA/MLA, prefill vs. decode and speculative decoding, Mixture of Experts streaming, GPU offloading and TP vs. PP clusters, plus Ollama, llama.cpp, LM Studio, MLX, Strata, Basalt, vLLM, SGLang, and TensorRT-LLM.',
+      'Follow weights and cached tokens through memory. Compare local and serving engines, then examine where estimates can diverge from a measured run.',
     outcome:
-      'Size VRAM and KV cache confidently, pick the right quantization format, diagnose slow decode or OOM crashes, and choose the best local runner or production serving engine for any hardware.',
+      'Make a memory budget for a particular workload, diagnose a slow response and design a fair engine comparison.',
     category: 'path',
     flagshipHref: '/learn/local-llm-hardware/',
     overviewMdx: '',

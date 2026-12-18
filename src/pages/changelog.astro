@@ -12,6 +12,19 @@ interface ReleaseEntry {
 
 const entries: ReleaseEntry[] = [
   {
+    version: 'Learning update',
+    date: 'December 2026',
+    title: 'A clearer route from a question to an experiment',
+    tag: 'Complete Library',
+    highlights: [
+      'Watch three step sizes trace different routes down the same loss surface on the homepage.',
+      'Search all 48 guides, switch learning paths or jump straight to the first experiment in a guide.',
+      'Check sources beside each explanation and run a Python example in every guide, including a comparison of two local engines using sample timings.',
+      'Explore where predictions break down, how attention uses earlier words and why a longer conversation can exceed a memory budget.',
+    ],
+    link: { href: '/learn/', label: 'Browse the guides →' },
+  },
+  {
     version: 'v2.13',
     date: 'December 2026',
     title: 'Path 06 Launch: Local LLMs & AI Hardware (8 Visual Guides, 16 Interactive Labs & AI-SEO)',
@@ -198,6 +211,7 @@ const TAG_STYLES: Record<ReleaseEntry['tag'], string> = {
 <BaseLayout
   title="Changelog | SeeingML"
   description="Major curriculum releases, newly launched learning paths, and platform milestones on SeeingML."
+  jsonLd={[{ '@context':'https://schema.org', '@type':'WebPage', name:'SeeingML changelog', url:'https://seeingml.com/changelog/' }]}
   canonicalUrl="https://seeingml.com/changelog/"
   ogImage="https://seeingml.com/og/changelog.png"
   ogImageAlt="SeeingML Changelog: curriculum releases and platform milestones"

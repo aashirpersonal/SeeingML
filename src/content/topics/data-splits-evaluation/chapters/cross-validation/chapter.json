@@ -5,9 +5,9 @@
   "slug": "cross-validation",
   "title": "Cross-Validation & K-Fold Cross-Validation",
   "shortTitle": "K-Fold Cross-Validation",
-  "tagline": "How rotating every slice of your dataset through the exam seat turns lucky split roulette into a trustworthy score.",
-  "overview": "An interactive visual guide to k-fold cross-validation. Watch single random splits wobble on a 40-patient clinical dataset, step through 3-fold, 5-fold, and 10-fold CV live, spot group and time-series leaks, and compare K choices from 2-fold to Leave-One-Out.",
-  "realWorldHook": "Would you judge a new restaurant from one lucky Tuesday dish, or taste five different evenings across the month? Small datasets have the exact same luck problem.",
+  "tagline": "A single validation set has eight patients. What changes when all 40 patients take a turn?",
+  "overview": "Rotate 40 patients through five validation folds. Compare scores across splits and see when to group records or keep future examples separate.",
+  "realWorldHook": "Two extra mistakes can move an eight-patient score by 25 percentage points. How much should you trust one split?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "cv-obj-1",
       "bloom": "understand",
-      "text": "Explain why a single random train/validation split produces unstable, seed-dependent scores on small and medium datasets."
+      "text": "Explain how changing the training and validation groups can affect a score on a small dataset."
     },
     {
       "id": "cv-obj-2",
@@ -25,7 +25,7 @@
     {
       "id": "cv-obj-3",
       "bloom": "analyse",
-      "text": "Choose between Stratified K-Fold, Group K-Fold, and expanding walk-forward time-series splits to prevent subtle data leakage."
+      "text": "Choose among stratified, grouped and chronological folds, and recognize when rare examples cannot cover every fold."
     },
     {
       "id": "cv-obj-4",
@@ -36,11 +36,11 @@
   "faq": [
     {
       "question": "What is K-fold cross-validation in plain English?",
-      "answer": "K-fold cross-validation splits your training dataset into K equal chunks (folds). It trains the model K separate times, each time holding out a different chunk as the validation exam, then averages the K scores into one much more reliable grade."
+      "answer": "K-fold cross-validation rotates each of K groups through validation once. Each round fits a fresh model on the other groups. Average the scores and inspect their spread."
     },
     {
       "question": "Why is 5-fold or 10-fold cross-validation the standard choice?",
-      "answer": "Five and ten folds hit the sweet spot: each round trains on 80% to 90% of the data (keeping training-size bias low), averages out lucky splits cleanly, and stays fast enough for everyday model tuning."
+      "answer": "Five and ten folds train on about 80% and 90% of the data per round. Consider fitting time, independent groups and the number of positive cases available in each validation set."
     },
     {
       "question": "Does cross-validation replace the final test set?",
@@ -48,11 +48,11 @@
     },
     {
       "question": "Can I use regular K-fold cross-validation on time-series data?",
-      "answer": "No. Shuffling time-ordered rows lets future months leak into past training folds. Always use chronological walk-forward validation (TimeSeriesSplit), where every training window stays strictly earlier than its validation window."
+      "answer": "For forecasts, use chronological splits such as walk-forward validation. Even ordinary K-fold without shuffling trains some models on later observations than those being scored. Keep training examples and available labels earlier than the validation period."
     },
     {
       "question": "What is Group K-Fold and when do I need it?",
-      "answer": "Group K-Fold ensures that all records belonging to the same underlying entity (such as multiple MRI scans from one patient or multiple sessions from one user) stay together in either Train or Validation, preventing the model from memorizing individual identities."
+      "answer": "Group K-fold keeps each person or other group in one validation fold, with none of their records in that fold’s training data. Use it to assess unfamiliar people. Predicting future visits by returning patients calls for a split by time and carefully dated features."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "cv-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "Cross-Validation Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 3,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 11,
   "difficulty": "foundational",
   "previousChapterId": "overfitting-underfitting",
   "nextChapterId": "imbalanced-data",
   "seo": {
-    "title": "K-Fold Cross-Validation Explained Visually | SeeingML",
-    "description": "Master K-fold cross-validation interactively: step through folds, avoid split roulette, compare GroupKFold and TimeSeriesSplit, and pick the best K.",
+    "title": "K-Fold Cross-Validation and Choosing a Split | SeeingML",
+    "description": "Rotate 40 patients through five validation folds. Compare scores across splits and see when to group records or keep future examples separate.",
     "keywords": [
       "cross validation",
       "k fold cross validation",
@@ -90,12 +90,12 @@
       "time series cross validation"
     ],
     "canonicalUrl": "https://seeingml.com/learn/cross-validation/",
-    "ogTitle": "K-Fold Cross-Validation Explained Visually | SeeingML",
-    "ogDescription": "Master K-fold cross-validation interactively: step through folds, avoid split roulette, compare GroupKFold and TimeSeriesSplit, and pick the best K.",
+    "ogTitle": "K-Fold Cross-Validation and Choosing a Split | SeeingML",
+    "ogDescription": "Rotate 40 patients through five validation folds. Compare scores across splits and see when to group records or keep future examples separate.",
     "ogImage": "https://seeingml.com/og/cross-validation.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "K-Fold Cross-Validation Explained Visually | SeeingML",
-    "twitterDescription": "Master K-fold cross-validation interactively: step through folds, avoid split roulette, compare GroupKFold and TimeSeriesSplit, and pick the best K.",
+    "twitterTitle": "K-Fold Cross-Validation and Choosing a Split | SeeingML",
+    "twitterDescription": "Rotate 40 patients through five validation folds. Compare scores across splits and see when to group records or keep future examples separate.",
     "twitterImage": "https://seeingml.com/og/cross-validation.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

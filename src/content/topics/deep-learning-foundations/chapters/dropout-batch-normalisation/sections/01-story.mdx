@@ -4,107 +4,162 @@ chapterId: "dropout-batch-normalisation"
 type: "narrative"
 order: 1
 title: "Dropout, Batch Norm & Weight Decay Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 12
 keyPoints:
-  - "Dropout randomly benches hidden neurons during training practice so no small clique can hog the work, then brings the full team back in real test mode."
-  - "Batch Normalization (across image batches) and Layer Normalization / RMSNorm (inside each single token) act like volume levelers that keep hidden signals centered around 0 with steady spread."
-  - "Weight Decay acts like a gentle brake on every training step, shrinking oversized weights toward zero so the network learns smooth trends instead of memorizing noise."
-  - "Always switch a trained network into real test mode before deployment so Dropout shuts off and Batch Normalization uses its saved running averages."
+  - "Dropout randomly masks activations during training. Standard dropout in evaluation mode leaves the activations unchanged."
+  - "BatchNorm and LayerNorm use different groups of values to estimate a mean and variance. RMSNorm skips mean subtraction."
+  - "Weight decay shrinks selected weights at each update. Too much can make a useful pattern harder to learn."
+  - "In PyTorch, model.eval() disables ordinary dropout and usually switches BatchNorm to stored statistics. Check the configuration if outputs still vary."
 ---
 
+import exampleDropoutBatchNormalizationPy from './dropout-batch-normalization.py?raw';
 import { DropoutMaskLab } from '@components/labs/dl-regularisation/DropoutMaskLab';
 import { BatchNormShiftLab } from '@components/labs/dl-regularisation/BatchNormShiftLab';
 import { WeightDecayLab } from '@components/labs/dl-regularisation/WeightDecayLab';
 import { RegularisationToolkitLab } from '@components/labs/dl-regularisation/RegularisationToolkitLab';
 
-Suppose a football coach trains an 11-player squad where two star strikers score every goal while everyone else coasts. Everything looks rosy in practice until one striker twists an ankle on match day and the whole offense collapses! Deep neural networks suffer from the exact same fragility, which is why engineers rely on **Dropout**, **Batch Normalization**, and **L2 regularization** (also called **Weight Decay**).
+**Dropout** randomly switches off some activations during training. **Batch normalization** uses batch statistics to rescale activations during training. During an update, **weight decay** shrinks selected weights. At evaluation time, dropout stops masking, BatchNorm usually uses stored statistics and the weights stay fixed.
 
-Left unchecked, a few oversized neurons memorize training shortcuts while neighboring neurons lazily piggyback on them, a fragile habit called **co-adaptation**. **Dropout** (Srivastava et al., 2014) breaks that habit brilliantly: during *every training practice batch*, it randomly benches `25%` to `50%` of hidden neurons so every surviving neuron must learn solid, independent clues. To keep the overall signal just as strong while players sit out, **Inverted Dropout** boosts the active neurons' volume during practice (for example, `2x` louder when half the squad is benched), so when the entire team reunites in **real test mode**, the network plays at the exact same loudness with zero extra rescaling!
+A bicycle detector gives the same photo scores of 82%, 54% and 71%. Before you blame the camera, check which mode the network is in.
 
-Click **Draw Next Batch** below to watch different hidden pathways sit out, test **Drop 25%** vs. **Drop 50%**, then switch to **Real Match (Test Mode)** to see the full squad step back onto the field together!
+During training, [dropout](https://docs.pytorch.org/docs/stable/generated/torch.nn.Dropout.html) randomly masks activations. A feature that detects a wheel might be missing on one pass and present on the next. In ordinary dropout the number of masked units can vary. These illustrative masks drop exactly two or four of the eight units in each hidden layer.
+
+Select **Draw Next Batch** twice. Which paths disappear? Compare 25% with 50% dropout. Before switching to **test mode**, predict how many of the 16 hidden units will be active. Check the count and see what happens to the scaling factor.
 
 <div id="dropout-masks" class="scroll-mt-24"></div>
 
 <DropoutMaskLab client:load />
 
+## What inverted dropout preserves
+
+Take a wheel feature worth 6. At a drop probability of 25%, it contributes 0 on a quarter of passes on average. When it survives it contributes `6 ÷ 0.75 = 8`. Its expected contribution is `0.25 × 0 + 0.75 × 8 = 6`. In evaluation it contributes 6 every time.
+
+That arithmetic applies to the feature. A detector that fires only above 7 would fire on three quarters of the training passes and on none of the evaluation passes. The final prediction can change even when the average input to that detector stays the same.
+
+Why introduce the variation? A classifier that relies on both a wheel and a particular background always appearing together will sometimes have to make a prediction from just one clue. This can reduce **co-adaptation**. Too much dropout can also hide the evidence the classifier needs.
+
 ---
 
-## Batch Normalization vs. Layer Normalization: Keeping Signals Centered
+<div id="batch-normalization-vs-layer-normalization-keeping-signals-centered" class="scroll-mt-24" aria-hidden="true"></div>
 
-Imagine running a guitar through 20 audio effects pedals in a row where each pedal accidentally bumps the volume up or nudges the sound off balance. By pedal 10, the audio blasts into clipping distortion and later pedals get completely deafened! Even when you use [Feature Scaling](/learn/feature-scaling-normalization/) on your raw inputs before Layer 1, multiplying numbers through 10 or 50 hidden layers pushes signals wildly off-center again, slamming activations into flat or exploding zones.
+## Batch normalization vs. layer normalization
 
-The fix works just like an automatic **volume leveler** placed after every layer: it pulls drifting signals back to a tidy center of `0` with a steady spread of `1` (`mean = 0`, `std = 1`), then lets two tiny learnable dials, a stretch dial (`γ`) and a shift dial (`β`), fine-tune the exact loudness and offset the layer needs. In deep learning, this idea comes in two main flavors:
+Now keep the bike photo fixed and swap the other images in its batch. If its score still changes with dropout off, look at which values the network uses to set its scale.
 
-- **Batch Normalization (BatchNorm)** (Ioffe &amp; Szegedy, 2015) levels each feature *across a batch of images together*, which works great for image networks (and switches to saved running averages in real test mode so a single test photo stays consistent).
-- **Layer Normalization (LayerNorm)** and its faster cousin **RMSNorm** level all features *inside each single word or token on its own*, which is why modern Transformers and language models use them for varying sentence lengths and even 1 token at a time!
+Think of a channel as the readings of one feature detector, such as a wheel detector. Both methods below subtract the group mean and divide by the standard deviation. To compute that divisor on the current group, square the differences from the mean, add them, divide by the number of values and take the square root. In practice a tiny constant goes inside the square root to avoid division by zero. The network can then learn a stretch (`γ`) and a shift (`β`). The difference is which values share the same statistics.
 
-Start with the drifting red signals below, click **Level Signals (Centered)**, and toggle **BatchNorm (Across Images)** vs. **LayerNorm (Across 1 Token)** to watch which direction each one averages across the mini data grid!
+- [BatchNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.BatchNorm1d.html) estimates statistics for each channel over the batch, including spatial positions for images. Its default evaluation behavior uses stored running estimates.
+- [LayerNorm](https://arxiv.org/abs/1607.06450) can compare the features in a single row, such as one photo’s list of detector readings. Changing the other photos leaves that row’s normalization unchanged.
+
+Choose **Level Signals** and switch between the two views. Follow the top left cell. Which entries set its scale?
 
 <div id="batch-layer-norm" class="scroll-mt-24"></div>
 
-<BatchNormShiftLab client:load />
+<BatchNormShiftLab client:visible={{ rootMargin: '600px' }} />
+
+Read the top-left **6.2** in the original grid. BatchNorm compares it down the column with 4.0, 5.4 and 3.2. LayerNorm compares it along the row with 4.8, 3.1 and 5.5. Replacing another image changes only the first group.
+
+### How the same feature can change sign
+
+Suppose the bike photo contributes 3 to a channel and a second photo contributes 5. With one number per photo, the batch mean is 4 and the standard deviation is 1. The bike's standardized value is −1. Swap the second photo for one that contributes 1. The mean becomes 2, the standard deviation stays 1 and the bike now scores +1 in that channel. For clarity, these examples omit the tiny numerical offset and start with unit scale and zero shift.
+
+### Why normalize a hidden channel?
+
+Return to the pair `[3, 5]`. Suppose the preceding layer starts producing values ten times as large. The pair becomes `[30, 50]`. A downstream weight of 2 would now contribute 60 and 100 to the next score, up from 6 and 10. If that score feeds a sigmoid, large magnitudes can leave almost no slope for learning.
+
+With [BatchNorm during training](https://arxiv.org/abs/1502.03167), the mean rises from 4 to 40 and the standard deviation from 1 to 10. Both pairs standardize to `[−1, +1]`. The next layer can learn from the relative differences without having to compensate for that change of scale. This cancellation depends on using statistics from the rescaled batch. Old running statistics at evaluation would give a different result.
+
+What if a particular threshold matters? The learned stretch and shift let the network choose which values cross it. A channel with `γ = 2` and `β = 1` maps a standardized value of −0.25 to +0.5. Its ReLU now passes a signal.
+
+In a text model, a row might represent one **token**, a piece of text such as a word or part of a word. The same question applies. Which other values affect that row?
+
+<ComparisonTable caption="Which values set the scale for one activation?" columns={["Method", "Values used during training", "During evaluation"]} rows={[
+  ["BatchNorm on an image grid", "One channel across images and pixel positions", "Stored channel statistics by default"],
+  ["LayerNorm over token features", "One token's features, centered at their mean", "Same calculation on this token"],
+  ["RMSNorm over token features", "One token's features, measured from zero", "Same calculation on this token"]
+]} />
+
+With only one value per channel, training BatchNorm has no spread to estimate. A batch of one image can still supply many values per channel. For example, [BatchNorm2d](https://docs.pytorch.org/docs/stable/generated/torch.nn.BatchNorm2d.html) on one 8 × 8 feature map has 64 spatial values. Adjacent pixels can be highly correlated, so those values may represent little variety.
+
+## RMSNorm vs LayerNorm on one token
+
+For a token with features `[3, 4]`, LayerNorm subtracts 3.5. The differences are −0.5 and +0.5, so the divisor is `√((0.25 + 0.25) ÷ 2) = 0.5`. Divide each difference by 0.5 to get `[−1, 1]`. [RMSNorm](https://arxiv.org/abs/1910.07467) divides by the root mean square, `√((9 + 16) ÷ 2) ≈ 3.54`, giving approximately `[0.85, 1.13]`. Both entries stay positive.
+
+Try adding 10 to both features. LayerNorm still gives `[−1, 1]`. RMSNorm now divides `[13, 14]` by about 13.51, giving `[0.96, 1.04]`. An offset that LayerNorm removes changes the relative sizes of the two RMSNorm outputs. Swapping one method for the other in a trained model can change what the next layer sees.
+
+For a batch of 4 sequences, each with 12 tokens and 256 features per token, `LayerNorm(256)` computes 48 means and 48 variances, each over 256 features. Setting the [normalized shape in PyTorch](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html) to `(12, 256)` instead pools all 3,072 values in each sequence. That mixes positions, so a future token can affect an earlier one through the normalization. A model learning to predict the next word could get clues from the very word it is meant to predict. A rule that hides later words during [attention](/learn/self-attention/) cannot undo a leak during normalization.
 
 ---
 
 ## L2 Regularization & Weight Decay: Calming Oversized Weights
 
-Deep networks memorize random noise by growing huge opposing weights (`+8.4` and `-7.2`) that cancel out almost everywhere except right on top of one stray bump.
+Suppose your predictions are now repeatable, but the detector still scores better on familiar bikes than on new ones. Check how much complexity the model needs.
 
-An easy cure is to place a **gentle brake** (or tiny "weight tax") on the network during every training step: nudge every weight slightly closer to zero so only genuinely useful patterns earn larger numbers, while noise-chasing spikes calm down. In classic machine learning this penalty is called **L2 regularization**, and in modern deep learning optimizers like **AdamW** it is built in cleanly as **Weight Decay**, controlled by a brake strength dial called lambda (`λ`). Compare **Off (λ = 0)**, **Gentle Brake (λ = 0.01)**, and **Too Heavy (λ = 0.50)** below!
+Take the brightness of the background. A camera change adds 0.05 to that feature. With a weight of 20, the detector’s linear score moves by `20 × 0.05 = 1`. A weight of 4 would limit the same disturbance to 0.2. Reducing a large coefficient on an incidental cue can help the detector transfer to new cameras. Shrinking the coefficient on a useful wheel feature can hurt. This comparison holds the feature units and all other weights fixed.
+
+**Weight decay** pulls selected weights toward zero during training. AdamW applies that pull separately from its adaptive gradient step. Compare **Off**, **Gentle Brake** and **Too Heavy** in this curve illustration. Where does the model lose a real bend along with the noise?
 
 <div id="weight-decay" class="scroll-mt-24"></div>
 
-<WeightDecayLab client:load />
+<WeightDecayLab client:visible={{ rootMargin: '600px' }} />
+
+The curve illustrates that tradeoff. In a real model, inspect the optimizer’s parameter groups to see which weights get the penalty. For instance, a training setup might apply decay to filter weights and leave the biases and normalization scales alone. The parameter names by themselves do not decide this.
+
+### When L2 and weight decay give the same update
+
+Take a weight of 4, a learning rate of 0.1 and a decay coefficient of 0.01. The decay part alone multiplies the weight by `1 − 0.1 × 0.01 = 0.999`, leaving 3.996. A data gradient of −0.2 adds 0.02 under plain SGD, so the weight actually grows to 4.016.
+
+Adding an L2 penalty of `λw² / 2` to the loss gives the same result under plain SGD. Its extra gradient is `λw = 0.04`. Under Adam that extra gradient also affects the moving averages used to scale future steps. [AdamW decouples the shrinkage](https://arxiv.org/abs/1711.05101) so those averages only see the gradient of the original loss.
 
 ---
 
-## Putting the toolkit together: Deep Learning Diagnostic Doctor
+<div id="putting-the-toolkit-together-deep-learning-diagnostic-doctor" class="scroll-mt-24" aria-hidden="true"></div>
 
-Alongside Dropout, Normalization, and Weight Decay, practitioners rely on two simple everyday habits to keep networks from memorizing. **Early Stopping** checks how the network scores on a held-out validation exam after each round of training and stops practice (saving the best snapshot) as soon as that exam score quits improving. **Data Augmentation** creates free extra variety from a small photo set by lightly flipping, cropping, or shifting colors on training images so the network cannot memorize one exact pixel layout.
+## Diagnosing an unreliable prediction
 
-When a training run misbehaves, how do you pick the right first-line fix? Click each symptom below to inspect the warning curve, then apply the prescription to watch it recover!
+For the changing photo score, disable random cropping and repeat the same input in the original setup. Keep a copy of that setup. Switching the whole model to evaluation can change both dropout and BatchNorm at once.
+
+For a persistent training and validation gap, compare one change at a time. **Early stopping** selects a checkpoint using validation scores. **Data augmentation** varies the training images while preserving their labels. The scenarios below show possible outcomes with illustrative scores.
 
 <div id="regularisation-doctor" class="scroll-mt-24"></div>
 
-<RegularisationToolkitLab client:load />
+<RegularisationToolkitLab client:visible={{ rootMargin: '600px' }} />
+
+### Dropout vs BatchNorm when a prediction changes
+
+1. Save the exact input tensor after [feature scaling](/learn/feature-scaling-normalization/) and preprocessing. Repeat the identical batch several times in the original setup. Record which layers are in training mode. Calling `torch.no_grad()` alone leaves those modes unchanged.
+2. If dropout was active and the score varied, turn **only dropout off** on a copy, keeping the other settings fixed. Repeat the same batch. If the variation disappears, the masks are a likely cause. If dropout was already off, look elsewhere. Turning it on now would introduce a new source of variation.
+3. Now run the whole model with `model.eval()`. Keep the bike in the first row and change only the other rows. If its score moves, inspect BatchNorm layers created with `track_running_stats=False`. They use live statistics even during evaluation. Other operations that mix examples can also cause this symptom.
+
+For a stable score that still fails on new photos, compare training and validation in evaluation mode with the same preprocessing. Try a label-preserving crop that keeps the bike in frame. If validation loss bottoms out at epoch 6 and then rises while training loss keeps falling, save the epoch 6 weights and compare against that checkpoint before adding stronger decay.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Inverted Dropout, BatchNorm, LayerNorm & RMSNorm Equations" tag="Thesis / Reference">
-  **1. Inverted Dropout (Srivastava et al., 2014):** Given hidden activation vector <InlineMath latex="\mathbf{h}" /> and drop probability <InlineMath latex="p \in [0, 1)" />, draw binary Bernoulli mask <InlineMath latex="\mathbf{m} \sim \operatorname{Bernoulli}(1 - p)" /> at training time only:
+  **1. Inverted dropout (Srivastava et al., 2014)** uses a hidden activation vector <InlineMath latex="\mathbf{h}" /> and drop probability <InlineMath latex="p \in [0, 1)" />. Draw a binary Bernoulli mask <InlineMath latex="\mathbf{m} \sim \operatorname{Bernoulli}(1 - p)" /> at training time only.
 
   <MathBlock latex="\tilde{\mathbf{h}}_{\text{train}} = \frac{\mathbf{m} \odot \mathbf{h}}{1 - p}, \qquad \tilde{\mathbf{h}}_{\text{eval}} = \mathbf{h}" />
 
-  Dividing by <InlineMath latex="1 - p" /> during training guarantees <InlineMath latex="\mathbb{E}[\tilde{\mathbf{h}}_{\text{train}}] = \mathbf{h}" />, so test-time inference requires zero rescaling!
+  Dividing by <InlineMath latex="1 - p" /> during training guarantees <InlineMath latex="\mathbb{E}[\tilde{\mathbf{h}}_{\text{train}}] = \mathbf{h}" />, so the evaluation pass needs no rescaling.
 
-  **2. Batch Normalization (Ioffe &amp; Szegedy, 2015) vs. Layer Normalization (Ba et al., 2016):** Both apply affine-restored z-score normalization <InlineMath latex="\hat{x} = \gamma \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \beta" />, differing strictly in *which axis* computes <InlineMath latex="(\mu, \sigma^2)" />:
+  **2. Batch normalization (Ioffe &amp; Szegedy, 2015) and layer normalization (Ba et al., 2016)** both use <InlineMath latex="\hat{x} = \gamma \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \beta" />. The axes determine which values contribute to <InlineMath latex="(\mu, \sigma^2)" />.
 
-  - **BatchNorm:** computes <InlineMath latex="(\mu_c, \sigma_c^2)" /> across mini-batch <InlineMath latex="B" /> (and spatial pixels <InlineMath latex="H \times W" />) per channel <InlineMath latex="c" />, smoothing the optimization landscape (Santurkar et al., 2018) and tracking exponential moving averages for inference.
-  - **LayerNorm:** computes <InlineMath latex="(\mu_i, \sigma_i^2)" /> across the feature dimension <InlineMath latex="d" /> of *each single token* <InlineMath latex="i" /> independently, eliminating batch-size dependence.
-  - **RMSNorm (Zhang &amp; Sennrich, 2019):** modern LLM default (Llama, Gemma, Qwen) skipping mean subtraction entirely for ~15% faster GPU kernels: <InlineMath latex="\operatorname{RMSNorm}(\mathbf{x}) = \boldsymbol{\gamma} \odot \frac{\mathbf{x}}{\sqrt{\frac{1}{d}\sum_{j=1}^{d} x_j^2 + \varepsilon}}" />.
+  - **BatchNorm** computes <InlineMath latex="(\mu_c, \sigma_c^2)" /> across mini-batch <InlineMath latex="B" /> (and spatial pixels <InlineMath latex="H \times W" />) per channel <InlineMath latex="c" />. The default PyTorch configuration tracks moving averages for inference.
+  - **LayerNorm** computes <InlineMath latex="(\mu_i, \sigma_i^2)" /> across the feature dimension <InlineMath latex="d" /> of *each single token* <InlineMath latex="i" /> independently, eliminating batch-size dependence.
+  - **RMSNorm (Zhang &amp; Sennrich, 2019)** scales by root mean square without subtracting the mean. <InlineMath latex="\operatorname{RMSNorm}(\mathbf{x}) = \boldsymbol{\gamma} \odot \frac{\mathbf{x}}{\sqrt{\frac{1}{d}\sum_{j=1}^{d} x_j^2 + \varepsilon}}" />.
 </DeepDive>
 
-<DeepDive title="See Clean Regularized PyTorch Block + Mandatory model.eval()" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
-import torch.nn as nn
+<DeepDive title="Compare two passes in training and evaluation" tag="Python">
 
-block = nn.Sequential(
-    nn.Linear(256, 256),
-    nn.LayerNorm(256),   # keeps activations centered cleanly (batch-size independent!)
-    nn.GELU(),
-    nn.Dropout(p=0.2),   # breaks co-adaptation during model.train()
-)
+  The same features enter the block twice in each mode. Which pair of outputs should match? Uses PyTorch.
 
-# --- Evaluation / Production Inference ---
-block.eval()             # CRITICAL: turns Dropout OFF & freezes BatchNorm stats!
-with torch.no_grad():    # skips building autograd graph -> faster & less RAM
-    predictions = block(X_test)`}</CodeBlock>
+<CodeBlock language="python" filename="dropout-batch-normalization.py">{exampleDropoutBatchNormalizationPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Why flat dense layers choke on photos (and how CNNs see!)**
+**How could the detector recognize a wheel in another corner?**
 
-So far every layer we built connected *every* input directly to *every* hidden neuron. That works nicely for a 20-column spreadsheet, yet try feeding a `256 × 256` color photograph (`196,608` pixels!) into a plain dense layer: a single layer explodes past **200 Million weights** and forgets which pixels sit next to each other!
+A 256 × 256 RGB image contains 196,608 channel values. A dense layer with 1,024 outputs would need over 200 million weights. What if the same wheel detector could work anywhere on the image?
 
-Let's finish Path 04 by discovering how sliding `3 × 3` visual magnifying glasses gave machines sight: [Convolutional Neural Networks (CNNs)](/learn/convolutional-neural-networks/).
+Follow one sliding `3 × 3` filter in [Convolutional Neural Networks (CNNs)](/learn/convolutional-neural-networks/).

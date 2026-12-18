@@ -39,7 +39,7 @@ const MODES: readonly FailureMode[] = [
     fixedReply:
       'I checked the connected company files and did not find Northstar Bakery\'s private staff handbook, so I cannot confirm the refund policy or citation code.',
     fixedCallout:
-      'Zero guessing! Open-book lookup checked real files first and let the model say "I do not know."',
+      'In this example the lookup found no evidence. The answer says so instead of inventing a policy. Retrieved information can also be incomplete or out of date.',
     why: 'Next-token generation optimizes plausible phrasing, NOT checking a verified database. When asked for private numbers or obscure citations, the model smoothly predicts realistic-sounding fake facts.',
     fix: 'Connect an open-book document lookup so the model reads real pages first, explicitly allow "I do not know" answers, and add a fact-check step for citations or numbers.',
   },
@@ -154,6 +154,9 @@ export function HallucinationModesLab() {
       </div>
 
       <div className="p-5">
+        <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          These are scripted conversations. Compare each claim with the evidence available to the assistant.
+        </p>
         <div
           className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2"
           role="group"
@@ -238,7 +241,7 @@ export function HallucinationModesLab() {
                   <div
                     className={`rounded-[var(--radius-sm)] border px-2.5 py-2 font-mono text-[11px] ${
                       showFix
-                        ? 'border-dashed border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)] opacity-55'
+                        ? 'border-dashed border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)]'
                         : 'border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)] text-[var(--color-text)]'
                     }`}
                   >
@@ -264,7 +267,7 @@ export function HallucinationModesLab() {
                   <div
                     className={`rounded-[var(--radius-sm)] border px-2.5 py-2 font-mono text-[11px] ${
                       showFix
-                        ? 'border-dashed border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)] opacity-55'
+                        ? 'border-dashed border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)]'
                         : 'border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)] text-[var(--color-text)]'
                     }`}
                   >

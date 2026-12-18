@@ -93,15 +93,16 @@ export function CuresForOverfittingLab() {
 
   const reaction = (() => {
     if (dataLevel === 'small' && penaltyIdx === 0 && degree === 9) {
-      return `Starting state: wildly overfit Degree-9 rollercoaster on 11 days. Unseen Test Error is ${fit.testRmse.toFixed(1)} cups and Weight Magnitude is ${Math.round(fit.weightNorm).toLocaleString()}. Try any of the three cures below to calm it down!`;
+      return `Degree 9 fits just 11 days. It misses the validation days by ${fit.testRmse.toFixed(1)} cups (RMSE). Predict which change will help most, then try one at a time.`;
     }
+    const comparison = `Validation error moved from ${baselineOverfit.testRmse.toFixed(1)} to ${fit.testRmse.toFixed(1)} cups.`;
     if (isOverRegularized) {
-      return `Too much penalty! Setting the weight-shrinking penalty to Strong squashed weights all the way down to ${Math.round(fit.weightNorm).toLocaleString()}, flattening the curve so hard it started underfitting (Unseen Test Error bounced up to ${fit.testRmse.toFixed(1)} cups). Dial back to Mild for the sweet spot.`;
+      return `${comparison} Is the strong penalty flattening the curve too much? Switch to Mild and compare the same validation days.`;
     }
-    if (fit.testRmse <= 9.5) {
-      return `Cured! Unseen Test Error dropped from ${baselineOverfit.testRmse.toFixed(1)} down to ${fit.testRmse.toFixed(1)} cups (a ${improvementPct}% drop), and Weight Magnitude calmed down from ${Math.round(baselineOverfit.weightNorm).toLocaleString()} to ${Math.round(fit.weightNorm).toLocaleString()}. Notice how closely the solid amber Fitted Curve now hugs the dashed green True Curve.`;
+    if (isCured) {
+      return `${comparison} That’s a ${improvementPct}% drop. Can you get a similar result with a simpler curve?`;
     }
-    return `Getting calmer! Unseen Test Error fell from ${baselineOverfit.testRmse.toFixed(1)} down to ${fit.testRmse.toFixed(1)} cups, and Weight Magnitude shrank to ${Math.round(fit.weightNorm).toLocaleString()}. Try stepping up to 35 days, turning the penalty to Tiny or Mild, or lowering the model degree to smooth out the remaining wiggles.`;
+    return `${comparison} Try more training days or a simpler curve and watch how close it comes to the validation dots.`;
   })();
 
   return (
@@ -159,7 +160,7 @@ export function CuresForOverfittingLab() {
             className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]"
             aria-hidden="true"
           />
-          <strong className="font-medium text-[var(--color-text)]">Unseen Test dots</strong> (11
+          <strong className="font-medium text-[var(--color-text)]">Validation dots</strong> (11
           days)
         </span>
       </div>
@@ -291,7 +292,7 @@ export function CuresForOverfittingLab() {
         </div>
         <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-            Unseen Test Error
+            Validation Error
           </div>
           <div
             className="mt-0.5 font-mono text-base font-bold"
@@ -316,7 +317,7 @@ export function CuresForOverfittingLab() {
       <div className="space-y-4 bg-[var(--color-bg)] px-5 pb-4 pt-3">
         {/* Friendly 1-line reset/hint note */}
         <div className="text-[11px] text-[var(--color-text-subtle)]">
-          Tip: Test one cure at a time, then click &ldquo;Reset to Wild Overfit&rdquo; above to
+          Tip: Try one cure at a time, then click &ldquo;Reset to Wild Overfit&rdquo; above to
           compare all three from the same broken curve.
         </div>
 
@@ -342,7 +343,7 @@ export function CuresForOverfittingLab() {
                 onClick={() => setDataLevel(opt.id)}
                 className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                   dataLevel === opt.id
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -376,14 +377,14 @@ export function CuresForOverfittingLab() {
                   onClick={() => setPenaltyIdx(idx)}
                   className={`flex min-h-[40px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-sm)] px-1.5 py-1 transition-colors ${
                     penaltyIdx === idx
-                      ? 'bg-[var(--color-accent)] text-white'
+                      ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                       : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                   }`}
                 >
                   <span className="text-xs font-semibold leading-tight">{step.label}</span>
                   <span
                     className={`font-mono text-[10px] leading-tight ${
-                      penaltyIdx === idx ? 'text-white/80' : 'text-[var(--color-text-subtle)]'
+                      penaltyIdx === idx ? 'text-[var(--color-bg)]' : 'text-[var(--color-text-subtle)]'
                     }`}
                   >
                     {step.hint}

@@ -4,227 +4,212 @@ chapterId: "kv-cache-context-window"
 type: "narrative"
 order: 1
 title: "KV Cache & Context Window Explained: Memory Cliffs, GQA & MLA"
-estimatedMinutes: 9
+estimatedMinutes: 16
 keyPoints:
-  - "KV Cache stores one Key (search label) and one Value (meaning vector) per past token in VRAM, turning slow quadratic O(N²) re-reading into fast linear O(N) generation."
-  - "Model weights stay fixed, while KV cache grows linearly with context length and batch size: at 128K FP16, Qwen 3 32B's KV cache (32.0 GB) outweighs its own 19.9 GB 4-bit weights."
-  - "Modern attention blueprints shrink KV cache up to 38x: GQA shares KV heads across queries, Sliding Window Attention caps local layers at 1K tokens, MLA caches 512-dim latents, and Hybrid SSM keeps 75% of layers at constant O(1) memory."
-  - "FlashAttention cuts temporary attention score memory from O(N²) to O(N) using on-chip SRAM tiles, while FP8/Q8 KV quantization (2x smaller), Q4 KV (~3.6x smaller), and KV offloading rescue tight GPUs from OOM crashes."
+  - "Weights can stay fixed while the keys and values for a longer sequence grow."
+  - "The number of KV heads, cache precision and layers that store history determine the byte count."
+  - "An engine may reserve memory for future tokens. Shortening the live prompt may leave the reservation unchanged."
 ---
 
+import exampleKvCacheContextWindowPy from './kv-cache-context-window.py?raw';
 import { StickyNoteKvGrowthLab } from '@components/labs/kv-cache-context-window/StickyNoteKvGrowthLab';
 import { AttentionCompressionLab } from '@components/labs/kv-cache-context-window/AttentionCompressionLab';
 
-Imagine you are co-writing a 400-page mystery novel, one word at a time. Before writing word #50,001, you have two ways to stay consistent with every clue so far:
+The **KV cache** stores keys and values from earlier tokens so a language model can reuse them when generating the next one. The **context window** limits how many tokens the model can use, including the prompt and reply. Your GPU can run out of memory before you reach that limit.
 
-1. **No notes (KV Cache OFF):** Flip back to Page 1 and re-read all 50,000 words from scratch before writing a single new word. Then re-read all 50,001 words before writing word #50,002. Your writing speed collapses to a crawl!
-2. **Color-coded sticky notes (KV Cache ON):** Each time you finish a word, you jot one tiny sticky note summarizing who it is and what it means, then pin it to your desk. To write word #50,001, you just scan the sticky notes already sitting on your desk and add one new note.
-
-Every local LLM you run uses this sticky-note trick across its **context window** (the total conversation memory limit covering both your prompt and the model's reply, measured in **tokens**, which are words or word-pieces). There is just one catch: **your GPU's desk is a fixed size.** As we saw in [Chapter 1: Local LLM Hardware](/learn/local-llm-hardware/), a graphics card holds your AI inside fast **VRAM** (video memory). Paste a 128K-token codebase onto a 24 GB card, and suddenly your pile of sticky notes grows *larger than the entire AI model itself*, shoving your GPU straight off an **OOM** (*Out-Of-Memory crash*, where the graphics card runs out of space and halts your run).
+On a 24 GiB GPU, a short chat works. You paste a long document and get an out-of-memory error. The model weights haven’t changed. The number of cached tokens has.
 
 <div id="sticky-note-kv" class="scroll-mt-24"></div>
 
-## What Is KV Cache in LLMs? (And Why Context Length Causes OOM Crashes)
+<div id="what-is-kv-cache-in-llms-and-why-context-length-causes-oom-crashes" class="scroll-mt-24" aria-hidden="true"></div>
 
-An LLM <KeyTerm id="kv-cache">KV cache</KeyTerm> stores precomputed Key and Value vectors for every previous token in GPU <KeyTerm id="vram">VRAM</KeyTerm> so generation never recomputes earlier words. That turns slow quadratic re-reading into linear speed, yet carries a hidden memory bill: at 128K context in FP16, Qwen 3 32B requires 32.0 GB of KV cache, exceeding its 19.9 GB 4-bit weights.
+## How much room is left for the conversation?
 
-Inside [Self-Attention](/learn/self-attention/), every token gets turned into three compact **vectors** (short lists of numbers) inside every neural layer:
-
-- **Query (`Q`):** *"What information am I looking for right now?"* (computed only for the newest token).
-- **Key (`K`):** *"Here is my searchable label."* (like the colored tab on a sticky note).
-- **Value (`V`):** *"Here is my actual meaning if you pick me."* (the note written underneath the tab).
-
-Because earlier words in a prompt never change once the model finishes reading them during <KeyTerm id="prefill-ttft">prefill</KeyTerm> (the initial prompt-reading phase covered in [Chapter 4: LLM Inference](/learn/llm-inference-prefill-decode/)), their **Key** and **Value** vectors stay frozen forever! Pinning them inside GPU VRAM means typing out each new output word during <KeyTerm id="decode-throughput">decode</KeyTerm> (the one-token-at-a-time generation phase) only computes `1` fresh sticky note instead of re-scanning all `N` previous words. (And if you reuse those exact same prefix sticky notes *across separate API requests*, that is [Prompt Caching](/learn/prompt-caching/)!)
-
-So why does a `19.9 GB` 4-bit quantized model (see [Chapter 2: LLM Quantization](/learn/llm-quantization/)) suddenly crash a `24 GB` RTX 4090 (`23.0 GB` usable VRAM after operating-system display reserves) the moment you paste a long document? Because **model weights stay fixed, while KV cache grows linearly with context length and multiplies by batch size** (the number of parallel chats running at once). At uncompressed 16-bit (**FP16**) precision, Qwen 3 32B adds `256 MB` of KV sticky notes for every `1,024` tokens. At `8K` context, that is a snug `2.0 GB` (`22.4 GB` total with `0.5 GB` runtime overhead). Drag chat length to `16K` or `32K`, and your KV stack spills past `23.0 GB` into an instant Out-Of-Memory crash!
-
-Test this live in **Lab 1**: drag the **Chat Length** slider from `4K` to `128K` to watch sticky notes push a 24 GB GPU desk over its red cliff, or flip **KV Cache OFF** to see why skipping sticky notes forces slow re-reading from Word 1.
+Give the display and other processes 1 GiB. Assume **19.9 GiB resident weights** and **0.5 GiB runtime space**. That leaves 2.6 GiB for the KV cache. Predict whether doubling your chat from 8,192 to 16,384 tokens will fit, then try it.
 
 <StickyNoteKvGrowthLab client:load />
 
-*(Notice why multi-user servers like vLLM and SGLang in [Chapter 8: LLM Serving Engines](/learn/llm-serving-engines/) pair KV cache with <KeyTerm id="paged-attention">PagedAttention</KeyTerm>: instead of reserving one giant empty contiguous slab per user, PagedAttention stores sticky notes in tiny flexible memory pages so zero VRAM goes wasted on fragmentation.)*
+<details class="deep-dive try-prediction" data-practice-objective="kvc-obj-1">
+  <summary>When the next token arrives, which work do cached keys and values save?</summary>
+  <p>Earlier tokens already have key and value representations. The decoder can read them instead of recomputing those projections. It still calculates attention for the new query.</p>
+</details>
 
----
+**Why did Blue disappear?** In the separate 12-token sliding window, token 13 can read positions 2 through 13. It loses direct access to “Blue” at position 1. Select “Tuesday” to track position 4. Step 15 can still see positions 4–15. At step 16 the window moves to 5–16 and Tuesday drops out. Selecting a clue only highlights it. It gets no special protection. Later states can still carry earlier information, so eviction alone cannot tell you what the model will answer. The labels here stand for single tokens in a toy example.
+
+### Why cache keys and values but skip the queries?
+
+Suppose you ask “Which day?” The new token's **query** scores the saved **keys**. A strong match at “Tuesday” gives its **value** more influence over the result. The model has already used Tuesday's own query to compute its representation. Future tokens bring their own queries. [See how attention uses a key](/learn/self-attention/).
+
+In a causal decoder, Tuesday could only attend to itself and earlier tokens. Appending a question leaves those inputs unchanged. That's why the decoder can [reuse the earlier keys and values](https://huggingface.co/docs/transformers/cache_explanation). Change the first sentence instead and the later representations may change too. Reusing the unchanged beginning across requests is [prompt caching](/learn/prompt-caching/).
+
+Turn the cache off in the lab. The saved states disappear, but the decoder now has to process the prefix again at each step. With caching, full attention still compares one new query per head with the entire available history. Doubling that history roughly doubles the comparisons for the next step. A long reply can still slow down.
+
+### Calculate KV cache size from the model configuration
+
+For full attention with equally sized keys and values, use this formula for one sequence.
+
+**Cache bytes = 2 × layers × KV heads per layer × head width × bytes per number × tokens held**
+
+The first 2 counts K and V. Read `num_hidden_layers`, `num_key_value_heads` and `head_dim` in [Qwen3-32B's configuration](https://huggingface.co/Qwen/Qwen3-32B/blob/main/config.json). Using its 64 query heads in place of the eight KV heads would overestimate memory eightfold. FP16 and BF16 each use two bytes per number.
+
+One token therefore needs 2 × 64 × 8 × 128 × 2 = **262,144 bytes**, or **256 KiB**. Each additional 1,024 tokens costs 256 MiB. In these examples 1K means 1,024 tokens, and 1 GiB holds 1,024 MiB. Use the memory occupied by the loaded weights from your [hardware budget](/learn/local-llm-hardware/). A download labeled 19.9 GB would be about 18.53 GiB, a different starting point from the lab's 19.9 GiB.
+
+<ComparisonTable caption="One Qwen3-32B conversation with 20.4 GiB already occupied and 23 GiB available" columns={["Tokens held", "FP16 cache", "Total demand", "Room left"]} rows={[
+["4,096","1 GiB","21.4 GiB","1.6 GiB"],
+["8,192","2 GiB","22.4 GiB","0.6 GiB"],
+["16,384","4 GiB","24.4 GiB","1.4 GiB over"],
+["32,768","8 GiB","28.4 GiB","5.4 GiB over"]
+]}/>
+
+**How long can the input be?** Divide the 2.6 GiB left by 256 KiB and round down. The last whole token that fits is **10,649**. Reserve 2,048 tokens for a reply and 512 for system instructions and chat formatting. That leaves **8,089** for the document and question combined. Even an 8,192-token document is now too long. Count the formatted prompt with the model's tokenizer and leave a margin for allocation overhead.
+
+### Why does a shorter prompt sometimes free no VRAM?
+
+There are three different counts to check in the startup log and runtime metrics.
+
+- **Tokens in use.** For independent chats, add their lengths. Two 8K chats cost 4 GiB together in this example. Four 2K chats cost 2 GiB. The weights can stay loaded once.
+- **Tokens reserved.** Some engines [preallocate a static cache](https://huggingface.co/docs/transformers/kv_cache). A 32K reservation can cost the full 8 GiB before you type anything. Check whether the reported capacity covers one slot or the entire server. Reduce the configured limit and reload to test the difference.
+- **Blocks allocated.** [PagedAttention](https://arxiv.org/abs/2309.06180) lets a request use separate blocks of memory. A final block can sit partly empty. A server may reserve the whole pool up front and recycle blocks internally, so free blocks can rise while GPU memory use stays flat.
+
+A sliding window limits which positions a layer reads. Paging changes where the entries live and can preserve full history. If two 8K chats share the same first 6K tokens, a [server with prefix sharing](/learn/llm-serving-engines/) could store 6K + 2K + 2K = 10K unique positions. With complete shared blocks, that costs 2.5 GiB. Without sharing it costs 4 GiB. Check actual cache hits before budgeting for that saving.
 
 <div id="mha-gqa-swa-mla" class="scroll-mt-24"></div>
 
-## How Modern Models Shrink KV Cache: MHA vs. GQA vs. Sliding Window Attention vs. MLA
+<div id="how-modern-models-shrink-kv-cache-mha-vs-gqa-vs-sliding-window-attention-vs-mla" class="scroll-mt-24" aria-hidden="true"></div>
 
-Modern LLMs cut 128K FP16 KV cache memory by up to 38x compared to classic Multi-Head Attention (100.0 GB on Llama 2 13B). <KeyTerm id="gqa">Grouped-Query Attention</KeyTerm> shares KV heads (32.0 GB on Qwen 3 32B), <KeyTerm id="sliding-window-attention">Sliding Window Attention</KeyTerm> caps local layers (10.4 GB on Gemma 3 27B), DeepSeek <KeyTerm id="mla">MLA</KeyTerm> compresses latents (8.6 GB on 671B), and Hybrid SSM needs just 2.65 GB.
+## Which layers keep a copy?
 
-Inside every neural layer, an LLM runs dozens of **attention heads**: parallel reading spotlights that each scan your text for different patterns (one spotlight might track grammar, another tracks pronouns, and another matches code brackets). Early open models like **Llama 2** hit a brutal memory wall because they used **Multi-Head Attention (MHA)**, where every single Query spotlight demanded its own private copy of Key and Value sticky notes. Over the last three years, model architects invented four clever ways to pack the exact same intelligence into a tiny fraction of KV VRAM:
+With multi-head attention (MHA), each query head has its own keys and values. In the grouped-query example (GQA), eight query heads use the same pair. Compare the two at 32,768 tokens. Then try multi-head latent attention (MLA), which stores a compressed representation from which the model can recover what it needs.
 
-1. **MHA (Llama 2 era, 1:1 heads):** 40 Query heads require 40 separate Key heads and 40 separate Value heads. Even a small 13B model burns `800 MB` per 1K tokens (`100.0 GB` at 128K!).
-2. **GQA (Llama 3.1 / 3.3 & Qwen 3, 4x to 8x sharing):** Instead of giving every reading spotlight its own private notebook, 8 Query heads share `1` single Key/Value head. Qwen 3 32B has 64 Query heads yet stores only `8` KV heads, slicing KV cache by **8x** (`256 MB / 1K` instead of `2,048 MB / 1K`).
-3. **Sliding Window Attention (Gemma 3 & Gemma 4, 5:1 local-to-global):** Most layers only need nearby words to understand grammar and local logic. In Gemma 3 27B, 52 out of 62 layers cap their memory to a rolling `1,024`-token window (dropping older sticky notes once they slide past the frame so those layers freeze at `0.41 GB` forever!), while 10 interleaved global layers keep full 128K memory to track long-range plot twists (`80 MB / 1K`).
-4. **MLA (DeepSeek R1 & V4, Latent Funnel):** Instead of caching huge raw Key and Value heads, DeepSeek squeezes every token through a narrow funnel into a single compact `512`-number **latent vector** (a tightly zipped summary, plus `64` position numbers) and caches *only* that tiny capsule! During attention, matrix math expands it on the fly. Result: a massive **671B** frontier model uses just `69 MB / 1K` (`8.6 GB` at 128K, over 93% smaller than MHA!).
-5. **Hybrid SSM / DeltaNet (Qwen 4 35B-A3B, 3:1 Constant State):** State-space and linear-attention layers fold past tokens into one fixed-size **recurrent state** (a rolling summary box of `~0.15 GB` total that updates in place and **never grows**, whether you paste 8K or 256K tokens!). Keeping only 1 in 4 layers as full GQA drops linear KV growth to an astonishing `20 MB / 1K` (`2.65 GB` total at 128K).
+<AttentionCompressionLab client:visible={{ rootMargin: '600px' }} />
 
-Click through all five blueprints in **Lab 2** and flip the **FP16 vs. Q4 KV** toggle to watch a massive `100 GB` 128K KV cache tower collapse all the way down to under `1 GB`:
+<details class="deep-dive try-prediction" data-practice-objective="kvc-obj-4">
+  <summary>A new attention kernel lowers the peak during prompt processing. Does the conversation now need less cache?</summary>
+  <p>Check the persistent allocation separately. A tiled kernel can reduce temporary workspace while leaving the number and width of saved keys and values unchanged.</p>
+</details>
 
-<AttentionCompressionLab client:load />
+### How can a compressed token serve several attention heads?
 
-Here is the exact FP16 KV cache scoreboard across all five generations (batch size `1`, calibrated against SeeingML's reference architectures):
+Return to **Tuesday**. One head might use the token to look up a date, another to relate it to an earlier event. The model learns what its heads use. Here are two different ways to reduce what those heads need to keep.
 
-<ComparisonTable
-  columns={[
-    "Architecture",
-    "Representative Model",
-    "FP16 KV / 1K Tokens",
-    "KV Cache @ 32K",
-    "KV Cache @ 128K",
-    "Core Compression Trick"
-  ]}
-  rows={[
-    [
-      "MHA (Classic)",
-      "Llama 2 13B (40L, 40 KV heads)",
-      "800 MB",
-      "25.0 GB",
-      "100.0 GB",
-      "None: 1 private KV head per Query head"
-    ],
-    [
-      "GQA (8x Share)",
-      "Qwen 3 32B (64L, 8 KV heads)",
-      "256 MB",
-      "8.0 GB",
-      "32.0 GB",
-      "8 Query heads share 1 Key/Value head"
-    ],
-    [
-      "SWA (5:1 Local/Global)",
-      "Gemma 3 27B (52 local + 10 global)",
-      "80 MB + 0.41 GB cap",
-      "2.91 GB",
-      "10.4 GB",
-      "52 layers drop tokens past 1,024-token window"
-    ],
-    [
-      "MLA (Latent Cache)",
-      "DeepSeek R1 671B (61L, 512-dim)",
-      "69 MB",
-      "2.16 GB",
-      "8.6 GB",
-      "Caches 1 compressed 512-dim latent vector"
-    ],
-    [
-      "Hybrid SSM / DeltaNet",
-      "Qwen 4 35B-A3B (30 SSM + 10 GQA)",
-      "20 MB + 0.15 GB state",
-      "0.78 GB",
-      "2.65 GB",
-      "75% layers use constant O(1) recurrent state"
-    ]
-  ]}
-/>
+With **grouped-query attention**, several heads consult the same key and value. Their queries differ, so they can still give Tuesday different amounts of attention. You save space by storing fewer pairs.
 
----
+With **multi-head latent attention** (MLA), the model first projects Tuesday’s hidden state down to a shorter list of numbers. This *latent vector* carries information for both keys and values. Each head has learned projections that can interpret the same numbers differently. You save space by keeping the short representation across steps.
+
+Suppose Tuesday’s saved vector is **[2, 1]**. In a tiny example, one head reads a key coordinate as `2 + 1 = 3` and a second reads it as `2 − 1 = 1`. For one value coordinate they might use `2 × 2 = 4` and `3 × 1 = 3`. The example shows how different readings arise from the same saved numbers. Actual heads produce vectors and reuse their learned projections across all tokens.
+
+**Where does position go?** In [DeepSeek-V2’s design](https://arxiv.org/abs/2405.04434), a separate small key carries rotary position information. The next query combines a content match with a position-dependent match. Keeping these paths separate lets the engine rearrange the content calculation so it can score the compact vectors directly.
+
+<details class="deep-dive">
+  <summary>Can the decoder really avoid unpacking every old key?</summary>
+  <p>Take the first head’s key, 2 + 1, and a query of 5. The score is 5 × (2 + 1) = 15. Equivalently, turn the query into [5, 5] once and take its dot product with the stored [2, 1]. This works for every old token because the key projection is linear. Value projections can also be applied after weighting and summing the latent vectors. A rotation that depends on each old token’s position would prevent using one fixed transformed query for all of them.</p>
+</details>
+
+Now try the MLA setting in the lab. Count **512 content numbers plus 64 positional numbers** per layer. With two bytes each across 64 layers, each token adds 73,728 bytes, or **72 KiB**. At 32,768 tokens that is 2.25 GiB. Multiplying again by 64 query heads would count the same saved vector 64 times.
+
+### MHA vs GQA vs MLA at the same context length
+
+Start with the lab's 64 layers and 64 query heads. Keep the cache at 16 bits. The first two rows change only the number of KV heads. The remaining rows change what each layer saves.
+
+<ComparisonTable caption="Attention cache for one sequence in the lab, in GiB" columns={["Design", "What the 64 layers retain", "8K", "32K", "128K"]} rows={[
+["MHA","64 KV pairs per layer","16","64","256"],
+["GQA","8 KV pairs per layer","2","8","32"],
+["Sliding window","48 local GQA layers capped at 1K and 16 global","0.69","2.19","8.19"],
+["MLA","512 latent and 64 positional values per layer","0.56","2.25","9"],
+["Hybrid recurrence","16 GQA layers plus separate recurrent state","0.5","2","8"]
+]}/>
+
+The model designer chooses the architecture. The hybrid row excludes the recurrent buffers. At 8K the latent cache is smaller than the windowed cache. At 128K their order reverses. Why? The local layers stop adding entries after 1,024 tokens, while every layer in the MLA example keeps adding a small vector.
+
+**Head sharing.** [Grouped-query attention](https://arxiv.org/abs/2305.13245) lets several query heads consult one KV pair. Each query can give the same values different weights. Multi-query attention (MQA) takes sharing further by keeping just one KV pair per layer.
+
+**Layer sharing.** [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json) has 35 text layers. Twenty reuse earlier KV. Of the fifteen writers, twelve use a 512-token window and three use full attention. [The runtime](https://github.com/ggml-org/llama.cpp/blob/master/src/models/gemma4.cpp) decides where to read those entries. Count writers and check each one's width. This model uses wider heads in the global layers.
+
+### How much cache do real models need at 32K and 128K?
+
+Use each model's own dimensions. The figures below count one sequence at 16 bits with no padding, weights, working memory or extra state. The 128K column is a sizing exercise. Check the supported length separately. For example, [Qwen's long-context instructions](https://huggingface.co/Qwen/Qwen3-32B) describe how to extend Qwen3-32B with YaRN.
+
+<ComparisonTable caption="Calculated attention storage using published model dimensions" columns={["Model", "Layout", "Growth per extra 1K at long context", "32K", "128K"]} rows={[
+["Llama 3.1 8B","32 GQA layers","128 MiB","4 GiB","16 GiB"],
+["Llama 3.1 or 3.3 70B","80 GQA layers","320 MiB","10 GiB","40 GiB"],
+["Qwen3-32B","64 GQA layers","256 MiB","8 GiB","32 GiB"],
+["Gemma 3 27B","52 local and 10 global layers","80 MiB","2.91 GiB","10.41 GiB"],
+["DeepSeek-R1","61 compressed MLA layers","68.625 MiB","2.14 GiB","8.58 GiB"],
+["Qwen4-35B-A3B","10 sparse attention layers, main KV only","20 MiB","0.625 GiB","2.5 GiB"]
+]}/>
+
+- **Full history.** [Meta's Llama 3 architecture table](https://arxiv.org/html/2407.21783v3) gives the 8B and 70B models eight KV heads of width 128. The 70B model stores 80 layers of entries against 32 in the 8B model. Its cache is 2.5 times as large, even though the parameter counts differ by much more. [Llama 3.3 70B](https://github.com/meta-pytorch/torchtune/blob/main/torchtune/models/llama3_3/_model_builders.py) uses the same dimensions as 3.1 70B.
+- **Sliding window attention.** [Gemma 3 27B](https://github.com/google-deepmind/gemma/blob/main/gemma/gm/nn/_gemma.py) uses 16 KV heads of width 128. With [five local layers for each global layer](https://arxiv.org/html/2503.19786v1), the 62 layers include ten global ones. Each local layer sees a **1,024-token window**. Once those windows fill, evicting older entries keeps local storage at 52 × 1,024 × 8 KiB = 416 MiB. Add 10 × 32,768 × 8 KiB for 2.5 GiB of global history.
+- **Latent compression.** A [compressed MLA implementation](https://arxiv.org/html/2405.04434v5) can store a single latent vector for K and V plus a separate positional key. For [DeepSeek-R1](https://huggingface.co/deepseek-ai/DeepSeek-R1/blob/main/config.json), count 61 × (512 + 64) × 2 = 70,272 bytes per token. The final 2 counts bytes. Multiplying by two again for K and V would double-count the joint vector. Check whether the runtime keeps this compact layout.
+- **Hybrid recurrence.** [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) interleaves 30 Gated DeltaNet layers with ten sparse attention layers. Storing each position's main keys and values costs 10 × 2 × 2 KV heads × 256 × 2 bytes = 20 KiB. The index used to select positions, recurrent state and any saved checkpoints cost extra. Reading only selected entries does not imply the others can be deleted.
+
+**Can a smaller model need a larger cache?** Compare [Llama 2 13B and 70B](https://github.com/meta-pytorch/torchtune/blob/main/torchtune/models/llama2/_model_builders.py) at their 4,096-token limit. The 13B model uses MHA with 40 layers and 40 KV heads per layer. At width 128, that's 800 KiB per token and **3.125 GiB** for the sequence. The 70B model has twice as many layers but only eight KV heads. It needs **1.25 GiB**. A smaller weight file can still leave you paying more for each extra token.
 
 <div id="kv-quant-flash" class="scroll-mt-24"></div>
 
-## FlashAttention, KV Cache Quantization (FP16 vs. Q8 vs. Q4) & KV Offloading
+<div id="flashattention-kv-cache-quantization-fp16-vs-q8-vs-q4--kv-offloading" class="scroll-mt-24" aria-hidden="true"></div>
 
-Three runtime defenses rescue long-context OOM crashes without changing your model. <KeyTerm id="flash-attention">FlashAttention</KeyTerm> tiles attention math inside ultra-fast on-chip SRAM (~19 TB/s), cutting temporary attention memory from O(N²) to O(N) with exact accuracy. KV cache quantization compresses sticky notes from FP16 down to Q8 (2x smaller, ~99.8% quality) or Q4 (~3.6x smaller), while KV offloading parks overflow history in system RAM.
+## Which change addresses an out-of-memory error?
 
-To see why **FlashAttention** matters so much at long context, picture the two kinds of memory inside your graphics card: **HBM VRAM** (your GPU's large main memory, running around `~1 TB/s`) and **SRAM** (a tiny, ultra-fast `~20 MB` on-chip scratchpad sitting right next to the math cores, blazing at `~19 TB/s`). Classic attention multiplies every token against every other token and writes a gigantic `N x N` attention score table back and forth to slower main HBM VRAM. At `128K` tokens across 32 heads, that temporary table alone would explode to **1,024 GB**! FlashAttention fixes this completely without losing a single bit of mathematical accuracy:
+Record when the out-of-memory (OOM) error occurs. Keep the model and hardware fixed while you change one setting at a time.
 
-<VisualStepFlow
-  title="How FlashAttention Works in 3 Steps (Exact Math, Zero Giant N x N Grid)"
-  steps={[
-    {
-      step: "Step 1",
-      icon: "layers",
-      accent: "violet",
-      title: "Slice Into Tiny Tiles",
-      caption: "Split the massive Query, Key, and Value tables into small bite-sized tiles that fit comfortably inside the GPU's tiny on-chip SRAM scratchpad."
-    },
-    {
-      step: "Step 2",
-      icon: "chip",
-      accent: "teal",
-      title: "Compute Inside Fast On-Chip SRAM",
-      caption: "Multiply each tile and update running attention scores (softmax) right inside blazing-fast ~19 TB/s on-chip SRAM, skipping slow round trips to main HBM VRAM."
-    },
-    {
-      step: "Step 3",
-      icon: "sparkles",
-      accent: "emerald",
-      title: "Write Final Output Only",
-      caption: "Save only the finished output vectors back to main VRAM. The giant N x N score grid is never built in memory, delivering identical answers 2x to 4x faster."
-    }
-  ]}
-/>
+<ComparisonTable caption="How to isolate the allocation that fails" columns={["When it fails", "First test", "What to check"]} rows={[
+["At startup","Load one slot at 8K, then at 16K","If the KV allocation doubles, lower the reservation. If the weights alone exceed free VRAM, choose smaller weights or move layers."],
+["While reading a document","Keep the context limit and reduce the number of prompt tokens processed together","A smaller peak with the same final cache points to temporary workspace."],
+["Partway through a reply","Repeat with a shorter history and the same output limit","Check free cache blocks and how many tokens the engine actually retained. A context limit error can also stop a reply."],
+["When another user joins","Repeat the same requests one at a time","Compare the sum of live lengths with the usable pool. Limit concurrent sequences if each fits alone."]
+]}/>
 
-Once FlashAttention is switched on (`-fa on` in `llama.cpp`), you also unlock two more everyday memory-saving levers:
+### Why FlashAttention can help while reading a prompt
 
-- **KV Cache Quantization (`-ctk` / `-ctv`):** Just like [Chapter 2: LLM Quantization](/learn/llm-quantization/) shrinks model weights from 16 bits down to 8 or 4 bits, **KV quantization** compresses your saved sticky notes from 16-bit numbers (**FP16**) down to 8-bit or 4-bit numbers (`-ctk` sets the Key cache precision; `-ctv` sets the Value cache precision).
-  - **`Q8_0` / `FP8` (2x smaller, ~99.8% quality):** Cuts KV memory roughly in half (`~1.0` to `1.06` bytes per value) with virtually no noticeable quality drop. For almost every consumer GPU, 8-bit KV cache (`-ctk q8_0 -ctv q8_0` in `llama.cpp`, `--kv-cache-dtype fp8` in vLLM/SGLang) is a safe everyday default.
-  - **`Q4_0` (~3.6x smaller, OOM rescue):** Shrinks KV memory down to `~0.56` bytes per value (including tiny shared scale numbers). Essential when fitting `32K` to `128K` context onto tight `16 GB` or `24 GB` GPUs, though test dense needle-in-a-haystack code search since 4-bit Value notes can add slight recall noise.
-- **KV Offloading (`--kv-offload` / `-nkvo`):** If even 4-bit KV notes overflow your graphics card, you can turn off GPU KV placement (`-nkvo` in `llama.cpp`, or `--kv-offload` / `--kv-streaming` depending on your engine) to park cold KV notes inside your computer's larger main **DDR5 system RAM**. Generation slows down whenever cold pages cross the **PCIe** motherboard slot between CPU RAM and GPU, yet you completely prevent OOM crashes!
+Suppose an implementation writes out every attention score for 32,768 input positions and 32 query heads. At two bytes per score, one dense square table for a layer would need 32,768 × 32,768 × 32 × 2 bytes = **64 GiB**. That temporary table alone could exceed the card's memory.
 
-<Callout type="insight">
-  **The 3-step OOM rescue checklist:** (1) Always enable FlashAttention (`-fa on` in `llama.cpp` or `OLLAMA_FLASH_ATTENTION=1`) so quantized Value caches are unlocked. (2) Default to `-ctk q8_0 -ctv q8_0` for a nearly lossless 2x KV shrink, or drop to `-ctk q4_0 -ctv q4_0` (~3.6x smaller) on tight 16 GB to 24 GB cards. (3) Only fall back to host-RAM KV offloading (`-nkvo` / `--kv-offload`) when quantized KV still spills past usable VRAM.
-</Callout>
+[FlashAttention](https://arxiv.org/abs/2205.14135) works on small tiles of queries, keys and values in fast on-chip memory. It updates a running maximum, normalization sum and weighted result for each row. This lets it write the result without storing the entire score table in GPU memory. It computes the same attention mathematically, though floating-point rounding can differ. The persistent <KeyTerm id="kv-cache">KV cache</KeyTerm> still needs space after the prompt is processed.
 
-<CommonMistake>
-  **Never crank your default context window to `128K` when you only chat in `8K`!** Most local runtimes (including Ollama `num_ctx 131072` and `llama-server -c 131072`) pre-allocate the full KV cache buffer up front at startup. Setting `128K` context on Llama 3.1 8B in FP16 immediately reserves **16.0 GB of VRAM** before you even type "Hello", crashing an 8 GB or 16 GB GPU unnecessarily! Keep your everyday default at `8K` or `16K` with 8-bit KV (`q8_0`), and only spin up `64K` to `128K` sessions when feeding giant codebases or PDFs.
-</CommonMistake>
+### KV cache quantization from FP16 to FP8, Q8 or Q4
 
-<Callout type="tip">
-  **Test your exact GPU + model + KV budget before downloading:** Try this pre-filled extreme long-context build in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/?model=qwen-3.6-27b&quant=q3_k_m&kv=q4&ctx=262144&gpu=rx-9070-xt-16&rt=llamacpp) (256K context with Q4 KV on a 16 GB RX 9070 XT!), or compare real multi-user decode speeds and hardware upgrades inside the [LLM Rig Simulation Lab](/tools/llm-rig-lab/).
-</Callout>
+Return to the 24 GiB card. The [quantization of the model weights](/learn/llm-quantization/) and the precision of its cache are separate choices. Hold the weights fixed and change the format for **both** keys and values. FP8 stores an eight-bit floating-point number. The [llama.cpp block formats](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h) pack integers in groups of 32 with a two-byte scale per group.
 
----
+<ComparisonTable caption="Qwen3-32B cache compared with the 2.6 GiB remaining on the card" columns={["K and V", "Bytes per 32 numbers", "16K cache", "32K cache", "Total at 32K"]} rows={[
+["FP16 or BF16","64","4 GiB","8 GiB","28.4 GiB"],
+["FP8","32 before scales","2 GiB","4 GiB","24.4 GiB before scales"],
+["Q8_0","34","2.125 GiB","4.25 GiB","24.65 GiB"],
+["Q4_0","18","1.125 GiB","2.25 GiB","22.65 GiB"]
+]}/>
+
+**For a 16K task**, try Q8_0 first. For 32K, only Q4_0 in this table fits on paper. It leaves **0.35 GiB** of the 23 GiB budget. A larger workspace can consume that margin. If you only compress the values to Q4_0 and keep FP16 keys, the two halves need 4 + 1.125 = **5.125 GiB** together at 32K. That still fails.
+
+### How to try a smaller cache in your runtime
+
+Start from a model that loads successfully. Check the options in your installed version and confirm the actual K and V formats, context per request and device placement in the load log.
+
+- **[llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)** offers separate options for each cache. Try `-c 16384 --parallel 1 -fa on -ctk q8_0 -ctv q8_0` with one slot in `llama-server`. For the 32K experiment use `-c 32768 --parallel 1 -fa on -ctk q4_0 -ctv q4_0` if your backend supports it. The [quantized value cache requires FlashAttention](https://github.com/ggml-org/llama.cpp/blob/master/src/llama-context.cpp). If it fails to initialize, retest with `-ctv f16` and recalculate the larger budget. Lower `-ub` to test a smaller physical batch during prompt processing.
+- **[Ollama](https://docs.ollama.com/faq)** reads `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` from the server environment. Restart the server after changing them. The cache type applies across models served by that process.
+- **[vLLM](https://docs.vllm.ai/en/latest/features/quantization/quantized_kvcache/)** exposes `--kv-cache-dtype fp8`. **[SGLang](https://docs.sglang.io/docs/advanced_features/server_arguments)** accepts `--kv-cache-dtype fp8_e4m3` on supported devices. Check the model's scaling requirements and compare available token capacity. A fixed memory pool may hold more tokens while occupying the same VRAM.
+
+**If quality drops**, compare with a 16-bit run at a length both formats can hold. Put a unique invoice number next to a customer name, add similar names with different numbers and ask for the exact match. Repeat with the correct pair near the start, middle and end. Keep the prompt template and decoding settings fixed. Check that the input survived truncation. If both versions fail, test a shorter document before blaming the precision.
+
+**If GPU memory is still tight**, try keeping the cache in system RAM. Watch which direction the word “offload” means. In [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), KV offloading sends the cache to the GPU, so use `-nkvo` (`--no-kv-offload`) to keep it on the host. Other [offloaded cache implementations](https://huggingface.co/docs/transformers/kv_cache) move layer data between host and device as needed. Check free system RAM and time a full reply. Transfers over PCIe or extra CPU work can make generation slower. Compare that cost with using smaller weights and keeping the full cache on the GPU.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See the Exact KV Cache Memory Formula" tag="Optional Math">
-  **1. Standard MHA & GQA KV Cache Size (Exact Bytes):** For a Transformer with <InlineMath latex="L" /> layers, <InlineMath latex="n_{\text{kv}}" /> Key-Value heads per layer, head dimension <InlineMath latex="d_{\text{head}}" />, context sequence length <InlineMath latex="S" />, batch size <InlineMath latex="B" />, and <InlineMath latex="b_{\text{elem}}" /> bytes per element (`2` for FP16/BF16, `1` for FP8, `~1.0625` for GGUF Q8_0, `~0.5625` for GGUF Q4_0):
+<DeepDive title="Reproduce the 8 GiB calculation" tag="Optional Python">
 
-  <MathBlock latex="\text{KV}_{\text{bytes}} = 2 \times L \times n_{\text{kv}} \times d_{\text{head}} \times S \times B \times b_{\text{elem}}" />
+For full attention with equal key and value widths, multiply layers, KV heads, head width, bytes per value and token count. Count both K and V. One GiB is 1,073,741,824 bytes. One decimal GB is 1,000,000,000 bytes.
 
-  The leading factor of `2` accounts for storing one **Key** tensor and one **Value** tensor per token at every layer.
+<CodeBlock language="python" filename="kv-cache-context-window.py">{exampleKvCacheContextWindowPy}</CodeBlock>
 
-  - **Worked Example 1 (Qwen 3 32B GQA, FP16, 32K context, batch 1):** <InlineMath latex="L = 64,\; n_{\text{kv}} = 8,\; d_{\text{head}} = 128,\; S = 32{,}768,\; b_{\text{elem}} = 2" />:
-    <MathBlock latex="\text{KV}_{\text{bytes}} = 2 \times 64 \times 8 \times 128 \times 32{,}768 \times 2 = 8{,}589{,}934{,}592 \text{ bytes} = 8.0 \text{ GiB}" />
-    Switch to `Q4_0` (<InlineMath latex="b_{\text{elem}} \approx 0.5625" />), and that `8.0 GiB` drops to **`2.25 GiB`**, letting Qwen 3 32B (`19.9 GB` Q4 weights) fit inside an RTX 4090 (`23.0 GB` usable)!
+For independent simultaneous sequences, sum their stored lengths. Account separately for shared blocks, padding and workspace.
 
-  **2. DeepSeek Multi-Head Latent Attention (MLA) Formula:** Instead of caching separate <InlineMath latex="2 \times n_{\text{kv}} \times d_{\text{head}}" /> vectors, MLA caches a single compressed latent vector of dimension <InlineMath latex="d_c = 512" /> plus a decoupled RoPE key of dimension <InlineMath latex="d_r = 64" />:
-
-  <MathBlock latex="\text{KV}_{\text{MLA}} = L \times (d_c + d_r) \times S \times B \times b_{\text{elem}}" />
-
-  On **DeepSeek R1 671B** (<InlineMath latex="L = 61,\; d_c + d_r = 576" />), FP16 KV is only `68.6 MiB` (`~69 MB`) per 1K tokens, or **`8.58 GiB`** at `128K` context!
 </DeepDive>
 
-<DeepDive title="CLI Flags to Shrink KV Cache (llama.cpp, vLLM, SGLang)" tag="Optional CLI">
-  <CodeBlock language="bash">{`# 1. llama.cpp (llama-server): enable FlashAttention + Q8_0 or Q4_0 KV cache
-# Note: -fa on is required to unlock quantized V-cache (-ctv) kernels!
-llama-server -hf Qwen/Qwen3-32B-GGUF:Q4_K_M \\
-  -ngl 999 -c 32768 -fa on -ctk q8_0 -ctv q8_0
+**Try another failure.** [Open a 256K estimate on a 16 GiB GPU](/tools/llm-vram-calculator/?model=qwen-3.6-27b&quant=q3_k_m&kv=q4&ctx=262144&gpu=rx-9070-xt-16&rt=llamacpp). Keep the model and precision fixed. Halve the context twice. Which change frees enough space? The calculator uses a different model and includes additional allowances.
 
-# Tight 16 GB / 24 GB rescue: drop KV to Q4_0 (~3.6x smaller than FP16)
-llama-server -hf Qwen/Qwen3-32B-GGUF:Q4_K_M \\
-  -ngl 999 -c 32768 -fa on -ctk q4_0 -ctv q4_0
+<details class="my-3 rounded-xl border border-[var(--color-border)] px-4 py-3">
+  <summary class="cursor-pointer font-semibold">Check your prediction</summary>
 
-# Keep KV cache in host CPU RAM if VRAM is full (-nkvo disables GPU KV placement)
-llama-server -m llama-3.1-8b-q8_0.gguf -ngl 999 -c 131072 -fa on -nkvo
+  In this worked example, the estimate starts at 18.26 GiB. At [128K](/tools/llm-vram-calculator/?model=qwen-3.6-27b&quant=q3_k_m&kv=q4&ctx=131072&gpu=rx-9070-xt-16&rt=llamacpp), it still needs 16.02 GiB, just over budget. At [64K](/tools/llm-vram-calculator/?model=qwen-3.6-27b&quant=q3_k_m&kv=q4&ctx=65536&gpu=rx-9070-xt-16&rt=llamacpp), it falls to 14.90 GiB. That leaves little room for a display or other applications. Check the current estimate and verify support for the model and KV precision before loading.
 
-# 2. Ollama: turn on FlashAttention + 8-bit KV cache via environment variables
-OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+</details>
 
-# 3. vLLM: FP8 KV cache on Ada / Hopper / Blackwell GPUs (2x capacity, near-lossless)
-vllm serve Qwen/Qwen3-32B-AWQ \\
-  --max-model-len 32768 \\
-  --kv-cache-dtype fp8
-
-# 4. SGLang: FP8 KV cache + automatic RadixAttention prefix reuse across turns
-python -m sglang.launch_server \\
-  --model-path Qwen/Qwen3-32B \\
-  --context-length 32768 \\
-  --kv-cache-dtype fp8_e4m3`}</CodeBlock>
-</DeepDive>
-
----
-
-Now that you can keep both your model weights and KV sticky notes safely inside VRAM, one big puzzle remains: why does reading a long prompt take 4 seconds of silence while typing out the answer feels steady, and why is an RTX 4090 barely faster than an RTX 3090 on single-user chat despite having 2.3x more raw **TFLOPS** (trillions of math operations per second)? Let's unpack **Prefill vs. Decode, TTFT, Continuous Batching, and Speculative Decoding** next in [Chapter 4: LLM Inference Explained (Prefill vs. Decode)](/learn/llm-inference-prefill-decode/)!
+Compare the same context on another device in the [LLM Rig Simulation Lab](/tools/llm-rig-lab/). To separate prompt wait from typing speed, continue to [prefill and decode](/learn/llm-inference-prefill-decode/).

@@ -1,11 +1,19 @@
 import { useId, useMemo, useState } from 'react';
 import {
   TTL_PRESETS,
+  PROVIDER_PROFILES,
   simulateTtlTimeline,
   type TtlPresetId,
   type TtlStrategyId,
   type TtlTurnPoint,
 } from '@lib/utils/promptCachingEngine';
+
+const PRESET_NAMES: Record<TtlPresetId, string> = {
+  'coding-agent': 'Coding agent',
+  'active-chat': 'Chat',
+  'slow-review': 'Review',
+  'one-shot-batch': 'Batch',
+};
 
 const STRATEGY_OPTIONS: readonly {
   readonly id: TtlStrategyId;
@@ -95,6 +103,8 @@ export function CacheTtlTimelineLab() {
     [strategy, turns, gapMinutes],
   );
 
+  const profile = PROVIDER_PROFILES[strategy === 'no-cache' ? 'anthropic-5m' : strategy];
+
   const applyPreset = (presetId: TtlPresetId) => {
     const p = TTL_PRESETS.find((item) => item.id === presetId);
     if (!p) return;
@@ -107,30 +117,25 @@ export function CacheTtlTimelineLab() {
   // SVG Geometry for Timeline (720 x 162)
   const TL_LEFT = 46;
   const TL_RIGHT = 674;
-  const TL_Y = 74;
+  const TL_Y = 56;
   const tlSpacing = sim.points.length > 1 ? (TL_RIGHT - TL_LEFT) / (sim.points.length - 1) : 0;
 
   // SVG Geometry for Cumulative Cost Curve (720 x 210)
-  const CH_LEFT = 62;
+  const CH_LEFT = 77;
   const CH_RIGHT = 684;
   const CH_TOP = 26;
-  const CH_BOTTOM = 168;
+  const CH_BOTTOM = 119;
   const CH_W = CH_RIGHT - CH_LEFT;
   const CH_H = CH_BOTTOM - CH_TOP;
 
-  const maxY = Math.max(
-    sim.baselineTotalCostUsd,
-    sim.totalCostUsd,
-    0.05,
-  ) * 1.12;
+  const maxY = Math.max(sim.baselineTotalCostUsd, sim.totalCostUsd, 0.05) * 1.12;
 
   const xForTurn = (turn: number): number => {
     if (sim.points.length === 1) return Number((CH_LEFT + CH_W * 0.5).toFixed(1));
     return Number((CH_LEFT + ((turn - 1) / (sim.points.length - 1)) * CH_W).toFixed(1));
   };
 
-  const yForCost = (cost: number): number =>
-    Number((CH_BOTTOM - (cost / maxY) * CH_H).toFixed(1));
+  const yForCost = (cost: number): number => Number((CH_BOTTOM - (cost / maxY) * CH_H).toFixed(1));
 
   const baselinePolyline = sim.points
     .map((p) => `${xForTurn(p.turn)},${yForCost(p.cumulativeBaselineUsd)}`)
@@ -150,7 +155,7 @@ export function CacheTtlTimelineLab() {
       : '';
 
   const breakEvenPoint = sim.breakEvenTurn
-    ? sim.points.find((p) => p.turn === sim.breakEvenTurn) ?? null
+    ? (sim.points.find((p) => p.turn === sim.breakEvenTurn) ?? null)
     : null;
 
   const ttlFillRatio =
@@ -167,10 +172,10 @@ export function CacheTtlTimelineLab() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-5)]/45 bg-[var(--color-domain-5)]/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-text)]">
-              LAB 3 · TTL CLIFF &amp; ECONOMICS
+              Cache lifetime
             </span>
             <h3 className="m-0 text-sm font-bold text-[var(--color-text)]">
-              Watch the 5-Minute TTL Cliff and Break-Even Turn
+              Which turn pays for the cache write?
             </h3>
           </div>
 
@@ -181,7 +186,7 @@ export function CacheTtlTimelineLab() {
                 : sim.strategy === 'no-cache'
                   ? 'var(--color-bg)'
                   : 'var(--color-domain-4)',
-              color: sim.strategy === 'no-cache' ? 'var(--color-text-muted)' : '#ffffff',
+              color: sim.strategy === 'no-cache' ? 'var(--color-text-muted)' : 'var(--color-bg)',
               borderColor: sim.isLosingMoney
                 ? 'var(--color-domain-6)'
                 : sim.strategy === 'no-cache'
@@ -191,18 +196,24 @@ export function CacheTtlTimelineLab() {
             className="rounded-full border px-3 py-0.5 font-mono text-[11px] font-bold"
           >
             {sim.isLosingMoney
-              ? `LOSES MONEY (+${Math.abs(sim.savingsPct).toFixed(1)}% COST)`
+              ? `Extra cost (+${Math.abs(sim.savingsPct).toFixed(1)}%)`
               : sim.strategy === 'no-cache'
                 ? 'UNCACHED BASELINE'
-                : `SAVES ${sim.savingsPct.toFixed(1)}%`}
+                : sim.savingsPct === 0
+                  ? 'SAME INPUT COST'
+                  : `SAVES ${sim.savingsPct.toFixed(1)}%`}
           </span>
         </div>
 
-        {/* 4 Real-World Workload Presets */}
+        <p className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          Example at ${profile.baseInputPerMTok} per million input tokens. Each turn repeats 18,000
+          tokens and adds 600. Rates and expiry vary.
+        </p>
+        {/* Example workloads */}
         <div
           className="mt-3 flex flex-wrap gap-1.5"
           role="group"
-          aria-label="Real-world workload presets"
+          aria-label="Example workload presets"
         >
           {TTL_PRESETS.map((preset) => {
             const active = activePreset === preset.id;
@@ -216,12 +227,15 @@ export function CacheTtlTimelineLab() {
                 className={`min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                   active
                     ? isTrap
-                      ? 'border-[var(--color-domain-6)] bg-[var(--color-domain-6)] text-white'
-                      : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                      ? 'border-[var(--color-domain-6)] bg-[var(--color-domain-6)] text-[var(--color-bg)]'
+                      : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                 }`}
               >
-                {preset.label}
+                {PRESET_NAMES[preset.id]} ·{' '}
+                {preset.turns === 1
+                  ? '1 turn'
+                  : `${formatGapSeconds(Math.round(preset.gapMinutes * 60))} gaps`}
               </button>
             );
           })}
@@ -352,7 +366,7 @@ export function CacheTtlTimelineLab() {
           <svg
             role="img"
             aria-label={`Session timeline across ${sim.turns} turns with ${formatGapSeconds(gapSeconds)} between turns: ${sim.writeCount} initial write, ${sim.hitCount} cache hits, and ${sim.expiredCount} expired re-writes.`}
-            viewBox="0 0 720 156"
+            viewBox="0 0 720 116"
             className="h-auto w-full"
           >
             {/* Connectors with TTL decay progress bars between turns */}
@@ -407,9 +421,9 @@ export function CacheTtlTimelineLab() {
                   {idx === 0 && segW >= 32 && (
                     <text
                       x={Number(((segStart + segEnd) / 2).toFixed(1))}
-                      y={TL_Y - 14}
+                      y={TL_Y - 20}
                       textAnchor="middle"
-                      fontSize="9.5"
+                      fontSize="11.5"
                       fontWeight="600"
                       fontFamily="var(--font-mono)"
                       fill={nextExpired ? 'var(--color-domain-6)' : 'var(--color-text-subtle)'}
@@ -424,9 +438,7 @@ export function CacheTtlTimelineLab() {
             {/* Turn Nodes */}
             {sim.points.map((pt, idx) => {
               const cx =
-                sim.points.length === 1
-                  ? 360
-                  : Number((TL_LEFT + idx * tlSpacing).toFixed(1));
+                sim.points.length === 1 ? 360 : Number((TL_LEFT + idx * tlSpacing).toFixed(1));
               const c = nodeColors(pt.status);
               return (
                 <g key={`node-${pt.turn}`}>
@@ -443,7 +455,7 @@ export function CacheTtlTimelineLab() {
                     x={cx}
                     y={TL_Y + 4}
                     textAnchor="middle"
-                    fontSize="11"
+                    fontSize="13"
                     fontWeight="800"
                     fontFamily="var(--font-mono)"
                     fill="var(--color-text)"
@@ -455,7 +467,7 @@ export function CacheTtlTimelineLab() {
                     x={cx}
                     y={TL_Y + 34}
                     textAnchor="middle"
-                    fontSize="9.5"
+                    fontSize="11.5"
                     fontWeight="700"
                     fontFamily="var(--font-mono)"
                     fill={c.fill}
@@ -467,7 +479,7 @@ export function CacheTtlTimelineLab() {
                     x={cx}
                     y={TL_Y + 48}
                     textAnchor="middle"
-                    fontSize="9"
+                    fontSize="11"
                     fontFamily="var(--font-mono)"
                     fill="var(--color-text-subtle)"
                   >
@@ -478,18 +490,36 @@ export function CacheTtlTimelineLab() {
             })}
 
             {/* Compact legend */}
-            <g transform="translate(26, 20)">
+            <g transform="translate(26, 14)">
               <circle cx="6" cy="-3" r="4.5" fill="var(--color-domain-5)" />
-              <text x="16" y="0" fontSize="10" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">
+              <text
+                x="16"
+                y="0"
+                fontSize="12"
+                fontFamily="var(--font-mono)"
+                fill="var(--color-text-muted)"
+              >
                 Cold Write
               </text>
               <circle cx="110" cy="-3" r="4.5" fill="var(--color-domain-4)" />
-              <text x="120" y="0" fontSize="10" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">
-                Cache Hit (TTL Refreshed)
+              <text
+                x="120"
+                y="0"
+                fontSize="12"
+                fontFamily="var(--font-mono)"
+                fill="var(--color-text-muted)"
+              >
+                Hit refreshes lifetime
               </text>
               <circle cx="305" cy="-3" r="4.5" fill="var(--color-domain-6)" />
-              <text x="315" y="0" fontSize="10" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">
-                Expired -&gt; Full Re-Write
+              <text
+                x="315"
+                y="0"
+                fontSize="12"
+                fontFamily="var(--font-mono)"
+                fill="var(--color-text-muted)"
+              >
+                Expired · rewrite
               </text>
             </g>
           </svg>
@@ -500,8 +530,23 @@ export function CacheTtlTimelineLab() {
           <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3 lg:col-span-8">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-mono font-semibold text-[var(--color-text)]">
-                Cumulative Session Input Cost (Cached vs. Uncached)
+                Input cost over time
               </span>
+              <span className="flex items-center gap-1 text-[var(--color-text-muted)]">
+                <span aria-hidden="true" className="w-4 border-t-2 border-dashed" />
+                Uncached
+              </span>
+              {sim.strategy !== 'no-cache' && (
+                <span
+                  className="flex items-center gap-1"
+                  style={{
+                    color: sim.isLosingMoney ? 'var(--color-domain-6)' : 'var(--color-domain-4)',
+                  }}
+                >
+                  <span aria-hidden="true" className="w-4 border-t-2" />
+                  Cached
+                </span>
+              )}
               <span className="font-mono text-[11px] text-[var(--color-text-subtle)]">
                 {sim.breakEvenTurn
                   ? `Break-even at Turn ${sim.breakEvenTurn}`
@@ -514,8 +559,8 @@ export function CacheTtlTimelineLab() {
             <svg
               role="img"
               aria-label={`Cumulative cost chart across ${sim.turns} turns: cached total is ${formatUsdCompact(sim.totalCostUsd)} compared to uncached baseline ${formatUsdCompact(sim.baselineTotalCostUsd)}.`}
-              viewBox="0 0 720 206"
-              className="h-auto w-full"
+              viewBox="0 0 720 146"
+              className="ttl-cost-chart h-auto w-full"
             >
               {/* Horizontal Grid Lines */}
               {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
@@ -535,7 +580,7 @@ export function CacheTtlTimelineLab() {
                       x={CH_LEFT - 8}
                       y={y + 3.5}
                       textAnchor="end"
-                      fontSize="9.5"
+                      fontSize="14"
                       fontFamily="var(--font-mono)"
                       fill="var(--color-text-subtle)"
                     >
@@ -602,9 +647,9 @@ export function CacheTtlTimelineLab() {
                     />
                     <text
                       x={x}
-                      y={CH_BOTTOM + 16}
+                      y={CH_BOTTOM + 21}
                       textAnchor="middle"
-                      fontSize="9.5"
+                      fontSize="14"
                       fontFamily="var(--font-mono)"
                       fill="var(--color-text-subtle)"
                     >
@@ -627,7 +672,10 @@ export function CacheTtlTimelineLab() {
                     strokeDasharray="4 3"
                   />
                   <rect
-                    x={Math.min(CH_RIGHT - 122, Math.max(CH_LEFT + 4, xForTurn(breakEvenPoint.turn) - 56))}
+                    x={Math.min(
+                      CH_RIGHT - 122,
+                      Math.max(CH_LEFT + 4, xForTurn(breakEvenPoint.turn) - 56),
+                    )}
                     y="4"
                     width="116"
                     height="18"
@@ -635,75 +683,21 @@ export function CacheTtlTimelineLab() {
                     fill="var(--color-accent)"
                   />
                   <text
-                    x={Math.min(CH_RIGHT - 64, Math.max(CH_LEFT + 62, xForTurn(breakEvenPoint.turn) + 2))}
+                    x={Math.min(
+                      CH_RIGHT - 64,
+                      Math.max(CH_LEFT + 62, xForTurn(breakEvenPoint.turn) + 2),
+                    )}
                     y="16.5"
                     textAnchor="middle"
-                    fontSize="9.5"
+                    fontSize="14"
                     fontWeight="700"
                     fontFamily="var(--font-mono)"
-                    fill="#ffffff"
+                    fill="var(--color-bg)"
                   >
-                    BREAK-EVEN T{breakEvenPoint.turn}
+                    Even at T{breakEvenPoint.turn}
                   </text>
                 </g>
               )}
-
-              {/* End labels (collision-free regardless of whether cached is above or below baseline) */}
-              {sim.points.length > 0 && (() => {
-                const last = sim.points[sim.points.length - 1];
-                const rawBaseY = yForCost(last.cumulativeBaselineUsd);
-                const rawCacheY = yForCost(last.cumulativeCostUsd);
-                const cachedAbove = rawCacheY <= rawBaseY;
-                let baseLabelY = cachedAbove ? rawBaseY + 15 : rawBaseY - 9;
-                let cacheLabelY = cachedAbove ? rawCacheY - 9 : rawCacheY + 15;
-
-                // Enforce at least 16px separation and keep both labels inside chart plot area
-                const minGap = 16;
-                if (sim.strategy !== 'no-cache' && Math.abs(baseLabelY - cacheLabelY) < minGap) {
-                  const mid = (rawBaseY + rawCacheY) / 2;
-                  if (cachedAbove) {
-                    cacheLabelY = mid - minGap / 2;
-                    baseLabelY = mid + minGap / 2;
-                  } else {
-                    baseLabelY = mid - minGap / 2;
-                    cacheLabelY = mid + minGap / 2;
-                  }
-                }
-                baseLabelY = Number(Math.min(CH_BOTTOM - 5, Math.max(CH_TOP + 12, baseLabelY)).toFixed(1));
-                cacheLabelY = Number(Math.min(CH_BOTTOM - 5, Math.max(CH_TOP + 12, cacheLabelY)).toFixed(1));
-
-                const labelX = sim.points.length === 1 ? Number((xForTurn(1) + 12).toFixed(1)) : CH_RIGHT - 4;
-                const labelAnchor = sim.points.length === 1 ? 'start' : 'end';
-
-                return (
-                  <g>
-                    <text
-                      x={labelX}
-                      y={baseLabelY}
-                      textAnchor={labelAnchor}
-                      fontSize="10"
-                      fontWeight="600"
-                      fontFamily="var(--font-mono)"
-                      fill="var(--color-text-subtle)"
-                    >
-                      Uncached {formatUsdCompact(last.cumulativeBaselineUsd)}
-                    </text>
-                    {sim.strategy !== 'no-cache' && (
-                      <text
-                        x={labelX}
-                        y={cacheLabelY}
-                        textAnchor={labelAnchor}
-                        fontSize="10.5"
-                        fontWeight="700"
-                        fontFamily="var(--font-mono)"
-                        fill={sim.isLosingMoney ? 'var(--color-domain-6)' : 'var(--color-domain-4)'}
-                      >
-                        Cached {formatUsdCompact(last.cumulativeCostUsd)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })()}
             </svg>
           </div>
 
@@ -753,19 +747,6 @@ export function CacheTtlTimelineLab() {
                     : `${formatUsdCompact(sim.monthlyBaselineUsd)}/mo`}
               </div>
             </div>
-
-            {sim.isLosingMoney && sim.strategy === 'anthropic-5m' && sim.expiredCount > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStrategy('anthropic-1h');
-                  setActivePreset('custom');
-                }}
-                className="min-h-[40px] w-full cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-domain-4)] bg-[var(--color-domain-4)] px-3 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-              >
-                Fix Cliff: Switch to 1-Hour TTL -&gt;
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -785,7 +766,7 @@ export function CacheTtlTimelineLab() {
               ? 'var(--color-bg-elevated)'
               : 'color-mix(in srgb, var(--color-domain-4) 10%, var(--color-bg-elevated))',
         }}
-        className="flex items-start gap-2.5 border-t px-4 py-3 sm:px-5"
+        className="flex flex-wrap items-start gap-2.5 border-t px-4 py-3 sm:px-5 sm:flex-nowrap"
       >
         <span
           aria-hidden="true"
@@ -799,8 +780,22 @@ export function CacheTtlTimelineLab() {
           className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
         />
         <div className="m-0 text-xs leading-relaxed font-medium text-[var(--color-text)] sm:text-sm">
-          {sim.verdict}
+          {strategy !== 'no-cache' && sim.hitCount === 0 && sim.savingsPct === 0
+            ? 'No reads hit the cache. This example charges the baseline price for writes, so the session costs the same as an uncached session.'
+            : sim.verdict}
         </div>
+        {sim.isLosingMoney && sim.strategy === 'anthropic-5m' && sim.expiredCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setStrategy('anthropic-1h');
+              setActivePreset('custom');
+            }}
+            className="min-h-[40px] shrink-0 cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-domain-4)] bg-[var(--color-domain-4)] px-3 py-2 text-xs font-bold text-[var(--color-bg)] transition-opacity hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            Try 1 hour
+          </button>
+        )}
       </div>
     </section>
   );

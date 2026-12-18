@@ -4,261 +4,263 @@ chapterId: "llm-serving-engines"
 type: "narrative"
 order: 1
 title: "LLM Serving Engines: vLLM vs. SGLang vs. TensorRT-LLM"
-estimatedMinutes: 9
+estimatedMinutes: 20
 keyPoints:
-  - "Single-user runners like Ollama act like a neighborhood barista serving one cup at a time; production servers like vLLM, SGLang, and TensorRT-LLM use continuous batching to serve 16 to 64+ concurrent users simultaneously."
-  - "vLLM's PagedAttention manages GPU KV cache like numbered memory lockers, allocating tiny 16-token non-contiguous pages on demand to eliminate 60% to 80% VRAM fragmentation waste."
-  - "SGLang's RadixAttention stores KV cache inside a live Radix Tree where shared prompt starts are stored once, skipping redundant prefill compute and speeding up structured JSON with compressed FSM decoding."
-  - "TensorRT-LLM compiles ahead-of-time fused CUDA graphs and native FP8/NVFP4 kernels for peak NVIDIA H100 and B200 throughput and lowest P95 latency, while Ollama remains ideal for single-user laptops and Macs."
+  - "Paging lets a request grow one block at a time. Each partially filled final block costs space."
+  - "Identical token prefixes can save prefill work while the required state remains available."
+  - "Batching shares execution, prefix caching skips repeated work and fused attention reduces intermediate memory traffic."
 ---
 
+import exampleLlmServingEnginesPy from './llm-serving-engines.py?raw';
 import { PagedAttentionBlocksLab } from '@components/labs/llm-serving-engines/PagedAttentionBlocksLab';
 import { RadixAttentionTreeLab } from '@components/labs/llm-serving-engines/RadixAttentionTreeLab';
 
-Picture your favorite neighborhood coffee shop. One skilled barista (<KeyTerm id="ollama">Ollama</KeyTerm> or a desktop runner from [Local LLM Engines](/learn/local-llm-engines/)) steams milk, pours a latte, hands it over, and smiles. For **one customer**, the coffee is fast, warm, and effortless.
+An **LLM serving engine** decides which requests run together, where to store each conversation’s attention state and how to run the next model step on the hardware. **vLLM, SGLang and TensorRT-LLM** all tackle these problems. The best way to tell them apart is to follow the same two requests through each one.
 
-Now imagine 32 commuters storming through the door at 8:55 AM. That single barista can only juggle a few cups at once while everyone else stands in a 20-second waiting line watching the espresso machine sit idle between orders.
+A help desk sends the model its refund policy and a question about a delayed parcel. A moment later, the same policy arrives with a question about a damaged parcel. The first answer is still streaming. Three decisions now matter.
 
-That is why production AI teams switch to an **industrial drive-thru kitchen** powered by dedicated LLM serving engines: **vLLM**, **SGLang**, and **TensorRT-LLM**. Under the hood, they solve multi-user traffic with three smart upgrades:
+- **What fits?** During **prefill** the model reads the prompt and computes attention keys and values (KV) for each token. The server saves these in a **KV cache** so later tokens can read them. **Decode** then extends each answer, usually one token per step. vLLM’s page table gives us a way to see how that space can grow.
+- **What can we skip?** If the second request starts with exactly the same tokens, the server may reuse the attention state for the policy. We’ll compare vLLM’s block lookup with the tree in SGLang.
+- **What must still run?** The damaged-parcel question is new. TensorRT-LLM gives us an example of how an NVIDIA GPU can do that work with less intermediate data moving through memory.
 
-1. **Numbered Memory Lockers (<KeyTerm id="paged-attention">PagedAttention</KeyTerm> in vLLM):** Instead of reserving an entire empty banquet table for every customer "just in case" they order a 10-course meal, the kitchen hands out tiny numbered lockers one plate at a time, eliminating wasted GPU memory.
-2. **Shared Prep Trays (<KeyTerm id="radix-attention">RadixAttention</KeyTerm> in SGLang):** When 40 AI agents reuse the exact same system instructions and JSON tool menu before asking a short question, SGLang keeps the shared base cached in a branching prefix tree so nobody waits for it to be computed twice.
-3. **Custom-Molded Espresso Engines (TensorRT-LLM):** For massive NVIDIA H100 and B200 fleets serving millions of daily requests, TensorRT-LLM compiles the model ahead of time into pre-recorded hardware instructions for peak datacenter speed.
-
-Let's step behind the counter and see how each engine works.
-
----
+A scheduler combines these decisions at each step. It can keep generating the first answer, read part of the second prompt in the same iteration, or leave that request in the queue. Watch what changes when memory is scarce.
 
 <div id="paged-attention" class="scroll-mt-24"></div>
 
-## How vLLM Works: PagedAttention & Zero-Waste Memory Lockers
+<div id="how-vllm-works-pagedattention--zero-waste-memory-lockers" class="scroll-mt-24" aria-hidden="true"></div>
 
-vLLM is an open-source production LLM server that turns one GPU into a high-concurrency API using continuous batching and PagedAttention. By slicing each user's short-term scratchpad memory (KV cache) into small 16-token lockers stored anywhere in VRAM, vLLM eliminates 60% to 80% of wasted memory reservations and serves 3x to 4x more concurrent users.
+## How vLLM allocates pages
 
-Why did older GPU servers stall the moment a dozen users sent prompts at once? Two hidden bottlenecks collided:
-
-1. **Static Batch Bubbles:** In naive batching, if User A finishes a 20-word answer while User B writes a 600-word essay, User A's GPU slot sits completely idle waiting for User B to finish. Production engines replace this with <KeyTerm id="continuous-batching">Continuous Batching</KeyTerm> (iteration-level scheduling): the exact millisecond User A finishes, waiting User C slides straight into the active GPU pass with zero idle gaps.
-2. **Worst-Case <KeyTerm id="kv-cache">KV Cache</KeyTerm> Fragmentation:** Recall from [KV Cache & Context Windows](/learn/kv-cache-context-window/) that the KV cache is the GPU's short-term scratchpad storing what the model has already read. Before vLLM, servers had to lock down one giant, unbroken slab of VRAM up front for every user's worst-case maximum length (such as `8K` or `32K` tokens). That created massive **fragmentation**: empty leftover gaps trapped inside oversized memory reservations. If a user only needed 300 tokens inside a 32K box, over 95% of that locked memory sat unused while the next user crashed into a waiting queue.
-
-**vLLM** borrowed a classic operating-system trick called **virtual memory paging**. Instead of demanding one giant contiguous row, **PagedAttention** splits the GPU's KV pool into tiny fixed-size lockers (typically **16 tokens per page**) that can sit anywhere in VRAM. Each request simply holds a lightweight index pointing to its own scattered lockers. When a conversation grows by 16 tokens, vLLM snaps in the next open locker; when the reply ends, every locker returns to the free pool instantly with near-zero fragmentation.
-
-To feed high-throughput GPU matrix cores across dozens of simultaneous users, vLLM and SGLang load <KeyTerm id="safetensors">Safetensors</KeyTerm> model weights in hardware-native formats like **FP8**, <KeyTerm id="nvfp4">NVFP4</KeyTerm>, and Marlin-kernel <KeyTerm id="awq">AWQ</KeyTerm> 4-bit instead of single-user desktop <KeyTerm id="gguf">GGUF</KeyTerm> files (covered in [LLM Quantization](/learn/llm-quantization/)).
-
-Test the memory difference yourself in **Lab 1** below! Tap **+ Add User** and toggle between **Old Rigid Boxes** and **vLLM Paged Lockers** to watch rigid reservations hit `QUEUE FULL` at 3 users while PagedAttention fits 9 inside the exact same 24 lockers:
+Give each chat a private row of eight lockers. Add a fourth person. Now change only the allocation rule. Follow the same person's letter through the switch. Release a user and see which blocks return to the pool.
 
 <PagedAttentionBlocksLab client:load />
 
----
+The first three people use 2, 3 and 2 blocks. Reserving eight each ties up all 24 blocks, including 17 empty ones. Under paging, the fourth person takes three more blocks and **14 are still free**.
+
+[PagedAttention](https://arxiv.org/abs/2309.06180) lets a sequence use separate blocks. It can pick up a free block anywhere. A small amount of space may still be stranded in each final block.
+
+Suppose each block holds 16 tokens. Three independent chats contain 1, 16 and 17 tokens. They need **four** blocks. Pooling all 34 tokens first would suggest three blocks, but chat three cannot fill the tail of chat one.
+
+### What does PagedAttention save?
+
+A request sees an ordered sequence of tokens. The server can store that sequence in scattered physical blocks because a table tells the attention kernel where to read each part. Releasing a short chat returns its blocks to the pool. A new chat can use those blocks even if its neighbour is still generating.
+
+Imagine the first ticket has 35 tokens and each block holds 16. Its page table reads **[7, 2, 11]**. In order, positions 1–16 live in physical block 7, positions 17–32 in block 2, and positions 33–35 in block 11. When attention needs position 18, the table directs it to the second entry in block 2. The model still sees the policy in the right order. The next token can occupy position four inside block 11 without moving any old state.
+
+In the 1, 16 and 17 token example, four blocks hold up to 64 token positions. Only 34 are occupied. At 256 KiB per position, the server has assigned **16 MiB** to hold **8.5 MiB** of useful key and value data. Some of the remaining 7.5 MiB can be filled by later tokens from those same chats. A shorter block reduces average unused space at the tail, at the cost of more block entries and different kernel tradeoffs.
+
+Now suppose one chat grows from 16 to 17 tokens. Only one token arrived, yet a whole new block is due. A pool with no free blocks may stall even though several other chats have unused slots. This is why a count of free blocks is more informative for admission than an average conversation length.
 
 <div id="radix-attention" class="scroll-mt-24"></div>
 
-## How SGLang Works: RadixAttention Prefix Trees & Fast Structured JSON
+<div id="how-sglang-works-radixattention-prefix-trees--fast-structured-json" class="scroll-mt-24" aria-hidden="true"></div>
 
-SGLang accelerates AI agents, multi-turn chat, and RAG workflows using RadixAttention, which stores KV cache inside a live Radix Tree so shared prompt starts are computed once and reused automatically across requests. Paired with compressed FSM structured decoding, SGLang cuts prompt wait times by 5x to 10x and speeds up valid JSON output over 2x.
+## How SGLang recognizes a shared prefix
 
-One of the fastest-growing architectural shifts in local AI serving is driven by multi-turn [RAG & AI Agents](/learn/rag-and-ai-agents/). Standard PagedAttention frees a conversation's memory lockers the instant its answer finishes. That works well for unrelated one-off chats, yet agent and RAG pipelines repeat huge identical prompt prefixes over and over:
+Everyone sends the same instructions and tool definitions before attaching a document. Can we skip some of that repeated work? Send turn one, then turn two. Change the very first token before repeating the follow-up.
 
-- **Multi-turn coding agents** resend the exact same `4K`-token system instructions, JSON tool definitions, and growing chat history on every turn.
-- **Parallel RAG queries** inject different retrieved documents right after the same shared system prompt and tool list.
-- **Branching workflows** explore multiple reasoning paths starting from a single shared context trunk.
+<RadixAttentionTreeLab client:visible={{ rootMargin: '600px' }} />
 
-**SGLang** solves this by organizing the GPU's KV memory as a living **Radix Tree**: a branching folder tree where shared starts are stored once. Instead of throwing away KV memory after a reply ends, SGLang leaves those cached branches warm in VRAM. When the next prompt arrives, SGLang walks down the tree from the root. Every matching prefix glows green as a zero-compute cache hit, slashing <KeyTerm id="prefill-ttft">Prefill & Time-To-First-Token (TTFT)</KeyTerm> (the wait while the GPU reads your prompt before streaming the first word, explored in [Prefill vs. Decode](/learn/llm-inference-prefill-decode/)). When GPU memory eventually fills up, SGLang applies **Least Recently Used (LRU)** eviction, automatically clearing the oldest untouched leaf branches first while keeping the hot shared trunk safely pinned.
+<details class="deep-dive try-prediction" data-practice-objective="lse-obj-3">
+  <summary>Eight requests have different prompts. Can the server still batch them if none share a prefix?</summary>
+  <p>Yes. Batching combines work from active requests. Prefix caching reuses states from matching input tokens. A runtime can offer either feature independently.</p>
+</details>
 
-SGLang also pairs its Radix Tree with compressed **FSM structured decoding** (Finite State Machine decoding): guiding valid JSON syntax with zero wasted retries. Whenever an agent must output strict fields like `{"tool":"search_docs","limit":5}`, SGLang's compressed state machine jumps straight across deterministic JSON keys, quotes, and punctuation in a single GPU pass instead of burning 10 separate decode steps on predictable syntax.
+[SGLang's RadixAttention](https://arxiv.org/abs/2312.07104) tracks shared paths through a tree of tokens. [vLLM can also reuse prefixes](https://docs.vllm.ai/en/latest/design/prefix_caching/). A match may still miss after eviction, at a partial block or if the model mixes attention with layers that keep a running summary and that summary was discarded. Read [why token order matters](/learn/prompt-caching/).
 
-*(Note: vLLM also supports prefix reuse via `--enable-prefix-caching`, while SGLang built its entire zero-overhead scheduler natively around the Radix Tree and jump-forward FSM engine.)*
+### One policy, two ways to find the saved work
 
-<Callout type="insight">
-  **Path 05 meets Path 06:** Remember [Prompt Caching Explained Visually](/learn/prompt-caching/), where cloud APIs cut bills up to 90% by reusing prefix KV memory? **SGLang RadixAttention** and **vLLM Automatic Prefix Caching** are the self-hosted GPU engines powering that exact speedup! Keep static system instructions and tool definitions at the very top of your prompt, and your own GPU unlocks instant TTFT drops and lower VRAM pressure.
-</Callout>
+Shrink the help desk policy to six token IDs, shown here as letters. The first ticket is **A B C D E F · late**. The second is **A B C D E F · damaged**. Suppose the first prompt has already been processed and its state is still available. The dot marks the boundary and takes no space.
 
-Watch the prefix tree light up in **Lab 2** below! Click the 3 incoming prompts in order (`1. Agent Turn 1` -> `2. Agent Turn 2` -> `3. RAG Branch B`) to watch SGLang reuse the glowing green shared trunk instead of recomputing from scratch:
+**vLLM’s block lookup.** Imagine four tokens per block. The [prefix cache](https://docs.vllm.ai/en/stable/design/prefix_caching/) builds a lookup key from a block’s tokens and a fingerprint of the preceding blocks, with extra identifiers where needed. The second ticket can find the complete block **A B C D**. The next block is incomplete and the suffix differs. Under this full-block rule the server processes **E F damaged** afresh. Four tokens were reusable even though six matched.
 
-<RadixAttentionTreeLab client:load />
+**SGLang’s radix tree.** Picture a tree whose edges hold runs of token IDs. Start at the root and follow the matching tokens. With one-token granularity, the second ticket matches **A B C D E F** and branches before **late**. The server can attach **damaged** as a new branch, using the shared attention state along the path. If a third question repeats **late**, that old branch may still be there. Real cache pages can limit reuse to a shorter aligned prefix here too.
 
----
+The difference is how a match is found. Granularity explains the numbers in this example. Give both systems a four-token reuse boundary and both may reuse four. Neither can infer a match from meaning alone. If only **A** changes to **X**, even the identical **B C D E F** can have different hidden states because those positions could attend to a different first token.
+
+<details class="deep-dive">
+  <summary>Would the second request still benefit if the policy were completely different?</summary>
+  <p>Yes, if the server can batch work or allocate pages more efficiently. It loses the shared policy calculation. The same GPU routines can still speed up the new prompt. Check the number of reused tokens before crediting a warm response to the prefix cache.</p>
+</details>
+
+### How much work can RadixAttention reuse?
+
+A support assistant receives ten tickets. Every request starts with the same 1,024 tokens of policy and then includes 128 tokens about a different customer. Without reuse, the server processes 11,520 input tokens. With a perfectly reusable resident prefix, the first request pays for the policy once. The ten ticket bodies add 1,280 tokens. That leaves **2,304 fresh input tokens** in the best case.
+
+This 80% reduction in newly processed input tokens does not imply an 80% reduction in end-to-end latency. The server still schedules requests, reads existing keys and values and generates every reply. If all ten prompts arrive together before any cache is populated, the ideal saving may never appear.
+
+Place fixed policy text and tool definitions first when their meaning allows it. Put a unique ticket ID late in the prompt. Verify the rendered tokens, including whitespace, tool order and the chat template. Never move a required access check out of the request to increase reuse. Reuse must follow the service's isolation policy.
 
 <div id="vllm-vs-ollama" class="scroll-mt-24"></div>
 
-## vLLM vs. Ollama: Single Barista vs. Multi-User Production Engine
+<div id="vllm-vs-ollama-single-barista-vs-multi-user-production-engine" class="scroll-mt-24" aria-hidden="true"></div>
 
-Use Ollama for personal laptops, Macs, Windows desktops, and quick single-user GGUF prototyping where 1 to 4 people use the model at once. Switch to vLLM the moment you serve 8 to 64+ concurrent API users on Linux GPUs: PagedAttention and continuous batching deliver 5x to 12x higher aggregate throughput with dramatically lower queue delays.
+## When to move from Ollama to vLLM
 
-<VersusCard
-  left={{
-    name: "vLLM",
-    badge: "Multi-user Linux GPU server",
-    icon: "server",
-    accent: "violet",
-    pickIf: "You run a Linux NVIDIA or AMD server serving 8 to 100+ concurrent team members, SaaS users, or agent workers over an OpenAI API.",
-  }}
-  right={{
-    name: "Ollama",
-    badge: "1-command desktop & laptop runner",
-    icon: "terminal",
-    accent: "teal",
-    pickIf: "You want instant 30-second GGUF setup on a MacBook, Windows PC, or single-user Linux workstation with 1 to 4 active streams.",
-  }}
-  metrics={[
-    { label: "Multi-User Scale", leftLabel: "16 to 128+ streams", leftScore: 5, rightLabel: "1 to 4 slots", rightScore: 2 },
-    { label: "KV VRAM Efficiency", leftLabel: "Paged lockers", leftScore: 5, rightLabel: "Fixed slots", rightScore: 2 },
-    { label: "Setup Simplicity", leftLabel: "Docker / pip CLI", leftScore: 3, rightLabel: "1-command install", rightScore: 5 },
-    { label: "Mac & Windows UX", leftLabel: "Linux GPU first", leftScore: 1, rightLabel: "Native everywhere", rightScore: 5 },
-    { label: "Batch Throughput", leftLabel: "10x to 25x higher", leftScore: 5, rightLabel: "Batch-1 tuned", rightScore: 2 },
-  ]}
-  verdict="Ollama owns personal local AI on desktops and laptops; vLLM owns shared multi-user production APIs on Linux GPUs."
-/>
+A local assistant can serve a group whose requests rarely overlap. Start measuring when people start waiting. Track arrival time, time to first token, time between later tokens and completed requests. [Continuous batching](/learn/llm-inference-prefill-decode/) can admit a waiting request as soon as a lane frees up.
 
-Why does total <KeyTerm id="decode-throughput">Decode Throughput (tok/s)</KeyTerm> jump 10x to 25x when you move a team workload from Ollama to vLLM on the exact same GPU? It comes straight from the memory-bandwidth law in [Prefill vs. Decode](/learn/llm-inference-prefill-decode/). At batch size 1, the GPU must stream every gigabyte of model weights out of HBM (the GPU's ultra-fast built-in memory from [Local LLM Hardware](/learn/local-llm-hardware/)) just to generate **one token for one user**. At batch size 32 in vLLM's continuous batching loop, the GPU streams those exact same weights **once** and computes the next token for **all 32 users simultaneously**, multiplying aggregate speed until the compute cores reach full utilization.
+### vLLM vs Ollama under a burst of traffic
 
----
+[Ollama supports parallel requests](https://docs.ollama.com/faq) when the model and available memory allow it. The per-model limit `OLLAMA_NUM_PARALLEL` bounds concurrent requests. A request beyond the available slots may wait. Raising this limit increases the possible memory commitment for context. Four simultaneous slots at 8,192 tokens each can represent 32,768 positions of cache capacity. At 256 KiB per position, fully reserving those positions would cost 8 GiB. The model weights are a separate expense.
+
+To see why the scheduling rule matters, imagine two active slots. Chat A needs eight more decode steps, B needs two, and C is waiting for a slot with a three-step reply. For this illustration every step takes the same time and we ignore prompt processing.
+
+<ComparisonTable caption="When can C finish if all three requests are ready?" columns={["Scheduling rule","After step 2","C begins","C finishes"]} rows={[
+["Wait for the whole batch","B has finished, A continues alone","Step 9","Step 11"],
+["Admit a request between steps","B releases its slot to C","Step 3","Step 5"]
+]}/>
+
+C finishes six steps earlier. A finishes at step eight in both cases. The numbers illustrate two scheduling policies. They are not benchmark results for the two products. On an actual server C also has a prompt to process. One very long prompt can interrupt a smooth stream of replies. Splitting prefill into smaller chunks is one way a scheduler can share that work with ongoing decoding.
+
+Which row describes the software? The first is a deliberately simple fixed-batch baseline. A limit of two simultaneous Ollama requests does **not** imply that both need to finish before a queued request can run. The slot limit alone cannot tell you C’s exact start time.
+
+The second row illustrates the idea behind continuous batching in vLLM. With [chunked prefill enabled in vLLM V1](https://docs.vllm.ai/en/stable/configuration/optimization/), the scheduler gives ongoing decode work priority, then uses the remaining token budget to read new prompts in chunks. If a step allows 256 tokens and 12 streaming replies need one token each, up to 244 input tokens can be scheduled in that step. A free slot still needs a token budget and enough KV space.
 
 <div id="vllm-vs-sglang" class="scroll-mt-24"></div>
 
-## vLLM vs. SGLang vs. TensorRT-LLM: Picking Your Serving Stack
+<div id="vllm-vs-sglang-vs-tensorrt-llm-picking-your-serving-stack" class="scroll-mt-24" aria-hidden="true"></div>
 
-Once you move onto dedicated Linux GPU servers, three open production engines dominate real-world deployments: **vLLM**, **SGLang**, and **NVIDIA TensorRT-LLM**. Each wins a clear lane depending on whether you prioritize ecosystem breadth, agent prefix caching, or compiled NVIDIA datacenter peak speed.
+## vLLM vs SGLang vs TensorRT-LLM
 
-### vLLM vs. SGLang
+### vLLM vs SGLang for a document assistant
 
-Both vLLM and SGLang are open-source Linux servers supporting Safetensors FP8/AWQ weights, continuous batching, and OpenAI-compatible endpoints. Choose **vLLM** for the broadest day-one model support and battle-tested enterprise tooling; choose **SGLang** for multi-turn AI agents, heavy prefix reuse, branching RAG, and ultra-fast structured JSON tool calling.
+If the help desk receives unrelated short questions, start by testing how quickly the scheduler can admit new work as users finish. If nearly every request extends one of a few long threads, start by measuring how much of the tree or block cache survives between turns. One shared policy reused immediately is a different workload from a thousand rarely revisited branches. Eviction can erase the expected saving in the latter case.
 
-<VersusCard
-  left={{
-    name: "vLLM",
-    badge: "Universal production standard",
-    icon: "layers",
-    accent: "violet",
-    pickIf: "You want day-one support for every new Hugging Face architecture, mature Kubernetes tooling, and the safest general-purpose default.",
-  }}
-  right={{
-    name: "SGLang",
-    badge: "Radix Tree & JSON speed king",
-    icon: "tree",
-    accent: "emerald",
-    pickIf: "Your traffic is heavy on multi-turn AI agents, shared-system-prompt RAG, or strict JSON tool outputs where prefix reuse shines.",
-  }}
-  metrics={[
-    { label: "Model Ecosystem", leftLabel: "Broadest day-1", leftScore: 5, rightLabel: "Fast-growing", rightScore: 4 },
-    { label: "Prefix Tree Reuse", leftLabel: "Opt-in APC flag", leftScore: 4, rightLabel: "Native Radix Tree", rightScore: 5 },
-    { label: "Structured JSON", leftLabel: "Guided backends", leftScore: 4, rightLabel: "Jump-forward FSM", rightScore: 5 },
-    { label: "Agent & RAG TTFT", leftLabel: "Very fast", leftScore: 4, rightLabel: "Lowest latency", rightScore: 5 },
-    { label: "Enterprise Ops", leftLabel: "Widest adoption", leftScore: 5, rightLabel: "Rapid adoption", rightScore: 4 },
-  ]}
-  verdict="Start with vLLM as the universal multi-model default, or reach straight for SGLang when running prefix-heavy AI agents and JSON tool pipelines."
-/>
+Build a test set with three shapes. Use short independent questions to measure basic serving overhead. Then repeat a common instruction block across many documents. Finally branch several follow-up questions from the same long conversation. Preserve the arrival pattern and the exact prefix tokens across engines. Run each set once cold, then again with a warm cache.
 
-### Where TensorRT-LLM Wins
+For each run, log fresh input tokens, cached tokens, time to first token (TTFT), time between output tokens and completed requests per second. If the advantage appears only after warm-up, investigate cache reuse. If the advantage remains when each question has a different beginning, compare scheduling, kernels and memory pressure instead.
 
-TensorRT-LLM compiles open models ahead of time into fused **CUDA graphs** (pre-recorded GPU instructions that remove Python launch overhead) and native FP8 or NVFP4 Tensor Core kernels. On large NVIDIA H100, H200, and B200 datacenter fleets, it delivers 15% to 25% higher peak throughput and the lowest **P95 latency** (the slowest 5% of wait times users feel).
+### Structured JSON for tools and agents
 
-If vLLM is the universal workhorse and SGLang is the agile agent specialist, **TensorRT-LLM** is the Formula 1 race car tuned exclusively for NVIDIA silicon. Rather than interpreting dynamic model graphs at runtime, it fuses your exact model layers, <KeyTerm id="tensor-parallelism">Tensor Parallelism (TP)</KeyTerm> topology (splitting one big model across multiple GPUs in lockstep, covered in [GPU Offloading & Parallelism](/learn/gpu-offloading-parallelism/)), and NVLink collectives (high-speed direct cables between datacenter GPUs) into tightly compiled binaries.
+Both [SGLang structured outputs](https://docs.sglang.ai/advanced_features/structured_outputs.html) and [vLLM structured outputs](https://docs.vllm.ai/en/latest/features/structured_outputs/) can constrain generation to a supported schema. A ticket router might accept only the values `billing`, `access` and `other`. A syntactically valid answer of `billing` for a password reset is still a wrong route.
 
-<ConceptStrip
-  items={[
-    {
-      icon: "layers",
-      accent: "violet",
-      tag: "Broadest Ecosystem",
-      title: "vLLM",
-      summary: "Zero-compile launches, day-one Hugging Face model coverage, PagedAttention lockers, and rock-solid Kubernetes integrations across NVIDIA and AMD GPUs.",
-    },
-    {
-      icon: "tree",
-      accent: "emerald",
-      tag: "Agent & Prefix King",
-      title: "SGLang",
-      summary: "Native RadixAttention prefix trees with automatic LRU pruning plus compressed FSM structured JSON decoding built for fast multi-turn AI agents and RAG.",
-    },
-    {
-      icon: "bolt",
-      accent: "amber",
-      tag: "Compiled H100/B200 Peak",
-      title: "TensorRT-LLM",
-      summary: "Ahead-of-time fused CUDA graphs and native FP8/NVFP4 kernels squeezing every last percent of throughput and tail latency on large NVIDIA fleets.",
-    },
-  ]}
-/>
+Score parsing success and task accuracy separately. In a hypothetical 100-ticket test, 96 valid objects and 90 correct routes mean 96% parse success, 93.75% accuracy among valid objects and 90% end-to-end success. Count retries in latency and cost. Repeat with a new schema and with a reused schema so the first request cannot hide its setup cost.
 
----
+<div id="where-tensorrt-llm-wins" class="scroll-mt-24" aria-hidden="true"></div>
+
+### When is TensorRT-LLM worth testing?
+
+Return to the damaged parcel. Even with a perfect hit for the policy, attention must compare new queries with the keys they can see, normalize the scores and mix the corresponding values. A straightforward implementation writes an array of scores to GPU memory, reads it to compute probabilities and then uses those probabilities to combine the values.
+
+On a [supported TensorRT-LLM attention path](https://nvidia.github.io/TensorRT-LLM/advanced/gpt-attention.html), a fused GPU routine can perform those operations together. A tiled version works through portions of the keys and values, updating a running normalization and weighted sum. It can avoid writing the entire intermediate score array to device memory and reading it back. The saved trips differ from reusing the policy across requests. This optimization can help on the very first request.
+
+For scale, a single head on a fresh 4,096-token prompt would have **16,777,216** entries in a full square score array. At two bytes per entry that is **32 MiB** for the scores alone. This is a comparison with materializing that full array, not a prediction of the memory a particular runtime will save. Causal masking, precision and the selected implementation matter.
+
+**How to choose.** If your NVIDIA deployment spends much of its time doing these operations, test a supported optimized path. If most time passes in a queue waiting for memory, improving one kernel may barely change the user’s wait. vLLM and SGLang can also run optimized kernels, and TensorRT-LLM can manage paged caches and batch requests. The comparison depends on the path your deployment actually takes.
+
+Start with a specific NVIDIA device, checkpoint, precision and target request mix. Check that the model architecture and operations are supported together on that device. Keep a working baseline. A tuned deployment earns its maintenance cost only if it meets a requirement the baseline misses, such as the number of concurrent streams that stay within a tail-latency target.
+
+Include deployment work in the decision. How often will the model, precision or maximum sequence length change? Time the restart and first request after an update. Measure the cost of replacing a failed worker. A result on one fixed prompt length cannot tell you whether a service handling both chat and long reports will keep up.
+
+Replay the same short and long prompts, both with and without a shared beginning. Keep the hardware, model, tokenization and output limits fixed. Sort first-token waits from shortest to longest. With 100 requests, report the 95th wait as one measure of slow responses. Record total tokens per second and count failures separately. Check [TensorRT-LLM support](https://github.com/NVIDIA/TensorRT-LLM) before planning around a particular GPU or precision.
 
 <div id="serving-comparison-table" class="scroll-mt-24"></div>
 
-## vLLM vs. SGLang vs. TensorRT-LLM vs. Ollama: Complete Comparison Table
+<div id="vllm-vs-sglang-vs-tensorrt-llm-vs-ollama-complete-comparison-table" class="scroll-mt-24" aria-hidden="true"></div>
 
-Choose Ollama for single-user laptops and instant GGUF testing, vLLM for general-purpose multi-user OpenAI APIs with broad model coverage, SGLang for shared-prefix AI agents and fast JSON tool calls, and TensorRT-LLM when extracting peak compiled FP8 or NVFP4 throughput from dedicated NVIDIA H100 or B200 fleets.
+### Four serving engines compared
 
-<ComparisonTable
-  columns={["Dimension", "Ollama", "vLLM", "SGLang", "TensorRT-LLM"]}
-  rows={[
-    ["Core Innovation", "1-command GGUF registry wrapper over llama.cpp", "PagedAttention virtual KV lockers + continuous batching", "RadixAttention prefix tree + compressed FSM JSON", "Ahead-of-time compiled fused CUDA & TensorRT graphs"],
-    ["Quantization Formats", "GGUF (Q4_K_M, Q8_0, IQ4_XS)", "Safetensors (BF16, FP8, AWQ, GPTQ, NVFP4, MXFP4)", "Safetensors (BF16, FP8, AWQ, NVFP4, MXFP4)", "Compiled TRT engines (FP8, NVFP4, INT4 AWQ, FP16)"],
-    ["Multi-User Concurrency", "Single / Light (1 to 4 parallel slots default)", "High (16 to 128+ live continuous-batch streams)", "High (16 to 128+ streams; extra headroom via prefix sharing)", "Highest peak NVIDIA batch throughput & lowest P95"],
-    ["Prefix & Agent Reuse", "Basic single-slot prompt cache", "Automatic Prefix Caching (--enable-prefix-caching)", "Native Radix Tree KV reuse + LRU leaf eviction + fast FSM", "Paged KV block reuse + speculative MTP / Eagle"],
-    ["Setup Effort", "Trivial (1 command, 30 seconds)", "Low to Moderate (pip/Docker on Linux GPU)", "Low to Moderate (pip/Docker on Linux GPU)", "Moderate to High (NVIDIA NGC container / TRT build)"],
-    ["Hardware Support", "Windows, macOS, Linux, NVIDIA, AMD, Apple, CPU", "Linux NVIDIA CUDA, AMD ROCm, DGX Spark", "Linux NVIDIA CUDA, AMD ROCm", "Linux NVIDIA Hopper, Blackwell, Ada GPUs only"],
-    ["Ideal Use Case", "Personal laptops, local dev, 1 to 4 user internal tools", "Default multi-user OpenAI API & broadest model support", "AI agents, multi-turn chat, RAG, strict JSON tool calls", "Massive H100 / B200 datacenter fleets chasing every %"]
-  ]}
-/>
+<ComparisonTable caption="Pick a workload first, then compare behaviour under load" columns={["Decision","Ollama","vLLM","SGLang","TensorRT-LLM"]} rows={[
+["How a second request enters","A free per-model slot within the parallel limit","A scheduler assigns token work and available KV blocks","A scheduler can extend an existing prefix path","In-flight batching can mix new context work with ongoing generation"],
+["Example optimization","Keep a model loaded between calls","Map ordered token blocks to scattered physical pages","Locate reusable state along a shared tree path","Fuse attention operations to avoid intermediate memory traffic"],
+["First use","Existing local app or small team","Shared model API with mixed requests","Branching prompts and tool workflows","A supported NVIDIA deployment with a specific target"],
+["Model selection","Registry tag or compatible import","Supported checkpoint and serving backend","Supported architecture, loader and kernel pair","Check hardware, model and precision together"],
+["Concurrency control","Parallel requests and available memory","Scheduled tokens, active sequences and KV blocks","Scheduler limits and shared cache pressure","Runtime batching and deployment limits"],
+["Shared policy","A loaded model alone proves no prefix hit","Look up complete matching blocks using the preceding prefix","Follow cached token runs up to the first differing branch","Measure block reuse separately from attention kernel speed"],
+["Structured output","Test the app's requested schema","Check constraints and parser settings","Measure first and repeated schema requests","Test the parser and endpoints in your stack"],
+["First warning sign","New requests wait or trigger a reload","Preemptions and long queues","Cache churn when branches diverge","Tail latency changes with input shapes"],
+["What to record","Loaded model, parallelism and queue delay","Throughput and free KV blocks","Cache hits and new input tokens","Completed work per device at the latency target"],
+["Reason to reconsider","Demand exceeds measured capacity","Workload misses its response target","The expected shared prefix rarely survives","Tuning and rebuild costs exceed measured savings"]
+]}/>
 
-<CommonMistake>
-  **Using the Wrong Engine in Either Direction:** Two costly mistakes show up constantly in the wild. First, teams wire **Ollama** (built for 1 to 4 local streams) behind a 30-user production web app and wonder why latency spikes to 20 seconds while GPU compute sits underutilized. Second, beginners on an **8 GB Windows gaming laptop or MacBook** fight Linux Docker errors trying to install **vLLM** for a single local chat window, when **Ollama**, **LM Studio**, **llama.cpp**, **Apple MLX**, or **Strata** installs in 30 seconds and runs just as fast for 1 user!
-</CommonMistake>
+### Safetensors, FP8, AWQ or GGUF for serving?
 
----
+These labels answer different questions. **Safetensors** stores named tensors. **FP8** describes a numeric representation. **AWQ** is a method for quantizing weights. A folder of Safetensors shards can contain quantized weights together with scales and metadata. **GGUF** is another container with its own representation choices. See [how quantization changes the footprint](/learn/llm-quantization/).
+
+A server must recognize the architecture, interpret the packed weights and dispatch a kernel supported by the device. A single-user run may benefit from reading fewer bytes. With many simultaneous sequences the same weight tile can contribute to many outputs. Unpacking and arithmetic can become more important, so smaller files do not guarantee higher throughput. Compare completions per second at the same accuracy and latency target.
+
+The [vLLM GGUF instructions](https://docs.vllm.ai/en/latest/features/quantization/gguf/) describe experimental support. The [stable installation guide](https://docs.vllm.ai/en/stable/features/quantization/gguf/) requires the separate `vllm-gguf-plugin` and recommends the base model’s tokenizer. Check your installed version and match the tokenizer to the checkpoint before moving a desktop GGUF. Where possible, start from the same base model and record the precision of weights and cache separately.
+
+### A first local serving test
+
+Use installed packages on a supported machine, one at a time. Replace `./my-model` with a local, compatible checkpoint directory. Keep the test bound to the loopback address.
+
+- For the [vLLM serving CLI](https://docs.vllm.ai/en/latest/getting_started/quickstart/), try `vllm serve ./my-model --host 127.0.0.1 --port 8000`.
+- For the [SGLang server](https://docs.sglang.ai/basic_usage/send_request.html), try `python3 -m sglang.launch_server --model-path ./my-model --host 127.0.0.1 --port 8000`.
+- For a supported local Hugging Face checkpoint, try [TensorRT-LLM’s server](https://nvidia.github.io/TensorRT-LLM/commands/trtllm-serve/trtllm-serve.html) with `trtllm-serve ./my-model --host 127.0.0.1 --port 8000`. Check `trtllm-serve --help` for release-specific options.
+
+Once the server is ready, ask the OpenAI-compatible endpoint for its model IDs with `curl http://127.0.0.1:8000/v1/models`. Use the returned identifier in a small chat request. Verify the answer and chat template before scaling up the queue. If your client runs on Windows or a Mac, distinguish support for the HTTP client from support for the inference backend on that machine.
+
+<details class="deep-dive try-prediction" data-practice-objective="lse-obj-5">
+  <summary>One server wins on short prompts. Your customers paste long documents. What would convince you to switch?</summary>
+  <p>Replay a representative mix of documents and output lengths at the same concurrency, on the same hardware and model. Check tail latency, throughput and failed requests against your service target.</p>
+</details>
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See KV Concurrency Headroom Math & Production Serving Flags" tag="Optional Math & CLI">
-  **1. How Many Concurrent Users Fit Inside Your GPU's KV Pool?**
+### Can I host vLLM or SGLang on Windows or a Mac?
 
-  When you start `vLLM`, `SGLang`, or `TensorRT-LLM`, the engine reserves a fraction of usable VRAM (`gpu_mem_util`, typically `0.90`), loads the model weights (`W_model`), keeps a small scratchpad for activations and CUDA graphs (`V_runtime`, typically `2.0` to `3.0 GB`), and turns **every single leftover gigabyte** into its PagedAttention / RadixAttention KV block pool:
+- **Windows.** The [vLLM GPU instructions](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) direct Windows users to a compatible Linux distribution under WSL. Check that the GPU is visible from that Linux environment before troubleshooting model downloads. A working Windows driver alone does not verify the server process can access it.
+- **Apple silicon.** The [vLLM-Metal plugin](https://docs.vllm.ai/projects/vllm-metal/en/stable/installation/) lists macOS 15 or later. [SGLang's MLX backend](https://github.com/sgl-project/sglang/blob/main/docs/docs/hardware-platforms/apple_metal.mdx) lists macOS 14 or later and requires its MLX dependencies and `SGLANG_USE_MLX=1`. Check the model architecture and available features for that specific backend before relying on a Linux benchmark.
 
-  <MathBlock latex="\text{Max\_Concurrent\_Sessions} = \left\lfloor \frac{V_{\text{usable}} \cdot \text{gpu\_mem\_util} - W_{\text{model}} - V_{\text{runtime}}}{\text{KV}_{\text{per\_session}}} \right\rfloor" />
+For a team with several different laptops, try one shared server first. Time the same request from its own machine and from a client. A delay that appears only on the laptop is a reason to check the connection and streaming behaviour before changing the model.
 
-  - **Worked Example (`1x H100 80 GB` running `Qwen 3 32B FP8`):**
-    - Usable VRAM <InlineMath latex="V_{\text{usable}} = 78.0\text{ GB}" />, with <InlineMath latex="\text{gpu\_mem\_util} = 0.90 \Rightarrow 70.2\text{ GB}" /> budget.
-    - Model weights <InlineMath latex="W_{\text{model}} = (32.8 \times 8.0)/8 = 32.8\text{ GB}" />, plus <InlineMath latex="V_{\text{runtime}} \approx 2.4\text{ GB}" />.
-    - Free KV Pool = <InlineMath latex="70.2 - 32.8 - 2.4 = 35.0\text{ GB}" />!
-    - At `4K` average tokens per active session: **FP16 KV** uses `1.0 GB/user` (<InlineMath latex="\lfloor 35.0 / 1.0 \rfloor = 35" /> concurrent users), while enabling **FP8 KV Cache** cuts KV memory in half to `0.5 GB/user` (<InlineMath latex="\lfloor 35.0 / 0.5 \rfloor = 70" /> concurrent users)!
-  - **Why `nvidia-smi` Immediately Shows 90% VRAM Used at 0 Users:** That is **not** a memory leak! `--gpu-memory-utilization 0.90` instructs vLLM to pre-claim the entire KV locker room at startup so PagedAttention can hand out 16-token blocks in microseconds without triggering slow OS `cudaMalloc` calls mid-request.
+## Keep 16 conversations or keep the long document?
 
-  **2. Ready-to-Run Production Serving Commands (OpenAI-Compatible APIs):**
+[Start with 16 simultaneous 32K chats](/tools/llm-vram-calculator/?model=qwen-3-32b&quant=fp8&ctx=32768&gpu=h100-80&rt=vllm&b=16). Each 32K limit is 32,768 positions for system instructions, chat formatting, the document, the question and the generated reply combined. Assume Qwen3-32B, FP8 weights and FP16 KV on an 80 GiB H100. Under [vLLM's memory budget](https://docs.vllm.ai/en/latest/configuration/engine_args/), a 90% target gives the model executor **72 GiB** for weights, cache and runtime allocations combined. At full independent lengths, the [cache alone](/learn/kv-cache-context-window/) would need 128 GiB. The server may queue or interrupt work before reaching that demand.
 
-  <CodeBlock language="bash">{`# 1. vLLM: Industry-standard OpenAI server with PagedAttention, FP8 KV & Prefix Caching
-vllm serve Qwen/Qwen3-32B-FP8 \\
-  --tensor-parallel-size 1 \\
-  --gpu-memory-utilization 0.90 \\
-  --kv-cache-dtype fp8 \\
-  --enable-prefix-caching \\
-  --max-model-len 32768 \\
-  --port 8000
+The calculator adds a 4% allowance to that cache. Its estimate is **166.89 GiB** from 30.55 GiB of weights, 133.12 GiB for KV and 3.22 GiB of runtime space. These figures are planning assumptions. The 4% allowance belongs to the calculator.
 
-# 2. SGLang: RadixAttention Prefix Tree (on by default!) + FP8 KV for AI Agents & RAG
-python3 -m sglang.launch_server \\
-  --model-path Qwen/Qwen3-32B-FP8 \\
-  --tp 1 \\
-  --mem-fraction-static 0.90 \\
-  --kv-cache-dtype fp8_e4m3 \\
-  --context-length 32768 \\
-  --port 30000
+**Your turn.** The team needs the entire document. Which change gets under 72 GiB **without shortening the document**? Choose a prediction to see what changes. Close it to return to the original estimate.
 
-# 3. TensorRT-LLM: Compiled high-throughput NVIDIA H100 / B200 OpenAI server
-trtllm-serve Qwen/Qwen3-32B-FP8 \\
-  --tp_size 1 \\
-  --kv_cache_free_gpu_memory_fraction 0.90 \\
-  --max_batch_size 64 \\
-  --port 8000`}</CodeBlock>
+<details name="serving-budget" class="my-3 rounded-xl border border-[var(--color-border)] px-4 py-3">
+  <summary class="cursor-pointer font-semibold">Allow five 32K chats at once</summary>
+
+  **Still over.** The [five-chat estimate](/tools/llm-vram-calculator/?model=qwen-3-32b&quant=fp8&ctx=32768&gpu=h100-80&rt=vllm&b=5) is 74.27 GiB. KV falls to 41.6 GiB and runtime to 2.12 GiB. Another full chat must wait.
+
+</details>
+
+<details name="serving-budget" class="my-3 rounded-xl border border-[var(--color-border)] px-4 py-3">
+  <summary class="cursor-pointer font-semibold">Allow four 32K chats at once</summary>
+
+  **Keeps the long document.** [Four long requests](/tools/llm-vram-calculator/?model=qwen-3-32b&quant=fp8&ctx=32768&gpu=h100-80&rt=vllm&b=4) need 65.85 GiB in the estimate. KV drops to 33.28 GiB and runtime to 2.02 GiB. The other twelve users may wait.
+
+</details>
+
+<details name="serving-budget" class="my-3 rounded-xl border border-[var(--color-border)] px-4 py-3">
+  <summary class="cursor-pointer font-semibold">Keep all sixteen chats and limit each to 8K</summary>
+
+  **Keeps the simultaneous users.** [Sixteen shorter requests](/tools/llm-vram-calculator/?model=qwen-3-32b&quant=fp8&ctx=8192&gpu=h100-80&rt=vllm&b=16) need 67.05 GiB. KV falls to 33.28 GiB but runtime remains 3.22 GiB. This saves memory by cutting the context to 8,192 tokens, so the original document no longer fits in a single request.
+
+</details>
+
+Both workable options leave limited headroom. What can this estimate tell you about the time the last user waits? You still need arrival times, actual prompt lengths, shared prefixes and the scheduler's behavior.
+
+<div id="what-does-gpu-memory-utilization-090-reserve" class="scroll-mt-24" aria-hidden="true"></div>
+
+### What does `--gpu-memory-utilization 0.90` reserve?
+
+In [vLLM’s engine arguments](https://docs.vllm.ai/en/stable/configuration/engine_args/), this is the fraction of **total GPU memory** budgeted for one model executor. On a device reporting 80 GiB, 0.90 sets a target of 72 GiB for that instance. The weights, runtime allocations and KV cache all draw from that budget. If the first two need 37 GiB together, the simplified remainder for KV is 35 GiB. A second server does not automatically coordinate its own limit with the first. Always check the free device memory and the actual pool reported on startup.
+
+Work backwards from a measured cache pool. Assume the worker reports **35 GiB** remaining for KV after all other allocations. With 16 tokens per page and 256 KiB per token, a page costs 4 MiB. That gives 8,960 pages. A 32,768-token session needs 2,048 pages. Four full sessions use 8,192 pages, leaving 768 pages, enough for 12,288 more positions under these assumptions.
+
+The fifth request may still start if it is short. Its future growth can create pressure later. [vLLM's guidance on preemption](https://docs.vllm.ai/en/latest/configuration/optimization/) explains the cost of recomputing work when the pool fills. Compare the configured maximum with actual lengths, active requests and scheduler limits. Raising the memory fraction is a poor first move if another process needs the same GPU.
+
+<details class="deep-dive try-prediction" data-practice-objective="lse-obj-4">
+  <summary>Six requests each occupy 4 GiB in a 35 GiB cache pool. How many more requests of 0.5 GiB each fit?</summary>
+  <p>There are 11 GiB left after the first six, enough for 22 more if the sizes include page rounding. Additional generation, sequence limits and reserved space can reduce that number.</p>
+</details>
+
+### Can the service keep up?
+
+Imagine arrivals average two requests per second and each reply averages 150 output tokens. That is 300 new output tokens per second before any allowance for bursts. If the server sustains only 250 on this prompt mix, the backlog will grow. Even 350 tokens per second may miss the first-token target during a spike.
+
+Count the requests that finish correctly **within** the target. For example, a 60-second trial with 120 completions, 12 of them late and three other malformed replies, delivers 105 usable on-time responses, or 1.75 per second. Repeat across several runs. Save the error rate alongside the median and p95 so a server that drops the hardest requests cannot win by accident.
+
+<DeepDive title="Count pages for a mixed queue" tag="Optional Python">
+
+<CodeBlock language="python" filename="llm-serving-engines.py">{exampleLlmServingEnginesPy}</CodeBlock>
+
+The 35 GiB pool is an assumption. Replace it with the runtime's reported free blocks and block size. Shared prefixes, page alignment and scheduler limits change admission.
+
 </DeepDive>
-
----
-
-**Congratulations: you just completed all 8 chapters of Path 06 (Local LLMs & AI Hardware)!**
-
-You started by learning how parameters, VRAM, and memory bandwidth govern every local AI chip in [Chapter 1](/learn/local-llm-hardware/), decoded GGUF, IQ, AWQ, EXL3, and NVFP4 quantization in [Chapter 2](/learn/llm-quantization/), mastered KV cache math and FlashAttention in [Chapter 3](/learn/kv-cache-context-window/), raced compute-bound prefill against bandwidth-bound decode in [Chapter 4](/learn/llm-inference-prefill-decode/), uncovered Mixture-of-Experts routing and hot-expert caching (where a small handful of busy experts handle most traffic) in [Chapter 5](/learn/mixture-of-experts-moe/), mapped PCIe, NVLink, and multi-GPU offloading in [Chapter 6](/learn/gpu-offloading-parallelism/), navigated every desktop engine from Ollama to MLX, Strata, and Basalt in [Chapter 7](/learn/local-llm-engines/), and now scaled all the way to multi-user production fleets with **vLLM**, **SGLang**, and **TensorRT-LLM**!
-
-Ready to apply everything to your own hardware or cloud budget?
-
-- **Size your exact serving GPU:** Open a pre-filled `Qwen 3 32B FP8` serving scenario for 16 concurrent users on an H100 in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/?model=qwen-3-32b&quant=fp8&ctx=32768&gpu=h100-80&rt=vllm&b=16).
-- **Compare owning GPUs vs. renting 24/7 cloud servers:** Run a real total-cost breakdown (including Mode 3 VPS vs. Buy-New hardware comparison!) inside the [LLM Rig Simulation Lab](/tools/llm-rig-lab/).
-- **Keep exploring:** Browse all 48 interactive visual guides across math, classical ML, deep learning, transformers, and local AI systems in the [SeeingML Visual Library](/learn/).

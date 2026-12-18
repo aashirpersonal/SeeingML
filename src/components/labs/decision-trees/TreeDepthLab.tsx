@@ -51,18 +51,18 @@ export function TreeDepthLab() {
 
   const insight =
     depth === 1
-      ? `Depth 1 (Decision Stump): asks only 1 straight question ("Annual Income >= £46k?"). Too blunt: ${model.testMissed} unseen test diamonds fail (ringed in coral) because high-income applicants with poor credit get approved by mistake (Underfitting).`
+      ? `Depth 1 (Decision Stump): asks only 1 straight question ("Annual Income >= £46k?"). Too blunt: ${model.testMissed} validation diamonds fail (ringed in coral) because high-income applicants with poor credit get approved by mistake (Underfitting).`
       : depth === 2
-        ? `Depth 2 (Sweet Spot!): adds 1 Credit Score check on the upper half ("Credit Score >= 635?"). Unseen Test accuracy hits ${model.testAcc}% (${model.testOk}/12) with just ${model.leaves} clean leaf boxes and zero outlier chasing!`
+        ? `Depth 2: adds 1 Credit Score check on the upper half ("Credit Score >= 635?"). Validation accuracy hits ${model.testAcc}% (${model.testOk}/12) with just ${model.leaves} clean leaf boxes and zero outlier chasing!`
         : depth === 3
-          ? `Depth 3 (Starting to Chase Noise): begins carving an extra slice around a single stray training outlier, causing ${model.testMissed} unseen test diamond${model.testMissed === 1 ? '' : 's'} (ringed in coral) to fail.`
-          : `Depth 6 (Overfitted Slivers): reaches ${model.trainAcc}% Training accuracy (${model.trainOk}/24) by wrapping tiny trap boxes around noisy outlier dots, causing ${model.testMissed} unseen test diamonds sitting nearby (ringed in coral) to fail and pulling unseen accuracy down to ${model.testAcc}%!`;
+          ? `Depth 3 (Starting to Chase Noise): begins carving an extra slice around a single stray training outlier, causing ${model.testMissed} validation diamond${model.testMissed === 1 ? '' : 's'} (ringed in coral) to fail.`
+          : `Depth 6 (Overfitted Slivers): reaches ${model.trainAcc}% Training accuracy (${model.trainOk}/24) by wrapping tiny trap boxes around noisy outlier dots, causing ${model.testMissed} validation diamonds sitting nearby (ringed in coral) to fail and pulling unseen accuracy down to ${model.testAcc}%!`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#4aaa80]" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 2: Growing Tree Depth &amp; Watching Overfit Boxes Appear
           </span>
@@ -82,8 +82,8 @@ export function TreeDepthLab() {
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                 depth === d
                   ? d === 6
-                    ? 'bg-[#c45c5c] text-white'
-                    : 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
+                    : 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -97,35 +97,35 @@ export function TreeDepthLab() {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[var(--color-text-muted)]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#4aaa80]" aria-hidden="true" />
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
               Filled = Practice
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="inline-block h-2.5 w-2.5 rotate-45 border-2 border-[#4aaa80] bg-[var(--color-bg)]"
+                className="inline-block h-2.5 w-2.5 rotate-45 border-2 border-[var(--color-domain-4)] bg-[var(--color-bg)]"
                 aria-hidden="true"
               />
-              Hollow = Unseen Test
+              Hollow = Validation
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[#c45c5c] bg-[#c45c5c]/20"
+                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[var(--color-domain-6)] bg-[var(--color-domain-6)]/20"
                 aria-hidden="true"
               />
-              Coral Ring = Missed Test
+              Coral Ring = Missed validation
             </span>
           </div>
 
           <span
             className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
               model.testMissed === 0
-                ? 'border-[#4aaa80]/40 bg-[#4aaa80]/10 text-[#4aaa80]'
-                : 'border-[#c45c5c]/50 bg-[#c45c5c]/15 text-[#c45c5c]'
+                ? 'border-[var(--color-domain-4)]/40 bg-[var(--color-domain-4)]/10 text-[var(--color-domain-4)]'
+                : 'border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/15 text-[var(--color-domain-6)]'
             }`}
           >
             {model.testMissed === 0
-              ? '0 unseen test errors'
-              : `${model.testMissed} unseen test ${model.testMissed === 1 ? 'error' : 'errors'} ringed`}
+              ? '0 validation errors'
+              : `${model.testMissed} validation ${model.testMissed === 1 ? 'error' : 'errors'} ringed`}
           </span>
         </div>
 
@@ -147,7 +147,7 @@ export function TreeDepthLab() {
                 y={y}
                 width={w}
                 height={h}
-                fill={r.approved ? '#4aaa80' : '#c45c5c'}
+                fill={r.approved ? 'var(--color-domain-4)' : 'var(--color-domain-6)'}
                 fillOpacity={0.2}
                 stroke="var(--color-text-subtle)"
                 strokeWidth="1"
@@ -202,13 +202,13 @@ export function TreeDepthLab() {
               cx={sx(p.credit)}
               cy={sy(p.income)}
               r={4.8}
-              fill={p.approved ? '#4aaa80' : '#c45c5c'}
+              fill={p.approved ? 'var(--color-domain-4)' : 'var(--color-domain-6)'}
               stroke="var(--color-bg)"
               strokeWidth="1.5"
             />
           ))}
 
-          {/* Unseen Test hollow diamonds, with coral ring whenever misclassified */}
+          {/* Validation hollow diamonds, with coral ring whenever misclassified */}
           {model.testResults.map((p) => {
             const cx = sx(p.credit);
             const cy = sy(p.income);
@@ -216,13 +216,13 @@ export function TreeDepthLab() {
               <g key={p.id}>
                 {!p.correct && (
                   <>
-                    <circle cx={cx} cy={cy} r={11.5} fill="#c45c5c" fillOpacity={0.22} />
+                    <circle cx={cx} cy={cy} r={11.5} fill="var(--color-domain-6)" fillOpacity={0.22} />
                     <circle
                       cx={cx}
                       cy={cy}
                       r={10.5}
                       fill="none"
-                      stroke="#c45c5c"
+                      stroke="var(--color-domain-6)"
                       strokeWidth="2.2"
                     />
                   </>
@@ -230,7 +230,7 @@ export function TreeDepthLab() {
                 <polygon
                   points={`${cx},${Number((cy - 5.2).toFixed(1))} ${Number((cx + 5.2).toFixed(1))},${cy} ${cx},${Number((cy + 5.2).toFixed(1))} ${Number((cx - 5.2).toFixed(1))},${cy}`}
                   fill="var(--color-bg)"
-                  stroke={p.approved ? '#4aaa80' : '#c45c5c'}
+                  stroke={p.approved ? 'var(--color-domain-4)' : 'var(--color-domain-6)'}
                   strokeWidth="2.2"
                 />
               </g>
@@ -275,10 +275,10 @@ export function TreeDepthLab() {
             </div>
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 text-center">
-            <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">Unseen Test</span>
+            <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">Validation</span>
             <div
               className={`mt-0.5 font-mono text-base font-bold ${
-                model.testAcc >= 90 ? 'text-[var(--color-domain-4)]' : 'text-[#c45c5c]'
+                model.testAcc >= 90 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'
               }`}
             >
               {model.testAcc}% ({model.testOk}/12)

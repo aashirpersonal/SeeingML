@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "tok-q1",
       "type": "multiple-choice",
-      "question": "Why do modern AI language models slice text using Byte-Pair Encoding (BPE) subword pieces instead of storing every whole English word?",
+      "question": "A toy tokenizer starts with the symbols b a n a n a. Its first merge joins every non-overlapping a n pair. What sequence remains?",
       "options": [
-        "Subword pieces keep common words as 1 token while cleanly breaking rare words, code, and unfamiliar emojis into reusable pieces so the model never crashes on an unknown word",
-        "Because BPE deletes all spaces and punctuation",
-        "Because whole words cannot be mapped to integers",
-        "Because BPE turns every single letter into its own token"
+        "b · an · an · a",
+        "b · a · na · na",
+        "b · ana · na",
+        "ba · na · na"
       ],
       "correct": 0,
-      "explanation": "BPE keeps common words compact (1 token) while breaking unfamiliar words or emojis into smaller reusable pieces (falling back to raw byte pieces when needed) so nothing ever crashes.",
+      "explanation": "The rule merges the two a n pairs. The initial b and final a remain single symbols until another rule applies.",
       "linkedObjective": "tok-obj-1"
     },
     {
       "id": "tok-q2",
       "type": "multiple-choice",
-      "question": "Why did AI language models historically struggle to count how many times the letter 'r' appears in 'strawberry'?",
+      "question": "An embedding table contains vectors for “walk”, “walked” and “jump”. If past-tense offsets were perfectly consistent, what would estimate “jumped”?",
       "options": [
-        "The tokenizer converts 'strawberry' into multi-letter numbered pieces ('straw' + 'berry'), so the model never directly sees the individual letters",
-        "The model does not know the English alphabet",
-        "Cosine similarity cannot compare fruit words",
-        "Because the letter 'r' is deleted before tokenization"
+        "walk + (walked − jump)",
+        "jump + (walked − walk)",
+        "jump + (walk − walked)",
+        "jump + (walked + walk)"
       ],
-      "correct": 0,
-      "explanation": "Subword tokenization groups letters into multi-character token IDs (like 'straw' and 'berry'), making letter-by-letter spelling and counting puzzles surprisingly awkward for a plain model.",
-      "linkedObjective": "tok-obj-1"
+      "correct": 1,
+      "explanation": "Subtracting walk from walked gives a direction of change. Adding it to jump is a testable analogy. Real embeddings need not preserve it exactly.",
+      "linkedObjective": "tok-obj-3"
     },
     {
       "id": "tok-q3",
       "type": "multiple-choice",
-      "question": "What key advantage do Contextual Embeddings have over classic Static Embeddings like Word2Vec?",
+      "question": "A dictionary assigns one vector to “bank”. Your model must distinguish a river bank from a savings bank. Where could the two representations first differ if both occurrences have the same token ID and position?",
       "options": [
-        "A word's coordinates shift based on surrounding words, separating 'river bank' cleanly from 'cash at the bank'",
-        "They use smaller integers for token IDs",
-        "They require zero training data",
-        "They assign every word in the dictionary the exact same coordinate"
+        "After adding identical position vectors",
+        "At the lookup of the shared token ID",
+        "After a layer mixes in the surrounding words",
+        "After copying the same static embedding twice"
       ],
-      "correct": 0,
-      "explanation": "Static embeddings freeze every spelling at one permanent coordinate, whereas contextual embeddings read neighboring words so ambiguous words like 'bank' slide straight into the matching neighborhood.",
+      "correct": 2,
+      "explanation": "The lookup starts with identical vectors. Contextual layers can incorporate “river” or “savings” and change how the vector represents the word.",
       "linkedObjective": "tok-obj-4"
     },
     {
       "id": "tok-q4",
       "type": "true-or-false",
-      "statement": "Plain token IDs like 6891 and 6892 already tell an AI model that two words have similar meanings, so no coordinate map of meaning is needed.",
+      "statement": "Two embedding rows [1, 0] and [0, 1] both receive the update [+1, 0]. Their cosine similarity stays the same because both received identical changes.",
       "correct": false,
-      "explanation": "False! Neighboring integer IDs can belong to totally unrelated words. That is why models look up each ID in an Embedding Matrix to place related words close together on a coordinate map where Cosine Similarity is high.",
+      "explanation": "The original vectors are perpendicular, so their cosine is zero. After the update [2, 0] and [1, 1] have cosine 2/(2 × √2), about 0.71. Adding the same vector preserves the distance between them but can change their directions.",
       "linkedObjective": "tok-obj-2"
     }
   ]

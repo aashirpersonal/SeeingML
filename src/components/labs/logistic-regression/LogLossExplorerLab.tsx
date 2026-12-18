@@ -133,7 +133,7 @@ export function LogLossExplorerLab() {
     (actualY === 1 && predProb >= 0.85) || (actualY === 0 && predProb <= 0.15);
 
   const leftReaction = confidentWrong
-    ? `Ouch! Being this confident and dead wrong spikes Log-Loss to ${currentLogLoss.toFixed(2)}, while Squared Error barely budges (${currentMse.toFixed(2)}). That steep cliff forces the model to stay honest about uncertainty.`
+    ? `Log loss is ${currentLogLoss.toFixed(2)} and squared error is ${currentMse.toFixed(2)}. Both score the same mistaken prediction. Only log loss can grow without bound as the probability of the true outcome approaches zero.`
     : confidentRight
       ? `Confident and right! Predicted ${Math.round(predProb * 100)}% fraud when the transaction was ${actualY === 1 ? 'Fraud' : 'Safe'}, so Log-Loss stays tiny (${currentLogLoss.toFixed(2)}). Drag the slider toward ${actualY === 1 ? '5%' : '95%'} to feel the sharp penalty spike.`
       : `Predicted ${Math.round(predProb * 100)}% fraud when the transaction was actually ${actualY === 1 ? 'Fraud' : 'Safe'}. Log-Loss penalty: ${currentLogLoss.toFixed(2)} (Squared Error: ${currentMse.toFixed(2)}).`;

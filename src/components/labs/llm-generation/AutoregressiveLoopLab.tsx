@@ -21,7 +21,7 @@ const STEPS: readonly LoopStep[] = [
     ],
     picked: 'espresso',
     takeaway:
-      'Turn 1: The model reads your 6-word prompt, scores ~100,000 possible next words, and picks "espresso" (52%) to glue onto the end.',
+      'The first guess is “espresso” at 52%. Once it joins the prompt, what kind of token do you expect next?',
   },
   {
     basePrompt: 'The corner cafe serves the best',
@@ -47,7 +47,7 @@ const STEPS: readonly LoopStep[] = [
     ],
     picked: 'town',
     takeaway:
-      'Turn 3: With "espresso in" added to the sentence, the model spots a familiar phrase forming and gives "town" a 58% lead.',
+      'Turn 3: With "espresso in" added to the sentence, the model spots a familiar phrase forming and gives "town" 58% probability.',
   },
   {
     basePrompt: 'The corner cafe serves the best',
@@ -88,7 +88,7 @@ export function AutoregressiveLoopLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: One-Word-at-a-Time Loop (Autoregressive)
+            Interactive Lab 1: One-Token-at-a-Time Loop (Autoregressive)
           </span>
         </div>
 
@@ -98,6 +98,9 @@ export function AutoregressiveLoopLab() {
       </div>
 
       <div className="p-5">
+        <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          Each turn uses four preset choices and selects the most likely one. Step through to see how the new token changes the next prediction.
+        </p>
         <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Jump to generation turn">
           {STEPS.map((s, idx) => (
             <button
@@ -151,7 +154,7 @@ export function AutoregressiveLoopLab() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Top 4 Next-Word Chances (Out of ~100,000 Vocabulary Words)
+              Illustrative next-token probabilities
             </span>
             <span className="text-[10px] text-[var(--color-text-subtle)]">
               Green bar = picked &amp; glued next

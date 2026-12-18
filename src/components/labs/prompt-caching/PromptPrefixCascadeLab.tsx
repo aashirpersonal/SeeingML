@@ -35,13 +35,12 @@ interface GuidedStepSpec {
 const GUIDED_STEPS: readonly GuidedStepSpec[] = [
   {
     id: 0,
-    pill: '1. 10x Bill Mystery',
+    pill: '1. The first change',
     badge: 'Step 1 of 4 · The Bug',
-    title: 'Why is this 19K-token agent prompt costing nearly 10x more than expected?',
-    summary:
-      'A tiny 40-token Current Time chip sits at Block 1. Because it changes every second, the LLM prefix scanner fails at Token 0 and forces all 19K static tokens below it to recompute from scratch.',
+    title: 'Why does a changing timestamp affect the cost of the whole prompt?',
+    summary: 'The clock changes every request, blocking reuse below it.',
     promptHint:
-      'Click "Move Dynamic Chip to Bottom" below, or drag / arrow the red block down past Chat History to watch the wall snap green.',
+      'Predict the savings, then click “Move Dynamic Chip to Bottom” or drag it below Chat History.',
     preset: 'timestamp-top',
     provider: 'anthropic-5m',
     turns: 8,
@@ -51,10 +50,8 @@ const GUIDED_STEPS: readonly GuidedStepSpec[] = [
     pill: '2. The Domino Rule',
     badge: 'Step 2 of 4 · Prefix Cascade',
     title: 'One changed block knocks down every block below it',
-    summary:
-      'Prompt caching only reuses an exact uninterrupted prefix starting from Token 0. Everything ABOVE the first edit stays cached; the edit itself and EVERY block below it turn into a full-price cache miss.',
-    promptHint:
-      'Test moving the dynamic block to Position 1 vs Position 3 vs the Bottom, or click the real-world bug presets to see how much prefix survives.',
+    summary: 'Matching stops at the first change. Check the minimum and breakpoint rules.',
+    promptHint: 'Compare positions 1, 3 and the bottom, then try a preset.',
     preset: 'add-tool',
     provider: 'anthropic-5m',
     turns: 8,
@@ -62,12 +59,10 @@ const GUIDED_STEPS: readonly GuidedStepSpec[] = [
   {
     id: 2,
     pill: '3. Cache Breakpoints',
-    badge: 'Step 3 of 4 · Provider Rules',
+    badge: 'Step 3 of 4 · Example rules',
     title: 'Explicit cache_control markers vs. Automatic Prefix Matching',
-    summary:
-      'Anthropic Claude and AWS Bedrock let you pin up to 4 explicit cache_control breakpoints (one after Codebase Docs, one after Prior Chat History). OpenAI and Gemini automatically cache any matching prefix above 1,024 to 2,048 tokens.',
-    promptHint:
-      'Toggle the "BP" pin buttons on static blocks below, then switch between Claude 5m and OpenAI Auto to compare.',
+    summary: 'Some profiles require a marker. Others match the prefix automatically.',
+    promptHint: 'Toggle the BP buttons, then compare Claude 5m with OpenAI Auto.',
     preset: 'optimal-static-first',
     provider: 'anthropic-5m',
     turns: 8,
@@ -77,10 +72,8 @@ const GUIDED_STEPS: readonly GuidedStepSpec[] = [
     pill: '4. Prompt Architect Sandbox',
     badge: 'Step 4 of 4 · Full Sandbox',
     title: 'Design your production prompt stack and forecast monthly savings',
-    summary:
-      'Reorder any block, toggle breakpoints, compare all 5 provider profiles, and dial session turns and daily volume to calculate exact monthly bill savings and TTFT speedups.',
-    promptHint:
-      'Use "Copy Share Link" to bookmark or send your exact prompt stack configuration to a teammate.',
+    summary: 'Vary order, breakpoints and turns. Compare monthly input costs and first-token time.',
+    promptHint: '“Copy Share Link” saves the order, provider and turns.',
     preset: 'optimal-static-first',
     provider: 'anthropic-5m',
     turns: 8,
@@ -127,7 +120,7 @@ function statusTheme(status: BlockCacheStatus): {
         bg: 'color-mix(in srgb, var(--color-domain-6) 18%, var(--color-bg-subtle))',
         badgeBg: 'var(--color-domain-6)',
         badgeBorder: 'var(--color-domain-6)',
-        badgeText: '#ffffff',
+        badgeText: 'var(--color-bg)',
         svgFill: 'var(--color-domain-6)',
         svgStroke: 'var(--color-domain-6)',
       };
@@ -172,6 +165,13 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
   const [activePreset, setActivePreset] = useState<CachePresetId>('timestamp-top');
   const [providerId, setProviderId] = useState<ProviderId>('anthropic-5m');
   const [blocks, setBlocks] = useState<PromptBlock[]>(() => createPresetBlocks('timestamp-top'));
+  // In the compact two-column layout, one shared line previews the focused block.
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const previewIndex = Math.max(
+    0,
+    blocks.findIndex((block) => block.id === previewId),
+  );
+  const previewBlock = blocks[previewIndex];
   const [turns, setTurns] = useState<number>(8);
   const [sessionsPerDay, setSessionsPerDay] = useState<number>(500);
   const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -191,6 +191,9 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
   const itemRefs = useRef<Map<string, HTMLLIElement>>(new Map());
   const copyTimerRef = useRef<number | null>(null);
 
+  // A vertical swipe can begin on a range input. Restore its value when the browser takes over scrolling.
+  const turnsBeforeDrag = useRef(turns);
+  const sessionsBeforeDrag = useRef(sessionsPerDay);
   const turnsSliderId = useId();
   const sessionsSliderId = useId();
   const ribbonPatternId = useId();
@@ -466,10 +469,20 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
     });
   }, [evaluation]);
 
-  const costBarMax = Math.max(evaluation.baselineInputCostUsd, evaluation.cachedInputCostUsd, 0.001);
+  const costBarMax = Math.max(
+    evaluation.baselineInputCostUsd,
+    evaluation.cachedInputCostUsd,
+    0.001,
+  );
   const baselineBarPct = Number(((evaluation.baselineInputCostUsd / costBarMax) * 100).toFixed(1));
   const cachedBarPct = Number(((evaluation.cachedInputCostUsd / costBarMax) * 100).toFixed(1));
 
+  const costColor =
+    evaluation.inputSavingsPct > 15
+      ? 'var(--color-domain-4)'
+      : evaluation.isPoisonedLayout || evaluation.inputSavingsPct < 0
+        ? 'var(--color-domain-6)'
+        : 'var(--color-domain-5)';
   const billMultiplier =
     evaluation.hitTurnCachedInputUsd > 0
       ? Number((evaluation.hitTurnBaselineInputUsd / evaluation.hitTurnCachedInputUsd).toFixed(1))
@@ -478,15 +491,20 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
   return (
     <section
       aria-label="Prompt Caching Prefix Domino Wall Interactive Lab"
-      className={`not-prose my-6 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] shadow-sm ${
+      className={`not-prose @container my-6 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] shadow-sm ${
         dragState ? 'cursor-grabbing select-none' : ''
       }`}
     >
       {/* ── Top Header & Mode Switcher ── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[var(--radius-xl)] border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-3 py-1">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-accent-text)]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+          <span
+            className={`${stepIndex === 1 && experience === 'guided' ? '@min-[700px]:@max-[920px]:sr-only' : ''} inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-accent-text)]`}
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
+              aria-hidden="true"
+            />
             LAB 1 · PREFIX DOMINO WALL
           </span>
 
@@ -501,7 +519,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
               onClick={() => setExperience('guided')}
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                 experience === 'guided'
-                  ? 'bg-[var(--color-accent)] text-white'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -516,7 +534,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
               }}
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                 experience === 'sandbox'
-                  ? 'bg-[var(--color-accent)] text-white'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -525,11 +543,38 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
           </div>
         </div>
 
+        {stepIndex === 1 && experience === 'guided' && (
+          <div
+            role="group"
+            aria-label="Quick domino position tests"
+            className="inline-flex flex-wrap items-center gap-1 @max-[540px]:[&_button]:min-h-11 @max-[540px]:[&_button]:min-w-11"
+          >
+            <span className="text-xs font-medium text-[var(--color-text-muted)]">
+              Put Dynamic at
+            </span>
+            {[
+              { label: '#1', pos: 0 },
+              { label: '#3', pos: 2 },
+              { label: 'Bottom', pos: 5 },
+            ].map((opt) => (
+              <button
+                key={opt.pos}
+                aria-label={`Put Dynamic at ${opt.label}`}
+                type="button"
+                onClick={() => placeDynamicAt(opt.pos)}
+                className="min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleCopyShareLink}
-            className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            className="inline-flex min-h-[34px] min-w-[120px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
           >
             <span>{copyFeedback === 'copied' ? 'Link Copied!' : 'Copy Share Link'}</span>
           </button>
@@ -553,11 +598,15 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
         {liveAnnouncement}
       </div>
 
-      {/* ── Secondary Strip: Guided 4-Step Rail OR Sandbox Provider Bar ── */}
+      {/* Guided step controls and prediction */}
       {experience === 'guided' ? (
-        <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-3 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Guided steps">
+        <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 @min-[700px]:@max-[920px]:flex-nowrap">
+            <div
+              className="grid w-full grid-cols-2 gap-1.5 @max-[540px]:[&_button]:min-h-11 @min-[660px]:flex @min-[660px]:w-auto @min-[700px]:@max-[920px]:[&_button]:px-1.5 @min-[700px]:@max-[920px]:[&_button]:py-0.5"
+              role="group"
+              aria-label="Guided steps"
+            >
               {GUIDED_STEPS.map((st) => {
                 const active = st.id === stepIndex;
                 const visited = st.id < stepIndex;
@@ -569,7 +618,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                     onClick={() => goToStep(st.id)}
                     className={`min-h-[32px] cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                       active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                         : visited
                           ? 'border-[var(--color-domain-4)]/50 bg-[var(--color-domain-4)]/10 text-[var(--color-text)] hover:border-[var(--color-accent)]'
                           : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
@@ -581,7 +630,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
               })}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 @min-[700px]:@max-[920px]:shrink-0">
               <button
                 type="button"
                 disabled={stepIndex === 0}
@@ -597,15 +646,15 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                     ? goToStep(stepIndex + 1)
                     : setExperience('sandbox')
                 }
-                className="min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                className="min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               >
                 {stepIndex < GUIDED_STEPS.length - 1 ? 'Next Step ->' : 'Open Full Sandbox ->'}
               </button>
             </div>
           </div>
 
-          <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5">
-            <div className="flex flex-wrap items-baseline gap-2">
+          <div className="mt-1">
+            <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
                 {currentStep.badge}
               </span>
@@ -613,7 +662,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                 {currentStep.title}
               </span>
             </div>
-            <div className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            <div className="text-xs leading-4 text-[var(--color-text-muted)] @min-[700px]:@max-[920px]:min-h-8">
               {currentStep.summary}{' '}
               <span className="font-medium text-[var(--color-text)]">{currentStep.promptHint}</span>
             </div>
@@ -622,47 +671,25 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
       ) : null}
 
       {/* ── Quick Actions & Real-World Bug Presets Row ── */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-4 py-2.5 sm:px-5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {evaluation.isPoisonedLayout && (
-            <button
-              type="button"
-              onClick={moveDynamicToBottom}
-              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-domain-4)] bg-[var(--color-domain-4)] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              <span>Move Dynamic Chip to Bottom</span>
-              <span aria-hidden="true">↓</span>
-            </button>
-          )}
-
-          {stepIndex === 1 && experience === 'guided' && (
-            <div
-              role="group"
-              aria-label="Quick domino position tests"
-              className="inline-flex flex-wrap items-center gap-1"
-            >
-              {[
-                { label: 'Put Dynamic at #1', pos: 0 },
-                { label: 'Put Dynamic at #3', pos: 2 },
-                { label: 'Put Dynamic at Bottom', pos: 5 },
-              ].map((opt) => (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() => placeDynamicAt(opt.pos)}
-                  className="min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 @min-[700px]:@max-[920px]:flex-nowrap border-b border-[var(--color-border-subtle)] px-3 py-1">
+        <button
+          type="button"
+          onClick={moveDynamicToBottom}
+          disabled={!evaluation.isPoisonedLayout}
+          className="inline-flex min-h-[36px] @min-[700px]:@max-[920px]:shrink-0 cursor-pointer items-center @max-[540px]:min-h-11 gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-domain-4)] bg-[var(--color-domain-4)] px-3.5 py-1.5 text-xs font-bold text-[var(--color-bg)] shadow-sm transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-60 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
+          <span>Move Dynamic Chip to Bottom</span>
+          <span aria-hidden="true">↓</span>
+        </button>
 
         {/* 1-Click Break My Cache Real-World Presets */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Real-world prompt bug presets">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-            Scenarios:
+        <div
+          className="grid w-full grid-cols-2 gap-1.5 @max-[540px]:[&_button]:min-h-11 @min-[660px]:flex @min-[660px]:w-auto @min-[700px]:@max-[920px]:[&_button]:px-1.5 @min-[700px]:@max-[920px]:[&_button]:py-0.5"
+          role="group"
+          aria-label="Real-world prompt bug presets"
+        >
+          <span className="col-span-2 @min-[700px]:@max-[920px]:sr-only font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+            Scenarios
           </span>
           {CACHE_PRESETS.map((preset) => {
             const isCurrent = activePreset === preset.id;
@@ -687,15 +714,15 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
         </div>
       </div>
 
-      {/* ── Main Wide-Stage Grid: Prompt Stack (Left 7 cols) + Live Bill & Economics (Right 5 cols) ── */}
-      <div className="grid grid-cols-1 gap-5 p-4 sm:p-5 lg:grid-cols-12">
+      {/* ── Prompt stack and live estimates ── */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 px-3 py-1.5 @min-[700px]:@max-[920px]:gap-x-2 @min-[700px]:@max-[920px]:grid-cols-[1.38fr_1fr] @min-[920px]:grid-cols-[1.45fr_1fr]">
         {/* LEFT COLUMN: Proportional Ribbon + Tactile Reorderable Prompt Stack */}
-        <div className="flex flex-col gap-4 lg:col-span-7">
+        <div className="flex min-w-0 flex-col gap-0.5">
           {/* Proportional Token Prefix Scanner Ribbon (SVG) */}
-          <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
               <span className="font-mono font-semibold text-[var(--color-text)]">
-                Token Prefix Scanner (Token 0 -&gt; {formatTokens(evaluation.totalInputTokens)})
+                Token Prefix Scanner
               </span>
               <span
                 className="font-mono font-semibold"
@@ -707,18 +734,25 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                       : 'var(--color-domain-5)',
                 }}
               >
-                {evaluation.isPoisonedLayout
-                  ? `BROKEN AT BLOCK ${evaluation.breakIndex + 1} (${formatTokens(evaluation.wastedStaticTokens)} static wasted)`
-                  : evaluation.cachedReadTokens > 0
-                    ? `${formatTokens(evaluation.cachedReadTokens)} CACHED (${evaluation.cachedPrefixPct}%)`
-                    : '0 TOKENS CACHED'}
+                {evaluation.isPoisonedLayout ? (
+                  <>
+                    <span className="@min-[700px]:@max-[920px]:hidden">BROKEN AT BLOCK </span>
+                    <span className="hidden @min-[700px]:@max-[920px]:inline">BREAK #</span>
+                    {evaluation.breakIndex + 1} ({formatTokens(evaluation.wastedStaticTokens)}{' '}
+                    static wasted)
+                  </>
+                ) : evaluation.cachedReadTokens > 0 ? (
+                  `${formatTokens(evaluation.cachedReadTokens)} CACHED (${evaluation.cachedPrefixPct}%)`
+                ) : (
+                  '0 TOKENS CACHED'
+                )}
               </span>
             </div>
 
             <svg
               role="img"
               aria-label={`Proportional token bar showing ${formatTokens(evaluation.cachedReadTokens)} cached tokens out of ${formatTokens(evaluation.totalInputTokens)} total prompt tokens.`}
-              viewBox="0 0 640 58"
+              viewBox="0 0 640 44"
               className="h-auto w-full overflow-visible"
             >
               <defs>
@@ -781,14 +815,15 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                     {showInlineLabel && (
                       <text
                         x={Number((seg.x + seg.w / 2).toFixed(1))}
-                        y="31"
+                        y="27"
+                        dominantBaseline="central"
                         textAnchor="middle"
-                        fontSize="10"
+                        className="text-[23px] @min-[410px]:text-[16px] @min-[540px]:text-[13px] @min-[700px]:@max-[920px]:text-[18px]"
                         fontWeight="700"
                         fontFamily="var(--font-mono)"
                         fill={
                           seg.status === 'hit' || seg.status === 'poison-breaker'
-                            ? '#ffffff'
+                            ? 'var(--color-bg)'
                             : 'var(--color-text)'
                         }
                       >
@@ -804,7 +839,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                             x1={Number((seg.x + seg.w - 1).toFixed(1))}
                             y1="8"
                             x2={Number((seg.x + seg.w - 1).toFixed(1))}
-                            y2="46"
+                            y2="43"
                             stroke="var(--color-accent)"
                             strokeWidth="2"
                             strokeDasharray="3 2"
@@ -823,7 +858,8 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
 
               {/* Poison break lightning indicator */}
               {evaluation.isPoisonedLayout &&
-                ribbonSegments[evaluation.breakIndex] && (() => {
+                ribbonSegments[evaluation.breakIndex] &&
+                (() => {
                   const brk = ribbonSegments[evaluation.breakIndex];
                   const bx = Number((brk.x + brk.w / 2).toFixed(1));
                   return (
@@ -832,7 +868,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                         x1={bx}
                         y1="4"
                         x2={bx}
-                        y2="52"
+                        y2="43"
                         stroke="var(--color-domain-6)"
                         strokeWidth="2"
                       />
@@ -840,45 +876,32 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                     </g>
                   );
                 })()}
-
-              {/* Bottom token scale ticks */}
-              <text x="10" y="54" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)">
-                Token 0
-              </text>
-              <text
-                x="320"
-                y="54"
-                textAnchor="middle"
-                fontSize="9.5"
-                fontFamily="var(--font-mono)"
-                fill="var(--color-text-subtle)"
-              >
+            </svg>
+            <div className="flex flex-wrap justify-between px-1.5 font-mono text-[11px] leading-[14px] text-[var(--color-text-subtle)]">
+              <span>Token 0</span>
+              <span className="order-last w-full text-center @min-[420px]:order-none @min-[420px]:w-auto">
                 {evaluation.cachedReadTokens > 0
                   ? `Prefix cached through token ${evaluation.cachedReadTokens.toLocaleString()}`
-                  : 'Prefix stops immediately at first dynamic token'}
-              </text>
-              <text
-                x="630"
-                y="54"
-                textAnchor="end"
-                fontSize="9.5"
-                fontFamily="var(--font-mono)"
-                fill="var(--color-text-subtle)"
-              >
-                {evaluation.totalInputTokens.toLocaleString()} tok
-              </text>
-            </svg>
+                  : evaluation.breakIndex === 0
+                    ? 'Prefix stops at first dynamic token'
+                    : 'No eligible cached prefix'}
+              </span>
+              <span>{evaluation.totalInputTokens.toLocaleString()} tok</span>
+            </div>
           </div>
 
           {/* Interactive Reorderable Prompt Block Stack */}
           <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Prompt Stack (Top = Token 0 · Drag Handle or Use Arrows)
-              </h3>
+            <div className="mb-0.5 flex flex-wrap items-baseline justify-between gap-x-2">
+              <h3 className="font-semibold text-[var(--color-text)]">Prompt Stack</h3>
+              <span className="mr-auto text-xs text-[var(--color-text-muted)]">
+                Drag or use arrows
+                <span className="@min-[700px]:@max-[920px]:sr-only"> · Top starts at token 0</span>
+              </span>
               {evaluation.provider.explicitBreakpoints && (
                 <span className="font-mono text-[11px] text-[var(--color-text-subtle)]">
-                  Breakpoints: {evaluation.activeBreakpointCount}/{evaluation.provider.maxBreakpoints}
+                  Breakpoints: {evaluation.activeBreakpointCount}/
+                  {evaluation.provider.maxBreakpoints}
                 </span>
               )}
             </div>
@@ -886,7 +909,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
             <ol
               ref={listRef}
               style={{ listStyle: 'none', paddingLeft: 0, margin: 0, maxWidth: 'none' }}
-              className="relative m-0 flex list-none flex-col gap-2 p-0"
+              className="relative m-0 flex list-none flex-col gap-1 p-0"
               role="list"
             >
               {evaluation.evaluatedBlocks.map((eb) => {
@@ -910,6 +933,8 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                 return (
                   <li
                     key={block.id}
+                    onPointerEnter={() => setPreviewId(block.id)}
+                    onFocus={() => setPreviewId(block.id)}
                     ref={(el) => {
                       if (el) itemRefs.current.set(block.id, el);
                       else itemRefs.current.delete(block.id);
@@ -928,7 +953,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                           ? 'none'
                           : 'border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease',
                     }}
-                    className={`relative rounded-[var(--radius-lg)] border px-2.5 py-2.5 sm:px-3 ${
+                    className={`relative rounded-[var(--radius-md)] border px-1.5 py-1.5 @min-[540px]:py-0.5 ${
                       isDraggingThis ? 'shadow-xl ring-2 ring-[var(--color-accent)]' : ''
                     }`}
                   >
@@ -946,7 +971,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                       />
                     )}
 
-                    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5 @min-[540px]:grid-cols-[auto_minmax(0,1fr)_auto] @max-[540px]:[&_button]:min-h-11 @max-[540px]:[&_button]:min-w-11">
                       {/* Dedicated Drag Handle */}
                       <button
                         type="button"
@@ -956,10 +981,18 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                         onPointerUp={(e) => finishDrag(e, true)}
                         onPointerCancel={(e) => finishDrag(e, false)}
                         className={`drag-handle flex min-h-[36px] min-w-[30px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                          isDraggingThis ? 'dragging border-[var(--color-accent)] text-[var(--color-text)]' : ''
+                          isDraggingThis
+                            ? 'dragging border-[var(--color-accent)] text-[var(--color-text)]'
+                            : ''
                         }`}
                       >
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 16 16"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
                           <circle cx="5.5" cy="3.5" r="1.3" />
                           <circle cx="10.5" cy="3.5" r="1.3" />
                           <circle cx="5.5" cy="8" r="1.3" />
@@ -970,15 +1003,15 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                       </button>
 
                       {/* Block Details & Status */}
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="col-span-2 row-start-1 min-w-0 @min-[540px]:col-span-1 @min-[540px]:row-auto">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 @min-[700px]:@max-[920px]:gap-y-0">
                           <span className="font-mono text-[10px] font-bold text-[var(--color-text-subtle)]">
                             #{index + 1}
                           </span>
-                          <span className="truncate text-xs font-bold text-[var(--color-text)] sm:text-sm">
+                          <span className="text-xs font-bold leading-5 text-[var(--color-text)] sm:text-sm @min-[700px]:@max-[920px]:w-[calc(100%-20px)]">
                             {block.label}
                           </span>
-                          <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
+                          <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 @min-[700px]:@max-[920px]:px-0.5 font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
                             {formatTokens(block.tokens)} tok
                           </span>
                           <span
@@ -987,18 +1020,25 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                               borderColor: st.badgeBorder,
                               color: st.badgeText,
                             }}
-                            className="rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-wide"
+                            title={statusLabel}
+                            className="ml-auto rounded-full border px-1.5 py-px font-mono text-[10px] font-bold"
                           >
-                            {statusLabel}
+                            {status === 'poison-breaker'
+                              ? 'PREFIX BROKEN'
+                              : status === 'dynamic-tail'
+                                ? 'DYNAMIC · 1× RATE'
+                                : statusLabel}
                           </span>
                         </div>
 
-                        <div className="mt-0.5 truncate font-mono text-[11px] leading-snug text-[var(--color-text-subtle)]">
-                          {block.isDynamic && block.dynamicReason ? block.dynamicReason : block.sampleText}
+                        <div className="text-[11px] leading-[14px] text-[var(--color-text-muted)] @min-[700px]:@max-[920px]:sr-only">
+                          {block.isDynamic && block.dynamicReason
+                            ? block.dynamicReason
+                            : block.sampleText}
                         </div>
 
                         {/* Mini proportional token bar */}
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg)]">
+                        <div className="mt-0.5 h-[3px] w-full rounded-full bg-[var(--color-bg)]">
                           <div
                             style={{
                               width: `${tokenSharePct}%`,
@@ -1010,18 +1050,18 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                       </div>
 
                       {/* Right Controls: Breakpoint Pin + Keyboard Up/Down */}
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center justify-end gap-1">
                         {showBreakpointsUi &&
                           evaluation.provider.explicitBreakpoints &&
                           !block.isDynamic && (
                             <button
                               type="button"
                               aria-pressed={Boolean(block.hasBreakpoint)}
-                              aria-label={`${block.hasBreakpoint ? 'Remove' : 'Add'} cache breakpoint after ${block.shortLabel}`}
+                              aria-label={`${block.hasBreakpoint ? 'BP ON · Remove' : '+BP · Add'} cache breakpoint after ${block.shortLabel}`}
                               onClick={() => toggleBreakpoint(block.id)}
-                              className={`min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1 font-mono text-[10px] font-bold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                              className={`min-h-[32px] min-w-12 cursor-pointer rounded-[var(--radius-sm)] border px-1 py-1 font-mono text-[10px] font-bold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                                 block.hasBreakpoint
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                                   : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-subtle)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                               }`}
                             >
@@ -1029,7 +1069,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                             </button>
                           )}
 
-                        <div className="flex flex-col gap-0.5 sm:flex-row">
+                        <div className="flex gap-1">
                           <button
                             type="button"
                             disabled={index === 0}
@@ -1055,19 +1095,28 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                 );
               })}
             </ol>
+            <div className="mt-0.5 hidden text-[11px] leading-[14px] text-[var(--color-text-muted)] @min-[700px]:@max-[920px]:block">
+              <span className="font-mono font-bold">#{previewIndex + 1}</span>{' '}
+              {previewBlock.dynamicReason ?? previewBlock.sampleText}
+            </div>
           </div>
         </div>
 
         {/* RIGHT COLUMN: Live Cost & Latency Dashboard + Provider & Scale Controls */}
-        <div className="flex flex-col gap-4 lg:col-span-5">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="text-xs leading-4 text-[var(--color-text-muted)]">
+            Estimated costs and times use sample settings. Uncached input is $
+            {evaluation.provider.baseInputPerMTok} per million tokens. Rates and retention vary by
+            model.
+          </div>
           {/* 2x2 Key Metrics Grid */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid gap-px @min-[700px]:@max-[920px]:[&>div]:px-1 @min-[700px]:@max-[920px]:[&>div]:py-0.5 border-y border-[var(--color-border)] bg-[var(--color-border)] @min-[340px]:grid-cols-2">
             {/* Warm-Turn Input Cost */}
-            <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Warm Turn Input Bill
+            <div className="bg-[var(--color-bg)] px-2 py-1.5">
+              <span className="block font-mono text-[10.5px] leading-4 font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
+                Warm turn input
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
                 <span
                   className="font-mono text-xl font-bold"
                   style={{
@@ -1085,19 +1134,19 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                   {formatUsd(evaluation.hitTurnBaselineInputUsd)}
                 </span>
               </div>
-              <div className="mt-1 font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
+              <div className="font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
                 {evaluation.hitTurnInputSavingsPct > 0
-                  ? `${evaluation.hitTurnInputSavingsPct.toFixed(0)}% cheaper (${billMultiplier}x less)`
-                  : '0% discount (full 100% bill)'}
+                  ? `${evaluation.hitTurnInputSavingsPct.toFixed(0)}% off · Base ${billMultiplier}×`
+                  : '0% off · Full rate'}
               </div>
             </div>
 
             {/* Time to First Token (TTFT) */}
-            <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Time to First Token
+            <div className="bg-[var(--color-bg)] px-2 py-1.5">
+              <span className="block font-mono text-[10.5px] leading-4 font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
+                Time to first token
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
                 <span
                   className="font-mono text-xl font-bold"
                   style={{
@@ -1115,19 +1164,19 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                   {evaluation.baselineTtftSec.toFixed(2)}s
                 </span>
               </div>
-              <div className="mt-1 font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
+              <div className="font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
                 {evaluation.speedupFactor > 1.05
                   ? `${evaluation.speedupFactor.toFixed(1)}x faster prefill`
-                  : 'Full 19K prefill every turn'}
+                  : 'Full prompt prefill'}
               </div>
             </div>
 
             {/* Session Input Savings */}
-            <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+            <div className="bg-[var(--color-bg)] px-2 py-1.5">
+              <span className="block font-mono text-[10.5px] leading-4 font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
                 {evaluation.turns}-Turn Session Input
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
                 <span className="font-mono text-lg font-bold text-[var(--color-text)]">
                   {formatUsd(evaluation.cachedInputCostUsd)}
                 </span>
@@ -1149,24 +1198,24 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                       : '0%'}
                 </span>
               </div>
-              <div className="mt-1 text-[11px] text-[var(--color-text-subtle)]">
-                Includes Turn 1 ({evaluation.provider.cacheWriteMultiplier}x write)
+              <div className="text-[11px] text-[var(--color-text-subtle)]">
+                Turn 1 write at {evaluation.provider.cacheWriteMultiplier}×
               </div>
             </div>
 
             {/* Monthly Input Projection */}
-            <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Monthly Input ({evaluation.sessionsPerDay}/day)
+            <div className="bg-[var(--color-bg)] px-2 py-1.5">
+              <span className="block font-mono text-[10.5px] leading-4 font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
+                Monthly ({evaluation.sessionsPerDay}/day)
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
                 <span className="font-mono text-lg font-bold text-[var(--color-text)]">
                   {formatUsd(evaluation.monthlyCachedInputUsd)}
                 </span>
                 <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">/mo</span>
               </div>
               <div
-                className="mt-1 font-mono text-[11px] font-semibold"
+                className="font-mono text-[11px] font-semibold"
                 style={{
                   color:
                     evaluation.monthlyInputSavingsUsd > 0
@@ -1185,73 +1234,48 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
             </div>
           </div>
 
-          {/* Visual Session Cost Comparison Bars */}
-          <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--color-text)]">
-              <span>{evaluation.turns}-Turn Prompt Input Cost</span>
-              <span className="font-mono text-[11px] text-[var(--color-text-subtle)]">
-                {evaluation.provider.shortName}
-              </span>
+          {/* Compare one session with and without caching. */}
+          <div
+            role="group"
+            aria-label={`${evaluation.turns}-Turn Prompt Input Cost`}
+            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 font-mono text-[11px]"
+          >
+            <span className="text-[var(--color-text-muted)]">Without cache</span>
+            <div className="h-3 rounded-full bg-[var(--color-bg-elevated)]">
+              <div
+                style={{ width: `${baselineBarPct}%` }}
+                className="h-full rounded-full bg-[var(--color-text-subtle)] opacity-75"
+              />
             </div>
-
-            <div className="mt-3 space-y-2.5">
-              <div>
-                <div className="flex justify-between font-mono text-[11px] text-[var(--color-text-muted)]">
-                  <span>Without Prompt Cache</span>
-                  <span>{formatUsd(evaluation.baselineInputCostUsd)}</span>
-                </div>
-                <div className="mt-1 h-3 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                  <div
-                    style={{
-                      width: `${baselineBarPct}%`,
-                      backgroundColor: 'var(--color-text-subtle)',
-                    }}
-                    className="h-full rounded-full opacity-75"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between font-mono text-[11px] font-semibold text-[var(--color-text)]">
-                  <span>With Current Stack Layout</span>
-                  <span
-                    style={{
-                      color:
-                        evaluation.inputSavingsPct > 15
-                          ? 'var(--color-domain-4)'
-                          : evaluation.isPoisonedLayout || evaluation.inputSavingsPct < 0
-                            ? 'var(--color-domain-6)'
-                            : 'var(--color-domain-5)',
-                    }}
-                  >
-                    {formatUsd(evaluation.cachedInputCostUsd)}
-                  </span>
-                </div>
-                <div className="mt-1 h-3 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                  <div
-                    style={{
-                      width: `${cachedBarPct}%`,
-                      backgroundColor:
-                        evaluation.inputSavingsPct > 15
-                          ? 'var(--color-domain-4)'
-                          : evaluation.isPoisonedLayout || evaluation.inputSavingsPct < 0
-                            ? 'var(--color-domain-6)'
-                            : 'var(--color-domain-5)',
-                      transition: prefersReducedMotion ? 'none' : 'width 0.25s ease',
-                    }}
-                    className="h-full rounded-full"
-                  />
-                </div>
-              </div>
+            <span className="text-right text-[var(--color-text-muted)]">
+              {formatUsd(evaluation.baselineInputCostUsd)}
+            </span>
+            <span className="font-semibold text-[var(--color-text)]">Current stack</span>
+            <div className="h-3 rounded-full bg-[var(--color-bg-elevated)]">
+              <div
+                style={{
+                  width: `${cachedBarPct}%`,
+                  backgroundColor: costColor,
+                  transition: prefersReducedMotion ? 'none' : 'width 0.25s ease',
+                }}
+                className="h-full rounded-full"
+              />
             </div>
+            <span className="text-right font-semibold" style={{ color: costColor }}>
+              {formatUsd(evaluation.cachedInputCostUsd)}
+            </span>
           </div>
 
           {/* Provider Switcher & Scale Sliders */}
-          <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3.5">
+          <div className="border-t border-[var(--color-border)] pt-1.5">
             <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              LLM Provider Pricing & Rules (Illustrative 2026 Ratios)
+              Example provider settings
             </span>
-            <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Select LLM provider">
+            <div
+              className="mt-1 grid grid-cols-2 gap-1 @min-[700px]:@max-[920px]:[&_button]:px-0.5 @max-[540px]:[&_button]:min-h-11 @min-[360px]:grid-cols-5"
+              role="group"
+              aria-label="Select LLM provider"
+            >
               {PROVIDER_LIST.map((prov) => {
                 const active = prov.id === providerId;
                 return (
@@ -1263,9 +1287,9 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                       setProviderId(prov.id);
                       setLiveAnnouncement(`Switched provider to ${prov.name}.`);
                     }}
-                    className={`min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                    className={`min-h-[36px] cursor-pointer rounded-[var(--radius-sm)] border px-1 py-0.5 text-[11px] leading-3.5 font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                       active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                         : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                     }`}
                   >
@@ -1275,11 +1299,12 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
               })}
             </div>
 
-            <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2 font-mono text-[10.5px]">
+            <div className="mt-1 grid grid-cols-[1.1fr_1.3fr_1fr] gap-1 font-mono text-[10.5px] @min-[700px]:@max-[920px]:min-h-12">
               <div>
                 <span className="block text-[var(--color-text-subtle)]">Write / Read</span>
                 <span className="font-bold text-[var(--color-text)]">
-                  {evaluation.provider.cacheWriteMultiplier}x / {evaluation.provider.cacheReadMultiplier}x
+                  {evaluation.provider.cacheWriteMultiplier}x /{' '}
+                  {evaluation.provider.cacheReadMultiplier}x
                 </span>
               </div>
               <div>
@@ -1297,10 +1322,13 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
             </div>
 
             {/* Sliders for Turns & Daily Sessions */}
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="mt-1.5 grid grid-cols-1 gap-3 @min-[700px]:@max-[920px]:gap-1.5 @min-[340px]:grid-cols-2">
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor={turnsSliderId} className="font-medium text-[var(--color-text-muted)]">
+                  <label
+                    htmlFor={turnsSliderId}
+                    className="font-medium text-[var(--color-text-muted)]"
+                  >
                     Turns / Session
                   </label>
                   <span className="font-mono font-bold text-[var(--color-text)]">{turns}</span>
@@ -1312,14 +1340,21 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                   max={12}
                   step={1}
                   value={turns}
+                  onPointerDown={() => {
+                    turnsBeforeDrag.current = turns;
+                  }}
+                  onPointerCancel={() => setTurns(turnsBeforeDrag.current)}
                   onChange={(e) => setTurns(Number(e.target.value))}
-                  className="vdb-range mt-1 w-full"
+                  className="vdb-range mt-1 block w-full touch-pan-y @max-[540px]:h-11"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor={sessionsSliderId} className="font-medium text-[var(--color-text-muted)]">
+                  <label
+                    htmlFor={sessionsSliderId}
+                    className="font-medium text-[var(--color-text-muted)]"
+                  >
                     Sessions / Day
                   </label>
                   <span className="font-mono font-bold text-[var(--color-text)]">
@@ -1333,8 +1368,12 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                   max={5000}
                   step={50}
                   value={sessionsPerDay}
+                  onPointerDown={() => {
+                    sessionsBeforeDrag.current = sessionsPerDay;
+                  }}
+                  onPointerCancel={() => setSessionsPerDay(sessionsBeforeDrag.current)}
                   onChange={(e) => setSessionsPerDay(Number(e.target.value))}
-                  className="vdb-range mt-1 w-full"
+                  className="vdb-range mt-1 block w-full touch-pan-y @max-[540px]:h-11"
                 />
               </div>
             </div>
@@ -1357,7 +1396,7 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
               ? 'color-mix(in srgb, var(--color-domain-4) 10%, var(--color-bg-elevated))'
               : 'color-mix(in srgb, var(--color-domain-5) 10%, var(--color-bg-elevated))',
         }}
-        className="flex items-start gap-2.5 border-t px-4 py-3 sm:px-5"
+        className="flex items-center gap-2.5 rounded-b-[var(--radius-xl)] border-t px-3 py-1 @min-[920px]:min-h-[49px]"
       >
         <span
           aria-hidden="true"
@@ -1368,9 +1407,9 @@ export function PromptPrefixCascadeLab({ embedMode = false }: PromptPrefixCascad
                 ? 'var(--color-domain-4)'
                 : 'var(--color-domain-5)',
           }}
-          className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+          className="h-2.5 w-2.5 shrink-0 rounded-full"
         />
-        <div className="m-0 text-xs leading-relaxed font-medium text-[var(--color-text)] sm:text-sm">
+        <div className="m-0 text-xs font-medium text-[var(--color-text)] sm:text-sm sm:leading-5">
           {evaluation.coachMessage}
         </div>
       </div>

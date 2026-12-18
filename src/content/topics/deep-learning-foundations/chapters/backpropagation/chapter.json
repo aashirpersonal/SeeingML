@@ -5,9 +5,9 @@
   "slug": "backpropagation",
   "title": "Backpropagation",
   "shortTitle": "Backpropagation",
-  "tagline": "See how neural networks pass blame backward from a wrong guess to every weight in one efficient Chain Rule sweep.",
-  "overview": "An interactive visual guide to Backpropagation and Reverse-Mode Automatic Differentiation. Watch live Forward activations and Backward gradients flow across a computation graph, step through weight updates watching Loss drop, diagnose vanishing vs. exploding gradient chains, and verify Backprop against finite differences.",
-  "realWorldHook": "If a restaurant delivery arrives 15 minutes late, the manager walks backward from the front door to the driver, the oven, and the prep table to see who slowed down the order most. Backpropagation runs that exact backward blame-check on neural networks.",
+  "tagline": "How much would one small weight change move the loss?",
+  "overview": "Follow backpropagation through a network. Trace the chain rule, calculate one weight update and compare the result with a numerical gradient check.",
+  "realWorldHook": "Two predictions share a hidden neuron. If one prediction is too high and the other too low, which way should the neuron move?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,12 +15,12 @@
     {
       "id": "bp-obj-1",
       "bloom": "understand",
-      "text": "Trace both the Forward Pass (computing activations and Loss left-to-right) and Backward Pass (multiplying local derivatives right-to-left) on a computation graph."
+      "text": "Trace predictions and loss through a network, then multiply local derivatives along each path and add contributions at shared inputs."
     },
     {
       "id": "bp-obj-2",
       "bloom": "apply",
-      "text": "Explain how Backpropagation hands exact gradients (dL/dw) to an optimizer so every weight moves downhill via w <- w - lr * grad."
+      "text": "Use a loss gradient to calculate one optimizer step and check its sign and size."
     },
     {
       "id": "bp-obj-3",
@@ -30,33 +30,33 @@
     {
       "id": "bp-obj-4",
       "bloom": "evaluate",
-      "text": "Compare Reverse-Mode Automatic Differentiation (O(1) backward pass for billions of weights) against O(P) finite-difference wiggling and remember optimizer.zero_grad()."
+      "text": "Compare the number of passes required for reverse-mode differentiation and coordinate-wise finite differences."
     }
   ],
   "faq": [
     {
       "question": "How does backpropagation work in a neural network?",
-      "answer": "Backpropagation runs in two passes. First, a forward pass computes each layer's activations and the final prediction loss. Second, a backward pass applies the chain rule from the output layer back to the input layer, computing the exact gradient (how much each weight contributed to the error) so an optimizer like SGD or Adam can update every weight."
+      "answer": "A forward pass saves intermediate values. The backward pass applies the chain rule from the loss toward the inputs, combining contributions from all paths to a parameter."
     },
     {
-      "question": "What does Backpropagation actually do in a neural network?",
-      "answer": "Backpropagation computes the exact gradient (dLoss/dw) of the loss function with respect to every weight and bias in the network by applying the Chain Rule backward from the final loss to the earliest layer. It tells the optimizer which direction to nudge each weight to shrink the mistake."
+      "question": "Why do gradients add when a neuron feeds several outputs?",
+      "answer": "Changing a shared value affects the loss through every path that uses it. Multiply the derivatives along each path, then add the signed contributions at the shared value. Opposing effects can cancel."
     },
     {
       "question": "What is the difference between Backpropagation and Gradient Descent?",
-      "answer": "Backpropagation is the accounting step that calculates the gradients (how much each weight is to blame for the error). Gradient Descent (or Adam) is the action step that actually updates the weights using those gradients and a learning rate."
+      "answer": "Backpropagation calculates how sensitive the loss is to each parameter. Gradient descent uses those derivatives to update the parameters. You can compute a gradient without changing any weights."
     },
     {
       "question": "Why is Backpropagation so much faster than wiggling each weight one by one?",
-      "answer": "Testing every weight individually via finite differences would require two full forward passes per parameter (2 billion passes for a 1B-parameter model!). Reverse-mode Backpropagation reuses cached intermediate activations from a single forward pass to compute ALL gradients simultaneously in one backward pass."
+      "answer": "With a shared baseline, forward differences need an extra evaluation per weight. Central differences need two. Reverse mode gets all these derivatives of a scalar loss in one sweep."
     },
     {
       "question": "What causes Exploding Gradients and how do engineers stop them?",
-      "answer": "If layer derivatives repeatedly exceed 1.0 across a deep stack or long sequence, their product snowballs exponentially until weights overflow into NaN. Engineers stop exploding gradients with He/Xavier initialization, Layer/Batch Normalization, Residual Skip Connections, and Gradient Clipping (clip_grad_norm_)."
+      "answer": "Repeated multiplication can make gradients large enough to destabilize training, even before numerical overflow occurs. Initialization, normalization and skip connections can help. Gradient clipping can limit the size of a finite gradient before an update."
     },
     {
       "question": "Why do you have to call optimizer.zero_grad() in PyTorch before loss.backward()?",
-      "answer": "PyTorch accumulates (adds) newly computed gradients onto existing .grad buffers by default so engineers can simulate larger batches via gradient accumulation. Forgetting optimizer.zero_grad() mixes stale gradients from previous batches into the current update and corrupts training."
+      "answer": "PyTorch adds gradients to existing buffers by default. Clear them before a fresh update. To accumulate gradients from several smaller batches deliberately, clear them once before the group, scale each loss for its share of the group and step after the final backward pass."
     }
   ],
   "sections": [
@@ -64,7 +64,7 @@
       "id": "bp-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "Backpropagation Explained Visually"
     },
@@ -78,13 +78,13 @@
     }
   ],
   "order": 3,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 11,
   "difficulty": "intermediate",
   "previousChapterId": "activation-functions",
   "nextChapterId": "gradient-descent",
   "seo": {
     "title": "Backpropagation Explained Visually Step by Step | SeeingML",
-    "description": "See backpropagation in action: trace forward activations, pass gradient blame backward using the chain rule, and watch vanishing gradients in deep layers.",
+    "description": "Follow backpropagation through a network. Trace the chain rule, calculate one weight update and compare the result with a numerical gradient check.",
     "keywords": [
       "backpropagation",
       "backpropagation explained",
@@ -95,11 +95,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/backpropagation/",
     "ogTitle": "Backpropagation Explained Visually Step by Step | SeeingML",
-    "ogDescription": "See backpropagation in action: trace forward activations, pass gradient blame backward using the chain rule, and watch vanishing gradients in deep layers.",
+    "ogDescription": "Follow backpropagation through a network. Trace the chain rule, calculate one weight update and compare the result with a numerical gradient check.",
     "ogImage": "https://seeingml.com/og/backpropagation.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Backpropagation Explained Visually Step by Step | SeeingML",
-    "twitterDescription": "See backpropagation in action: trace forward activations, pass gradient blame backward using the chain rule, and watch vanishing gradients in deep layers.",
+    "twitterDescription": "Follow backpropagation through a network. Trace the chain rule, calculate one weight update and compare the result with a numerical gradient check.",
     "twitterImage": "https://seeingml.com/og/backpropagation.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -111,5 +111,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

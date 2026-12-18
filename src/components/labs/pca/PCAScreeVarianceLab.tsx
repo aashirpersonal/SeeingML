@@ -9,16 +9,7 @@ export function PCAScreeVarianceLab() {
   const retained = PC_SHARES.slice(0, keepK).reduce((a, b) => a + b, 0);
   const droppedCols = PC_SHARES.length - keepK;
 
-  const takeaway =
-    keepK === 3
-      ? 'Classic scree elbow at the first 3 components! Compressing 8 housing columns down to just 3 perpendicular shadow axes keeps 83% of all variance while dropping 5 tiny noise axes.'
-      : keepK === 4
-        ? 'Right inside the common 85% to 95% target zone! Keeping the first 4 components preserves 90% of total variance while still cutting half the columns (4 tiny noise axes dropped).'
-        : keepK <= 2
-          ? `Heavy compression (first ${keepK} component${keepK > 1 ? 's' : ''}, ${retained}% kept): handy when you need a flat 1D or 2D chart, though you drop ${100 - retained}% of finer detail.`
-          : keepK === 8
-            ? 'Keeping all 8 components preserves 100% of total variance with zero compression (0 tiny noise axes dropped). Click PC3 or PC4 to see where the steep cliff flattens into tiny pebbles of noise.'
-            : `Keeping the first ${keepK} components retains ${retained}% of total variance while dropping ${droppedCols} tiny noise ${droppedCols === 1 ? 'axis' : 'axes'}. Notice how little extra spread each late bar adds after the elbow.`;
+  const takeaway = `The first ${keepK} components retain ${retained}% of the variance. ${keepK===8 ? 'The final coordinate still separates these homes.' : 'These two homes collapse onto one point. Their only difference was along PC8.'}`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -41,15 +32,15 @@ export function PCAScreeVarianceLab() {
           <span className="font-mono">
             Dropped:{' '}
             <strong className="text-[var(--color-text)]">
-              {droppedCols} tiny noise {droppedCols === 1 ? 'axis' : 'axes'}
+              {droppedCols} {droppedCols === 1 ? 'axis' : 'axes'}
             </strong>
           </span>
         </div>
 
         {/* Visual slope guide */}
         <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] text-[var(--color-text-subtle)]">
-          <span>Steep cliff (real signal)</span>
-          <span>Flat gravel slope (tiny noise axes)</span>
+          <span>Larger variance</span>
+          <span>Smaller variance</span>
         </div>
 
         {/* Clickable Scree Bars */}
@@ -63,13 +54,13 @@ export function PCAScreeVarianceLab() {
             const pcNum = idx + 1;
             const kept = pcNum <= keepK;
             const cumHere = PC_SHARES.slice(0, pcNum).reduce((a, b) => a + b, 0);
-            const barHeightPct = Math.max(8, Math.round((pct / 50) * 100));
+            const barHeightPct = pct * 1.4;
             return (
               <button
                 key={pcNum}
                 type="button"
                 aria-pressed={pcNum === keepK}
-                aria-label={`Keep first ${pcNum} component${pcNum > 1 ? 's' : ''} (${pct}% here, ${cumHere}% total variance)`}
+                aria-label={`${pct}% PC${pcNum} · Keep first ${pcNum} component${pcNum > 1 ? 's' : ''} (${cumHere}% total variance)`}
                 onClick={() => setKeepK(pcNum)}
                 className="group flex h-full min-h-[28px] cursor-pointer flex-col items-center justify-end gap-1.5 focus-visible:outline-[2px] focus-visible:outline-[var(--color-accent)]"
               >
@@ -81,7 +72,7 @@ export function PCAScreeVarianceLab() {
                   {pct}%
                 </span>
                 <div
-                  className={`w-full rounded-t-[5px] transition-all duration-150 ${
+                  className={`w-full shrink-0 rounded-t-[2px] motion-safe:transition-all motion-safe:duration-150 ${
                     kept
                       ? 'bg-[var(--color-accent)]'
                       : 'bg-[var(--color-border)] opacity-50 group-hover:opacity-80'
@@ -107,11 +98,30 @@ export function PCAScreeVarianceLab() {
           <span>Bar height = share of total variance</span>
         </div>
 
+        <div className="mt-3 rounded-lg border border-[var(--color-border)] p-3 text-xs">
+          <strong>Two homes with identical scores on PC1 to PC7</strong>
+          <div className="my-3 grid grid-cols-2 gap-2">
+            {['A · Insured','B · Uninsured'].map((name,i)=>
+              <div key={name}>{name}
+                <div className="mt-1 font-mono">PC8 · {keepK < 8 ? 'omitted' : i ? '−1' : '+1'}</div>
+              </div>)}
+          </div>
+          <div className="relative my-1 h-12 rounded-md bg-[var(--color-bg)]" role="img"
+            aria-label={keepK===8?'A and B have different scores on component eight':'A and B coincide after projection'}>
+            <div className="absolute inset-x-3 top-1/2 border-t border-[var(--color-border)]"/>
+            {['A','B'].map((label,i)=><span key={label}
+              className="absolute grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-[var(--color-accent)] bg-[var(--color-bg-elevated)] font-bold motion-safe:transition-all"
+              style={{left:keepK===8?(i?'20%':'80%'):'50%',top:'50%'}}>{keepK===8 ? label:'AB'}</span>)}
+          </div>
+          <div className="flex flex-wrap gap-2 mt-2">
+            {[7,8].map(k=><button className="min-h-10 rounded-md border border-[var(--color-border)] px-3 aria-pressed:border-[var(--color-accent)]" key={k} type="button" aria-pressed={keepK===k} onClick={()=>setKeepK(k)}>Keep {k}</button>)}
+          </div>
+        </div>
         {/* Cumulative Meter */}
         <div className="mt-4">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-[var(--color-text)]">
-              Cumulative Variance Preserved (target: 85% to 95%)
+              Cumulative variance · 90% reference
             </span>
             <span className="font-mono font-bold text-[var(--color-domain-4)]">{retained}%</span>
           </div>
@@ -120,12 +130,12 @@ export function PCAScreeVarianceLab() {
               className="h-full rounded-full bg-[var(--color-domain-4)] transition-all duration-150"
               style={{ width: `${retained}%` }}
             />
-            {/* 85% reference tick */}
+            {/* 90% reference tick */}
             <div
               aria-hidden="true"
               className="absolute bottom-0 top-0 w-0.5 bg-[var(--color-text)] opacity-50"
-              style={{ left: '85%' }}
-              title="85% retention guideline"
+              style={{ left: '90%' }}
+              title="90% example target"
             />
           </div>
         </div>

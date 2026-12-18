@@ -180,10 +180,10 @@ export function NonCommutativeCompLab() {
               </div>
               <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
                 [2, 1]{' '}
-                <span className={step >= 1 ? 'font-bold text-[var(--color-text)]' : 'opacity-45'}>
+                <span className={step >= 1 ? 'font-bold text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'}>
                   → Step 1: [-1, 2]
                 </span>{' '}
-                <span className={step >= 2 ? 'font-bold text-[var(--color-domain-3)]' : 'opacity-45'}>
+                <span className={step >= 2 ? 'font-bold text-[var(--color-domain-3)]' : 'text-[var(--color-text-muted)]'}>
                   → Final: [1, 2] (top-right)
                 </span>
               </div>
@@ -203,10 +203,10 @@ export function NonCommutativeCompLab() {
               </div>
               <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
                 [2, 1]{' '}
-                <span className={step >= 1 ? 'font-bold text-[var(--color-text)]' : 'opacity-45'}>
+                <span className={step >= 1 ? 'font-bold text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'}>
                   → Step 1: [3, 1]
                 </span>{' '}
-                <span className={step >= 2 ? 'font-bold text-[var(--color-domain-5)]' : 'opacity-45'}>
+                <span className={step >= 2 ? 'font-bold text-[var(--color-domain-5)]' : 'text-[var(--color-text-muted)]'}>
                   → Final: [-1, 3] (top-left)
                 </span>
               </div>

@@ -23,14 +23,14 @@ const SYMPTOMS: readonly SymptomSpec[] = [
     warningBadge: 'Warning: Gap Widening',
     fixedBadge: 'Recovered: Smooth Fit',
     whatIsHappening:
-      'Practice accuracy reaches 99%, yet the held-out validation exam stalls at 71%. Oversized weights and cozy neuron cliques memorized practice quirks instead of learning real patterns.',
-    firstLineFixTitle: 'Dropout + Weight Decay + Early Stopping',
+      'Training accuracy reaches 99% while validation accuracy is 71%. A gap like this can reflect overfitting or differences between the datasets.',
+    firstLineFixTitle: 'Compare earlier checkpoints',
     firstLineFixBody:
-      'Bench random hidden neurons during practice (Dropout), keep weights calm with a gentle brake (Weight Decay), and save the best snapshot as soon as the validation exam stops improving (Early Stopping).',
+      'Plot validation loss throughout training. Compare the model at the minimum with the final model. Test dropout or decay separately.',
     warningTakeaway:
-      'Warning state (Memorizing Practice Data): practice error drops near zero while validation exam error bends back upward. Click Apply First-Line Fix to watch Dropout, Weight Decay, and Early Stopping pull both curves back together.',
+      'Training error falls while validation error begins to rise. Which point on the validation curve would you keep?',
     fixedTakeaway:
-      'Recovered with Dropout + Weight Decay + Early Stopping: both curves stay close together, and Early Stopping saves the best validation snapshot (91% exam accuracy) before memorization begins.',
+      'The illustrated alternative reaches 91% validation accuracy at its best checkpoint. Use a separate test set to evaluate the selected model.',
   },
   {
     id: 'spiky',
@@ -42,25 +42,25 @@ const SYMPTOMS: readonly SymptomSpec[] = [
       'Small shifts in Layer 1 snowball through deeper layers until hidden signals spike wildly off-center (+11.5, -16.2). Later layers slam into extreme zones and learning stalls.',
     firstLineFixTitle: 'BatchNorm / LayerNorm',
     firstLineFixBody:
-      'Insert an automatic volume leveler after each layer to pull signals back to mean 0 and spread 1. Use BatchNorm across image batches, or LayerNorm / RMSNorm inside each single word or token.',
+      'Try BatchNorm across examples or LayerNorm within each token. Check the signal distribution before and after the learned scale and shift.',
     warningTakeaway:
-      'Warning state (Wild Exploding Signals): layer signals swing wildly outside the healthy zone as depth grows from L1 to L6. Click Apply First-Line Fix to place volume levelers between layers.',
+      'Warning state (Wild Exploding Signals): layer signals swing wildly outside the healthy zone as depth grows from L1 to L6. Click Show alternative to place volume levelers between layers.',
     fixedTakeaway:
-      'Recovered with BatchNorm / LayerNorm: every hidden layer stays centered cleanly inside the healthy zone around 0, keeping training smooth and steady from Layer 1 to Layer 6.',
+      'The illustrated values cluster around zero after normalization. Check whether validation loss also improves.',
   },
   {
     id: 'tiny',
     buttonTitle: '3. Tiny Image Dataset',
     diagramTitle: 'Training Variety from 1 Photo',
     warningBadge: 'Warning: Too Few Examples',
-    fixedBadge: 'Recovered: 6x Free Variety',
+    fixedBadge: 'Six training views',
     whatIsHappening:
       'With only 800 training photos, the network sees the exact same fixed pixel layout over and over, making it far too easy to memorize exact corners and lighting instead of the true object.',
     firstLineFixTitle: 'Data Augmentation',
     firstLineFixBody:
-      'Multiply training variety for free by lightly flipping, cropping, tilting, and adding gentle color shifts during practice so the network learns the actual shape from every angle.',
+      'Try crops, flips or color changes that preserve the target. Would a flipped road sign still have the same meaning?',
     warningTakeaway:
-      'Warning state (Tiny Image Dataset): the network only sees one fixed layout per photo, leaving 5 missing variety slots. Click Apply First-Line Fix to watch Data Augmentation multiply training variety for free.',
+      'The diagram starts with one image. Predict which changes preserve its label.',
     fixedTakeaway:
       'Recovered with Data Augmentation: flips, zoomed crops, gentle tilts, and subtle color shifts turn every single training photo into 6 fresh practice examples without gathering a single new picture.',
   },
@@ -76,9 +76,9 @@ const SYMPTOMS: readonly SymptomSpec[] = [
     firstLineFixBody:
       'Switch the trained network into real test mode before deployment. Dropout shuts off so the full squad plays steadily at 1.00x strength, and Batch Normalization switches to its saved running averages.',
     warningTakeaway:
-      'Warning state (Test Score Suddenly Worse): leaving Dropout turned on during testing benches different random neurons on every pass, causing identical photos to return noisy scores. Click Apply First-Line Fix to switch into Real Test Mode.',
+      'Warning state (Test Score Suddenly Worse): leaving Dropout turned on during testing benches different random neurons on every pass, causing identical photos to return noisy scores. Click Show alternative to switch into Real Test Mode.',
     fixedTakeaway:
-      'Recovered by Turning Off Dropout in Test Mode: all hidden neurons play together steadily and BatchNorm uses its saved running averages, locking onto the exact same confident 94% score every time.',
+      'The scores now agree in this example. A stable score can still be wrong. Check it against labeled validation examples.',
   },
 ];
 
@@ -434,7 +434,7 @@ function TinyDatasetDiagram({ fixed }: { fixed: boolean }) {
       {/* Top status bar */}
       <text x={22} y={20} fontSize="10.5" fontWeight="700" fill={statusColor}>
         {fixed
-          ? 'After Data Augmentation: 6x Free Practice Variety!'
+          ? 'After Data Augmentation: six views of one image'
           : 'Before: 1 Fixed Layout (5 Empty Variety Slots)'}
       </text>
 
@@ -733,7 +733,7 @@ export function RegularisationToolkitLab() {
       <div className="p-4 sm:p-5">
         {/* Step 1: 4 Symptom Selector Buttons */}
         <div className="mb-2 text-[11px] font-semibold text-[var(--color-text-subtle)]">
-          Step 1: Pick a training symptom, then click Apply First-Line Fix to watch it recover.
+          Select a symptom and compare two illustrative outcomes. Scores are fictional.
         </div>
 
         <div
@@ -826,7 +826,7 @@ export function RegularisationToolkitLab() {
                   : 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white hover:opacity-90'
               }`}
             >
-              {fixed ? 'View Warning Symptom Again' : 'Apply First-Line Fix →'}
+              {fixed ? 'View Warning Symptom Again' : 'Show alternative →'}
             </button>
           </div>
         </div>

@@ -43,7 +43,7 @@ export function NumericalCheckLab() {
   const diff = Number(Math.abs(exact - approx).toFixed(4));
   const isMatched = diff < 0.01;
 
-  // Smooth Error curve L(w1) across [0.58, 2.02]
+  // Smooth Loss curve L(w1) across [0.58, 2.02]
   const curvePath = useMemo(() => {
     const pts: string[] = [];
     const steps = 48;
@@ -65,12 +65,11 @@ export function NumericalCheckLab() {
 
   const deltaLoss = nudgedLoss - baseLoss;
 
-  const takeaway =
-    active.id === 'large'
-      ? `Notice the gap (${diff.toFixed(4)})! A Large Wiggle (+0.50) draws a green line cutting straight across the curved Error bowl, giving a rough slope of ${approx.toFixed(4)} instead of Backprop's exact ${exact.toFixed(4)}. Click "Medium Wiggle (0.10)" or "Tiny Wiggle (0.001)" above to watch the green line snap onto the purple slope!`
-      : active.id === 'medium'
-        ? `Getting much closer! Shrinking the Wiggle Size to +0.10 cuts the curve shortcut, moving the estimate from -10.5000 to ${approx.toFixed(4)} (gap shrinks from 2.2500 down to ${diff.toFixed(4)}). Click "Tiny Wiggle (0.001)" to watch the two lines merge!`
-        : `Locked right onto Backpropagation! A Tiny Wiggle (+0.001) gives ${approx.toFixed(4)}, matching Backprop's ${exact.toFixed(4)} within ${diff.toFixed(4)}. So why do modern AI models use Backpropagation instead of wiggling weights? Because wiggling 1 billion weights one by one would need over 1 billion extra forward runs per step, whereas Backpropagation scores ALL 1 billion weights together in one single backward sweep!`;
+  const takeaways = [
+    'The curve flattens over half a unit, so the average slope is 2.2500 above the starting slope.',
+    'A fivefold smaller step cuts the gap fivefold on this quadratic, from 2.2500 to 0.4500.',
+    'The lines look identical here. The short interval still leaves a gap of 0.0045.',
+  ];
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -110,11 +109,11 @@ export function NumericalCheckLab() {
       </div>
 
       <div className="p-5">
-        {/* Mini SVG showing Error Curve + True Backprop Tangent + 2-Point Wiggle Secant */}
+        {/* Mini SVG showing Loss Curve + True Backprop Tangent + 2-Point Wiggle Secant */}
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="mb-4 h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label="Error curve at weight w1 comparing the true Backprop tangent line against the two-point manual wiggle line"
+          aria-label="Loss curve at weight w1 comparing the true Backprop tangent line against the two-point manual wiggle line"
         >
           {/* Y-axis label */}
           <text
@@ -125,7 +124,7 @@ export function NumericalCheckLab() {
             fontWeight="600"
             fill="var(--color-text-muted)"
           >
-            Error (Loss)
+            Half squared loss
           </text>
 
           {/* Horizontal grid lines */}
@@ -178,7 +177,7 @@ export function NumericalCheckLab() {
             Layer 1 Weight (w1)
           </text>
 
-          {/* Error bowl curve */}
+          {/* Loss curve */}
           <path d={curvePath} fill="none" stroke="var(--color-text-subtle)" strokeWidth="2" opacity={0.7} />
 
           {/* True Backprop tangent line */}
@@ -243,7 +242,7 @@ export function NumericalCheckLab() {
                 fontFamily="var(--font-mono)"
                 fill="var(--color-domain-4)"
               >
-                {deltaLoss.toFixed(2)} Error
+                {deltaLoss.toFixed(2)} loss
               </text>
             </g>
           )}
@@ -298,7 +297,7 @@ export function NumericalCheckLab() {
                 fontFamily="var(--font-mono)"
                 fill="var(--color-domain-4)"
               >
-                Points merged (+0.001): exact match!
+                Close at +0.001
               </text>
             </g>
           )}
@@ -316,7 +315,7 @@ export function NumericalCheckLab() {
             />
             <line x1={12} y1={18} x2={34} y2={18} stroke="var(--color-text-subtle)" strokeWidth="2" />
             <text x={42} y={21.5} fontSize="10" fill="var(--color-text-muted)">
-              Error curve as w1 changes
+              Loss curve as w1 changes
             </text>
 
             <line
@@ -334,14 +333,14 @@ export function NumericalCheckLab() {
 
             <line x1={12} y1={54} x2={34} y2={54} stroke="var(--color-domain-4)" strokeWidth="2.6" />
             <text x={42} y={57.5} fontSize="10" fontWeight="600" fill="var(--color-domain-4)">
-              Wiggle Line ({approx.toFixed(2)})
+              Wiggle Line ({approx.toFixed(4)})
             </text>
           </g>
         </svg>
 
         {/* Live Wiggle Formula Strip */}
         <div className="mb-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2 text-center font-mono text-[11px] text-[var(--color-text-muted)]">
-          Wiggle Estimate = (New Error - Old Error) / Wiggle Size = ({nudgedLoss.toFixed(4)} - {baseLoss.toFixed(4)}) /{' '}
+          Slope estimate = (new loss − original loss) / change in weight = ({nudgedLoss.toFixed(7)} − {baseLoss.toFixed(7)}) /{' '}
           {active.eps} = <strong className="text-[var(--color-domain-4)]">{approx.toFixed(4)}</strong>
         </div>
 
@@ -353,7 +352,7 @@ export function NumericalCheckLab() {
             </span>
             <div className="mt-1 text-lg font-bold text-[var(--color-accent-text)]">{exact.toFixed(4)}</div>
             <span className="mt-0.5 block font-sans text-[11px] text-[var(--color-text-muted)]">
-              1 backward sweep for ALL weights
+              One backward pass for all weights
             </span>
           </div>
 
@@ -363,7 +362,7 @@ export function NumericalCheckLab() {
             </span>
             <div className="mt-1 text-lg font-bold text-[var(--color-domain-4)]">{approx.toFixed(4)}</div>
             <span className="mt-0.5 block font-sans text-[11px] text-[var(--color-text-muted)]">
-              Needs extra forward pass PER weight
+              One extra forward pass per weight
             </span>
           </div>
 
@@ -383,19 +382,27 @@ export function NumericalCheckLab() {
             <div className="mt-1 text-lg font-bold text-[var(--color-text)]">{diff.toFixed(4)}</div>
             <span className="mt-0.5 block font-sans text-[11px] text-[var(--color-text-muted)]">
               {active.id === 'large'
-                ? 'Rough! Shrink Wiggle Size'
+                ? 'Try a smaller step'
                 : active.id === 'medium'
-                  ? 'Closer! Try Tiny Wiggle'
-                  : 'Matches Backprop (~0.00 gap)!'}
+                  ? 'Try the smallest step'
+                  : 'Small, still nonzero'}
             </span>
           </div>
         </div>
 
         <div
           aria-live="polite"
-          className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
+          className="mt-3 grid rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
-          {takeaway}
+          {takeaways.map((message, idx) => (
+            <span
+              key={WIGGLE_OPTIONS[idx].id}
+              aria-hidden={idx !== wiggleIdx}
+              className={`col-start-1 row-start-1 ${idx === wiggleIdx ? '' : 'invisible'}`}
+            >
+              {message}
+            </span>
+          ))}
         </div>
       </div>
     </div>

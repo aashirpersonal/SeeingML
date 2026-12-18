@@ -12,14 +12,16 @@ const H = PAD.top + PH + PAD.bottom;
 export function CosineSimilarityLab() {
   const [reportScale, setReportScale] = useState(4); // Starts in broken Euclidean state (4x)
   const scaleId = useId();
+  const [recipe,setRecipe] = useState(false);
+  const recipeScore = 0.5 * reportScale + (recipe ? 3 : 0);
   const markerPrefix = useId();
 
   // Clean non-conflated word axes: X = mentions of "Football", Y = mentions of "Recipe"
   const tweetA = { x: 4, y: 0.5, label: 'Short Tweet [4, 0.5]' };
   const reportB = {
     x: Number((4 * reportScale).toFixed(1)),
-    y: Number((0.5 * reportScale).toFixed(1)),
-    label: `Long Report [${Number((4 * reportScale).toFixed(1))}, ${Number((0.5 * reportScale).toFixed(1))}]`,
+    y: recipeScore,
+    label: `Long Report [${Number((4 * reportScale).toFixed(1))}, ${recipeScore}]`,
   };
   const recipeC = { x: 0.5, y: 8, label: 'Cooking Blog [0.5, 8]' };
 
@@ -54,11 +56,9 @@ export function CosineSimilarityLab() {
 
   const euclideanFooled = eucAC < eucAB;
 
-  const reaction = euclideanFooled
-    ? `Look at that Euclidean failure! Because the Long Match Report is ${reportScale}x longer, straight-line Euclidean distance claims the Short Tweet is closer to the unrelated Cooking Blog (${eucAC}) than to the Match Report about the exact same game (${eucAB})! Meanwhile Cosine Similarity checks only the angle: 0° for Tweet vs. Report (${cosAB.toFixed(2)}) and a wide ${angleDeg}° for Tweet vs. Cooking (${cosAC.toFixed(2)}).`
-    : reportScale === 3
-      ? `Getting dangerously close! At 3x length, Euclidean distance to the Match Report (${eucAB}) has almost caught up to the Cooking Blog (${eucAC}). Slide to 4x or 5x to watch straight-line distance flip to the wrong article while Cosine stays locked at 1.00!`
-      : `At ${reportScale}x length, both Euclidean and Cosine agree that the football texts match. Now slide Long Match Report Length up to 4x or 5x to watch document length fool straight-line Euclidean distance while Cosine stays locked at 1.00!`;
+  const reportAngle = Math.round((Math.atan2(reportB.y,reportB.x) - angleA) * 180 / Math.PI);
+  const reaction = `By distance, the tweet is closer to the ${euclideanFooled?'cooking blog':'report'}. The report’s cosine score is ${cosAB.toFixed(2)}. ` +
+    (recipe ? 'Adding three recipe points changes direction even though the match is still the main subject.' : 'Scaling both topic scores by the same positive factor leaves the angle fixed.');
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -79,7 +79,8 @@ export function CosineSimilarityLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label="Word-count vector chart plotting Football mentions on the horizontal axis against Recipe mentions on the vertical axis, showing a 79 degree angle to Cooking Blog and 0 degree overlap between Short Tweet and Long Match Report"
+          role="img"
+          aria-label={`Topic scores for a tweet, report and cooking blog. The angle from the tweet is ${reportAngle} degrees for the report and ${angleDeg} degrees for the blog.`}
         >
           <defs>
             <marker id={`${markerPrefix}-green`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -134,10 +135,10 @@ export function CosineSimilarityLab() {
             fill="var(--color-text-muted)"
             transform={`rotate(-90 16 ${PAD.top + PH / 2})`}
           >
-            Mentions of &quot;Recipe&quot; (Y)
+            Recipe score (Y)
           </text>
           <text x={PAD.left + PW / 2} y={H - 6} textAnchor="middle" fontSize="10.5" fill="var(--color-text-muted)">
-            Mentions of &quot;Football&quot; (X)
+            Football score (X)
           </text>
 
           {/* Visible angle wedge and arc theta at the origin */}
@@ -243,7 +244,7 @@ export function CosineSimilarityLab() {
                 fontWeight="700"
                 fill="var(--color-domain-4)"
               >
-                0° angle · Euclidean: {eucAB}
+                {reportAngle}° angle · Distance {eucAB}
               </text>
             </g>
           )}
@@ -260,7 +261,7 @@ export function CosineSimilarityLab() {
               stroke="var(--color-border-subtle)"
             />
             <text x={W - 212} y={52} fontSize="10" fontWeight="700" fill="var(--color-domain-4)">
-              Tweet vs. Report: 0° (Cosine 1.00)
+              Tweet vs. Report · {reportAngle}° (Cosine {cosAB.toFixed(2)})
             </text>
             <text x={W - 212} y={69} fontSize="10" fontWeight="700" fill="var(--color-domain-6)">
               Tweet vs. Cooking: {angleDeg}° (Cosine {cosAC.toFixed(2)})
@@ -314,7 +315,7 @@ export function CosineSimilarityLab() {
                 className="font-semibold"
                 style={{ color: euclideanFooled ? 'var(--color-domain-6)' : 'var(--color-text-subtle)' }}
               >
-                {euclideanFooled ? 'Fooled by length!' : 'Agrees at this length'}
+                {euclideanFooled ? 'Blog is nearer' : 'Report is nearer'}
               </span>
             </div>
             <div className="mt-1.5 text-[var(--color-text)]">
@@ -328,8 +329,8 @@ export function CosineSimilarityLab() {
             style={{ borderColor: 'var(--color-domain-4)' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] uppercase">
-              <span className="text-[var(--color-domain-4)]">Cosine (1.00 = exact same topic)</span>
-              <span className="font-semibold text-[var(--color-domain-4)]">Locked on topic!</span>
+              <span className="text-[var(--color-domain-4)]">Cosine (1 = same direction)</span>
+              <span className="font-semibold text-[var(--color-domain-4)]">Report ranks first</span>
             </div>
             <div className="mt-1.5 text-[var(--color-text)]">
               Tweet vs. Report: <strong className="text-[var(--color-domain-4)]">{cosAB.toFixed(2)}</strong> | Tweet vs. Cooking:{' '}
@@ -342,7 +343,7 @@ export function CosineSimilarityLab() {
           <label htmlFor={scaleId} className="font-medium text-[var(--color-text)]">
             Long Match Report Length Multiplier
           </label>
-          <span className="font-mono text-[var(--color-accent-text)]">{reportScale}x longer</span>
+          <span className="font-mono text-[var(--color-accent-text)]">{reportScale}×</span>
         </div>
         <input
           id={scaleId}
@@ -355,6 +356,10 @@ export function CosineSimilarityLab() {
           className="w-full accent-[var(--color-accent)]"
         />
 
+        <button type="button" aria-pressed={recipe} onClick={()=>setRecipe(!recipe)}
+          className="mt-2 min-h-10 rounded-lg border border-[var(--color-border)] px-3 text-xs font-medium aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent)]/10">
+          {recipe ? 'Remove half-time recipe' : 'Add half-time recipe (+3 recipe points)'}
+        </button>
         <div
           aria-live="polite"
           className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"

@@ -84,7 +84,7 @@ export function RagPipelineLab() {
             onClick={() => setRagOn(false)}
             className={`min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-semibold transition-colors ${
               !ragOn
-                ? 'bg-[var(--color-domain-6)] text-white'
+                ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -96,7 +96,7 @@ export function RagPipelineLab() {
             onClick={() => setRagOn(true)}
             className={`min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-semibold transition-colors ${
               ragOn
-                ? 'bg-[var(--color-domain-4)] text-white'
+                ? 'bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -108,7 +108,7 @@ export function RagPipelineLab() {
       <div className="p-4 sm:p-5">
         {/* Step 1: Pick question */}
         <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Choose a company question">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
             Ask:
           </span>
           {(['refund', 'invoice'] as const).map((k) => (
@@ -119,7 +119,7 @@ export function RagPipelineLab() {
               onClick={() => setQKey(k)}
               className={`min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1 text-xs font-semibold transition-colors ${
                 qKey === k
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -147,12 +147,11 @@ export function RagPipelineLab() {
               backgroundColor: ragOn
                 ? 'var(--color-accent-subtle)'
                 : 'var(--color-bg-elevated)',
-              opacity: ragOn ? 1 : 0.72,
             }}
           >
             <div
               className="text-[10px] font-bold uppercase tracking-wider"
-              style={{ color: ragOn ? 'var(--color-accent-text)' : 'var(--color-text-subtle)' }}
+              style={{ color: ragOn ? 'var(--color-accent-text)' : 'var(--color-text-muted)' }}
             >
               2. Handbook Search
             </div>
@@ -225,7 +224,7 @@ export function RagPipelineLab() {
             <button
               type="button"
               onClick={() => setRagOn(true)}
-              className="min-h-[30px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-domain-4)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+              className="min-h-[30px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-domain-4)] px-3 py-1 text-xs font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90"
             >
               Turn ON RAG (Open-Book) →
             </button>
@@ -254,7 +253,7 @@ export function RagPipelineLab() {
                 : 'Closed-Book Reply (Confident Hallucination!)'}
             </span>
             <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+              className="rounded-full px-2 py-0.5 text-[10px] font-bold text-[var(--color-bg)]"
               style={{ background: ragOn ? 'var(--color-domain-4)' : 'var(--color-domain-6)' }}
             >
               {ragOn ? 'Accurate' : 'Wrong Guess'}

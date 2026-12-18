@@ -4,10 +4,10 @@
   "domainId": "local-llm-systems",
   "slug": "llm-quantization",
   "title": "LLM Quantization & Formats: GGUF, Q4_K_M, IQ4, AWQ, NVFP4",
-  "shortTitle": "Quantization & All Formats",
-  "tagline": "Decode every LLM quantization suffix from Q4_K_M and IQ4_XS to NVFP4, MXFP4, AWQ, GPTQ, EXL3, and Apple MLX, and see how 4-bit compression cuts VRAM by 4x without breaking intelligence.",
-  "overview": "A complete beginner-friendly visual guide to LLM quantization and weight formats. Snap real weights onto discrete bit rulers to see why outlier channels break naive rounding, explode iconic quant filenames into plain-English puzzle pieces, and compare GGUF, Safetensors, Q4_K_M, IQ4_XS, NVFP4, MXFP4, AWQ, GPTQ, EXL3, and Apple MLX.",
-  "realWorldHook": "You open Hugging Face to download Llama 3.3 70B and get hit by a wall of cryptic tags: Q4_K_M, IQ4_XS, Q8_0, NVFP4, MXFP4, AWQ, GPTQ, EXL3, and MLX-4bit. Original FP16 weights need 141 GB of VRAM, yet the right 4-bit file shrinks it to 43 GB and runs smoothly on local hardware with almost identical replies.",
+  "shortTitle": "Quantization & Model Formats",
+  "tagline": "Two 4-bit files, two different sizes. Find out where the extra bits went and what rounding changes.",
+  "overview": "Round ten example weights, compare GGUF quantization labels, and estimate file sizes for Q4_K_M, IQ4_XS, FP8, AWQ and other local LLM formats.",
+  "realWorldHook": "Your model has a smaller download with the same number of parameters. How can you tell what changed?",
   "layout": "visual-story",
   "isFlagship": true,
   "wideStage": true,
@@ -16,61 +16,61 @@
     {
       "id": "lq-obj-1",
       "bloom": "understand",
-      "text": "Explain how LLM quantization reduces bits per weight (from 16-bit FP16 to 8-bit, 4-bit, or 2-bit) to shrink VRAM up to 4x and accelerate memory-bandwidth-bound token generation."
+      "text": "Explain how a quantizer represents a weight with a compact code."
     },
     {
       "id": "lq-obj-2",
       "bloom": "analyse",
-      "text": "Diagnose why naive uniform scaling fails in the presence of large outlier weights and how block/group scaling, K-quant super-blocks, and imatrix calibration protect critical neural channels."
+      "text": "Measure reconstruction error as a scale changes."
     },
     {
       "id": "lq-obj-3",
       "bloom": "apply",
-      "text": "Decode real GGUF filenames (Legacy _0/_1, K-quants Q4_K_M/Q5_K_M/Q6_K, I-quants IQ4_XS/IQ3_XXS/IQ2_S, and Dynamic mixed-bit quants) and calculate their exact GB weight footprint."
+      "text": "Decode a GGUF filename and estimate payload size."
     },
     {
       "id": "lq-obj-4",
       "bloom": "evaluate",
-      "text": "Compare container formats (GGUF vs. Safetensors) and all six quantization families (Float/FP8, Microscaling NVFP4/MXFP4, GGUF K-quants, GGUF I-quants, GPU-serving AWQ/GPTQ, and engine-native EXL3/MLX)."
+      "text": "Distinguish file format, numeric type and quantization method."
     },
     {
       "id": "lq-obj-5",
       "bloom": "apply",
-      "text": "Select the optimal quantization format for any hardware target (RTX 30/40, Blackwell RTX 50 / DGX Spark, AMD, Apple Silicon, or CPU) while avoiding common traps like Q2_K collapse on small models."
+      "text": "Design a fair quality and speed comparison."
     }
   ],
   "faq": [
     {
       "question": "What is LLM quantization?",
-      "answer": "LLM quantization is the process of compressing a language model's neural weights from 16-bit floating-point numbers (FP16 or BF16, 2 bytes each) into smaller 8-bit, 4-bit, or 2-bit representations. A 70B model shrinks from 141.2 GB in FP16 to roughly 42.8 GB in Q4_K_M (4.85 bits per weight), cutting VRAM usage by about 70% and making single-user token generation roughly 3x faster while preserving around 97.5% of original quality."
+      "answer": "Quantization represents values with fewer bits, often sharing one scale across a group of weights. For 70.6 billion weights, an average of 4.85 bits each reduces storage from 141.2 GB at 16 bits to about 42.8 GB. Rounding can change answers, and the conversation cache needs its own budget."
     },
     {
       "question": "What does Q4_K_M mean in GGUF models?",
-      "answer": "Q4_K_M is a 4-bit mixed K-quant format in llama.cpp that averages 4.85 bits per weight. 'Q4' means most weights use 4-bit precision (16 levels per sub-block), '_K' means K-quant super-blocks of 256 weights with nested quantized sub-scales, and '_M' stands for Medium mixed precision, which upgrades sensitive attention and feed-forward tensors to 6-bit (Q6_K) for the best balance of size and accuracy."
+      "answer": "Q4 identifies a four-bit family, K refers to groups packed in blocks of 256 weights and M selects a medium mixed recipe. A Q4_K block costs 4.5 bits per weight including its scales. A Q4_K_M file can use more bits on selected tensors, so the average varies."
     },
     {
       "question": "GGUF vs Safetensors: what is the difference?",
-      "answer": "GGUF and Safetensors are container file formats, not quantization algorithms themselves. Safetensors is Hugging Face's zero-copy format for PyTorch, vLLM, SGLang, and TensorRT-LLM storing BF16, FP8, AWQ, GPTQ, NVFP4, or MXFP4 weights in multi-file folders. GGUF is llama.cpp's single-file format (also used by Ollama and LM Studio) that bundles quantized weights, tokenizer vocabulary, and metadata for fast loading across GPUs, Apple Silicon, and CPUs."
+      "answer": "Both are containers. A GGUF often includes the tokenizer, model metadata and weights for llama.cpp. Safetensors stores arrays, often with a separate configuration, tokenizer and index for split weights. In both cases check the architecture and weight encoding against the runtime."
     },
     {
       "question": "What is the difference between NVFP4 and MXFP4?",
-      "answer": "Both NVFP4 and MXFP4 are modern 4-bit floating-point (E2M1) microscaling formats, but their block sizes and scale precision differ. MXFP4 is an Open Compute Project (OCP) open standard sharing one 8-bit power-of-two exponent across every 32 weights (~4.25 bpw), supported across Blackwell, AMD, and Apple MLX. NVFP4 is NVIDIA Blackwell's hardware-native format using tighter 16-weight micro-blocks with higher-precision FP8 block scales plus a global FP32 scale (~4.5 bpw), delivering slightly higher quality (98.4% vs 97.9%) and peak Tensor Core throughput on RTX 50-series, B200, and DGX Spark."
+      "answer": "MXFP4 shares a power-of-two scale across 32 values, giving 4.25 bits per weight. NVFP4 shares an eight-bit floating-point scale across 16 values, giving 4.5 bits per weight before a tensor scale. Check the exact encoding your device and runtime can use."
     },
     {
       "question": "IQ4_XS vs Q4_K_M: which GGUF quant is better?",
-      "answer": "IQ4_XS (~4.25 bpw) uses a non-linear 4-bit codebook calibrated with an Importance Matrix (imatrix), making it about 12% smaller than Q4_K_M (~4.85 bpw) while keeping almost identical accuracy (97.2% vs 97.5%). Pick Q4_K_M as your safe all-around default when you have comfortable VRAM headroom or run on older CPUs, and pick IQ4_XS when a model barely misses fitting in your GPU (such as squeezing a 32B model into 24 GB with big context or a 70B model into tight RAM)."
+      "answer": "Start with Q4_K_M if it leaves room for the intended chat. In the Qwen3-32B files compared here, IQ4_XS saves 2.07 GB, enough for the 16K example. Test both on the same retrieval, instruction-following or coding tasks because a smaller download can change accuracy and speed."
     },
     {
       "question": "AWQ vs GPTQ vs GGUF: which quantization format should I use?",
-      "answer": "Choose GGUF (Q4_K_M, IQ4_XS, or Q8_0) for personal local use on llama.cpp, Ollama, or LM Studio, especially if you ever split layers across GPU and CPU RAM. Choose AWQ (4-bit in Safetensors) for multi-user GPU production serving in vLLM or SGLang on RTX 30/40 or datacenter GPUs, because AWQ preserves the top 1% most active channels and runs blazingly fast Marlin CUDA kernels. GPTQ is a mature older GPU alternative that works well when an AWQ or FP8 checkpoint is unavailable."
+      "answer": "For llama.cpp, look for a supported GGUF. For a GPU server, check whether the installed engine supports the AWQ or GPTQ checkpoint on your device. AWQ uses activation statistics to guide scaling. GPTQ compensates for rounding errors while quantizing weights. Compare group size, packing and available kernels."
     },
     {
-      "question": "Does quantization make an LLM dumber?",
-      "answer": "At 8-bit (FP8 or Q8_0), quantization is virtually indistinguishable from full FP16 (99.7% to 99.8% quality retained). At well-calibrated 4-bit (Q4_K_M, IQ4_XS, NVFP4, AWQ, EXL3 4bpw, MLX 4-bit), models keep roughly 97.2% to 98.4% of original reasoning and coding accuracy. Noticeable intelligence drops mostly happen below 3.5 bits per weight (such as Q2_K or IQ1_S), especially on small 7B or 8B models; in practice, a larger model at 4-bit almost always beats a smaller model at 8-bit or FP16."
+      "question": "How can I measure a change in quality?",
+      "answer": "Use a fixed set of tasks with known answers and the same prompt template, context and decoding settings. Compare each conversion with a higher-precision baseline. Track errors separately, such as invalid JSON, missing fields and incorrect values. A low average rounding error cannot guarantee correct answers."
     },
     {
       "question": "EXL3 vs GGUF vs MLX: which format is fastest?",
-      "answer": "The fastest format depends on your hardware. On Apple Silicon Macs (M1 through M5), Apple MLX 4-bit is typically 15% to 25% faster than Metal GGUF thanks to zero-copy unified memory shaders. On NVIDIA RTX 30/40 GPUs where the entire model fits in VRAM, ExLlamaV3 (EXL3) delivers peak single-user CUDA speed and top quality-per-bit at fractional bit rates like 4.0 bpw. On NVIDIA Blackwell (RTX 5090, 5060 Ti, DGX Spark), hardware-native NVFP4 is fastest. GGUF remains the universal king for mixed GPU+CPU setups, AMD GPUs, and portability."
+      "answer": "Compare EXL3 in ExLlamaV3 with a similarly sized GGUF on a supported GPU. On Apple silicon, compare an MLX conversion with GGUF on Metal. Use the same source model and workload, check that both fit, then record prompt processing and generation rates separately."
     }
   ],
   "sections": [
@@ -78,7 +78,7 @@
       "id": "llm-quantization-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 10,
+      "estimatedMinutes": 17,
       "contentPath": "sections/01-story.mdx",
       "title": "LLM Quantization & Formats: GGUF, Q4_K_M, IQ4, AWQ, NVFP4"
     },
@@ -92,13 +92,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 11,
+  "estimatedMinutes": 18,
   "difficulty": "foundational",
   "previousChapterId": "local-llm-hardware",
   "nextChapterId": "kv-cache-context-window",
   "seo": {
-    "title": "LLM Quantization Explained: GGUF, Q4_K_M, NVFP4, AWQ | SeeingML",
-    "description": "Understand LLM quantization visually: decode Q4_K_M and IQ4_XS, compare GGUF vs Safetensors, AWQ, GPTQ, NVFP4, MXFP4, EXL3, and MLX with 2 live labs.",
+    "title": "LLM Quantization | GGUF, Q4_K_M, NVFP4 & AWQ | SeeingML",
+    "description": "Round ten example weights, compare GGUF quantization labels, and estimate file sizes for Q4_K_M, IQ4_XS, FP8, AWQ and other local LLM formats.",
     "keywords": [
       "llm quantization",
       "what is llm quantization",
@@ -120,12 +120,12 @@
       "mlx 4bit"
     ],
     "canonicalUrl": "https://seeingml.com/learn/llm-quantization/",
-    "ogTitle": "LLM Quantization Explained: GGUF, Q4_K_M, NVFP4, AWQ | SeeingML",
-    "ogDescription": "Understand LLM quantization visually: decode Q4_K_M and IQ4_XS, compare GGUF vs Safetensors, AWQ, GPTQ, NVFP4, MXFP4, EXL3, and MLX with 2 live labs.",
+    "ogTitle": "LLM Quantization | GGUF, Q4_K_M, NVFP4 & AWQ | SeeingML",
+    "ogDescription": "Round ten example weights, compare GGUF quantization labels, and estimate file sizes for Q4_K_M, IQ4_XS, FP8, AWQ and other local LLM formats.",
     "ogImage": "https://seeingml.com/og/llm-quantization.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "LLM Quantization Explained: GGUF, Q4_K_M, NVFP4, AWQ | SeeingML",
-    "twitterDescription": "Understand LLM quantization visually: decode Q4_K_M and IQ4_XS, compare GGUF vs Safetensors, AWQ, GPTQ, NVFP4, MXFP4, EXL3, and MLX with 2 live labs.",
+    "twitterTitle": "LLM Quantization | GGUF, Q4_K_M, NVFP4 & AWQ | SeeingML",
+    "twitterDescription": "Round ten example weights, compare GGUF quantization labels, and estimate file sizes for Q4_K_M, IQ4_XS, FP8, AWQ and other local LLM formats.",
     "twitterImage": "https://seeingml.com/og/llm-quantization.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -137,5 +137,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-13T00:00:00Z",
-  "updatedAt": "2026-12-13T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

@@ -1,0 +1,10 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { linkTarget } from '@lib/utils/linkTarget';
+type Props = HTMLAttributes<'a'>;
+const { href, ...attributes } = Astro.props;
+---
+
+<a href={href} {...attributes} {...linkTarget(href?.toString())}>
+  <slot />
+</a>

@@ -4,58 +4,58 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "knn-q1",
       "type": "multiple-choice",
-      "question": "Your KNN model scores 100% on the examples it already memorized, yet drops to 74% on unseen test examples because stray noisy dots carve out jagged islands. Which setting most likely caused this?",
+      "question": "Among 1,000 records, 600 are blue and 400 are red. A noisy blue point has 24 red neighbors. At this point, what does an equal vote predict for K = 1, 25 and 900 if its own distance is uniquely zero?",
       "options": [
-        "K = 1 (overfitting by trusting only the single closest point, including noisy outliers)",
-        "K = 25 (oversmoothing across almost the entire dataset)",
-        "Normalizing all columns onto the same 0 to 1 scale",
-        "Choosing an odd value of K to prevent vote ties"
+        "Blue, red, red",
+        "Red, red, blue",
+        "Blue, red, blue",
+        "Blue, blue, blue"
       ],
-      "correct": 0,
-      "explanation": "At K = 1, every stored example is distance 0 from itself, guaranteeing 100% accuracy on known data while memorizing every stray mislabeled outlier instead of the real pattern.",
+      "correct": 2,
+      "explanation": "The point votes for itself at K = 1. The next 24 votes reverse the decision. Any group of 900 contains at least 500 blues, so the global majority wins at K = 900.",
       "linkedObjective": "knn-obj-2"
     },
     {
       "id": "knn-q2",
       "type": "multiple-choice",
-      "question": "You run KNN on customer Age (18 to 75) and Annual Salary ($15,000 to $140,000) without scaling the columns first. Why does Age barely affect who gets picked as the nearest neighbor?",
+      "question": "You fit Euclidean KNN on used cars using Age (1 to 15 years) and Mileage (5,000 to 180,000 km) without scaling. Why does Mileage dominate neighbor selection, and how do you fix it?",
       "options": [
-        "Raw dollar differences are thousands of times larger than age differences, so Salary dominates straight-line distance until both columns are scaled",
-        "KNN skips columns with small numbers automatically",
-        "Age has too few unique values for distance voting to work",
-        "Distance-weighted voting always sets Age weight to zero"
+        "Distance weights magnify large km; switch to uniform neighbor voting",
+        "Mileage holds more distinct values; increase K to balance both columns",
+        "Squared km gaps dwarf year gaps; standardize both on training stats",
+        "Extreme mileage outliers skew sums; drop the top 5% of mileage rows"
       ],
-      "correct": 0,
-      "explanation": "Straight-line distance combines raw gaps across columns. A $6,000 salary gap completely swamps a 40-year age gap unless you normalize both features onto a shared scale first.",
+      "correct": 2,
+      "explanation": "Euclidean distance squares raw differences, so a 1,000 km gap adds 1,000,000 while a 10-year gap adds only 100. Standardizing both features using training mean and standard deviation puts years and kilometers on comparable scales.",
       "linkedObjective": "knn-obj-4"
     },
     {
       "id": "knn-q3",
       "type": "multiple-choice",
-      "question": "A mystery transaction sits at distance 2 from one Fraud example, and far away at distances 45 and 48 from two Legitimate examples (K = 3). Which voting rule handles this sensibly?",
+      "question": "In scaled feature units, a flagged card charge sits at distance 2 from one Fraud example and at distances 45 and 48 from two Legitimate examples. With K = 3, what do uniform voting and inverse-distance (1/d) weighting predict?",
       "options": [
-        "Distance-weighted voting (1 ÷ distance), so the immediate match at distance 2 carries far more weight than two distant points",
-        "Uniform voting, because distant points should always carry equal say",
-        "Setting K = 100 so even farther points join the vote",
-        "Deleting the closest point as an outlier"
+        "Both uniform and 1/d rules give Fraud",
+        "Uniform gives Legitimate; 1/d gives Fraud",
+        "Uniform gives Fraud; 1/d gives Legitimate",
+        "Both uniform and 1/d rules give Legitimate"
       ],
-      "correct": 0,
-      "explanation": "Dividing 1 by distance gives weight 1 ÷ 2 = 0.50 to the immediate Fraud neighbor versus 1 ÷ 45 + 1 ÷ 48 ≈ 0.043 combined for the two distant Legitimate examples.",
+      "correct": 1,
+      "explanation": "Uniform voting gives all three neighbors equal say, so two Legitimate points beat one Fraud point. Inverse-distance weighting assigns Fraud 1/2 = 0.50 against Legitimate 1/45 + 1/48 = 0.043, so Fraud wins decisively.",
       "linkedObjective": "knn-obj-3"
     },
     {
       "id": "knn-q4",
       "type": "true-or-false",
-      "statement": "Because KNN simply stores the training table instead of summarizing it upfront, training is almost instant, while checking millions of rows one by one at prediction time becomes slow.",
-      "correct": true,
-      "explanation": "True! KNN keeps all labeled examples in memory and waits until prediction time to measure distances across the table, which is why huge datasets rely on fast shortcut maps like HNSW.",
-      "linkedObjective": "knn-obj-4"
+      "statement": "In an unweighted three-neighbor vote, a single very close blue point beats two more distant red points among the three nearest neighbors.",
+      "correct": false,
+      "explanation": "Every neighbor gets one vote. Red wins two to one. Weighting by inverse distance could change that result.",
+      "linkedObjective": "knn-obj-1"
     }
   ]
 }

@@ -5,9 +5,9 @@
   "slug": "convolutional-neural-networks",
   "title": "Convolutional Neural Networks (CNNs)",
   "shortTitle": "Convolutional Nets (CNNs)",
-  "tagline": "See how sliding 3x3 magnifying filters, stride, padding, and pooling let neural networks recognize visual patterns anywhere in an image.",
-  "overview": "An interactive visual guide to Convolutional Neural Networks (CNNs) for computer vision. Slide 3x3 edge and blur filters across clickable pixel grids, calculate exact output shapes with stride and zero padding, test Max Pooling shift invariance, and compare CNN parameter sharing against dense MLPs.",
-  "realWorldHook": "You do not need separate brain cells to recognize a dog in the top-left corner of a photo versus the bottom-right corner. You scan the image with the same reusable edge and ear detectors everywhere. That shared sliding scanner is a CNN.",
+  "tagline": "A mug moves one pixel. Which patterns and which pooled scores change?",
+  "overview": "Explore convolutional neural networks (CNNs) by sliding a filter, adjusting stride and padding, testing pooling boundaries and counting shared weights.",
+  "realWorldHook": "Can one filter find the rim of a mug in two different corners of a photo?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,34 +25,34 @@
     {
       "id": "cnn-obj-3",
       "bloom": "analyse",
-      "text": "Contrast Max Pooling vs. Average Pooling and explain how pooling shrinks spatial dimensions while providing local translation invariance."
+      "text": "Compare max and average pooling when a peak shifts within a window or crosses its boundary."
     },
     {
       "id": "cnn-obj-4",
       "bloom": "evaluate",
-      "text": "Quantify why CNN local receptive fields and weight sharing use orders of magnitude fewer parameters than flattened dense MLPs on real-world image resolutions."
+      "text": "Count the weights in a convolution and compare with a dense layer for a stated input shape."
     }
   ],
   "faq": [
     {
       "question": "What does a Convolutional Neural Network (CNN) filter actually do?",
-      "answer": "A CNN filter (kernel) is a small grid of learnable weights (usually 3x3) that slides across every patch of an image, multiplying overlapping pixels and summing them up. Early layers learn edge and colour filters; deeper layers combine those feature maps into textures, object parts, and full scenes."
+      "answer": "A filter multiplies each value in a local patch by a learned weight and adds the products across positions and input channels. Repeating this operation at many locations produces one feature map per filter."
     },
     {
-      "question": "Why are CNNs so much better than plain dense MLPs for images?",
-      "answer": "Flattening a 224x224 RGB image into a dense layer creates tens of millions of weights in a single layer and destroys 2D pixel neighborhood geometry. A CNN shares the exact same compact 3x3 kernels across the whole image, using thousands of times fewer weights and recognizing an object regardless of where it appears."
+      "question": "Why use a CNN instead of a dense MLP for images?",
+      "answer": "A CNN shares local filters across many positions. A dense layer over flattened pixels learns separate weights per input and output. The CNN can reuse a small edge detector throughout a large image, although the feature maps still grow with resolution."
     },
     {
       "question": "What is the CNN output size formula for Stride and Padding?",
-      "answer": "For an N x N input, K x K kernel, zero-padding P, and stride S, the output grid size is floor((N + 2P - K) / S) + 1. Setting K = 3, P = 1, S = 1 keeps the exact same width and height ('Same Padding'), while S = 2 halves spatial dimensions."
+      "answer": "With unit dilation, square input N, kernel K, padding P on both sides and stride S, each output side has floor((N + 2P − K) / S) + 1 cells. With K = 3 and P = 1, stride two halves an even side and rounds up for an odd side."
     },
     {
       "question": "What is the purpose of Max Pooling in a CNN?",
-      "answer": "Max Pooling (commonly 2x2 with stride 2) keeps the strongest feature activation inside each small patch, slashing spatial memory and compute by 4x, expanding the receptive field of deeper layers, and making detections resilient to slight 1-pixel shifts."
+      "answer": "Max pooling keeps the largest activation in each window. If a peak moves inside its window and remains the maximum, the result can stay fixed. Crossing a window boundary can change the output."
     },
     {
       "question": "Are CNNs still used now that Vision Transformers (ViTs) exist?",
-      "answer": "Absolutely! Modern CNN families like ConvNeXt and EfficientNet rival Vision Transformers in accuracy while running vastly faster on phones, medical devices, autonomous cars, and small-to-medium image datasets thanks to their strong built-in spatial inductive bias."
+      "answer": "Yes. Convolutions share filters across locations and encode a preference for local patterns. Compare accuracy, latency and memory on your task and hardware before choosing between a CNN and a vision transformer."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "cnn-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Convolutional Neural Networks Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 6,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 10,
   "difficulty": "intermediate",
   "previousChapterId": "dropout-batch-normalisation",
   "nextChapterId": null,
   "seo": {
     "title": "CNN Visualization: Convolutional Neural Networks | SeeingML",
-    "description": "Understand CNNs visually: slide 3x3 edge-detection filters over pixels, tune stride and padding, inspect max pooling, and see why CNNs beat MLPs on images.",
+    "description": "Explore convolutional neural networks (CNNs) by sliding a filter, adjusting stride and padding, testing pooling boundaries and counting shared weights.",
     "keywords": [
       "convolutional neural network",
       "cnn visualization",
@@ -92,11 +92,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/convolutional-neural-networks/",
     "ogTitle": "CNN Visualization: Convolutional Neural Networks | SeeingML",
-    "ogDescription": "Understand CNNs visually: slide 3x3 edge-detection filters over pixels, tune stride and padding, inspect max pooling, and see why CNNs beat MLPs on images.",
+    "ogDescription": "Explore convolutional neural networks (CNNs) by sliding a filter, adjusting stride and padding, testing pooling boundaries and counting shared weights.",
     "ogImage": "https://seeingml.com/og/convolutional-neural-networks.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "CNN Visualization: Convolutional Neural Networks | SeeingML",
-    "twitterDescription": "Understand CNNs visually: slide 3x3 edge-detection filters over pixels, tune stride and padding, inspect max pooling, and see why CNNs beat MLPs on images.",
+    "twitterDescription": "Explore convolutional neural networks (CNNs) by sliding a filter, adjusting stride and padding, testing pooling boundaries and counting shared weights.",
     "twitterImage": "https://seeingml.com/og/convolutional-neural-networks.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

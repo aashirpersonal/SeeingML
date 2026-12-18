@@ -5,9 +5,9 @@
   "slug": "llm-serving-engines",
   "title": "LLM Serving Engines: vLLM vs. SGLang vs. TensorRT-LLM",
   "shortTitle": "vLLM, SGLang & TRT-LLM",
-  "tagline": "See how PagedAttention eliminates 60% to 80% KV memory waste, why SGLang RadixAttention dominates multi-turn AI agents, and how vLLM, SGLang, TensorRT-LLM, and Ollama scale from 1 to 64 concurrent users.",
-  "overview": "An interactive visual guide to production LLM serving engines. Pack users into numbered 16-token KV lockers with PagedAttention, watch SGLang RadixAttention reuse glowing prefix branches across AI agents, and compare vLLM, SGLang, TensorRT-LLM, and Ollama side by side.",
-  "realWorldHook": "Your internal AI assistant works like magic for one user on Ollama. You ship it to a 25-person team on Monday morning, and suddenly every reply stalls in a 20-second waiting line while your expensive H100 GPU sits mostly idle.",
+  "tagline": "Two questions arrive with the same long document. What can a server reuse while the first answer streams?",
+  "overview": "Follow two requests through vLLM, SGLang and TensorRT-LLM. Compare paging, prefix lookup, batching and fused attention, then size a real queue.",
+  "realWorldHook": "Your assistant serves one teammate well. Now everyone submits a document at the same time.",
   "layout": "visual-story",
   "isFlagship": true,
   "wideStage": true,
@@ -16,61 +16,61 @@
     {
       "id": "lse-obj-1",
       "bloom": "understand",
-      "text": "Explain why single-user local runners like Ollama build long queues under multi-user API traffic and how vLLM PagedAttention plus continuous batching eliminate 60% to 80% KV cache fragmentation."
+      "text": "Identify how paging changes allocation."
     },
     {
       "id": "lse-obj-2",
       "bloom": "analyse",
-      "text": "Trace how SGLang RadixAttention indexes KV cache blocks in a live prefix tree with LRU leaf eviction and accelerates structured JSON tool calls with compressed finite-state-machine (FSM) decoding."
+      "text": "Analyze cache reuse across requests."
     },
     {
       "id": "lse-obj-3",
       "bloom": "understand",
-      "text": "Describe how TensorRT-LLM compiles ahead-of-time fused CUDA graphs and FP8/NVFP4 Tensor Core kernels to achieve peak NVIDIA datacenter throughput and lowest tail latency."
+      "text": "Distinguish batching, prefix matching and fused GPU operations when a second request arrives."
     },
     {
       "id": "lse-obj-4",
       "bloom": "apply",
-      "text": "Calculate maximum concurrent user sessions from usable VRAM, --gpu-memory-utilization, model weight footprint, and per-session KV cache size (FP16 vs FP8 KV)."
+      "text": "Estimate concurrent request capacity using an explicit cache budget."
     },
     {
       "id": "lse-obj-5",
       "bloom": "evaluate",
-      "text": "Select the right serving engine across Ollama, vLLM, SGLang, and TensorRT-LLM based on user concurrency, shared-prefix agent workloads, OS/hardware platform, and deployment effort."
+      "text": "Select a serving engine by measuring a representative workload."
     }
   ],
   "faq": [
     {
       "question": "vLLM vs Ollama: which should I use?",
-      "answer": "Use Ollama for single-user local development, laptops, Macs, Windows desktops, and quick 1-command GGUF prototyping where 1 to 4 people use the model at a time. Switch to vLLM the moment you serve 8 to 64+ concurrent users on Linux NVIDIA or AMD GPUs: vLLM PagedAttention and continuous batching deliver 5x to 12x higher aggregate throughput and eliminate multi-second waiting queues."
+      "answer": "Start with Ollama for a simple local API. Evaluate vLLM when shared traffic makes scheduling and queue time important. Test the request mix you actually expect."
     },
     {
       "question": "vLLM vs SGLang: what is the difference?",
-      "answer": "Both vLLM and SGLang are open-source Linux production LLM servers using Safetensors weights and continuous batching. vLLM leads on broadest day-one model ecosystem support and battle-tested enterprise integrations. SGLang leads on AI agents, multi-turn chat, branching RAG, and structured JSON output thanks to its native RadixAttention prefix tree (automatic cross-request KV reuse) and compressed FSM jump-forward JSON decoding."
+      "answer": "Both support batching and prefix caching. vLLM exposes a block-based cache manager. SGLang uses a radix tree to track common prefixes. Test both on the same workload."
     },
     {
       "question": "What is PagedAttention in vLLM?",
-      "answer": "PagedAttention is vLLM's virtual-memory KV cache manager inspired by operating system RAM paging. Instead of reserving one giant contiguous slab of VRAM for each user's worst-case maximum context length (which wastes 60% to 80% of KV memory), PagedAttention allocates tiny fixed-size 16-token pages on demand anywhere in VRAM and tracks them through a lightweight page table, fitting 3x to 4x more concurrent users on the exact same GPU."
+      "answer": "PagedAttention lets the engine store a sequence in separate fixed-size blocks. A sequence can grow without reserving its maximum space upfront. Its last block may have unused slots."
     },
     {
       "question": "What is RadixAttention in SGLang?",
-      "answer": "RadixAttention stores cached KV cache blocks inside a live Radix Tree (compressed prefix tree) in GPU memory instead of discarding a request's KV tensors after it finishes. Whenever new multi-turn chats, AI agents, or RAG queries share an identical system prompt, tool schema, or document prefix, SGLang reuses those glowing cached tree branches automatically with zero prefill compute, and uses Least Recently Used (LRU) leaf eviction when VRAM fills."
+      "answer": "RadixAttention indexes cached state by shared token prefixes. A matching resident prefix can avoid repeating part of prefill."
     },
     {
       "question": "When is TensorRT-LLM worth using over vLLM or SGLang?",
-      "answer": "TensorRT-LLM is worth the extra engineering effort when you run large-scale, stable NVIDIA datacenter fleets (H100, H200, B200, or GB200) where squeezing out an extra 15% to 25% peak FP8 or NVFP4 throughput and lowest P99 latency directly saves tens of thousands of dollars per month. For teams that swap models frequently or want instant Hugging Face launches with zero compile step, vLLM and SGLang are usually faster to operate."
+      "answer": "Consider it on supported NVIDIA systems when the intended model, precision and deployment constraints match the available kernels. Benchmark the complete service."
     },
     {
-      "question": "Why do vLLM and SGLang use Safetensors, FP8, and AWQ instead of GGUF?",
-      "answer": "GGUF was designed for single-user desktop flexibility across CPUs, Macs, and consumer GPUs, packing mixed bit-widths that dequantize efficiently at batch size 1. Production servers like vLLM and SGLang run large concurrent batches on datacenter GPUs, where Safetensors checkpoints in native FP8, NVFP4, MXFP4, or Marlin-kernel AWQ INT4 execute directly on high-throughput matrix Tensor Cores with vastly superior multi-user scaling."
+      "question": "Which model files can a serving engine load?",
+      "answer": "Support depends on the model architecture, packing and available kernels. Check the specific release before converting or downloading weights."
     },
     {
       "question": "What does --gpu-memory-utilization 0.90 mean in vLLM?",
-      "answer": "Setting --gpu-memory-utilization 0.90 tells vLLM to claim 90% of your GPU's total VRAM right at startup: it loads the model weights first, sets aside activation scratchpad space, and pre-allocates EVERY remaining gigabyte up to that 90% ceiling into its PagedAttention KV page pool. Seeing 90% VRAM used in nvidia-smi with zero active users is completely normal and expected."
+      "answer": "A value of 0.90 targets ninety percent of device memory for the executor. Weights and runtime allocations share that allowance with KV cache."
     },
     {
       "question": "Can I run vLLM or SGLang on Windows or Mac?",
-      "answer": "vLLM and SGLang are built primarily for Linux servers with NVIDIA CUDA or AMD ROCm GPUs (and Linux-based AI boxes like NVIDIA DGX Spark). While experimental CPU/WSL2 or MLX-adjacent builds exist for testing, on macOS Apple Silicon or a Windows gaming laptop with 8 GB to 16 GB VRAM you will get dramatically smoother setup and speed using native local engines like llama.cpp, Ollama, LM Studio, Apple MLX, or Strata."
+      "answer": "On Windows the documented vLLM route uses a compatible Linux distribution under WSL. On Apple silicon, check vLLM-Metal or the SGLang MLX backend against your macOS version and model. Either computer can also act as a client to a supported server."
     }
   ],
   "sections": [
@@ -78,7 +78,7 @@
       "id": "llm-serving-engines-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 9,
+      "estimatedMinutes": 20,
       "contentPath": "sections/01-story.mdx",
       "title": "LLM Serving Engines: vLLM vs. SGLang vs. TensorRT-LLM"
     },
@@ -92,13 +92,13 @@
     }
   ],
   "order": 8,
-  "estimatedMinutes": 10,
+  "estimatedMinutes": 21,
   "difficulty": "intermediate",
   "previousChapterId": "local-llm-engines",
   "nextChapterId": null,
   "seo": {
-    "title": "vLLM vs SGLang vs TensorRT-LLM vs Ollama Explained | SeeingML",
-    "description": "Compare vLLM, SGLang, TensorRT-LLM, and Ollama visually. Explore PagedAttention KV blocks, RadixAttention prefix trees, and 1 to 64 user concurrency.",
+    "title": "vLLM vs SGLang vs TensorRT-LLM vs Ollama | SeeingML",
+    "description": "Follow two requests through vLLM, SGLang and TensorRT-LLM. Compare paging, prefix lookup, batching and fused attention, then size a real queue.",
     "keywords": [
       "vllm",
       "sglang",
@@ -112,12 +112,12 @@
       "gpu memory utilization vllm"
     ],
     "canonicalUrl": "https://seeingml.com/learn/llm-serving-engines/",
-    "ogTitle": "vLLM vs SGLang vs TensorRT-LLM vs Ollama Explained | SeeingML",
-    "ogDescription": "Compare vLLM, SGLang, TensorRT-LLM, and Ollama visually. Explore PagedAttention KV blocks, RadixAttention prefix trees, and 1 to 64 user concurrency.",
+    "ogTitle": "vLLM vs SGLang vs TensorRT-LLM vs Ollama | SeeingML",
+    "ogDescription": "Follow two requests through vLLM, SGLang and TensorRT-LLM. Compare paging, prefix lookup, batching and fused attention, then size a real queue.",
     "ogImage": "https://seeingml.com/og/llm-serving-engines.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "vLLM vs SGLang vs TensorRT-LLM vs Ollama Explained | SeeingML",
-    "twitterDescription": "Compare vLLM, SGLang, TensorRT-LLM, and Ollama visually. Explore PagedAttention KV blocks, RadixAttention prefix trees, and 1 to 64 user concurrency.",
+    "twitterTitle": "vLLM vs SGLang vs TensorRT-LLM vs Ollama | SeeingML",
+    "twitterDescription": "Follow two requests through vLLM, SGLang and TensorRT-LLM. Compare paging, prefix lookup, batching and fused attention, then size a real queue.",
     "twitterImage": "https://seeingml.com/og/llm-serving-engines.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -129,5 +129,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-13T00:00:00Z",
-  "updatedAt": "2026-12-13T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

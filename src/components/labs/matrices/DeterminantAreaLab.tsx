@@ -478,9 +478,8 @@ export function DeterminantAreaLab() {
             </>
           ) : bothNegative ? (
             <>
-              <strong className="text-[var(--color-domain-4)]">Double Flip = 180° Spin (det = +{det.toFixed(2)})!</strong>{' '}
-              Flipping BOTH width and height negative cancels the mirror effect: spinning the page upside-down recovers
-              a normal forward <strong className="text-[var(--color-text)]">F</strong>! Area scaled by{' '}
+              <strong className="text-[var(--color-domain-4)]">Orientation preserved (det = +{det.toFixed(2)})!</strong>{' '}
+              Flipping both axes restores the orientation of the letter F. Shear and stretch can still change its shape. Area scaled by{' '}
               <strong className="text-[var(--color-text)]">{area.toFixed(2)}×</strong>.
             </>
           ) : (

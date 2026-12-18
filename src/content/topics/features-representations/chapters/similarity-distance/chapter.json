@@ -5,8 +5,8 @@
   "slug": "similarity-distance",
   "title": "Euclidean Distance & Cosine Similarity",
   "shortTitle": "Distance & Cosine Similarity",
-  "tagline": "How recommenders, search engines, and AI embeddings measure closeness, and why high dimensions distort everyday geometry.",
-  "overview": "An interactive visual guide to feature vectors, Euclidean and Manhattan distance, Cosine similarity, and the Curse of Dimensionality. Drag a song mood vector across feature space, compare L1 vs. L2 vs. L-infinity unit balls, see why text search relies on Cosine angle instead of Euclidean distance, and watch distances concentrate as feature counts climb.",
+  "tagline": "A short post and a long report cover the same match. Why might a recipe look closer to the post?",
+  "overview": "Compare Euclidean, Manhattan and Chebyshev distances on a street grid. Then rank a short post, a match report and a recipe by vector direction.",
   "realWorldHook": "A short tweet about a football match and a 2,000-word match report talk about the exact same game, yet straight-line distance thinks they are worlds apart. How do AI search engines tell they match?",
   "layout": "visual-story",
   "isFlagship": true,
@@ -25,30 +25,30 @@
     {
       "id": "sd-obj-3",
       "bloom": "analyse",
-      "text": "Explain why Cosine Similarity ignores vector length and dominates text search, RAG, and neural embeddings."
+      "text": "Explain when cosine similarity preserves a document ranking as length changes and when direction alone loses information."
     },
     {
       "id": "sd-obj-4",
       "bloom": "understand",
-      "text": "Describe the Curse of Dimensionality (distance concentration and outer-shell volume collapse) as feature count grows."
+      "text": "Explain why distances can concentrate as independent noise features accumulate and distinguish that from volume concentrating in a ball’s outer shell."
     }
   ],
   "faq": [
     {
       "question": "What is cosine similarity in plain English?",
-      "answer": "Cosine similarity measures the cosine of the angle between two vectors, ignoring their lengths. A score of +1 means two vectors point in the exact same direction, 0 means they are perpendicular (unrelated), and -1 means they point in opposite directions."
+      "answer": "It measures how closely two nonzero vectors point in the same direction. A score of 1 means aligned, 0 means perpendicular and −1 means opposite. What that implies about the items depends on how you represented them."
     },
     {
       "question": "Can cosine similarity be negative or greater than 1?",
-      "answer": "Cosine similarity can never exceed +1 because the cosine of any angle lies between -1 and +1. It can be negative (down to -1) whenever embeddings contain negative coordinates and point in opposite semantic directions, though bag-of-words counts with only non-negative numbers stay between 0 and +1."
+      "answer": "It ranges from −1 to 1. A negative dot product gives a negative cosine, which means the angle exceeds 90 degrees. Two nonzero vectors containing only nonnegative counts cannot have a negative cosine."
     },
     {
       "question": "What is the difference between Euclidean distance and Manhattan distance?",
-      "answer": "Euclidean distance (L2) measures the straight diagonal line between two points, as the crow flies. Manhattan distance (L1) adds up axis-by-axis steps like driving around city blocks, making it less sensitive to single-feature spikes in high dimensions."
+      "answer": "Euclidean distance takes the square root of the sum of squared coordinate differences. Manhattan distance adds absolute differences. A move four blocks east and three north measures five by Euclidean distance and seven by Manhattan distance."
     },
     {
-      "question": "Why do text search and LLM embeddings use Cosine Similarity instead of Euclidean distance?",
-      "answer": "Cosine Similarity measures the angle between two vectors rather than their lengths. A 20-word tweet and a 2,000-word article on the exact same topic point in the same direction (Cosine = 1.0), whereas Euclidean distance penalizes the difference in document length."
+      "question": "When should I use cosine similarity for text embeddings?",
+      "answer": "Use the scoring rule recommended for your embedding model. Cosine ignores positive rescaling and works well when direction carries relevance. If vector length also carries useful information, compare other scores on queries with known results."
     },
     {
       "question": "What is a feature vector in machine learning?",
@@ -56,7 +56,7 @@
     },
     {
       "question": "What is the Curse of Dimensionality in simple terms?",
-      "answer": "When you add dozens or hundreds of feature columns, the volume of space grows exponentially while your dataset stays fixed. Almost every point becomes isolated near the outer edges, and the gap between your nearest neighbor and farthest neighbor shrinks toward zero."
+      "answer": "Adding independent noisy features can make the nearest and farthest distances look similar relative to their size. Real data may occupy a much smaller set of directions, so check actual neighbour rankings."
     },
     {
       "question": "When are Euclidean distance and Cosine distance equivalent?",
@@ -68,7 +68,7 @@
       "id": "sd-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 11,
       "contentPath": "sections/01-story.mdx",
       "title": "Distance Metrics and Cosine Similarity Explained Visually"
     },
@@ -82,13 +82,13 @@
     }
   ],
   "order": 3,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 12,
   "difficulty": "foundational",
   "previousChapterId": "normalisation-scaling",
   "nextChapterId": "feature-engineering",
   "seo": {
-    "title": "Euclidean Distance & Cosine Similarity Guide | SeeingML",
-    "description": "Visualize Euclidean distance, Manhattan L1, and cosine similarity in 4 interactive labs, and see why high dimensions trigger the curse of dimensionality.",
+    "title": "Euclidean Distance vs Cosine Similarity | SeeingML",
+    "description": "Compare Euclidean, Manhattan and Chebyshev distances on a street grid. Then rank a short post, a match report and a recipe by vector direction.",
     "keywords": [
       "euclidean distance",
       "cosine similarity",
@@ -98,12 +98,12 @@
       "vector similarity"
     ],
     "canonicalUrl": "https://seeingml.com/learn/similarity-distance/",
-    "ogTitle": "Euclidean Distance & Cosine Similarity Guide | SeeingML",
-    "ogDescription": "Visualize Euclidean distance, Manhattan L1, and cosine similarity in 4 interactive labs, and see why high dimensions trigger the curse of dimensionality.",
+    "ogTitle": "Euclidean Distance vs Cosine Similarity | SeeingML",
+    "ogDescription": "Compare Euclidean, Manhattan and Chebyshev distances on a street grid. Then rank a short post, a match report and a recipe by vector direction.",
     "ogImage": "https://seeingml.com/og/similarity-distance.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Euclidean Distance & Cosine Similarity Guide | SeeingML",
-    "twitterDescription": "Visualize Euclidean distance, Manhattan L1, and cosine similarity in 4 interactive labs, and see why high dimensions trigger the curse of dimensionality.",
+    "twitterTitle": "Euclidean Distance vs Cosine Similarity | SeeingML",
+    "twitterDescription": "Compare Euclidean, Manhattan and Chebyshev distances on a street grid. Then rank a short post, a match report and a recipe by vector direction.",
     "twitterImage": "https://seeingml.com/og/similarity-distance.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -115,5 +115,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

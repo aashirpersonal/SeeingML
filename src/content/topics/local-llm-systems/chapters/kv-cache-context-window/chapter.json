@@ -5,9 +5,9 @@
   "slug": "kv-cache-context-window",
   "title": "KV Cache & Context Window Explained: Memory Cliffs, GQA & MLA",
   "shortTitle": "KV Cache & Context Cliffs",
-  "tagline": "See why a 20 GB model crashes a 24 GB GPU when you paste a long document, how GQA, Sliding Window Attention, MLA, and Hybrid SSM shrink KV memory up to 40x, and how FlashAttention plus Q8/Q4 KV quantization rescue OOM rigs.",
-  "overview": "An interactive visual guide to LLM KV cache and context windows. Watch sticky-note KV caching vs. slow re-reading, drag chat length across a 24 GB GPU OOM cliff, compare MHA, GQA, Sliding Window Attention, MLA, and Hybrid SSM side by side, and see how FlashAttention plus FP8/Q4 KV quantization rescue OOM crashes.",
-  "realWorldHook": "You download Qwen 3 32B Q4_K_M (19.9 GB) onto a 24 GB RTX 4090 and short chats fly at 36 tok/s. Then you paste a 32K-token codebase and the GPU instantly crashes with CUDA Out-Of-Memory. Where did the extra 8 GB of VRAM usage come from?",
+  "tagline": "The model fits. The conversation does not. Find the first token that takes a 24 GiB card over budget.",
+  "overview": "Calculate KV cache memory, find the context length that exceeds your VRAM budget, and compare GQA, sliding windows, MLA and cache quantization.",
+  "realWorldHook": "Your short chat works, then a long document needs 8 GiB for its cache alone. What changed?",
   "layout": "visual-story",
   "isFlagship": true,
   "wideStage": true,
@@ -16,57 +16,65 @@
     {
       "id": "kvc-obj-1",
       "bloom": "understand",
-      "text": "Explain what Key (K) and Value (V) tensors store in an LLM KV cache and why caching turns quadratic O(N^2) token recomputation into linear O(N) work."
+      "text": "Explain which attention calculations a cache lets the decoder reuse."
     },
     {
       "id": "kvc-obj-2",
       "bloom": "analyse",
-      "text": "Diagnose context-window Out-Of-Memory (OOM) cliffs by calculating how KV cache VRAM scales linearly with sequence length and batch size on consumer GPUs."
+      "text": "Calculate a single-stream memory threshold using consistent units."
     },
     {
       "id": "kvc-obj-3",
       "bloom": "evaluate",
-      "text": "Compare KV memory compression across MHA (Llama 2), GQA (Llama 3 / Qwen 3), Sliding Window Attention (Gemma 3/4), MLA (DeepSeek R1), and Hybrid SSM / DeltaNet (Qwen 4)."
+      "text": "Distinguish grouped, windowed, latent and recurrent storage."
     },
     {
       "id": "kvc-obj-4",
       "bloom": "understand",
-      "text": "Explain how FlashAttention tiles Q, K, and V inside ultra-fast on-chip GPU SRAM to eliminate giant O(N^2) HBM score matrices while producing mathematically identical outputs."
+      "text": "Separate temporary attention workspace from persistent cache."
     },
     {
       "id": "kvc-obj-5",
       "bloom": "apply",
-      "text": "Configure FP8/Q8/Q4 KV cache quantization, context sizing, and host-RAM KV offloading in llama.cpp, Ollama, vLLM, and SGLang to prevent OOM crashes without sacrificing quality."
+      "text": "Test a smaller context or lower cache precision and state the trade-off."
     }
   ],
   "faq": [
     {
       "question": "What is KV cache in simple terms?",
-      "answer": "KV cache (Key-Value cache) is a short-term notepad inside GPU memory where an LLM saves two math vectors (a Key label and a Value meaning) for every past token in your conversation. Instead of re-reading your entire prompt from word 1 before generating every next word, the model simply checks its saved sticky notes and computes only 1 new note per generated token."
+      "answer": "A language model saves a key and a value for each earlier token in attention layers. A new query compares with the keys and combines the values. The model can therefore use the earlier text without processing it all again."
     },
     {
       "question": "Why does my LLM crash with OOM at long context?",
-      "answer": "Model weights stay fixed in size, but the KV cache grows linearly with every token in your context window and multiplies by your batch size. For example, Qwen 3 32B Q4_K_M takes 19.9 GB for weights on a 24 GB RTX 4090 (23.0 GB usable), leaving just 2.6 GB for KV notes. At FP16 precision (256 MB per 1K tokens), raising context past 10K to 32K pushes KV cache to 8.0 GB and triggers an instant CUDA Out-Of-Memory crash."
+      "answer": "Model weights can fit while their working memory and growing cache exceed free VRAM. With 2.6 GiB left for Qwen3-32B, an 8K FP16 cache fits at 2 GiB but a 16K cache needs 4 GiB. A large reservation can fail at startup even with a short prompt."
     },
     {
       "question": "How much VRAM does KV cache use?",
-      "answer": "KV cache VRAM equals 2 x layers x kv_heads x head_dim x seq_len x batch x bytes_per_element. In FP16 (2 bytes), Llama 3.1 8B uses 128 MB per 1K tokens (16.0 GB at 128K), Qwen 3 32B uses 256 MB per 1K (32.0 GB at 128K), Llama 3.3 70B uses 320 MB per 1K (40.0 GB at 128K), DeepSeek R1 671B with MLA uses just 69 MB per 1K (8.6 GB at 128K), and Qwen 4 35B-A3B Hybrid SSM uses only 20 MB per 1K (2.65 GB at 128K)."
+      "answer": "For equal-width full attention, multiply 2 × layers × KV heads × head width × bytes per number × total stored tokens. With 16-bit keys and values at 32K, Llama 3.1 8B needs 4 GiB, Qwen3-32B needs 8 GiB and Llama 3.1 70B needs 10 GiB before overhead."
     },
     {
       "question": "What is the difference between MHA, GQA, and MLA?",
-      "answer": "Multi-Head Attention (MHA, used in Llama 2) stores a separate Key and Value head for every single Query head. Grouped-Query Attention (GQA, used in Llama 3 and Qwen 3) lets 4 to 8 Query heads share 1 KV head, cutting KV memory by 4x to 8x. Multi-Head Latent Attention (MLA, used in DeepSeek R1/V4) compresses all Keys and Values into one tiny 512-dim latent vector before caching, shrinking KV memory by over 93% compared to MHA."
+      "answer": "MHA stores separate keys and values per query head. GQA shares them across groups. MLA can store a compressed representation, depending on the implementation."
     },
     {
       "question": "What is Sliding Window Attention?",
-      "answer": "Sliding Window Attention (SWA) limits most Transformer layers to attend only to the most recent W tokens (such as 1,024 tokens in Gemma 3 27B), dropping older KV sticky notes once they slide past the window so local-layer KV VRAM stays capped forever. Interleaving 1 global full-attention layer after every 5 local SWA layers preserves long-document recall while cutting 128K KV cache by roughly 6x."
+      "answer": "Local layers attend within a recent window. Their cache can stop growing when the runtime discards older entries. Global layers can still grow."
     },
     {
       "question": "Does KV cache quantization hurt quality?",
-      "answer": "Quantizing the KV cache from FP16 to FP8 or Q8_0 cuts KV VRAM roughly in half with virtually zero noticeable quality loss (~99.8% retention), making 8-bit KV cache a safe everyday default. Dropping further to Q4_0 saves ~3.6x memory, which rescues tight 16 GB or 24 GB GPUs at 32K to 128K context, though very dense needle-in-a-haystack code or math retrieval can show minor accuracy drops."
+      "answer": "It can. A Qwen3-32B cache at 32K falls from 8 GiB with FP16 to 4.25 GiB with Q8_0 or 2.25 GiB with Q4_0. Test the same retrieval task with a known answer at several positions. If lower precision loses matches, try a higher precision or shorten the prompt."
     },
     {
       "question": "What does FlashAttention actually do?",
-      "answer": "FlashAttention reorders attention math into small tiles that fit inside ultra-fast on-chip GPU SRAM (~19 TB/s) instead of writing a massive N x N attention score matrix back and forth to slower HBM VRAM (~1 TB/s). It produces the exact same mathematical output with zero approximation, speeds up long-context prefill by 2x to 4x, slashes temporary attention memory from O(N^2) to O(N), and enables quantized V-cache kernels in llama.cpp."
+      "answer": "It processes attention in tiles and accumulates the result on chip, avoiding a large temporary score matrix. Previously saved keys and values still take space."
+    },
+    {
+      "question": "Does a 128K context window reserve 128K tokens of VRAM immediately?",
+      "answer": "That depends on the runtime. A static cache can reserve the whole capacity up front. A dynamic cache grows as tokens arrive. A paged server can reserve a pool and assign blocks to individual requests as needed. Check the startup allocation and free block count."
+    },
+    {
+      "question": "Should I offload the KV cache to system RAM?",
+      "answer": "Try it if the required history exceeds GPU memory and reducing precision loses important details. Compare the same long reply with and without offloading at a length both can run. Extra transfers and CPU work may slow every generation step."
     }
   ],
   "sections": [
@@ -74,7 +82,7 @@
       "id": "kv-cache-context-window-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 9,
+      "estimatedMinutes": 16,
       "contentPath": "sections/01-story.mdx",
       "title": "KV Cache & Context Window Explained: Memory Cliffs, GQA & MLA"
     },
@@ -88,13 +96,13 @@
     }
   ],
   "order": 3,
-  "estimatedMinutes": 10,
+  "estimatedMinutes": 17,
   "difficulty": "foundational",
   "previousChapterId": "llm-quantization",
   "nextChapterId": "llm-inference-prefill-decode",
   "seo": {
-    "title": "What Is KV Cache? Context Window & GQA vs MLA | SeeingML",
-    "description": "Understand LLM KV cache, context window OOM cliffs, GQA vs MLA, Sliding Window Attention, FlashAttention, and FP8/Q4 KV quantization with 2 interactive labs.",
+    "title": "KV Cache & Context Windows | GQA vs MLA | SeeingML",
+    "description": "Calculate KV cache memory, find the context length that exceeds your VRAM budget, and compare GQA, sliding windows, MLA and cache quantization.",
     "keywords": [
       "kv cache",
       "what is kv cache",
@@ -107,12 +115,12 @@
       "why does llm run out of vram"
     ],
     "canonicalUrl": "https://seeingml.com/learn/kv-cache-context-window/",
-    "ogTitle": "What Is KV Cache? Context Window & GQA vs MLA | SeeingML",
-    "ogDescription": "Understand LLM KV cache, context window OOM cliffs, GQA vs MLA, Sliding Window Attention, FlashAttention, and FP8/Q4 KV quantization with 2 interactive labs.",
+    "ogTitle": "KV Cache & Context Windows | GQA vs MLA | SeeingML",
+    "ogDescription": "Calculate KV cache memory, find the context length that exceeds your VRAM budget, and compare GQA, sliding windows, MLA and cache quantization.",
     "ogImage": "https://seeingml.com/og/kv-cache-context-window.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "What Is KV Cache? Context Window & GQA vs MLA | SeeingML",
-    "twitterDescription": "Understand LLM KV cache, context window OOM cliffs, GQA vs MLA, Sliding Window Attention, FlashAttention, and FP8/Q4 KV quantization with 2 interactive labs.",
+    "twitterTitle": "KV Cache & Context Windows | GQA vs MLA | SeeingML",
+    "twitterDescription": "Calculate KV cache memory, find the context length that exceeds your VRAM budget, and compare GQA, sliding windows, MLA and cache quantization.",
     "twitterImage": "https://seeingml.com/og/kv-cache-context-window.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -124,5 +132,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-13T00:00:00Z",
-  "updatedAt": "2026-12-13T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

@@ -1,3 +1,4 @@
+import { SceneStatus } from '../SceneStatus';
 import { useMemo } from 'react';
 import {
   CLUSTERS,
@@ -11,7 +12,7 @@ import {
 } from '@lib/utils/vectorDbEngine';
 import type { IndexVisualMode } from './HnswThreeScene';
 
-interface HnswFallbackSvgProps {
+interface HnswFallbackSvgProps extends React.ComponentProps<typeof SceneStatus> {
   mode: IndexVisualMode;
   hnsw: HnswIndex;
   ivf: IvfIndex;
@@ -20,6 +21,7 @@ interface HnswFallbackSvgProps {
   flatResult: FlatSearchResult;
   ivfResult: IvfSearchResult;
   activeStep: number;
+  showWinners: boolean;
   isLight: boolean;
   onSelectDoc: (doc: VectorDoc) => void;
 }
@@ -29,6 +31,8 @@ interface HnswFallbackSvgProps {
  * or GPU context is lost. Driven by the exact same deterministic vectorDbEngine state.
  */
 export function HnswFallbackSvg({
+  failure,
+  retry,
   mode,
   hnsw,
   ivf,
@@ -37,6 +41,7 @@ export function HnswFallbackSvg({
   flatResult,
   ivfResult,
   activeStep,
+  showWinners,
   isLight,
   onSelectDoc,
 }: HnswFallbackSvgProps) {
@@ -69,9 +74,7 @@ export function HnswFallbackSvg({
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center bg-[var(--color-bg)] p-2">
-      <div className="mb-1 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-0.5 text-[10px] font-medium text-[var(--color-text-subtle)]">
-        2.5D Interactive Fallback View (WebGL unavailable on this browser)
-      </div>
+      <SceneStatus failure={failure} retry={retry} />
       <svg
         viewBox="0 0 840 480"
         className="h-full max-h-[520px] w-full"
@@ -167,7 +170,7 @@ export function HnswFallbackSvg({
             const doc = hnsw.docs[docId];
             const pt = isoProject(doc.x, doc.z, l);
             const cMeta = CLUSTERS[doc.clusterId];
-            const isWin = l === 0 && winnerSet.has(docId);
+            const isWin = showWinners && l === 0 && winnerSet.has(docId);
             const dimmed = mode === 'ivf' && !probedSet.has(docId) && !isWin;
             return (
               <circle

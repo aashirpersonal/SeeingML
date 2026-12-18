@@ -41,14 +41,15 @@ export function ResidualRelayLab() {
     };
   }, [nRounds]);
 
+  const morning = state.items.find((point) => point.hour === 8)!;
   const explain =
     nRounds === 0
-      ? `Start (0 Trees): before growing a single tree, Gradient Boosting begins with one flat average guess (${state.baseGuess} bikes/hr). Look at the giant green and red leftover mistake bars below (Avg Miss: ${state.rmse} bikes)!`
+      ? `Every hour starts with the same forecast of ${state.baseGuess} bikes. A positive bar means more people rented bikes than the model predicted.`
       : nRounds === 1
-        ? `Tree #1 joins the relay: Tree #1 does NOT predict raw bike rentals directly. It predicts the leftover mistakes from Start (0), lifting morning and evening rush hours up and pulling quiet hours down (Avg Miss drops to ${state.rmse} bikes).`
-        : nRounds <= 4
-          ? `${nRounds} Trees in the relay: each fresh shallow tree targets only the leftover errors the previous team missed. Watch the bottom mistake bars shrink toward zero (Avg Miss: ${state.rmse} bikes)!`
-          : `${nRounds} Trees in the relay: by chaining tiny corrective trees one after another, simple step-shaped trees bend smoothly around both rush-hour peaks, dropping Avg Miss (RMSE) to ${state.rmse} bikes.`;
+        ? 'The first tree fits the gaps left by the flat forecast. Compare the third bar with the overall error before adding the next tree.'
+        : nRounds === 2
+          ? 'The overall error fell, but the 8 am bar grew. A shared correction can help the group while making one hour worse.'
+          : 'Each new tree fits the remaining errors. Look for an hour where the bar has crossed zero. The model now misses in the opposite direction.';
 
   const treeWord = nRounds === 1 ? 'Tree' : 'Trees';
 
@@ -58,12 +59,12 @@ export function ResidualRelayLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: The Residual Relay (Each New Tree Fixes Leftover Errors)
+            Interactive Lab 1: The Residual Relay (How Trees Learn from Errors)
           </span>
         </div>
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
-          Trees: <strong className="text-[var(--color-accent-text)]">{nRounds}</strong> · Avg Miss (RMSE):{' '}
+          Trees: <strong className="text-[var(--color-accent-text)]">{nRounds}</strong> · Training RMSE:{' '}
           <strong className="text-[var(--color-text)]">{state.rmse} bikes</strong>
         </span>
       </div>
@@ -240,7 +241,9 @@ export function ResidualRelayLab() {
           aria-live="polite"
           className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
-          {explain}
+          {explain}{' '}
+          <strong>8 am</strong> · {morning.rentals} actual · {morning.pred.toFixed(1)} forecast ·{' '}
+          {morning.res > 0 ? '+' : ''}{morning.res} residual
         </div>
       </div>
     </div>

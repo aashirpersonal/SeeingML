@@ -5,9 +5,9 @@
   "slug": "transformers",
   "title": "Transformer Architecture & KV Cache",
   "shortTitle": "Transformers & KV Cache",
-  "tagline": "Step inside the complete blueprint powering GPT, Claude, and Gemini: Pre-Norm blocks, RoPE positional encoding, Encoder vs. Decoder families, and KV Caching.",
-  "overview": "An interactive visual guide to the Transformer architecture ('Attention Is All You Need'). Click inside a modern Pre-Norm Transformer block, prove why Attention needs Positional Encoding / RoPE on 'Dog bites man', compare BERT vs. T5 vs. GPT/Gemini families, and inspect O(N^2) context costs and KV Caching.",
-  "realWorldHook": "Think of a Transformer layer as a two-step brainstorm: first Self-Attention holds a quick group meeting so words swap clues across the page, then each word steps into its own private MLP booth to think and recall facts.",
+  "tagline": "Follow one token through a Transformer block, swap its position and see which work a KV cache can reuse.",
+  "overview": "Trace attention, normalization, residual connections and a feed-forward network inside a Transformer. Swap words to test position information, then compare how encoders and decoders use context and storage.",
+  "realWorldHook": "Swap the nouns in “dog bites man”. What would let a model notice who did the biting if the middle word stayed in place?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,48 +15,48 @@
     {
       "id": "tf-obj-1",
       "bloom": "understand",
-      "text": "Explain the four subcomponents inside a modern Pre-Norm Transformer block (RMSNorm, Multi-Head Attention, Residual Skip Highways, and SwiGLU Feed-Forward MLP)."
+      "text": "Trace one token through a pre-norm block with attention, RMSNorm, residual additions and a SwiGLU feed-forward network."
     },
     {
       "id": "tf-obj-2",
       "bloom": "analyse",
-      "text": "Demonstrate why bare Self-Attention is permutation invariant and how Sinusoidal Positional Encodings and RoPE inject relative token order."
+      "text": "Predict how unmasked attention without positional information permutes its outputs when input tokens move, and explain where RoPE introduces relative position."
     },
     {
       "id": "tf-obj-3",
       "bloom": "apply",
-      "text": "Choose between Encoder-Only (BERT/embeddings), Encoder-Decoder (T5/Whisper), and Decoder-Only (GPT/Claude/Gemini/Llama) architectures for real tasks."
+      "text": "Compare how BERT, T5 and GPT-style models use context for classification, translation and generation."
     },
     {
       "id": "tf-obj-4",
       "bloom": "evaluate",
-      "text": "Explain why full Self-Attention scales quadratically O(N^2) with context length and how KV Caching trades GPU VRAM for 100x faster token-by-token generation."
+      "text": "Compare quadratic full attention with the linear number of scores for one cached decode step and explain how the cache grows."
     }
   ],
   "faq": [
     {
       "question": "What is KV Cache in an LLM and how does it work?",
-      "answer": "During autoregressive generation, every new token attends back to all previous tokens' Key (K) and Value (V) vectors. Instead of recomputing K and V for the whole prompt on every generated word (O(N^2) redundant work), KV Caching stores past K and V tensors in GPU memory so each new token only computes one fresh K/V row."
+      "answer": "A causal decoder can retain the keys and values from earlier tokens at each layer. When a new token arrives, the model computes its own keys and values and uses its query to read the cache."
     },
     {
       "question": "What is KV cache quantization and why does it matter?",
-      "answer": "Long prompts and large batch sizes can push the KV Cache into tens of gigabytes of GPU VRAM. Quantizing cached K/V values from 16-bit floats down to 8-bit or 4-bit numbers (alongside Grouped-Query Attention) shrinks VRAM usage dramatically with minimal loss in answer quality."
+      "answer": "Quantization uses fewer bits for each cached key and value. It can save memory, with extra metadata or conversion work. Check output quality and speed on the intended workload."
     },
     {
       "question": "How does a Transformer block work in simple terms?",
-      "answer": "Every Transformer block alternates two complementary steps wrapped in Residual Skip Connections and Layer/RMS Normalization: (1) Multi-Head Self-Attention mixes context across different tokens, and (2) a Feed-Forward MLP processes each token individually to transform features and retrieve stored factual knowledge."
+      "answer": "In the illustrated block, attention combines information from other positions. The feed-forward network then transforms each position separately. Normalization controls the input scale and residual connections add each result back to its input."
     },
     {
       "question": "Why do Transformers need Positional Encoding or RoPE?",
-      "answer": "Unlike older sequential RNNs, Self-Attention compares all tokens simultaneously like an unordered set, so 'Dog bites man' and 'Man bites dog' produce identical scores unless position information is injected via Sinusoidal waves or Rotary Position Embeddings (RoPE)."
+      "answer": "Without a mask or position signal, reordering the inputs also reorders the output rows. The model has no separate indication of which seat a token occupies. A causal mask restricts the available context. Position encodings and RoPE give additional information about order."
     },
     {
-      "question": "What is the difference between BERT, T5, and GPT/Claude/Gemini?",
-      "answer": "BERT is Encoder-Only (bidirectional attention, great for search embeddings and classification). T5 and Whisper are Encoder-Decoder (read a full source input then generate a target output). GPT, Claude, Gemini, and Llama are Decoder-Only (causal left-to-right attention that scales cleanly into general-purpose assistants)."
+      "question": "How do BERT, T5 and GPT-style models differ?",
+      "answer": "BERT uses a bidirectional encoder. T5 combines an encoder and a causal decoder with cross-attention. A GPT-style text decoder uses one causal sequence for the prompt and continuation."
     },
     {
-      "question": "What is a KV Cache in LLM inference?",
-      "answer": "When generating an answer word by word, earlier tokens' Key and Value vectors never change in a causal Transformer. Saving those K and V tensors in GPU RAM (the KV Cache) avoids recomputing the entire conversation history on every single new output token."
+      "question": "Does a KV cache make long conversations free?",
+      "answer": "No. Each new token adds keys and values to a full-context cache. The next query still reads the earlier entries. Both cache size and the work for a single attention step grow with sequence length."
     },
     {
       "question": "Why are long context windows (like 128K or 1M tokens) expensive?",
@@ -68,7 +68,7 @@
       "id": "tf-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "The Transformer Architecture Explained Visually"
     },
@@ -82,7 +82,7 @@
     }
   ],
   "order": 3,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 11,
   "difficulty": "intermediate",
   "previousChapterId": "self-attention",
   "nextChapterId": "llm-text-generation",
@@ -117,5 +117,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-01T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

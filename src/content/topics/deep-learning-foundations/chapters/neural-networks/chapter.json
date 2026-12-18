@@ -5,9 +5,9 @@
   "slug": "neural-networks",
   "title": "Neural Networks & the Perceptron",
   "shortTitle": "Neural Networks",
-  "tagline": "Demystify neural networks from a single weighted switch to multi-layer perceptrons that solve XOR and approximate any curve.",
-  "overview": "An interactive visual guide to Neural Networks and the Multi-Layer Perceptron (MLP). Tune a single neuron's weights and bias live, discover why one perceptron fails on XOR while a 2-neuron hidden layer solves it cleanly, bend ReLU hinges onto a wavy curve, and inspect why deep layers beat wide flat networks.",
-  "realWorldHook": "A neural network sounds mysterious until you open it up and find a stack of tiny decision switches, each doing nothing fancier than multiplying clues by weights, adding a threshold bias, and passing its verdict forward.",
+  "tagline": "Two switches have four settings. How many straight cuts separate light from dark?",
+  "overview": "Build a neural network from a single perceptron. Try the XOR puzzle, fit a solar power curve with ReLUs and see how layers can reuse features.",
+  "realWorldHook": "A single decision line can separate beach days. Can it also tell when a pair of switches turns a light on?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -30,29 +30,29 @@
     {
       "id": "nn-obj-4",
       "bloom": "evaluate",
-      "text": "Explain why deep hierarchical networks (pixels -> edges -> parts -> objects) represent complex functions exponentially more efficiently than single wide shallow layers."
+      "text": "Explain how a deep network can reuse simpler features to represent some complex patterns efficiently."
     }
   ],
   "faq": [
     {
       "question": "What is a neural network in simple terms?",
-      "answer": "A neural network is a layered team of simple mathematical switches called neurons. Each neuron multiplies its input numbers by learned weights, adds a bias threshold, applies a bendy activation function, and passes its score to the next layer until the final layer outputs a prediction."
+      "answer": "A neural network uses connected layers to turn input numbers into a prediction. Each neuron combines the previous layer’s values using weights and a bias, then applies an activation function. Training adjusts the parameters to reduce a loss."
     },
     {
       "question": "What is the role of weights and bias inside a neuron?",
-      "answer": "Weights control how important each input clue is (and tilt the angle of the neuron's decision boundary), while the bias shifts the boundary up or down, acting like a strictness threshold for how strong the evidence must be before the neuron activates."
+      "answer": "Each weight tells you how much the score changes when one input rises by one unit, holding the others fixed. The bias adds the same amount to every score and shifts a threshold boundary without rotating it."
     },
     {
       "question": "Why did the XOR problem matter so much in neural network history?",
-      "answer": "In 1969, Marvin Minsky and Seymour Papert proved that a single-layer Perceptron can only draw one straight line, making it mathematically impossible to solve XOR (where diagonal corners share labels). Adding a Hidden Layer solved XOR cleanly and launched modern Multi-Layer Perceptrons (MLPs)."
+      "answer": "XOR puts matching labels on opposite corners. A single straight boundary cannot separate them, while two hidden units and an output can isolate the middle band. It is a small example of why learned intermediate features matter."
     },
     {
       "question": "What does the Universal Approximation Theorem actually say?",
-      "answer": "Proven by Cybenko (1989) and Hornik (1991), it guarantees that a neural network with just ONE sufficiently wide hidden layer and a non-linear activation (like ReLU or Sigmoid) can approximate any continuous function on a bounded domain to arbitrary precision."
+      "answer": "With a suitable activation such as ReLU, one sufficiently wide hidden layer can approximate a continuous function on a compact domain to any desired accuracy. This does not specify how much data or training will be needed."
     },
     {
       "question": "If one wide hidden layer can approximate anything, why do we build DEEP networks?",
-      "answer": "Approximating a complex real-world pattern like human faces with a single flat layer can require an astronomically huge number of neurons. Stacking multiple layers lets the network compose reusable hierarchies (edges -> shapes -> eyes -> faces) using exponentially fewer parameters."
+      "answer": "A network can reuse intermediate features such as edges to build larger shapes. For some functions this takes fewer units than a shallow representation. Depth alone does not predict accuracy."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "nn-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Neural Networks Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": null,
   "nextChapterId": "activation-functions",
   "seo": {
     "title": "Neural Network Visualization & Interactive Guide | SeeingML",
-    "description": "Explore neural networks visually: tilt a single perceptron, solve XOR with hidden layers, approximate curves with ReLU hinges, and inspect deep layers.",
+    "description": "Build a neural network from a single perceptron. Try the XOR puzzle, fit a solar power curve with ReLUs and see how layers can reuse features.",
     "keywords": [
       "neural networks",
       "neural network visualization",
@@ -92,11 +92,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/neural-networks/",
     "ogTitle": "Neural Network Visualization & Interactive Guide | SeeingML",
-    "ogDescription": "Explore neural networks visually: tilt a single perceptron, solve XOR with hidden layers, approximate curves with ReLU hinges, and inspect deep layers.",
+    "ogDescription": "Build a neural network from a single perceptron. Try the XOR puzzle, fit a solar power curve with ReLUs and see how layers can reuse features.",
     "ogImage": "https://seeingml.com/og/neural-networks.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Neural Network Visualization & Interactive Guide | SeeingML",
-    "twitterDescription": "Explore neural networks visually: tilt a single perceptron, solve XOR with hidden layers, approximate curves with ReLU hinges, and inspect deep layers.",
+    "twitterDescription": "Build a neural network from a single perceptron. Try the XOR puzzle, fit a solar power curve with ReLUs and see how layers can reuse features.",
     "twitterImage": "https://seeingml.com/og/neural-networks.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

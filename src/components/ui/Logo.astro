@@ -2,11 +2,52 @@
 interface Props {
   size?: 'sm' | 'md';
 }
-
 const { size = 'md' } = Astro.props;
-const textSizeClass = size === 'sm' ? 'text-lg' : 'text-xl';
 ---
 
-<a href="/" class={`inline-flex items-center no-underline ${textSizeClass}`}>
-  <span class="font-light text-[var(--color-text)]">Seeing</span><span class="font-bold tracking-tight text-[var(--color-accent-text)]">ML</span>
+<a href="/" class:list={['wordmark', size]} aria-label="SeeingML home">
+  <svg aria-hidden="true" width="40" height="36" viewBox="0 0 44 36" fill="none">
+    <path
+      d="M2 19C6 10 12 4 22 4c5 0 9 2 12 5C22 4 14 19 2 19Zm40-2c-4 9-10 15-20 15-5 0-9-2-12-5 12 5 20-10 32-10Z"
+      fill="var(--ink-accent)"
+    />
+    <circle
+      cx="22"
+      cy="18"
+      r="8.8"
+      fill="var(--ink-accent)"
+      stroke="var(--color-bg)"
+      stroke-width="2.4"
+    />
+    <circle cx="22" cy="18" r="4.1" fill="var(--color-bg)" />
+    <circle cx="25" cy="15" r="1.95" fill="var(--plot-mark)" />
+    <circle cx="37.6" cy="12" r="2.15" fill="var(--ink-accent)" />
+    <circle cx="6.4" cy="24" r="2.15" fill="var(--ink-accent)" />
+  </svg>
+  <span>
+    Seeing<span>ML</span>
+  </span>
 </a>
+<style>
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-text);
+    font-size: 1.32rem;
+    letter-spacing: -0.055em;
+    font-weight: 670;
+    line-height: 1;
+    text-decoration: none;
+  }
+  .wordmark.sm {
+    font-size: 1.19rem;
+  }
+  .wordmark.sm svg {
+    width: 35px;
+  }
+  .wordmark > span span {
+    font-weight: 480;
+    letter-spacing: -0.04em;
+  }
+</style>

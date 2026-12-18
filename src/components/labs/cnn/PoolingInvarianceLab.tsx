@@ -17,6 +17,20 @@ const SHIFTED_MAP = [
   [1, 0, 1, 3],
 ] as const;
 
+// One more adjacent swap moves the 9 across the patch boundary.
+const CROSSED_MAP = [
+  [2, 1, 9, 0],
+  SHIFTED_MAP[1],
+  SHIFTED_MAP[2],
+  SHIFTED_MAP[3],
+] as const;
+
+const POSITIONS = [
+  { label: 'Original', map: BASE_MAP, note: '9 starts in column 1, 7 in column 3.' },
+  { label: 'Shift peaks right', map: SHIFTED_MAP, note: '9 and 7 each move one cell inside their own patch.' },
+  { label: 'Cross the boundary', map: CROSSED_MAP, note: '9 swaps with 1 and enters the top-right patch.' },
+] as const;
+
 const ZONE_TOKENS = [
   'var(--color-accent)',
   'var(--color-domain-4)',
@@ -26,14 +40,15 @@ const ZONE_TOKENS = [
 
 export function PoolingInvarianceLab() {
   const [poolMode, setPoolMode] = useState<'max' | 'avg'>('max');
-  const [shifted, setShifted] = useState(false);
+  const [position, setPosition] = useState(0);
 
-  const grid = shifted ? SHIFTED_MAP : BASE_MAP;
+  const grid = POSITIONS[position].map;
   const pooled = useMemo(() => pool2x2(grid, poolMode), [grid, poolMode]);
 
   const topLeftNums = [grid[0][0], grid[0][1], grid[1][0], grid[1][1]];
   const topLeftOut = pooled[0][0];
-  const bottomRightOut = pooled[1][1];
+  const original = pool2x2(BASE_MAP, poolMode);
+  const unchanged = pooled.every((row, r) => row.every((value, c) => value === original[r][c]));
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -84,17 +99,23 @@ export function PoolingInvarianceLab() {
       <div className="p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-[var(--color-text-muted)]">
-            Watch the loud peaks (<strong className="font-mono text-[var(--color-text)]">9</strong> and{' '}
-            <strong className="font-mono text-[var(--color-text)]">7</strong>) when you shift them 1 pixel right:
+            Predict what happens to the top two outputs when 9 moves within a patch, then crosses into another.
           </span>
-          <button
-            type="button"
-            aria-pressed={shifted}
-            onClick={() => setShifted((s) => !s)}
-            className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
-          >
-            {shifted ? 'Reset Peaks to Original Position' : 'Shift Peaks 1 Pixel Right ->'}
-          </button>
+          <div role="group" aria-label="Peak position" className="flex flex-wrap gap-2">
+            {POSITIONS.map(({ label }, index) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={position === index}
+                onClick={() => setPosition(index)}
+                className={`min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1 text-xs font-semibold transition-colors ${position === index
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                  : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 items-center gap-6 sm:grid-cols-2">
@@ -129,9 +150,7 @@ export function PoolingInvarianceLab() {
               )}
             </div>
             <span className="mt-1.5 text-[10px] text-[var(--color-text-subtle)]">
-              {shifted
-                ? 'Shifted state: 9 moved to Col 2, 7 moved to Col 4'
-                : 'Original state: 9 sits at Col 1, 7 sits at Col 3'}
+              {POSITIONS[position].note}
             </span>
           </div>
 
@@ -141,15 +160,9 @@ export function PoolingInvarianceLab() {
               <span className="text-center text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
                 2×2 {poolMode === 'max' ? 'Max' : 'Average'} Output (4 Cells, 4× Smaller)
               </span>
-              {shifted && (
-                <span
-                  className="rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold"
-                  style={{
-                    background: 'color-mix(in srgb, var(--color-domain-4) 18%, transparent)',
-                    color: 'var(--color-domain-4)',
-                  }}
-                >
-                  Output Unchanged!
+              {position > 0 && (
+                <span className="font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  {unchanged ? 'Same as original' : 'Changed from original'}
                 </span>
               )}
             </div>
@@ -197,13 +210,11 @@ export function PoolingInvarianceLab() {
           className="mt-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
           <strong className="text-[var(--color-text)]">Takeaway: </strong>
-          {poolMode === 'max'
-            ? shifted
-              ? `Look at the 2×2 Max Pooled output on the right: even though both strong detections (9 and 7) shifted 1 pixel right inside their zones, the output stayed 100% identical ([${pooled[0].join(', ')}] and [${pooled[1].join(', ')}])! Max Pooling ignores tiny 1-pixel wiggles while shrinking the grid 4×.`
-              : `Max Pooling keeps only the single loudest detection in each 2×2 patch (${pooled[0][0]}, ${pooled[0][1]}, ${pooled[1][0]}, ${pooled[1][1]}), shouting "Yes, this pattern appeared in this neighborhood!" Click "Shift Peaks 1 Pixel Right ->" above to see the output stay completely unchanged.`
-            : shifted
-              ? `Even after shifting the peaks 1 pixel right inside their patches, Average Pooling blends all 4 numbers together and waters the strong 9 peak down to ${topLeftOut} and the 7 down to ${bottomRightOut}. Switch back to Max Pooling to preserve full peak strength while shrinking the grid 4×.`
-              : `Average Pooling blends all 4 pixels in each zone together, which softens sharp peaks (9 drops to ${topLeftOut}, and 7 drops to ${bottomRightOut}). That is why middle CNN layers prefer Max Pooling to keep crisp detections loud, saving averaging for the final summary right before the prediction.`}
+          {position === 0
+            ? `The top-left ${poolMode === 'max' ? 'maximum' : 'average'} is ${topLeftOut}. Select “Shift peaks right”. Will the order of the four values matter?`
+            : unchanged
+              ? 'Each patch still contains the same four values. Reordering them changes neither their maximum nor their average. Now cross the boundary.'
+              : `This one-cell swap changed which values belong to each patch. The top row moved from [${original[0].join(', ')}] to [${pooled[0].join(', ')}]. Switch pooling methods and check the same swap.`}
         </div>
       </div>
     </div>

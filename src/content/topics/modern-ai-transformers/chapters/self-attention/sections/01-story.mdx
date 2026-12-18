@@ -4,126 +4,162 @@ chapterId: "self-attention"
 type: "narrative"
 order: 1
 title: "Self-Attention Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 10
 keyPoints:
-  - "Self-Attention lets every word in a sentence shine a direct spotlight on the other words that clarify its meaning."
-  - "In the Library Search view, every word holds a Question Card (Query), wears a Topic Tag (Key), and carries Useful Meaning Notes (Value); Softmax turns match scores into spotlight percentages that blend the notes."
-  - "Dividing raw match scores by the square root of the vector width (sqrt(d_k)) keeps scores calm so Softmax does not lock into a frozen 100% / 0% spike."
-  - "A Causal Mask blocks future words to the right so writing models cannot peek ahead, while Multi-Head Attention runs parallel specialist readers at the same time."
+  - "Each attention head mixes values from positions its mask allows. Reading a whole sentence and generating it left to right permit different evidence."
+  - "Queries and keys assign scores. Softmax turns allowed scores into weights, and the weights mix values."
+  - "Dividing dot products by the square root of the key width controls their typical spread under simple statistical assumptions."
+  - "Separate attention heads can learn different ways to combine information. A causal mask restricts each head to current and earlier positions."
 ---
 
+import exampleSelfAttentionPy from './self-attention.py?raw';
 import { AttentionSpotlightLab } from '@components/labs/attention/AttentionSpotlightLab';
 import { QkvLibraryLab } from '@components/labs/attention/QkvLibraryLab';
 import { SqrtDkScalingLab } from '@components/labs/attention/SqrtDkScalingLab';
 import { MultiHeadCausalLab } from '@components/labs/attention/MultiHeadCausalLab';
 
-Read these two sentences aloud:
+**Self-attention** lets each token weigh clues from other positions in the same text. Which word would you give more weight to when deciding what **it** means?
 1. *"The animal did not cross the street because **it** was too **tired**."*
 2. *"The animal did not cross the street because **it** was too **wide**."*
 
-Your brain solves both in a split second. Changing ONE single word at the very end flips **"it"** from meaning **animal** to meaning **street**!
+Now cover the ending and stop at **it**. Can you still tell? A model generating left to right has the same problem.
 
-Before 2017, older word-by-word readers processed sentences strictly one word at a time from left to right and easily forgot clues from earlier in a long sentence. Researchers asked a bold question: *what if every word could shine a direct spotlight across the entire sentence at once and pull in clues from the words that actually matter to it?*
+A **bidirectional** encoder such as [BERT](https://aclanthology.org/N19-1423/) can read both ways. One layer can carry the ending back to `it`, so the next layer can weigh `animal` and `street` differently. A **causal mask** blocks that route. At `it`, the model can use only the words up to and including `it`.
 
-That instant spotlight mechanism is called **Self-Attention** (introduced in the landmark 2017 Transformer paper). Flip the last word below between **`tired`** and **`wide`** to watch the spotlight from **`it`** snap immediately from **`animal`** to **`street`**!
+Switch from **too tired** to **too wide**. Watch the weights on **animal** and **street**. Now apply the causal mask and switch back. Which weights still change? The percentages are illustrations.
 
 <div id="attention-spotlight" class="scroll-mt-24"></div>
 
 <AttentionSpotlightLab client:load />
 
+With the causal mask on, **none** of the weights in the `it` row can depend on which ending you choose. The row for the final adjective can change. It has access to both the earlier nouns and the adjective itself. In a fully connected attention layer, even a distant allowed token is one step away. There is still a cost to comparing all those pairs.
+
 ---
 
 ## Query, Key, and Value (Q, K, V): the Library Search analogy
 
-How does a computer decide those exact spotlight percentages (`66%` on `animal`, `68%` on `street`)? Think of every word walking into a library carrying three index cards:
+How would a real attention head compute the weights? Imagine each token entering a library with three cards.
 
-- **Question Card (`Query`, or `Q`):** *"What clue am I searching for right now?"* (For example, `"slept"` holds a card asking *"Who did the sleeping?"*)
-- **Topic Tag (`Key`, or `K`):** *"What topic label is printed on my book spine?"* (For example, `"cat"` wears a tag saying *"Living animal / subject"*)
-- **Useful Meaning Notes (`Value`, or `V`):** *"Here is the actual meaning inside my book if you pick me."*
+- The **query (Q)** is a question card. For `slept`, imagine it asking “Who did the sleeping?”
+- The **key (K)** is a topic tag that can match the question. The tag on `cat` might signal a possible subject.
+- The **value (V)** holds the information to pass along. A strong match gives this information more weight in the mixture.
 
-Every word updates its meaning in three simple steps:
+Follow the query for `cat` in the [scaled dot-product calculation](https://arxiv.org/abs/1706.03762) below.
 
-1. **Score every match:** Compare the active word's Question Card against every word's Topic Tag to measure how well their directions line up (a multiply-and-add direction score called a **dot product**, written `Q · K`).
-2. **Turn match scores into percentages:** Pass those raw match scores through a helper called **Softmax** so they become clean spotlight percentages that add up to `100%`. Stronger matches claim a bigger slice of the spotlight.
-3. **Blend the meaning notes:** Mix every word's Useful Meaning Notes together using those exact percentages to create an updated, context-rich version of the active word!
+1. **Score each key.** Multiply matching coordinates and add. For `cat` against `tired` the four products sum to `0.02 + 2.88 + 0.16 + 0.96 = 4.02`. Both direction and vector length affect a dot product.
+2. **Scale and normalize.** Each key has four coordinates, so divide by `√4 = 2`. The score for `tired` becomes `2.01`. Softmax turns all allowed scores into weights that sum to one.
+3. **Mix the values.** Multiply each value vector by its weight and add the results. If two values were 4 and 12 with weights 0.75 and 0.25, the mixture would be 6.
 
-Click through all four words in `"The tired cat slept"` below to trace all three steps visually, from Question Card to Topic Tag match to the final blended Meaning Mix!
+Select `cat` to check the score for `tired`. Now select `slept`. The same keys and values are available. What changes when you swap the query?
 
 <div id="qkv-library" class="scroll-mt-24"></div>
 
-<QkvLibraryLab client:load />
+<QkvLibraryLab client:visible={{ rootMargin: '600px' }} />
+
+### From the query for cat to the output vector
+
+The cards represent three learned projections of the same input rows, `Q = XW_Q`, `K = XW_K` and `V = XW_V`. Here the queries and keys have four coordinates, while the values have two. The four tokens produce a 4 × 4 score grid. Read one row across to see where a single query looks.
+
+Why make separate queries and keys? A plain dot product of the original `cat` and `slept` vectors is symmetric. Reversing their order gives the same raw score. With separate projections, `slept` can ask for its subject while `cat` asks for a description. The two raw scores can differ even before normalization. The value projection lets the head pass on a different set of features from those used for matching.
+
+<ComparisonTable
+  caption="One row of scaled dot-product attention for cat"
+  columns={['Source', 'Scaled score', 'Softmax weight', 'Value vector']}
+  rows={[
+    ['The', '0.31', '0.070', '[0.2, 0.1]'],
+    ['tired', '2.01', '0.382', '[0.9, 0.2]'],
+    ['cat', '1.24', '0.177', '[0.3, 0.95]'],
+    ['slept', '1.98', '0.371', '[0.7, 0.8]'],
+  ]}
+/>
+
+To find the weight on `tired`, divide `exp(2.01)` by the sum of all four exponentials. To get the first output coordinate, calculate `0.070 × 0.2 + 0.382 × 0.9 + 0.177 × 0.3 + 0.371 × 0.7`. Repeat with the second coordinate. The head returns approximately **[0.67, 0.55]** for `cat`.
+
+Now block `slept`. The remaining scores stay the same but their weights must sum to one again. The weight on `tired` rises to about **0.608** and the result becomes **[0.65, 0.40]**. Simply zeroing the last weight after softmax would leave only 0.629 of the original mass.
+
+All three projections here use one sequence. That is the **self** in self-attention. In **cross-attention** during translation, a query from the emerging translation can score keys and mix values from the source sentence. The calculation stays the same, but the two sides can have different lengths.
 
 ---
 
-## Why divide by `√d_k`? (Preventing dead Softmax)
+<div id="why-divide-by-d_k-preventing-dead-softmax" class="scroll-mt-24"></div>
 
-Almost everyone peeking under the hood of a Transformer asks the same question: *"Why do we divide the match scores by that strange square root, `√d_k`?"*
+## What changes when a key gets wider?
 
-Imagine rolling dice or turning up a microphone amplifier. If you roll **4** dice and add them up, the total stays modest. If you roll **256** dice and add them up, the total swings wildly huge!
+Imagine a dot product with four terms, then another with 256. If positive and negative products are equally likely, the sum can stay near zero or swing far from it.
 
-The exact same thing happens when we compute match scores (`Q · K`). In real AI models, each word's Question Card and Topic Tag are not just 4 numbers wide; they are often **64, 128, or 256 numbers wide** (this list width is written as `d_k`). Multiplying and adding 256 pairs of numbers blasts the raw match scores sky-high like cranking a speaker volume to 1000%: instead of a calm `+2.7`, the top raw score explodes to `+21.6`!
+If each product has mean zero and variance one and the products are independent, their variances add. With 256 terms the variance is 256, so the standard deviation is 16. Dividing by 16 brings that spread back to one.
 
-When Softmax receives booming scores like `+21.6`, it panics and slams **99.9% or 100.0%** of the spotlight onto one single word while crushing every other word flat to **0.0%**. Once the percentages lock solid at 100% and 0%, tiny adjustments barely move the output anymore, so learning signals shrink to zero and training freezes!
+Softmax responds to **differences**. Two large, equal scores split the weight evenly if they are the only choices. One score far above the rest can take almost all the weight, making gradients through softmax very small.
 
-The fix is wonderfully simple: right before Softmax, divide every raw match score by the **square root of the vector width (`√d_k`)**. For a width of 64 numbers, divide by `√64 = 8`; for 256 numbers, divide by `√256 = 16`. That turns the speaker volume right back down to a calm, healthy range so every word stays smoothly learnable.
+Divide by the **square root of the key width** before applying softmax. At width 64 the divisor is 8. Predict what that does to the gap between the first two scores.
 
-Start at **`4 nums`** below, then click **`16`**, **`64`**, and **`256`** to watch raw scores explode and freeze the left panel while dividing by `√d_k` keeps the right panel steady!
+The example below deliberately multiplies a fixed set of scores by `√d_k`. Try widths 4 and 256. Compare the highest weight with the runner-up. Why do the scaled percentages stay the same in this construction?
 
 <div id="sqrt-dk-scaling" class="scroll-mt-24"></div>
 
-<SqrtDkScalingLab client:load />
+<SqrtDkScalingLab client:visible={{ rootMargin: '600px' }} />
+
+At width 256 the two largest raw scores are 21.6 and 9.6. The gap of 12 makes the leading weight about `exp(12)` or **163,000 times** the next weight. After scaling, the gap is 0.75 and the ratio falls to about **2.12**. A displayed 0% can be a rounding effect here. A position blocked by the mask below has exactly zero weight.
 
 ---
 
-## Causal Masks (no peeking!) & Multi-Head Attention
+<div id="causal-masks-no-peeking--multi-head-attention" class="scroll-mt-24"></div>
 
-Two everyday upgrades turn basic Self-Attention into the engine behind modern AI assistants:
+## Causal masks and multiple heads
 
-1. **No peeking at future words (`Causal Mask`):** When an AI model like ChatGPT, Claude, or Gemini practices writing text, it learns by guessing the next word at every spot in a sentence at the same time. Think of a fill-in-the-blank quiz where the answer key sits right beside the blank: if `"fox"` could peek to its right and see `"jumped"`, it would cheat instead of learning! So we put one-way blinders on every word, letting it read only itself and earlier words to its left while blocking every future word to its right. This blinder is called a **Causal Mask**. Behind the scenes, the math sets every blocked future word to negative infinity (`-∞`) right before Softmax so its spotlight percentage becomes an exact `0%`.
-2. **Hiring a team of specialist readers (`Multi-Head Attention`):** One single spotlight can only look for one kind of clue at a time. When you read *"The tired fox rested after it ran"*, your mind tracks multiple threads simultaneously: `"it"` points back to `"fox"`, `"rested"` was done by `"fox"`, AND `"tired"` explains why `"fox"` rested! Instead of asking one spotlight to juggle everything, modern AI models run **`32` to `128` parallel specialist spotlights** side by side in every layer (one tracking subjects and pronouns, another tracking descriptions and timing, another tracking punctuation or code brackets), then combine all their notes together. That parallel teamwork is **Multi-Head Attention**.
+Consider the training sentence “The fast fox jumped high.”
 
-Test both features interactively below: click any word row in Tab 1 to inspect its blinders, then switch to Tab 2 to compare two specialist readers scanning the same sentence!
+1. **A causal mask limits access.** At `fox` the training target is `jumped`. The model can compute all rows at once, but that row must exclude `jumped` and `high`. Giving future positions a score of negative infinity before softmax makes their weights zero.
+2. **Multi-head attention** gives several heads separate learned projections. Each can combine different information. A pattern in a head can suggest a hypothesis about its role, but the pattern alone cannot explain the model's final prediction.
+
+Select `fox` and toggle the mask. Then select `high`. Why does its row look the same in both modes? Switch tabs to see two illustrative heads.
 
 <div id="multi-head-causal" class="scroll-mt-24"></div>
 
-<MultiHeadCausalLab client:load />
+<MultiHeadCausalLab client:visible={{ rootMargin: '600px' }} />
 
-*(Want to see how Multi-Head Attention vs Grouped-Query Attention (GQA) changes real GPU memory and decode speed? Compare KV cache cliffs in the [LLM VRAM Calculator](/tools/llm-vram-calculator/) or simulate how your exact GPU, Mac, or CPU rig runs modern attention architectures in the [LLM Simulation Lab](/tools/llm-rig-lab/).)*
+The last token, `high`, has no future positions to block. Its row in this example keeps the same inputs. In a stack of layers the mask can also change earlier rows, so even the final token may receive different values in the next layer.
+
+## Multi-head attention, grouped-query attention and FlashAttention
+
+With eight heads of width 64, one position can receive eight distinct mixtures. Concatenating the results gives 512 coordinates. An output projection combines them so the next layer can use features from several heads.
+
+Two different memory costs matter here.
+
+- **While reading the prompt**, a 4,096 × 4,096 score matrix contains 16,777,216 entries per head. At two bytes each, storing just that matrix takes 32 MiB. FlashAttention works in tiles and updates the softmax calculation as it goes, avoiding the full intermediate matrix.
+- **While extending the sequence**, past keys and values occupy cache space. With [grouped-query attention (GQA)](https://arxiv.org/abs/2305.13245), eight query heads could share two pairs of key and value heads. At the same widths and precision, that uses one quarter of the KV storage of eight independent pairs. Each query head still computes its own weights.
+
+To see how sharing keys and values affects memory estimates, compare configurations in the [LLM VRAM Calculator](/tools/llm-vram-calculator/) or the [LLM Simulation Lab](/tools/llm-rig-lab/).
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Scaled Dot-Product, Multi-Head Attention & FlashAttention Complexity" tag="Thesis / Reference">
-  **1. Scaled Dot-Product Attention (Vaswani et al., 2017):** Packing all <InlineMath latex="N" /> sequence tokens into matrices <InlineMath latex="\mathbf{Q}, \mathbf{K} \in \mathbb{R}^{N \times d_k}" /> and <InlineMath latex="\mathbf{V} \in \mathbb{R}^{N \times d_v}" /> (projected from <InlineMath latex="\mathbf{X}" /> via <InlineMath latex="\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V" />), with optional causal mask <InlineMath latex="\mathbf{M}_{i,j} = -\infty" /> for <InlineMath latex="j > i" />:
+  **1. Scaled dot-product attention.** For one head, each of the <InlineMath latex="N" /> positions supplies a query and key of width <InlineMath latex="d_k" /> and a value of width <InlineMath latex="d_v" />. Stack them into matrices <InlineMath latex="\mathbf{Q}, \mathbf{K}, \mathbf{V}" />. A causal mask sets <InlineMath latex="\mathbf{M}_{i,j} = -\infty" /> when <InlineMath latex="j > i" /> and zero elsewhere. Apply softmax across each row.
 
   <MathBlock latex="\operatorname{Attention}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \operatorname{Softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top + \mathbf{M}}{\sqrt{d_k}}\right)\mathbf{V}" />
 
-  If entries of <InlineMath latex="\mathbf{q}, \mathbf{k}" /> are independent with zero mean and unit variance, <InlineMath latex="\operatorname{Var}(\mathbf{q}^\top \mathbf{k}) = d_k" />; dividing by <InlineMath latex="\sqrt{d_k}" /> restores exact unit variance <InlineMath latex="\operatorname{Var}(\mathbf{q}^\top \mathbf{k} / \sqrt{d_k}) = 1" />.
+  If all query and key entries are independent with mean zero and unit variance, the dot product has variance <InlineMath latex="d_k" />. Dividing by <InlineMath latex="\sqrt{d_k}" /> restores unit variance under these assumptions. Learned vectors need not follow them.
 
-  **2. Multi-Head Attention (MHA) &amp; Grouped-Query Attention (GQA):** Running <InlineMath latex="h" /> parallel heads projecting into smaller subspaces <InlineMath latex="d_k = d_{\text{model}} / h" /> and fusing via <InlineMath latex="\mathbf{W}_O" />:
+  **2. Combining heads.** Each head can attend to different positions. Put the <InlineMath latex="h" /> outputs side by side and use the learned matrix <InlineMath latex="\mathbf{W}_O" /> to mix them. A common choice is <InlineMath latex="d_k = d_v = d_{\text{model}} / h" />.
 
   <MathBlock latex="\operatorname{MHA}(\mathbf{X}) = \operatorname{Concat}\!\big(\text{head}_1, \dots, \text{head}_h\big)\mathbf{W}_O" />
 
-  **3. Scaling Beyond <InlineMath latex="\mathcal{O}(N^2)" /> Bottlenecks:** Standard attention materializes an <InlineMath latex="N \times N" /> matrix in GPU HBM memory. **FlashAttention** (Dao et al., 2022) tiles Q/K/V inside fast on-chip SRAM to compute exact attention in <InlineMath latex="\mathcal{O}(N)" /> memory with 3x to 5x wall-clock speedups, while **Grouped-Query Attention (GQA)** (Ainslie et al., 2023; Llama 3 / Gemma 2) shares Key/Value heads across groups of Query heads to slash KV-cache RAM.
+  **3. Memory costs.** [FlashAttention](https://arxiv.org/abs/2205.14135) tiles the calculation to avoid storing the entire attention matrix in high-bandwidth memory. Full attention still has quadratic pairwise work. Grouped-query attention addresses a different cost by sharing key and value heads across query heads, reducing the [KV cache](/learn/kv-cache-context-window/).
 </DeepDive>
 
-<DeepDive title="See Modern PyTorch Scaled Dot-Product Attention (FlashAttention Ready)" tag="Optional Code">
-  <CodeBlock language="python">{`import torch
-import torch.nn.functional as F
+<DeepDive title="Change a future value and test the causal mask" tag="Python">
 
-# Shape: (Batch=2, Heads=8, SeqLen=128, HeadDim=64)
-Q = torch.randn(2, 8, 128, 64)
-K = torch.randn(2, 8, 128, 64)
-V = torch.randn(2, 8, 128, 64)
+  Only the last value changes. With equal scores and all three positions visible, the first output moves from `(1 + 2 + 3) / 3 = 2` to `(1 + 2 + 30) / 3 = 11`. With the causal mask, it stays at 1.
 
-# PyTorch 2+ automatically dispatches FlashAttention + Causal Masking!
-out = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
-print("Attention output shape:", out.shape)  # torch.Size([2, 8, 128, 64])`}</CodeBlock>
+  If you write the mask yourself, check the [PyTorch mask conventions](https://github.com/pytorch/pytorch/blob/main/torch/nn/functional.py). A Boolean `True` in the functional scaled dot-product attention mask allows a position. In a `MultiheadAttention` padding mask it excludes one.
+
+<CodeBlock language="python" filename="self-attention.py">{exampleSelfAttentionPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Wrapping Self-Attention into a full machine: the Transformer!**
+**What changes when the words move?**
 
-Self-Attention is a brilliant spotlight, yet on its own it has one surprising blind spot: **it cannot tell word order apart!** (`"Dog bites man"` and `"Man bites dog"` look identical unless we stamp word positions!)
+Return to **tired** and **wide**. A causal decoder can use the earlier sentence at the final adjective. The position of the pronoun `it` has no access to that adjective. Now remove the mask and all position signals. If you swap two tokens, their output rows swap with them. How could attention tell which came first?
 
-Let's assemble Self-Attention, Positional Encoding, Residual Skip Highways, and Feed-Forward Layers into the complete blueprint of modern AI: [The Transformer Architecture](/learn/transformers/).
+Trace one token through [a complete Transformer block](/learn/transformers/) to find out.

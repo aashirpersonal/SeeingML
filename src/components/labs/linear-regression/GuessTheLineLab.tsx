@@ -36,7 +36,7 @@ const INITIAL_INTERCEPT = 340;
 export function GuessTheLineLab() {
   const [slope, setSlope] = useState(INITIAL_SLOPE);
   const [intercept, setIntercept] = useState(INITIAL_INTERCEPT);
-  const [showOptimal, setShowOptimal] = useState(false);
+  const [showLeastSquares, setShowLeastSquares] = useState(false);
   const [hoveredHome, setHoveredHome] = useState<HomePoint | null>(null);
   const [dragging, setDragging] = useState<'left' | 'right' | null>(null);
 
@@ -44,7 +44,7 @@ export function GuessTheLineLab() {
   const slopeId = useId();
   const baseId = useId();
 
-  const optimal = useMemo(() => fitOLS(LONDON_HOMES), []);
+  const leastSquares = useMemo(() => fitOLS(LONDON_HOMES), []);
   const current = useMemo(
     () => evaluateLine(LONDON_HOMES, slope, intercept),
     [slope, intercept],
@@ -83,25 +83,23 @@ export function GuessTheLineLab() {
     setDragging(null);
   }
 
-  const gapToBest = Math.max(0, current.mae - optimal.mae);
-  const reaction =
-    gapToBest <= 3
-      ? 'Spot on! Your eye practically matched the mathematical optimum.'
-      : showOptimal && gapToBest > 12
-        ? 'Compare your purple line with the green dashed computer best line, then drag the rings closer to match.'
-        : gapToBest <= 12
-          ? 'Very close! Small tweaks now shave off just a few thousand pounds.'
-          : gapToBest <= 35
-            ? 'Getting warmer. Drag the glowing handles on the line to shrink those dashed miss lines.'
-            : 'Pretty far off right now. Grab either glowing circle on the line and pull it through the homes.';
+  // Both prices show mean absolute error. OLS minimizes squared error instead.
+  const maeGap = Number(current.mae.toFixed(1)) - Number(leastSquares.mae.toFixed(1));
+  const reaction = showLeastSquares
+    ? maeGap < 0
+      ? 'Your line has a smaller average absolute miss. The dashed line minimizes squared misses, which give large errors more weight.'
+      : 'The dashed line minimizes the sum of squared misses. Can you get a smaller average absolute miss with your own line?'
+    : current.mae < 20
+      ? 'Try showing the least-squares line. Which line has the smaller average absolute miss?'
+      : 'Move either ring and compare the lengths of the vertical gaps. Each gap measures one absolute miss.';
 
   const lineX1 = X_MIN;
   const lineX2 = X_MAX;
-  const lineY1 = Math.max(Y_MIN - 40, Math.min(Y_MAX + 40, predictPrice(slope, intercept, lineX1)));
-  const lineY2 = Math.max(Y_MIN - 40, Math.min(Y_MAX + 40, predictPrice(slope, intercept, lineX2)));
+  const lineY1 = predictPrice(slope, intercept, lineX1);
+  const lineY2 = predictPrice(slope, intercept, lineX2);
 
-  const optY1 = predictPrice(optimal.slope, optimal.intercept, lineX1);
-  const optY2 = predictPrice(optimal.slope, optimal.intercept, lineX2);
+  const optY1 = predictPrice(leastSquares.slope, leastSquares.intercept, lineX1);
+  const optY2 = predictPrice(leastSquares.slope, leastSquares.intercept, lineX2);
 
   // Sample prediction for a concrete 75 m² 2-bed flat
   const sampleGuess = Math.round(predictPrice(slope, intercept, 75));
@@ -118,15 +116,15 @@ export function GuessTheLineLab() {
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <span className="text-[var(--color-text-muted)]">
-            Your average miss:{' '}
+            Your mean absolute error (MAE):{' '}
             <strong className="font-mono text-sm text-[var(--color-text)]">
-              £{Math.round(current.mae)}k
+              £{current.mae.toFixed(1)}k
             </strong>
           </span>
-          {showOptimal && (
+          {showLeastSquares && (
             <span className="text-[var(--color-domain-4)]">
-              Best possible:{' '}
-              <strong className="font-mono text-sm">£{Math.round(optimal.mae)}k</strong>
+              Least-squares line MAE:{' '}
+              <strong className="font-mono text-sm">£{leastSquares.mae.toFixed(1)}k</strong>
             </span>
           )}
         </div>
@@ -148,10 +146,10 @@ export function GuessTheLineLab() {
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-text)]" aria-hidden="true" />
             Sold homes (tap or hover)
           </span>
-          {showOptimal && (
+          {showLeastSquares && (
             <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-domain-4)]">
               <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--color-domain-4)]" aria-hidden="true" />
-              Computer best line
+              Least-squares line
             </span>
           )}
         </div>
@@ -262,8 +260,8 @@ export function GuessTheLineLab() {
                 );
               })}
 
-              {/* Optional computer best line */}
-              {showOptimal && (
+              {/* Optional least-squares line */}
+              {showLeastSquares && (
                 <line
                   x1={sx(lineX1)}
                   y1={sy(optY1)}
@@ -419,27 +417,27 @@ export function GuessTheLineLab() {
           <div className="flex flex-wrap items-center justify-end gap-2 md:col-span-4">
             <button
               type="button"
-              onClick={() => setShowOptimal((v) => !v)}
-              aria-pressed={showOptimal}
+              onClick={() => setShowLeastSquares((v) => !v)}
+              aria-pressed={showLeastSquares}
               style={
-                showOptimal
+                showLeastSquares
                   ? { backgroundColor: 'color-mix(in srgb, var(--color-domain-4) 15%, transparent)' }
                   : undefined
               }
               className={`min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                showOptimal
+                showLeastSquares
                   ? 'border-[var(--color-domain-4)] text-[var(--color-domain-4)]'
-                  : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)]'
+                  : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)] hover:bg-[var(--color-accent-hover)]'
               }`}
             >
-              {showOptimal ? 'Hide Best Line' : 'Show Best Line'}
+              {showLeastSquares ? 'Hide least-squares line' : 'Show least-squares line'}
             </button>
             <button
               type="button"
               onClick={() => {
                 setSlope(INITIAL_SLOPE);
                 setIntercept(INITIAL_INTERCEPT);
-                setShowOptimal(false);
+                setShowLeastSquares(false);
               }}
               className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >

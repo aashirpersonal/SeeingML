@@ -1,331 +1,364 @@
 import { useState } from 'react';
+import data from './song-maps.json';
 
-type MethodId = 'pca' | 'tsne' | 'umap';
-
-interface ClusterPt {
-  readonly x: number;
-  readonly y: number;
-  readonly genre: 'Classical' | 'Jazz' | 'Electronic';
-}
-
-interface MethodView {
-  readonly label: string;
-  readonly xAxis: string;
-  readonly yAxis: string;
-  readonly bestFor: string;
-  readonly curvedClusters: string;
-  readonly islandSpacing: string;
-  readonly newSongs: string;
-  readonly note: string;
-  readonly pts: readonly ClusterPt[];
-}
-
-// Same 15 songs (5 Classical, 5 Jazz, 5 Electronic) rendered under PCA, t-SNE, and UMAP
-const VIEWS: Record<MethodId, MethodView> = {
-  pca: {
-    label: 'PCA (Linear Global)',
-    xAxis: 'PC1 (widest straight-line spread)',
-    yAxis: 'PC2',
-    bestFor: 'Fast ML preprocessing and projecting unseen test rows instantaneously',
-    curvedClusters: 'Overlaps in middle',
-    islandSpacing: 'Honest global distances',
-    newSongs: 'Instant (no refit)',
-    note: 'PCA uses a flat straight-line projection. Overall distances stay honest and you can project brand-new unseen songs instantaneously without refitting, yet curved genres overlap right in the middle. Click t-SNE or UMAP above to watch them untangle!',
-    pts: [
-      // Classical (intermingled across x = 240..396)
-      { x: 240, y: 112, genre: 'Classical' },
-      { x: 282, y: 144, genre: 'Classical' },
-      { x: 318, y: 92, genre: 'Classical' },
-      { x: 356, y: 132, genre: 'Classical' },
-      { x: 396, y: 86, genre: 'Classical' },
-      // Jazz (intermingled across x = 266..412)
-      { x: 266, y: 130, genre: 'Jazz' },
-      { x: 306, y: 116, genre: 'Jazz' },
-      { x: 338, y: 152, genre: 'Jazz' },
-      { x: 366, y: 94, genre: 'Jazz' },
-      { x: 412, y: 136, genre: 'Jazz' },
-      // Electronic (intermingled across x = 294..440)
-      { x: 294, y: 86, genre: 'Electronic' },
-      { x: 330, y: 122, genre: 'Electronic' },
-      { x: 376, y: 152, genre: 'Electronic' },
-      { x: 414, y: 108, genre: 'Electronic' },
-      { x: 440, y: 128, genre: 'Electronic' },
-    ],
-  },
-  tsne: {
-    label: 't-SNE (Local Clusters)',
-    xAxis: 't-SNE Axis 1',
-    yAxis: 't-SNE Axis 2',
-    bestFor: 'One-off human 2D cluster exploration in notebooks and reports',
-    curvedClusters: 'Crisp separated islands',
-    islandSpacing: 'Distorted (ignore gap width)',
-    newSongs: 'Requires full refit',
-    note: 'Aha! t-SNE untangles curved local neighborhoods into three crisp, separated islands. Caution: how far apart separate islands sit (global structure) is NOT trustworthy on a t-SNE plot, and you must refit the entire map to add new unseen songs.',
-    pts: [
-      // Classical island (top-left)
-      { x: 128, y: 72, genre: 'Classical' },
-      { x: 150, y: 62, genre: 'Classical' },
-      { x: 142, y: 92, genre: 'Classical' },
-      { x: 166, y: 78, genre: 'Classical' },
-      { x: 124, y: 96, genre: 'Classical' },
-      // Jazz island (pulled down bottom-center)
-      { x: 346, y: 154, genre: 'Jazz' },
-      { x: 368, y: 142, genre: 'Jazz' },
-      { x: 358, y: 172, genre: 'Jazz' },
-      { x: 384, y: 160, genre: 'Jazz' },
-      { x: 336, y: 168, genre: 'Jazz' },
-      // Electronic island (top-right)
-      { x: 504, y: 70, genre: 'Electronic' },
-      { x: 528, y: 60, genre: 'Electronic' },
-      { x: 516, y: 90, genre: 'Electronic' },
-      { x: 544, y: 78, genre: 'Electronic' },
-      { x: 498, y: 96, genre: 'Electronic' },
-    ],
-  },
-  umap: {
-    label: 'UMAP (Local + Global)',
-    xAxis: 'UMAP Axis 1',
-    yAxis: 'UMAP Axis 2',
-    bestFor: 'Fast large-scale 2D/3D maps preserving both clusters and big-picture layout',
-    curvedClusters: 'Crisp separated islands',
-    islandSpacing: 'Fair big-picture layout',
-    newSongs: 'Supports new points',
-    note: 'UMAP separates the curved genres just as cleanly as t-SNE while running much faster, keeping a fairer sense of how far apart separate islands sit (global structure: Jazz sits sensibly between Classical and Electronic), and supporting new test points.',
-    pts: [
-      // Classical island (left)
-      { x: 136, y: 112, genre: 'Classical' },
-      { x: 158, y: 96, genre: 'Classical' },
-      { x: 168, y: 124, genre: 'Classical' },
-      { x: 142, y: 136, genre: 'Classical' },
-      { x: 176, y: 106, genre: 'Classical' },
-      // Jazz island (center bridge)
-      { x: 322, y: 106, genre: 'Jazz' },
-      { x: 344, y: 92, genre: 'Jazz' },
-      { x: 354, y: 120, genre: 'Jazz' },
-      { x: 330, y: 130, genre: 'Jazz' },
-      { x: 364, y: 102, genre: 'Jazz' },
-      // Electronic island (right)
-      { x: 506, y: 112, genre: 'Electronic' },
-      { x: 528, y: 96, genre: 'Electronic' },
-      { x: 538, y: 124, genre: 'Electronic' },
-      { x: 512, y: 136, genre: 'Electronic' },
-      { x: 546, y: 106, genre: 'Electronic' },
-    ],
-  },
+const { songs, features, maps } = data;
+const source = songs.map((song) => song.features);
+const methods = { pca: 'PCA', tsne: 't-SNE', umap: 'UMAP' } as const;
+const notes = {
+  pca: 'PC1 runs across and PC2 runs up. Dawn and Ink nearly overlap here. Pick either by name.',
+  tsne: 'Compare the neighbours across seeds. A wide gap between groups can exaggerate their original separation.',
+  umap: 'Compare the neighbours across seeds. Check gaps between groups against the four original features.',
 };
-
-const GENRE_COLORS: Record<ClusterPt['genre'], string> = {
+const colors: Record<string, string> = {
   Classical: 'var(--color-accent)',
   Jazz: 'var(--color-domain-5)',
   Electronic: 'var(--color-domain-4)',
 };
+const button =
+  'min-h-10 flex-1 whitespace-nowrap cursor-pointer rounded-md border border-[var(--color-border)] px-2 font-semibold hover:border-[var(--color-accent)] aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent-subtle)] aria-pressed:text-[var(--color-accent-text)] @md:px-3';
+
+function ranked(rows: number[][], pin: number) {
+  return rows
+    .map((row, i) => ({
+      i,
+      distance: Math.hypot(...row.map((value, j) => value - rows[pin][j])),
+    }))
+    .sort((a, b) => a.distance - b.distance);
+}
+
+function nearest(ranking: ReturnType<typeof ranked>) {
+  return ranking.slice(1, 4).map(({ i }) => i);
+}
+
+// Preserve Euclidean distance rankings in the drawing. Only the labels can move.
+function plot(rows: number[][]) {
+  const [x, y] = [0, 1].map((axis) => {
+    const values = rows.map((row) => row[axis]);
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    return { mid: (hi + lo) / 2, span: hi - lo };
+  });
+  const scale = Math.min(316 / x.span, 260 / y.span);
+  return rows.map(([a, b]) => ({ x: 176 + scale * (a - x.mid), y: 158 - scale * (b - y.mid) }));
+}
+
+function labelPositions(
+  points: ReturnType<typeof plot>,
+  pin: number,
+  mapped: number[],
+  original: number[],
+) {
+  const indices = new Set([pin, ...mapped, ...original]);
+  // Prefer labels that leave the connecting lines visible.
+  const alongLines = mapped.flatMap((i) =>
+    [0.25, 0.5, 0.75].map((t) => ({
+      x: points[pin].x + t * (points[i].x - points[pin].x),
+      y: points[pin].y + t * (points[i].y - points[pin].y),
+    })),
+  );
+  const labels: { x: number; y: number; half: number; i: number }[] = [];
+  for (const i of indices) {
+    const { x, y } = points[i];
+    const half = songs[i].name.length * 4.6 + 3;
+    const centre = Math.max(half, Math.min(x, 352 - half));
+    const candidates = [
+      [centre, y - 23],
+      [centre, y + 23],
+      [x - half - 13, y],
+      [x + half + 13, y],
+      [x - half - 11, y - 18],
+      [x + half + 11, y - 18],
+      [x - half - 11, y + 18],
+      [x + half + 11, y + 18],
+      [x - 22, y - 24],
+      [x + 22, y - 24],
+      [x - 22, y + 24],
+      [x + 22, y + 24],
+      [centre, y - 32],
+      [centre, y + 32],
+    ];
+    const available = candidates.filter(
+      ([a, b]) =>
+        a >= half &&
+        a <= 352 - half &&
+        b >= 9 &&
+        b <= 307 &&
+        points.every((p) => Math.abs(p.x - a) >= half + 10 || Math.abs(p.y - b) >= 19) &&
+        labels.every((p) => Math.abs(p.x - a) >= half + p.half || Math.abs(p.y - b) >= 20),
+    );
+    const position =
+      available.find(([a, b]) =>
+        alongLines.every((p) => Math.abs(p.x - a) >= half || Math.abs(p.y - b) >= 10),
+      ) ?? available[0];
+    if (position) labels.push({ x: position[0], y: position[1], half, i });
+  }
+  return labels;
+}
 
 export function PcaVsTsneUmapLab() {
-  const [method, setMethod] = useState<MethodId>('pca');
-  const active = VIEWS[method];
+  const [method, setMethod] = useState<keyof typeof methods>('pca');
+  const [seed, setSeed] = useState<17 | 42>(17);
+  const [pin, setPin] = useState(songs.findIndex((song) => song.name === 'Pulse'));
+  const rows = method === 'pca' ? maps.pca : maps[`${method}${seed}`];
+  const ranking = ranked(source, pin);
+  const original = nearest(ranking);
+  const mapped = nearest(ranked(rows, pin));
+  const kept = mapped.filter((i) => original.includes(i)).length;
+  const points = plot(rows);
+  const labels = labelPositions(points, pin, mapped, original);
+  const song = songs[pin].name;
+  const methodName = methods[method];
 
   return (
-    <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 4: PCA vs. t-SNE vs. UMAP (Same 15-Song Catalog)
-          </span>
-        </div>
-
-        <div
-          className="flex flex-wrap gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-xs"
-          role="group"
-          aria-label="Choose dimensionality reduction method"
-        >
+    <div className="@container my-8 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-xs text-[var(--color-text)]">
+      <div className="flex items-center gap-2.5 rounded-t-[var(--radius-xl)] border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-3 font-semibold uppercase tracking-wider">
+        <span className="size-2 shrink-0 rounded-full bg-[var(--color-accent)]" />
+        Who stays close?
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 @2xl:px-4">
+        <label className="flex grow items-center justify-between gap-2 font-medium @2xl:grow-0">
+          Pin a song
+          <select
+            value={pin}
+            onChange={(e) => setPin(Number(e.target.value))}
+            className="min-h-10 min-w-28 cursor-pointer rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-sm"
+          >
+            {songs.map(({ name }, i) => (
+              <option key={name} value={i}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div role="group" aria-label="Song map" className="flex w-full gap-1.5 @md:w-auto">
           {(['pca', 'tsne', 'umap'] as const).map((m) => (
             <button
               key={m}
               type="button"
+              className={button}
               aria-pressed={method === m}
               onClick={() => setMethod(m)}
-              className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
-                method === m
-                  ? 'bg-[var(--color-accent)] text-white'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-              }`}
             >
-              {VIEWS[m].label}
+              {methods[m]}
             </button>
           ))}
         </div>
-      </div>
-
-      {/* Clear legend & best-for header */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-accent-text)]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-            Classical
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-domain-5)]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
-            Jazz
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-domain-4)]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
-            Electronic
-          </span>
-        </div>
-        <span className="text-[var(--color-text-subtle)]">
-          Best for: <strong className="font-medium text-[var(--color-text-muted)]">{active.bestFor}</strong>
-        </span>
-      </div>
-
-      <div className="px-4 pb-2 pt-3">
-        <svg
-          viewBox="0 0 680 232"
-          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          role="img"
-          aria-label={`2D map of 15 songs across Classical, Jazz, and Electronic genres produced by ${active.label}`}
+        <div
+          role="group"
+          aria-label="Random seed"
+          className="flex min-h-10 w-40 items-center gap-1.5"
         >
-          {/* Subtle coordinate axes */}
-          <line x1={48} y1={198} x2={652} y2={198} stroke="var(--color-border-subtle)" strokeWidth="1.2" />
-          <line x1={48} y1={18} x2={48} y2={198} stroke="var(--color-border-subtle)" strokeWidth="1.2" />
-
-          {/* Axis captions */}
-          <text x={350} y={218} textAnchor="middle" fontSize="10.5" fill="var(--color-text-subtle)">
-            {active.xAxis}
-          </text>
-          <text
-            x={22}
-            y={108}
-            textAnchor="middle"
-            fontSize="10.5"
-            fill="var(--color-text-subtle)"
-            transform="rotate(-90 22 108)"
+          {method === 'pca' ? (
+            <span className="text-[var(--color-text-muted)]">PCA uses no seed</span>
+          ) : (
+            <>
+              <span className="mr-1">Seed</span>
+              {([17, 42] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={button}
+                  aria-pressed={seed === s}
+                  onClick={() => setSeed(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+      <div className="grid border-y border-[var(--color-border)] @2xl:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="min-w-0 bg-[var(--color-bg)]">
+          <svg
+            viewBox="0 0 352 316"
+            className="h-[clamp(15rem,87cqw,21rem)] w-full select-none"
+            role="img"
+            aria-label={`${methodName} map of 15 songs. Star at ${song}. Rings show original neighbours and lines connect the closest three on the map.`}
           >
-            {active.yAxis}
-          </text>
-
-          {/* Method-specific visual context annotations */}
-          {method === 'pca' && (
-            <g>
-              <ellipse
-                cx={340}
-                cy={119}
-                rx={124}
-                ry={54}
-                fill="var(--color-bg-subtle)"
-                fillOpacity={0.55}
-                stroke="var(--color-domain-5)"
-                strokeWidth="1.4"
-                strokeDasharray="5 4"
-              />
-              <text
-                x={340}
-                y={187}
-                textAnchor="middle"
-                fontSize="10.5"
-                fontWeight="600"
-                fill="var(--color-domain-5)"
-              >
-                Overlap zone: straight-line flattening mixes curved genres in the middle
-              </text>
-            </g>
-          )}
-
-          {method === 'tsne' && (
-            <g>
-              <circle cx={145} cy={80} r={34} fill="none" stroke="var(--color-accent)" strokeOpacity={0.45} strokeDasharray="3 3" />
-              <text x={145} y={36} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-accent-text)">
-                Classical
-              </text>
-
-              <circle cx={359} cy={159} r={34} fill="none" stroke="var(--color-domain-5)" strokeOpacity={0.45} strokeDasharray="3 3" />
-              <text x={359} y={118} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-domain-5)">
-                Jazz
-              </text>
-
-              <circle cx={521} cy={79} r={34} fill="none" stroke="var(--color-domain-4)" strokeOpacity={0.45} strokeDasharray="3 3" />
-              <text x={521} y={36} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-domain-4)">
-                Electronic
-              </text>
-
-              <line x1={186} y1={79} x2={480} y2={79} stroke="var(--color-border)" strokeDasharray="4 4" strokeWidth="1.2" />
-              <text x={333} y={71} textAnchor="middle" fontSize="10" fill="var(--color-text-subtle)">
-                Gap sizes between islands are NOT true distances
-              </text>
-            </g>
-          )}
-
-          {method === 'umap' && (
-            <g>
-              <circle cx={156} cy={115} r={35} fill="none" stroke="var(--color-accent)" strokeOpacity={0.45} strokeDasharray="3 3" />
-              <text x={156} y={70} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-accent-text)">
-                Classical
-              </text>
-
-              <circle cx={343} cy={110} r={35} fill="none" stroke="var(--color-domain-5)" strokeOpacity={0.45} strokeDasharray="3 3" />
-              <text x={343} y={66} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-domain-5)">
-                Jazz (bridge)
-              </text>
-
-              <circle cx={526} cy={115} r={35} fill="none" stroke="var(--color-domain-4)" strokeOpacity={0.45} strokeDasharray="3 3" />
-              <text x={526} y={70} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--color-domain-4)">
-                Electronic
-              </text>
-
-              <line x1={196} y1={113} x2={302} y2={111} stroke="var(--color-border)" strokeDasharray="4 4" strokeWidth="1.2" />
-              <line x1={384} y1={111} x2={486} y2={113} stroke="var(--color-border)" strokeDasharray="4 4" strokeWidth="1.2" />
-              <text x={343} y={178} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--color-domain-4)">
-                Fair spacing: Jazz sits honestly between Classical and Electronic
-              </text>
-            </g>
-          )}
-
-          {/* Smoothly transitioning 15 song points */}
-          {active.pts.map((pt, i) => (
-            <g
-              key={i}
-              style={{
-                transform: `translate(${pt.x}px, ${pt.y}px)`,
-                transition: 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
-            >
-              <circle
-                cx={0}
-                cy={0}
-                r={7}
-                fill={GENRE_COLORS[pt.genre]}
-                stroke="var(--color-bg)"
+            {mapped.map((i) => (
+              <line
+                key={i}
+                x1={points[pin].x}
+                y1={points[pin].y}
+                x2={points[i].x}
+                y2={points[i].y}
+                stroke="var(--color-text-muted)"
                 strokeWidth="2"
               />
-            </g>
-          ))}
-        </svg>
+            ))}
+            {points.map(({ x, y }, i) => (
+              <g
+                key={i}
+                transform={`translate(${x} ${y})`}
+                className="cursor-pointer"
+                onClick={() => setPin(i)}
+              >
+                <title>{`${songs[i].name} · ${songs[i].genre}`}</title>
+                <circle r="12" fill="transparent" />
+                <circle
+                  r="6.5"
+                  fill={colors[songs[i].genre]}
+                  stroke="var(--color-bg)"
+                  strokeWidth="1.5"
+                />
+                {original.includes(i) && (
+                  <circle r="10.5" fill="none" stroke="var(--color-text)" strokeWidth="1.8" />
+                )}
+              </g>
+            ))}
+            <path
+              transform={`translate(${points[pin].x} ${points[pin].y})`}
+              d="M0 -13 L4 -4.5 L13 -4 L6 2 L8 11 L0 6.5 L-8 11 L-6 2 L-13 -4 L-4 -4.5 Z"
+              fill={colors[songs[pin].genre]}
+              stroke="var(--color-text)"
+              strokeWidth="1.8"
+              pointerEvents="none"
+            />
+            {labels.map(({ x, y, i }) => (
+              <text
+                key={i}
+                x={x}
+                y={y}
+                dy=".35em"
+                fontWeight={i === pin ? 750 : 550}
+                textAnchor="middle"
+                fontSize="14"
+                fill="var(--color-text)"
+                stroke="var(--color-bg)"
+                strokeWidth="4"
+                paintOrder="stroke"
+                pointerEvents="none"
+              >
+                {songs[i].name}
+              </text>
+            ))}
+          </svg>
+          <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 px-2 pb-3">
+            {Object.entries(colors).map(([genre, color]) => (
+              <span key={genre} className="flex items-center gap-1">
+                <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
+                {genre}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col justify-center gap-3 border-t border-[var(--color-border)] p-3 @2xl:border-t-0 @2xl:border-l @2xl:p-4">
+          <div role="status" aria-atomic="true">
+            <span className="sr-only">
+              {methodName} {method !== 'pca' && `seed ${seed}`} for {song}.
+            </span>
+            <div className="flex items-center justify-between gap-2 font-semibold">
+              Neighbours kept
+              <span className="font-mono text-2xl text-[var(--color-domain-4)]">{kept}/3</span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[var(--color-border)] pt-3">
+              <div>
+                <div className="mb-1 flex items-center gap-1.5 font-semibold">
+                  <span className="size-3 rounded-full border-2" />
+                  Original
+                </div>
+                {original.map((i, j) => (
+                  <div key={i} className="flex items-center gap-2 py-1">
+                    <span className="font-mono text-[var(--color-text-subtle)]">{j + 1}</span>
+                    {songs[i].name}
+                  </div>
+                ))}
+              </div>
+              <div>
+                <div className="mb-1 flex items-center gap-1.5 font-semibold">
+                  <span className="w-4 border-t-2" />
+                  On map
+                </div>
+                {mapped.map((i, j) => (
+                  <div key={i} className="flex items-center gap-2 py-1">
+                    <span className="font-mono text-[var(--color-text-subtle)]">{j + 1}</span>
+                    {songs[i].name}
+                    {original.includes(i) && (
+                      <span
+                        role="img"
+                        className="font-bold text-[var(--color-domain-4)]"
+                        aria-label="kept"
+                      >
+                        ✓
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="border-t border-[var(--color-border)] pt-3 leading-relaxed text-[var(--color-text-muted)]">
+            Rings mark the original three. Lines connect the star to its three closest songs on this
+            map.
+          </div>
+          <div className="grid leading-relaxed text-[var(--color-text-muted)]">
+            {Object.entries(notes).map(([m, note]) => (
+              <div
+                key={m}
+                className="col-start-1 row-start-1"
+                style={{ visibility: method === m ? 'visible' : 'hidden' }}
+              >
+                {note}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
-
-      {/* Quick trade-off readout strip */}
-      <div className="grid grid-cols-1 gap-2 px-5 pb-3 pt-1 sm:grid-cols-3">
-        <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2 text-xs">
-          <div className="text-[11px] text-[var(--color-text-subtle)]">Curved clusters</div>
-          <div className="mt-0.5 font-semibold text-[var(--color-text)]">{active.curvedClusters}</div>
+      <details className="px-3 @md:px-4">
+        <summary className="cursor-pointer py-3.5 font-semibold text-[var(--color-accent-text)]">
+          Song features, distances and settings
+        </summary>
+        <div className="leading-relaxed text-[var(--color-text-muted)]">
+          All scores run from 0 to 10. For each song, square its four differences from {song}, add
+          them and take the square root. This gives the Euclidean distance. The map uses the same
+          calculation with two coordinates. We rank before rounding.
         </div>
-        <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2 text-xs">
-          <div className="text-[11px] text-[var(--color-text-subtle)]">How far apart islands sit</div>
-          <div className="mt-0.5 font-semibold text-[var(--color-text)]">{active.islandSpacing}</div>
-        </div>
-        <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2 text-xs">
-          <div className="text-[11px] text-[var(--color-text-subtle)]">New unseen songs</div>
-          <div className="mt-0.5 font-semibold text-[var(--color-text)]">{active.newSongs}</div>
-        </div>
-      </div>
-
-      <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-3.5">
         <div
-          aria-live="polite"
-          className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
+          tabIndex={0}
+          role="region"
+          aria-label="Song scores and distances"
+          className="my-3 overflow-x-auto"
         >
-          {active.note}
+          <table className="w-full text-right">
+            <caption className="sr-only">Songs by original distance from {song}</caption>
+            <thead>
+              <tr>
+                <th className="sticky left-0 bg-[var(--color-bg-subtle)] py-2 text-left">Song</th>
+                {[...features, 'Distance'].map((label) => (
+                  <th key={label} className="py-2 pl-3 font-medium">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ranking.map(({ i, distance }) => (
+                <tr key={i} className="border-t border-[var(--color-border)]">
+                  <th
+                    scope="row"
+                    className="sticky left-0 bg-[var(--color-bg-subtle)] py-1.5 text-left font-medium"
+                  >
+                    {songs[i].name}
+                  </th>
+                  {songs[i].features.map((f, j) => (
+                    <td key={j} className="pl-3 font-mono">
+                      {f}
+                    </td>
+                  ))}
+                  <td className="pl-3 font-mono">{distance.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
+        <div className="pb-4 leading-relaxed text-[var(--color-text-muted)]">
+          We fitted all five maps in advance, without standardizing. PCA uses the first two
+          components from a full SVD. Exact t-SNE uses perplexity 4 and a limit of 1,000 iterations.
+          UMAP uses 4 neighbours, a minimum distance setting of 0.1 and 500 epochs. Both nonlinear
+          methods start at random positions with seed 17 or 42.
+        </div>
+      </details>
     </div>
   );
 }

@@ -38,7 +38,7 @@ const DEGREE_LABELS: Record<number, string> = {
 
 export function ComplexityWiggleLab() {
   const [degree, setDegree] = useState(1);
-  const [showTest, setShowTest] = useState(true);
+  const [showTest, setShowTest] = useState(false);
   const [showTruth, setShowTruth] = useState(false);
   const degId = useId();
   const clipId = useId();
@@ -90,18 +90,18 @@ export function ComplexityWiggleLab() {
 
   const isOverfit = degree >= 6;
   const isSweetSpot = degree === 2 || degree === 3;
-  const modelStroke = isOverfit ? 'var(--color-domain-6)' : 'var(--color-accent)';
+  const modelStroke = showTest && isOverfit ? 'var(--color-domain-6)' : 'var(--color-accent)';
 
   const regime =
     degree === 1
       ? 'Underfitting (Too Stiff)'
       : isSweetSpot
-        ? 'Sweet Spot (Just Right)'
+        ? 'Low validation error'
         : degree <= 5
           ? 'Getting Wiggly'
           : 'Overfitting (Memorizing Noise)';
 
-  const regimeColor = isSweetSpot
+  const regimeColor = !showTest ? 'var(--color-accent)' : isSweetSpot
     ? 'var(--color-domain-4)'
     : degree === 1
       ? 'var(--color-domain-5)'
@@ -109,24 +109,19 @@ export function ComplexityWiggleLab() {
         ? 'var(--color-domain-5)'
         : 'var(--color-domain-6)';
 
+  const best = fitsByDeg.reduce((a, b) => a.testRmse <= b.testRmse ? a : b);
   const reaction = (() => {
-    const testNote = showTest
-      ? `Unseen Test Error is ${current.testRmse.toFixed(1)} cups`
-      : `Turn on "Reveal Test Dots" to see Unseen Test Error (${current.testRmse.toFixed(1)} cups)`;
-
-    if (degree === 1) {
-      return `Degree 1 (Straight Line) underfits: a stiff ruler misses both chilly mornings and the hot afternoon plateau, leaving high error on Train (${current.trainRmse.toFixed(1)} cups). ${testNote}. Slide right to Degree 3 to let the wire bend smoothly.`;
+    const train = `${DEGREE_LABELS[degree]} gives a training error of ${current.trainRmse.toFixed(1)} cups.`;
+    if (!showTest) {
+      return `${train} Would adding another bend help on new days? Predict the best degree, then reveal the validation dots.`;
     }
-    if (isSweetSpot) {
-      return `${DEGREE_LABELS[degree]} hits the Sweet Spot! The smooth curve follows the real summer bend without chasing random daily blips. Train Error is ${current.trainRmse.toFixed(1)} cups and ${testNote}.`;
+    const summary = `${train} Validation error is ${current.testRmse.toFixed(1)} cups.`;
+    if (degree === best.degree) {
+      return `${summary} This is the lowest validation error here. Try one degree higher. Does a smaller training error help on new days?`;
     }
-    if (degree <= 5) {
-      return `${DEGREE_LABELS[degree]} is starting to wiggle: Training Error inches down to ${current.trainRmse.toFixed(1)} cups, while ${testNote} begins creeping upward as extra bends chase tiny daily noise. Keep sliding to Degree 9 to see the rollercoaster effect.`;
-    }
-    if (degree <= 7) {
-      return `${DEGREE_LABELS[degree]} is overfitting: Training Error drops to ${current.trainRmse.toFixed(1)} cups as the curve twists toward individual training dots, while ${testNote} climbs away from the Sweet Spot.`;
-    }
-    return `${DEGREE_LABELS[degree]} is wildly overfitting! Training Error hits its lowest point (${current.trainRmse.toFixed(1)} cups) by zigzagging through every noisy dot, while ${testNote} shoots sky-high on unseen days.`;
+    return degree < best.degree
+      ? `${summary} Look at the ends of the line. What changes when you let it bend?`
+      : `${summary} Degree ${best.degree} fits the training days less closely but has lower validation error (${best.testRmse.toFixed(1)} cups). Compare the edges of the two curves.`;
   })();
 
   return (
@@ -147,7 +142,7 @@ export function ComplexityWiggleLab() {
             backgroundColor: `color-mix(in srgb, ${regimeColor} 16%, transparent)`,
           }}
         >
-          {regime}
+          {showTest ? regime : DEGREE_LABELS[degree]}
         </span>
       </div>
 
@@ -160,12 +155,12 @@ export function ComplexityWiggleLab() {
           />
           <strong className="font-medium text-[var(--color-text)]">Training dots</strong> (11 days)
         </span>
-        <span className={`inline-flex items-center gap-1.5 ${showTest ? '' : 'opacity-45'}`}>
+        <span className="inline-flex items-center gap-1.5">
           <span
             className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]"
             aria-hidden="true"
           />
-          <strong className="font-medium text-[var(--color-text)]">Unseen Test dots</strong>{' '}
+          <strong className="font-medium text-[var(--color-text)]">Validation dots</strong>{' '}
           {showTest ? '(11 days)' : '(hidden)'}
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -176,7 +171,7 @@ export function ComplexityWiggleLab() {
           />
           <strong className="font-medium text-[var(--color-text)]">Model Fit</strong>
         </span>
-        <span className={`inline-flex items-center gap-1.5 ${showTruth ? '' : 'opacity-45'}`}>
+        <span className="inline-flex items-center gap-1.5">
           <span
             className="inline-block w-4 border-t-2 border-dashed border-[var(--color-domain-4)]"
             aria-hidden="true"
@@ -291,7 +286,7 @@ export function ComplexityWiggleLab() {
               />
             ))}
 
-            {/* Unseen Test dots (solid green) */}
+            {/* Validation dots (solid green) */}
             {showTest &&
               COFFEE_TEST_11.map((p, i) => (
                 <circle
@@ -312,27 +307,32 @@ export function ComplexityWiggleLab() {
           <svg
             viewBox={`0 0 ${RW} ${RH}`}
             className="h-auto w-full select-none"
-            aria-label="Training error versus unseen test error forming a U-shaped curve across model complexity"
+            aria-label={showTest
+              ? `Training and validation errors across degrees 1 through 9. Degree ${best.degree} has the lowest validation error.`
+              : 'Training error across degrees 1 through 9. Validation error is hidden.'}
           >
-            {/* Sweet spot highlight band (deg 2..3) */}
-            <rect
-              x={rsx(1.7)}
-              y={RP.top}
-              width={rsx(3.3) - rsx(1.7)}
-              height={RPH}
-              fill="var(--color-domain-4)"
-              fillOpacity={0.12}
-            />
-            <text
-              x={rsx(2.5)}
-              y={RP.top + 12}
-              textAnchor="middle"
-              fontSize="9.5"
-              fontWeight="700"
-              fill="var(--color-domain-4)"
-            >
-              Sweet Spot
-            </text>
+            {showTest && (
+              <>
+                <rect
+                  x={rsx(1.7)}
+                  y={RP.top}
+                  width={rsx(3.3) - rsx(1.7)}
+                  height={RPH}
+                  fill="var(--color-domain-4)"
+                  fillOpacity={0.12}
+                />
+                <text
+                  x={rsx(2.5)}
+                  y={RP.top + 12}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fontWeight="700"
+                  fill="var(--color-domain-4)"
+                >
+                  Low error
+                </text>
+              </>
+            )}
 
             {[0, 10, 20, 30, 40].map((e) => (
               <g key={e}>
@@ -446,7 +446,7 @@ export function ComplexityWiggleLab() {
                 fontWeight="600"
                 fill="var(--color-domain-6)"
               >
-                Test Error: {current.testRmse.toFixed(1)} cups
+                Validation Error: {current.testRmse.toFixed(1)} cups
               </text>
             )}
           </svg>
@@ -459,7 +459,7 @@ export function ComplexityWiggleLab() {
           <div className="min-w-0 w-full">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
               <label htmlFor={degId} className="font-medium text-[var(--color-text)]">
-                Allowed Curve Bends (Polynomial Degree)
+                Polynomial degree
               </label>
               <span className="font-mono font-semibold text-[var(--color-accent-text)]">
                 {DEGREE_LABELS[degree]}
@@ -490,7 +490,7 @@ export function ComplexityWiggleLab() {
                 onClick={() => setDegree(p.d)}
                 className={`min-h-[32px] cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                   degree === p.d
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -504,7 +504,7 @@ export function ComplexityWiggleLab() {
               onClick={() => setShowTest((v) => !v)}
               className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-1 text-xs text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
             >
-              {showTest ? 'Hide Test Dots' : 'Reveal Test Dots'}
+              {showTest ? 'Hide Validation Dots' : 'Reveal Validation Dots'}
             </button>
 
             <button

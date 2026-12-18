@@ -4,46 +4,51 @@ chapterId: "k-nearest-neighbours"
 type: "narrative"
 order: 1
 title: "K-Nearest Neighbors Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
   - "KNN predicts a new example by measuring distance to stored training examples and letting the K closest neighbors vote (classification) or average (regression)."
   - "Choosing K balances overfitting and underfitting: K = 1 memorizes noisy outliers, while very large K blurs away real local pockets."
-  - "Distance-weighted voting (1 ÷ distance) gives closer neighbors a louder vote than distant ones, preventing far-away points from outvoting a next-door match."
-  - "Because KNN measures raw distances across stored data at prediction time, always normalize mixed units (like Salary vs. Age), trim noisy columns, and use fast shortcut maps on huge datasets."
+  - "Inverse-distance weights give more influence to nearby points. A close neighbor can change the verdict, including when its label is wrong."
+  - "A large difference in units can change the nearest neighbor. Fit a scaler on each training fold and check which features actually help."
 ---
 
+import exampleKNearestNeighborsPy from './k-nearest-neighbors.py?raw';
 import { KnnRadiusLab } from '@components/labs/knn/KnnRadiusLab';
 import { KnnBoundaryLab } from '@components/labs/knn/KnnBoundaryLab';
 import { KnnDistanceWeightLab } from '@components/labs/knn/KnnDistanceWeightLab';
 import { KnnLimitsLab } from '@components/labs/knn/KnnLimitsLab';
 
-Suppose you move to a new town and spot an unlabeled bag of coffee beans at a local roaster. You taste a tiny sip, score its **Sweetness** and **Body Richness**, and glance at a wall chart of 22 coffees you already know. Without fitting a single equation, you simply ask: *what roast are the 5 closest coffees to this sip?*
+**K-Nearest Neighbors (KNN)** classifies a new example by finding the K closest labelled examples and letting them vote. A roaster has 22 coffees on a chart, each marked light or dark. One bag has lost its label.
 
-That intuitive rule is **K-Nearest Neighbors (KNN)**. Unlike Linear Regression or Logistic Regression, KNN never tries to draw one global straight line across the entire map. Instead, it keeps the labeled map in memory and draws a fresh local neighborhood around every new question.
+Plot the mystery coffee by sweetness and body. At the starting point, its five nearest neighbours split **3 dark to 2 light**. With equal votes, the bag gets a dark label. One different vote would flip the result.
 
-Drag the purple **"?"** dot anywhere across the coffee map below, and adjust **K** to watch the neighborhood search ring expand and count votes in real time!
+How do we find those five? Suppose one coffee differs by 3 sweetness points and 4 body points. Its straight-line (Euclidean) distance is **√(3² + 4²) = 5**. Another differs by 6 on sweetness alone, so it ranks farther away. Repeat for all 22 and keep the five smallest distances. KNN is called a **lazy learner** because it waits for your query to assemble this local rule. It may still build a search index in advance.
+
+Set **K = 1** and choose **Try Noisy Outlier**. The closest bean gets the only vote. Look at the four beans just beyond it. Which label do you expect when you raise K to five without moving the cup?
 
 <div id="knn-voting" class="scroll-mt-24"></div>
 
 <KnnRadiusLab client:load />
 
-Notice why we slide across **odd** values of `K` (`1, 3, 5, 7, ...`) for a two-class problem: an odd headcount guarantees a clean majority with zero ties. (And for **KNN Regression**, such as predicting a house price, the exact same neighborhood circle simply averages the numeric prices of those `K` neighbors.)
+With two classes and equal votes, an odd number of neighbors guarantees a majority. Add a medium roast and three neighbours can split 1–1–1. Even with only two classes, distance weights can tie if the closest vote equals the sum of the others.
+
+For [KNN regression](https://scikit-learn.org/stable/modules/neighbors.html), keep the same search but average the numbers. If the three closest bags cost £8, £10 and £15, what price would you put on the new one? The unweighted estimate is £11.
 
 ---
 
 ## Choosing K in K-Nearest Neighbors (Overfitting vs. Underfitting)
 
-Choosing `K` is the single biggest dial in KNN. Set `K = 1` and your model trusts only the single closest bean. That earns a perfect 100% score on coffees it already knows (because every stored bean sits at distance `0` from itself), yet every stray mislabeled coffee bean carves out a jagged private island around itself. Memorizing single noisy points instead of the true pattern is called **Overfitting**.
+At `K = 1`, each coffee with a unique position is its own closest neighbour. Scoring those same points can look perfect even when a mislabeled coffee creates a tiny island of wrong predictions nearby. Does a larger neighbourhood erase the island?
 
-Now crank `K` all the way up to `15`: your model polls almost the entire coffee shop, smearing away real local pockets and letting the larger group swallow subtle borderline areas. Oversmoothing everything until it misses real local shape is called **Underfitting**.
+At `K = 15`, a vote includes more than half the shop. Find a place where a real local pattern might disappear. Smoothing away useful differences can cause **underfitting**.
 
 Flip between **K = 1**, **K = 5**, and **K = 15** below to watch the full decision map transform instantly.
 
 <div id="choosing-k" class="scroll-mt-24"></div>
 
-<KnnBoundaryLab client:load />
+<KnnBoundaryLab client:visible={{ rootMargin: '600px' }} />
 
-In practice, never guess `K` by eye: let [Cross-Validation](/learn/cross-validation/) test several odd values (`3, 5, 7, 11, 15`) on unseen test examples and pick the sweet spot that predicts most accurately.
+Treat `K` as a choice to make on training data. In [cross-validation](/learn/cross-validation/), compare candidate values on the validation fold of each split and fit any scaler inside that fold's training partition. Reserve fresh test examples for a final check.
 
 ---
 
@@ -51,33 +56,49 @@ In practice, never guess `K` by eye: let [Cross-Validation](/learn/cross-validat
 
 Standard KNN uses **Uniform Voting**: every one of the `K` neighbors casts an identical vote of `1`, whether it sits right next door at distance `4` or far across the map at distance `38`.
 
-What happens when your mystery coffee sits practically on top of one Dark Roast bean while two Light Roast beans sit far out on the edge of the search circle? The natural fix is to give closer neighbors a louder voice and quieter votes to distant ones. A simple rule does this automatically: divide `1` by each neighbor's distance (`1 ÷ distance`, often written as `1/d`). A bean sitting `4` units away gets a strong vote (`1 ÷ 4 = 0.25`), while a bean sitting `32` units away gets only a tiny whisper (`1 ÷ 32 = 0.03`).
+Give a bean at distance 4 a vote of one quarter. A bean eight times farther away gets one eighth as much influence. This rule is **inverse-distance weighting**. What if the closest label is the one you suspect?
 
-Switch between **Uniform** and **Distance-Weighted** voting below to watch the verdict flip!
+Predict the roast when the nearest bean votes dark and the next two vote light. Compare **Uniform** and **Distance-Weighted** voting. Would the closer bean still win if all three distances were nearly equal?
 
 <div id="distance-weights" class="scroll-mt-24"></div>
 
-<KnnDistanceWeightLab client:load />
+<KnnDistanceWeightLab client:visible={{ rootMargin: '600px' }} />
 
-Distance-weighted voting keeps the smoothing stability of larger `K` values while still respecting immediate next-door evidence.
+If a coffee matches a training point exactly, avoid dividing by zero. One convention is to count only the exact matches. For a numerical target like price, use a weighted average of the neighbours' prices in place of a vote.
 
 ---
 
+### When does one vote beat two?
+
+Take distances of **2, 45 and 48**. The first coffee is dark and the others are light. Uniform voting gives light a 2–1 win. With inverse distances, dark scores 0.5 and light scores about 0.043 in total. Divide each score by the sum and the closest coffee has **92% of the weight**. That tells you how the vote was allocated. It says little about how often the roaster labels a bag correctly.
+
+Now keep the same labels and change the distances to 2, 3 and 4. Light scores about 0.583 against 0.5 and wins again. To decide whether weighting helps, check both rules on the same held-out coffees, including any near-duplicates with conflicting labels.
+
 ## Three places where KNN struggles (and how engineers fix them)
 
-KNN is wonderfully simple, makes zero assumptions about data shape, and handles curved boundaries effortlessly. Yet before deploying it on real data, every ML engineer watches out for three classic traps:
+KNN relies on a strong assumption. Points close together under your chosen distance should have similar labels. Here are three ways to check whether that rule is practical.
 
-1. **Slow predictions on huge datasets:** Unlike models that summarize training data into a compact formula upfront, KNN does almost no work during training. It simply stores the whole table in memory and measures distances row by row whenever a new question arrives. Checking 22 coffees is instant, yet checking millions of rows one by one makes predictions crawl. Engineers solve this with fast neighborhood shortcut maps (like **HNSW** in our [Vector Databases & HNSW](/learn/vector-databases/) guide) that jump straight to nearby rows.
-2. **Mixed units break straight-line distance:** Because KNN judges similarity purely by measuring straight-line distance across columns, big-number columns silently drown out small-number columns. For example, with **Age** (`18 to 75`) and **Annual Salary** (`$15,000 to $140,000`), raw dollar gaps are thousands of times larger than age gaps, so Salary hijacks every neighbor search unless you put both columns on a fair, shared scale first (called **feature scaling** or **normalization**).
-3. **Too many columns spread everyone evenly far apart:** When a dataset carries 100+ extra or noisy columns, every pair of rows disagrees on plenty of them. Soon the closest neighbor and the farthest point end up almost the exact same distance away (known as the **Curse of Dimensionality**), leaving KNN with no clear neighborhood to trust.
+1. **Count the rows you inspect.** A scan checks every point. A graph such as [HNSW](/learn/vector-databases/) can visit fewer rows at the risk of missing a true neighbor.
+2. **Change the units.** Does writing salary in cents instead of dollars change who looks similar? In this [feature scaling example](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_scaling_importance.html), the same data produce different KNN boundaries after scaling.
+3. **Remove irrelevant columns.** With many noisy measurements, differences between near and far can shrink relative to the distances themselves. Does trimming those columns help on validation examples?
 
-Explore all three traps below, and flip the interactive switches (especially the **Unscaled vs. Scaled** toggle on Tab 2!) to watch each fix work live.
+In **The Scaling Trap**, Sam differs from the customer by 43 years and 500 dollars. Alex differs by 2 years and 6,000 dollars. Whose distance will change more if we measure each gap as a fraction of its column’s range?
 
 <div id="knn-limits" class="scroll-mt-24"></div>
 
-<KnnLimitsLab client:load />
+<KnnLimitsLab client:visible={{ rootMargin: '600px' }} />
 
-Even modern AI search tools build on this exact neighbor-finding instinct at massive scale, using fast shortcut maps inside **[Vector Databases & HNSW](/learn/vector-databases/)** to find the closest matching pages out of millions in a few milliseconds.
+Raw distance favours Sam. His distance is √(43² + 500²) ≈ 502, against about 6,000 for Alex. Suppose the training ranges span 50 years and 100,000 dollars. Divide each gap by its range. Sam’s gaps become 0.86 and 0.005, giving a distance near **0.86**. Alex’s become 0.04 and 0.06, giving **0.072**. Alex is now closer.
+
+Switch dollars to cents. The money gap and the training range both grow a hundredfold, so their ratio stays fixed. Whether age deserves equal influence in the first place is a question to test on held-out customers.
+
+For a large [vector database](/learn/vector-databases/), compare a sample of approximate results with a full scan. How many of the true nearest matches come back, and how long did each search take?
+
+### When to try a KD tree or a ball tree
+
+A **KD tree** partitions the chart with cuts along individual axes. If your fifth-best match is three units away and every point beyond the next cut is at least five units away, skip that branch. A **ball tree** groups points by a centre and radius. A group centred eight units away with radius two can be skipped for the same reason. Its nearest possible member is six units away.
+
+Both can find exact neighbours. As you add noisy dimensions, more regions can intersect the search radius and the index may save very little. This is one consequence of the **curse of dimensionality**. Time the index and a full scan on the same queries, including the cost of building the index if the menu changes often.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -86,46 +107,28 @@ Even modern AI search tools build on this exact neighbor-finding instinct at mas
 
   <MathBlock latex="d_p(\mathbf{x}_q, \mathbf{x}_i) = \left(\sum_{j=1}^{d} |x_{q,j} - x_{i,j}|^p\right)^{1/p}" />
 
-  Setting <InlineMath latex="p = 2" /> yields **Euclidean** distance (default), <InlineMath latex="p = 1" /> yields **Manhattan** distance (more robust to axis-aligned outliers), and text or embedding search typically switches to **Cosine distance** <InlineMath latex="1 - \frac{\mathbf{x}_q \cdot \mathbf{x}_i}{\|\mathbf{x}_q\|_2 \|\mathbf{x}_i\|_2}" />.
+  Setting <InlineMath latex="p = 2" /> yields **Euclidean** distance (default), <InlineMath latex="p = 1" /> yields **Manhattan** distance (add the absolute gaps), and text or embedding search typically switches to **Cosine distance** <InlineMath latex="1 - \frac{\mathbf{x}_q \cdot \mathbf{x}_i}{\|\mathbf{x}_q\|_2 \|\mathbf{x}_i\|_2}" />.
 
   **2. Classification & Regression Estimators:** Let <InlineMath latex="\mathcal{N}_K(\mathbf{x}_q)" /> be the index set of the <InlineMath latex="K" /> nearest points with weights <InlineMath latex="w_i = 1" /> (uniform) or <InlineMath latex="w_i = 1 / (d(\mathbf{x}_q, \mathbf{x}_i) + \varepsilon)" /> (inverse-distance):
 
   <MathBlock latex="\hat{y}_{\text{cls}}(\mathbf{x}_q) = \arg\max_{c} \sum_{i \in \mathcal{N}_K(\mathbf{x}_q)} w_i\,\mathbb{I}(y_i = c), \qquad \hat{y}_{\text{reg}}(\mathbf{x}_q) = \frac{\sum_{i \in \mathcal{N}_K(\mathbf{x}_q)} w_i y_i}{\sum_{i \in \mathcal{N}_K(\mathbf{x}_q)} w_i}" />
 
-  **3. Cover &amp; Hart (1967) Asymptotic Theorem:** In their landmark IEEE paper, Cover and Hart proved that as training size <InlineMath latex="n \to \infty" />, even simple 1-NN achieves an asymptotic error rate <InlineMath latex="R_{\text{1-NN}}" /> strictly bounded by twice the theoretical optimal **Bayes error rate** <InlineMath latex="R^*" />: <InlineMath latex="R^* \le R_{\text{1-NN}} \le R^*(2 - \frac{C}{C-1} R^*) \le 2R^*" />. If <InlineMath latex="K \to \infty" /> while <InlineMath latex="K/n \to 0" />, KNN becomes universally consistent (<InlineMath latex="R_{\text{KNN}} \to R^*" />).
+  **3. Cover &amp; Hart (1967) Asymptotic Theorem:** For independent, identically distributed examples with C classes under the theorem's regularity conditions, as training size <InlineMath latex="n \to \infty" />, even simple 1-NN achieves an asymptotic error rate <InlineMath latex="R_{\text{1-NN}}" /> bounded by twice the theoretical optimal **Bayes error rate** <InlineMath latex="R^*" />: <InlineMath latex="R^* \le R_{\text{1-NN}} \le R^*(2 - \frac{C}{C-1} R^*) \le 2R^*" />. If <InlineMath latex="K \to \infty" /> while <InlineMath latex="K/n \to 0" />, unweighted KNN in finite-dimensional Euclidean space becomes universally consistent (<InlineMath latex="R_{\text{KNN}} \to R^*" />).
 
-  **4. Computational Complexity &amp; ANN Indexing:** Exact brute-force prediction costs <InlineMath latex="\mathcal{O}(nd)" /> per query with <InlineMath latex="\mathcal{O}(nd)" /> memory. Space-partitioning trees (**KD-Trees**, **Ball Trees**) accelerate exact search toward <InlineMath latex="\mathcal{O}(d \log n)" /> in low dimensions (<InlineMath latex="d \lesssim 20" />), but degrade toward brute force as dimensionality grows. Modern high-dimensional pipelines use Approximate Nearest Neighbor (ANN) graphs such as **HNSW** (Malkov &amp; Yashunin, 2018) or product quantization (**FAISS**) for sub-millisecond recall.
+  **4. Computational Complexity &amp; ANN Indexing:** Exact brute-force prediction costs <InlineMath latex="\mathcal{O}(nd)" /> per query with <InlineMath latex="\mathcal{O}(nd)" /> memory. Exact tree indexes can skip regions in low dimensions. Their advantage depends on the data. Approximate indexes trade some recall for faster searches.
 </DeepDive>
 
-<DeepDive title="See leak-free StandardScaler + KNN in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.model_selection import GridSearchCV
+<DeepDive title="Choose K and the voting rule together" tag="Python">
 
-# Always scale features inside the Pipeline so large units never hijack distance!
-pipe = make_pipeline(
-    StandardScaler(),
-    KNeighborsClassifier(),
-)
+  The Wine dataset has three classes. Odd K can still give a tie. Try including even values too, compare validation scores, then run the final test once with the chosen settings. Uses scikit-learn.
 
-# Tune K (odd values) and uniform vs. distance weighting via Cross-Validation
-grid = GridSearchCV(
-    pipe,
-    param_grid={
-        "kneighborsclassifier__n_neighbors": [3, 5, 7, 11, 15],
-        "kneighborsclassifier__weights": ["uniform", "distance"],
-    },
-    cv=5,
-)
-grid.fit(X_train, y_train)
-print("Best KNN settings:", grid.best_params_)`}</CodeBlock>
+<CodeBlock language="python" filename="k-nearest-neighbors.py">{exampleKNearestNeighborsPy}</CodeBlock>
 </DeepDive>
 
 ---
 
 **Where does this lead next?**
 
-KNN never compresses its knowledge into explicit rules: it lugs the entire training table around forever. What if a model could distill your data into a compact set of crisp, human-readable **if-then questions** that run in microseconds and ignore feature scaling altogether?
+A roaster who cannot keep the whole chart might prefer a few questions about sweetness and body. Could a model learn those cutoffs from the same labels?
 
 That brings us straight to [Decision Trees](/learn/decision-trees/).

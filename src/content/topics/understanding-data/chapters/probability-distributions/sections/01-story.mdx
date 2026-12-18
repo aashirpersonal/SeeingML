@@ -4,117 +4,144 @@ chapterId: "probability-distributions"
 type: "narrative"
 order: 1
 title: "Probability Distributions Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 11
 keyPoints:
   - "A probability distribution maps how likely every outcome is. The Normal bell curve captures additive noise, with 68%, 95%, and 99.7% of values inside 1, 2, and 3 standard deviations."
-  - "Real life is not always a bell curve: use Binomial for clicks out of fixed trials, Poisson for random arrivals per hour, and Exponential for waiting times between events."
-  - "The Central Limit Theorem explains why the bell curve is everywhere: averaging enough independent draws produces a bell-shaped distribution of averages even if single observations are flat or wildly skewed."
-  - "When money or traffic features are heavily right-skewed (Log-Normal), taking a logarithm (adding 1 first if zeros exist) compresses extreme tails into a clean, model-friendly scale."
+  - "A binomial model counts successes in fixed trials. A steady Poisson process gives Poisson arrival counts and exponential waiting times."
+  - "Independent draws with the same finite, positive variance and distribution give a more stable average as the batch grows. A few very rare outcomes can delay the bell shape."
+  - "A logarithm compresses large positive amounts. A long right tail alone does not establish a log-normal distribution."
 ---
 
+import exampleProbabilityDistributionsPy from './probability-distributions.py?raw';
 import { NormalBellLab } from '@components/labs/probability-distributions/NormalBellLab';
 import { DistributionGalleryLab } from '@components/labs/probability-distributions/DistributionGalleryLab';
 import { CentralLimitLab } from '@components/labs/probability-distributions/CentralLimitLab';
 import { LogTransformLab } from '@components/labs/probability-distributions/LogTransformLab';
 
-Every time you step onto a London train platform, check website clicks, or look at house prices, the numbers do not appear at random. They follow recognizable **shapes** called **probability distributions**.
+A **probability distribution** tells you how likely different outcomes are. Your commute averages 32 minutes. To estimate the chance of missing a meeting in 40 minutes, you also need to know how much the journey varies.
 
-Think of your morning commute. Most days take right around 32 minutes. A few lucky days with green lights take 24 minutes; a few rough rainy days stretch past 44 minutes. Because dozens of tiny independent delays add together, your commute naturally forms the famous **Normal (Gaussian) bell curve**.
+Try a **Normal distribution**. The late journeys lie in the shaded area to the right of 40 minutes. With a standard deviation of six minutes, the model puts about **9%** of trips there.
 
-Every Normal bell curve is defined by just two everyday numbers: its **center** (the **average**, or **mean**, written with the Greek letter **μ**) and its **spread** (the **standard deviation**, shortened to **SD** and written with the Greek letter **σ**, which measures how far a typical day wanders from the average). Once you know those two numbers, the famous **68-95-99.7 rule** gives you an instant mental map of the whole curve: **68%** of values fall within **±1 standard deviation** (`±1σ`), **95%** fall within **±2 standard deviations** (`±2σ`), and **99.7%** fall within **±3 standard deviations** (`±3σ`). Anything beyond 3 standard deviations is a rare 1-in-370 surprise.
+If the spread doubles, does the chance of being late double too? Keep the mean at 32 and change the standard deviation from 6 to 12.
 
-Adjust the average commute time, spread, and late-meeting cutoff below, and click the **68-95-99.7 bands** to read exact late-arrival probabilities right off the curve.
+Now set the cutoff below the mean, at 28 minutes. Return the standard deviation to six. Predict which way the shaded area will change when you widen the curve again.
 
 <div id="normal-bell" class="scroll-mt-24"></div>
 
 <NormalBellLab client:load />
 
-Notice how widening the spread flattens the peak and pushes more area into the red late-arrival tail, even when your average commute does not change by a single minute. That is why knowing only the average can fool you: two routes with the same 32-minute average behave very differently if one has a 3-minute spread and the other has a 10-minute spread.
+With a 40-minute deadline the late share rises from **9.1% to 25.2%**. With a 28-minute deadline, it falls from **74.8% to 63.1%**. Right at the mean, symmetry leaves half the area on each side.
+
+A Normal or Gaussian curve is determined by its mean (μ) and standard deviation (σ). The **68-95-99.7 rule** puts about 68%, 95% and 99.7% of outcomes within one, two and three standard deviations of its mean. At a mean of 32 and an SD of 6, those intervals are 26–38, 20–44 and 14–50 minutes. Check the 44-minute cutoff. About 5% lies outside the middle band, split evenly between the two tails. Only about 2.3% of trips exceed 44 minutes using the full Normal calculation. The plot stops at 0 and 65 minutes, but the probabilities include the full curve. A real route might have long delays or a hard minimum journey time that this model misses.
 
 ---
 
 ## Beyond the bell curve: three shapes you meet every week
 
-A common rookie mistake in machine learning is assuming every column is a symmetric bell curve. In reality, three other classic families govern huge parts of business and science:
+Ask what you are measuring before you choose a distribution.
 
-- **Binomial (fixed tries, yes/no outcomes):** Counting how many *yes/no wins* happen out of a fixed number of tries (for example, how many of 20 subscribers click your email).
-- **Poisson (event counts in a window):** Counting *independent events* arriving in a fixed hour or square kilometer with no strict ceiling (such as helpline calls arriving per hour).
-- **Exponential (waiting time between events):** Measuring *waiting time* until the next random arrival (minutes waiting for a randomly spaced bus).
+- **[Binomial](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binom.html).** Count clicks among 20 subscribers if each can click once and they decide independently with the same probability.
+- **[Poisson](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.poisson.html).** Count arrivals in an hour when events occur individually at a steady rate and counts in disjoint intervals are independent.
+- **Exponential.** Measure the time to the next arrival in that same Poisson process. A bus on a fixed timetable would be a poor example.
 
 Switch between all three below and slide their controls to feel how each real-world process shapes its probability curve.
 
 <div id="distribution-gallery" class="scroll-mt-24"></div>
 
-<DistributionGalleryLab client:load />
+<DistributionGalleryLab client:visible={{ rootMargin: '600px' }} />
+
+### Probability mass vs probability density
+
+With 20 emails and a 30% click probability, expect **20 × 0.30 = 6 clicks** on average. Why does the bar at six reach only **19.2%**?
+
+Imagine naming the six subscribers who will click. The chance that exactly those six click and the other 14 ignore the email is `0.30^6 × 0.70^14`. Any group of six would give the same count. There are `20 × 19 × … × 15` ways to pick six in order. Divide by `6 × 5 × … × 1` because rearranging the same six names changes nothing. That leaves **38,760** possible groups. Multiply the chance of one group by 38,760 to get the height of bar 6.
+
+Each bar carries **probability mass**. For a continuous wait time, the curve’s height is a **density**. To get the chance of a wait between two times, take the area between them. A single instant has zero width and therefore zero probability in this model.
+
+### One arrival process, two questions
+
+Set Poisson arrivals to four calls per hour. In 15 minutes you expect one call. Switch to the Exponential model and set the mean wait to 15 minutes.
+
+- **How many calls arrive?** The chance of zero calls in a quarter hour is exp(−1), or about 36.8%.
+- **How long until the next call?** The chance of waiting longer than 15 minutes is also 36.8%. Both questions describe the same event.
+
+Under this constant-rate model, ten quiet minutes leave the chance of waiting **another** 15 minutes unchanged. This is the memoryless property. If a shift change routinely brings a flood of calls, estimate rates by time of day before relying on that prediction.
 
 ---
 
 ## Why the bell curve shows up everywhere: the Central Limit Theorem
 
-Wait: if dice rolls are completely flat and online shop orders are wildly lopsided, why do statisticians keep drawing bell curves?
+Would you rather predict tomorrow's delay or the average delay over 30 independent journeys?
 
-Because of the **Central Limit Theorem (CLT)**: even when *individual* measurements look flat or wildly lopsided, taking the **average of a batch** lets lucky highs cancel out unlucky lows. As your batch gets bigger, the distribution of those batch averages rapidly turns into a tight Normal bell curve. Better still, the wobble shrinks at a clean pace: **averaging 4x as many samples cuts your wobble in half** (and 16x as many cuts it to a quarter).
+Think back to counting clicks. The number of ways to get an answer matters. Roll two fair dice independently. An average of 1 takes a pair of ones. An average of 3.5 can come from **six** ordered pairs, from (1, 6) through (6, 1). A low roll can offset a high roll in many ways. An extreme average needs both rolls to go the same way.
 
-Pick **Lopsided Skewed World** or **Flat 6-Sided Die** below, then step from **1 draw** up to **30 draws** and watch the bell curve assemble itself out of pure asymmetry.
+That explains how a peak can grow in the middle even though each die is flat. As you include more dice, the peak gets narrower. To compare the **shape** across batch sizes, subtract the expected average and measure each deviation in units of the batch averages’ own standard deviation.
+
+The [Central Limit Theorem](https://www.probabilitycourse.com/chapter7/7_1_2_central_limit_theorem.php) describes a limit. For independent draws from one distribution with finite, positive variance, the standardized sample mean approaches a Normal distribution as the sample grows. Its unstandardized spread shrinks by a factor of two whenever you quadruple the sample size. How quickly the shape changes depends on what you sample.
+
+Choose **Lopsided Skewed World**. As you move from one draw to 30, watch the spread of the averages and the length of their right tail. Switch to **Flat 6-Sided Die**. Which change can you see even when the original distribution is already symmetric?
 
 <div id="central-limit" class="scroll-mt-24"></div>
 
-<CentralLimitLab client:load />
+<CentralLimitLab client:visible={{ rootMargin: '600px' }} />
 
-In math shorthand, that "4x more samples cuts wobble in half" pattern is written as <InlineMath latex="1/\sqrt{n}" />, where <InlineMath latex="n" /> is the number of draws in each batch. That is why A/B tests, election polls, and ranges of plausible accuracy (called **confidence intervals**) work so reliably: even if individual customer spends are wildly skewed, the *average spend across 500 visitors* behaves cleanly like a Normal bell curve.
+Each bar counts batches whose **averages** fall in a range. Both sets of averages bunch up. For the die there was no skew to lose. Individual orders in the other experiment keep their long right tail even while the averages grow more symmetric.
+
+**Why does the spread shrink?** For a commute with a six-minute SD, the variance is 36 minutes squared. Independent days can run early or late without tipping the next day either way, so their variances add. Nine days have a total variance of 9 × 36 = 324. Dividing the total time by nine divides its deviations by nine and their squares by 81. The variance of the average is 324 / 81 = 4, so its SD is **2 minutes**.
+
+In general, `n × σ² / n² = σ² / n`. The standard deviation of the mean, called its **standard error**, is `σ / √n`. At 36 independent commutes it falls to **1 minute**. If roadworks delay a whole week together, early and late days may no longer balance out that well.
+
+**A case that resists the bell.** Imagine 99.9% of orders cost £1 and the rest cost £10,000. Will a 50-order average usually land near the population mean of £10.999? The chance that all 50 independent orders cost £1 is `0.999^50 ≈ 0.951`. One expensive order sends the average to £200.98. Those rare jumps keep the standard error around **£44.69** even though most batches average exactly £1.
 
 ---
 
 ## Fixing heavy right skew with a single Log Transform
 
-Money, social media likes, and city populations rarely add small equal increments. They grow by *multipliers* (10% raises, viral reposts), creating **Log-Normal** right-skewed shapes where 90% of rows pile up on the left while a handful of huge spikes stretch the scale tenfold.
+A few very large orders can squeeze most purchases into a tiny part of the graph. Try a logarithmic scale to compare changes in proportion. When the logarithms are Normally distributed, the original positive amounts are **log-normal**.
 
-A **base-10 logarithm** simply counts how many times you multiply by 10 (`£10` becomes `1`, `£100` becomes `2`, `£1,000` becomes `3`), turning huge 10x jumps into equal calm steps! And because the logarithm of zero is undefined, adding `1` first (`log(1 + x)`) handles zero-value (`£0`) rows safely without crashing.
+The lab uses a **base-10 logarithm** on positive amounts. £10 becomes 1, £100 becomes 2 and £1,000 becomes 3. Both tenfold changes span one unit. The Python example instead uses the natural logarithm of one plus the amount, so a £0 order maps to zero.
 
-Switch between **Raw £ Spend (Right-Skewed)** and **After Log Scale (Symmetric Bell)** below to see why applying a logarithm is one of the highest-impact data-prep moves in tabular machine learning.
+Compare **Raw £ Spend** with **After Log Scale**. Are the largest purchases still easy to distinguish? A log can reduce right skew, but some distributions stay skewed or have several peaks.
 
 <div id="log-transform" class="scroll-mt-24"></div>
 
-<LogTransformLab client:load />
+<LogTransformLab client:visible={{ rootMargin: '600px' }} />
+
+Suppose a model predicts the same increase in delivery fees for every extra £100 spent. A linear model on raw spend can do that. If fees rise by the same amount whenever spend **doubles**, use log spend for positive orders instead. A decision tree testing whether spend exceeds £100 can put the split in the same place on either scale because a log preserves order.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See exact PDFs/PMFs, the Central Limit Theorem & power transforms" tag="Thesis / Reference">
-  **1. Normal (Gaussian) PDF:**
+  **Normal probability density function (PDF)**
 
   <MathBlock latex="f(x \mid \mu, \sigma^2) = \frac{1}{\sigma\sqrt{2\pi}} \exp\!\left(-\frac{(x - \mu)^2}{2\sigma^2}\right)" />
 
-  **2. Discrete & Waiting-Time Families:**
-  - **Binomial** (<InlineMath latex="n" /> independent Bernoulli(<InlineMath latex="p" />) trials): <InlineMath latex="P(X=k) = \binom{n}{k} p^k (1-p)^{n-k}" />, mean <InlineMath latex="np" />, variance <InlineMath latex="np(1-p)" />.
-  - **Poisson** (arrival rate <InlineMath latex="\lambda > 0" />): <InlineMath latex="P(X=k) = \frac{\lambda^k e^{-\lambda}}{k!}" />, where **mean equals variance** (<InlineMath latex="\mu = \sigma^2 = \lambda" />).
-  - **Exponential** (memoryless inter-arrival time with rate <InlineMath latex="\lambda" />): <InlineMath latex="f(t) = \lambda e^{-\lambda t}" /> for <InlineMath latex="t \ge 0" />, satisfying <InlineMath latex="P(T > s + t \mid T > s) = P(T > t)" />.
+  **Probability mass functions (PMFs) for counts and density for waiting times**
+  - **Binomial** (<InlineMath latex="n" /> independent Bernoulli(<InlineMath latex="p" />) trials) <InlineMath latex="P(X=k) = \binom{n}{k} p^k (1-p)^{n-k}" />, mean <InlineMath latex="np" />, variance <InlineMath latex="np(1-p)" />.
+  - **Poisson** (mean count <InlineMath latex="\lambda > 0" /> in the chosen window) <InlineMath latex="P(X=k) = \frac{\lambda^k e^{-\lambda}}{k!}" />, where **mean equals variance** (<InlineMath latex="\mu = \sigma^2 = \lambda" />).
+  - **Exponential** (memoryless inter-arrival time with rate <InlineMath latex="\lambda" />) <InlineMath latex="f(t) = \lambda e^{-\lambda t}" /> for <InlineMath latex="t \ge 0" />, satisfying <InlineMath latex="P(T > s + t \mid T > s) = P(T > t)" />.
 
-  **3. Lindeberg-Lévy Central Limit Theorem:** Let <InlineMath latex="X_1, \dots, X_n" /> be i.i.d. random variables with finite mean <InlineMath latex="\mu" /> and finite variance <InlineMath latex="0 < \sigma^2 < \infty" />. Then the standardized sample mean converges in distribution to a standard Normal:
+  **Lindeberg-Lévy Central Limit Theorem.** Let <InlineMath latex="X_1, \dots, X_n" /> be i.i.d. random variables with finite mean <InlineMath latex="\mu" /> and finite variance <InlineMath latex="0 < \sigma^2 < \infty" />. Then the standardized sample mean converges in distribution to a standard Normal.
 
   <MathBlock latex="\frac{\bar{X}_n - \mu}{\sigma / \sqrt{n}} \xrightarrow{\;d\;} \mathcal{N}(0, 1) \quad \text{as } n \to \infty" />
 
-  **4. Power Transforms for Skewed Features:** For non-negative skewed features containing zeros, <InlineMath latex="\ln(1 + x)" /> (`np.log1p`) avoids <InlineMath latex="\ln(0) = -\infty" />. When data spans negative and positive values or requires an optimal exponent, **Box-Cox** (<InlineMath latex="x > 0" />) and **Yeo-Johnson** (any real <InlineMath latex="x" />) estimate the power parameter <InlineMath latex="\lambda" /> via maximum likelihood strictly on the Training Set.
+  With a finite third absolute moment, the standardized skewness of the sample mean also scales as <InlineMath latex="1/\sqrt{n}" />. A symmetric population can start with zero skewness and still look very different from a Normal curve.
+
+  **Power transformations.** Use `log1p(x)` to compute the natural logarithm of one plus x for nonnegative values, including zero. Box-Cox requires positive values. Yeo-Johnson admits negative values too. If estimating a transformation from data, fit it on training examples only.
 </DeepDive>
 
-<DeepDive title="See distributions & log1p transform in Python" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
-from scipy import stats
+<DeepDive title="Estimate a late arrival and transform skewed orders" tag="Python">
 
-# 1. Exact tail probability: P(commute > 40 min) when mean=32, sd=6
-late_prob = 1 - stats.norm.cdf(40, loc=32, scale=6)
-print(f"Chance of taking > 40 min: {late_prob:.1%}")
+  Move the commute cutoff from 40 to 35 minutes. Which tail gets larger? Uses NumPy and SciPy.
 
-# 2. Safe log transform for skewed positive/zero money features
-orders = np.array([12, 18, 24, 35, 60, 140, 460, 1100])
-orders_log = np.log1p(orders)
-print("Raw skew:", round(stats.skew(orders), 2), "| Log skew:", round(stats.skew(orders_log), 2))`}</CodeBlock>
+<CodeBlock language="python" filename="probability-distributions.py">{exampleProbabilityDistributionsPy}</CodeBlock>
 </DeepDive>
 
 ---
 
 ## What to carry into real datasets
 
-1. **Match the distribution to the story:** Continuous symmetric noise looks Normal; fixed-trial counts are Binomial; arrival counts per hour are Poisson; waiting times are Exponential.
-2. **Four times the samples cuts wobble in half:** Because the spread of sample averages shrinks at `1/√n`, halving your uncertainty takes 4x as many samples.
-3. **Log-transform heavy right tails before linear or distance models:** Whenever a money or traffic column spans huge multiples (like £10 to £1,000), apply a logarithm, adding 1 first if zeros exist.
-4. **Watch for corrupted values hiding in the tails:** Next up in [Missing Data & Outliers](/learn/data-quality-outliers/), we tackle blank spreadsheet cells, entry typos, and real extreme signals.
+1. **Check the assumptions.** Are arrivals independent? Is the rate steady? A peak-hour surge can change both the count and the wait.
+2. **Distinguish spread from shape.** Quadrupling the number of independent draws from the same finite-variance population halves the standard error of the mean. A Normal approximation may still be poor.
+3. **Compare the original and transformed feature.** If proportional changes matter more than absolute differences, try a log scale. Check the effect on validation performance.
+4. **Inspect unusual observations.** [Missing Data & Outliers](/learn/data-quality-outliers/) separates entry errors from genuine extremes.

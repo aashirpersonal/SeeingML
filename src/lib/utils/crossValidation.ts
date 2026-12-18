@@ -53,11 +53,8 @@ export const CLINIC_PATIENTS_40: readonly ClinicPatient[] = [
   { id: 40, biomarker: 63, positive: 0 }, // tricky healthy
 ];
 
-/** Fit a fast optimal 1D threshold classifier on training patients and evaluate on validation patients */
-export function fitAndScoreThreshold(
-  train: readonly ClinicPatient[],
-  val: readonly ClinicPatient[],
-): number {
+/** Choose the smallest cutoff among the candidates tied for best training accuracy. */
+function fitThreshold(train: readonly ClinicPatient[]): number {
   let bestCut = 50;
   let bestTrainAcc = -1;
   for (let cut = 20; cut <= 85; cut += 2) {
@@ -72,6 +69,14 @@ export function fitAndScoreThreshold(
     }
   }
 
+  return bestCut;
+}
+
+export function fitAndScoreThreshold(
+  train: readonly ClinicPatient[],
+  val: readonly ClinicPatient[],
+): number {
+  const bestCut = fitThreshold(train);
   let valOk = 0;
   for (const p of val) {
     if ((p.biomarker >= bestCut ? 1 : 0) === p.positive) valOk++;
@@ -93,6 +98,12 @@ export function runSplitRoulette(count = 12): number[] {
 export interface KFoldResult {
   readonly k: number;
   readonly foldScores: number[];
+  readonly predictions: ReadonlyArray<{
+    patient: ClinicPatient;
+    fold: number;
+    threshold: number;
+    correct: boolean;
+  }>;
   readonly mean: number;
   readonly std: number;
 }
@@ -101,13 +112,21 @@ export function runKFoldCV(k: number, seed = 17): KFoldResult {
   const shuffled = shuffleDeterministic(CLINIC_PATIENTS_40, seed);
   const n = shuffled.length;
   const foldScores: number[] = [];
+  const predictions: KFoldResult['predictions'][number][] = [];
 
   for (let f = 0; f < k; f++) {
     const start = Math.floor((f * n) / k);
     const end = Math.floor(((f + 1) * n) / k);
     const val = shuffled.slice(start, end);
     const train = [...shuffled.slice(0, start), ...shuffled.slice(end)];
-    foldScores.push(fitAndScoreThreshold(train, val));
+    const threshold = fitThreshold(train);
+    let hits = 0;
+    for (const patient of val) {
+      const correct = Number(patient.biomarker >= threshold) === patient.positive;
+      predictions.push({ patient, fold: f + 1, threshold, correct });
+      if (correct) hits++;
+    }
+    foldScores.push(hits / val.length);
   }
 
   const mean = foldScores.reduce((a, b) => a + b, 0) / foldScores.length;
@@ -117,6 +136,7 @@ export function runKFoldCV(k: number, seed = 17): KFoldResult {
   return {
     k,
     foldScores,
+    predictions: predictions.sort((a, b) => a.patient.id - b.patient.id),
     mean,
     std: Math.sqrt(variance),
   };

@@ -41,12 +41,7 @@ export function RocVsPrLab() {
   const diagMidY = sy(0.55);
   const opPrecPct = Math.round(op.precision * 100);
 
-  const reaction =
-    rarityPct === 50
-      ? `On a balanced 50/50 clinic, BOTH curves look rosy (ROC-AUC ${rocAuc.toFixed(2)}, PR-AUC ${prAuc.toFixed(2)}). Now click "1% Rare" above to watch what happens to the exact same model when sick patients become rare!`
-      : rarityPct <= 2
-        ? `Watch closely! The ROC curve stayed frozen at ${rocAuc.toFixed(2)} AUC because False Positive Rate divides by ${op.negatives} healthy people. Meanwhile, the Precision-Recall curve plunged to ${prAuc.toFixed(2)} PR-AUC, honestly revealing that at the 50% cutoff, ${op.fp} false alarms overwhelm ${op.tp} real catches (${opPrecPct}% Precision)!`
-        : `When ${rarityPct}% of patients are sick, ROC-AUC stays frozen at ${rocAuc.toFixed(2)}, while PR-AUC drops to ${prAuc.toFixed(2)} to reflect the rising false-alarm load (${op.fp} healthy patients falsely alarmed for ${op.tp} real catches).`;
+  const reaction = `At ${rarityPct}% prevalence the 50% cutoff gives ${op.tp} true positives and ${op.fp} false alarms (${opPrecPct}% precision). The model keeps its score distribution within each class, so ROC-AUC remains ${rocAuc.toFixed(2)}. Precision depends on the mix of cases.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -92,7 +87,7 @@ export function RocVsPrLab() {
         {/* ROC Curve */}
         <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
           <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-[var(--color-text)]">ROC Curve (Unchanged!)</span>
+            <span className="font-semibold text-[var(--color-text)]">ROC curve</span>
             <span className="font-mono font-bold text-[var(--color-accent-text)]">
               ROC-AUC: {rocAuc.toFixed(2)}
             </span>
@@ -191,7 +186,7 @@ export function RocVsPrLab() {
         {/* Precision-Recall Curve */}
         <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
           <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-[var(--color-text)]">Precision-Recall Curve (Honest)</span>
+            <span className="font-semibold text-[var(--color-text)]">Precision-recall curve</span>
             <span
               className={`font-mono font-bold ${
                 prAuc <= 0.45 ? 'text-[var(--color-domain-6)]' : 'text-[var(--color-domain-4)]'

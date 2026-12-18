@@ -163,6 +163,11 @@ const FOREST_100: readonly RfNode[] = (() => {
   return trees;
 })();
 
+/** Votes in a fixed tree order, so a position always refers to the same tree. */
+export function forestVotes(tenure: number, tickets: number): boolean[] {
+  return FOREST_100.map((tree) => predictRfNode(tree, tenure, tickets));
+}
+
 export function predictForestProb(nTrees: number, tenure: number, tickets: number): number {
   let votes = 0;
   for (let i = 0; i < nTrees; i++) {

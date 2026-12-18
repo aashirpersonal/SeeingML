@@ -8,8 +8,6 @@ const pathLinks = DOMAINS.map((domain) => ({
     domain.category === 'toolkit'
       ? domain.title
       : `${String(domain.order).padStart(2, '0')} · ${domain.title}`,
-  color: domain.color,
-  isNew: domain.slug === 'local-llm-systems',
 }));
 
 const featuredLinks = [
@@ -18,173 +16,199 @@ const featuredLinks = [
   { href: '/tools/confusion-matrix-calculator/', label: 'Confusion Matrix Calculator' },
   { href: '/learn/llm-quantization/', label: 'LLM Quantization (GGUF & NVFP4)' },
   { href: '/learn/kv-cache-context-window/', label: 'KV Cache & Context Windows' },
-  { href: '/learn/local-llm-engines/', label: 'Ollama vs. llama.cpp & MLX' },
+  { href: '/learn/local-llm-engines/', label: 'Local LLM engines' },
   { href: '/learn/llm-serving-engines/', label: 'vLLM vs. SGLang & TensorRT-LLM' },
 ];
 
 const platformLinks = [
-  { href: '/learn/', label: 'All 48 Guides' },
+  { href: '/learn/', label: 'All guides' },
+  { href: '/learn/linear-regression/', label: 'First lesson' },
   { href: '/tools/', label: 'ML Tools Hub' },
   { href: '/about/', label: 'About' },
   { href: '/changelog/', label: 'Changelog' },
   { href: '/sitemap-index.xml', label: 'Sitemap' },
-  { href: '/llms-full.txt', label: 'AI Index (llms-full)' },
+  { href: '/llms-full.txt', label: 'Technical reference' },
+];
+const groups = [
+  {
+    title: 'Learning paths',
+    links: pathLinks,
+    glyph: 'M7 6h9a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h9 M7 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M21 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  },
+  {
+    title: 'Tools & guides',
+    links: featuredLinks,
+    glyph: 'M3 7h4m5 0h9M3 17h9m5 0h4 M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+  },
+  {
+    title: 'SeeingML',
+    links: platformLinks,
+    glyph: 'M3 19V5m0 14h18M6 15q3-11 7-5t8-5',
+  },
 ];
 ---
 
-<footer class="relative mt-auto overflow-clip bg-[var(--color-bg-subtle)]/70">
-  <!-- Multi-domain 6-color hairline spectrum strip -->
-  <div class="grid h-[2px] w-full grid-cols-6" aria-hidden="true">
-    <span style="background-color: var(--color-domain-1);"></span>
-    <span style="background-color: var(--color-domain-2);"></span>
-    <span style="background-color: var(--color-domain-3);"></span>
-    <span style="background-color: var(--color-domain-5);"></span>
-    <span style="background-color: var(--color-domain-7);"></span>
-    <span style="background-color: var(--color-domain-8);"></span>
-  </div>
-
-  <!-- Subtle decorative 2D corner geometry -->
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 180 180"
-    class="pointer-events-none absolute -right-12 -top-12 hidden h-44 w-44 opacity-30 lg:block"
-  >
-    <circle cx="90" cy="90" r="68" fill="none" stroke="var(--color-border)" stroke-width="1.5" stroke-dasharray="5 5" />
-    <circle cx="90" cy="90" r="34" fill="var(--color-accent)" fill-opacity="0.08" />
-  </svg>
-
-  <div class="relative mx-auto max-w-6xl px-[var(--spacing-page)] py-14 lg:px-[var(--spacing-page-lg)]">
-    <div class="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
-      <!-- Column 1: Brand + Open Status + Quick Links -->
-      <div class="flex flex-col justify-between gap-5 sm:col-span-2 lg:col-span-4">
-        <div class="flex flex-col gap-3.5">
-          <Logo size="sm" />
-          <p class="max-w-xs text-sm leading-relaxed text-[var(--color-text-muted)]">
-            Visual machine learning and local LLM guides built around stories, 2D intuition, and interactive labs. Free forever, with zero accounts.
-          </p>
-          <div class="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-subtle)]">
-            <span class="h-1.5 w-1.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true"></span>
-            <span>48 Guides · 176 Labs · 3 Tools</span>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <a
-            href="https://github.com/aashirpersonal/SeeingML"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1 text-xs font-medium text-[var(--color-text-muted)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            <span>GitHub</span>
-            <span aria-hidden="true">↗</span>
+<footer>
+  <div class="sml-frame">
+    <div class="directory">
+      <div class="intro">
+        <Logo size="sm" />
+        <p>
+          Interactive machine learning lessons and tools. Free to explore, with no account required.
+        </p>
+        <div class="contact">
+          <a href="https://github.com/aashirpersonal/SeeingML" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="6" cy="5" r="2.5" />
+              <circle cx="6" cy="19" r="2.5" />
+              <circle cx="18" cy="6" r="2.5" />
+              <path d="M6 7.5v9M18 8.5c0 6-12 1-12 8" />
+            </svg>
+            GitHub
           </a>
-          <a
-            href="mailto:hello@seeingml.com"
-            class="inline-flex min-h-[32px] items-center rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1 text-xs font-medium text-[var(--color-text-muted)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            Feedback
-          </a>
-          <a
-            href="/llms.txt"
-            class="inline-flex min-h-[32px] items-center rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1 font-mono text-[11px] text-[var(--color-text-subtle)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            llms.txt
+          <a href="mailto:hello@seeingml.com">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+              <path d="m3.5 6.5 7 5.8q1.5 1.2 3 0l7-5.8" />
+            </svg>
+            Contact
           </a>
         </div>
       </div>
-
-      <!-- Column 2: All 6 Learning Paths + Visual Math Toolkit -->
-      <div class="flex flex-col gap-3.5 lg:col-span-3">
-        <span class="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-subtle)]">
-          Learning Paths
-        </span>
-        <nav aria-label="Learning paths">
-          <ul class="flex flex-col gap-2">
-            {pathLinks.map(({ href, label, color, isNew }) => (
-              <li>
-                <a
-                  href={href}
-                  class="group inline-flex min-h-[24px] items-center gap-2 text-sm text-[var(--color-text-muted)] no-underline transition-colors hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  <span
-                    class="h-1.5 w-1.5 shrink-0 rounded-full opacity-80 transition-transform group-hover:scale-125"
-                    style={`background-color: ${color}`}
-                    aria-hidden="true"
-                  ></span>
-                  <span>{label}</span>
-                  {isNew && (
-                    <span
-                      class="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white"
-                      style={`background-color: ${color}`}
-                    >
-                      New
-                    </span>
-                  )}
-                </a>
-              </li>
-            ))}
-          </ul>
+      {groups.map((group) => (
+        <nav aria-label={group.title}>
+          <h2>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={group.glyph} /></svg>
+            {group.title}
+          </h2>
+          {group.links.map((link) => (
+            <a href={link.href}>{link.label}</a>
+          ))}
         </nav>
-      </div>
-
-      <!-- Column 3: Tools & Popular Guides -->
-      <div class="flex flex-col gap-3.5 lg:col-span-3">
-        <span class="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-subtle)]">
-          Tools &amp; Popular Guides
-        </span>
-        <nav aria-label="Tools and popular guides">
-          <ul class="flex flex-col gap-2">
-            {featuredLinks.map(({ href, label }) => (
-              <li>
-                <a
-                  href={href}
-                  class="inline-flex min-h-[24px] items-center text-sm text-[var(--color-text-muted)] no-underline transition-colors hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
-
-      <!-- Column 4: Platform -->
-      <div class="flex flex-col gap-3.5 lg:col-span-2">
-        <span class="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-subtle)]">
-          Platform
-        </span>
-        <nav aria-label="Platform">
-          <ul class="flex flex-col gap-2">
-            {platformLinks.map(({ href, label }) => (
-              <li>
-                <a
-                  href={href}
-                  class="inline-flex min-h-[24px] items-center text-sm text-[var(--color-text-muted)] no-underline transition-colors hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
+      ))}
     </div>
-  </div>
-
-  <!-- Bottom architectural bar -->
-  <div class="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)]/55">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-[var(--spacing-page)] py-4 text-xs text-[var(--color-text-subtle)] lg:px-[var(--spacing-page-lg)]">
-      <span>© 2026 SeeingML · Free &amp; open learning · Zero tracking</span>
-      <div class="flex items-center gap-4">
-        <span class="italic">Built for curious minds.</span>
-        <a
-          href="#main-content"
-          class="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--color-text-muted)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-        >
-          <span aria-hidden="true">↑</span>
-          <span>Top</span>
-        </a>
-      </div>
+    <div class="end">
+      <span>© {new Date().getFullYear()} SeeingML</span>
+      <a href="/llms.txt">Site index</a>
+      <a href="#main-content">
+        Back to top
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 3h14m-13 10 6-6 6 6m-6-6v14" />
+        </svg>
+      </a>
     </div>
   </div>
 </footer>
+<style>
+  footer {
+    container-type: inline-size;
+    margin-top: auto;
+    background: var(--color-bg-subtle);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .directory {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr 1fr 0.6fr;
+    gap: clamp(20px, 4vw, 64px);
+    padding: 56px 0 38px;
+  }
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.92rem;
+    margin-bottom: 12px;
+  }
+  svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    flex-shrink: 0;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+    fill: none;
+  }
+  h2 svg {
+    color: var(--ink-accent);
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  p {
+    max-width: 32ch;
+    margin: 14px 0;
+    line-height: 1.6;
+    font-size: 0.9rem;
+  }
+  .directory a,
+  .end a {
+    display: inline-block;
+    text-decoration: none;
+    color: var(--color-text-muted);
+    font-size: 0.825rem;
+    padding: 6px 0;
+    line-height: 1.5;
+  }
+  .directory a:hover,
+  .end a:hover {
+    color: var(--ink-accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.2rem;
+  }
+  .contact a,
+  .end a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    min-height: 40px;
+  }
+  nav {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .end {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    border-top: 1px solid var(--reading-line);
+    color: var(--color-text-subtle);
+    font-size: 0.8rem;
+    padding: 14px 0;
+  }
+  .end span {
+    margin-right: auto;
+  }
+  @container (max-width: 1150px) {
+    .directory {
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+    }
+  }
+  @container (max-width: 590px) {
+    .directory {
+      grid-template-columns: 1fr;
+      gap: 20px;
+      padding: 32px 0;
+    }
+    .directory nav {
+      border-top: 1px solid var(--reading-line);
+      padding-top: 18px;
+    }
+    nav a {
+      padding-block: 10px;
+    }
+    h2 {
+      margin: 0 0 6px;
+    }
+    .end {
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+  }
+</style>

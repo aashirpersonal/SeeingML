@@ -4,101 +4,132 @@ chapterId: "activation-functions"
 type: "narrative"
 order: 1
 title: "Activation Functions Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
   - "Without a non-linear activation hinge between layers, stacking 10 or 100 straight-line layers collapses into a single straight line."
-  - "An activation's learning slope (how strongly nudging the switch changes its output, formally its derivative) controls whether weights can learn: flat regions stall training completely."
-  - "Sigmoid's tiny peak slope (0.25) shrinks learning feedback across deep layers (0.25^6 = 0.02%), causing Vanishing Gradients, while ReLU's steady 1.0 slope unlocks deep networks."
-  - "Use ReLU, Leaky ReLU, or GELU inside hidden layers (preventing Dying ReLU), and match the final output layer to your task: Linear for numbers, Sigmoid for yes/no odds, or Softmax for multi-choice probabilities."
+  - "An activation’s local slope measures sensitivity to its input. A flat region blocks the gradient along that path."
+  - "In a chain with unit weights, six sigmoid slopes of 0.25 leave about 0.024% of the incoming gradient. A positive ReLU passes it through."
+  - "A ReLU with negative inputs throughout training may stop receiving useful gradients. A small negative-side slope can help."
 ---
 
+import exampleActivationFunctionsPy from './activation-functions.py?raw';
 import { LinearCollapseLab } from '@components/labs/activation-functions/LinearCollapseLab';
 import { ActivationGalleryLab } from '@components/labs/activation-functions/ActivationGalleryLab';
 import { VanishingGradientLab } from '@components/labs/activation-functions/VanishingGradientLab';
 import { DyingReluLab } from '@components/labs/activation-functions/DyingReluLab';
 
-Stack ten magnifying glasses in a row and a straight ruler still looks straight. Put one tiny hinge in the middle, and suddenly you can fold straight lines into any shape on Earth. That hinge is an **Activation Function**.
+An **activation function** turns a neuron’s weighted score into its output. A nonlinear activation such as ReLU lets a network change slope. That matters even for a thermostat.
 
-Picture a smart thermostat measuring **Room Discomfort**. At the ideal `70°F`, discomfort is zero. Turn the heat too low (`66°F`) and discomfort rises. Crank it too high (`74°F`) and discomfort rises again. Plot that on a chart and you get a clean **V-shape**: low in the middle, rising on both sides.
+Suppose 70°F is comfortable. At 66°F the room is four degrees too cold. At 74°F it’s four degrees too hot. Discomfort should **fall** to zero, then **rise** again.
 
-Now try predicting that V-shape with a 10-layer neural network that has **no activation functions** between its layers. No matter how many weights you add or how long you train, the entire network can **only ever draw one flat straight line**!
+A straight line can’t do both. Even ten layers that only multiply and add still make one straight line. For example, double the temperature and add one, then triple the result. You get `3 × (2x + 1) = 6x + 3`. The extra layer added no bend.
 
-Why? Because plugging one straight-line rule into another (`w₂ · (w₁ · x + b₁) + b₂`) simply multiplies out into one combined straight line (`(w₂w₁)x + b_new`). Stacking pure straight-line layers always folds back into a single straight line, a trap called **Linear Collapse**.
-
-Drag **`w1`**, **`w2`**, and **`Shift`** below with **No Activation (Pure Linear)** selected to verify the red line stays stubbornly straight, then click **Turn On ReLU Hinge** to watch the exact same weights fold effortlessly onto the room discomfort V-curve!
+Start with **No Activation** and leave the bias at zero. Can you lift both ends of the line while keeping the centre fixed? Select **Turn On ReLU Hinge**. With both weights positive, one hidden unit responds to heat and the other to cold. Lower either weight a little. Which side of 70°F changes?
 
 <div id="linear-collapse" class="scroll-mt-24"></div>
 
 <LinearCollapseLab client:load />
 
+Set both weights to 1 and the shift to 0. Write `x = temperature − 70`. The two branches now compute `ReLU(x) + ReLU(−x)`. At 66°F you get `0 + 4`. At 74°F you get `4 + 0`. Removing ReLU with the same weights gives `x + (−x) = 0` everywhere. In this experiment both adjustable weights act on the warm branch, so lowering either positive weight only flattens the hot side.
+
 ---
 
 ## Meet the five everyday activation switches (and their slopes!)
 
-When picking an activation switch, deep learning engineers care about **two questions at once**:
+The solid curve shows the output. **Show Learning Slope (Optional)** reveals the derivative. [Backpropagation](/learn/backpropagation/) multiplies by that slope on the way back.
 
-1. **What output does it pass forward?** (solid purple curve): how the switch reshapes a neuron's raw score before sending it to the next layer.
-2. **What is its learning slope?** (optional dashed green curve): how strongly nudging the input score changes the switch's output. In calculus, this steepness is called the **derivative** (`f'(z)`). In the next guide on [Backpropagation](/learn/backpropagation/), you will see how networks multiply these slopes layer by layer to learn! Wherever a switch goes completely flat, its learning slope drops to `0`, and learning stalls because small weight nudges make zero difference.
-
-Here are the five switches you will meet everywhere:
-
-- **ReLU** (*Rectified Linear Unit*): turns negative scores flat to `0` and lets positive scores pass straight through unchanged. Fast, simple, and the everyday default for most hidden layers.
-- **Leaky ReLU**: behaves just like ReLU for positive scores, but replaces the flat zero shelf on the left with a gentle downward tilt so negative scores still pass a small trickle instead of going completely flat.
-- **GELU** (*Gaussian Error Linear Unit*): a smooth, rounded cousin of ReLU with no sharp corner at zero. It lets slight negative scores dip gently instead of snapping to zero, making it a favorite in modern language models and AI assistants.
-- **Sigmoid**: squishes any score cleanly into a smooth S-curve between `0%` and `100%` (`0.0` to `1.0`), turning raw scores into readable yes/no probabilities.
-- **Tanh** (*Hyperbolic Tangent*): a centered S-curve running from `-1.0` to `+1.0` around zero. It is steeper in the middle than Sigmoid and keeps values balanced between negative and positive, though its outer edges still flatten out.
-
-Click through **ReLU**, **Sigmoid**, **Tanh**, **Leaky ReLU**, and **GELU** below, and slide the input score from `-5.0` to `+5.0` to see how each switch transforms inputs. Then click **Show Learning Slope (Optional)** to reveal the dashed green steepness curve and spot where each switch flattens out!
+Try the five choices at −1, 0 and +1. Which one has a negative slope at −1? Which pair has the same positive output at +1?
 
 <div id="activation-gallery" class="scroll-mt-24"></div>
 
-<ActivationGalleryLab client:load />
+<ActivationGalleryLab client:visible={{ rootMargin: '600px' }} />
+
+## ReLU vs GELU
+
+**ReLU** (rectified linear unit) keeps a positive score unchanged and maps a negative one to zero. **[GELU](https://arxiv.org/abs/1606.08415)** (Gaussian error linear unit) multiplies a score by the fraction of a standard normal distribution below it. At +1 that fraction is about 0.84. At −1 it is about 0.16. This weighting is deterministic.
+
+<ComparisonTable caption="Outputs and local slopes rounded to two decimals. The gallery uses a tanh approximation for GELU." columns={["Activation", "Output at −1", "Slope at −1", "Output at +1", "Slope at +1"]} rows={[
+  ["ReLU", "0", "0", "1", "1"],
+  ["Leaky ReLU (α = 0.1)", "−0.10", "0.10", "1", "1"],
+  ["GELU", "−0.16", "−0.08", "0.84", "1.08"],
+  ["Sigmoid", "0.27", "0.20", "0.73", "0.20"],
+  ["Tanh", "−0.76", "0.42", "0.76", "0.42"]
+]} />
+
+GELU has a smooth slope of 0.5 at zero. ReLU has a corner there, so the ordinary derivative is undefined. The gallery uses zero at that point. For the thermostat, ReLU gives an exact corner at 70°F. Replacing both branches with GELU predicts about `0.84 − 0.16 = 0.68` at 71°F where the target is 1. A smoother response changes the prediction even if all the weights stay fixed.
+
+So why choose GELU in a hidden layer? Imagine two nearly identical readings give scores of −0.1 and +0.1. ReLU silences the first reading completely and passes the second with slope 1. That sharp boundary is useful when a feature should switch off. GELU gives slopes of about **0.42 and 0.58**. Both readings can help adjust the detector, and a tiny shift across zero changes its sensitivity gradually. To compare the two on your task, train each network and check its predictions on held-out data.
+
+**Sigmoid** maps scores between 0 and 1. **Tanh** maps them between −1 and 1 and has slope 1 at zero. Both flatten as the magnitude of the score grows.
 
 <Callout type="tip">
-  <strong>Quick Cheat Sheet: Hidden Layers vs. Final Output Layer</strong>
+  <strong>How to choose the output activation</strong>
 
-  - **Hidden layers:** Default to **ReLU** (fast everyday workhorse), **Leaky ReLU** (when neurons get stuck at zero), or **GELU** (smooth favorite in modern language models).
-  - **Final output layer:** Match the switch to your task. Use **None (Linear)** when predicting an open-ended number like a house price, **Sigmoid** for a single yes/no probability (`0%` to `100%`), or **Softmax** when picking one winner out of 3 or more mutually exclusive categories (like Cat, Dog, Bird, Fish, or Horse) so every class gets a probability between `0%` and `100%` that adds up cleanly to `100%`.
+  - For an unrestricted temperature prediction, use a linear output.
+  - For a yes/no alert, apply sigmoid to one score. Two alerts that can occur together, such as a low battery and an overheated room, need separate probabilities.
+  - For mutually exclusive modes such as heating, cooling and idle, softmax makes the probabilities sum to one. Feed raw scores to a loss that already handles the conversion.
 </Callout>
 
 ---
 
-## Why Sigmoid killed deep networks in the 1990s (Vanishing Gradients)
+<div id="why-sigmoid-killed-deep-networks-in-the-1990s-vanishing-gradients" class="scroll-mt-24" aria-hidden="true"></div>
 
-Before 2010, researchers put **Sigmoid** inside every hidden layer because its smooth S-curve felt natural. Then they tried stacking 6 or 10 layers deep, and the earliest layers barely learned at all!
+## Why gradients can vanish through sigmoid layers
 
-Think of a **game of telephone** running backward from the final answer to Layer 1. To tell early weights how to improve, each layer passes learning feedback backward (a signal called a **gradient**) by multiplying it by that layer's **learning slope**. If every person in a 6-person line whispers at a quarter of the previous volume, the message fades into silence before it reaches the start!
+Imagine adjusting the first weight in the thermostat. Would the last reading change enough for us to tell whether the adjustment helped?
 
-Look back at Sigmoid's learning slope above: even at its very steepest midpoint (`0`), Sigmoid's slope is at most **`0.25`** (and drops close to `0.00` near the flat outer ends). Multiply `0.25` backward through 6 layers and Layer 1 receives only `0.25^6 = 0.00024` (just **`0.02%`**!) of the original feedback. Across 10 layers, the signal shrinks below one-millionth (`0.000001`). Early weights practically freeze, a failure called **Vanishing Gradients**.
+The **gradient** measures this sensitivity. In a simple chain, work backward through the weights and the activation slopes. To isolate the activation's contribution, imagine the weights are all one.
 
-Toggle **Sigmoid**, **Tanh**, and **ReLU** below to hear how loud the learning signal stays as it travels backward from Layer 6 to Layer 1!
+The steepest sigmoid slope is **0.25**. Six such factors leave about **0.024%** of the incoming signal. [Glorot and Bengio studied saturation](https://proceedings.mlr.press/v9/glorot10a.html) in deep networks, where the slope can be smaller still.
+
+Predict which activation will pass the strongest signal. Compare **Sigmoid**, **Tanh** and **ReLU** across the six layers in this simplified experiment.
 
 <div id="vanishing-gradient" class="scroll-mt-24"></div>
 
-<VanishingGradientLab client:load />
+<VanishingGradientLab client:visible={{ rootMargin: '600px' }} />
 
-Replacing Sigmoid with **ReLU** (Nair &amp; Hinton, 2010; AlexNet, 2012) kept active learning slopes at a full `1.00`, letting learning feedback pass cleanly across dozens of layers and helping spark the modern Deep Learning boom!
+Tanh can carry a gradient almost unchanged when the scores stay near zero. Here each tanh input is 1, so its slope is about 0.42. After six layers, `0.42⁶ ≈ 0.0055`. Only **0.55%** survives. Move the scores farther into either flat end of the curve and even less gets through. This loss of sensitivity at the extremes is called **saturation**.
+
+An active ReLU has slope one. Now imagine each connecting weight is 0.5. Even if every ReLU is active, six such weights leave only one sixty-fourth of the gradient. The [chain rule](/learn/the-chain-rule/) counts every multiplier.
 
 ---
 
 ## ReLU's one catch: the "Dying ReLU" trap
 
-ReLU's flat zero shelf for negative scores is wonderfully fast, yet it carries one famous catch. Suppose a big negative training step (often from a learning rate that is too high) shoves a neuron's **bias** deeply negative so that **every single training example** lands below zero.
+Suppose a large update pushes a neuron's bias so far below zero that every training example now has a negative score.
 
-Because Standard ReLU is completely flat on the negative side, **both the neuron's output AND its learning slope freeze at `0.00`** across all examples. With zero learning signal coming back, training can never nudge that neuron's weights or bias up again. It stays permanently silent: a **Dying ReLU**.
+On these inputs ReLU outputs zero and its local derivative is zero. A plain gradient step through this path cannot move the unit. A change in the inputs from earlier layers could still revive it.
 
-You can prevent or rescue dead neurons by lowering the learning rate so bias shifts stay gentle, or by swapping Standard ReLU for **Leaky ReLU** or **GELU**, which keep a small non-zero learning slope alive even when scores turn negative.
+[Leaky ReLU](https://docs.pytorch.org/docs/stable/generated/torch.nn.LeakyReLU.html) assigns a small positive slope on the negative side. GELU behaves differently. Its slope can be negative and approaches zero for very negative scores. Compare the numbers before treating either as a remedy.
 
-The neuron below starts healthy and alive at `bias = 0.0` with **Standard ReLU** selected. Slide the bias down below `-2.2` to push all six examples negative and kill the neuron yourself, then click **Leaky ReLU** or **GELU** to revive its learning signal immediately!
+Set the bias below **−2.2**. How many of the six inputs still have a useful slope? Keep the bias fixed while switching activations.
 
 <div id="dying-relu" class="scroll-mt-24"></div>
 
-<DyingReluLab client:load />
+<DyingReluLab client:visible={{ rootMargin: '600px' }} />
+
+## ReLU vs Leaky ReLU
+
+At a bias of −2.3, even the largest sample, 2.1, gives a score of −0.2. All six ReLU slopes are zero. Leaky ReLU gives every example the same slope of 0.1. For GELU, check the signs as well as the count of active examples.
+
+Suppose the gradient arriving at the activation is +2 and the input score is −1. ReLU sends back 0. Leaky ReLU with the gallery's slope of 0.1 sends back `2 × 0.1 = 0.2`. GELU sends back about −0.17. Even the direction of the update can differ.
+
+For a unit with one example and a learning rate of 0.1, plain gradient descent would subtract 0.02 from the Leaky ReLU unit's bias. The score moves farther below zero. A nonzero gradient lets the unit learn, but it needn't push the score positive.
+
+Check the fraction of positive scores over several representative batches. A cold detector should be silent on warm days. If it stopped responding even to cold rooms after one large update, try resuming from just before that update with a smaller learning rate. If negative scores should always carry some gradient, try Leaky ReLU and compare validation error.
+
+### Should I apply softmax before cross-entropy?
+
+A thermostat picks one of heating, cooling or idle. Suppose the model emits **logits** of `[2, 0, 0]`. Softmax turns those into probabilities of about `[0.787, 0.107, 0.107]`. That first number is useful for a display. During training, [PyTorch's CrossEntropyLoss](https://docs.pytorch.org/docs/main/generated/torch.nn.CrossEntropyLoss.html) takes the raw scores. It already performs the equivalent of log-softmax followed by negative log likelihood for a class label.
+
+Feed in the probabilities instead and the loss treats them as a new set of logits. Apply softmax again to see the consequence. Heating now gets only about **0.50**. For a correct heating label the loss rises from about **0.24 to 0.70**. The predicted class stays the same, so an accuracy check alone can miss this mistake.
+
+For separate warnings such as an open window and a flat battery, both can be true. Use one score per warning with [BCEWithLogitsLoss](https://docs.pytorch.org/docs/main/generated/torch.nn.BCEWithLogitsLoss.html), then use sigmoid for each displayed probability. The two warnings can both be likely at once.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Analytic Formulas, Softmax & Modern SwiGLU Activations" tag="Thesis / Reference">
-  **1. Core Hidden Activations &amp; Derivatives:**
+  **1. Core Hidden Activations &amp; Derivatives**
 
   <MathBlock latex="\text{ReLU}(z) = \max(0, z), \qquad \text{LeakyReLU}_\alpha(z) = \begin{cases} z & z > 0 \\ \alpha z & z \le 0 \end{cases}" />
 
@@ -106,37 +137,30 @@ The neuron below starts healthy and alive at `bias = 0.0` with **Standard ReLU**
 
   <MathBlock latex="\text{GELU}(z) = z\,\Phi(z) \approx \frac{1}{2}z\left[1 + \tanh\!\left(\sqrt{\frac{2}{\pi}}\big(z + 0.044715\,z^3\big)\right)\right]" />
 
-  where <InlineMath latex="\Phi(z)" /> is the standard Normal CDF (Hendrycks &amp; Gimpel, 2016). Notice how GELU smoothly weights inputs by their Gaussian percentile rather than cutting abruptly at zero.
+  Here <InlineMath latex="\Phi(z)" /> is the standard normal cumulative distribution function and <InlineMath latex="\phi(z)" /> is its density. The product rule gives the slope of exact GELU.
 
-  **2. Multi-Class Output Softmax:** To turn <InlineMath latex="C" /> raw output logits <InlineMath latex="\mathbf{z} \in \mathbb{R}^C" /> into a valid probability simplex summing to 1:
+  <MathBlock latex="\text{GELU}'(z) = \Phi(z) + z\,\phi(z)" />
+
+  At −1 this is about `0.1587 − 0.2420 = −0.0833`. That explains the negative slope in the comparison table. At +1 the two terms add to about 1.0833.
+
+  **2. Softmax** converts <InlineMath latex="C" /> raw scores <InlineMath latex="\mathbf{z} \in \mathbb{R}^C" /> into probabilities that sum to one.
 
   <MathBlock latex="\operatorname{Softmax}(\mathbf{z})_k = \frac{e^{z_k - \max_j z_j}}{\sum_{c=1}^{C} e^{z_c - \max_j z_j}}" />
 
-  (Subtracting <InlineMath latex="\max_j z_j" /> preserves exact values while preventing floating-point `exp` overflow.)
+  Subtracting <InlineMath latex="\max_j z_j" /> leaves the probabilities unchanged in exact arithmetic and keeps the largest exponential at one. For raw scores `[1001, 1000]`, compute softmax on `[1, 0]` or, using the maximum, `[0, −1]`. Both yield about `[0.731, 0.269]`.
 
-  **3. Frontier LLM Standard (SwiGLU, Shazeer, 2020):** Leading open and frontier Transformers (Llama, PaLM, Gemma) upgrade feed-forward layers to **SwiGLU**, combining a smooth Swish/SiLU gate <InlineMath latex="\operatorname{SiLU}(z) = z\,\sigma(z)" /> with an element-wise multiplicative branch: <InlineMath latex="\operatorname{SwiGLU}(\mathbf{x}) = \operatorname{SiLU}(\mathbf{x}\mathbf{W}_1) \odot (\mathbf{x}\mathbf{W}_2)" />.
+  **3. [SwiGLU](https://arxiv.org/abs/2002.05202) (Shazeer, 2020)** combines a smooth Swish/SiLU gate <InlineMath latex="\operatorname{SiLU}(z) = z\,\sigma(z)" /> with a second projection by elementwise multiplication. <InlineMath latex="\operatorname{SwiGLU}(\mathbf{x}) = \operatorname{SiLU}(\mathbf{x}\mathbf{W}_1) \odot (\mathbf{x}\mathbf{W}_2)" />.
+
+  Using GELU as the gate in this two-branch construction gives **GEGLU**. A plain GELU layer applies the activation to one projection. When reading a Transformer architecture, check both the gate function and the number of projections.
 </DeepDive>
 
-<DeepDive title="See ReLU, GELU & Softmax Output Layers in PyTorch" tag="Optional Code">
-  <CodeBlock language="python">{`import torch.nn as nn
+<DeepDive title="Pass raw class scores to the loss" tag="Python">
 
-# Hidden layers use GELU (or ReLU / LeakyReLU); final layer outputs raw logits
-# because nn.CrossEntropyLoss applies numerically stable Log-Softmax internally!
-classifier = nn.Sequential(
-    nn.Linear(128, 256),
-    nn.GELU(),           # smooth modern activation (zero Dying ReLU)
-    nn.Linear(256, 128),
-    nn.GELU(),
-    nn.Linear(128, 10),  # 10 raw class logits -> pass straight to CrossEntropyLoss
-)
+  The classifier returns ten numbers per example. Cross-entropy accepts those scores directly. Uses PyTorch.
 
-loss_fn = nn.CrossEntropyLoss()`}</CodeBlock>
+<CodeBlock language="python" filename="activation-functions.py">{exampleActivationFunctionsPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Now the million-dollar question: how does the network adjust millions of weights?**
-
-We can push inputs forward through weights, biases, and ReLU/GELU switches to make a prediction. When that prediction is wrong, how does every single hidden weight deep inside the network figure out whether to nudge up or down?
-
-Welcome to the engine of Deep Learning: [Backpropagation](/learn/backpropagation/).
+How does the slope of a single thermostat sensor affect a weight several layers earlier? Follow the calculation in [Backpropagation](/learn/backpropagation/).

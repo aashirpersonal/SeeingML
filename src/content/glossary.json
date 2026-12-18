@@ -2,7 +2,7 @@
   {
     "id": "vector",
     "term": "Vector",
-    "definition": "An object with both magnitude (size) and direction. In ML, vectors represent data points, word meanings, and model weights as lists of numbers.",
+    "definition": "An ordered collection of numbers, such as the features of one example. A geometric vector has a length and, unless it is zero, a direction.",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "scalar",
@@ -14,7 +14,7 @@
   {
     "id": "scalar",
     "term": "Scalar",
-    "definition": "A single number with magnitude but no direction. Scalars scale vectors: multiplying a vector by a scalar stretches, shrinks, or flips it 180 degrees along its line.",
+    "definition": "A single number. Multiplying a vector by a scalar changes its length by the absolute value of the scalar. A negative multiplier reverses its direction.",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "vector"
@@ -36,7 +36,7 @@
   {
     "id": "dot-product",
     "term": "Dot Product",
-    "definition": "A measure of how similar two vectors are in direction. If the dot product is zero, the vectors are perpendicular. The larger the dot product, the more aligned the vectors.",
+    "definition": "Multiply corresponding coordinates and add the results. For two nonzero vectors this equals the product of their lengths times the cosine of their angle. A longer vector can have a larger dot product even with worse alignment.",
     "formalDefinition": "\\mathbf{a} \\cdot \\mathbf{b} = \\sum_{i} a_i b_i = ||\\mathbf{a}|| \\, ||\\mathbf{b}|| \\cos\\theta",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
@@ -49,7 +49,7 @@
   {
     "id": "unit-vector",
     "term": "Unit Vector",
-    "definition": "A vector with magnitude exactly 1. Created by dividing any vector by its magnitude. Unit vectors represent pure direction with no size information.",
+    "definition": "A vector of length one. Divide a nonzero vector by its length to keep its direction and remove its original scale.",
     "formalDefinition": "\\hat{\\mathbf{v}} = \\frac{\\mathbf{v}}{||\\mathbf{v}||}",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
@@ -61,7 +61,7 @@
   {
     "id": "basis-vector",
     "term": "Basis Vector",
-    "definition": "A set of vectors that can be combined to reach any point in a vector space. The standard basis in 2D is î = (1,0) and ĵ = (0,1).",
+    "definition": "One of the independent directions used as coordinates in a space. In the ordinary two-dimensional coordinate system these are (1, 0) and (0, 1).",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "vector",
@@ -123,7 +123,7 @@
   {
     "id": "matrix",
     "term": "Matrix",
-    "definition": "A rectangular array of numbers that represents a linear transformation. A 2×2 matrix has four entries and transforms 2D vectors by a specific combination of rotation, scaling, shearing, and reflection. Multiplying a matrix by a vector produces a new vector according to the row-dot-column rule.",
+    "definition": "A rectangular array of numbers. A data matrix can hold examples in rows and features in columns. A matrix acting on a column vector represents a linear map between coordinate spaces.",
     "formalDefinition": "M\\mathbf{v} = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}\\begin{pmatrix} v_x \\\\ v_y \\end{pmatrix} = \\begin{pmatrix} av_x + bv_y \\\\ cv_x + dv_y \\end{pmatrix}",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
@@ -148,7 +148,7 @@
   {
     "id": "determinant",
     "term": "Determinant",
-    "definition": "A scalar computed from a square matrix that measures how much the transformation scales area. For a 2×2 matrix [[a, b], [c, d]], the determinant is ad − bc. A rotation has determinant 1 (area preserved). A 2× scale has determinant 4 (area quadruples). A determinant of zero means the matrix collapses space to a lower dimension and is singular.",
+    "definition": "The signed volume scale of a square matrix. In two dimensions the absolute determinant gives the area scale, a negative sign signals a flip in orientation and zero means the plane collapses to a line or point.",
     "formalDefinition": "\\det\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
@@ -160,7 +160,7 @@
   {
     "id": "eigenvector",
     "term": "Eigenvector",
-    "definition": "A nonzero vector v that satisfies Av = λv for some scalar λ. When a matrix is applied, an eigenvector only stretches or flips and never rotates off its own line. Eigenvectors are the skeleton of a linear transformation: the directions along which it acts most simply.",
+    "definition": "A nonzero vector v for which applying a square matrix A gives a scalar multiple of the same vector, Av = λv. The multiple may be negative or zero.",
     "formalDefinition": "A\\mathbf{v} = \\lambda\\mathbf{v}",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
@@ -186,7 +186,7 @@
   {
     "id": "pca",
     "term": "PCA",
-    "definition": "Principal Component Analysis. A dimensionality-reduction technique that finds the eigenvectors of a dataset's covariance matrix (the directions of maximum variance). The first principal component is the eigenvector with the largest eigenvalue. Projecting onto the top k eigenvectors gives the best k-dimensional summary of the data.",
+    "definition": "Principal component analysis finds perpendicular directions in centered data, ordered by the amount of variation they capture. Keeping only the first few directions reduces dimension and can lose information.",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "eigenvector",
@@ -221,7 +221,7 @@
   {
     "id": "cosine-similarity",
     "term": "Cosine Similarity",
-    "definition": "The cosine of the angle between two vectors, computed as their dot product divided by the product of their magnitudes. It ranges from −1 (opposite directions) through 0 (perpendicular) to +1 (identical directions) and is magnitude-invariant: scaling either vector leaves the value unchanged.",
+    "definition": "For two nonzero vectors, divide their dot product by the product of their lengths. The result ranges from −1 for opposite directions to 1 for identical directions. The zero vector has no defined angle.",
     "formalDefinition": "\\cos\\theta = \\frac{\\mathbf{a} \\cdot \\mathbf{b}}{\\|\\mathbf{a}\\| \\, \\|\\mathbf{b}\\|}",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
@@ -247,7 +247,7 @@
   {
     "id": "tangent-line",
     "term": "Tangent Line",
-    "definition": "The straight line that touches a curve at a single point and matches the curve's direction at that point. Its slope equals the derivative of the function at the point of contact. A horizontal tangent line (slope = 0) marks a critical point (a candidate for a minimum, maximum, or saddle point).",
+    "definition": "The local straight-line approximation to a differentiable curve at a point. It can cross the curve or meet it again elsewhere.",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "derivative",
@@ -258,7 +258,7 @@
   {
     "id": "critical-point",
     "term": "Critical Point",
-    "definition": "A location x₀ where f′(x₀) = 0, meaning the tangent line is horizontal. Critical points include local minima (the function turns from decreasing to increasing), local maxima (the function turns from increasing to decreasing), and saddle points (the derivative is zero but the function does not reverse). In machine learning, gradient descent converges when it reaches a critical point of the loss function.",
+    "definition": "An interior point where the derivative vanishes or is undefined. A horizontal tangent alone cannot distinguish a minimum from a maximum or a stationary inflection.",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "derivative",
@@ -295,7 +295,7 @@
   {
     "id": "loss-surface",
     "term": "Loss Surface",
-    "definition": "The graph of a neural network's loss function over the space of all its weights. Training is the problem of navigating this high-dimensional surface to find a region where the gradient is near zero (a local minimum of the loss). Gradient descent traces a path on the loss surface by following the negative gradient at each step.",
+    "definition": "The loss plotted against the parameters of a model on a given dataset. A flat spot can be a valley, a peak or a saddle. A small gradient alone cannot tell them apart.",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "gradient",
@@ -307,7 +307,7 @@
   {
     "id": "chain-rule",
     "term": "Chain Rule",
-    "definition": "The rule for differentiating a composition of functions. If y = f(g(x)), the chain rule states dy/dx = (dy/du) · (du/dx) where u = g(x). The outer derivative is evaluated at the inner function's output; the inner derivative is evaluated at the input. Extended to any number of composed functions by multiplying one local derivative per stage.",
+    "definition": "To differentiate a sequence of functions, multiply the local derivatives along the path. If an input influences the output along multiple paths, add those contributions.",
     "formalDefinition": "\\frac{dy}{dx} = \\frac{dy}{du} \\cdot \\frac{du}{dx}, \\quad u = g(x)",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
@@ -332,7 +332,7 @@
   {
     "id": "vanishing-gradient",
     "term": "Vanishing Gradient",
-    "definition": "A training failure that occurs in deep networks when local derivatives less than 1 are multiplied together across many layers, causing the gradient at early layers to shrink exponentially toward zero. Early layers receive an effectively zero training signal and stop learning. Addressed by ReLU activations, residual connections, and careful weight initialization.",
+    "definition": "A very small learning signal reaching earlier layers during backpropagation. Repeated multiplication by small derivatives can cause it. Initialization and residual connections can help.",
     "primaryDomain": "mathematical-foundations",
     "relatedTerms": [
       "chain-rule",
@@ -356,7 +356,7 @@
   {
     "id": "hnsw",
     "term": "HNSW (Hierarchical Navigable Small World)",
-    "definition": "A multi-layer proximity graph algorithm for fast Approximate Nearest Neighbor search. Sparse upper layers provide long-range express hops across semantic clusters in O(log N) steps, while the dense ground layer (Layer 0) runs a dynamic beam search controlled by efSearch.",
+    "definition": "A layered graph for approximate nearest-neighbor search. Upper layers help the search move across the dataset. The lowest layer explores local candidates. The search budget affects both recall and latency.",
     "primaryDomain": "modern-ai-llms",
     "relatedTerms": [
       "vector-database",
@@ -368,7 +368,7 @@
   {
     "id": "approximate-nearest-neighbor",
     "term": "Approximate Nearest Neighbor (ANN)",
-    "definition": "A family of vector indexing algorithms (including HNSW, IVF, and DiskANN) that trade a tiny fraction of exact recall for orders-of-magnitude faster similarity search across millions or billions of embeddings.",
+    "definition": "Search that can miss a true nearest neighbor to reduce work. Measure how often it does so by comparing results with exact search on the same queries and distance measure.",
     "primaryDomain": "modern-ai-llms",
     "relatedTerms": [
       "hnsw",
@@ -380,7 +380,7 @@
   {
     "id": "ivf-index",
     "term": "IVF (Inverted File Index)",
-    "definition": "A partition-based vector index that clusters embeddings into Voronoi cells using K-Means centroids and scans only the closest nprobe cells at query time, trading boundary recall for lower RAM usage than graph indexes.",
+    "definition": "An inverted file index partitions vectors into groups around representative points. Searching more groups can recover missed neighbors at the cost of checking more vectors.",
     "primaryDomain": "modern-ai-llms",
     "relatedTerms": [
       "hnsw",
@@ -392,7 +392,7 @@
   {
     "id": "product-quantization",
     "term": "Product Quantization (PQ)",
-    "definition": "A vector compression technique that splits a high-dimensional float32 embedding into m independent subvectors and encodes each subvector as a 1-byte codebook centroid ID, cutting RAM usage by 16x to 64x while supporting fast lookup-table Asymmetric Distance Computation (ADC).",
+    "definition": "Vector compression that splits each vector into blocks and stores an index into a learned codebook for each block. The number of blocks and codebook sizes determine the code length.",
     "primaryDomain": "modern-ai-llms",
     "relatedTerms": [
       "vector-database",
@@ -404,7 +404,7 @@
   {
     "id": "vram",
     "term": "VRAM (Video RAM)",
-    "definition": "Ultra-fast memory mounted directly on a graphics card (GPU). An LLM's weights and KV cache must fit inside VRAM for peak speed; spilling into regular System RAM forces data over the much slower PCIe bus.",
+    "definition": "Memory attached to a GPU. Model weights, cached attention states, temporary buffers and other applications compete for this space. Available memory can be lower than the capacity on the box.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "memory-bandwidth",
@@ -416,7 +416,7 @@
   {
     "id": "memory-bandwidth",
     "term": "Memory Bandwidth (GB/s)",
-    "definition": "How many gigabytes of data a GPU or chip can read from memory every second. Because single-user LLM text generation must read all active weights once per output token, memory bandwidth is the main speed limit of local decode.",
+    "definition": "How many bytes a memory system moves per second. An advertised peak is a ceiling. A running model can achieve less, and its speed can also depend on computation or data transfer between devices.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "vram",
@@ -428,7 +428,7 @@
   {
     "id": "unified-memory",
     "term": "Unified Memory",
-    "definition": "A single shared high-bandwidth memory pool accessed directly by both CPU and GPU without copying data across PCIe (used in Apple Silicon M1-M5 Macs, NVIDIA DGX Spark, and AMD Strix Halo).",
+    "definition": "A pool of physical memory that processors such as a CPU and GPU can share on a unified-memory system. The operating system and other applications also need room.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "vram",
@@ -440,7 +440,7 @@
   {
     "id": "llm-quantization",
     "term": "LLM Quantization",
-    "definition": "Compressing model weights from 16-bit floating-point numbers (FP16/BF16) into smaller 8-bit, 4-bit, or 2-bit formats so the model needs 2x to 6x less VRAM and generates tokens proportionally faster with minimal accuracy loss.",
+    "definition": "Representing weights or activations with a smaller set of values. Storage includes scaling factors and any tensors kept at higher precision. Quality and speed depend on the model, task and runtime.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gguf",
@@ -453,7 +453,7 @@
   {
     "id": "gguf",
     "term": "GGUF (GPT-Generated Unified Format)",
-    "definition": "The universal single-file binary format created for llama.cpp (and used by Ollama and LM Studio) that bundles quantized model weights, tokenizer vocabulary, and metadata for fast memory-mapped loading across GPUs and CPUs.",
+    "definition": "A container used by llama.cpp and compatible runtimes for tensors and model metadata. A GGUF file can contain several tensor precisions. Check the actual file size and the runtime's support for the model.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "safetensors",
@@ -466,7 +466,7 @@
   {
     "id": "safetensors",
     "term": "Safetensors",
-    "definition": "Hugging Face's safe, zero-copy tensor file format that stores raw model weights (BF16, FP8, AWQ, GPTQ, NVFP4, MXFP4) without executable pickle code, used natively by vLLM, SGLang, TensorRT-LLM, and PyTorch.",
+    "definition": "A tensor file format with a header describing names, shapes, data types and byte ranges. A checkpoint can be split into shards. The extension alone does not identify a quantization method.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gguf",
@@ -478,7 +478,7 @@
   {
     "id": "q4-k-m",
     "term": "Q4_K_M",
-    "definition": "The most popular GGUF 4-bit mixed K-quant (~4.85 bits per weight average). It stores most weights in 4-bit super-blocks while keeping sensitive attention and feed-forward tensors at 6-bit for the best size-to-quality balance.",
+    "definition": "A mixed quantization preset in the llama.cpp ecosystem. Many weights use four-bit codes while some tensors use other precisions. The resulting file needs more than four bits per parameter in typical builds.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gguf",
@@ -490,7 +490,7 @@
   {
     "id": "imatrix",
     "term": "Importance Matrix (imatrix)",
-    "definition": "A calibration pass measured on real text that records which individual weights matter most for model accuracy, letting compact I-quants (like IQ4_XS and IQ2_S) spend extra precision on critical weights.",
+    "definition": "An importance matrix estimated from a calibration sample. Some quantizers use it to limit rounding error on weights that matter for the activations in that sample.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gguf",
@@ -502,7 +502,7 @@
   {
     "id": "nvfp4",
     "term": "NVFP4",
-    "definition": "NVIDIA Blackwell's hardware-native 4-bit floating-point format (~4.5 bpw) using tiny 16-weight micro-blocks with FP8 block scales and a global FP32 scale, delivering near-FP8 accuracy at 4-bit Tensor Core speed.",
+    "definition": "A four-bit floating-point representation with additional scaling data. The stored size includes scales, and efficient execution depends on hardware and kernels.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "mxfp4",
@@ -514,7 +514,7 @@
   {
     "id": "mxfp4",
     "term": "MXFP4",
-    "definition": "An Open Compute Project (OCP) microscaling 4-bit float format (~4.25 bpw) that shares one 8-bit exponent across every 32 weights, supported natively by modern FP4 models like gpt-oss-120b.",
+    "definition": "A microscaled floating-point format in which groups of four-bit values share a scale. The scale and any higher-precision layers also occupy memory.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "nvfp4",
@@ -526,7 +526,7 @@
   {
     "id": "awq",
     "term": "AWQ (Activation-Aware Weight Quantization)",
-    "definition": "A 4-bit GPU quantization method that identifies the top ~1% most active weight channels from calibration activations and scales them up before rounding, preserving accuracy for fast vLLM and SGLang serving.",
+    "definition": "Activation-aware weight quantization uses calibration activations to identify important weight channels and adjust scaling before rounding. The effect depends on the calibration data.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gptq",
@@ -538,7 +538,7 @@
   {
     "id": "gptq",
     "term": "GPTQ",
-    "definition": "A layer-by-layer 4-bit post-training quantization algorithm that uses second-order Hessian error compensation to adjust neighboring weights whenever a weight is rounded.",
+    "definition": "A weight quantization method that uses calibration examples to estimate how rounding one weight affects a layer's output and compensate in other weights.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "awq",
@@ -550,7 +550,7 @@
   {
     "id": "exl3",
     "term": "EXL3 (ExLlamaV3 Trellis Quantization)",
-    "definition": "ExLlamaV3's trellis-coded quantization format that packs NVIDIA CUDA weights at exact fractional bit rates (such as 3.0, 4.0, or 6.0 bpw) for top quality-per-bit when a model fits entirely in VRAM.",
+    "definition": "A quantized model format used by ExLlamaV3. Confirm that the runtime supports the exact architecture and checkpoint before estimating performance.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gguf",
@@ -561,7 +561,7 @@
   {
     "id": "apple-mlx",
     "term": "Apple MLX",
-    "definition": "Apple's open-source array and LLM framework designed specifically for Apple Silicon unified memory, offering native 4-bit/8-bit formats and zero-copy Metal kernels that typically run 15% to 25% faster than Metal llama.cpp.",
+    "definition": "Apple's array and machine learning framework for Apple silicon. MLX is a framework. A compatible checkpoint and inference implementation are also needed to run a language model.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "unified-memory",
@@ -572,7 +572,7 @@
   {
     "id": "kv-cache",
     "term": "KV Cache (Key-Value Cache)",
-    "definition": "A GPU memory buffer storing the computed Key and Value attention vectors of every past token so an LLM can generate each new token without re-reading the entire conversation from Token 1.",
+    "definition": "Stored keys and values from earlier tokens in attention layers. Reuse saves computation during generation. How much the cache grows depends on the attention design, precision and tokens kept.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gqa",
@@ -585,7 +585,7 @@
   {
     "id": "gqa",
     "term": "GQA (Grouped-Query Attention)",
-    "definition": "An attention architecture where multiple Query heads share a smaller group of Key and Value heads, cutting KV cache memory usage by 4x to 8x compared to standard Multi-Head Attention (MHA).",
+    "definition": "Grouped-query attention shares each key and value head across a group of query heads. At a fixed head size, fewer distinct KV heads mean fewer cached bytes per token.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "kv-cache",
@@ -597,7 +597,7 @@
   {
     "id": "mla",
     "term": "MLA (Multi-Head Latent Attention)",
-    "definition": "DeepSeek's compressed attention mechanism that projects Key and Value vectors down into a single tiny shared latent vector in KV cache, reducing long-context memory by over 90% vs. standard MHA.",
+    "definition": "Multi-head latent attention can cache a compressed representation of keys and values. Use the actual latent and positional dimensions and check how the runtime stores them.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "kv-cache",
@@ -608,7 +608,7 @@
   {
     "id": "sliding-window-attention",
     "term": "Sliding Window Attention (SWA)",
-    "definition": "An attention pattern where most layers only attend to the most recent W tokens (for example 1,024 or 4,096 tokens), capping their KV cache memory to a flat constant size even at long context lengths.",
+    "definition": "An attention pattern that limits access to recent tokens in a layer. A runtime that evicts older entries can bound that layer's cache. Other layers may still use the full sequence.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "kv-cache",
@@ -619,7 +619,7 @@
   {
     "id": "flash-attention",
     "term": "FlashAttention",
-    "definition": "An IO-aware attention kernel that tiles Q, K, and V matrices inside ultra-fast on-chip GPU SRAM instead of writing massive N x N attention score matrices to slower HBM VRAM, dramatically speeding up long prompts and saving memory.",
+    "definition": "An attention algorithm that processes blocks of data to reduce memory traffic and avoid storing a full attention matrix. This does not by itself shrink the persistent KV cache.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "kv-cache",
@@ -630,7 +630,7 @@
   {
     "id": "prefill-ttft",
     "term": "Prefill & Time-To-First-Token (TTFT)",
-    "definition": "The first phase of LLM inference, where the GPU processes all prompt tokens in parallel to build the initial KV cache. Prefill is compute-bound (TFLOPS) and determines how long you wait before the first word appears.",
+    "definition": "Prefill processes prompt tokens before generation. The time a user waits for the first visible token can also include queueing, network delay, tokenization and sampling.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "decode-throughput",
@@ -642,7 +642,7 @@
   {
     "id": "decode-throughput",
     "term": "Decode & Tokens per Second (tok/s)",
-    "definition": "The second phase of LLM inference, generating one output token at a time. At batch size 1, decode is memory-bandwidth-bound because the GPU must read all active model weights from VRAM for every single token.",
+    "definition": "Generated tokens per second over a stated interval. One user's generation speed can differ sharply from a server's total across concurrent requests.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "prefill-ttft",
@@ -654,7 +654,7 @@
   {
     "id": "continuous-batching",
     "term": "Continuous Batching",
-    "definition": "Iteration-level scheduling used by vLLM, SGLang, and TensorRT-LLM that immediately slots a waiting user into an active batch the moment another request finishes, eliminating idle GPU padding bubbles.",
+    "definition": "A scheduler can change the set of active sequences between generation steps. New work can enter as space becomes available, subject to memory and scheduling limits.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "paged-attention",
@@ -665,7 +665,7 @@
   {
     "id": "speculative-decoding",
     "term": "Speculative Decoding & MTP",
-    "definition": "An exact acceleration technique where a lightweight draft model or built-in Multi-Token Prediction (MTP / DFlash2) head guesses several tokens ahead and the main model verifies them in one parallel pass, speeding up decode 1.4x to 2.2x with zero quality loss.",
+    "definition": "A draft proposes several tokens for a target model to verify together. Exact verification can preserve the target distribution. Speed depends on acceptance rates and the extra work of drafting and checking.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "decode-throughput",
@@ -676,7 +676,7 @@
   {
     "id": "mixture-of-experts",
     "term": "Mixture of Experts (MoE)",
-    "definition": "A sparse Transformer architecture that replaces one huge feed-forward block with dozens of smaller specialist sub-networks (experts) plus a router that activates only the top K experts per token, giving large-model knowledge at small-model speed.",
+    "definition": "A router selects a subset of expert networks for each token. Active parameters describe part of the computation. Storage still needs to account for every expert in the checkpoint.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gpu-offloading",
@@ -687,7 +687,7 @@
   {
     "id": "gpu-offloading",
     "term": "GPU Offloading (-ngl / --n-cpu-moe)",
-    "definition": "Splitting a model between GPU VRAM and host CPU System RAM when it cannot fit in VRAM alone. Offloading only cold MoE experts (--n-cpu-moe) or caching hot experts in VRAM is dramatically faster than offloading dense attention layers (-ngl).",
+    "definition": "Placing selected parts of a model on a GPU while other parts remain on the host. Which operations run on each device and what crosses the link depend on the runtime.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "vram",
@@ -699,7 +699,7 @@
   {
     "id": "tensor-parallelism",
     "term": "Tensor Parallelism (TP)",
-    "definition": "Slicing every individual layer matrix across multiple GPUs so all cards compute each token in parallel. TP multiplies decode speed but requires two fast AllReduce syncs per layer, making high-speed NVLink, PCIe, or 200G RDMA essential.",
+    "definition": "Splitting operations within a layer across devices. The devices exchange intermediate results, so communication overhead can outweigh the benefit of parallel computation.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "pipeline-parallelism",
@@ -710,7 +710,7 @@
   {
     "id": "pipeline-parallelism",
     "term": "Pipeline Parallelism (PP)",
-    "definition": "Assigning whole consecutive groups of layers to different GPUs or machines (for example layers 1-40 on GPU 0 and 41-80 on GPU 1). PP only sends one small activation vector per device boundary, making it resilient over slower PCIe or Ethernet links.",
+    "definition": "Assigning successive groups of layers to different devices. Activations cross the boundaries between groups. Multiple requests can keep more stages busy than one request.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "tensor-parallelism",
@@ -721,7 +721,7 @@
   {
     "id": "paged-attention",
     "term": "PagedAttention",
-    "definition": "vLLM's virtual-memory-style KV cache manager that divides each conversation's KV cache into small fixed-size pages stored non-contiguously in VRAM, eliminating up to 60-80% memory fragmentation waste under high concurrency.",
+    "definition": "Organizing a sequence's KV cache into blocks that can occupy separate locations in memory. The final block may have unused slots, and a compatible runtime can share matching blocks across requests.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "kv-cache",
@@ -733,7 +733,7 @@
   {
     "id": "radix-attention",
     "term": "RadixAttention",
-    "definition": "SGLang's prefix-tree KV cache architecture that indexes cached prompt prefixes as shared tree branches in VRAM, automatically reusing system prompts, tool schemas, and RAG documents across concurrent multi-turn and agent requests.",
+    "definition": "An approach that indexes cached prompt prefixes in a tree so matching requests can reuse earlier computation. The benefit depends on prefix overlap and which entries remain cached.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "paged-attention",
@@ -745,7 +745,7 @@
   {
     "id": "moe-expert-streaming",
     "term": "3-Tier MoE Expert Streaming",
-    "definition": "A memory hierarchy used by Strata, Basalt, and llama.cpp ClassLRU that pins shared backbone layers in VRAM, caches the hottest Zipfian routed experts in leftover GPU VRAM, and streams colder experts on demand from System RAM or NVMe SSD.",
+    "definition": "Moving expert weights into fast memory as they are needed. A cache hit avoids a transfer. The expert access pattern, cache size and link bandwidth determine the cost of misses.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "mixture-of-experts",
@@ -757,7 +757,7 @@
   {
     "id": "sparse-lookup-table",
     "term": "O(1) Sparse Lookup Table (Engram / N-gram / PLE)",
-    "definition": "A large token-indexed embedding table read once per generated token in O(1) constant time. Because each token fetches only a tiny slice, it can live in Host RAM or NVMe SSD Direct I/O with minimal decode slowdown.",
+    "definition": "A table accessed by index. Only selected rows may be read for a token, but every stored row contributes to the checkpoint footprint.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "mixture-of-experts",
@@ -768,7 +768,7 @@
   {
     "id": "llama-cpp",
     "term": "llama.cpp",
-    "definition": "The foundational open-source C++/GGML local LLM inference engine supporting GGUF quantization, CUDA, Metal, Vulkan, ROCm, CPU AVX-512, partial layer offloading (-ngl), ClassLRU MoE caching, and RPC clustering.",
+    "definition": "An open-source inference project for running supported models across several hardware backends. Check the build, model format and backend before comparing results.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "gguf",
@@ -780,7 +780,7 @@
   {
     "id": "ollama",
     "term": "Ollama",
-    "definition": "A beginner-friendly local LLM runner and background API daemon that pulls pre-packaged GGUF models with one command and executes them through an embedded llama.cpp backend.",
+    "definition": "A local model runner with a command line and an API. The selected model package and hardware influence which backend runs a request. Verify the actual backend when benchmarking.",
     "primaryDomain": "local-llm-systems",
     "relatedTerms": [
       "llama-cpp",

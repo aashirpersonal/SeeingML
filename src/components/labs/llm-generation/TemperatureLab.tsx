@@ -53,16 +53,12 @@ export function TemperatureLab() {
 
   const baseExplain =
     temp === 0
-      ? 'T = 0.0 (Always Top Pick / Greedy): divides by nearly 0 so the #1 word ("espresso") takes 100.0%! Click "Roll 1 Sample Word" five times and you will get "espresso" every single time: crisp for SQL/JSON, yet rigid for stories.'
-      : temp <= 0.5
-        ? `T = ${temp.toFixed(1)} (Focused & Factual): sharpens probabilities heavily onto the top winners ("espresso" and "latte") while nonsense words stay tiny (${weirdMass}%). Great for coding and factual Q&A.`
-        : temp <= 1.0
-          ? `T = ${temp.toFixed(1)} (Natural Conversational Sweet Spot): balances lively variety across realistic cafe words ("espresso", "latte", "croissants", "matcha") while keeping nonsense tail words small (${weirdMass}%).`
-          : `T = ${temp.toFixed(1)} (High Temperature Chaos!): dividing raw scores by ${temp.toFixed(1)} squashes differences so nonsense words ("gravity", "purple") now grab ${weirdMass}% combined chance and derail the sentence!`;
+      ? 'At zero this demonstration chooses the highest score directly. Try repeated samples. A consistent answer can still be incorrect.'
+      : `At temperature ${temp.toFixed(1)} the last two candidates hold ${weirdMass}% of the probability. Compare 0.5 with 2.0. The score order stays the same, but how often might the less likely candidates appear?`;
 
   const rollPrefix = lastRoll
     ? lastRoll.isWeird
-      ? `Whoa! At T = ${temp.toFixed(1)}, your roll landed on nonsense word "${lastRoll.word}"! `
+      ? `At T = ${temp.toFixed(1)}, you drew "${lastRoll.word}"! `
       : `Rolled "${lastRoll.word}" at T = ${temp.toFixed(1)}. `
     : '';
 
@@ -77,7 +73,7 @@ export function TemperatureLab() {
         </div>
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
-          Nonsense Tail Risk:{' '}
+          Tail probability:{' '}
           <strong
             className={
               weirdMass > 10 ? 'text-[var(--color-domain-6)]' : 'text-[var(--color-domain-4)]'
@@ -204,7 +200,7 @@ export function TemperatureLab() {
                     "{c.word}"{' '}
                     <span className="font-normal opacity-80">
                       {c.isWeird
-                        ? `(raw score ${c.logit}, nonsense tail!)`
+                        ? `(raw score ${c.logit}, tail candidate)`
                         : `(raw score ${c.logit})`}
                     </span>
                     {isJustRolled ? (

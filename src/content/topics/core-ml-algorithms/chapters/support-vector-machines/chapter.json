@@ -5,9 +5,9 @@
   "slug": "support-vector-machines",
   "title": "Support Vector Machines (SVM)",
   "shortTitle": "Support Vector Machines",
-  "tagline": "Carve the widest possible safety margin between classes, ignore interior clutter, and curve boundaries effortlessly using the Kernel Trick.",
-  "overview": "An interactive visual guide to Support Vector Machines (SVM). Build the widest maximum-margin street and see why only Support Vectors matter, balance margin width against errors with C, lift concentric rings into higher space with the Kernel Trick, and tune RBF gamma.",
-  "realWorldHook": "Imagine painting a center stripe down a road separating two rows of parked cars. You would never paint the line 2 inches from one bumper; you put it dead-center down the widest clear street possible. That widest safe highway is an SVM.",
+  "tagline": "Which chip readings can move the boundary between passing and defective?",
+  "overview": "Explore support vector machines (SVMs) by moving a chip reading, comparing hard and soft margins and testing how gamma changes an RBF boundary.",
+  "realWorldHook": "Several lines sort the same chips correctly. Which leaves room for a noisy sensor?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,12 +15,12 @@
     {
       "id": "svm-obj-1",
       "bloom": "understand",
-      "text": "Explain maximum-margin classification and why the optimal hyperplane depends exclusively on the handful of boundary Support Vectors."
+      "text": "Explain maximum-margin classification and how the fitted coefficients identify support vectors, including examples inside the band."
     },
     {
       "id": "svm-obj-2",
       "bloom": "apply",
-      "text": "Tune soft-margin regularization C to balance a wide, generalizable street against tolerance for noisy overlapping training rows."
+      "text": "Tune the soft-margin penalty C to balance the width of the margin against violations on noisy training rows."
     },
     {
       "id": "svm-obj-3",
@@ -30,17 +30,17 @@
     {
       "id": "svm-obj-4",
       "bloom": "evaluate",
-      "text": "Control RBF kernel width gamma to avoid underfitting or overfit island bubbles, and remember to always pair SVMs with StandardScaler."
+      "text": "Tune RBF gamma and check how the units of each feature change the boundary."
     }
   ],
   "faq": [
     {
       "question": "What are Support Vectors in a Support Vector Machine (SVM)?",
-      "answer": "Support Vectors are the small handful of training points sitting closest to the opposing class (directly on or inside the margin kerbs). They literally hold up the decision street: moving far-away interior points changes the SVM boundary by zero, while moving a Support Vector shifts it immediately."
+      "answer": "Support vectors are training examples with nonzero coefficients in the SVM decision function. They can lie on or inside the margin, including on the wrong side. Many observations can be support vectors."
     },
     {
       "question": "What does the C parameter do in an SVM?",
-      "answer": "C controls how harshly the SVM penalizes margin violations. Small C prefers a wide, forgiving safety street that ignores a few noisy outliers (strong regularization), whereas very large C acts like a strict perfectionist, narrowing and twisting the street to classify every single training point (high overfitting risk)."
+      "answer": "A larger C gives a higher penalty to violations relative to margin width. It may narrow or rotate a linear boundary. It cannot make overlapping classes linearly separable."
     },
     {
       "question": "What is the Kernel Trick in simple terms?",
@@ -48,11 +48,11 @@
     },
     {
       "question": "Do Support Vector Machines require feature scaling?",
-      "answer": "Yes, strictly! Because SVMs maximize geometric Euclidean margin width and RBF kernels compute squared Euclidean distances between points, unscaled large-unit columns distort the margin completely unless you run StandardScaler inside a Pipeline first."
+      "answer": "Scale features when their units would otherwise distort distances. For example, expressing voltage in millivolts instead of volts can change an RBF boundary. Fit scaling on the training split and tune C and gamma with the same preprocessing."
     },
     {
       "question": "When should you use an SVM instead of Gradient Boosting or Logistic Regression?",
-      "answer": "SVMs shine on small-to-medium datasets (roughly under 50,000 rows) with high-dimensional continuous or sparse text features (like bioinformatics, gene expression, or TF-IDF text classification). On very large tabular datasets with mixed categories, tree ensembles like LightGBM usually train much faster."
+      "answer": "A kernel SVM can work well on small or medium labeled datasets. Training cost can grow rapidly with row count. Compare a linear model on a validation set as a baseline."
     }
   ],
   "sections": [
@@ -80,7 +80,7 @@
   "nextChapterId": "k-means-clustering",
   "seo": {
     "title": "Support Vector Machine (SVM) Explained Visually | SeeingML",
-    "description": "Learn Support Vector Machines (SVM) visually: widen maximum-margin streets, drag support vectors, tune soft-margin C, and apply RBF kernels live.",
+    "description": "Explore support vector machines (SVMs) by moving a chip reading, comparing hard and soft margins and testing how gamma changes an RBF boundary.",
     "keywords": [
       "support vector machine",
       "svm machine learning",
@@ -92,11 +92,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/support-vector-machines/",
     "ogTitle": "Support Vector Machine (SVM) Explained Visually | SeeingML",
-    "ogDescription": "Learn Support Vector Machines (SVM) visually: widen maximum-margin streets, drag support vectors, tune soft-margin C, and apply RBF kernels live.",
+    "ogDescription": "Explore support vector machines (SVMs) by moving a chip reading, comparing hard and soft margins and testing how gamma changes an RBF boundary.",
     "ogImage": "https://seeingml.com/og/support-vector-machines.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Support Vector Machine (SVM) Explained Visually | SeeingML",
-    "twitterDescription": "Learn Support Vector Machines (SVM) visually: widen maximum-margin streets, drag support vectors, tune soft-margin C, and apply RBF kernels live.",
+    "twitterDescription": "Explore support vector machines (SVMs) by moving a chip reading, comparing hard and soft margins and testing how gamma changes an RBF boundary.",
     "twitterImage": "https://seeingml.com/og/support-vector-machines.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

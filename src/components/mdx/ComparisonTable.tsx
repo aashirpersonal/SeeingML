@@ -1,44 +1,50 @@
 interface ComparisonTableProps {
   columns: string[];
   rows: string[][];
+  caption?: string;
 }
 
-// DRY: renderCell is one function used for both <th> header cells and <td> body cells.
-// Differs only in element tag and font-weight class.
-
-export function ComparisonTable({ columns, rows }: ComparisonTableProps) {
-  const renderCell = (content: string, isHeader: boolean, key: number) => {
-    const cls = `px-4 py-3 text-left text-sm ${
-      isHeader ? 'font-semibold text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'
-    }`;
-    return isHeader ? (
-      <th key={key} className={cls}>
-        {content}
-      </th>
-    ) : (
-      <td key={key} className={cls}>
-        {content}
-      </td>
-    );
-  };
-
+export function ComparisonTable({ columns, rows, caption }: ComparisonTableProps) {
+  const label = caption ?? columns.join(' · ');
+  if (rows.some((row) => row.length !== columns.length)) {
+    throw new Error('Mismatched comparison table columns for ' + label);
+  }
+  const cell = 'px-3 py-3 sm:px-4 text-left align-top text-sm leading-relaxed';
+  const heading = cell + ' font-semibold text-[var(--color-text)]';
   return (
-    <div className="my-6 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border)]">
-      <table className="w-full border-collapse">
+    <div
+      tabIndex={0}
+      role="region"
+      aria-label={label}
+      className="reference-table my-6 overflow-auto rounded-[var(--radius-md)] border border-[var(--color-border)]"
+      data-long={rows.length >= 8 || undefined}
+      data-wide={columns.length >= 5 || undefined}
+    >
+      <table className="w-full min-w-[32rem] border-separate border-spacing-0">
+        <caption className={caption ? heading : 'sr-only'}>{label}</caption>
         <thead>
-          <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
-            {columns.map((col, i) => renderCell(col, true, i))}
+          <tr className="bg-[var(--color-bg-elevated)]">
+            {columns.map((col, i) => (
+              <th key={i} scope="col" className={heading}>
+                {col}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, rowIndex) => (
+          {rows.map(([name, ...values], i) => (
             <tr
-              key={rowIndex}
-              className={
-                rowIndex % 2 === 0 ? 'bg-[var(--color-bg)]' : 'bg-[var(--color-bg-subtle)]'
-              }
+              key={i}
+              className={i % 2 === 0 ? 'bg-[var(--color-bg)]' : 'bg-[var(--color-bg-subtle)]'}
             >
-              {row.map((cell, cellIndex) => renderCell(cell, false, cellIndex))}
+              <th scope="row" className={heading}>
+                {name}
+              </th>
+              {values.map((value, j) => (
+                <td key={j} className={cell + ' text-[var(--color-text-muted)]'}>
+                  {value}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>

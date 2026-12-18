@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSceneRenderer } from '../sceneRenderer';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   CLUSTERS,
@@ -281,11 +282,7 @@ export class HnswThreeScene {
     this.lastWidth = width;
     this.lastHeight = height;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
+    this.renderer = createSceneRenderer();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -473,7 +470,9 @@ export class HnswThreeScene {
 
     this.intersectionObserver = new IntersectionObserver(
       (entries) => {
-        this.isVisible = entries[0]?.isIntersecting ?? true;
+        // This observer has one host. A fast scroll can queue both an exit
+        // and an entry before delivery. Only the last record describes it now.
+        this.isVisible = entries[entries.length - 1]?.isIntersecting ?? true;
       },
       { threshold: 0.02 },
     );

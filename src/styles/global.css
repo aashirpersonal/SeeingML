@@ -160,12 +160,6 @@ html.light-theme {
   }
 }
 
-/* Selection colour */
-::selection {
-  background: var(--color-accent-subtle);
-  color: var(--color-text);
-}
-
 /* Recognizable, theme-native inline links inside guide prose (excludes .not-prose labs/cards) */
 .guide-prose :is(p, li, td, blockquote) a:not(.not-prose a),
 .guide-prose .deep-dive a:not(.not-prose a) {
@@ -192,7 +186,7 @@ html.light-theme {
   outline-offset: 2px;
 }
 
-.guide-prose h3 {
+.guide-prose > h3 {
   margin-top: 2rem;
   margin-bottom: 0.65rem;
   max-width: 65ch;
@@ -235,71 +229,6 @@ code, pre { font-family: var(--font-mono); font-size: 0.875em; }
 .full-bleed { width: 100vw; margin-left: calc(50% - 50vw); }
 .page-padding { padding-inline: var(--spacing-page); }
 @media (min-width: 1024px) { .page-padding { padding-inline: var(--spacing-page-lg); } }
-
-/* Hero heading shimmer — accent band sweeps across base text colour */
-@keyframes text-shimmer {
-  0%   { background-position: -200% center; }
-  100% { background-position:  200% center; }
-}
-
-.hero-heading {
-  background-image: linear-gradient(
-    105deg,
-    var(--color-text) 0%,
-    var(--color-text) 35%,
-    var(--color-accent) 45%,
-    color-mix(in srgb, var(--color-accent) 60%, white) 50%,
-    var(--color-accent) 55%,
-    var(--color-text) 65%,
-    var(--color-text) 100%
-  );
-  background-size: 200% auto;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  animation: text-shimmer 5s linear infinite;
-  animation-delay: 1.5s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-heading {
-    animation: none;
-    background-image: none;
-    -webkit-text-fill-color: var(--color-text);
-    color: var(--color-text);
-  }
-}
-
-/* Accessible hero showcase tabs (shape underline via border, zero layout shift) */
-.hero-tablist {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.hero-tablist::-webkit-scrollbar {
-  display: none;
-}
-
-.hero-tab {
-  position: relative;
-  flex: none;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.hero-tab[aria-selected="true"] {
-  color: var(--color-accent-text);
-}
-
-.hero-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  border-block-end: 2.5px solid var(--color-accent);
-}
 
 /* Below-the-fold deferred rendering with intrinsic placeholder size */
 .deferred-section {
@@ -531,3 +460,149 @@ dialog::backdrop {
     margin-inline: auto;
   }
 }
+
+/* Local fonts keep the reading surface consistent before islands hydrate. */
+@font-face { font-family: Inter; font-weight: 100 900; font-display: swap; src: url('/fonts/inter.woff2') format('woff2'); }
+@font-face { font-family: 'Newsreader'; font-style: italic; font-weight: 200 800; font-display: swap; src: url('/fonts/newsreader.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; font-display: swap; src: url('/fonts/jetbrains-mono.woff2') format('woff2'); }
+:root {
+  --ink-accent: #b7abff;
+  --action-ink: #201943;
+  --plot-mark: #ffb45f;
+  --frame: min(1200px, 90%);
+  --reading-line: color-mix(in srgb, var(--color-text) 16%, var(--color-bg));
+}
+html.light-theme {
+  --ink-accent: #5842ae;
+  --action-ink: #fff;
+  --plot-mark: #a0430b;
+}
+:focus-visible { outline: 2px solid var(--ink-accent); outline-offset: 4px; }
+::selection { background: var(--ink-accent); color: var(--action-ink); }
+.sml-italic { font: italic 440 1.07em/0.94 Newsreader, Georgia, serif; letter-spacing: -0.035em; color: var(--ink-accent); }
+.sml-frame { width: var(--frame); margin-inline: auto; }
+.sml-arrow { flex-shrink:0; transition: transform .18s ease; }
+a:hover > .sml-arrow { transform: translateX(3px); }
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior:auto; }
+  a:hover > .sml-arrow { transform:none; }
+}
+
+/* Keep reading typography out of controls and chart annotations. */
+.guide-story > :is(p,ul,ol,blockquote) { max-width:67ch; margin:0 0 1.25rem; font-size:1.045rem; line-height:1.78; color:var(--color-text-muted); }
+.guide-story > :is(p,ul,ol,blockquote) strong { color:var(--color-text); font-weight:600; }
+.guide-story > ul { list-style:disc; }
+.guide-story > ol { list-style:decimal; }
+.guide-story > :is(ul,ol) { padding-left:1.4rem; }
+.guide-story > :is(ul,ol) li { margin-bottom:.5rem; }
+.guide-story > h2 { max-width:42ch; margin:3.25rem 0 1rem; letter-spacing:-.035em; font-size:clamp(1.4rem,2vw,1.85rem); font-weight:600; line-height:1.23; text-wrap:balance; }
+/* Keep the engine or format beside its values as a wide matrix scrolls. */
+.reference-table { container-type: inline-size; }
+.reference-table[data-wide] { scroll-snap-type: x proximity; }
+.reference-table[data-long] { max-height: max(26rem, 70svh); }
+.reference-table caption {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+  color: var(--color-text);
+  background: var(--color-bg-subtle);
+}
+.reference-table :is(th, td) {
+  background-color: inherit;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--color-border);
+}
+.reference-table tr:last-child > td,
+.reference-table tbody tr:last-child > th { border-bottom: none; }
+.reference-table thead th { position: sticky; top: 0; z-index: 2; }
+.reference-table tr > th:first-child {
+  position: sticky;
+  left: 0;
+  width: clamp(6.75rem, 27cqi, 11rem);
+  min-width: clamp(6.75rem, 27cqi, 11rem);
+  box-shadow: 1px 0 var(--color-border);
+  z-index: 1;
+}
+.reference-table thead tr > th:first-child { z-index: 3; }
+.reference-table[data-wide] th:not(:first-child) { min-width: 9rem; }
+.reference-table[data-wide] th:first-child { width: 7.5rem; min-width: 7.5rem; }
+@container (width < 32rem) {
+  .reference-table[data-wide] tr > th:first-child {
+    min-width: 8.25rem;
+    width: 8.25rem;
+  }
+  .reference-table[data-wide] thead th:not(:first-child) {
+    min-width: max(8.5rem, 100cqi - 8.25rem);
+    scroll-margin-inline-start: 8.25rem;
+    scroll-snap-align: none start;
+  }
+  .reference-table caption::after {
+    content: 'Scroll sideways to compare';
+    display: block;
+    font-size: .77rem;
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+}
+.guide-story > h2:first-child { margin-top:0; }
+.guide-story > hr { margin:2.5rem 0; border-color:var(--reading-line); }
+.guide-story > [id] { scroll-margin-top:5rem; }
+.guide-story > :is(p,ol,ul,h2,h3) { overflow-wrap:anywhere; }
+.try-prediction {
+  max-width: 69ch;
+  margin: 1.5rem 0 2rem;
+  border-block: 1px solid var(--reading-line);
+}
+.try-prediction > summary {
+  display: flex;
+  align-items: baseline;
+  gap: .85rem;
+  padding: 1rem 0;
+  font-weight: 550;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.try-prediction > summary::before { color: var(--ink-accent); }
+.try-prediction > summary:hover { color: var(--ink-accent); }
+.try-prediction > p {
+  padding: 0 0 1.1rem 1.35rem;
+  color: var(--color-text-muted);
+  line-height: 1.7;
+}
+
+/* The chart palette also labels small data points. Keep both the labels and
+   their selected states legible against the stage in each reading theme. */
+.guide-story {
+  --color-accent: #a494fa;
+  --color-accent-hover: #bdb2ff;
+  --color-accent-text: #beb2ff;
+  --color-domain-1: #b6a6fa;
+  --color-domain-2: #c09def;
+  --color-domain-3: #77d1de;
+  --color-domain-4: #72d5a4;
+  --color-domain-5: #ffc178;
+  --color-domain-6: #ff918a;
+  --color-domain-7: #f693c8;
+  --color-domain-8: #6cd5c9;
+  --color-domain-9: #add773;
+  --color-text-subtle: #baaea2;
+}
+.light-theme .guide-story {
+  --color-accent: #493594;
+  --color-accent-hover: #392574;
+  --color-accent-text: #483290;
+  --color-domain-1: #483290;
+  --color-domain-2: #693393;
+  --color-domain-3: #005465;
+  --color-domain-4: #095535;
+  --color-domain-5: #793e03;
+  --color-domain-6: #912525;
+  --color-domain-7: #87215c;
+  --color-domain-8: #00534b;
+  --color-domain-9: #385218;
+  --color-text-subtle: #5f524b;
+}
+/* Solid accents reverse their luminance between themes. */
+.guide-story .text-white,
+.guide-story .vdb-toolbar button[aria-pressed="true"] { color: var(--color-bg); }
+.guide-story :is(.katex-display, .overflow-x-auto):focus-visible { outline-offset: -2px; }

@@ -4,267 +4,206 @@ chapterId: "llm-inference-prefill-decode"
 type: "narrative"
 order: 1
 title: "Prefill vs. Decode, Tokens/sec, Batching & Speculative Decoding"
-estimatedMinutes: 9
+estimatedMinutes: 16
 keyPoints:
-  - "LLM inference splits into two opposite bottlenecks: Prefill (Time-To-First-Token) reads your full prompt in parallel and is compute-bound (TFLOPS), while Decode (tokens/sec) writes one word per full model weight read and is memory-bandwidth-bound (GB/s)."
-  - "At batch size 1 (a single user chatting), a fast GPU like an RTX 4090 hits ~94% memory bus saturation while leaving ~90% of its math cores idle waiting for weights to arrive from VRAM."
-  - "Batching shares one memory read across multiple users to multiply total tok/s, and Continuous (iteration-level) Batching removes the 30% to 50% idle padding waste of Static Batching by filling freed slots on the very next decode tick."
-  - "Speculative Decoding, built-in Multi-Token Prediction (MTP), and parallel DFlash2 spend idle decode compute to check 3 to 4 drafted tokens in one memory pass, speeding up code by ~1.7x to 2.2x and prose by ~1.35x to 1.5x with a 100% identical output distribution."
+  - "First-token wait can include queueing and setup as well as prompt processing."
+  - "A busy batch can raise total throughput while one person waits longer."
+  - "A draft can reduce verification passes. Timing must include the cost of making and checking guesses."
 ---
 
+import exampleCompareInferenceSh from './compare-inference.sh?raw';
+import exampleLlmInferencePrefillDecodePy from './llm-inference-prefill-decode.py?raw';
 import { PrefillVsDecodeRooflineLab } from '@components/labs/llm-inference-prefill-decode/PrefillVsDecodeRooflineLab';
 import { ContinuousBatchingBeltLab } from '@components/labs/llm-inference-prefill-decode/ContinuousBatchingBeltLab';
 import { SpeculativeDecodingRaceLab } from '@components/labs/llm-inference-prefill-decode/SpeculativeDecodingRaceLab';
 
-Picture a master chef running a restaurant kitchen. Four moments happen during dinner service, and they explain **every single speed mystery** of running an LLM on your own hardware:
+**Prefill** processes your input and produces the scores used to choose the first output token. **Decode** then generates the rest of the reply, usually one token at a time. That’s why a long pause before the first word can be followed by fast streaming.
 
-1. **Reading a 10-page catering order all at once (<KeyTerm id="prefill-ttft">Prefill and Time-To-First-Token</KeyTerm>):** The chef fires up every stove burner at once and preps all ingredients in parallel. Here, raw kitchen horsepower (GPU math speed in **TFLOPS**, trillions of math operations per second, from [Chapter 1: Local LLM Hardware](/learn/local-llm-hardware/)) decides how long you wait before the first dish appears.
-2. **Plating one single word at a time (<KeyTerm id="decode-throughput">Decode and tokens per second</KeyTerm>):** Now the chef writes your answer one **token** (word piece, roughly 3/4 of an English word) at a time. The catch? To plate **one single word**, the chef must walk to the pantry and haul the **entire 20 kg cookbook** (every active weight of the model!) back to the counter, glance through it, plate one word, and walk back again. Nearly all the burners sit cold while the hallway to the pantry jams solid (**<KeyTerm id="memory-bandwidth">memory bandwidth</KeyTerm>** in GB/s, how fast gigabytes flow from memory to the math cores)!
-3. **Carrying four plates on every pantry trip (Batching):** If four diners order at once, the chef still hauls that exact same cookbook from the pantry **once**, yet plates four words in a single trip, multiplying total kitchen output 3x to 4x almost for free!
-4. **Hiring a nimble junior intern (Speculative Decoding & MTP):** When only one diner is seated and the stoves are 90% idle, a fast junior intern sprints ahead and guesses 4 likely next words. The head chef checks all 4 guesses in **one single pantry trip** and approves them in bulk!
-
-<VisualStepFlow
-  title="The 4 Speed Levers of Local & Server LLM Inference"
-  steps={[
-    {
-      step: 'Step 1',
-      icon: 'bolt',
-      accent: 'violet',
-      title: 'Prefill (TTFT)',
-      caption: 'Read the whole prompt in parallel. Limited by GPU math cores (TFLOPS).',
-    },
-    {
-      step: 'Step 2',
-      icon: 'highway',
-      accent: 'amber',
-      title: 'Decode (tok/s)',
-      caption: 'Write 1 token per full weight haul. Limited by memory highway (GB/s).',
-    },
-    {
-      step: 'Step 3',
-      icon: 'layers',
-      accent: 'teal',
-      title: 'Batching',
-      caption: 'Read weights once and serve multiple users together on idle math cores.',
-    },
-    {
-      step: 'Step 4',
-      icon: 'sparkles',
-      accent: 'emerald',
-      title: 'Speculative / MTP',
-      caption: 'Draft 4 words cheaply and verify all 4 in 1 pass with 0% quality loss.',
-    },
-  ]}
-/>
-
-Once you see this kitchen in action, you will immediately understand why your GPU monitor shows only 10% compute during chat, why Apple Silicon Macs stream replies smoothly yet pause longer on huge 32K prompts, and how modern servers handle dozens of users on a single graphics card.
-
----
+Ask for a one-sentence summary, then attach a much longer report. Which part of the wait changes most?
 
 <div id="prefill-vs-decode" class="scroll-mt-24"></div>
 
-## Prefill vs. Decode: The Two Completely Different Speed Phases of an LLM
+<div id="prefill-vs-decode-the-two-completely-different-speed-phases-of-an-llm" class="scroll-mt-24" aria-hidden="true"></div>
 
-LLM inference runs in two opposite phases: Prefill reads your entire prompt in parallel and is compute-bound (governed by GPU TFLOPS), while Decode generates one token at a time and is memory-bandwidth-bound (governed by GB/s). On an RTX 4090 running Qwen 3 32B Q4 (4-bit compressed weights from [Chapter 2: LLM Quantization](/learn/llm-quantization/)), a 4K-token Prefill finishes in ~1.8 seconds, while Decode streams at ~37.6 tok/s.
+## Where did the first second go?
 
-Every time you press **Enter** in a local chat app, your GPU silently switches between two completely different math shapes:
-
-- **Phase 1: Prefill (Reading your prompt all at once).** Because every word of your prompt already exists up front, the GPU reads the model weights once and multiplies them against **all 1,024 or 16,384 prompt tokens simultaneously** (a big **Matrix x Matrix** operation, called **GEMM**). This has very high **arithmetic intensity**, which simply means **how much math you get per gigabyte fetched from memory**. Every math core lights up (`~90% to 92%` load) as the GPU builds the initial <KeyTerm id="kv-cache">KV cache</KeyTerm> (the running conversation scratchpad we explored in [Chapter 3: KV Cache & Context Windows](/learn/kv-cache-context-window/)). The total pause before your very first word appears is called **Time-To-First-Token (TTFT)**.
-- **Phase 2: Decode (Writing your reply word by word).** An LLM cannot peek at future words, so it must finish **Token 1** before computing **Token 2**. For every single word at **batch size 1** (just one user chatting alone), the GPU drags all active model weights (for example `19.9 GB` for Qwen 3 32B Q4_K_M) plus the KV cache across the memory bus just to multiply them by **one single token vector** (called **GEMV**, with tiny arithmetic intensity). The milliseconds between each new word is **TPOT** (**Time Per Output Token**, also called **ITL** or **Inter-Token Latency**), and its inverse is **tokens per second (`tok/s = 1000 / TPOT_ms`)**.
-
-Flip between **Phase 1: Prefill (Reading)** and **Phase 2: Decode (Writing)** in **Lab 1** below, then switch from **1K Short** to **16K Long** to watch the GPU bottleneck violently flip from the Math Engine to the Memory Highway:
+At the lab’s assumed 2,048 input tokens per second, a 1,024-token prompt takes half a second to process. Add another half second in the queue. The first token now takes a full second. Switch to the long prompt. Which parts of the timeline move and which keep their duration?
 
 <PrefillVsDecodeRooflineLab client:load />
 
-This exact bottleneck inversion explains the most surprising hardware comparison in local AI: **NVIDIA RTX 4090 vs. Mac Studio M4 Max (128 GB)** running the exact same Qwen 3 32B Q4 model!
+<details class="deep-dive try-prediction" data-practice-objective="pd-obj-1">
+  <summary>You double the uncached prompt and still ask for ten output tokens. Which phase takes on the extra input?</summary>
+  <p>Prefill must process the additional prompt tokens. You still request ten output tokens, though each decoding step may also read a longer history.</p>
+</details>
 
-<VersusCard
-  left={{
-    name: 'RTX 4090 (24 GB)',
-    badge: '330 TFLOPS · 1,008 GB/s VRAM',
-    icon: 'chip',
-    accent: 'violet',
-    pickIf: 'you paste long 16K to 32K codebases often and want fast sub-8s Prefill plus snappy ~38 tok/s Decode on models up to 32B.',
-  }}
-  right={{
-    name: 'Mac Studio M4 Max (128 GB)',
-    badge: '54 TFLOPS · 546 GB/s Unified',
-    icon: 'apple',
-    accent: 'teal',
-    pickIf: 'you want smooth ~20 tok/s chat on giant 70B to 120B models that never fit in 24 GB of VRAM, and do not mind longer Prefill waits.',
-  }}
-  metrics={[
-    { label: '16K Prefill (TTFT)', leftLabel: '~7.9 sec', leftScore: 5, rightLabel: '~43 sec', rightScore: 2 },
-    { label: 'Decode Speed (32B)', leftLabel: '~38 tok/s', leftScore: 5, rightLabel: '~20 tok/s', rightScore: 3 },
-    { label: 'Usable Memory', leftLabel: '23 GB VRAM', leftScore: 2, rightLabel: '96 GB Unified', rightScore: 5 },
-  ]}
-  verdict="Prefill rewards raw math cores (TFLOPS), where the RTX 4090 runs ~6x faster. Decode rewards memory highway width (GB/s), where the M4 Max keeps up at more than half the speed while holding 4x larger models!"
-/>
+Keep the queue at 0.5 seconds. The 16,384-token report takes 8 seconds to process at the lab's fixed rate. The first token arrives at **8.5 seconds** and the last at **10.5 seconds**. Switch back to the short prompt and those times fall to **1 and 3 seconds**. Both replies take two seconds to stream from first to last.
 
-Here is the complete side-by-side cheat sheet comparing both inference phases:
+### How to measure time to first token, TPOT and tokens per second
 
-<ComparisonTable
-  columns={['Property', 'Phase 1: Prefill (Reading Prompt)', 'Phase 2: Decode (Writing Words)']}
-  rows={[
-    ['Primary Job', 'Read all prompt tokens in parallel and fill the initial KV cache', 'Generate output tokens one by one until the EOS stop signal'],
-    ['Hardware Bottleneck', 'Compute-bound (GPU math cores in TFLOPS)', 'Memory-bandwidth-bound at batch size 1 (VRAM / RAM GB/s)'],
-    ['Math Per GB Fetched', 'High arithmetic intensity (Matrix x Matrix / GEMM)', 'Low arithmetic intensity (Matrix x Vector / GEMV)'],
-    ['Key Speed Metric', 'TTFT (seconds to first word) and prompt speed (pp tok/s)', 'Decode speed (tok/s) and TPOT / ITL (ms per word)'],
-    ['Typical RTX 4090 Load', '~92% Math Engine, ~18% Memory Highway', '~8% Math Engine, ~94% Memory Highway'],
-    ['Scaling with Prompt Size', 'Linear + quadratic attention (32K takes >8x longer than 4K)', 'Slows gently as KV cache read grows alongside model weights'],
-    ['Best Hardware Upgrade', 'Higher TFLOPS GPU or prefix/prompt caching reuse', 'Higher GB/s memory bus, smaller quant (Q4/NVFP4), or MoE model'],
-  ]}
-/>
+**Time to first token (TTFT)** is the wait from submission until the client receives the first generated token. Prompt processing is only part of that wait. A cold model load, a queue, tokenization, sampling and transport can all delay the first token. If the assistant sends an empty status message, keep the clock running.
 
-<Callout type="tip">
-  <strong>What counts as a "good" local tok/s speed?</strong> Most people read comfortably at roughly <strong>5 to 7 tok/s</strong> (~225 to 300 words per minute). Aim for <strong>15 to 30 tok/s</strong> for crisp everyday chat where words stay smoothly ahead of your eyes, and <strong>60 to 150+ tok/s</strong> for coding agents or reasoning models that generate thousands of hidden thinking tokens. Also remember: if you reuse the same long system prompt across turns, <a href="/learn/prompt-caching/">Prompt Caching / prefix reuse</a> lets the engine skip Prefill on those repeated tokens completely!
-</Callout>
+<ComparisonTable caption="Timing one request from submission to last token" columns={["Measure", "How to calculate it", "What it tells you"]} rows={[
+["Time to first token","First token time minus submission time","How long the user waits for a response to start"],
+["Prompt processing rate","Uncached input tokens divided by prefill seconds","How fast the engine processes new input"],
+["Inter-token latency (ITL)","Time between consecutive output tokens","Whether the stream stalls"],
+["Mean time per output token (TPOT)","Time from first to last token divided by the number of gaps","Average pace after the reply starts"],
+["End-to-end latency","Last token time minus submission time","How soon the answer is complete"],
+["Server output throughput","All output tokens delivered during a common interval divided by its duration","How much the whole service delivers per second"]
+]}/>
 
----
+**Why divide by 40 for a 41-token answer?** The first token has already arrived. The next 40 arrive over 2,000 ms, so TPOT is 2,000 ÷ 40 = **50 ms**. The decode rate is 1,000 ÷ 50 = **20 tokens per second**. Dividing all 41 by the full three seconds gives about 13.7 tokens per second including startup. For a one-token answer there is no gap to measure.
+
+Tools differ in how they average these times. The calculation here follows [NVIDIA's timing definitions](https://docs.nvidia.com/nim/benchmarking/llm/metrics) with the first-token wait excluded from TPOT. If a client receives several tokens in one network message, it can time the gaps between messages. Use server timestamps to recover individual token gaps.
+
+### What is a good tokens-per-second rate for a local LLM?
+
+Work backward from the deadline. If your first token takes one second and you want 101 output tokens within six seconds, you have five seconds for 100 gaps. **20 tokens per second** meets the target. A code assistant returning 501 tokens on the same deadline needs **100 tokens per second**. Count tokens used for reasoning too if they consume generation time before the visible answer.
+
+For the long report, even instantaneous decoding would miss that six-second deadline. Concentrate on the first 8.5 seconds. Remove irrelevant input or check [prompt caching](/learn/prompt-caching/) for a repeated prefix. A cache hit can save the work of processing an unchanged document again. Each new token may still attend to the document.
+
+### Why prefill and decode bottlenecks differ
+
+During prefill, the input tokens are known. A layer can process many positions together while the causal mask prevents a position from seeing later text. It saves keys and values in the [KV cache](/learn/kv-cache-context-window/). During ordinary decode, the engine feeds the chosen token back into the model to predict the next one.
+
+<ComparisonTable caption="Prefill vs decode on the same model" columns={["Property", "Prefill", "Decode for one stream"]} rows={[
+["Work per step","Process a block of prompt positions","Process the latest token"],
+["Typical dense operation","Matrix times matrix (GEMM)","Matrix times vector (GEMV) or a narrow matrix multiply"],
+["Weight reuse","Many positions can use the same weights","One new position uses the weights"],
+["Attention","Build the initial cache and compare visible positions","Add an entry and read the relevant history"],
+["Common limit","Compute for a large uncached prompt","Memory bandwidth for a small batch"],
+["Effect of a longer context","More input work and more pairs of positions","More cached data to read in full attention"],
+["First comparison","Short vs long prompt at fixed output length","Same reply length at two starting context depths"]
+]}/>
+
+**Arithmetic intensity** means operations per byte moved. Reusing a weight across many positions raises it. A long prefill can be compute-bound, so faster arithmetic helps. With one stream, the device can spend much of each step reading weights and cache. That makes [memory bandwidth](/learn/local-llm-hardware/) important even when arithmetic units look idle. Short prompts, larger batches and layers running on the CPU can change which limit matters.
+
+<DeepDive title="Estimate the work in each phase" tag="Optional math">
+
+For a dense projection, multiplying and adding costs about two operations per weight per position. With 32 billion active matrix weights and 4,096 positions, that's roughly 262 trillion operations. At an assumed sustained 100 trillion operations per second, those projections alone take about 2.62 seconds. Add attention and other work separately. This estimate excludes queueing and model loading.
+
+Full causal attention has `N × (N + 1) ÷ 2` visible pairs per head for N input positions. Doubling an uncached prompt roughly doubles projection work and quadruples the pair count. This is why extrapolating one short prompt's rate to a book can be misleading.
+
+For decode, assume each step reads the active weights and the required cache once. A [bandwidth estimate for generation](https://jax-ml.github.io/scaling-book/inference/) divides bytes per step by sustained bytes per second. With 20 GB of weights, 1 GB of cache reads and 700 GB/s sustained, that's 21 ÷ 700 = 0.030 seconds, or **30 ms per token**. Raising cache reads to 8 GB gives **40 ms**. These are illustrative transfer times in decimal GB. Kernel overhead, extra reads, computation and device transfers can change a real step.
+
+</DeepDive>
+
+### RTX 4090 vs M4 Max for the same prompt
+
+The [RTX 4090](https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/) has 24 GB of dedicated memory and [1,008 GB/s of peak bandwidth](https://images.nvidia.com/aem-dam/Solutions/geforce/ada/nvidia-ada-gpu-architecture.pdf). The [40-core GPU version of the M4 Max Mac Studio](https://support.apple.com/en-us/122211) offers 546 GB/s and configurations up to 128 GB of unified memory shared with the system.
+
+For the same 21 GB read, peak bandwidth alone suggests ideal transfer times of about **21 ms** and **38 ms**, respectively. Those figures assume every byte stays in fast memory and the device reaches peak bandwidth. They tell you little about prefill. Compare prompt processing separately with the same model, precision and input length.
+
+Now increase the working set to 28 GB. It exceeds the card's dedicated capacity even before allowing for the display. A 128 GB Mac may keep the whole workload resident. On the card, compare a [smaller quantized model](/learn/llm-quantization/) with [moving some layers to the CPU](/learn/gpu-offloading-parallelism/). Once the placement differs, the two peak bandwidth figures alone cannot predict which finishes first.
 
 <div id="continuous-batching" class="scroll-mt-24"></div>
 
-## Static vs. Continuous Batching: How One GPU Serves 16 Users at Once
+<div id="static-vs-continuous-batching-how-one-gpu-serves-16-users-at-once" class="scroll-mt-24" aria-hidden="true"></div>
 
-Batching lets a GPU read model weights from VRAM once and generate tokens for multiple users in parallel, lifting total throughput 3x to 10x with minimal per-user slowdown. Continuous (iteration-level) batching improves on static batching by slotting waiting requests into freed GPU lanes on the very next decode tick, erasing 30% to 50% idle padding waste.
+## Static vs continuous batching
 
-Wait: if a single RTX 4090 generates `~37.6 tok/s` for one user on Qwen 3 32B, what happens when **four users** (**batch size 4**, meaning four active conversations at once) hit that exact same GPU simultaneously?
+Your teammates submit five requests. A finishes early while B needs ten steps. In a fixed group, D waits for B. With [continuous batching](https://huggingface.co/docs/transformers/continuous_batching), a scheduler can put D into A's vacant place.
 
-Naively, you might expect each user to drop to `37.6 / 4 = 9.4 tok/s`. Instead, something wonderful happens! Because Decode at batch size 1 was only using `~8%` of the GPU's math cores, hauling the `19.9 GB` weights across VRAM **once** lets those idle math cores compute the next word for **all 4 users in parallel**! You only pay a small extra memory read for each user's KV cache (~`1 GB` each at 4K context), so:
+At tick six, switch policies. Where is D? Follow E to the end and find the final empty slot.
 
-- **Per-user speed** barely nudges from `37.6 tok/s` down to `~32.9 tok/s`.
-- **Total combined GPU output** rockets **3.5x** from `37.6 tok/s` up to **`131.6 tok/s`**!
+<ContinuousBatchingBeltLab client:visible={{ rootMargin: '600px' }} />
 
-Push batch size to 16 or 32 users (assuming VRAM fits all their KV caches), and **arithmetic intensity** (how much math you get per gigabyte fetched) climbs right back up, turning a memory-starved GPU into a busy token factory.
+The five replies take 3, 10, 5, 7 and 4 steps. That adds up to **29 useful slots** in either schedule. A request can finish when the model emits an end-of-sequence token or hits a length limit.
 
-There is just one catch: **how do you schedule replies that finish at wildly different lengths?** Every reply ends when the model emits a special **EOS** (**End-of-Sequence stop signal**):
+<ComparisonTable caption="The same five requests on three lanes" columns={["Schedule", "D starts", "E starts", "Last tick", "Unused slots"]} rows={[
+["Static","11","11","17","3 × 17 − 29 = 22"],
+["Continuous","4","6","10","3 × 10 − 29 = 1"]
+]}/>
 
-- **Static Batching (Old Rigid Approach):** Locks a fixed group of users together into one wave. User A asks `"Hi!"` (done in **3 tokens**), while User B asks for a long essay (**10 tokens**). Lane 1 sits trapped on **empty wasted padding slots** for 7 full ticks waiting for User B to finish before User D is even allowed out of the queue!
-- **<KeyTerm id="continuous-batching">Continuous Batching</KeyTerm> (Used by vLLM, SGLang, and TensorRT-LLM):** Checks the schedule on **every single decode tick** (also called iteration-level scheduling). The exact tick User A emits its **EOS stop signal**, User D drops straight into Lane 1 without waiting for User B! Paired with <KeyTerm id="paged-attention">PagedAttention</KeyTerm> (which packs each user's KV cache into tidy non-contiguous memory blocks, covered in [Chapter 3](/learn/kv-cache-context-window/)), GPU lanes stay ~97% busy with **zero mid-batch waste**.
+In the static schedule A's lane sits empty for seven ticks before D can start. In the continuous schedule D starts as soon as A finishes. E finishes on tick nine, leaving one empty slot at tick ten. Even a scheduler that checks every step can run out of waiting work.
 
-Flip between **Static Batching** and **Continuous Batching** in **Lab 2** below and press **Play** (or **Step**) to watch waiting users drop straight into freed lanes and erase every red-hatched wasted block:
+### Can throughput rise while one user's reply slows down?
 
-<ContinuousBatchingBeltLab client:load />
+Yes. A batch lets multiple users share weight reads, but each conversation needs its own attention work. Suppose one stream produces a token every 30 ms. That's about **33 tokens per second**. If four streams each get one token every 40 ms, each person gets **25 tokens per second** while the server delivers **100 in total**. Under these assumptions the server triples output and an individual waits longer between tokens.
 
-<Callout type="insight">
-  <strong>Personal Desktop App vs. Multi-User Server:</strong> Easy desktop apps like Ollama and LM Studio (explored in <a href="/learn/local-llm-engines/">Chapter 7: Local LLM Engines</a>) optimize for fast 1-user setup, while production serving engines like <strong>vLLM</strong>, <strong>SGLang</strong>, and <strong>TensorRT-LLM</strong> (covered in <a href="/learn/llm-serving-engines/">Chapter 8: Production Serving Engines</a>) pair Continuous Batching with PagedAttention to serve 8 to 64+ users smoothly on the same hardware. Want to verify how many concurrent users' KV caches fit inside your GPU before hitting an <strong>OOM</strong> (Out-of-Memory crash)? Test exact batch concurrency in the <a href="/tools/llm-vram-calculator/">LLM VRAM &amp; KV Cache Calculator</a>.
-</Callout>
+What ends that gain? Imagine four requests reading the same weight tile. One trip to memory can supply four sets of calculations. The arithmetic still has to produce four results. In a toy example the weight read takes 12 ms and each request adds 3 ms of arithmetic. With perfect overlap and no other costs, the step takes the larger of the two times. Four requests finish the step in 12 ms. Eight take 24 ms. **Both batches deliver about 333 tokens per second** if each stream produces one token, but each person in the second batch waits twice as long. This is the point where extra reuse has stopped buying throughput in this example.
 
----
+Memory can limit the batch before compute does. Under the earlier transfer assumptions, four independent 1 GB caches plus 20 GB of resident weights already fill a 24 GB budget. That leaves no room for working memory. To see how requests compete for space, try [paging and prefix reuse](/learn/llm-serving-engines/).
+
+**What if a long prompt arrives mid-reply?** Processing the whole document in one turn can stall existing streams. [Chunked prefill in vLLM](https://docs.vllm.ai/en/latest/configuration/optimization/) splits long prompts across scheduling steps. With a budget of 512 tokens and 12 active streams each due one token, up to 500 prompt tokens can fit in this simplified step. A smaller budget can shorten interruptions but make the document's owner wait longer for the first token. Compare both TTFT and gaps in the ongoing replies.
 
 <div id="speculative-decoding" class="scroll-mt-24"></div>
 
-## Speculative Decoding, Draft Models & Multi-Token Prediction (MTP / DFlash2)
+<div id="speculative-decoding-draft-models--multi-token-prediction-mtp--dflash2" class="scroll-mt-24" aria-hidden="true"></div>
 
-Speculative decoding and Multi-Token Prediction (MTP) speed up single-user text generation by drafting 3 to 4 likely tokens cheaply and verifying them all inside one big-model memory pass. Because mathematical rejection sampling preserves the exact target probabilities, output quality stays 100% identical while speed jumps ~1.7x to 2.2x on predictable code (~80% match) and ~1.35x to 1.5x on prose (~60% match).
+## How speculative decoding checks a draft
 
-Continuous batching solves the idle-math-core problem when you have 8 or 16 users. But what if you are **one single developer** running a local model on your own RTX 4090 or Mac Studio? You only have **1 user**, so ~90% of your GPU's math cores sit completely idle during Decode!
+Imagine a code assistant completing a familiar line. A cheaper model suggests several tokens. The target checks those suggestions together. In this greedy example, the first mismatch is corrected and the guesses after it are discarded. When all guesses match, the target may supply a bonus token.
 
-**<KeyTerm id="speculative-decoding">Speculative Decoding</KeyTerm>** turns that exact idle compute into free single-user speed! Here is the two-step trick:
+<SpeculativeDecodingRaceLab client:visible={{ rootMargin: '600px' }} />
 
-1. **Draft 4 guesses ahead:** A tiny, ultra-fast helper (either a miniature draft model or a tiny built-in prediction head) guesses `4` likely next tokens in microseconds before the big model reads VRAM.
-2. **Verify all 4 in ONE Parallel Pass:** The big target model runs a mini-Prefill over all `4` draft tokens **at the exact same time**. Because hauling `19.9 GB` of weights once to check 4 guesses takes almost the **same time** as hauling those weights once to write 1 word, checking all 4 guesses uses the idle math cores almost for free!
-   - Every consecutive draft guess that agrees with the big model flips **Emerald (Accepted!)**.
-   - If all 4 guesses match, the big model also hands you **1 free bonus token** (`5` tokens in one single memory pass!).
-   - If a guess mismatches, it bounces **Coral (Corrected!)**, trailing guesses drop, and the big model instantly inserts its **exact own word**. You always emit at least 1 token per pass, and the math guarantees a **100% identical output distribution** to running the big model alone!
+<details class="deep-dive try-prediction" data-practice-objective="pd-obj-4">
+  <summary>In greedy mode the draft proposes A, B, C. The target agrees on A but chooses D next. Can you keep C?</summary>
+  <p>Keep A and emit D. The draft chose C after B, so its context is now wrong. Start the next proposal from the corrected prefix. Sampling uses a different acceptance rule.</p>
+</details>
 
-In 2026, you will meet **three main flavors** of speculative decoding across local and server engines:
+Follow the second pass of the code example. After five output tokens, the draft gets `=` and `db` right. It suggests `.load` where the target wants `.find`. The verifier accepts the first two and supplies the correction. That makes **three emitted tokens** this round. Even a plausible next guess has to go because it followed the wrong prefix.
 
-<ConceptStrip
-  items={[
-    {
-      icon: 'box',
-      accent: 'amber',
-      tag: 'Classic',
-      title: 'Tiny Draft Model',
-      summary: 'Pair a small 0.5B to 3B helper with a big 32B to 70B model from the same tokenizer family (enabled via -md in llama.cpp and LM Studio).',
-      href: '/learn/local-llm-engines/',
-      linkLabel: 'See local engine flags',
-    },
-    {
-      icon: 'brain',
-      accent: 'violet',
-      tag: 'Built-In',
-      title: 'Multi-Token Prediction (MTP)',
-      summary: 'Modern models like DeepSeek and Qwen 4 train tiny lookahead heads directly inside the weights: zero extra draft model to download or fit in VRAM.',
-      href: '/learn/mixture-of-experts-moe/',
-      linkLabel: 'Explore Qwen 4 MoE',
-    },
-    {
-      icon: 'bolt',
-      accent: 'emerald',
-      tag: 'Parallel',
-      title: 'DFlash2 & Eagle-3',
-      summary: 'Instead of guessing one draft token at a time, parallel drafters guess a whole block or tree at once, pushing Qwen 4 35B-A3B from ~235 to 350+ tok/s on an RTX 4090.',
-      href: '/learn/llm-serving-engines/',
-      linkLabel: 'Compare serving engines',
-    },
-  ]}
-/>
+The target can check a whole proposed sequence together for the same reason it can process a prompt in parallel. The input positions are already known. The two streams are scripted to teach the rule. They cannot predict how often a real coding or writing assistant will agree with a draft.
 
-Pick **Code (~80% match)** vs. **Prose (~60% match)** in **Lab 3** below and click **Step** or **Play** to watch 4 amber dashed draft bubbles flip emerald (`OK`) or bounce coral (`FIX`) in ONE big-model pass:
+### How can a draft preserve the target's probabilities?
 
-<SpeculativeDecodingRaceLab client:load />
+With random sampling, keeping only guesses that match the target's favorite token would distort its distribution. [Exact speculative decoding](https://arxiv.org/abs/2211.17192) accepts a proposed token with probability `min(1, target probability ÷ draft probability)`. On rejection, it draws from the positive differences between the target and draft probabilities, rescaled to sum to one.
 
-Notice how **Qwen 4 35B-A3B** hits `235` to `350+ tok/s` on a single RTX 4090! That `"A3B"` stands for a **Mixture-of-Experts (MoE)** architecture: it stores 35 billion total weights of knowledge while waking up only **3 billion active weights** per word (which we explore visually in [Chapter 5: Mixture of Experts (MoE)](/learn/mixture-of-experts-moe/)).
+Suppose the draft chooses “blue” 80% of the time and “green” 20%. The target assigns 60% to blue and 40% to green. Accept blue three times in four because 0.60 ÷ 0.80 = 0.75. Accept every green. Only green has probability left to supply, so it replaces rejected blues. Out of 100 draws **on average**, 60 end up blue and 40 green. Two valid samples can still contain different words.
 
-<CommonMistake>
-  <strong>Two places where Speculative Decoding STOPS helping (or makes you slower!):</strong>
-  <ol class="mt-2 list-decimal space-y-1.5 pl-5">
-    <li><strong>Very busy multi-user servers (24 to 64+ concurrent users):</strong> Speculative decoding feeds off <em>idle</em> math cores. Once heavy continuous batching already fills your GPU's compute, verifying 4 extra draft tokens per user creates compute traffic jams and can actually reduce total throughput.</li>
-    <li><strong>VRAM-tight 8 GB rigs streaming large MoE models:</strong> When a big Mixture-of-Experts model spills across an 8 GB GPU and System RAM over the slower <strong>PCIe</strong> motherboard lane (covered in <a href="/learn/gpu-offloading-parallelism/">Chapter 6: GPU Offloading &amp; Parallelism</a>), loading a separate 1.5 GB draft model steals precious VRAM from hot experts and hurts speed. Stick to lightweight built-in <strong>MTP</strong> heads on tight VRAM budgets, or disable separate draft models when offloading heavily.</li>
-  </ol>
-</CommonMistake>
+### Draft models, multi-token prediction and DFlash2
 
-Want to test live **Prefill TTFT**, **Decode tok/s**, and **MTP / DFlash2** speedups side-by-side on an RTX 4090 vs. Mac Studio vs. budget 8 GB rig? Launch the pre-filled [RTX 4090 + Qwen 4 35B-A3B Simulation in the LLM Rig Lab](/tools/llm-rig-lab/?preset=gaming-pc-rtx4090&model=qwen-4-35b-a3b) or explore how sparse active weights make MoEs fly in our next chapter!
+<ComparisonTable caption="Ways to propose tokens for a target model to verify" columns={["Method", "Where guesses come from", "Check before enabling"]} rows={[
+["Separate draft model","A smaller language model generates a short continuation","Compatible tokenization, extra weights and its own cache"],
+["Multi-token prediction (MTP)","Additional modules trained to predict later tokens","Does this checkpoint include the modules and does the engine use them?"],
+["EAGLE-3","A drafter uses hidden states from the target","The drafter must match the target model"],
+["DFlash","A separate model proposes a block of tokens in parallel","Supported target features and trained block size"],
+["DFlash2","A parallel block drafter also considers nearby positions and candidate transitions","Matching draft weights and support for the selector"]
+]}/>
 
----
+The [DeepSeek-V3 report](https://arxiv.org/html/2412.19437v1) describes how MTP training modules can be used at inference. [DFlash](https://arxiv.org/abs/2602.06036) uses target features for block drafting. [DFlash2's selector](https://github.com/vllm-project/speculators/blob/main/docs/user_guide/algorithms/dflash2.md) considers the preceding candidate when choosing the next one. In each case, check which verification rule the engine uses before assuming exact sampling.
+
+**When should you turn speculation off?** If the draft rarely agrees on the first position, most later proposals are wasted. Alongside a busy batch, verification may [cost more than it saves](https://docs.vllm.ai/en/latest/features/speculative_decoding/adaptive_verification/). On a small GPU, the draft can also displace active [mixture-of-experts weights](/learn/mixture-of-experts-moe/) into slower memory. Compare a shorter draft with no draft before adding more lookahead.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See Exact TTFT, Decode & Speculative Speedup Formulas" tag="Optional Math">
-  **1. Prefill Time-To-First-Token (Compute-Bound Regime):** Processing a prompt of length <InlineMath latex="L_{\text{prompt}}" /> through a model with <InlineMath latex="P_{\text{active}}" /> active parameters requires roughly <InlineMath latex="2 \cdot P_{\text{active}} \cdot L_{\text{prompt}}" /> floating-point operations (1 multiply + 1 add per weight per token), plus quadratic self-attention overhead at very long contexts:
+<DeepDive title="When does the draft pay for itself?" tag="Optional Python">
 
-  <MathBlock latex="\text{TTFT} \approx \frac{2 \cdot P_{\text{active}} \cdot L_{\text{prompt}}}{\text{Effective FLOPS}}" />
+Compare equal numbers of emitted tokens. For an illustrative measurement plan, suppose one baseline step takes 30 ms and a complete draft plus verification round takes 50 ms.
 
-  For **Qwen 3 32B** (<InlineMath latex="P_{\text{active}} = 32.8 \times 10^9" />) at <InlineMath latex="L_{\text{prompt}} = 4{,}096" /> on an RTX 4090 (<InlineMath latex="\text{Effective FLOPS} \approx 155\text{ TFLOPS}" />): <InlineMath latex="\text{TTFT} \approx (2 \times 32.8 \times 10^9 \times 4{,}096) / (155 \times 10^{12}) \approx 1.73\text{ s}" /> (matching ~2,350 pp tok/s in real benchmarks).
+<CodeBlock language="python" filename="llm-inference-prefill-decode.py">{exampleLlmInferencePrefillDecodePy}</CodeBlock>
 
-  **2. Single-Stream Decode Speed & TPOT (Memory-Bandwidth-Bound Regime):** Generating one token at batch size 1 requires reading all active weights <InlineMath latex="W_{\text{active}}" /> plus the current KV cache slice <InlineMath latex="\text{KV}" /> across the memory bus with effective bandwidth <InlineMath latex="\text{BW}_{\text{eff}} \approx 0.78 \times \text{BW}_{\text{peak}}" />:
+One emitted token costs 50 ms instead of 30. Two cost 50 ms instead of 60. The round breaks even at 50 ÷ 30, or about **1.67 emitted tokens per round** on average. When you time your own workload, include time spent on discarded proposals.
 
-  <MathBlock latex="\text{tok/s} \approx \frac{\text{BW}_{\text{eff}}}{W_{\text{active}} + \text{KV}}, \qquad \text{TPOT (ms)} = \frac{1000}{\text{tok/s}}" />
+For four guesses, assume each next guess has the same chance `a` of acceptance after all earlier guesses passed. With one correction or bonus and no early stop, the expected number emitted is `1 + a + a² + a³ + a⁴`. The first term is guaranteed. Reaching the fifth token requires four consecutive acceptances.
 
-  For Qwen 3 32B Q4 (<InlineMath latex="W_{\text{active}} = 19.9\text{ GB}" />, <InlineMath latex="\text{KV} = 1.0\text{ GB}" /> at 4K) on an RTX 4090 (<InlineMath latex="\text{BW}_{\text{eff}} \approx 786\text{ GB/s}" />): <InlineMath latex="\text{tok/s} \approx 786 / 20.9 \approx 37.6\text{ tok/s}" /> (<InlineMath latex="\text{TPOT} \approx 26.6\text{ ms}" />).
+At `a = 0.8` that gives 3.36 emitted tokens per round. At `a = 0.6` it gives 2.31. Both clear the 1.67 threshold. Now suppose the slower drafter takes 90 ms per complete round. The threshold rises to three tokens. Only the first case still pays. Measure total emitted tokens divided by total verification rounds on your prompts, including corrections and bonuses.
 
-  **3. Expected Accepted Tokens per Speculative Verification Pass:** If each drafted token is independently accepted with probability <InlineMath latex="\alpha" /> and the drafter proposes <InlineMath latex="k" /> lookahead tokens per target pass (including the guaranteed correction/bonus token), the expected number of emitted tokens per verification pass is a geometric series:
-
-  <MathBlock latex="E[\text{tokens}] = \frac{1 - \alpha^{k+1}}{1 - \alpha}" />
-
-  - **Code (<InlineMath latex="\alpha = 0.80,\; k = 4" />):** <InlineMath latex="E[\text{tokens}] = (1 - 0.80^5) / 0.20 = 3.36" /> tokens per memory pass (delivering **~1.8x to 2.1x** wall-clock speedup after draft and parallel verify overhead).
-  - **Creative Prose (<InlineMath latex="\alpha = 0.60,\; k = 4" />):** <InlineMath latex="E[\text{tokens}] = (1 - 0.60^5) / 0.40 = 2.31" /> tokens per memory pass (delivering **~1.35x to 1.5x** wall-clock speedup).
 </DeepDive>
 
-<DeepDive title="Benchmarking Your Own Rig (llama-bench & MTP Flags)" tag="Optional CLI">
-  Use `llama-bench` to measure **Prefill (`pp`)** and **Decode (`tg`)** cleanly on your exact hardware, or enable speculative decoding and continuous batching in local and production servers:
+## How to benchmark a slow local LLM
 
-  <CodeBlock language="bash" filename="benchmark-and-speculative.sh">{`# 1. Measure Prefill (pp512, pp4096) vs. Decode (tg128) separately in llama.cpp
-llama-bench -m Qwen3-32B-Q4_K_M.gguf -ngl 999 -fa 1 -p 512,4096 -n 128
+First separate the engine from the chat application. If your [local engine](/learn/local-llm-engines/) uses llama.cpp, [llama-bench](https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md) can measure prompt processing (`pp`) and token generation (`tg`) independently. Use the same model file and device placement for both runs. Replace `model.gguf` with your local path and check that your build supports `-d` for context depth.
 
-# 2. Classic Speculative Decoding with a small draft model in llama-server
-llama-server \
-  -m Qwen3-32B-Q4_K_M.gguf \
-  -md Qwen3-0.6B-Q8_0.gguf \
-  -ngl 999 -ngld 999 --draft-max 4 --draft-p-min 0.7 -fa on
+<CodeBlock language="bash" filename="compare-inference.sh">{exampleCompareInferenceSh}</CodeBlock>
 
-# 3. Parallel DFlash2 / Native MTP Speculative Serving on Blackwell & Ada (Basalt)
-basalt serve Qwen4-35B-A3B-NVFP4 --speculative dflash2 --kv-cache q4
+The first command compares two prompt lengths. Divide the prompt length by the corresponding `pp` rate for processing time. The second tests 128 generation steps after filling the cache to each starting depth. A bare `tg128` result from an empty cache can miss the slowdown in a long conversation. Neither command measures the wait through your chat interface.
 
-# 4. Production Continuous Batching + Native MTP in vLLM
-vllm serve Qwen/Qwen4-35B-A3B-Instruct \
-  --quantization fp8 \
-  --speculative-config '{"method": "mtp", "num_speculative_tokens": 3}' \
-  --max-num-seqs 32`}</CodeBlock>
-</DeepDive>
+### Replay the workload that feels slow
 
----
+1. **Fix the inputs.** Record the model file, engine version, cache type, layer placement, context limit, sampling settings and actual token counts. Time the first request after loading separately from warm runs.
+2. **Vary one factor.** Compare short and long prompts at the same output length. Reuse the long prefix once and check how many input tokens were cached. Then repeat the same mix with several clients. Keep track of early stops.
+3. **Time the stream.** Record submission, first content, subsequent arrivals and completion. Compare median TTFT, the 95th percentile of gaps and total output per second over the same interval. Collect enough requests to see occasional stalls. A single short run gives little evidence about rare delays.
+4. **Test a draft last.** For a compatible pair on a current [llama-server build](https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md), compare the original launch with `--spec-type draft-simple -md draft.gguf --spec-draft-n-max 4` added. Substitute your draft path. Check the logs for accepted tokens and any change in GPU placement. Compare elapsed time for equal output lengths at both light and normal load.
 
-**Up Next in Path 06:** You just saw how single-stream Decode speed obeys `BW_eff / W_active`, meaning smaller active weights mean dramatically faster generation! What if a model could store **35 billion or 671 billion** parameters of knowledge while only reading **3 billion to 37 billion** active weights per word? Dive into [Mixture of Experts (MoE) & 3-Tier Hot-Expert Streaming](/learn/mixture-of-experts-moe/) next!
+<ComparisonTable caption="What to check first when inference slows down" columns={["Symptom", "Compare", "A useful next test"]} rows={[
+["Only the first request is slow","Cold and warm runs of a short prompt","Check model loading and initial setup time"],
+["First token takes longer on large files","Uncached input count and prefill seconds","Remove irrelevant text, then test a repeated prefix"],
+["First token takes longer only under load","Queue delay and active requests","Reduce concurrency and check free cache blocks"],
+["Low GPU compute during slow streaming","Memory traffic, CPU work and device placement","Try a smaller model that stays fully resident"],
+["Replies slow as chat history grows","Generation rates at two cache depths","Shorten the retained history or test a smaller KV format"],
+["Replies stall when someone submits a file","Long token gaps during another request’s prefill","Test smaller prefill chunks and recheck the new request’s TTFT"],
+["Draft improves one chat but hurts the server","Time per emitted token and aggregate throughput","Reduce lookahead or disable speculation at high load"]
+]}/>
+
+[Explore an estimate for a local coding assistant](/tools/llm-rig-lab/?preset=gaming-pc-rtx4090&model=qwen-4-35b-a3b). Before turning on a draft, check the [remaining memory](/tools/llm-vram-calculator/). Which matters more for your task, starting a reply promptly or finishing a long one sooner?

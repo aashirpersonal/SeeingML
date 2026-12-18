@@ -1,3 +1,4 @@
+import { linkTarget } from '@lib/utils/linkTarget';
 import { renderVisualIcon, type VisualAccentId, type VisualIconId } from './VersusCard';
 
 const ACCENT_VAR: Record<VisualAccentId, string> = {
@@ -64,6 +65,7 @@ export function ConceptStrip({ items }: ConceptStripProps) {
             {item.href && (
               <a
                 href={item.href}
+                {...linkTarget(item.href)}
                 className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-accent-text)] underline decoration-[var(--color-accent)]/45 underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:decoration-[var(--color-accent)]"
               >
                 {item.linkLabel ?? 'Explore visually'} →

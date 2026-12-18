@@ -4,118 +4,127 @@ chapterId: "descriptive-statistics"
 type: "narrative"
 order: 1
 title: "Descriptive Statistics Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 8
 keyPoints:
-  - "Every spreadsheet-style dataset turns each real-world record into a row of typed clues (continuous numbers, discrete counts, ordinal ranks, or nominal categories) paired with an answer to predict (the target)."
-  - "Mean adds every value equally, so a single extreme billionaire can pull it far away from normal life. Median finds the exact middle person and barely budges."
+  - "A row represents one observation. Type each column before choosing a summary. A postcode can contain digits and still be a category."
+  - "The mean reflects every amount, including the largest. The median follows the middle position or pair in a sorted list."
   - "An average alone hides reliability. Standard Deviation and Interquartile Range (IQR) tell you how tightly or wildly examples scatter around the center."
   - "Always plot a histogram before trusting summary numbers. Skewed and two-peak (bimodal) data can share the exact same Mean and Standard Deviation as a tidy bell curve."
 ---
 
+import exampleDescriptiveStatisticsPy from './descriptive-statistics.py?raw';
 import { DatasetAnatomyLab } from '@components/labs/descriptive-statistics/DatasetAnatomyLab';
 import { MeanVsMedianLab } from '@components/labs/descriptive-statistics/MeanVsMedianLab';
 import { SpreadAndIqrLab } from '@components/labs/descriptive-statistics/SpreadAndIqrLab';
 import { SkewnessAndSummaryTrapLab } from '@components/labs/descriptive-statistics/SkewnessAndSummaryTrapLab';
 
-Before you train any machine learning model, you have to actually **understand the table sitting in front of you**. Even the cleverest algorithm can be tripped up by a single bizarre value, a lopsided column, or categories mixed up with numbers. **Descriptive statistics** is the first quick checkup you run on a dataset: finding what is typical, how spread out the values are, and what shape they form before a single model trains.
+**Descriptive statistics** summarize what you observed, including what’s typical and how much it varies. Two deliveries taking 24 and 26 minutes have the same mean as two taking 5 and 45. Which pair would you prefer with 35 minutes for lunch?
 
-In spreadsheet-style machine learning, every **row** is one real-world example (one flat, one customer, one patient) and every **column** is either a clue (**feature**) or the answer you want to predict (**target**). Text columns also split into two kinds: **Nominal** categories are unordered names (like a London Borough), while **Ordinal** categories are ranked labels with a real order (like Energy Rating A to G). Click any column header or row in the London flat listings below to inspect how each kind of column works.
+What values can **one row** contain? In the housing table below, the first flat has one bedroom, a 4.5-minute walk to the Tube and an energy rating of B. Select **Bedrooms**, **Walk to Tube** and **Energy Rating**. Which could sensibly take a value halfway between 1 and 2?
 
 <div id="data-types" class="scroll-mt-24"></div>
 
 <DatasetAnatomyLab client:load />
 
-Spot that crucial distinction early: **Nominal categories** like London boroughs have *no* built-in order, while **Ordinal categories** like Energy Ratings (`A > B > C > D`) do. Treating unordered names as raw numbers (`1, 2, 3`) is one of the fastest ways to confuse a model.
+Each **row** represents one flat. If you want to predict monthly rent, that column is the **target**. Bedrooms and walking time are input **features**. Walking time is **continuous**. A walk can take 1.5 minutes. Bedrooms are a **discrete** count, so a single flat must have a whole number here. You can average both columns. One flat with one bedroom and another with two have a mean of **1.5 bedrooms**.
+
+A rating is a category with an order, called **ordinal**. A borough is a category without a ranking, called **nominal**. A delivery postcode is nominal too. Count deliveries by postcode or find the **mode**, the most frequent value. Averaging the postcode numbers would tell you nothing about the typical destination.
 
 ---
 
 ## Mean vs. Median: Finding the Center in Descriptive Statistics
 
-Once you have a column of numbers, the first question everyone asks is: *"What is a typical value?"*
+The [mean and median](https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm) answer different questions. The mean divides the total by the number of observations. To find the median, sort the values and take the middle one. With an even count, average the middle pair.
 
-The **Mean** (plain arithmetic average) sums every value and divides by the count. The **Median** lines everyone up from smallest to largest and picks the middle person.
-
-Grab the glowing amber dot below representing the 10th neighbor on a normal street, and drag their salary from **£60k** up to **£450k** to watch Mean and Median react completely differently.
+The tenth neighbour earns £60k. Predict how a rise to £450k would affect each summary. Drag the amber dot to test your estimate.
 
 <div id="mean-vs-median" class="scroll-mt-24"></div>
 
-<MeanVsMedianLab client:load />
+<MeanVsMedianLab client:visible={{ rootMargin: '600px' }} />
 
-That is why economists report **Median household income** and housing reports quote **Median home price**. When one extreme value (an **outlier**) enters the room, the Mean leaps upward so high that almost nobody on the street actually earns the "average."
+The rise adds £390,000 to a payroll shared across ten people. That lifts the mean by **£39,000**. The fifth and sixth salaries are still £43,000 and £46,000, so the median stays **£44,500**. Nobody needs to earn exactly that amount.
+
+For a typical salary, one huge value can pull the **mean** far from most employees. For the total payroll, that salary matters. Back at lunch, would a single two-hour delivery change the typical wait or the average wait more?
 
 ---
 
 ## Measuring predictability: Standard Deviation and IQR box plots
 
-Knowing the center is only half the story. Imagine choosing between two takeaway apps that both advertise a **25-minute average delivery time**:
+Return to the two takeaway apps. Both advertise a **25-minute average delivery time**.
 
-- **App A** arrives between 22 and 28 minutes almost every single evening.
-- **App B** arrives in 8 minutes once, then makes you wait 50 minutes the next time.
+- **App A** stays between 21.8 and 28.2 minutes in our example.
+- **App B** has the same mean. Could its shortest and longest delivery times tell you how often it is late?
 
-To measure spread, statisticians pair each center with a matching ruler:
+Use two [measures of spread](https://www.itl.nist.gov/div898/handbook/eda/section3/eda356.htm) to compare these samples.
 
-- **Standard Deviation (SD)** pairs with the Mean, measuring the typical distance from the average in the exact same units (minutes).
-- **Interquartile Range (IQR)** pairs with the Median. Line all deliveries up from fastest to slowest: **Q1 (the 25% mark)** is the cutoff where one-quarter of orders are faster, and **Q3 (the 75% mark)** is where three-quarters of orders are faster. The distance from **Q1 to Q3** is the **IQR**, marking the width of the **middle 50%** of orders (the shaded box on a box plot, immune to rare extreme delays).
+- **Standard deviation (SD)** measures spread in minutes. The lab takes the square root of the average squared distance from the mean.
+- **Interquartile range (IQR)** is the width of the middle half of the data. The box extends from the 25th percentile (Q1) to the 75th (Q3). Its width is Q3 − Q1. The line inside marks the median.
 
-Slide App B's unpredictability below and watch its box plot stretch from Q1 to Q3 while its 25-minute Mean stays completely frozen.
+For waits of 23 and 27 minutes, the deviations from 25 are −2 and +2. Their average is zero. Squaring prevents that cancellation. Both squares are 4, so the square root of their average gives **2 minutes**. Squaring also makes a wait twice as far from the mean count four times as much toward variance.
+
+Move App B's slider. Find the first setting where a delivery misses your 35-minute deadline. Can the count change while the mean stays at 25 minutes?
 
 <div id="spread-iqr" class="scroll-mt-24"></div>
 
-<SpreadAndIqrLab client:load />
+<SpreadAndIqrLab client:visible={{ rootMargin: '600px' }} />
+
+At setting 6 the longest wait is 34.7 minutes. At 7 it reaches 36.3 minutes. One dot crosses the deadline even though the entire box still sits well to the left of it.
+
+### Can two services have the same mean and standard deviation?
+
+Imagine eight new orders for each service. Count waits longer than 35 minutes.
+
+<ComparisonTable caption="Two eight-order samples with a mean and median of 25 minutes" columns={["Service","Waits in minutes","SD","Late orders"]} rows={[
+  ["A","19, 19, 19, 19, 31, 31, 31, 31","6 min","0 of 8"],
+  ["B","13, 25, 25, 25, 25, 25, 25, 37","6 min","1 of 8"]
+]} />
+
+For A, every wait is six minutes from the mean. For B, only two waits differ from the mean, each by twelve minutes. Both sums of squared deviations equal 288. Divide by eight to get a **variance** of 36 minutes squared and take the square root to get an SD of six minutes. B even has an IQR of zero. A single long delay sits outside that middle half.
 
 ---
 
 ## The summary trap: same Mean, totally different worlds
 
-Even Mean and Standard Deviation *together* can fool you if you never glance at a chart. The fastest way to inspect a column's true shape is a **histogram**: a bar chart showing how often values fall in each bucket (taller bars mean more examples landed in that range). Switch through the three real-world datasets below, all hovering near the same ~50 average, to see why plotting the distribution shape is non-negotiable.
+A **histogram** counts how many observations fall into each interval. Switch between the examples below and look for a second peak or a long tail. Which pattern could hide a group of very late orders behind a reassuring average?
 
 <div id="shape-trap" class="scroll-mt-24"></div>
 
-<SkewnessAndSummaryTrapLab client:load />
+<SkewnessAndSummaryTrapLab client:visible={{ rootMargin: '600px' }} />
 
-Notice both traps in action: in the **Right-Skewed** cafe orders (a lopsided curve with a long upper tail), a handful of big catering orders pulls the Mean well above what a typical customer spends. And in the **Bimodal (Two Peaks)** restaurant rush, almost nobody waits 50 minutes, yet the average lands dead-center in the empty valley between the quick lunch crowd and the slower dinner rush!
+In the **right-skewed** café orders, a few large purchases pull the mean above the median. In the **bimodal** restaurant sample, just one of 17 customers waits exactly 50 minutes. Eight wait 32 minutes or less and eight wait at least 68. If lunch and dinner explain the two peaks, report separate wait times by meal. Check whether both peaks persist when you change the widths of the histogram bars.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See exact formulas, Bessel's correction & skewness definitions" tag="Thesis / Reference">
-  **1. Sample Mean and Sample Variance (with Bessel's correction):** For observations <InlineMath latex="x_1, \dots, x_n" />:
+  **Sample variance and Bessel’s correction.** For a sample of at least two observations, calculate
 
   <MathBlock latex="\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s^2 = \frac{1}{n - 1}\sum_{i=1}^{n}(x_i - \bar{x})^2, \qquad s = \sqrt{s^2}" />
 
-  Dividing sample variance by <InlineMath latex="n - 1" /> instead of <InlineMath latex="n" /> (**Bessel's correction**) produces an **unbiased estimator** of the true population variance <InlineMath latex="\sigma^2" />, compensating for the 1 degree of freedom spent estimating <InlineMath latex="\bar{x}" /> from the same sample.
+  When you estimate the mean from the same rows, their deviations have to add to zero. Once you know the first n − 1 deviations, the last is fixed. Fitting the centre also makes the squared distances smaller on average than using the true population mean. For independent, identically distributed observations with finite variance, dividing the squared deviations by <InlineMath latex="n - 1" /> gives an unbiased estimate of population variance. The delivery lab describes the displayed observations and divides by n. [NumPy’s standard deviation documentation](https://numpy.org/doc/stable/reference/generated/numpy.std.html) explains the choice of divisor.
 
-  **2. Robust Location & Scale (Median, IQR, and MAD):** Because Mean and SD have a **breakdown point of 0%** (a single corrupted value sent to <InlineMath latex="\infty" /> sends both to <InlineMath latex="\infty" />), skewed or outlier-prone ML features are better summarized with **Median** (50% breakdown point) and **IQR** (<InlineMath latex="Q_3 - Q_1" />) or **Median Absolute Deviation (MAD)**:
+  **Robust summaries.** A single arbitrarily large wait can make the mean and SD arbitrarily large. For a more resistant summary, pair the median with the IQR or the median absolute deviation (MAD). For the latter, take the median of the distances from the median.
 
   <MathBlock latex="\text{IQR} = Q_{0.75} - Q_{0.25}, \qquad \text{MAD} = \text{median}\!\left(\,|x_i - \text{median}(x)|\,\right)" />
 
-  **3. Sample Skewness (Fisher-Pearson standardized third moment):**
+  **Sample skewness.** The [unadjusted Fisher-Pearson coefficient](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35b.htm) uses n for both central moments. For nonconstant observations it is
 
-  <MathBlock latex="g_1 = \frac{\frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^3}{s^3}" />
+  <MathBlock latex="g_1 = \frac{\frac{1}{n}\sum_{i=1}^{n}(x_i - \bar{x})^3}{\left(\frac{1}{n}\sum_{i=1}^{n}(x_i-\bar{x})^2\right)^{3/2}}" />
 
-  Values near <InlineMath latex="0" /> indicate symmetry; <InlineMath latex="g_1 > 1" /> signals strong right skew (long upper tail, where typically <InlineMath latex="\text{Mean} > \text{Median}" />); <InlineMath latex="g_1 < -1" /> signals strong left skew. As shown famously by **Anscombe (1973)** and **Matejka &amp; Fitzmaurice (2017, *Datasaurus Dozen*)**, identical means, standard deviations, and correlations can hide radically different distributions, making visual EDA mandatory.
+  A positive skewness indicates a positive third central moment, often associated with a long right tail. Near-zero skewness cannot prove symmetry. Compare the shapes of the histograms before interpreting a single summary.
 </DeepDive>
 
-<DeepDive title="See fast summary profiling in Python (pandas)" tag="Optional Code">
-  <CodeBlock language="python">{`import pandas as pd
+<DeepDive title="Compare four summaries of the same rents" tag="Python">
 
-df = pd.DataFrame({
-    "rent_gbp": [1650, 2150, 1480, 2680, 1920, 9500],
-    "rooms": [1, 2, 1, 3, 2, 4],
-    "borough": ["Hackney", "Camden", "Greenwich", "Richmond", "Hackney", "Mayfair"],
-})
+  Compare the room count with its mean, and use the mode for the borough. Drop the £9,500 row and compare the changes in mean and median rent. The code uses sample SD and the unadjusted skewness formula above. Uses pandas.
 
-# Compare Mean vs Median and SD vs IQR immediately
-q1, med, q3 = df["rent_gbp"].quantile([0.25, 0.5, 0.75])
-print(f"Mean: £{df['rent_gbp'].mean():.0f} | Median: £{med:.0f}")
-print(f"SD:   £{df['rent_gbp'].std():.0f} | IQR:    £{q3 - q1:.0f}")
-print(f"Skew: {df['rent_gbp'].skew():.2f}")`}</CodeBlock>
+<CodeBlock language="python" filename="descriptive-statistics.py">{exampleDescriptiveStatisticsPy}</CodeBlock>
 </DeepDive>
 
 ---
 
 ## Four-step data check before building any model
 
-1. **Tag every column type:** Separate continuous numbers, discrete counts, ordinal ranks, and nominal names right at the start.
-2. **Compare Mean against Median:** A big gap immediately warns you about extreme outliers or heavy skew.
-3. **Check spread alongside center:** Pair Mean with SD on clean bell-shaped columns, and Median with IQR on skewed ones.
-4. **Always plot the histogram:** Next up in [Probability Distributions](/learn/probability-distributions/), we explore the recurring shapes real-world data takes, from bell curves and waiting times to the Central Limit Theorem.
+1. **Tag every column type.** Separate continuous numbers, discrete counts, ordinal ranks, and nominal names right at the start.
+2. **Compare the mean and median.** A large gap gives you a reason to look for a long tail or unusual cases.
+3. **Check spread and shape.** Compare SD with IQR and plot a histogram to see what an average misses.
+4. **Count what matters.** At the starting setting, none of App A’s 12 deliveries exceeded 35 minutes. Three of App B’s 12 did, or 25%. The equal means hid that difference. [Probability distributions](/learn/probability-distributions/) take the next step from observations to predictions.

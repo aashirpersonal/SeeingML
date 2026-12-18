@@ -46,12 +46,12 @@ export function WisdomOfCrowdLab() {
 
   const feedback =
     nTrees === 1
-      ? `1 Single Tree (${grid.testAcc}% Unseen Test): blocky, jittery rectangular islands chase the two noisy outliers, hurting accuracy on nearby unseen Test customers.`
+      ? `1 Single Tree (${grid.testAcc}% Validation): blocky, jittery rectangular islands chase the two noisy outliers, hurting accuracy on nearby validation customers.`
       : nTrees === 5
-        ? `5 Trees Voting (${grid.testAcc}% Unseen Test): already smoother! Noisy outlier pockets shrink as neighboring trees outvote them.`
+        ? `5 Trees Voting (${grid.testAcc}% Validation): already smoother! Noisy outlier pockets shrink as neighboring trees outvote them.`
         : nTrees === 25
-          ? `25 Trees Voting (${grid.testAcc}% Unseen Test): notice the soft shaded confidence gradient along the diagonal! Averaging many straight boxes magically creates a smooth diagonal boundary.`
-          : `100 Trees Voting (${grid.testAcc}% Unseen Test): rock-solid stability. Adding even more trees never causes overfitting in a Random Forest: error wobble settles smoothly down without overfitting!`;
+          ? `25 trees (${grid.testAcc}% validation). Which diamond is closest to a tie?`
+          : `100 trees (${grid.testAcc}% validation). Compare correct predictions with 25 trees. Does a smoother boundary help here?`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -75,7 +75,7 @@ export function WisdomOfCrowdLab() {
               aria-pressed={nTrees === n}
               onClick={() => setNTrees(n)}
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
-                nTrees === n ? 'bg-[var(--color-accent)] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                nTrees === n ? 'bg-[var(--color-accent)] text-[var(--color-bg)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
               {n === 1 ? '1 Tree' : `${n} Trees`}
@@ -86,7 +86,7 @@ export function WisdomOfCrowdLab() {
 
       <div className="px-4 pb-3 pt-3">
         <div className="mb-2 text-xs text-[var(--color-text-muted)]">
-          Step through <strong>1 Tree</strong> up to <strong>100 Trees</strong> to watch outlier islands vanish and unseen Test accuracy climb.
+          Follow a hollow diamond as you add trees.
         </div>
 
         <svg
@@ -187,7 +187,7 @@ export function WisdomOfCrowdLab() {
             />
           ))}
 
-          {/* Unseen Test data: hollow diamonds */}
+          {/* Validation data: hollow diamonds */}
           {RF_TEST.map((p) => {
             const cx = sx(p.tenure);
             const cy = sy(p.tickets);
@@ -253,7 +253,7 @@ export function WisdomOfCrowdLab() {
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
               <polygon points="6,1 11,6 6,11 1,6" fill="none" stroke="var(--color-text-muted)" strokeWidth="1.8" />
             </svg>
-            <span>Hollow Diamond = Unseen Test</span>
+            <span>Hollow Diamond = Validation</span>
           </span>
           <span className="text-[var(--color-text-subtle)]">Deeper color = stronger forest agreement</span>
         </div>
@@ -270,7 +270,7 @@ export function WisdomOfCrowdLab() {
             <div className="mt-0.5 font-mono text-sm font-bold text-[var(--color-text)] sm:text-base">{grid.trainAcc}%</div>
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 text-center">
-            <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">Unseen Test</span>
+            <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">Validation</span>
             <div
               className={`mt-0.5 font-mono text-sm font-bold sm:text-base ${
                 grid.testAcc >= 90 ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-5)]'

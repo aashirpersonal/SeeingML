@@ -65,7 +65,8 @@ export function LinearCollapseLab() {
   }, [useRelu, w1, w2, bias]);
 
   const effectiveSlope = Number((w2 * w1 - 1).toFixed(2));
-  const isPerfectMatch = useRelu && paths.avgError < 0.05;
+  // With positive w1 the cold slope is -1. The warm slope is w1*w2.
+  const isPerfectMatch = useRelu && biasInt === 0 && w1Int > 0 && w1Int * w2Int === 100;
   const biasTerm = `${bias >= 0 ? '+' : '-'} ${Math.abs(bias).toFixed(1)}`;
 
   return (
@@ -92,7 +93,7 @@ export function LinearCollapseLab() {
             aria-pressed={!useRelu}
             onClick={() => setUseRelu(false)}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
-              !useRelu ? 'bg-[#a83030] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+              !useRelu ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             No Activation (Pure Linear)
@@ -102,7 +103,7 @@ export function LinearCollapseLab() {
             aria-pressed={useRelu}
             onClick={() => setUseRelu(true)}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
-              useRelu ? 'bg-[#1a8a5e] text-white' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+              useRelu ? 'bg-[var(--color-domain-4)] text-[var(--color-bg)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             Turn On ReLU Hinge
@@ -310,17 +311,24 @@ export function LinearCollapseLab() {
           {!useRelu ? (
             <>
               <strong className="text-[var(--color-text)]">Stuck as a straight line (Avg Error = {paths.avgError.toFixed(2)}):</strong>{' '}
-              Drag w1, w2, and Shift as far as you like. Combining two straight-line layers always collapses into ONE straight line (current slope {effectiveSlope.toFixed(2)}), so it can never rise on both the cold and hot sides. Click <strong className="text-[var(--color-text)]">Turn On ReLU Hinge</strong> above to watch it fold!
+              Both layers combine into one line with slope {effectiveSlope.toFixed(2)}. Can you make that line rise
+              on both sides of 70°F? Compare it with <strong>Turn On ReLU Hinge</strong>.
             </>
           ) : isPerfectMatch ? (
             <>
-              <strong className="text-[var(--color-domain-4)]">Exact match (Avg Error = 0.00)!</strong>{' '}
-              Putting a ReLU hinge between Layer 1 and Layer 2 lets one hidden neuron handle temperatures above 70°F and the other handle temperatures below 70°F, matching the room comfort V-curve cleanly.
+              <strong className="text-[var(--color-domain-4)]">Exact match (Avg Error = 0.00).</strong>{' '}
+              The centre is at zero and the two slopes are −1 and +1. Can a different pair of weights give the same curve?
             </>
           ) : (
             <>
-              <strong className="text-[var(--color-text)]">Instant bend (Avg Error = {paths.avgError.toFixed(2)})!</strong>{' '}
-              Using the exact same weights, ReLU breaks linear collapse and folds the line right at 70°F. Try setting <span className="font-mono text-[var(--color-text)]">w1 = 1.0</span>, <span className="font-mono text-[var(--color-text)]">w2 = 1.0</span>, and <span className="font-mono text-[var(--color-text)]">Shift = 0.0</span> for a perfect 0.00 match!
+              <strong className="text-[var(--color-text)]">Avg Error = {paths.avgError.toFixed(2)}</strong>{' '}
+              {w1Int < 0
+                ? 'Both hidden units now respond to cold. Which sign for w1 lets the first unit respond to heat?'
+                : w1Int === 0 || w2Int === 0
+                  ? 'A zero weight blocks the first unit’s contribution. What will happen above 70°F?'
+                  : biasInt !== 0
+                    ? 'Check the prediction at 70°F. Both hidden units output zero there, so only the bias remains.'
+                    : `The cold side matches. The slope on the warm side is w1 × w2 = ${(w1 * w2).toFixed(2)}. What slope does the target need?`}
             </>
           )}
         </div>

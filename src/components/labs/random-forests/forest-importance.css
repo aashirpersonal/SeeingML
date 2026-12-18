@@ -1,0 +1,120 @@
+.forest-test {
+  --pad: clamp(.75rem, 3cqi, 1.5rem);
+  container-type: inline-size;
+  margin-block: 2rem;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  color: var(--color-text);
+  font-size: .875rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.forest-test strong { font-weight: 620; color: var(--color-text); }
+.forest-test button {
+  min-height: 2.5rem;
+  color: var(--color-text-muted);
+  font-size: .8125rem;
+  font-weight: 550;
+  cursor: pointer;
+  border-radius: .4rem;
+}
+.forest-test button:hover { color: var(--color-text); background: var(--color-bg-elevated); }
+.forest-test button:focus-visible { outline-offset: 1px; }
+.forest-heading, .forest-key, .forest-score, .forest-controls, .forest-tree {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.forest-heading { padding: .85rem var(--pad); font-size: 1rem; }
+.forest-heading > button { color: var(--ink-accent); padding-inline: .5rem; }
+.forest-controls [role=group] {
+  display: flex;
+  background: var(--color-bg);
+  padding: .2rem;
+  border: 1px solid var(--color-border);
+  border-radius: .6rem;
+}
+.forest-controls button { padding-inline: .9rem; }
+.forest-controls button[aria-pressed=true] { color: var(--action-ink); background: var(--ink-accent); }
+.forest-results {
+  background: var(--color-bg);
+  padding: var(--pad);
+  border-block: 1px solid var(--color-border);
+}
+.forest-score { font-size: .8125rem; color: var(--color-text-muted); margin-bottom: 1rem; }
+.forest-score b {
+  display: block;
+  font: 620 clamp(1rem, 4cqi, 1.45rem)/1.5 var(--font-mono);
+  color: var(--color-text);
+}
+.forest-score b span { font: 500 .8125rem var(--font-display); }
+.forest-score > div:nth-child(2) { text-align: right; }
+.forest-key { font-size: .8125rem; color: var(--color-text-muted); }
+.forest-key b, .forest-customers b { color: var(--color-domain-6); font: 700 1.125rem/1 var(--font-mono); }
+.forest-customers { display: grid; grid-template-columns: repeat(12,1fr); gap: .3rem; margin-top: .5rem; }
+.forest-customers button {
+  display: grid;
+  place-items: center;
+  padding-block: .25rem;
+  font: 560 .875rem/1.4 var(--font-mono);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+.forest-customers button span { display: grid; place-items: center; height: 1.15rem; color: var(--color-text-muted); }
+.forest-customers button[aria-pressed=true] {
+  background: var(--color-accent-subtle);
+  border-color: var(--ink-accent);
+  box-shadow: inset 0 0 0 1px var(--ink-accent);
+}
+.forest-detail { padding: var(--pad); }
+.forest-detail .forest-key strong { font-size: .9375rem; }
+.forest-inputs { font-size: .8125rem; color: var(--color-text-muted); margin-top: .25rem; }
+.forest-inputs b { font-family: var(--font-mono); color: var(--ink-accent); }
+.forest-inputs span { margin-left: .75rem; }
+.forest-compare {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  margin: 1.25rem auto 1rem;
+  max-width: 33rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.forest-compare > div + div { border-left: 1px solid var(--reading-line); }
+.forest-compare strong { margin-left: .25rem; font-size: 1.125rem; }
+.forest-compare svg { display: block; width: min(87%, 9.25rem); margin: .55rem auto; }
+.forest-compare > div > span { display: inline-flex; align-items: center; gap: .35rem; font-size: .8125rem; }
+.forest-compare i { width: .6rem; height: .6rem; background: var(--color-domain-4); border-radius: 50%; }
+.forest-compare span + span { margin-left: .75rem; }
+.forest-compare span + span i { background: var(--color-domain-6); border-radius: 1px; }
+.forest-changes { text-align: center; font-size: .875rem; }
+.forest-changes span { display: block; font-size: .8125rem; color: var(--color-text-muted); }
+.forest-tree {
+  margin-top: .75rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--reading-line);
+  font-size: .8125rem;
+}
+.forest-tree input { height: 2.5rem; flex: 1; min-width: 0; cursor: pointer; accent-color: var(--ink-accent); }
+.forest-tree span { min-width: 5rem; }
+.forest-tree span:last-child { min-width: 7rem; text-align: right; }
+@container (width < 44rem) {
+  .forest-heading { flex-wrap: wrap; padding-block: .35rem .75rem; }
+  .forest-controls { order: 1; width: 100%; }
+}
+@container (width < 34rem) {
+  .forest-controls { flex-direction: column; align-items: stretch; }
+  .forest-controls button { flex: 1; padding-inline: .2rem; }
+  .forest-customers { grid-template-columns: repeat(6, 1fr); }
+  .forest-inputs span { display: block; margin-left: 0; }
+  .forest-compare { margin-block: .85rem; }
+  .forest-compare strong { display: block; margin-left: 0; }
+  .forest-compare > div > span { display: flex; justify-content: center; margin: 0; }
+  .forest-tree { flex-wrap: wrap; gap: 0; }
+  .forest-tree input { order: 1; flex-basis: 100%; }
+}
+@container (width < 22rem) {
+  .forest-key, .forest-score { font-size: .75rem; }
+  .forest-detail .forest-key strong { font-size: .8125rem; }
+}

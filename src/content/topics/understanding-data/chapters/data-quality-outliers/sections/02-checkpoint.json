@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "dq-q1",
       "type": "multiple-choice",
-      "question": "In a loan application dataset, 25% of applicants left the 'previous bankruptcy year' column blank (mostly people who never went bankrupt). What is the safest way to handle those blanks?",
+      "question": "In a home insurance dataset, 30% of policies have a blank 'years since last flood claim' value, mainly for homes that never filed one, and the non-blank values are strongly right-skewed. How should you prepare this column before fitting a linear model?",
       "options": [
-        "Fill blanks (impute) using the Practice (Training) rows only, AND add a 0/1 flag column recording whether the field was blank",
-        "Delete every row that has a blank entry",
-        "Replace every blank with 0 and add no flag",
-        "Compute the fill-in median across Practice and Test rows combined before splitting"
+        "Fill blanks with zero and leave out any missingness indicator",
+        "Fill blanks with the training median and add a 0/1 missing flag",
+        "Drop the 30% of policies missing a recorded prior flood claim",
+        "Fill blanks with the full-dataset mean before splitting test rows"
       ],
-      "correct": 0,
-      "explanation": "Deleting 25% of rows would wipe out healthy borrowers, and the fact that the box was left blank carries huge signal. Filling blanks (imputation) strictly from the Practice (Training) set plus adding a 0/1 'was missing' flag preserves both the rows and the clue without leaking Test answers.",
+      "correct": 1,
+      "explanation": "The training median resists skew and avoids leakage. The flag marks blank entries, which here often mean no previous claim. Verify the reason when possible. A blank could also mean that the date was lost. Zero alone would make a blank look like a recent claim.",
       "linkedObjective": "dq-obj-1"
     },
     {
       "id": "dq-q2",
       "type": "multiple-choice",
-      "question": "A single £50,000 scanner typo enters a column of £300 daily sales. Why might a standard Z-score detector suddenly fail to flag a genuine £900 anomaly?",
+      "question": "In 200 factory runs, typical energy use is 40 to 60 kWh, one run was genuinely high at 110 kWh, and one faulty meter logged 50,000 kWh. Why can a standard 3-standard-deviation Z-score rule miss the 110 kWh run while Tukey's IQR fence still catches it?",
       "options": [
-        "The £50,000 typo inflates the average (mean) and standard deviation (σ) so much that £900 falls inside the normal ±3σ fence (the masking trap)",
-        "Z-score cannot work on currency values",
-        "£900 becomes negative after subtracting the average",
-        "Z-score only checks the first 10 rows of a table"
+        "The 50,000 kWh error shrinks the standard deviation and hides 110 kWh",
+        "The 50,000 kWh error inflates mean and SD while quartiles barely move",
+        "The IQR fence resists shifting even if a third of rows are huge errors",
+        "Standard Z-score rules trim the 50,000 kWh error and shift the cutoff"
       ],
-      "correct": 0,
-      "explanation": "Because the average (mean) and standard deviation (σ) pull violently toward any single extreme number, one giant typo stretches the Z-score ruler so wide that it masks moderate outliers sitting beside it. The middle-half fence (1.5x IQR) uses only Q1 and Q3, ignoring the outer tails and catching both.",
+      "correct": 1,
+      "explanation": "One huge error inflates the mean and standard deviation so 110 kWh falls inside three standard deviations (masking). With only a tiny share of extremes (well under 25%), quartiles stay steady, though corrupting over a quarter of rows would break Q3 and the upper fence.",
       "linkedObjective": "dq-obj-2"
     },
     {
       "id": "dq-q3",
       "type": "multiple-choice",
-      "question": "You are building a credit card fraud detector and discover 15 transactions over £10,000 sitting far outside the IQR fence. What should you do?",
+      "question": "You are modeling rare pipeline pressure spikes to predict bursts. Eighteen verified sensor readings sit at 420 psi, far above the upper IQR fence of 190 psi. What is the best action?",
       "options": [
-        "Investigate and keep genuine extreme purchases, because rare high-value spikes are often the exact fraud signal you want to detect",
-        "Automatically drop every row beyond Q3 + 1.5 * IQR",
-        "Overwrite all £10,000 transactions with the £45 median",
-        "Duplicate them into the test set"
+        "Drop readings above 190 psi so the model focuses on normal pressure",
+        "Replace the 420 psi values with the training median before fitting",
+        "Cap verified readings above 190 psi at 190 psi to shrink spread",
+        "Keep the verified spikes and test their value on later cases."
       ],
-      "correct": 0,
-      "explanation": "Outliers are not automatically errors. Just like genuine VIP orders, rare high-value transactions in fraud and medical risk tasks are often the exact signal your model needs to catch. Keep genuine rare signals (and use a log scale if values span huge ranges).",
+      "correct": 3,
+      "explanation": "A valid extreme measurement can carry information about the event being predicted. Check that each reading precedes the event and compare performance on later examples before deciding to cap it.",
       "linkedObjective": "dq-obj-3"
     },
     {
       "id": "dq-q4",
       "type": "true-or-false",
-      "statement": "If an old hospital database records unknown patient ages as -999 instead of leaving the cell blank, standard machine learning tools automatically recognize -999 as missing data without being told.",
-      "correct": false,
-      "explanation": "False! Machine learning tools only treat genuine blank cells (marked as NaN) as missing data. Unless you inspect each column's smallest and largest values and convert fake missing codes like -999 into NaN first, your model will treat -999 as a real age and wreck both averages and predictions.",
+      "statement": "When a shipping log stores unknown parcel weights in kilograms as -999, standard regression models treat -999 as a real weight unless you convert those entries to missing values first.",
+      "correct": true,
+      "explanation": "Data loaders and regression models treat -999 as an ordinary numeric weight unless you explicitly convert it to missing first. Leaving placeholder codes unconverted severely distorts averages, scales, and fitted weights.",
       "linkedObjective": "dq-obj-4"
     }
   ]

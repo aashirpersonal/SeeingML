@@ -44,7 +44,7 @@ export function ElbowMethodLab() {
         ? `K = ${k} (Too Few Hubs): look at the long spokes on the map. At least one hub is stretched across two separate neighborhoods, keeping WCSS high (${active.wcss.toLocaleString()}). Keep sliding K upward to find where the curve bends sharply!`
         : k === 4
           ? `K = 4 (Elbow Found + Peak Silhouette = ${active.silhouette.toFixed(2)}!): adding a 4th hub slashes WCSS all the way down to ${active.wcss.toLocaleString()}, while adding a 5th barely helps. Both the Elbow Curve and Silhouette Score agree cleanly!`
-          : `K = ${k} (Over-Splitting): WCSS always keeps shrinking as K grows (reaching 0 at K = 32), yet Silhouette drops to ${active.silhouette.toFixed(2)} because you are slicing natural neighborhoods needlessly in half!`;
+          : `K = ${k} (Over-Splitting): the best possible WCSS cannot increase as K grows, yet Silhouette drops to ${active.silhouette.toFixed(2)} because you are slicing natural neighborhoods needlessly in half!`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -235,7 +235,7 @@ export function ElbowMethodLab() {
             fontSize="10.5"
             fill="var(--color-text-muted)"
           >
-            Elbow Curve: Total Distance (WCSS) vs. K
+            Elbow curve · WCSS vs. K
           </text>
         </svg>
       </div>
@@ -244,7 +244,7 @@ export function ElbowMethodLab() {
         <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs font-medium text-[var(--color-text-muted)]">Total Distance (WCSS)</span>
+              <span className="text-xs font-medium text-[var(--color-text-muted)]">Sum of squared distances (WCSS)</span>
               <span className="font-mono text-sm font-bold text-[var(--color-accent-text)]">
                 {active.wcss.toLocaleString()}
               </span>

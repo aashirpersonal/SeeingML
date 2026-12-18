@@ -43,9 +43,9 @@ export function GiniVsEntropyLab() {
 
   const jarStatus =
     pct === 0 || pct === 100
-      ? { text: 'Pure Jar (0 Mess)', tone: 'border-[#4aaa80]/40 bg-[#4aaa80]/15 text-[#4aaa80]' }
+      ? { text: 'Pure Jar (0 Mess)', tone: 'border-[var(--color-domain-4)]/40 bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]' }
       : pct >= 42 && pct <= 58
-        ? { text: 'Max Mess (50/50 Mix)', tone: 'border-[#d4904a]/50 bg-[#d4904a]/15 text-[#d4904a]' }
+        ? { text: 'Max Mess (50/50 Mix)', tone: 'border-[var(--color-domain-5)]/50 bg-[var(--color-domain-5)]/15 text-[var(--color-domain-5)]' }
         : { text: 'Partially Mixed', tone: 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]' };
 
   const label =
@@ -53,13 +53,13 @@ export function GiniVsEntropyLab() {
       ? 'Pure bucket (0% messiness)! Every marble in the jar is the exact same color, so both Gini Impurity and Shannon Entropy drop to 0.00 and the tree stops splitting here.'
       : pct >= 42 && pct <= 58
         ? 'Maximum messiness (near 50/50 coin flip)! With an even mix of green and coral marbles, both Gini Impurity (0.50) and Shannon Entropy (1.00) peak right at the center.'
-        : 'Partially sorted jar: notice how the dashed Half-Entropy curve sits almost right on top of Gini Impurity everywhere. That is why both messiness scores pick the exact same split roughly 98% of the time!';
+        : 'Half the entropy and Gini have similar shapes. Compare the gap near the ends. The two criteria can rank candidate splits differently.';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#d4904a]" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             Interactive Lab 3: Gini Impurity vs. Shannon Entropy (Same Shape!)
           </span>
@@ -67,7 +67,7 @@ export function GiniVsEntropyLab() {
 
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
           Gini: <strong className="text-[var(--color-accent-text)]">{curGini.toFixed(3)}</strong> · Entropy:{' '}
-          <strong className="text-[#d4904a]">{curEnt.toFixed(3)}</strong>
+          <strong className="text-[var(--color-domain-5)]">{curEnt.toFixed(3)}</strong>
         </span>
       </div>
 
@@ -77,8 +77,8 @@ export function GiniVsEntropyLab() {
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="font-semibold text-[var(--color-text)]">
               20-Marble Bucket Mix Jar:{' '}
-              <span className="font-mono text-[#4aaa80]">{greenDots} Approved</span> ·{' '}
-              <span className="font-mono text-[#c45c5c]">{coralDots} Rejected</span>
+              <span className="font-mono text-[var(--color-domain-4)]">{greenDots} Approved</span> ·{' '}
+              <span className="font-mono text-[var(--color-domain-6)]">{coralDots} Rejected</span>
             </div>
             <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${jarStatus.tone}`}>
               {jarStatus.text}
@@ -96,7 +96,7 @@ export function GiniVsEntropyLab() {
                 <div key={slot} className="flex items-center justify-center">
                   <span
                     className={`block h-4 w-4 rounded-full border border-[var(--color-bg)] shadow-sm transition-colors duration-150 ${
-                      isGreen ? 'bg-[#4aaa80]' : 'bg-[#c45c5c]'
+                      isGreen ? 'bg-[var(--color-domain-4)]' : 'bg-[var(--color-domain-6)]'
                     }`}
                   />
                 </div>
@@ -112,9 +112,9 @@ export function GiniVsEntropyLab() {
         >
           {/* Top Legend Band (no curve overlap!) */}
           <g>
-            <line x1={66} x2={84} y1={18} y2={18} stroke="#d4904a" strokeWidth="2.6" strokeLinecap="round" />
-            <circle cx={75} cy={18} r={3.2} fill="#d4904a" />
-            <text x={90} y={22} fontSize="10.5" fontWeight="600" fill="#d4904a">
+            <line x1={66} x2={84} y1={18} y2={18} stroke="var(--color-domain-5)" strokeWidth="2.6" strokeLinecap="round" />
+            <circle cx={75} cy={18} r={3.2} fill="var(--color-domain-5)" />
+            <text x={90} y={22} fontSize="10.5" fontWeight="600" fill="var(--color-domain-5)">
               Shannon Entropy (0 to 1.00)
             </text>
 
@@ -123,7 +123,7 @@ export function GiniVsEntropyLab() {
               x2={298}
               y1={18}
               y2={18}
-              stroke="#d4904a"
+              stroke="var(--color-domain-5)"
               strokeWidth="1.8"
               strokeDasharray="4 3"
               opacity={0.9}
@@ -170,11 +170,11 @@ export function GiniVsEntropyLab() {
           ))}
 
           {/* Curves */}
-          <path d={paths.entropy} fill="none" stroke="#d4904a" strokeWidth="2.5" strokeLinecap="round" />
+          <path d={paths.entropy} fill="none" stroke="var(--color-domain-5)" strokeWidth="2.5" strokeLinecap="round" />
           <path
             d={paths.halfEntropy}
             fill="none"
-            stroke="#d4904a"
+            stroke="var(--color-domain-5)"
             strokeWidth="1.6"
             strokeDasharray="4 3"
             opacity={0.85}
@@ -190,8 +190,8 @@ export function GiniVsEntropyLab() {
             stroke="var(--color-text-subtle)"
             strokeDasharray="3 3"
           />
-          <circle cx={sx(p)} cy={sy(curEnt)} r={5.5} fill="#d4904a" stroke="var(--color-bg)" strokeWidth="1.8" />
-          <circle cx={sx(p)} cy={sy(curHalfEnt)} r={4} fill="var(--color-bg)" stroke="#d4904a" strokeWidth="1.8" />
+          <circle cx={sx(p)} cy={sy(curEnt)} r={5.5} fill="var(--color-domain-5)" stroke="var(--color-bg)" strokeWidth="1.8" />
+          <circle cx={sx(p)} cy={sy(curHalfEnt)} r={4} fill="var(--color-bg)" stroke="var(--color-domain-5)" strokeWidth="1.8" />
           <circle cx={sx(p)} cy={sy(curGini)} r={5.5} fill="var(--color-accent)" stroke="var(--color-bg)" strokeWidth="1.8" />
 
           {/* Axis labels */}

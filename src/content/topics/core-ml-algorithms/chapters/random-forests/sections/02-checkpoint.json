@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "rf-q1",
       "type": "multiple-choice",
-      "question": "What crucial ingredient separates a Random Forest from plain Bagging of Decision Trees?",
+      "question": "In a 30-feature loan dataset, Credit Score is much stronger than the other 29 features, so plain Bagging produces 300 nearly identical trees. How does a Random Forest reduce ensemble variance further?",
       "options": [
-        "At every split, each tree peeks at only a small random subset of columns, keeping trees diverse instead of near-identical clones",
-        "Random Forests train trees sequentially on previous errors",
-        "Random Forests require all numbers to be rescaled between 0 and 1 first",
-        "Random Forests only ever allow a single yes/no question per tree"
+        "Each split checks a random feature subset, which can reduce correlation",
+        "Each new tree trains sequentially on the prior tree's loan mistakes",
+        "Each tree rescales all 30 columns so Credit Score loses split power",
+        "Each tree grows deeper leaves so individual tree variance drops first"
       ],
       "correct": 0,
-      "explanation": "Plain Bagging shuffles rows, but every tree still sees all columns and picks the same superstar column at the top. Randomly hiding columns at every split forces trees to learn different patterns so their votes actually cancel out mistakes.",
+      "explanation": "When tree predictions move together, averaging cancels little variation. Random feature subsets can leave Credit Score out of some early splits, giving the other predictors a chance. Check that the extra diversity compensates for any loss of accuracy in individual trees.",
       "linkedObjective": "rf-obj-3"
     },
     {
       "id": "rf-q2",
       "type": "multiple-choice",
-      "question": "Roughly what share of training rows are left untouched (Out-of-Bag) by any single bootstrapped tree in a large dataset?",
+      "question": "A Random Forest trains 500 trees on bootstrap samples of a customer table. Customer 42 appears in the bootstrap samples of 318 trees and is omitted from the other 182 trees. Which trees vote to compute Customer 42's out-of-bag prediction?",
       "options": [
-        "About 36.8%, which can be used immediately as a free Out-of-Bag validation check",
-        "Exactly 50%",
-        "0% because every row is guaranteed to appear at least once",
-        "About 90%"
+        "Only the 318 trees that included Customer 42 during training",
+        "All 500 trees, giving double weight to the 182 omitted trees",
+        "A fresh random pick of 182 trees drawn from all 500 trees",
+        "Only the 182 trees that omitted Customer 42 during training"
       ],
-      "correct": 0,
-      "explanation": "When a tree draws a full-sized bag of rows with replacement (like pulling marbles and tossing each one right back in), some rows get picked twice or three times while roughly 36.8% are skipped completely. Those untouched Out-of-Bag rows act as a built-in validation check for that tree.",
+      "correct": 3,
+      "explanation": "An out-of-bag score acts as an unseen validation check, so only trees whose bootstrap sample left Customer 42 out can predict that row. In large datasets roughly 36.8% of trees omit any given row, giving a built-in validation estimate without leaking training rows.",
       "linkedObjective": "rf-obj-2"
     },
     {
       "id": "rf-q3",
       "type": "true-or-false",
-      "statement": "Increasing the number of trees in a Random Forest from 200 to 1,000 will cause severe overfitting on unseen data.",
+      "statement": "Holding tree depth and feature subsampling fixed, raising a Random Forest from 200 to 1,000 independently bootstrapped trees causes validation error to climb sharply from overfitting, much like adding extra boosting rounds.",
       "correct": false,
-      "explanation": "False! Adding more diverse trees to a Random Forest does not cause overfitting. Past roughly 100 to 300 trees, error on unseen data simply settles smoothly onto a flat plateau, though training takes more compute.",
+      "explanation": "Adding trees stabilizes an average. Validation error can move in either direction. Measure the curve on your data.",
       "linkedObjective": "rf-obj-1"
     },
     {
       "id": "rf-q4",
       "type": "multiple-choice",
-      "question": "Your Random Forest's Default Split Score (MDI) ranks a randomly generated 6-digit Customer Reference ID as the #2 most important clue. What should you do?",
+      "question": "In a Random Forest predicting shipping delays, default impurity importance ranks a randomly assigned 8-digit Order ID as the second strongest feature. What explains this, and how should you verify it?",
       "options": [
-        "Run a Shuffle Test (Permutation Importance) on unseen validation data and drop the ID column, since the Default Split Score favors columns with lots of unique values",
-        "Trust the Default Split Score and keep the random ID because the trees split on it often",
-        "Let every tree grow even deeper so it memorizes more IDs",
-        "Double the number of trees so the ID column becomes even stronger"
+        "Bootstrap resampling overcounts rare IDs; switch to plain Bagging instead",
+        "Large 8-digit values skew cut points; scale Order ID and refit the forest",
+        "Large tree counts magnify noisy columns; cut tree count and recheck Gini",
+        "Many unique values bias impurity scores; run held-out permutation importance"
       ],
-      "correct": 0,
-      "explanation": "The Default Split Score (MDI) only sums training splits, where thousands of unique ID numbers give deep trees endless lucky ways to memorize rows. Shuffling that column on unseen validation data (Permutation Importance) causes a 0% accuracy drop, exposing pure noise immediately.",
+      "correct": 3,
+      "explanation": "Many possible ID thresholds invite lucky splits. Repeat the shuffle on validation data. A small change suggests little added value for this model.",
       "linkedObjective": "rf-obj-4"
     }
   ]

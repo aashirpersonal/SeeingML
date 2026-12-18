@@ -24,7 +24,7 @@
     "k-means-clustering"
   ],
   "order": 1,
-  "estimatedMinutes": 52,
+  "estimatedMinutes": 60,
   "difficulty": "foundational",
   "prerequisites": [
     {

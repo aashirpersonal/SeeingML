@@ -46,7 +46,16 @@ export function TreeSplitCutLab() {
   const best = bestByFeature[feature];
   const winnerFeature: 'credit' | 'income' =
     bestByFeature.income.gain >= bestByFeature.credit.gain ? 'income' : 'credit';
-  const atBest = Math.abs(threshold - best.th) <= 4;
+  // Moving the fence without crossing an applicant leaves the partition unchanged.
+  const atBest = split.gain === best.gain;
+  const lastEquivalentCut = Math.min(
+    feature === 'credit' ? 775 : 88,
+    ...LOAN_TRAIN.filter((row) => row[feature] >= best.th).map((row) => row[feature]),
+  );
+  const cutLabel = (v: number) => feature === 'income' ? `£${v}k` : String(v);
+  const plateau = lastEquivalentCut > best.th
+    ? `Cuts from ${cutLabel(best.th)} to ${cutLabel(lastEquivalentCut)} group the same people together.`
+    : `Try moving the fence one step in either direction.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -69,7 +78,7 @@ export function TreeSplitCutLab() {
             onClick={() => setFeature('credit')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
               feature === 'credit'
-                ? 'bg-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -81,7 +90,7 @@ export function TreeSplitCutLab() {
             onClick={() => setFeature('income')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
               feature === 'income'
-                ? 'bg-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -94,11 +103,11 @@ export function TreeSplitCutLab() {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[var(--color-text-muted)]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#4aaa80]" aria-hidden="true" />
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
               Approved Loan
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c45c5c]" aria-hidden="true" />
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
               Rejected Loan
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -133,7 +142,8 @@ export function TreeSplitCutLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          aria-label="Loan applicant scatter plot with draggable split threshold fence"
+          role="img"
+          aria-label={`Loan applicants split at ${cutLabel(threshold)} by ${feature}. Gini gain ${split.gain.toFixed(3)}.`}
         >
           {/* Shaded split halves */}
           {feature === 'credit' ? (
@@ -143,7 +153,7 @@ export function TreeSplitCutLab() {
                 y={PAD.top}
                 width={Number((sx(threshold) - PAD.left).toFixed(1))}
                 height={PH}
-                fill="#c45c5c"
+                fill="var(--color-domain-6)"
                 fillOpacity={0.11}
               />
               <rect
@@ -151,7 +161,7 @@ export function TreeSplitCutLab() {
                 y={PAD.top}
                 width={Number((PAD.left + PW - sx(threshold)).toFixed(1))}
                 height={PH}
-                fill="#4aaa80"
+                fill="var(--color-domain-4)"
                 fillOpacity={0.11}
               />
             </>
@@ -162,7 +172,7 @@ export function TreeSplitCutLab() {
                 y={PAD.top}
                 width={PW}
                 height={Number((sy(threshold) - PAD.top).toFixed(1))}
-                fill="#4aaa80"
+                fill="var(--color-domain-4)"
                 fillOpacity={0.11}
               />
               <rect
@@ -170,7 +180,7 @@ export function TreeSplitCutLab() {
                 y={sy(threshold)}
                 width={PW}
                 height={Number((PAD.top + PH - sy(threshold)).toFixed(1))}
-                fill="#c45c5c"
+                fill="var(--color-domain-6)"
                 fillOpacity={0.11}
               />
             </>
@@ -238,7 +248,7 @@ export function TreeSplitCutLab() {
               cx={sx(p.credit)}
               cy={sy(p.income)}
               r={5.5}
-              fill={p.approved ? '#4aaa80' : '#c45c5c'}
+              fill={p.approved ? 'var(--color-domain-4)' : 'var(--color-domain-6)'}
               stroke="var(--color-bg)"
               strokeWidth="1.8"
             />
@@ -282,7 +292,7 @@ export function TreeSplitCutLab() {
               if (feature === 'credit') setCreditCut(best.th);
               else setIncomeCut(best.th);
             }}
-            className="min-h-[28px] cursor-pointer rounded border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
+            className="min-h-[28px] cursor-pointer rounded border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-bg)]"
           >
             Snap to Purest Split ({feature === 'credit' ? best.th : `£${best.th}k`})
           </button>
@@ -344,10 +354,8 @@ export function TreeSplitCutLab() {
 
         <div aria-live="polite" className="mt-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
           {atBest
-            ? feature === winnerFeature
-              ? `Best first question found! Cutting Annual Income at £${best.th}k creates a completely pure lower bucket (Gini = 0.000) and achieves the biggest messiness drop (+${split.gain.toFixed(3)}), beating Credit Score's best (+${bestByFeature.credit.gain.toFixed(3)}).`
-              : `Spot on for Credit Score! Around ${best.th}, this fence reaches Credit Score's peak purity gain (+${split.gain.toFixed(3)}). Now click "Cut by Income (£k)" above to see how Annual Income beats it (+${bestByFeature.income.gain.toFixed(3)})!`
-            : `Slide the fence or click "Snap to Purest Split". A decision tree checks every cutoff on every column and picks whichever single fence drops bucket messiness the most.`}
+            ? `You found a best cut for ${feature === 'income' ? 'income' : 'credit score'} with a Gini gain of ${split.gain.toFixed(3)}. ${plateau} ${feature === winnerFeature ? 'This feature gives the biggest gain on these applicants.' : 'Try the other feature to see if it separates the groups better.'}`
+            : `This cut improves Gini by ${split.gain.toFixed(3)}. Move the fence across one more applicant and compare the two groups. The best gain on this feature is ${best.gain.toFixed(3)}.`}
         </div>
       </div>
     </div>

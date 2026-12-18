@@ -1,0 +1,405 @@
+{
+  "version": "0.14.0",
+  "encodings": {
+    "cl100k_base": {
+      "everyday": {
+        "raw": "Unbelievable coffee prices!",
+        "slices": [
+          "Un",
+          "belie",
+          "vable",
+          " coffee",
+          " prices",
+          "!"
+        ],
+        "tokens": [
+          {
+            "id": 1844,
+            "text": "Un",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 32898,
+            "text": "belie",
+            "isByte": false,
+            "sliceIndex": 1
+          },
+          {
+            "id": 24694,
+            "text": "vable",
+            "isByte": false,
+            "sliceIndex": 2
+          },
+          {
+            "id": 11033,
+            "text": " coffee",
+            "isByte": false,
+            "sliceIndex": 3
+          },
+          {
+            "id": 7729,
+            "text": " prices",
+            "isByte": false,
+            "sliceIndex": 4
+          },
+          {
+            "id": 0,
+            "text": "!",
+            "isByte": false,
+            "sliceIndex": 5
+          }
+        ]
+      },
+      "strawberry": {
+        "raw": "How many r in strawberry?",
+        "slices": [
+          "How",
+          " many",
+          " r",
+          " in",
+          " strawberry",
+          "?"
+        ],
+        "tokens": [
+          {
+            "id": 4438,
+            "text": "How",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 1690,
+            "text": " many",
+            "isByte": false,
+            "sliceIndex": 1
+          },
+          {
+            "id": 436,
+            "text": " r",
+            "isByte": false,
+            "sliceIndex": 2
+          },
+          {
+            "id": 304,
+            "text": " in",
+            "isByte": false,
+            "sliceIndex": 3
+          },
+          {
+            "id": 73700,
+            "text": " strawberry",
+            "isByte": false,
+            "sliceIndex": 4
+          },
+          {
+            "id": 30,
+            "text": "?",
+            "isByte": false,
+            "sliceIndex": 5
+          }
+        ]
+      },
+      "code": {
+        "raw": "total = 2026 + 48192",
+        "slices": [
+          "total",
+          " =",
+          " ",
+          "202",
+          "6",
+          " +",
+          " ",
+          "481",
+          "92"
+        ],
+        "tokens": [
+          {
+            "id": 5143,
+            "text": "total",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 284,
+            "text": " =",
+            "isByte": false,
+            "sliceIndex": 1
+          },
+          {
+            "id": 220,
+            "text": " ",
+            "isByte": false,
+            "sliceIndex": 2
+          },
+          {
+            "id": 2366,
+            "text": "202",
+            "isByte": false,
+            "sliceIndex": 3
+          },
+          {
+            "id": 21,
+            "text": "6",
+            "isByte": false,
+            "sliceIndex": 4
+          },
+          {
+            "id": 489,
+            "text": " +",
+            "isByte": false,
+            "sliceIndex": 5
+          },
+          {
+            "id": 220,
+            "text": " ",
+            "isByte": false,
+            "sliceIndex": 6
+          },
+          {
+            "id": 21235,
+            "text": "481",
+            "isByte": false,
+            "sliceIndex": 7
+          },
+          {
+            "id": 6083,
+            "text": "92",
+            "isByte": false,
+            "sliceIndex": 8
+          }
+        ]
+      },
+      "multilingual": {
+        "raw": "Bonjour 🚀",
+        "slices": [
+          "Bonjour",
+          " 🚀"
+        ],
+        "tokens": [
+          {
+            "id": 82681,
+            "text": "Bonjour",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 11410,
+            "text": "20 F0 9F",
+            "isByte": true,
+            "sliceIndex": 1
+          },
+          {
+            "id": 248,
+            "text": "9A",
+            "isByte": true,
+            "sliceIndex": 1
+          },
+          {
+            "id": 222,
+            "text": "80",
+            "isByte": true,
+            "sliceIndex": 1
+          }
+        ]
+      }
+    },
+    "o200k_base": {
+      "everyday": {
+        "raw": "Unbelievable coffee prices!",
+        "slices": [
+          "Un",
+          "bel",
+          "ievable",
+          " coffee",
+          " prices",
+          "!"
+        ],
+        "tokens": [
+          {
+            "id": 2265,
+            "text": "Un",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 9880,
+            "text": "bel",
+            "isByte": false,
+            "sliceIndex": 1
+          },
+          {
+            "id": 45794,
+            "text": "ievable",
+            "isByte": false,
+            "sliceIndex": 2
+          },
+          {
+            "id": 12525,
+            "text": " coffee",
+            "isByte": false,
+            "sliceIndex": 3
+          },
+          {
+            "id": 8451,
+            "text": " prices",
+            "isByte": false,
+            "sliceIndex": 4
+          },
+          {
+            "id": 0,
+            "text": "!",
+            "isByte": false,
+            "sliceIndex": 5
+          }
+        ]
+      },
+      "strawberry": {
+        "raw": "How many r in strawberry?",
+        "slices": [
+          "How",
+          " many",
+          " r",
+          " in",
+          " strawberry",
+          "?"
+        ],
+        "tokens": [
+          {
+            "id": 5299,
+            "text": "How",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 1991,
+            "text": " many",
+            "isByte": false,
+            "sliceIndex": 1
+          },
+          {
+            "id": 428,
+            "text": " r",
+            "isByte": false,
+            "sliceIndex": 2
+          },
+          {
+            "id": 306,
+            "text": " in",
+            "isByte": false,
+            "sliceIndex": 3
+          },
+          {
+            "id": 101830,
+            "text": " strawberry",
+            "isByte": false,
+            "sliceIndex": 4
+          },
+          {
+            "id": 30,
+            "text": "?",
+            "isByte": false,
+            "sliceIndex": 5
+          }
+        ]
+      },
+      "code": {
+        "raw": "total = 2026 + 48192",
+        "slices": [
+          "total",
+          " =",
+          " ",
+          "202",
+          "6",
+          " +",
+          " ",
+          "481",
+          "92"
+        ],
+        "tokens": [
+          {
+            "id": 9577,
+            "text": "total",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 314,
+            "text": " =",
+            "isByte": false,
+            "sliceIndex": 1
+          },
+          {
+            "id": 220,
+            "text": " ",
+            "isByte": false,
+            "sliceIndex": 2
+          },
+          {
+            "id": 1323,
+            "text": "202",
+            "isByte": false,
+            "sliceIndex": 3
+          },
+          {
+            "id": 21,
+            "text": "6",
+            "isByte": false,
+            "sliceIndex": 4
+          },
+          {
+            "id": 659,
+            "text": " +",
+            "isByte": false,
+            "sliceIndex": 5
+          },
+          {
+            "id": 220,
+            "text": " ",
+            "isByte": false,
+            "sliceIndex": 6
+          },
+          {
+            "id": 38851,
+            "text": "481",
+            "isByte": false,
+            "sliceIndex": 7
+          },
+          {
+            "id": 10088,
+            "text": "92",
+            "isByte": false,
+            "sliceIndex": 8
+          }
+        ]
+      },
+      "multilingual": {
+        "raw": "Bonjour 🚀",
+        "slices": [
+          "Bonjour",
+          " 🚀"
+        ],
+        "tokens": [
+          {
+            "id": 45751,
+            "text": "Bonjour",
+            "isByte": false,
+            "sliceIndex": 0
+          },
+          {
+            "id": 169883,
+            "text": "20 F0 9F 9A",
+            "isByte": true,
+            "sliceIndex": 1
+          },
+          {
+            "id": 222,
+            "text": "80",
+            "isByte": true,
+            "sliceIndex": 1
+          }
+        ]
+      }
+    }
+  }
+}

@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "imb-q1",
       "type": "multiple-choice",
-      "question": "Only 0.5% of transactions on a payment network are fraudulent. A new model reports 99.5% accuracy on the test set. What should you check first?",
+      "question": "On a factory line where 0.4% of 10,000 circuit boards are defective, a new classifier reports 99.6% test accuracy. What should the engineer check first before deploying it?",
       "options": [
-        "Its Recall and Precision on the fraud class, because predicting 'Safe' on every transaction automatically scores 99.5% accuracy",
-        "Whether 99.5% can be rounded up to 100%",
-        "Whether the model used too many decimals",
-        "Nothing, 99.5% accuracy proves the fraud detector is ready to launch"
+        "Whether training accuracy also exceeds 99.6%, since matching scores rule out rare-class failure",
+        "Its Recall and Precision on defective boards, since labeling every board healthy also hits 99.6%",
+        "Its accuracy on healthy boards alone, since mislabeling healthy boards is the top 0.4% risk",
+        "Whether 10,000 test boards hold enough healthy boards to make 99.6% dependable on new lots"
       ],
-      "correct": 0,
-      "explanation": "On 0.5% fraud data, a completely lazy model that catches zero frauds still achieves 99.5% accuracy. Always inspect the confusion matrix, Recall, Precision, and the Precision-Recall curve (PR-AUC).",
+      "correct": 1,
+      "explanation": "When 99.6% of boards are healthy, a trivial model that calls every board healthy gets 99.6% accuracy on both train and test while catching zero defects. Defective-class Recall and Precision show whether the model actually spots bad boards.",
       "linkedObjective": "imb-obj-1"
     },
     {
       "id": "imb-q2",
       "type": "multiple-choice",
-      "question": "An email spam filter catches 95% of spam messages (high Recall), yet 40% of the emails it dumps into the spam folder are actually important bills and job offers. Which metric is suffering?",
+      "question": "On 1,000 validation emails, 100 are spam. A filter catches 95 and also blocks 95 genuine bills. What is its precision, and which cutoff change could protect genuine mail?",
       "options": [
-        "Precision is low (too many false positives among flagged emails)",
-        "Recall is zero",
-        "The dataset has too few features",
-        "True negatives are too high"
+        "Precision is 50%. Raise the cutoff and check for more missed spam.",
+        "Precision is 95%; lower the cutoff so fewer spam messages slip through into the inbox",
+        "Recall is 95% and Precision is 90%; keep the cutoff fixed because overall accuracy hits 90%",
+        "Recall is 50%; lower the cutoff to catch more spam messages while allowing extra false flags"
       ],
       "correct": 0,
-      "explanation": "Precision measures how trustworthy your alarms are: out of everyone you flagged, how many were genuinely spam. Dumping important emails into spam creates heavy false positives, lowering Precision.",
+      "explanation": "Only 95 of 190 alerts are spam. Raising the cutoff can remove genuine bills from quarantine but may also miss spam. Compare both counts on validation data before testing the chosen rule.",
       "linkedObjective": "imb-obj-2"
     },
     {
       "id": "imb-q3",
       "type": "multiple-choice",
-      "question": "Why is the Precision-Recall curve usually preferred over the ROC curve when only 1% of cases are rare positives (like sick patients or fraud)?",
+      "question": "On 100 rare defects and 10,000 normal parts, a detector catches 80 defects while falsely flagging 320 normal parts. Why does a Precision-Recall curve expose this false-alarm problem more clearly than an ROC curve?",
       "options": [
-        "ROC divides false alarms by the massive healthy or safe majority (hiding noisy alerts), whereas Precision directly compares true catches against false alarms",
-        "ROC curves cannot be drawn when there are fewer than 10 features",
-        "PR curves ignore Recall completely",
-        "ROC curves only work when classes are 50/50 balanced"
+        "ROC puts random chance near 0% on rare classes, whereas PR fixes random chance at 50%",
+        "ROC divides 320 false alarms by 10,000 normal parts (3.2%), whereas Precision drops to 20%",
+        "ROC blends true catches with headline accuracy, whereas PR leaves out the 20 missed defects",
+        "ROC evaluates the single 50% threshold on rare data, whereas PR sweeps across every threshold"
       ],
-      "correct": 0,
-      "explanation": "When healthy or safe cases outnumber rare cases 99 to 1, dozens of false alarms barely move False Positive Rate on an ROC curve, while Precision plunges immediately on a Precision-Recall curve.",
+      "correct": 1,
+      "explanation": "The ROC false-positive rate divides 320 false alarms by 10,000 normal parts, giving a deceptively small 3.2%. Precision divides the 80 true catches by all 400 alerts, immediately showing that 80% of alerts are false alarms (20% Precision).",
       "linkedObjective": "imb-obj-3"
     },
     {
       "id": "imb-q4",
       "type": "true-or-false",
-      "statement": "Applying SMOTE oversampling to your entire dataset before splitting into training and validation sets is a safe way to boost rare-class F1 scores.",
+      "statement": "Applying SMOTE to synthesize extra rare equipment-failure rows across the whole dataset before running 5-fold cross-validation gives an honest estimate of rare-class F1 score.",
       "correct": false,
-      "explanation": "False! Generating synthetic clones before splitting puts near-identical copies of the same rare cases into both training and validation, creating fake sky-high validation grades that collapse on brand-new patients later. Always run SMOTE strictly inside your training split.",
+      "explanation": "A held-out observation may help create a training point. The held-out class mix can change too. Apply SMOTE to the training portion of each fold and score the unchanged validation cases.",
       "linkedObjective": "imb-obj-4"
     }
   ]

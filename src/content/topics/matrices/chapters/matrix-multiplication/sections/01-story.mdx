@@ -4,100 +4,129 @@ chapterId: "matrix-multiplication"
 type: "narrative"
 order: 1
 title: "Matrices & Matrix Multiplication Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
-  - "A matrix is a live space-warping machine: its two vertical columns record exactly where the East 1-step arrow (î) and North 1-step arrow (ĵ) land."
-  - "The Determinant det(A) measures how much area stretches and whether space flips like a mirror; det(A) = 0 means space collapsed flat and cannot be undone."
-  - "Matrix multiplication chains two warps in sequence (right-to-left), so order matters just like putting on socks then shoes versus shoes then socks."
-  - "Neural network layers batch many examples as rows in one table and follow the Golden Shape Rule: (B, d_in) @ (d_in, d_out) = (B, d_out)."
+  - "For a 2D column vector, the columns of the matrix tell you where the two unit arrows land."
+  - "The magnitude of the determinant gives the area scale factor in 2D. Its sign tracks orientation. Zero means the original points cannot all be recovered."
+  - "With column vectors the matrix nearest the vector acts first. Reversing the order can change the result."
+  - "Neural network layers often store examples in rows. The inner dimensions must match for (B, d_in) @ (d_in, d_out) = (B, d_out)."
 ---
 
+import exampleLinearLayerShapesPy from './linear-layer-shapes.py?raw';
+import exampleMatrixMultiplicationPy from './matrix-multiplication.py?raw';
 import { MatrixTransformGridLab } from '@components/labs/matrices/MatrixTransformGridLab';
 import { DeterminantAreaLab } from '@components/labs/matrices/DeterminantAreaLab';
 import { NonCommutativeCompLab } from '@components/labs/matrices/NonCommutativeCompLab';
 import { NeuralLayerMatmulLab } from '@components/labs/matrices/NeuralLayerMatmulLab';
 
-Most textbooks introduce a matrix as a lifeless rectangle of numbers and immediately force you to memorize a row-by-column arithmetic dance. No wonder beginners get lost! Visually, a matrix is much simpler: it is a **space-warping machine**, and **matrix multiplication** is simply chaining two warps one after another.
+**Matrix multiplication** pairs each row of the first matrix with each column of the second. Multiply matching entries and add the products to get one entry of the result. You can see what that arithmetic does by moving a single arrow.
 
-Picture a stretchy rubber sheet printed with a square grid and pinned down at the center `(0, 0)`. To describe any flat stretch, rotation, or tilt of that entire sheet, you only need to track two tiny reference arrows starting from the center:
+Take an arrow that ends at `[2, 1]` on a square grid. A sideways tilt called a **shear** moves every point one step right for each step above the origin. The first row `[1, 1]` gives a new horizontal coordinate of `1 × 2 + 1 × 1 = 3`. The second row `[0, 1]` keeps the height at 1. The arrow lands at **`[3, 1]`**.
 
-- The **East 1-step arrow**, pointing 1 step right (`[1, 0]`), which math calls **`î`** (pronounced "i-hat").
-- The **North 1-step arrow**, pointing 1 step up (`[0, 1]`), which math calls **`ĵ`** (pronounced "j-hat").
+- One step east is the arrow `[1, 0]`, written **`î`** (i-hat).
+- One step north is the arrow `[0, 1]`, written **`ĵ`** (j-hat).
 
-A 2×2 matrix is simply a two-column instruction card for those two arrows. **Column 1** (the left vertical column) tells the East arrow **`î`** where to land, and **Column 2** (the right vertical column) tells the North arrow **`ĵ`** where to land. Every other arrow on the grid simply rides along on the same rubber sheet! For example, the sample arrow `[2, 1]` means "walk 2 copies of the East arrow plus 1 copy of the North arrow", so after the warp it lands at 2 copies of Column 1 plus 1 copy of Column 2.
+The two **columns** of the matrix tell you where these two arrows land. For the shear, east stays at `[1, 0]` and north leans over to `[1, 1]`. Add two copies of the new east arrow to one copy of the new north arrow. You get the same `[3, 1]` as before.
 
-One classic warp you will see right away below is a sideways slide: imagine a neat deck of playing cards resting on a table. Keep the bottom card glued in place and nudge the rest of the deck sideways so each higher card slides a little farther right. Mathematicians call that sideways leaning tilt a **shear**. Pick any warp below, read its color-coded columns, and scrub the slider from 0% to 100%!
+Start with **Slide Right (Shear)** and drag the slider back to 0%. Where will two east steps and one north step take you after a quarter turn to the left? Choose **Rotate 90°** to check.
 
 <div id="space-warper" class="scroll-mt-24"></div>
 
 <MatrixTransformGridLab client:load />
 
-Notice the two strict rules every warp above obeyed: **grid lines stay straight and parallel**, and **the center `(0, 0)` stays bolted down**. Mathematicians call any warp following those two rules a **linear transformation**.
+East now points up and north points left. Two steps up and one left put the arrow at **`[-1, 2]`**. Every transformation here preserves combinations of arrows like this. That is what **linear** means, even when the whole grid flattens onto a line.
 
 <Callout type="insight">
-  <strong>Why neural networks need more than matrices:</strong> Because a matrix can only stretch, rotate, or tilt straight lines without curving them, stacking matrix layers alone still only produces straight lines. That is why every neural network inserts a bending step called an <a href="/learn/activation-functions/">Activation Function</a> after each matrix layer so the model can learn curves!
+  Stacking matrices still gives a single linear map. A nonlinear <a href="/learn/activation-functions/">activation function</a> between layers lets a network represent bends.
 </Callout>
 
 ---
 
 ## The Determinant: how much did space stretch (or crush)?
 
-Look back at the shaded 1×1 square in Lab 1: **Stretch 2×** made it grow 4 times larger, **Slide Right (Shear)** tilted it without changing its area, and **Flatten to a Line** squashed it completely flat!
+The shaded unit square in the first lab grew to four times its area under **Stretch 2×**. **Slide Right (Shear)** left its area unchanged. **Flatten to a Line** erased the area entirely.
 
-Imagine placing a 1×1 square sticker (area = 1) on our rubber sheet, stamped with an asymmetric uppercase letter **`F`** so we can tell if the sheet ever flips backwards. When a matrix warps the sheet, we want one single number that measures both **how much the area stretched** and **whether the sheet flipped over like a mirror reflection**. That single number is the **Determinant**, written **`det(A)`**:
+A determinant records the scale factor and gives it a sign. For a matrix with rows `[a, b]` and `[c, d]`, multiply along the two diagonals and subtract. **det(A) = ad − bc**. For our shear this gives 1 × 1 − 1 × 0 = 1.
 
-- **Positive (`det(A) > 0`):** The square stretches or shrinks, and the stamped **`F`** still faces forward.
-- **Negative (`det(A) < 0`):** The rubber sheet flipped inside-out like looking in a mirror, so the **`F`** reads backwards! (The area size is the number without the minus sign.)
-- **Zero (`det(A) = 0`):** The entire 2D plane gets crushed flat onto a 1D line (or a single center dot), wiping its area down to 0!
+Stamp a letter **F** on that square. Which slider can turn it into its mirror image?
 
-Try the quick tests or drag the width, height, and shear sliders below to watch the stamped **`F`** stretch, flip backwards, and squash flat!
+- **Positive determinant.** The letter can tilt or turn while preserving its orientation.
+- **Negative determinant.** The orientation reverses. A value of −2 means the mirrored shape has twice the original area.
+- **Zero determinant.** The square flattens onto a line or a point.
+
+Try the width, height and shear sliders to see the changes.
 
 <div id="determinant" class="scroll-mt-24"></div>
 
-<DeterminantAreaLab client:load />
+<DeterminantAreaLab client:visible={{ rootMargin: '600px' }} />
 
-As long as area never drops to zero (`det(A) ≠ 0`), you can play the warp in reverse using an **undo matrix** called the **inverse (`A⁻¹`)**. But the moment **`det(A) = 0`**, infinitely many distinct points get smashed on top of each other onto the exact same flat line, so no undo matrix can ever tell where each crushed point started. Mathematicians call a zero-determinant, non-undoable matrix **singular** (or **non-invertible**).
+A square matrix with a nonzero determinant has an **inverse** (`A⁻¹`) that recovers the original point. A **singular** matrix has determinant zero. For instance, flattening every point onto the horizontal axis sends both `[2, 1]` and `[2, 5]` to `[2, 0]`. Which height should an inverse return? The answer has been lost.
 
 ---
 
 ## Matrix Multiplication = Chaining Two Warps (Order Matters!)
 
-Think about getting dressed in the morning: putting on **socks first, then shoes** works great. Reversing the order (**shoes first, then socks**) leaves your socks stretched over the outside of your shoes!
+Follow one corner of the letter, `x = [2, 1]`. **R** rotates a quarter turn counterclockwise. **S** shears horizontally, adding the height to the horizontal coordinate. The origin stays fixed. A translation would move every point by the same amount.
 
-Chaining two geometric warps works the exact same way. Suppose we start with an arrow `x = [2, 1]` and want to apply two moves: **Rotate 90° (`R`)** and **Slide Right / Shear (`S`)**. Instead of running two separate warps every time, **matrix multiplication** fuses both moves into one single combined matrix.
+<MathBlock latex="R=\begin{bmatrix}0 & -1 \\ 1 & 0\end{bmatrix},\qquad S=\begin{bmatrix}1 & 1 \\ 0 & 1\end{bmatrix}" />
 
-Just like wrapping a gift inside a box (`outer(inner(gift))`), math reads a chain of matrices **right-to-left**, applying whichever matrix sits closest to `x` first:
+Treat x as a column. The matrix nearest x acts first. In **SRx** we rotate, then shear. To replace those two steps with one matrix, multiply S by R.
 
-- **`S · R · x`** means: apply **Rotate (`R`) first**, then **Shear (`S`) second**.
-- **`R · S · x`** means: apply **Shear (`S`) first**, then **Rotate (`R`) second**.
+- The top-left entry pairs the first row of S with the first column of R. It is **1 × 0 + 1 × 1 = 1**.
+- Keep the row and move to the second column. The top-right entry is **1 × (−1) + 1 × 0 = −1**.
+- The second row of S, `[0, 1]`, simply picks the bottom entry in each column of R. That gives **1 and 0**.
 
-Because swapping the order sends the arrow to a totally different destination (`S · R ≠ R · S`), mathematicians say matrix multiplication is **non-commutative** (order matters!). Click **Apply Step 2** below to watch both orders unfold one step at a time instead of teleporting!
+<MathBlock latex="SR=\begin{bmatrix}1 & -1 \\ 1 & 0\end{bmatrix}" />
+
+Check the first column geometrically. East rotates to north, then shears to `[1, 1]`, exactly the column we just computed. Now try the reverse product. Which row of S does the first row of R select and negate?
+
+Predict both destinations before **Apply Step 2**. Some pairs of matrices commute, meaning both orders give the same product. One counterexample is enough to show that order matters in general.
 
 <div id="matrix-composition" class="scroll-mt-24"></div>
 
-<NonCommutativeCompLab client:load />
+<NonCommutativeCompLab client:visible={{ rootMargin: '600px' }} />
+
+The first row of R negates the second row of S. Its second row copies the first row of S. Here are the two maps side by side.
+
+<MathBlock latex="SR=\begin{bmatrix}1&-1\\1&0\end{bmatrix},\qquad RS=\begin{bmatrix}0&-1\\1&1\end{bmatrix}" />
+
+On `[2, 1]` the first gives `[2 − 1, 2] = [1, 2]`. The other gives `[−1, 2 + 1] = [−1, 3]`. Both determinants are 1. Equal areas can hide different destinations.
 
 ---
 
 ## Why GPUs run Deep Learning on Matrix Multiplication
 
-In Python and machine learning code, we write the **`@`** symbol between two tables to mean **"matrix-multiply these two grids"** (keeping it distinct from `*`, which just multiplies matching slots element by element).
+For NumPy arrays, [matrix multiplication with @](https://numpy.org/doc/stable/reference/generated/numpy.matmul.html) combines rows with columns. An asterisk multiplies corresponding entries when their shapes are compatible.
 
-You might notice one small notation twist between math class and AI code. In geometry and textbooks, you usually transform a single arrow standing upright as a vertical column, so the matrix sits on the left: **`A · x`**. Inside a [Neural Network](/learn/neural-networks/) layer, however, you do not transform one example at a time in a slow loop. Instead, you stack an entire batch of `B` examples like rows in a spreadsheet to form an input table **`X`** of shape `(B, d_in)` (`Batch examples × Input features`). Because each input example now lies horizontally as a row instead of standing upright as a column, the layer's weight grid **`W`** moves to the right side: **`X @ W`**!
+A geometry diagram often writes an arrow as a column and acts on it from the left, `A @ x`. In a [neural network](/learn/neural-networks/) we often store each example as a row. To apply the same transformation to all those rows, multiply from the right by the **transpose** of A. Call that right-hand matrix W. The whole batch is then `X @ W`.
 
-To know whether two grids can be multiplied (and what output shape comes out), use the **Golden Shape Rule**:
+Try rotating first and shearing second on a batch of points. Transposing the column equation gives **(SRx)ᵀ = xᵀRᵀSᵀ**. For a batch, write `X @ R.T @ S.T`. The order on the page reverses because the inputs now sit on the left. The first move is still rotation.
+
+### Which shapes fit?
 
 1. Write the two shapes side by side: **`(B, d_in) @ (d_in, d_out)`**.
 2. The two **inner numbers** (`d_in` and `d_in`) must match identically so every feature in a row of `X` pairs up one-to-one with a weight in a column of `W`.
-3. Those matching inner numbers cancel out, leaving the **outer numbers** as the output shape: **`(B, d_out)`**.
+3. Each output entry sums over that shared dimension. The **outer numbers** give the output shape, **`(B, d_out)`**.
 
-For example, a tiny toy layer with 4 examples and 4 input features multiplied by a `4 × 3` weight grid gives **`(4, 4) @ (4, 3) = (4, 3)`**. Scale that exact same rule up to a real Transformer layer and **`(32, 768) @ (768, 3072)`** produces **`(32, 3072)`** in a single parallel blast on a graphics chip (GPU)!
+For example, a tiny toy layer with 4 examples and 4 input features multiplied by a `4 × 3` weight grid gives **`(4, 4) @ (4, 3) = (4, 3)`**. Scale that exact same rule up to a real Transformer layer and **`(32, 768) @ (768, 3072)`** produces **`(32, 3072)`** with many output entries that a GPU can calculate in parallel.
 
-Start on the countable 4×4 toy layer below, click **Test Shape Mismatch Bug** to see what breaks when the inner numbers clash, and then click **Jump to GPT Scale**.
+Each of the 32 rows uses the same weights. A GPU can [work on tiles of the product](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html) and reuse a block of weights across several rows while it is close to the arithmetic units. That saves repeated reads from slower memory. A single input row offers less opportunity for that reuse.
+
+Try **Test Shape Mismatch Bug**. Which dimension would you change to make the layer work again? Then try **Jump to GPT Scale**. In [PyTorch's Linear layer](https://docs.pytorch.org/docs/main/generated/torch.nn.Linear.html), each output stores one row of weights. Transpose that stored grid to get the right-hand matrix used here.
 
 <div id="nn-linear-shapes" class="scroll-mt-24"></div>
 
-<NeuralLayerMatmulLab client:load />
+<NeuralLayerMatmulLab client:visible={{ rootMargin: '600px' }} />
+
+### Fix a matrix multiplication shape error in PyTorch
+
+Take a batch of five examples, each with three features. A layer `Linear(3, 2)` learns two outputs. It stores the weights as two rows of length three. Reading a shape error like `5x3 and 2x3` from the middle out reveals the problem. The inner sizes are 3 and 2.
+
+<CodeBlock language="python" filename="linear-layer-shapes.py">{exampleLinearLayerShapesPy}</CodeBlock>
+
+The transpose gives `(5, 3) @ (3, 2)`. Each example gets the same two bias terms, giving **six weights and two biases** no matter how many examples you send. If one output has weights `[4, −1, 2]` and bias 3, its first value is `2 × 4 − 1 + 3 × 2 + 3 = 16`. The code uses the layer's own initial values, so it checks equality even when the weights differ.
+
+If the layer already does the transpose for you, check your input. A row with four features cannot drive a three-feature layer. Reshaping until the product runs can silently move a feature from one example into another.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -113,22 +142,17 @@ Start on the countable 4×4 toy layer below, click **Test Shape Mismatch Bug** t
   **3. Reversal Rule for Transposes & Inverses:** Reversing a chain of transformations unrolls in reverse order: <InlineMath latex="(\mathbf{A}\mathbf{B})^\top = \mathbf{B}^\top \mathbf{A}^\top" /> and <InlineMath latex="(\mathbf{A}\mathbf{B})^{-1} = \mathbf{B}^{-1} \mathbf{A}^{-1}" />.
 </DeepDive>
 
-<DeepDive title="See Matrix Multiplication & Determinants in NumPy / PyTorch" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
+<DeepDive title="Reverse the order of two transformations" tag="Python">
 
-R = np.array([[0, -1], [1, 0]])    # Rotate 90 deg CCW
-S = np.array([[1,  1], [0, 1]])    # Horizontal shear
-x = np.array([2, 1])
+  Compare the final coordinates before checking the shape of a linear layer’s weight matrix. Uses NumPy and PyTorch.
 
-print("S @ R @ x =", S @ R @ x)    # [ 1, 2]
-print("R @ S @ x =", R @ S @ x)    # [-1, 3]  (Different!)
-print("det(S @ R) =", round(np.linalg.det(S @ R), 2))  # 1.0`}</CodeBlock>
+<CodeBlock language="python" filename="matrix-multiplication.py">{exampleMatrixMultiplicationPy}</CodeBlock>
 </DeepDive>
 
 ---
 
 **Which special arrows refuse to spin when space warps?**
 
-When a matrix stretches, rotates, and shears a 2D plane, almost every arrow gets knocked sideways off its original line. Yet a few special arrows stay glued to their exact own line, only stretching or shrinking!
+A quarter turn sends every nonzero arrow in the plane off its line. What if you stretch the grid horizontally instead?
 
-Those special un-spun directions are called **Eigenvectors**, and they power PCA, PageRank, and graph machine learning. Next up: [Eigenvectors & Eigenvalues](/learn/eigenvalues-and-eigenvectors/).
+Find the directions that stay on their lines in [Eigenvectors & Eigenvalues](/learn/eigenvalues-and-eigenvectors/).

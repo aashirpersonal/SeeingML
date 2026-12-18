@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "gd-q1",
       "type": "multiple-choice",
-      "question": "You launch training and notice the error jumps from 2.4 -> 18.7 -> 410.5 -> NaN within 5 steps. What is the very first lever you should check?",
+      "question": "On the quadratic bowl L(x) = x^2, gradient descent starts at x = 4 with a fixed learning rate of 1.0 (using slope 2x). What happens to x over the next several steps?",
       "options": [
-        "Lower the learning rate (step size) and consider adding brief warmup, because each stride is leaping past the bowl's safe speed limit",
-        "Increase the learning rate by 5x",
-        "Switch from Mini-Batch to Single Example (Batch = 1)",
-        "Remove all hidden layers"
+        "It bounces between +4 and -4, flipping sign at the same distance from zero.",
+        "It moves steadily toward x = 0, halving its distance from zero on each step.",
+        "It lands directly on x = 0 in one step and stays settled at the minimum.",
+        "It diverges outward on every update as its distance from zero keeps doubling."
       ],
       "correct": 0,
-      "explanation": "Error exploding rapidly toward NaN on the very first steps is the classic sign of a learning rate past the bowl's safe speed limit, where every jump lands higher up the opposite cliff than where it started.",
+      "explanation": "At x = 4, the slope 2x is 8, so x - 1.0 × 8 jumps to -4, and the next step jumps right back to +4 with unchanged magnitude. Choosing a learning rate strictly between 0 and 1 shrinks x toward zero, while raising it above 1 causes divergence.",
       "linkedObjective": "gd-obj-1"
     },
     {
       "id": "gd-q2",
       "type": "multiple-choice",
-      "question": "Why does Adam navigate steep, narrow canyons dramatically faster than plain Vanilla SGD?",
+      "question": "After switching to Adam, you observe less zigzagging on a steep axis and more progress on a flatter one. Which mechanism could explain the difference?",
       "options": [
-        "Adam combines Momentum (rolling memory that smooths opposite bounces) with automatic per-knob braking (slowing down steep walls while speeding up flat directions)",
-        "Adam skips Backpropagation completely",
-        "Adam uses a batch size of 1",
-        "Adam always freezes half the weights at zero"
+        "Adam evaluates the full curvature matrix at each training step",
+        "Adam combines smoothed gradients with a scale per coordinate",
+        "Adam takes the same step length in every possible direction",
+        "Adam rotates the inputs to align them with the valley first"
       ],
-      "correct": 0,
-      "explanation": "Adam keeps a rolling memory of past steps to cancel out zig-zagging bounces, while tracking how steep each individual weight has been recently so it automatically brakes on steep walls and speeds up along flat stretches.",
+      "correct": 1,
+      "explanation": "Adam tracks moving averages of gradients and their squares. Alternating signs can cancel and large recent squared gradients can reduce an update. The advantage depends on the problem.",
       "linkedObjective": "gd-obj-2"
     },
     {
       "id": "gd-q3",
       "type": "multiple-choice",
-      "question": "Why do almost all deep learning models train on Mini-Batches (such as 32, 64, or 256 examples) instead of Full-Batch Gradient Descent?",
+      "question": "One image leaves your GPU mostly idle. A batch of 64 fits, but the full set of 100,000 images does not. With one update per batch, why try 64?",
       "options": [
-        "Mini-batches fit inside GPU memory, keep parallel GPU math running at full speed, update weights thousands of times per epoch, and add gentle random wobble that shakes loose from narrow dead-end traps",
-        "Because Full-Batch always points uphill instead of downhill",
-        "Because Mini-Batches guarantee zero training error in 1 step",
-        "Because neural networks cannot train on batches larger than 64"
+        "It yields the exact full-dataset gradient in each update",
+        "It completes an entire training epoch with one update",
+        "It uses parallel work while allowing many updates per epoch",
+        "It removes the memory needed for intermediate activations"
       ],
-      "correct": 0,
-      "explanation": "Mini-batches hit the sweet spot: they keep parallel GPU math running at full speed while adding just enough gentle random wobble to bounce out of narrow dead-end traps.",
+      "correct": 2,
+      "explanation": "A mini-batch lets the GPU work on several examples at once. It produces an estimate of the gradient and allows repeated updates before the epoch ends.",
       "linkedObjective": "gd-obj-3"
     },
     {
       "id": "gd-q4",
       "type": "true-or-false",
-      "statement": "Warmup + Cosine Decay starts with a gently rising learning rate to prevent wild early jumps on fresh random weights, then smoothly lowers the step size toward zero late in training so weights settle softly at the bottom.",
+      "statement": "For the same nonzero update direction, using a smaller learning rate during warmup produces a smaller first step than starting immediately at the peak rate.",
       "correct": true,
-      "explanation": "True! Warmup keeps early steps gentle while freshly randomized weights and Adam's first few speed estimates settle down, and Cosine Decay eases the step size down like a landing aircraft so weights touch down softly at the lowest floor without rattling off the valley walls.",
+      "explanation": "The learning rate multiplies the proposed update. Warmup limits early steps while the optimizer gathers information, although it cannot guarantee convergence.",
       "linkedObjective": "gd-obj-4"
     }
   ]

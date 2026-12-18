@@ -4,32 +4,32 @@ const MODELS = [
   {
     name: 'K-Nearest Neighbors (KNN)',
     needs: true,
-    why: 'Measures straight-line distance between rows. Huge-number columns like salary completely drown out small-number columns like age.',
+    why: 'KNN adds distances across features. A salary in pounds can dominate a difference in years.',
   },
   {
     name: 'Linear & Logistic Models (Ridge & Lasso)',
     needs: true,
-    why: 'Penalizes large model weights to keep predictions steady. Unscaled columns get unfairly harsh or tiny weight penalties based purely on their units.',
+    why: 'Regularization penalizes coefficient size, which changes with the units of each input.',
   },
   {
     name: 'Neural Networks & Deep Learning',
     needs: true,
-    why: 'Learns by rolling downhill inside a mistake bowl. Mismatched scales cause wild zigzagging and push internal neurons into flat zones where learning stalls.',
+    why: 'Uneven feature scales can slow gradient descent or push activations into flat regions.',
   },
   {
     name: 'PCA & K-Means Clustering',
     needs: true,
-    why: 'Looks for the biggest spread and shortest straight-line distances. £500k house prices overwhelm 1 to 5 bedroom counts unless scaled first.',
+    why: 'High-variance prices can dominate PCA. Large distance terms also steer K-Means assignments.',
   },
   {
     name: 'Decision Trees & Random Forests',
     needs: false,
-    why: 'Splits one column at a time using simple cutoffs like "Salary < £50k". Multiplying every salary by 1,000 just shifts the cutoff to £50,000 and keeps the exact same split!',
+    why: 'A positive rescaling moves the threshold with the data. The same rows stay on each side.',
   },
   {
     name: 'Gradient Boosted Trees (XGBoost / LightGBM)',
     needs: false,
-    why: 'Also builds yes/no splits from sorted column order rather than distances or weight sizes, so stretching a column never changes which rows go left or right.',
+    why: 'Tree boosters can split at the same ordered boundary after a positive change of units.',
   },
 ] as const;
 
@@ -72,7 +72,7 @@ export function WhichModelsNeedScalingLab() {
             aria-hidden="true"
           />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 4: Which Models Need Scaling (and Which Don&apos;t)?
+            Which models need scaling?
           </span>
         </div>
 
@@ -301,7 +301,7 @@ export function WhichModelsNeedScalingLab() {
       </div>
 
       {/* Filterable 6-model plain-English checklist */}
-      <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((m) => (
           <div
             key={m.name}

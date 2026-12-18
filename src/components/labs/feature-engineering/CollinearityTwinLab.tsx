@@ -42,8 +42,8 @@ export function CollinearityTwinLab() {
   const barWidthPct = (val: number) => Math.min(48, Math.max(2, (Math.abs(val) / MAX_CONTRIB) * 48));
 
   const takeaway = withTwin
-    ? `Tug-of-war trap (${twin.label}): Floor Area (m²) pushes ${fmtSignedK(sqmContrib)} while Floor Area (sq ft) pulls ${fmtSignedK(sqftContrib)}. Those two massive opposing weights nearly cancel out to £${predictedPriceK}k for our 50 m² flat, so predictions look normal, yet the individual weights flip wildly between negative and positive! Click "Retrain" to watch them swing, then click "Drop Redundant Twin (m² Only)".`
-    : `Clean and trustworthy (${clean.label}): after dropping the duplicate sq ft column, the single remaining Floor Area (m²) weight stays steady at +£${clean.wSqm.toFixed(1)}k per m² (predicting £${predictedPriceK}k for our 50 m² flat). Click "Retrain" across all 4 samples to verify it barely budges!`;
+    ? `${twin.label} pairs ${fmtSignedK(sqmContrib)} with ${fmtSignedK(sqftContrib)}. Together they predict £${predictedPriceK}k for this flat. Compare how much the two terms change next.`
+    : `${clean.label} uses just one area measurement. At £${clean.wSqm.toFixed(1)}k per square metre, the prediction is £${predictedPriceK}k. Do the other samples give similar results?`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -51,7 +51,7 @@ export function CollinearityTwinLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: Why Twin Columns Scramble Model Weights
+            Near-duplicate measurements · Illustrative coefficients
           </span>
         </div>
 
@@ -115,7 +115,7 @@ export function CollinearityTwinLab() {
                 withTwin ? 'text-[var(--color-domain-5)]' : 'text-[var(--color-domain-4)]'
               }`}
             >
-              {withTwin ? `${twin.wSqft > 0 ? '+' : ''}£${twin.wSqft.toFixed(1)}k / sq ft` : 'Dropped (Clean!)'}
+              {withTwin ? `${twin.wSqft > 0 ? '+' : ''}£${twin.wSqft.toFixed(1)}k / sq ft` : 'Dropped'}
             </div>
             <div className="mt-1 text-xs text-[var(--color-text-muted)]">
               {withTwin
@@ -140,7 +140,7 @@ export function CollinearityTwinLab() {
                   withTwin ? 'text-[var(--color-domain-5)]' : 'text-[var(--color-domain-4)]'
                 }`}
               >
-                {withTwin ? 'Barely changes despite wild weights!' : 'Stable & trustworthy!'}
+                {withTwin ? 'Two contributions' : 'One contribution'}
               </span>
             </div>
           </div>
@@ -215,7 +215,7 @@ export function CollinearityTwinLab() {
               onClick={() => setSampleIdx((i) => (i + 1) % SAMPLES_TWIN.length)}
               className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
             >
-              Retrain on Slightly Different Sample ({twin.label})
+              Next example ({twin.label})
             </button>
 
             <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5 text-[11px]" role="group" aria-label="Jump to sample">
@@ -238,7 +238,7 @@ export function CollinearityTwinLab() {
           </div>
 
           <span className="font-mono text-xs text-[var(--color-text-subtle)]">
-            Twin correlation (m² vs sq ft): r = 0.998
+            Assumed correlation · 0.998
           </span>
         </div>
 

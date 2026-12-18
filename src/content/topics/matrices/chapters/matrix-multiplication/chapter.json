@@ -5,9 +5,9 @@
   "slug": "matrix-multiplication",
   "title": "Matrices & Matrix Multiplication",
   "shortTitle": "Matrices & Multiplication",
-  "tagline": "See a matrix as a live space-warping machine, watch the Determinant scale or squash area, and master PyTorch layer shapes.",
-  "overview": "An interactive visual guide to Matrices, Linear Transformations, Determinants, and Matrix Multiplication for Machine Learning. Scrub live 2D space warps, scale and collapse the Determinant area parallelogram, prove visually why A*B does not equal B*A, and explore PyTorch nn.Linear batch matrix shapes.",
-  "realWorldHook": "Every neural network layer, attention projection, and GPU tensor core is running one single geometric move: bending an entire batch of vectors through a matrix at once.",
+  "tagline": "Tilt the letter F, then rotate it. Does reversing the moves put it in the same place?",
+  "overview": "Explore matrix multiplication by moving a grid. Track area with the determinant, reverse the order of two moves and repair a neural layer’s input shape.",
+  "realWorldHook": "Which two arrows tell you where every corner of a letter will land?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,7 +25,7 @@
     {
       "id": "mat-obj-3",
       "bloom": "apply",
-      "text": "Visualize Matrix Multiplication A*B as chaining two transformations right-to-left and prove why order matters (A*B != B*A)."
+      "text": "Multiply two matrices by hand, then compare both orders on a column vector and a batch of rows."
     },
     {
       "id": "mat-obj-4",
@@ -36,15 +36,15 @@
   "faq": [
     {
       "question": "What does a matrix actually DO geometrically?",
-      "answer": "A matrix is a linear transformation that warps space while keeping grid lines straight, parallel, and evenly spaced with the origin fixed. Its columns simply record where the unit basis arrows i-hat and j-hat land after the warp."
+      "answer": "A matrix is a rectangular array of numbers. Multiplying it by a column vector defines a linear map that can stretch, shear, rotate or even collapse directions."
     },
     {
       "question": "What does a Determinant of 0 mean?",
       "answer": "The Determinant measures how much a matrix scales area (in 2D) or volume (in 3D). When det(A) = 0, the matrix squashes space flat into a lower dimension (zero area), crushing infinitely many inputs onto the same line so no inverse matrix A^-1 can exist."
     },
     {
-      "question": "Why is Matrix Multiplication not commutative (A*B != B*A)?",
-      "answer": "Because multiplying matrices chains transformations sequentially (right-to-left). Rotating 90 degrees and then shearing horizontal lines produces a completely different landing position than shearing first and then rotating 90 degrees."
+      "question": "Why can matrix multiplication depend on order?",
+      "answer": "The second transformation acts on the result of the first. Rotate the point [2, 1] a quarter turn counterclockwise and apply the horizontal shear in the guide to get [1, 2]. In reverse order the result is [−1, 3]. Some pairs of matrices do commute."
     },
     {
       "question": "How do you check if two matrices can be multiplied in PyTorch or NumPy?",
@@ -56,7 +56,7 @@
       "id": "mat-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Matrices & Matrix Multiplication Explained Visually"
     },
@@ -70,13 +70,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": "vector-spaces-basis",
   "nextChapterId": "eigenvectors",
   "seo": {
     "title": "Matrix Multiplication Visualization & Matrices | SeeingML",
-    "description": "Understand matrix multiplication visually: warp 2D grids live, measure determinant areas, prove order matters (AB != BA), and trace neural layer shapes.",
+    "description": "Explore matrix multiplication by moving a grid. Track area with the determinant, reverse the order of two moves and repair a neural layer’s input shape.",
     "keywords": [
       "matrix multiplication",
       "matrix multiplication visualization",
@@ -87,11 +87,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/matrix-multiplication/",
     "ogTitle": "Matrix Multiplication Visualization & Matrices | SeeingML",
-    "ogDescription": "Understand matrix multiplication visually: warp 2D grids live, measure determinant areas, prove order matters (AB != BA), and trace neural layer shapes.",
+    "ogDescription": "Explore matrix multiplication by moving a grid. Track area with the determinant, reverse the order of two moves and repair a neural layer’s input shape.",
     "ogImage": "https://seeingml.com/og/matrix-multiplication.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Matrix Multiplication Visualization & Matrices | SeeingML",
-    "twitterDescription": "Understand matrix multiplication visually: warp 2D grids live, measure determinant areas, prove order matters (AB != BA), and trace neural layer shapes.",
+    "twitterDescription": "Explore matrix multiplication by moving a grid. Track area with the determinant, reverse the order of two moves and repair a neural layer’s input shape.",
     "twitterImage": "https://seeingml.com/og/matrix-multiplication.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -103,5 +103,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

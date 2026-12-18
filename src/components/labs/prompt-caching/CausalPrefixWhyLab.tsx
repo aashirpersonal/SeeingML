@@ -30,7 +30,7 @@ function cellAppearance(state: CausalCellState): {
         stroke: 'var(--color-text)',
         strokeWidth: 2,
         glyph: 'EDIT',
-        glyphFill: '#ffffff',
+        glyphFill: 'var(--color-bg)',
       };
     case 'direct-dependency':
       return {
@@ -39,7 +39,7 @@ function cellAppearance(state: CausalCellState): {
         stroke: 'var(--color-domain-6)',
         strokeWidth: 1.5,
         glyph: '<-',
-        glyphFill: '#ffffff',
+        glyphFill: 'var(--color-bg)',
       };
     case 'cascade-invalidated':
       return {
@@ -104,7 +104,7 @@ export function CausalPrefixWhyLab() {
               onClick={() => setMutatedIndex(preset.idx)}
               className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                 mutatedIndex === preset.idx
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -140,13 +140,13 @@ export function CausalPrefixWhyLab() {
                     : isFrozen
                       ? 'color-mix(in srgb, var(--color-domain-4) 14%, var(--color-bg-subtle))'
                       : 'color-mix(in srgb, var(--color-domain-6) 9%, var(--color-bg-subtle))',
-                  color: isMutated ? '#ffffff' : 'var(--color-text)',
+                  color: isMutated ? 'var(--color-bg)' : 'var(--color-text)',
                 }}
                 className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border px-3 py-1.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               >
-                <span className="opacity-70">{tok.tokenNumber}.</span>
+                <span>{tok.tokenNumber}.</span>
                 <span>[{tok.chip}]</span>
-                <span className="text-[10px] opacity-85">
+                <span className="text-[10px]">
                   {isMutated ? 'EDIT' : isFrozen ? 'HIT' : 'MISS'}
                 </span>
               </button>

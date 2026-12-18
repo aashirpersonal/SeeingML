@@ -395,7 +395,7 @@ export function BatchNormShiftLab() {
             ) : variant === 'bn' ? (
               <span>
                 <strong style={{ color: 'var(--color-domain-4)' }}>Highlighted column F{focusCol + 1}:</strong>{' '}
-                averages 1 feature down all 4 images (mean = 0.0). Fails if batch size = 1!
+                uses four values for this feature. One value alone gives no variation. A single image can supply many spatial values per channel.
               </span>
             ) : (
               <span>
@@ -442,7 +442,7 @@ export function BatchNormShiftLab() {
             ? 'Without a volume leveler, small shifts in early layers snowball into drifting signals (average +4.4), slamming later layers into the danger zone where learning stalls. Click BatchNorm or LayerNorm above to center them back around 0!'
             : variant === 'bn'
               ? 'BatchNorm (Across Images): averages vertically down each feature column across all 4 images in the batch to mean 0 and spread 1, then lets learnable stretch (γ) and shift (β) dials fine-tune the balance. Great for image batches, and uses saved running averages in real test mode.'
-              : 'LayerNorm (Across 1 Token): averages horizontally across all 4 features inside each single word or token on its own (and its faster cousin RMSNorm powers modern LLMs). Because it never depends on other examples in a batch, it works cleanly for batch size 1 and varying sentence lengths.'}
+              : 'LayerNorm (Across 1 Token): averages horizontally across all 4 features inside each single word or token on its own (RMSNorm skips mean subtraction). Because it never depends on other examples in a batch, it works cleanly for batch size 1 and varying sentence lengths.'}
         </div>
       </div>
     </div>

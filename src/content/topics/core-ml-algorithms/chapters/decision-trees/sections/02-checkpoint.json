@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "dt-q1",
       "type": "multiple-choice",
-      "question": "A leaf box contains 20 Approved loans and 0 Rejected loans. What are its Gini Impurity and Shannon Entropy?",
+      "question": "A node holds 120 loans (60 Approved, 60 Rejected). The Income split yields a 20-loan leaf (20 Approved, 0 Rejected, Gini 0.00) and a 100-loan leaf (40 Approved, 60 Rejected, Gini 0.48). The Credit split yields two 60-loan leaves (48/12 and 12/48, each Gini 0.32). Which split does CART choose?",
       "options": [
-        "Both equal 0.00 (the bucket is completely pure, so no further split is needed)",
-        "Gini = 0.50 and Entropy = 1.00",
-        "Gini = 1.00 and Entropy = 0.00",
-        "Both equal 20.0"
+        "Income split, since unweighted Gini mean is 0.24 versus 0.32",
+        "Income split, since a pure 0.00 leaf outweighs a mixed child",
+        "Credit split for Gini, while weighted entropy picks Income",
+        "Credit split, since weighted Gini is 0.32 versus 0.40 for Income"
       ],
-      "correct": 0,
-      "explanation": "A pure single-color bucket has zero mixing, so both Gini Impurity and Shannon Entropy drop to 0.00 and the tree stops splitting.",
+      "correct": 3,
+      "explanation": "CART weights each child node's impurity by its share of rows: Income gives (20/120)(0.00) + (100/120)(0.48) = 0.40, while Credit gives 0.32. Weighted entropy agrees at about 0.72 bits for Credit versus 0.81 bits for Income.",
       "linkedObjective": "dt-obj-2"
     },
     {
       "id": "dt-q2",
       "type": "multiple-choice",
-      "question": "Your unlimited Decision Tree hits 100% Training accuracy with 42 tiny leaves, yet drops to 76% on unseen Test data. Which action directly cures this?",
+      "question": "An unconstrained Decision Tree predicting customer churn grows 18 levels deep with dozens of tiny leaves, hitting 99% training accuracy but 73% validation accuracy. Which adjustment directly curbs this overfitting?",
       "options": [
-        "Apply depth brakes: cap Max Depth, raise Minimum Rows per Box, or prune weak branches",
-        "Rescale every column to the exact same range before fitting the tree",
-        "Switch from Gini Impurity to Shannon Entropy while keeping unlimited depth",
-        "Duplicate the training rows ten times"
+        "Switch the split metric from Gini impurity to Shannon entropy",
+        "Lower min_samples_leaf to 1 so leaves reach higher purity",
+        "Cap max_depth, raise min_samples_leaf, or raise ccp_alpha",
+        "Standardize every numeric column to mean zero and unit variance"
       ],
-      "correct": 0,
-      "explanation": "An unconstrained tree memorizes noisy outliers into tiny overfitted leaf boxes. Capping Max Depth, requiring a Minimum Rows per Box, or pruning weak branches (cost-complexity pruning) removes noisy splits so unseen accuracy recovers.",
+      "correct": 2,
+      "explanation": "Capping max_depth, requiring larger leaves via min_samples_leaf, or pruning weak branches with ccp_alpha can reduce how much noise the tree learns. Scaling features or swapping Gini for entropy leaves tree depth unchecked, and lowering min_samples_leaf permits smaller leaves.",
       "linkedObjective": "dt-obj-3"
     },
     {
       "id": "dt-q3",
       "type": "true-or-false",
-      "statement": "A Decision Tree breaks if you multiply Annual Income by 1,000 (turning £45k into 45,000) without rescaling it to match Credit Score.",
-      "correct": false,
-      "explanation": "False! Decision Trees test one column at a time with a simple cutoff fence. Multiplying Income by 1,000 just shifts the cutoff number along with the units while separating the exact same borrowers.",
+      "statement": "With exact arithmetic and the same tie-breaking, converting income from thousands to dollars scales the tree’s income thresholds by 1,000 and preserves all training assignments.",
+      "correct": true,
+      "explanation": "CART searches sorted values of one feature at a time using threshold comparisons, so multiplying a column by a positive constant preserves exact row ordering. Every split isolates the same subset of rows and produces identical predictions.",
       "linkedObjective": "dt-obj-1"
     },
     {
       "id": "dt-q4",
       "type": "multiple-choice",
-      "question": "You tweak just 3% of your training rows and refit a single Decision Tree. The very first root question changes completely and predictions shift across the whole map. What weakness did you just witness?",
+      "question": "You remove just 3% of your hospital intake rows and refit a single CART Decision Tree. The root split switches from age to blood pressure, and predictions shift across the whole feature space. What weakness did you observe?",
       "options": [
-        "Instability (high variance): every deeper branch depends on the top cut, which is why Random Forests average many trees together",
-        "Underfitting because the tree only draws smooth diagonal lines",
-        "Feature scaling distortion from mixed units",
-        "Choosing Gini Impurity instead of Shannon Entropy"
+        "Impurity bias, as Gini cannot tolerate small training row changes",
+        "Scale distortion, as age in years and blood pressure use unlike units",
+        "High variance, as a changed top split reshapes every lower branch",
+        "High bias, as axis-aligned cuts cannot trace smooth curved borders"
       ],
-      "correct": 0,
-      "explanation": "Because every deeper branch inherits the first split, small changes to a few borderline rows can flip the root cut and redraw the whole tree. That extreme sensitivity is called high variance.",
+      "correct": 2,
+      "explanation": "Because CART splits greedily from the top down, a minor data perturbation that changes the root question alters the subset reaching every lower branch. This high variance motivates averaging many trees in ensembles like Random Forests.",
       "linkedObjective": "dt-obj-4"
     }
   ]

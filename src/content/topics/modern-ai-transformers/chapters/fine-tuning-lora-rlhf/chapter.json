@@ -5,9 +5,9 @@
   "slug": "fine-tuning-lora-rlhf",
   "title": "LoRA Fine-Tuning, RLHF & DPO (Post-Training)",
   "shortTitle": "LoRA Fine-Tuning & RLHF",
-  "tagline": "How raw internet autocomplete becomes a helpful, aligned assistant via SFT, RLHF/DPO, and verifiable reasoning RL, plus low-cost LoRA adaptation.",
-  "overview": "An interactive visual guide to LLM Post-Training and Parameter-Efficient Fine-Tuning. Watch a prompt evolve across Pretraining, SFT, and RLHF/DPO, explore LoRA low-rank matrix compression with zero inference overhead, compare PPO vs. DPO vs. GRPO reasoning RL, and decide between Prompting, RAG, and Fine-Tuning.",
-  "realWorldHook": "Pretraining gives an AI a university library inside its head, yet leaves it rambling like raw internet text. Post-training (SFT + RLHF) is the finishing school that turns raw knowledge into a helpful, honest collaborator.",
+  "tagline": "Compare three replies to one question. Trace how demonstrations, preferences and low-rank updates can change an answer.",
+  "overview": "Explore supervised fine-tuning and preference learning. Compare a full update with a low-rank adapter, then decide when to use prompting, retrieval or training.",
+  "realWorldHook": "Your model continues a list of questions instead of answering the first one. What would it take to teach the difference?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,44 +15,44 @@
     {
       "id": "pt-obj-1",
       "bloom": "understand",
-      "text": "Trace the three-stage LLM training pipeline (Pretraining -> Supervised Fine-Tuning -> Preference / Verifiable Reasoning RL) and how each reshapes model behaviour."
+      "text": "Distinguish next-token pretraining, supervised instruction tuning and preference learning."
     },
     {
       "id": "pt-obj-2",
       "bloom": "apply",
-      "text": "Calculate LoRA parameter savings (2 * d * r vs. d^2) and explain why merging W0 + B*A incurs zero extra latency during inference."
+      "text": "Calculate trainable parameter counts for a LoRA projection and explain when a merged adapter removes the extra inference branch."
     },
     {
       "id": "pt-obj-3",
       "bloom": "analyse",
-      "text": "Compare RLHF (Reward Model + PPO), Direct Preference Optimization (DPO), and Verifiable Reasoning RL (GRPO / RLVR) in stability, memory, and reasoning power."
+      "text": "Compare where the training signal comes from in reward-model RLHF, DPO and training with a verifier."
     },
     {
       "id": "pt-obj-4",
       "bloom": "evaluate",
-      "text": "Choose cleanly between Prompt Engineering, RAG (live factual knowledge), and LoRA Fine-Tuning (style, format, and domain behaviour)."
+      "text": "Choose between prompting, retrieval and LoRA for a concrete failure and explain how to test the choice."
     }
   ],
   "faq": [
     {
       "question": "What is the difference between Pretraining, SFT, and RLHF?",
-      "answer": "Pretraining teaches world knowledge and language via next-token prediction over trillions of raw tokens. Supervised Fine-Tuning (SFT) teaches conversational helpfulness on curated prompt/answer pairs. RLHF (or DPO / Reasoning RL) aligns tone, honesty, safety, and deep problem solving using preference rankings or verifiable checks."
+      "answer": "Pretraining fits a model to text. Supervised fine-tuning uses demonstrations of desired responses. In a common RLHF setup, human preferences guide a reward model that scores new replies."
     },
     {
       "question": "How does LoRA (Low-Rank Adaptation) fine-tune huge LLMs so cheaply?",
-      "answer": "Instead of updating all billions of base weights W0 (which requires massive optimizer GPU memory), LoRA freezes W0 and trains two tiny skinny matrices B (d x r) and A (r x d) with small rank r = 8 or 16, cutting trainable parameters by 100x to 500x while merging cleanly back into W0 at zero extra inference latency."
+      "answer": "LoRA freezes a base matrix and trains two smaller factors. For a 4,096 by 4,096 projection at rank eight, those factors contain 65,536 trainable values. The product can be merged into a compatible base matrix for serving."
     },
     {
       "question": "What is QLoRA?",
-      "answer": "QLoRA (Dettmers et al., 2023) compresses the frozen base weights W0 down to 4-bit NormalFloat (NF4) precision while training 16-bit LoRA adapters on top, letting a single 24GB–48GB GPU fine-tune a 65B+ parameter model!"
+      "answer": "QLoRA keeps the frozen model in a low-bit representation while training adapters. The original paper demonstrated a 65-billion-parameter model on a 48 GB GPU. Actual needs depend on sequence length, batch size, optimizer, overhead and offloading."
     },
     {
       "question": "What is the difference between RLHF (PPO) and DPO?",
-      "answer": "Classic RLHF trains a separate Reward Model on human preferences and runs online PPO reinforcement learning (holding up to 4 copies of the model in GPU RAM). DPO (Direct Preference Optimization) eliminates the separate Reward Model and PPO loop, optimizing preference pairs directly with a clean closed-form loss."
+      "answer": "A PPO-based RLHF pipeline can use a learned reward model to score generated replies. DPO trains directly on preference pairs relative to a reference policy. Actual memory use depends on how these components are implemented."
     },
     {
       "question": "Should I fine-tune an LLM or use RAG for my company's private documents?",
-      "answer": "Use RAG for up-to-date factual documents and citations (fine-tuning is poor for injecting volatile facts and risks hallucination). Use LoRA Fine-Tuning when you want to change HOW the model writes (strict JSON format, terse clinical style, low-latency small model distillation)."
+      "answer": "For changing facts, retrieve current authorized passages and verify the citations. If recurring style errors remain, test an adapter against a prompt-only baseline. Neither approach guarantees a correct answer."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "pt-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 13,
       "contentPath": "sections/01-story.mdx",
       "title": "Fine-Tuning, LoRA & RLHF Explained Visually"
     },
@@ -74,7 +74,7 @@
     }
   ],
   "order": 5,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 14,
   "difficulty": "intermediate",
   "previousChapterId": "llm-text-generation",
   "nextChapterId": "vector-databases",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-01T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

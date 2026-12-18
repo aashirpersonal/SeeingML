@@ -5,9 +5,9 @@
   "slug": "gradient-descent",
   "title": "Gradient Descent, Learning Rate & Adam Optimizer",
   "shortTitle": "Gradient Descent & Adam",
-  "tagline": "Explore a sculpted 3D topographic loss mountain: tune learning rates, race SGD vs. Momentum vs. Adam vs. AdamW, escape saddle passes, and schedule cosine decay.",
-  "overview": "An interactive 3D visual guide to Gradient Descent and modern Deep Learning optimizers. Click anywhere on five sculpted 3D loss terrains to race Vanilla SGD, Momentum, Adam, and AdamW, watch learning rates crawl or explode to NaN, escape saddle passes and decoy valleys, compare mini-batch noise, and explore Warmup + Cosine Decay schedules.",
-  "realWorldHook": "Imagine hiking down a fog-covered mountain in pitch darkness with only a spirit level under your boots. Take baby steps and you freeze before dawn; take giant leaps and you sail off a cliff. Gradient Descent + Adam is the smart guide that picks your exact stride.",
+  "tagline": "Can a step cross the valley floor and still lower the loss?",
+  "overview": "Try gradient descent on a 3D loss surface. Compare SGD, momentum and Adam, change the learning rate and test warmup and cosine decay.",
+  "realWorldHook": "Start on the same hill with two step sizes. Which one settles, and which one keeps crossing the bottom?",
   "layout": "visual-story",
   "isFlagship": true,
   "is3D": true,
@@ -22,59 +22,59 @@
     {
       "id": "gd-obj-2",
       "bloom": "analyse",
-      "text": "Explain why vanilla SGD zig-zags down elongated canyons and stalls on saddle passes, and how Momentum, Adam, and AdamW overcome ill-conditioned slopes."
+      "text": "Compare the paths of plain descent, momentum and Adam on a narrow valley and near a saddle."
     },
     {
       "id": "gd-obj-3",
       "bloom": "apply",
-      "text": "Contrast Full-Batch, Mini-Batch, and Batch-1 SGD in terms of GPU parallelism, gradient noise, and escaping shallow local minima."
+      "text": "Compare full batches, mini-batches and single examples in terms of memory, parallelism and gradient noise."
     },
     {
       "id": "gd-obj-4",
       "bloom": "evaluate",
-      "text": "Apply modern Warmup + Cosine Annealing learning rate schedules with AdamW to stabilize early updates and converge tightly late in training."
+      "text": "Compare how warmup, step decay and cosine schedules change the size of an update."
     }
   ],
   "faq": [
     {
       "question": "What is the difference between Adam and AdamW?",
-      "answer": "Classic Adam mixes L2 weight regularization directly into the gradient before dividing by the running squared gradient magnitude, which accidentally weakens regularization on weights with large gradients. AdamW (Loshchilov and Hutter, 2019) decouples weight decay so every weight shrinks by a clean fixed fraction on each step independently of the adaptive gradient update, making AdamW the standard default for modern LLMs and vision models."
+      "answer": "With an L2 penalty, Adam includes the penalty gradient in its moving averages. AdamW applies a separate shrinkage term proportional to the learning rate and weight decay."
     },
     {
       "question": "What is the difference between a local minimum and a saddle point in gradient descent?",
-      "answer": "A local minimum sits at the bottom of a bowl-shaped valley where every direction leads uphill, trapping plain gradient descent unless momentum or stochastic noise pushes it over the rim. A saddle point looks like a mountain pass where slope is zero at the center, uphill along some directions, and downhill along others; in high-dimensional neural networks, saddle points vastly outnumber local minima, and Adam or Momentum escape them cleanly while vanilla SGD stalls."
+      "answer": "A local minimum has no lower point nearby. At a saddle the gradient vanishes but nearby points can have either higher or lower loss. Momentum and noisy estimates can help movement without guaranteeing escape."
     },
     {
       "question": "What is Stochastic Gradient Descent (SGD) vs Mini-Batch Gradient Descent?",
-      "answer": "Batch Gradient Descent averages the gradient over the entire dataset before taking one slow step. Stochastic Gradient Descent (SGD) updates weights after a single example (fast but noisy), while Mini-Batch Gradient Descent averages 32 to 256 examples per step for GPU speed plus healthy exploration noise."
+      "answer": "Full batch uses all training examples per update. SGD samples examples, often one mini-batch at a time. Batch size affects noise, memory use and update frequency."
     },
     {
       "question": "What does the Adam optimizer do, and does it change the learning rate?",
-      "answer": "Adam combines Momentum (a smoothed velocity of past gradients) with RMSProp (dividing each weight's update by its recent squared gradient magnitude). That automatically gives every individual parameter its own adaptive effective step size, letting shallow axes speed up while steep walls stay calm."
+      "answer": "Adam scales a smoothed gradient for each coordinate using the square root of a smoothed squared gradient. A global learning rate still sets the overall scale."
     },
     {
       "question": "Does gradient descent always find the global minimum?",
-      "answer": "Only on convex bowl-shaped losses like Linear or Logistic Regression. Deep neural networks have non-convex surfaces with many valleys and saddle points, where mini-batch noise, Momentum, and Adam help escape flat saddles and settle into broad, well-generalizing minima."
+      "answer": "No. Even on a convex bowl, an excessive learning rate can send the iterates uphill. A stationary point on a non-convex loss may also be a saddle or a local minimum."
     },
     {
       "question": "What is Gradient Descent in simple terms?",
-      "answer": "Gradient Descent is an iterative algorithm that shrinks prediction error by repeatedly computing the slope (gradient) of the loss function and taking a small step in the opposite downhill direction: w_new = w_old - learning_rate * gradient."
+      "answer": "Gradient descent repeatedly measures the slope of the loss and takes a step in the opposite direction. The learning rate controls the step size. An excessively large step can increase the loss."
     },
     {
       "question": "Why does a learning rate that is too large make training explode?",
-      "answer": "When the learning rate exceeds twice the inverse curvature of the loss bowl, each step overshoots the bottom and lands even higher up the opposite wall than where it began, causing loss to bounce exponentially toward infinity (NaN)."
+      "answer": "In the bowl x², a rate above one increases the absolute value of each nonzero iterate. Large values can eventually exceed a number format’s range. A plot can also stop much earlier."
     },
     {
-      "question": "Why is Adam (or AdamW) the default optimizer in modern Deep Learning?",
-      "answer": "Adam combines two ideas at once: Momentum (smooths out noisy zig-zags using a moving average of past gradients) and adaptive per-weight scaling (divides steep directions by their running gradient magnitude while boosting gentle directions), converging rapidly out of the box with far less tuning than plain SGD."
+      "question": "When might Adam or AdamW help compared with SGD?",
+      "answer": "Adaptive scaling can help when gradient sizes differ between parameters. Compare performance against tuned SGD on the task you care about."
     },
     {
       "question": "Why do neural networks train on mini-batches (32 to 256) instead of the entire dataset at once?",
-      "answer": "Mini-batches fit cleanly inside GPU memory, saturate parallel matrix hardware, perform thousands of weight updates per epoch, and introduce gentle stochastic noise that helps escape sharp, poorly generalizing local minima."
+      "answer": "Mini-batches let a model update several times per epoch and share computation across examples. The best batch size depends on memory, hardware, model and learning rate. Measure both throughput and validation performance."
     },
     {
-      "question": "Why do modern LLMs and vision models use Learning Rate Warmup + Cosine Decay?",
-      "answer": "At step 0, weights are random and Adam's running variance estimates are still noisy, so starting at a high learning rate causes violent spikes; a brief linear Warmup stabilizes early steps, and Cosine Decay gradually shrinks steps late in training so parameters settle cleanly into the valley floor."
+      "question": "How can warmup and cosine decay change training?",
+      "answer": "A short warmup limits early updates. Cosine decay lowers the rate gradually later. Both the peak and duration need tuning."
     }
   ],
   "sections": [
@@ -82,7 +82,7 @@
       "id": "gd-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 11,
       "contentPath": "sections/01-story.mdx",
       "title": "Gradient Descent & Optimizers Explained Visually in 3D"
     },
@@ -96,13 +96,13 @@
     }
   ],
   "order": 4,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 12,
   "difficulty": "foundational",
   "previousChapterId": "backpropagation",
   "nextChapterId": "dropout-batch-normalisation",
   "seo": {
     "title": "Gradient Descent 3D & Adam Optimizer Guide | SeeingML",
-    "description": "Explore gradient descent in 3D: drop SGD, Momentum, Adam, and AdamW on sculpted loss mountains, escape saddle points, and tune cosine schedules.",
+    "description": "Try gradient descent on a 3D loss surface. Compare SGD, momentum and Adam, change the learning rate and test warmup and cosine decay.",
     "keywords": [
       "gradient descent",
       "gradient descent 3d",
@@ -119,11 +119,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/gradient-descent/",
     "ogTitle": "Gradient Descent 3D & Adam Optimizer Guide | SeeingML",
-    "ogDescription": "Explore gradient descent in 3D: drop SGD, Momentum, Adam, and AdamW on sculpted loss mountains, escape saddle points, and tune cosine schedules.",
+    "ogDescription": "Try gradient descent on a 3D loss surface. Compare SGD, momentum and Adam, change the learning rate and test warmup and cosine decay.",
     "ogImage": "https://seeingml.com/og/gradient-descent.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "Gradient Descent 3D & Adam Optimizer Guide | SeeingML",
-    "twitterDescription": "Explore gradient descent in 3D: drop SGD, Momentum, Adam, and AdamW on sculpted loss mountains, escape saddle points, and tune cosine schedules.",
+    "twitterDescription": "Try gradient descent on a 3D loss surface. Compare SGD, momentum and Adam, change the learning rate and test warmup and cosine decay.",
     "twitterImage": "https://seeingml.com/og/gradient-descent.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -135,5 +135,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-06T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

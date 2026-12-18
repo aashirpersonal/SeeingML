@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "ns-q1",
       "type": "multiple-choice",
-      "question": "Your salary column has 999 normal staff earning £30k to £70k plus 1 billionaire founder earning £12M. Which scaler keeps normal staff cleanly separated?",
+      "question": "For a neighbor search using weight and standardized distance, 998 orders range from 1 to 20 kg with a 10 kg interquartile range. Two weigh 5,000 kg. Which scale for weight is least sensitive to the two extremes?",
       "options": [
-        "Robust Scaling (Median and middle half / IQR), because Min-Max would crush all 999 staff between 0.000 and 0.005",
-        "Min-Max Normalization (0 to 1)",
-        "Dividing every value by £12M",
-        "Multiplying every value by 100"
+        "Median and interquartile range",
+        "Largest absolute weight",
+        "Minimum and maximum",
+        "Mean and standard deviation"
       ],
       "correct": 0,
-      "explanation": "Min-Max stretches 0 to 1 all the way to the single £12M maximum, squashing ordinary workers together. Robust Scaling centers on the median and scales by only the middle 50% of rows (IQR), so the billionaire cannot crush normal staff.",
+      "explanation": "The middle half of the distribution determines the interquartile range. The extreme weights have much more influence on the range and the standard deviation.",
       "linkedObjective": "ns-obj-2"
     },
     {
       "id": "ns-q2",
       "type": "multiple-choice",
-      "question": "Which model will behave identically whether you scale your numeric columns or leave them in raw pounds and years?",
+      "question": "You convert floor area from m² to cm² in both training and prediction data. Other features keep their units. With exact arithmetic and deterministic tie breaking, which model can reuse the same decisions by simply rescaling its split thresholds?",
       "options": [
-        "Random Forest / Decision Trees",
-        "K-Nearest Neighbors (KNN)",
-        "Ridge Regression (linear model with weight penalties)",
-        "Principal Component Analysis (PCA)"
+        "A distance-weighted neighbor model",
+        "A linear model with a fixed ridge penalty",
+        "A kernel SVM with a fixed distance scale",
+        "An axis-aligned decision tree"
       ],
-      "correct": 0,
-      "explanation": "Decision trees evaluate simple cutoff splits on one column at a time based only on sorted order, so stretching or shrinking a column's units never changes which rows go left or right.",
+      "correct": 3,
+      "explanation": "A positive conversion preserves ordering. Tree thresholds in the area column can move by the same factor. Distances and penalized weights can change in the other models.",
       "linkedObjective": "ns-obj-4"
     },
     {
       "id": "ns-q3",
       "type": "multiple-choice",
-      "question": "Why does scaling features speed up gradient descent in linear models and neural networks?",
+      "question": "Two features each have mean zero and standard deviation one. Their correlation is 0.99. Why can a squared-error regression still have a long, narrow valley?",
       "options": [
-        "It turns narrow, stretched mistake canyons into smooth circular bowls so steps move directly toward the lowest error instead of zigzagging",
-        "It deletes half the rows from memory",
-        "It converts classification into regression",
-        "It automatically sets the learning rate to 100"
+        "Dividing by the spread creates a squared-error minimum",
+        "Matching the two spreads forces independent directions",
+        "Standardizing each column leaves the correlation intact",
+        "Averaging each column removes the diagonal component"
       ],
-      "correct": 0,
-      "explanation": "Putting every column on a fair scale reshapes a narrow, stretched canyon into a smooth circular bowl, so each downhill step glides straight toward the lowest error instead of bouncing wildly side to side.",
+      "correct": 2,
+      "explanation": "Many pairs of coefficients make almost the same predictions when the inputs move together. Equalizing their scales leaves that relationship in place.",
       "linkedObjective": "ns-obj-3"
     },
     {
       "id": "ns-q4",
       "type": "true-or-false",
-      "statement": "To save time, it is fine to compute your scaling average, minimum, and maximum across the entire dataset before splitting into Practice (Training) and Unseen Test rows.",
-      "correct": false,
-      "explanation": "False! Computing scaling averages, minimums, or maximums on the whole dataset lets information from the Unseen Test rows leak into training. Always compute your scaling ruler on Practice (Training) rows only, then apply that frozen ruler to the Unseen Test rows.",
+      "statement": "In K-Nearest Neighbors using raw Euclidean distance, converting a customer income column from thousands of dollars (20 to 150) into raw dollars (20,000 to 150,000) while leaving age in years (20 to 70) unchanged can flip which neighbors rank as closest.",
+      "correct": true,
+      "explanation": "Euclidean distance squares raw coordinate differences, so expressing income in raw dollars instead of thousands magnifies squared income gaps by a million relative to age. Neighbor rankings then follow income almost exclusively and can flip which points are closest.",
       "linkedObjective": "ns-obj-1"
     }
   ]

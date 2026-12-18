@@ -95,7 +95,7 @@ export function EncoderDecoderFamilyLab() {
                 onClick={() => setSelected(f.id)}
                 className={`min-h-[42px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-2 text-xs font-semibold transition-colors ${
                   isSelected
-                    ? 'border-transparent text-white'
+                    ? 'border-transparent text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                 }`}
                 style={isSelected ? { background: f.accent } : undefined}

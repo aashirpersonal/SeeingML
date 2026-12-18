@@ -1,11 +1,11 @@
 import { useId, useState } from 'react';
 
 const ROOMS = [
-  { w: 4, l: 4, truePrice: 160, linPred: 190 },
-  { w: 10, l: 2, truePrice: 200, linPred: 250 },
-  { w: 6, l: 6, truePrice: 360, linPred: 310 },
-  { w: 9, l: 7, truePrice: 630, linPred: 510 },
-  { w: 12, l: 8, truePrice: 960, linPred: 790 },
+  { w: 4, l: 4, truePrice: 160 },
+  { w: 10, l: 2, truePrice: 200 },
+  { w: 6, l: 6, truePrice: 360 },
+  { w: 9, l: 7, truePrice: 630 },
+  { w: 12, l: 8, truePrice: 960 },
 ] as const;
 
 const fmtHour = (h: number) => `${String(h).padStart(2, '0')}:00`;
@@ -50,11 +50,14 @@ export function CyclicalTimeLab() {
 
   const circleDist = Number(Math.hypot(sinA - sinB, cosA - cosB).toFixed(2));
 
-  const avgMissK = addAreaFeature
-    ? 0
-    : Math.round(
-        ROOMS.reduce((acc, rm) => acc + Math.abs(rm.linPred - rm.truePrice), 0) / ROOMS.length,
-      );
+  // The additive rule matches the price and both per-metre rates at 8 m × 5 m.
+  // Both rules predict in £k using dimensions alone.
+  const estimates = ROOMS.map((room) => {
+    const { w, l } = room;
+    const pred = addAreaFeature ? 10 * w * l : 50 * w + 80 * l - 400;
+    return { ...room, pred, diff: pred - room.truePrice };
+  });
+  const avgMissK = estimates.reduce((sum, room) => sum + Math.abs(room.diff), 0) / estimates.length;
 
   const clockTakeaway =
     linearDiff === 0
@@ -64,8 +67,8 @@ export function CyclicalTimeLab() {
         : `Between ${fmtHour(hourA)} and ${fmtHour(hourB)}, the raw number line (${linearDiff} hour${linearDiff === 1 ? '' : 's'}) and the true clock gap (${trueClockGap} hour${trueClockGap === 1 ? '' : 's'}) agree because they do not cross midnight. Drag one slider near 23:00 and the other near 01:00 to see why Clock Rim Coordinates (sin, cos) matter!`;
 
   const areaTakeaway = addAreaFeature
-    ? 'Aha! Once you give the same simple straight-line model one combined clue (Area = Width × Length), its average price miss drops from £84k all the way to £0 exact across every room. Smarter clues beat raw columns!'
-    : `Without a combined Area column, a straight-line model can only add Width and Length separately, missing room prices by £${avgMissK}k on average (up to £170k off on the largest room!). Click "+ Add Combined Clue: Area = Width × Length" above to fix it.`;
+    ? 'At £10k per square metre, an extra metre of width adds £40k to a 4 m long room and £80k to an 8 m long room. The area rule matches every example because we used that rule to set the prices.'
+    : 'The first rule adds £50k for each extra metre of width, whatever the length. Find the largest absolute miss. What should an extra metre of width be worth in that room?';
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -87,7 +90,7 @@ export function CyclicalTimeLab() {
             aria-pressed={tab === 'clock'}
             onClick={() => setTab('clock')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
-              tab === 'clock' ? 'bg-[var(--color-accent)] text-white' : 'text-[var(--color-text-muted)]'
+              tab === 'clock' ? 'bg-[var(--color-accent)] text-[var(--color-bg)]' : 'text-[var(--color-text-muted)]'
             }`}
           >
             1. Cyclical Clock (sin, cos)
@@ -97,7 +100,7 @@ export function CyclicalTimeLab() {
             aria-pressed={tab === 'area'}
             onClick={() => setTab('area')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
-              tab === 'area' ? 'bg-[var(--color-accent)] text-white' : 'text-[var(--color-text-muted)]'
+              tab === 'area' ? 'bg-[var(--color-accent)] text-[var(--color-bg)]' : 'text-[var(--color-text-muted)]'
             }`}
           >
             2. Combining Clues (Width × Length)
@@ -327,7 +330,7 @@ export function CyclicalTimeLab() {
               className={`min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border px-4 py-1.5 text-xs font-semibold transition-colors ${
                 addAreaFeature
                   ? 'border-[var(--color-domain-4)] bg-[var(--color-tip-subtle)] text-[var(--color-domain-4)]'
-                  : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)]'
+                  : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)] hover:bg-[var(--color-accent-hover)]'
               }`}
             >
               {addAreaFeature
@@ -336,13 +339,18 @@ export function CyclicalTimeLab() {
             </button>
 
             <span className="font-mono text-xs text-[var(--color-text-muted)]">
-              Average Price Miss:{' '}
+              Mean absolute miss:{' '}
               <strong className={addAreaFeature ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}>
-                {addAreaFeature ? '£0 exact!' : `£${avgMissK}k miss`}
+                £{avgMissK}k
               </strong>
             </span>
           </div>
 
+          <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+            {addAreaFeature
+              ? 'Price in £k = 10 × width × length.'
+              : 'Price in £k = 50 × width + 80 × length − 400. This example rule matches an 8 m by 5 m room worth £400k.'}
+          </p>
           <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]">
             <table className="w-full text-left text-xs">
               <thead>
@@ -352,13 +360,11 @@ export function CyclicalTimeLab() {
                   {addAreaFeature && <th className="px-3 py-2 text-[var(--color-domain-4)]">Area (W × L)</th>}
                   <th className="px-3 py-2">True Price</th>
                   <th className="px-3 py-2">Model Guess</th>
-                  <th className="px-3 py-2">Price Miss</th>
+                  <th className="px-3 py-2">Guess − price</th>
                 </tr>
               </thead>
               <tbody>
-                {ROOMS.map((rm, i) => {
-                  const pred = addAreaFeature ? rm.truePrice : rm.linPred;
-                  const diff = pred - rm.truePrice;
+                {estimates.map(({ pred, diff, ...rm }, i) => {
                   return (
                     <tr key={i} className="border-b border-[var(--color-border-subtle)] font-mono last:border-b-0">
                       <td className="px-3 py-2 text-[var(--color-text)]">{rm.w}m</td>

@@ -4,49 +4,49 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Three quick real-world engine scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "lle-q1",
       "type": "multiple-choice",
-      "question": "A teammate runs Llama 3.3 70B (4-bit) via Ollama on a Mac Studio M4 Max (128 GB) and notices your identical Mac Studio generates tokens roughly 20% faster on the exact same model size. Why is yours faster, and what changed?",
+      "question": "LM Studio and Ollama both use llama.cpp with the same model. LM Studio displays the first word sooner. Which observation would isolate a display delay?",
       "options": [
-        "Ollama wraps Metal llama.cpp underneath, whereas switching to Apple MLX (via mlx-lm or LM Studio's MLX backend) runs zero-copy fused Metal shaders over Unified Memory for a ~15% to 25% boost",
-        "Ollama secretly runs the model on a cloud server over Wi-Fi, adding internet latency to every word",
-        "Apple MLX deletes half of the Transformer layers so the model finishes faster",
-        "Ollama uses EXL3 CUDA trellis quantization, which slows down macOS displays"
+        "The apps use the same context limit",
+        "Only one model was already loaded",
+        "One template includes a longer system message",
+        "Tokens reach both clients together, but one client buffers them"
       ],
-      "correct": 0,
-      "explanation": "Ollama is a friendly wrapper over llama.cpp's Metal backend. Apple MLX compiles fused Metal shaders directly over Apple Silicon's zero-copy Unified Memory, consistently running ~15% to 25% faster than Metal GGUF on M1 through M5 Macs.",
+      "correct": 3,
+      "explanation": "A client can wait to paint a chunk of text. Matching arrival times isolate that wait. Loading and template differences can change when the server produces the tokens.",
       "linkedObjective": "lle-obj-3"
     },
     {
       "id": "lle-q2",
       "type": "multiple-choice",
-      "question": "You want to run a 35B sparse MoE model (21.2 GB at 4-bit) on a gaming PC with an 8 GB RTX 4060 and 32 GB DDR5 RAM. Naive layer offloading crawls at single-digit tok/s. Which engine architecture specifically fixes this bottleneck, and how?",
+      "question": "A token needs two experts. Strata runs one on the GPU and one on the CPU in its split Qwen3.6 path. Why can a faster GPU make little difference?",
       "options": [
-        "Strata (or llama.cpp with ClassLRU): it pins attention and shared layers in VRAM, dynamically caches the hottest Zipfian routed experts in remaining VRAM, and streams cold misses asynchronously from pinned DDR5 RAM over PCIe DMA",
-        "ExLlamaV3, because EXL3 automatically expands an 8 GB GPU into 64 GB of physical VRAM",
-        "Apple MLX, because Thunderbolt 5 works inside standard Windows PCIe graphics slots",
-        "Switching from Q4_K_M to FP32 Safetensors so the GPU has cleaner decimals to read"
+        "The layer must also wait for the host expert’s result",
+        "The model must reload every expert for each token",
+        "The CPU always chooses the next token before the GPU runs",
+        "The two processors each generate a separate reply"
       ],
       "correct": 0,
-      "explanation": "Sparse MoEs repeatedly hit a small hot subset of routed experts. Strata's 3-tier hot-expert GPU LRU cache + pinned DDR5 async PCIe DMA (and llama.cpp's ClassLRU --moe-cache-mib) keep active computation inside VRAM instead of moving whole layers over PCIe.",
+      "explanation": "Both expert outputs contribute to one hidden state. If the host expert finishes last, making the GPU expert finish earlier may leave the layer waiting just as long.",
       "linkedObjective": "lle-obj-4"
     },
     {
       "id": "lle-q3",
       "type": "multiple-choice",
-      "question": "Match three specialized rigs to their strongest local engine: (A) an RTX 5090 32 GB chasing peak single-user speed with NVFP4 + DFlash2, (B) a 24 GB RTX 4090 where a dense 32B model fits 100% in VRAM at exact 4.0 bpw, and (C) a Linux server with 1x 32 GB GPU + 512 GB dual-socket Xeon AMX RAM running 671B DeepSeek-R1.",
+      "question": "You want to isolate the effect of changing engines for 16,000-token code reviews. Which test is the fairest?",
       "options": [
-        "(A) Basalt, (B) ExLlamaV3, and (C) KTransformers",
-        "(A) Apple MLX, (B) KTransformers, and (C) Ollama",
-        "(A) Ollama, (B) Strata, and (C) ExLlamaV3",
-        "All three should run vLLM with FP32 because local engines cannot run on Linux"
+        "Match file sizes and test different code samples",
+        "Match model names and use each runner’s defaults",
+        "Match weights, prompts, GPU and cache precision",
+        "Match hardware and compare different context limits"
       ],
-      "correct": 0,
-      "explanation": "Basalt pairs Blackwell native NVFP4 Tensor Cores with DFlash2 speculative decoding; ExLlamaV3 delivers elite CUDA speed and fractional EXL3 quality when 100% fits in NVIDIA VRAM; and KTransformers pairs GPU MLA attention with NUMA-pinned dual-socket Xeon AMX / EPYC experts for 671B frontier MoEs.",
+      "correct": 2,
+      "explanation": "Keep everything except the engine fixed where possible. Repeat trials and report prompt time and output rate separately. Document any unavoidable differences.",
       "linkedObjective": "lle-obj-5"
     }
   ]

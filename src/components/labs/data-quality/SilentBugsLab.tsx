@@ -283,7 +283,7 @@ export function SilentBugsLab() {
                       key={r.row}
                       className={`border-b border-[var(--color-border-subtle)] transition-opacity ${
                         isRemoved
-                          ? 'bg-[var(--color-bg-subtle)] line-through opacity-45'
+                          ? 'bg-[var(--color-bg-subtle)] line-through'
                           : r.isDupLeak
                             ? 'bg-[color-mix(in_srgb,var(--color-domain-6)_13%,transparent)]'
                             : r.isDupSource && !fixed

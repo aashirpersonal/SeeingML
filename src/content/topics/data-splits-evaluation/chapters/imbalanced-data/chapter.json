@@ -5,9 +5,9 @@
   "slug": "imbalanced-data",
   "title": "Precision, Recall, F1 Score & Imbalanced Data",
   "shortTitle": "Precision, Recall & F1",
-  "tagline": "Why 99% accuracy can hide a totally broken model, how Precision, Recall, F1, and PR curves expose the truth, and what fixes actually work.",
-  "overview": "An interactive visual guide to imbalanced datasets and classification metrics. Experience the 99% accuracy paradox on a 1,000-patient clinic, drag decision thresholds across a live confusion matrix for Precision, Recall, and F1, see why ROC curves stay deceptively rosy while PR curves drop on rare classes, and compare threshold tuning, class weights, and leak-free SMOTE.",
-  "realWorldHook": "In a cancer screening clinic where 99% of scans are healthy, a lazy model that ignores the image and shouts 'Healthy!' every single time scores 99% accuracy while missing every single patient who needs care.",
+  "tagline": "Which alerts would you investigate first? Change how common a condition is and see what happens to false alarms.",
+  "overview": "A classifier scores 99% accuracy on a rare condition. Count what it missed, adjust the decision threshold and compare ROC with precision-recall curves.",
+  "realWorldHook": "In a fictional screening exercise, ten patients in a thousand have a condition. What does a score of 99% actually establish?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -15,7 +15,7 @@
     {
       "id": "imb-obj-1",
       "bloom": "understand",
-      "text": "Explain the Accuracy Paradox and why headline accuracy breaks whenever one class makes up less than 10% of the data."
+      "text": "Identify how a majority-class prediction can have high accuracy while missing every rare case."
     },
     {
       "id": "imb-obj-2",
@@ -36,7 +36,7 @@
   "faq": [
     {
       "question": "What is precision and recall in machine learning?",
-      "answer": "Precision asks: of all the items your model flagged as positive, how many were truly positive (TP / (TP + FP))? Recall asks: of all the real positives that existed, how many did your model catch (TP / (TP + FN))? Raising the alarm threshold boosts precision while lowering recall, and lowering it does the reverse."
+      "answer": "Precision is the share of alarms that are correct. Recall is the share of real cases the model catches. If a clinic flags 20 patients and catches 8 of 10 cases, precision is 40% and recall is 80%."
     },
     {
       "question": "What is the difference between accuracy, precision, recall, and F1 score?",
@@ -47,16 +47,16 @@
       "answer": "The Accuracy Paradox happens on imbalanced datasets when a trivial model that always predicts the majority class gets a high accuracy score (such as 99% when 1% of rows are fraud or disease) despite catching zero real positive cases."
     },
     {
-      "question": "What is the difference between Precision and Recall?",
-      "answer": "Precision asks: out of every case the model flagged, how many were genuinely positive? Recall asks: out of all genuinely positive cases that existed, how many did the model catch? Raising the threshold boosts Precision; lowering it boosts Recall."
+      "question": "Does raising the threshold always improve precision?",
+      "answer": "No. If your two highest scores are a false alarm followed by a genuine case, keeping only the top score drops precision from one half to zero. Raising a fixed model's threshold cannot increase recall."
     },
     {
       "question": "What does F1-Score measure?",
-      "answer": "F1-Score is the harmonic mean of Precision and Recall. Unlike a simple average, the harmonic mean collapses toward zero if either Precision or Recall is terrible, making it impossible to cheat by flagging everything or flagging nothing."
+      "answer": "F1 is the harmonic mean of precision and recall. If either is low, it pulls F1 down. Because F1 ignores true negatives and does not assign costs to individual errors, check actual alert counts before choosing a cutoff."
     },
     {
       "question": "Should I use ROC-AUC or PR-AUC for imbalanced data?",
-      "answer": "Prefer the Precision-Recall curve (PR-AUC / Average Precision) when the positive class is rare (for example, under 5%). ROC curves divide false alarms by the huge pool of healthy negatives, making a flood of false positives look tiny."
+      "answer": "Use the precision-recall curve to compare how many alerts are correct at the recall you need. ROC-AUC measures ranking. Average precision summarizes precision over recall increments and can differ from a trapezoidal area."
     },
     {
       "question": "Should I always use SMOTE on imbalanced datasets?",
@@ -68,7 +68,7 @@
       "id": "imb-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "Imbalanced Data, Precision & Recall Explained Visually"
     },
@@ -82,13 +82,13 @@
     }
   ],
   "order": 4,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 11,
   "difficulty": "foundational",
   "previousChapterId": "cross-validation",
   "nextChapterId": null,
   "seo": {
-    "title": "Precision vs Recall, F1 Score & Imbalanced Data | SeeingML",
-    "description": "Beat the 99% accuracy trap: drag thresholds on a live confusion matrix, compare precision vs recall, F1 score, and ROC vs PR curves interactively.",
+    "title": "Precision, Recall and F1 for Imbalanced Data | SeeingML",
+    "description": "A classifier scores 99% accuracy on a rare condition. Count what it missed, adjust the decision threshold and compare ROC with precision-recall curves.",
     "keywords": [
       "precision vs recall",
       "f1 score",
@@ -100,12 +100,12 @@
       "smote"
     ],
     "canonicalUrl": "https://seeingml.com/learn/imbalanced-data/",
-    "ogTitle": "Precision vs Recall, F1 Score & Imbalanced Data | SeeingML",
-    "ogDescription": "Beat the 99% accuracy trap: drag thresholds on a live confusion matrix, compare precision vs recall, F1 score, and ROC vs PR curves interactively.",
+    "ogTitle": "Precision, Recall and F1 for Imbalanced Data | SeeingML",
+    "ogDescription": "A classifier scores 99% accuracy on a rare condition. Count what it missed, adjust the decision threshold and compare ROC with precision-recall curves.",
     "ogImage": "https://seeingml.com/og/imbalanced-data.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Precision vs Recall, F1 Score & Imbalanced Data | SeeingML",
-    "twitterDescription": "Beat the 99% accuracy trap: drag thresholds on a live confusion matrix, compare precision vs recall, F1 score, and ROC vs PR curves interactively.",
+    "twitterTitle": "Precision, Recall and F1 for Imbalanced Data | SeeingML",
+    "twitterDescription": "A classifier scores 99% accuracy on a rare condition. Count what it missed, adjust the decision threshold and compare ROC with precision-recall curves.",
     "twitterImage": "https://seeingml.com/og/imbalanced-data.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -117,5 +117,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

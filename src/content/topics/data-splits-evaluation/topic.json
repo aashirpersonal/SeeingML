@@ -22,7 +22,7 @@
     "cross-validation",
     "imbalanced-data"
   ],
-  "estimatedMinutes": 34,
+  "estimatedMinutes": 44,
   "difficulty": "foundational",
   "prerequisites": [
     {

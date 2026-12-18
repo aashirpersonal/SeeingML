@@ -4,47 +4,50 @@ chapterId: "vectors-dot-products"
 type: "narrative"
 order: 1
 title: "Vectors, Norms & Dot Products Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
   - "A vector is two views of the same thing: a list of numbers like [4, 3] and an arrow on a map walking 4 steps East and 3 steps North with straight-line length 5."
   - "Adding vectors walks two trips tip-to-tail; multiplying by a plain number (a scalar) stretches, shrinks, or flips the arrow 180 degrees when negative."
-  - "The Dot Product multiplies matching slots and adds them up, measuring how much two arrows point the same way: positive together, exact 0 at a 90-degree right angle, and negative when opposing."
-  - "Three rulers measure or standardize any vector: Straight-Line length (L2), City-Block length (L1, adding absolute steps), and shrinking to a Unit Vector of length 1.0 to compare pure direction."
+  - "The dot product multiplies matching coordinates and sums them. For two nonzero vectors it is positive for angles below 90°, zero at 90° and negative for angles above 90° up to 180°."
+  - "L2 measures straight-line distance. L1 adds absolute steps. Unit normalization rescales a nonzero arrow to length one."
 ---
 
+import exampleVectorsDotProductsPy from './vectors-dot-products.py?raw';
 import { VectorArrowLab } from '@components/labs/vectors/VectorArrowLab';
 import { VectorAddScaleLab } from '@components/labs/vectors/VectorAddScaleLab';
 import { DotProductAngleLab } from '@components/labs/vectors/DotProductAngleLab';
 import { VectorNormsMlLab } from '@components/labs/vectors/VectorNormsMlLab';
 
-Imagine texting a friend walking directions from a coffee shop to a park: **"Walk 4 blocks East, then 3 blocks North."** You can write those directions as a tiny list of two numbers, **`[4, 3]`**, or you can draw a straight arrow on a city map pointing from the coffee shop right to the park.
+A **vector** is an ordered list of numbers. On a city map, `[4, 3]` means four blocks east and three north. Draw an arrow from the coffee shop to the park and those two numbers give its direction and length.
 
-Those two pictures describe the exact same object. Mathematicians call it a **vector**: a list of numbers that is *also* a geometric arrow with a direction and a **length** (also called its **magnitude**). How long is that straight crow-flies arrow from `[0, 0]` to `[4, 3]`? By the classic right-triangle rule (Pythagoras), square each step, add them together, and take the square root: `sqrt(4^2 + 3^2) = sqrt(25) = 5` blocks. (In math books, people often write the length of arrow `v` using double bars: `||v||`.)
+Walking the grid takes **seven blocks**. Flying straight there takes **five**, because four and three are the short sides of a 3-4-5 triangle. These are two ways to measure the size of the same vector.
 
-Why does this matter for machine learning? Computers cannot "see" a house, a song, or a movie review directly, so every ML system turns each item into a numbered list (a vector) like `[size, bedrooms]` or `[action_score, comedy_score]`. Once data becomes arrows on a map, simple geometry unlocks almost everything models do.
+A film can have coordinates too, such as `[action, comedy]`. Later you’ll compare it with your taste using a **dot product**, a sum of matching coordinates multiplied in pairs.
 
-Slide the **East/West** and **North/South** steps below (try negative numbers to walk West or South!) and watch the list of numbers, the map arrow, and its straight-line length move together.
+First change the eastward step from 4 to −4 and keep the northward step at 3. Which changes, the arrow’s direction, its straight-line length or both?
 
 <div id="vector-arrow" class="scroll-mt-24"></div>
 
 <VectorArrowLab client:load />
 
+The arrow now ends west of the start. Its straight-line length is still five blocks because (−4)² and 4² are both 16. Reversing just the east–west component reflects the trip across the north–south axis.
+
 ---
 
 ## Adding arrows & flipping direction
 
-Once information lives as arrows on a map, two everyday moves build most of the math inside machine learning:
+A shortcut combines two trips. Changing a map’s scale stretches every trip by the same factor. Both operations work coordinate by coordinate.
 
-- **Adding two trips (`u + v`), called Vector Addition:** Suppose you first walk along trip **`u`** (`[3, 2]`), and from where you land, you walk along a second trip **`v`** (`[2, -3]`). Putting the tail of the second arrow onto the tip of the first ("tip-to-tail") lands you at the exact same spot as adding matching slots: `[3 + 2, 2 + (-3)] = [5, -1]`.
-- **Stretching, shrinking, or flipping (`c · u`), called Scalar Multiplication:** In vector math, a plain single number like `2`, `0.5`, or `-1` is called a **scalar** (because it scales an arrow). Multiply an arrow by `2` to double its length, or by `0.5` to cut it in half. Multiply by a **negative scalar** like `-0.5` or `-1`, and the minus sign **flips the arrow 180 degrees** to point in the exact opposite direction!
+- **Vector addition.** Walk `[3, 2]` and then `[2, −3]`. Start the second arrow at the tip of the first. Your combined trip is `[3 + 2, 2 − 3] = [5, −1]`.
+- **Scalar multiplication.** Multiply every coordinate of `[3, 2]` by one number, a **scalar**. Doubling gives `[6, 4]`. Multiplying by −1 gives `[−3, −2]`, the return trip. Both coordinates change sign.
 
-That negative-scalar flip shows up constantly when models learn: in a training loop called **Gradient Descent**, a model multiplies an uphill direction arrow by a small negative scalar (like `-0.1`) to take a smooth step in the opposite, downhill direction.
+**Gradient descent** combines both moves. If the uphill gradient is `[3, 2]`, scaling it by −0.1 gives a downhill step of `[−0.3, −0.2]`. Add that step to weights `[1, 1]` and the new weights are `[0.7, 0.8]`. A residual connection in a neural network also adds an update to an existing vector.
 
 Try both modes below. First move the second trip **`v`** in **Add Two Trips** mode to see the combined green shortcut update live. Then switch to **Stretch or Flip** mode and drag the scalar `c` smoothly across zero!
 
 <div id="vector-add-scale" class="scroll-mt-24"></div>
 
-<VectorAddScaleLab client:load />
+<VectorAddScaleLab client:visible={{ rootMargin: '600px' }} />
 
 ---
 
@@ -52,9 +55,9 @@ Try both modes below. First move the second trip **`v`** in **Add Two Trips** mo
 
 Suppose your movie taste is scored on two traits, `[Action, Comedy]`, giving you the taste arrow **`u = [4, 0]`** (pure Action fan). When a recommendation system inspects a new movie's arrow **`v`**, how does it score whether the movie matches your taste?
 
-It uses the **Dot Product** (written `u · v`): **multiply the matching slots of both lists and add them up**, `(u1 × v1) + (u2 × v2)`.
+To compute the [dot product](https://textbooks.math.gatech.edu/ila/dot-product.html) `u · v`, multiply matching coordinates and add the results. For two coordinates the result is `(u1 × v1) + (u2 × v2)`.
 
-Here is the geometric magic behind that tiny arithmetic recipe: multiplying matching slots and adding them up ALWAYS equals **`(length of u) × (length of v) × cos(angle)`**. Think of **`cos(angle)`** (the cosine of the angle between the two arrows) as a simple alignment dial running from **`-1`** to **`+1`**:
+For two **nonzero** arrows this also equals `(length of u) × (length of v) × cos(angle)`. Hold both lengths fixed while you change the angle.
 
 - **`cos(0°) = +1`** when both arrows point the exact **same way**, producing the biggest positive score.
 - **`cos(90°) = 0`** when they meet at a clean **right angle**, producing exact **`0`**.
@@ -64,48 +67,65 @@ Geometrically, multiplying the length of `v` by `cos(angle)` tells you **how far
 
 <div id="dot-product" class="scroll-mt-24"></div>
 
-<DotProductAngleLab client:load />
+<DotProductAngleLab client:visible={{ rootMargin: '600px' }} />
 
-Notice **`90°`**, which mathematicians call **perpendicular** (or **orthogonal**): whenever two non-zero arrows meet at a right angle, `cos(90°) = 0`, so their Dot Product equals exact **`0.0`**. They share zero directional alignment, which is why neural networks and [Self-Attention](/learn/self-attention/) heads rely on dot products to test whether two patterns agree, oppose each other, or are completely unrelated.
+At 90°, two nonzero vectors are **orthogonal** and their dot product is zero. That tells us about their coordinates. What a zero score means for a movie or a [Self-Attention](/learn/self-attention/) head depends on what those coordinates represent.
 
 ---
 
 ## Measuring vector length in ML: L1 vs. L2 vs. Unit Vectors
 
-In math and machine learning, any ruler for measuring the size of a vector is called a **norm**. Depending on the task, you choose one of three simple rulers:
+A [norm](https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html) measures length. The same journey has two useful lengths, depending on whether you can fly straight to the park or need to follow a street grid.
 
 1. **Straight-Line Length (`L2` norm, also called Euclidean length):** The direct crow-flies distance from our map example. Square every coordinate, add them up, and take the square root. Because squaring turns negative steps positive, the arrow `[3, -4]` (3 blocks East, 4 blocks South) has straight-line length `sqrt(3^2 + (-4)^2) = sqrt(9 + 16) = 5.0`.
 2. **City-Block Length (`L1` norm, also called Manhattan length):** Imagine a taxi that must follow the street grid instead of cutting diagonally through buildings. You add up the **absolute value** of each step (dropping minus signs, since walking 4 blocks South is still 4 blocks walked!). For `[3, -4]`, the city-block distance is `|3| + |-4| = 3 + 4 = 7.0`.
-3. **Unit Vector (shrinking any arrow to length `1.0`):** Sometimes you only care about *which way* an arrow points, not how long it is (for example, matching a short product review to a long article on the exact same topic). Dividing every coordinate of a vector by its `L2` straight-line length keeps its **exact same direction** while setting its length to **`1.0`**. For `v = [3, 4]` (whose `L2` length is `5.0`), dividing each slot by `5.0` gives the **unit vector `[0.6, 0.8]`**. Better still: when two arrows are both unit vectors of length `1.0`, their Dot Product becomes `1 × 1 × cos(angle) = cos(angle)`, a pure direction score called **Cosine Similarity**.
 
-Pick a vector below (be sure to test **`[3, -4]`**!) and click through all three rulers to see the straight diagonal, the city-block L-path, and the length-1 unit circle side by side.
+What if the entries are **forecast errors**? Compare `[3, −4]` with `[0, 6]`. The second forecast wins on L1, with 6 against 7. The first wins on L2, with 5 against 6. Squaring makes the single large miss especially expensive. [Lasso and Ridge](/learn/overfitting-underfitting/) apply related costs to the **weights**. Lasso penalizes L1 and can set some entries to zero. Ridge penalizes squared L2.
+
+
+Pick `[3, -4]` below. Can you predict both lengths before switching views? Then try **unit normalization**. Dividing each coordinate by the L2 length gives a unit arrow with the same direction. This operation requires a nonzero vector.
+
+Compare two movies, `[2, 0]` and `[3, 4]`, against your taste `[4, 0]`. Their raw dot products are 8 and 12. Which wins if you compare [cosine similarity](/learn/similarity-distance/) instead? After [normalizing both inputs](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html), the scores are 1 and 0.6. The first movie wins on direction alone.
 
 <div id="vector-norms" class="scroll-mt-24"></div>
 
-<VectorNormsMlLab client:load />
+<VectorNormsMlLab client:visible={{ rootMargin: '600px' }} />
+
+### Dot product vs vector projection
+
+Put the film at `[3, 4]` and your taste at `[4, 0]`. The dot product is 12. What would it mean to draw an arrow 12 units along your taste direction? The film itself is only five units from the origin. The number 12 still includes the length of the taste vector.
+
+First turn your taste into a **unit vector** by dividing by four. The result is `[1, 0]`. Now the dot product with the film is 3. This is the signed length of the film's shadow on that direction. Multiply the length by the unit vector to get the projected vector `[3, 0]`. Subtract it from the film to find the remainder `[0, 4]`.
+
+Three useful checks follow.
+
+- The remainder has dot product zero with the taste vector. It points perpendicular to the chosen axis.
+- The squared lengths add up. The projected part contributes 9 and the remainder contributes 16, matching the film's squared length of 25.
+- Doubling the taste vector doubles the raw dot product, but the projected arrow stays in place. The direction stayed the same.
+
+Now tilt the taste arrow to `[4, 3]`. Both film traits matter. The raw score for `[3, 4]` is 3 × 4 + 4 × 3 = 24. Divide by the taste length of 5 for a signed projection of **4.8**. Multiplying by the unit direction `[0.8, 0.6]` puts the projected point at `[3.84, 2.88]`. Check the leftover `[−0.84, 1.12]` against the taste arrow. The two products, −3.36 and 3.36, cancel exactly.
+
+### What if a dot product is negative or zero?
+
+Keep the tilted direction `[4, 3]` for one more test. A film at `[−3, 4]` has a dot product of −12 + 12 = 0, so its shadow lands at the origin. Now return to the horizontal taste arrow `[4, 0]`. The same film casts its shadow on the opposite side of the origin from that arrow. Its signed projection is −3 and the length of that projected arrow is 3. A zero vector creates a separate problem. It gives a dot product of zero with everything, yet it has no direction to project onto. Check for zero length before computing cosine similarity or dividing by a norm.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Algebraic & Geometric Dot Product Equivalence, Cauchy-Schwarz & Lp Norms" tag="Thesis / Reference">
-  **1. Algebraic vs. Geometric Dot Product:** For any <InlineMath latex="\mathbf{u}, \mathbf{v} \in \mathbb{R}^d" /> separated by angle <InlineMath latex="\theta" />, the Law of Cosines proves exact equivalence between the coordinate sum and the projection shadow:
+  **Coordinate and geometric forms.** For two nonzero vectors in the same real Euclidean space, the law of cosines relates their dot product to the angle between them.
 
   <MathBlock latex="\mathbf{u}^\top \mathbf{v} = \sum_{i=1}^{d} u_i v_i = \|\mathbf{u}\|_2\,\|\mathbf{v}\|_2 \cos\theta" />
 
   By the **Cauchy-Schwarz inequality**, <InlineMath latex="|\mathbf{u}^\top \mathbf{v}| \le \|\mathbf{u}\|_2 \|\mathbf{v}\|_2" />, guaranteeing Cosine Similarity <InlineMath latex="\cos\theta = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{u}\|_2 \|\mathbf{v}\|_2} \in [-1, +1]" />.
 
-  **2. <InlineMath latex="L_p" /> Vector Norms:** The general family <InlineMath latex="\|\mathbf{v}\|_p = \left(\sum_{i=1}^{d} |v_i|^p\right)^{1/p}" /> unifies Manhattan (<InlineMath latex="p=1" />), Euclidean (<InlineMath latex="p=2" />), and Chebyshev max-norm (<InlineMath latex="p=\infty" />).
+  **Vector norms.** For <InlineMath latex="1 \le p < \infty" />, the formula <InlineMath latex="\|\mathbf{v}\|_p = \left(\sum_{i=1}^{d} |v_i|^p\right)^{1/p}" /> includes Manhattan length at p = 1 and Euclidean length at p = 2. As p grows without bound, the length tends to the largest absolute coordinate, the Chebyshev norm.
 </DeepDive>
 
-<DeepDive title="See Vector Norms & Dot Products in NumPy" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
+<DeepDive title="Compute two lengths and a cosine" tag="Python">
 
-u = np.array([4.0, 0.0])
-v = np.array([2.83, 2.83])
+  Scale the second vector by two and predict which outputs will double. Uses NumPy.
 
-dot = np.dot(u, v)                             # 11.32
-l2_v = np.linalg.norm(v, ord=2)                # 4.00
-l1_v = np.linalg.norm(v, ord=1)                # 5.66
-cos_sim = dot / (np.linalg.norm(u) * l2_v)     # 0.71 (cos 45 deg)`}</CodeBlock>
+<CodeBlock language="python" filename="vectors-dot-products.py">{exampleVectorsDotProductsPy}</CodeBlock>
 </DeepDive>
 
 ---

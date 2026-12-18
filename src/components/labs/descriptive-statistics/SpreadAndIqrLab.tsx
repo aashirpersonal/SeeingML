@@ -6,19 +6,26 @@ const H = 228;
 const PAD = { top: 24, right: 24, bottom: 40, left: 24 };
 const PW = W - PAD.left - PAD.right;
 
+// Reflect rounded values in pairs to keep the example mean exactly 25 minutes.
+function deliverySample(spread: number) {
+  const times = generateDeliveryTimes(spread);
+  const faster = times.slice(0, times.length / 2);
+  const slower = faster.map(time => Number((50 - time).toFixed(1))).reverse();
+  return computeSummary([...faster, ...slower]);
+}
+
 export function SpreadAndIqrLab() {
   const [appBSpread, setAppBSpread] = useState(11);
   const spreadId = useId();
 
-  const appA = useMemo(() => computeSummary(generateDeliveryTimes(2)), []);
-  const appB = useMemo(() => computeSummary(generateDeliveryTimes(appBSpread)), [appBSpread]);
+  const appA = useMemo(() => deliverySample(2), []);
+  const appB = useMemo(() => deliverySample(appBSpread), [appBSpread]);
 
   const sx = (mins: number) => Number((PAD.left + ((mins - 0) / 60) * PW).toFixed(1));
 
-  const reaction =
-    appBSpread <= 3
-      ? `Both apps average 25 minutes AND both are super reliable (App B Avg Spread SD is only ${appB.sd.toFixed(1)} min, Middle Half IQR ${appB.iqr.toFixed(1)} min). Now drag App B's unpredictability slider up to 14 to watch its Q1 to Q3 box stretch!`
-      : `Same exact 25-minute average! Yet App A delivers calmly between ${appA.min} and ${appA.max} min (Q1 ${appA.q1.toFixed(1)}m to Q3 ${appA.q3.toFixed(1)}m, Middle Half IQR ${appA.iqr.toFixed(1)}m, Avg Spread SD ${appA.sd.toFixed(1)}m), while App B swings wildly from ${appB.min} to ${appB.max} min (Q1 ${appB.q1.toFixed(1)}m to Q3 ${appB.q3.toFixed(1)}m, Middle Half IQR ${appB.iqr.toFixed(1)}m, Avg Spread SD ${appB.sd.toFixed(1)}m).`;
+  const lateA = appA.sorted.filter(t => t > 35).length;
+  const lateB = appB.sorted.filter(t => t > 35).length;
+  const reaction = `Over 35 minutes · App A had ${lateA} of ${appA.sorted.length} late deliveries. App B had ${lateB} of ${appB.sorted.length} (${Math.round(100 * lateB / appB.sorted.length)}%). These counts describe the displayed orders.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -30,7 +37,7 @@ export function SpreadAndIqrLab() {
             aria-hidden="true"
           />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: Same 25-Min Average, Totally Different Spread
+            Which deliveries miss lunch?
           </span>
         </div>
 
@@ -44,8 +51,11 @@ export function SpreadAndIqrLab() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full select-none"
-          aria-label="Two takeaway delivery apps with identical 25-minute mean compared via box plots showing Q1, Q3, Middle Half IQR, and Avg Spread SD"
+          role="img"
+          aria-label="Two takeaway delivery apps with identical 25-minute mean compared via box plots showing Q1, Q3, Middle Half IQR, and SD"
         >
+          <line x1={sx(35)} x2={sx(35)} y1={18} y2={H-36} stroke="var(--color-domain-6)" strokeDasharray="3 3"/>
+          <text x={sx(35)} y={13} fontSize="10" fill="var(--color-domain-6)">35 min deadline</text>
           {/* Vertical 25-min shared mean guide */}
           <line
             x1={sx(25)}
@@ -68,7 +78,7 @@ export function SpreadAndIqrLab() {
 
           {/* App A (Steady) centered at y = 66 */}
           <text x={PAD.left} y={42} fontSize="11" fontWeight="700" fill="var(--color-domain-4)">
-            App A (Steady) · Avg Spread (SD) {appA.sd.toFixed(1)}m · Middle Half (IQR) {appA.iqr.toFixed(1)}m
+            App A (Steady) · SD {appA.sd.toFixed(1)}m · Middle Half (IQR) {appA.iqr.toFixed(1)}m
           </text>
           <line
             x1={sx(appA.min)}
@@ -126,7 +136,7 @@ export function SpreadAndIqrLab() {
 
           {/* App B (Controllable Spread) centered at y = 148 */}
           <text x={PAD.left} y={114} fontSize="11" fontWeight="700" fill="var(--color-domain-5)">
-            App B (Your Slider) · Avg Spread (SD) {appB.sd.toFixed(1)}m · Middle Half (IQR) {appB.iqr.toFixed(1)}m
+            App B (Your Slider) · SD {appB.sd.toFixed(1)}m · Middle Half (IQR) {appB.iqr.toFixed(1)}m
           </text>
 
           {/* Q1 and Q3 callout labels on App B's shaded box */}
@@ -217,7 +227,7 @@ export function SpreadAndIqrLab() {
               cx={sx(v)}
               cy={172}
               r={3.2}
-              fill="var(--color-domain-5)"
+              fill={v > 35 ? "var(--color-domain-6)" : "var(--color-domain-5)"}
               opacity={0.85}
             />
           ))}
@@ -257,7 +267,7 @@ export function SpreadAndIqrLab() {
               <span>Q1 (25%): {appA.q1.toFixed(1)}m</span>
               <span>Q3 (75%): {appA.q3.toFixed(1)}m</span>
               <span>Middle Half (IQR): {appA.iqr.toFixed(1)}m</span>
-              <span>Avg Spread (SD): {appA.sd.toFixed(1)}m</span>
+              <span>SD: {appA.sd.toFixed(1)}m</span>
             </div>
           </div>
           <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2 text-[11px]">
@@ -266,7 +276,7 @@ export function SpreadAndIqrLab() {
               <span>Q1 (25%): {appB.q1.toFixed(1)}m</span>
               <span>Q3 (75%): {appB.q3.toFixed(1)}m</span>
               <span>Middle Half (IQR): {appB.iqr.toFixed(1)}m</span>
-              <span>Avg Spread (SD): {appB.sd.toFixed(1)}m</span>
+              <span>SD: {appB.sd.toFixed(1)}m</span>
             </div>
           </div>
         </div>
@@ -276,14 +286,14 @@ export function SpreadAndIqrLab() {
             App B Unpredictability (Spread)
           </label>
           <span className="font-mono font-semibold text-[var(--color-domain-5)]">
-            Avg Spread (SD) = {appB.sd.toFixed(1)} min
+            SD = {appB.sd.toFixed(1)} min
           </span>
         </div>
         <input
           id={spreadId}
           type="range"
           min={2}
-          max={14}
+          max={12}
           step={1}
           value={appBSpread}
           onChange={(e) => setAppBSpread(Number(e.target.value))}

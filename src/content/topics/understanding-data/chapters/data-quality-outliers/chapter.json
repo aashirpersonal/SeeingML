@@ -5,9 +5,9 @@
   "slug": "data-quality-outliers",
   "title": "Missing Data and Outliers",
   "shortTitle": "Missing Data & Outliers",
-  "tagline": "How to handle blank spreadsheet cells, catch outliers without falling for the Z-score masking trap, and tell typos apart from real signal.",
-  "overview": "An interactive visual guide to data cleaning, missing data imputation, and outlier handling for machine learning. Compare dropping rows vs. median imputation with missingness flags, test IQR vs. Z-score fences under extreme typos, separate impossible errors from genuine fraud signals, and spot duplicate, unit, and sentinel bugs.",
-  "realWorldHook": "A hospital spreadsheet shows blank salaries for its highest-risk patients and one patient aged 240 years. Delete them blindly and you erase your best signal; ignore them and your model breaks.",
+  "tagline": "One suspect receipt changes whether a second receipt gets flagged. Can you tell which one needs correcting?",
+  "overview": "Investigate blank incomes, compare Z-scores with IQR fences and uncover a receipt that hides a second anomaly. Decide which values to keep.",
+  "realWorldHook": "A clinic’s optional income question goes unanswered by three patients. Whose experience disappears if you discard incomplete records?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -36,19 +36,19 @@
   "faq": [
     {
       "question": "Should I drop rows with missing values or impute them?",
-      "answer": "Only drop rows when missingness is tiny (under 1% to 2%) and completely random. Otherwise, dropping rows shrinks your dataset and introduces severe selection bias if certain groups skip questions more often. Imputing on Train only plus adding a missingness flag preserves both rows and signal."
+      "answer": "Check why the values are missing and which rows would disappear. Even a small share of incomplete records can come from a group that matters. Compare approaches on held-out examples."
     },
     {
       "question": "Why add a binary missingness indicator column (like income_was_missing)?",
-      "answer": "In real life, the fact that a field is blank often carries strong predictive information (for example, patients skipping an optional test or high earners skipping income). Adding a 0/1 indicator column lets your model learn directly from missingness itself."
+      "answer": "A flag distinguishes an observed value from a replacement. It can help when missingness itself carries information and the pattern persists in use. Test that assumption on fresh records."
     },
     {
       "question": "Why is the IQR method often better than Z-score for detecting outliers?",
-      "answer": "Standard Z-score relies on Mean and Standard Deviation, which are themselves inflated by extreme outliers (the masking trap). Tukey's IQR fence uses Q1 and Q3, staying rock-solid even when massive data-entry typos appear."
+      "answer": "A single extreme value can inflate both the mean and standard deviation. The IQR fence uses quartiles, which resist isolated errors. Enough bad records can still move a quartile, so investigate the observations before removing them."
     },
     {
       "question": "Should I always delete outliers before training a machine learning model?",
-      "answer": "Never delete outliers automatically without investigating first. Fix or drop physically impossible typos (like age = 240), keep genuine rare events in fraud or medical detection, and cap (Winsorise) or log-transform heavy real tails."
+      "answer": "Investigate first. Correct confirmed errors, keep genuine events the model needs to predict and evaluate any proposed clipping or transformation on held-out examples. Check errors on extreme cases separately."
     },
     {
       "question": "When should I fit my missing-value imputer?",
@@ -60,7 +60,7 @@
       "id": "dq-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Missing Data and Outliers Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 3,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": "probability-distributions",
   "nextChapterId": "categorical-encoding",
   "seo": {
-    "title": "Missing Data & Outliers in Machine Learning | SeeingML",
-    "description": "Handle missing data and outliers safely: compare median imputation with missing flags, IQR vs Z-score outlier fences, and spot silent data bugs.",
+    "title": "Missing Data, Imputation and Outlier Detection | SeeingML",
+    "description": "Investigate blank incomes, compare Z-scores with IQR fences and uncover a receipt that hides a second anomaly. Decide which values to keep.",
     "keywords": [
       "missing data",
       "handling outliers",
@@ -90,12 +90,12 @@
       "z score outliers"
     ],
     "canonicalUrl": "https://seeingml.com/learn/data-quality-outliers/",
-    "ogTitle": "Missing Data & Outliers in Machine Learning | SeeingML",
-    "ogDescription": "Handle missing data and outliers safely: compare median imputation with missing flags, IQR vs Z-score outlier fences, and spot silent data bugs.",
+    "ogTitle": "Missing Data, Imputation and Outlier Detection | SeeingML",
+    "ogDescription": "Investigate blank incomes, compare Z-scores with IQR fences and uncover a receipt that hides a second anomaly. Decide which values to keep.",
     "ogImage": "https://seeingml.com/og/data-quality-outliers.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Missing Data & Outliers in Machine Learning | SeeingML",
-    "twitterDescription": "Handle missing data and outliers safely: compare median imputation with missing flags, IQR vs Z-score outlier fences, and spot silent data bugs.",
+    "twitterTitle": "Missing Data, Imputation and Outlier Detection | SeeingML",
+    "twitterDescription": "Investigate blank incomes, compare Z-scores with IQR fences and uncover a receipt that hides a second anomaly. Decide which values to keep.",
     "twitterImage": "https://seeingml.com/og/data-quality-outliers.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

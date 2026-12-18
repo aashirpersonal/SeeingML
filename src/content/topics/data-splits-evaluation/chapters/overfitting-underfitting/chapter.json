@@ -5,9 +5,9 @@
   "slug": "overfitting-underfitting",
   "title": "Overfitting vs Underfitting & Bias-Variance",
   "shortTitle": "Overfitting vs Underfitting",
-  "tagline": "How to tell real learning apart from blind memorization, understand the bias-variance tradeoff, and cure overfit models.",
-  "overview": "An interactive visual guide to overfitting, underfitting, and the bias-variance tradeoff. Drag polynomial curve flexibility on café iced-coffee sales, watch the U-shaped validation curve live, explore the bias-variance dartboard, cure overfitting with Ridge regularization and more data, and diagnose learning curves.",
-  "realWorldHook": "A tailor cuts a suit so tight to your exact standing posture that you cannot lift your arms. Another sells a shapeless tent. Machine learning models fall into the exact same two traps.",
+  "tagline": "Would you buy more data or change the model? Compare how each curve performs on fresh days.",
+  "overview": "Fit curves to eleven days of café sales. Compare training and validation error, then test when more data or a penalty on large weights could help.",
+  "realWorldHook": "A café has only 11 days of iced coffee sales. Which curve would you trust to order supplies for a warm day?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -36,15 +36,15 @@
   "faq": [
     {
       "question": "What is overfitting in machine learning in simple terms?",
-      "answer": "Overfitting happens when a model memorizes random quirks and noise inside its training data instead of learning the true underlying pattern. It looks brilliant on training examples (near-zero error) but makes wild mistakes on fresh unseen data."
+      "answer": "Overfitting means the model has learned details of the training examples that fail to generalize. If adding flexibility lowers training error while raising error on comparable validation examples, suspect overfitting even if the training error is still substantial."
     },
     {
       "question": "What is the difference between overfitting and underfitting?",
-      "answer": "Underfitting means a model is too rigid to capture the real pattern, causing high error on both training and test data. Overfitting means a model is overly flexible and chases noise, causing tiny training error alongside high test error."
+      "answer": "An underfit model misses the pattern even on its training examples. An overfit model learns details that help on those examples but fail to carry over to validation data."
     },
     {
       "question": "What is the bias-variance tradeoff?",
-      "answer": "Bias is systematic error from an overly simple model consistently missing the true curve. Variance is instability from an overly complex model changing wildly whenever the training sample changes. Lowering one tends to raise the other, so you tune model flexibility to minimize their sum."
+      "answer": "Bias measures how far the average prediction across training samples is from the true mean. Variance measures how much the predictions change across samples. With squared loss and fixed irreducible noise, the aim is to minimize squared bias plus variance."
     },
     {
       "question": "How do you fix overfitting in practice?",
@@ -52,7 +52,7 @@
     },
     {
       "question": "Will adding more training data always fix a bad model?",
-      "answer": "No. More data shrinks variance and helps an overfit model dramatically, but if a model is underfitting (for example, fitting a straight line to curved data), even a million extra rows will still plateau at high error."
+      "answer": "More representative data can reduce variance. If both training and validation errors have levelled off at a high value, compare features and model choices before paying for more labels."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "ovf-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 8,
+      "estimatedMinutes": 10,
       "contentPath": "sections/01-story.mdx",
       "title": "Overfitting and Underfitting Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 2,
-  "estimatedMinutes": 9,
+  "estimatedMinutes": 11,
   "difficulty": "foundational",
   "previousChapterId": "train-validation-test-splits",
   "nextChapterId": "cross-validation",
   "seo": {
-    "title": "Overfitting vs Underfitting & Bias-Variance | SeeingML",
-    "description": "See overfitting vs underfitting and the bias-variance tradeoff live: bend complexity curves, test regularization cures, and read learning curves.",
+    "title": "Overfitting vs Underfitting and Bias-Variance | SeeingML",
+    "description": "Fit curves to eleven days of café sales. Compare training and validation error, then test when more data or a penalty on large weights could help.",
     "keywords": [
       "overfitting vs underfitting",
       "overfitting and underfitting",
@@ -91,12 +91,12 @@
       "learning curves"
     ],
     "canonicalUrl": "https://seeingml.com/learn/overfitting-underfitting/",
-    "ogTitle": "Overfitting vs Underfitting & Bias-Variance | SeeingML",
-    "ogDescription": "See overfitting vs underfitting and the bias-variance tradeoff live: bend complexity curves, test regularization cures, and read learning curves.",
+    "ogTitle": "Overfitting vs Underfitting and Bias-Variance | SeeingML",
+    "ogDescription": "Fit curves to eleven days of café sales. Compare training and validation error, then test when more data or a penalty on large weights could help.",
     "ogImage": "https://seeingml.com/og/overfitting-underfitting.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "Overfitting vs Underfitting & Bias-Variance | SeeingML",
-    "twitterDescription": "See overfitting vs underfitting and the bias-variance tradeoff live: bend complexity curves, test regularization cures, and read learning curves.",
+    "twitterTitle": "Overfitting vs Underfitting and Bias-Variance | SeeingML",
+    "twitterDescription": "Fit curves to eleven days of café sales. Compare training and validation error, then test when more data or a penalty on large weights could help.",
     "twitterImage": "https://seeingml.com/og/overfitting-underfitting.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -108,5 +108,5 @@
   },
   "status": "published",
   "publishedAt": "2026-04-20T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

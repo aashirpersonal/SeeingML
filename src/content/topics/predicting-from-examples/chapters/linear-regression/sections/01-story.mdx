@@ -4,49 +4,65 @@ chapterId: "linear-regression"
 type: "narrative"
 order: 1
 title: "Linear Regression Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 11
 keyPoints:
   - "Linear regression predicts a number by finding the straight-line rule (baseline + slope), or a weighted sum of multiple clues, that comes closest to past examples."
-  - "Computers learn that line by shrinking the total area of squared mistakes (MSE), nudging the knobs downhill via gradient descent until mistakes hit bottom."
-  - "R² tells you how much mistake area your line erased compared to blindly guessing the average. Close to 1.0 means a tight trend; close to 0 means heavy scatter."
+  - "Ordinary least squares minimizes squared residuals. You can solve for the line directly or approach it with gradient descent."
+  - "R² compares squared error against predicting the mean. A negative value means the mean would have done better on those examples."
   - "Linear regression breaks in three predictable places: extreme outliers that pull the line off course, curved real-world patterns, and extrapolating far beyond seen data."
 ---
 
+import exampleLinearRegressionPy from './linear-regression.py?raw';
 import { GuessTheLineLab } from '@components/labs/linear-regression/GuessTheLineLab';
 import { WatchItLearnLab } from '@components/labs/linear-regression/WatchItLearnLab';
 import { RSquaredLab } from '@components/labs/linear-regression/RSquaredLab';
 import { MultiFeaturePriceLab } from '@components/labs/linear-regression/MultiFeaturePriceLab';
 import { OutlierSandboxLab } from '@components/labs/linear-regression/OutlierSandboxLab';
 
-**Linear regression** is the simplest and most widely used tool in machine learning for predicting a number, such as a home's price, tomorrow's coffee sales, or a delivery time, from real-world clues.
+**Linear regression** fits a straight line to predict a number from one input. In this example each extra square metre adds the same amount to a home’s predicted price.
 
-Imagine a friend is house-hunting in London and spots a 75 m² two-bedroom flat. They ask: **"What's a fair price for this?"** You pull up ten nearby sales, from a 34 m² Hackney studio (£265k) to a 134 m² Richmond family home (£645k).
+A friend wants a **75 m²** flat. You have ten example London sales, from a 34 m² studio in Hackney (£265k) to a 134 m² family home in Richmond (£645k). Make your own estimate first.
 
-Before touching a single formula, **try fitting the line yourself.** Grab either glowing ring on the chart below (or move the sliders) until the dashed vertical miss lines look as short as possible. Tap or hover any dot to inspect that home.
+The starting line predicts **£460k**. It comes close to the sale next door on the chart, a 76 m² flat. How well does it do at the two ends? Drag either ring or use the sliders to reduce the **mean absolute error (MAE)**, the average size of the ten misses in pounds.
 
 <div id="try-it" class="scroll-mt-24"></div>
 
 <GuessTheLineLab client:load />
 
-Notice what you just did with nothing but your eyes: you balanced the line so it wasn't wildly too high for small flats or wildly too low for larger homes.
+The starting line priced the Hackney studio too high and the Richmond house too low. A steeper line can help both if you pivot it around the middle. Did the estimate for your friend move as much as the endpoints?
 
-That straight line **is a linear regression model**. It turns an input (floor area) into a price guess using just **two adjustable knobs**: a starting baseline (**intercept**) and how much each extra square meter adds (**slope**).
+Your line is a **linear regression model**. The **intercept** is its prediction at zero square metres, well beyond these homes. The **slope** is the change in predicted price for each extra square metre.
 
 ---
 
 ## How a computer finds the best line automatically
 
-Your eyes can judge a line at a glance. A computer cannot, so it needs a **single mistake score** to shrink.
+In the first lab, set the slope to **£3.8k per m²** and the intercept to **£140k**. Choose **Show least-squares line**. Your average absolute miss is £13.4k, compared with £14.6k for the dashed line. Why would a computer choose the dashed line?
 
-If you turn every vertical miss into an orange **square**, tiny misses stay small while one big miss balloons into a massive block. Averaging the areas of all those squares gives **Mean Squared Error (MSE)**. The best line is simply the one with the smallest total orange area.
+Turn each vertical miss into an orange **square**. Double a miss and its square takes four times as much space. The average area is the **mean squared error (MSE)**. [Ordinary least squares](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LinearRegression.html) finds the line with the smallest sum of those areas. With the same ten sales, the sum and average pick the same line.
 
-Once the computer can score any line, learning becomes a game of hot-and-cold: start with a terrible guess, check which way goes downhill on the **Mistake Bowl**, and step downward until the ball settles at the bottom. Click **Take 1 Step**, hit **Let It Learn**, then try **Too reckless!** to see what happens when the step size (**learning rate**) is too big.
+Start on the **Mistake Bowl**. Click **Take 1 Step** and note the score, then try **Let It Learn**. What do you think will happen to the score when you choose **Too reckless!** and increase the step size, or **learning rate**?
 
 <div id="how-it-learns" class="scroll-mt-24"></div>
 
-<WatchItLearnLab client:load />
+<WatchItLearnLab client:visible={{ rootMargin: '600px' }} />
 
-That downhill stepping loop is **gradient descent**, the same core learning engine used inside deep neural networks and modern AI, just with millions of knobs instead of two.
+**Gradient descent** asks which way a small change would move the error. If most of the large homes are underpriced and the small ones overpriced, steepening the line about the middle can reduce both sets of misses. The gradient measures how fast the loss rises as each setting increases. Each update moves in the opposite direction.
+
+Suppose the slope starts at 1 and the bottom of the bowl is at 4. Moving by half the gap lands at 2.5. Moving by one and a half times the gap lands at 5.5. Both moves get closer, but the second crosses the bottom. That is why the steepness can swing back and forth while the score still improves. A step larger than twice the gap on this quadratic loss would make things worse.
+
+### MAE vs RMSE on the same ten flats
+
+Which line should you trust with your offer? Here are two answers calculated from the ten sales in the Python example. MAE averages the absolute price errors. RMSE takes the square root of the mean squared error so the answer is in pounds again. Both reward smaller errors, but a large miss has more influence on RMSE.
+
+<ComparisonTable caption="Two ways to score the same ten sales, rounded to £100" columns={["Line","Estimate for 75 m²","Mean absolute error","Root mean squared error"]} rows={[
+["£140k plus £3.8k per m²","£425,000","£13,400","£16,800"],
+["Ordinary least squares","£430,100","£14,600","£16,000"]
+]}/>
+
+The second line has intercept £150.335k and slope £3.731k per m², rounded. At 76 m² it predicts about £433,900. The observed £460,000 sale has a **positive residual** of about £26,100, because residual means observed minus predicted. Plot those signed errors against floor area. A string of positive residuals at both ends and negative ones in the middle suggests a bend the line missed.
+
+The first line wins on MAE. The second wins on RMSE. A buyer concerned about a few very expensive mistakes might care more about the second score. Both scores here reuse the sales that informed the fit. To estimate the error on a new purchase, [hold back sales the model never saw](/learn/train-validation-test-splits/).
 
 ---
 
@@ -54,31 +70,39 @@ That downhill stepping loop is **gradient descent**, the same core learning engi
 
 Suppose you fit a line and get an average miss of £15k. Is that amazing, or terrible? That depends on how wild the prices were to begin with.
 
-A clever way to grade any linear regression line is to compare it against the **laziest rule on Earth**: ignore floor area completely and just guess the **average price (£459k)** for every home.
+Use the mean as a rival forecast. It ignores floor area and predicts **£459k** for every home in the original table.
 
 Switch between **Just Guess Average** and **Use Linear Regression** below, then drag the market-messiness slider to watch **R²** (R-squared) move in real time.
 
 <div id="r-squared" class="scroll-mt-24"></div>
 
-<RSquaredLab client:load />
+<RSquaredLab client:visible={{ rootMargin: '600px' }} />
 
-That is all **R²** means, with zero intimidation needed:
+For prices that vary, [R²](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.r2_score.html) compares the line's sum of squared errors with that of the mean price on the same examples.
 - **R² = 0.95** means your line erased **95%** of the squared mistake area compared to just guessing the average.
-- **R² = 0.20** means prices are mostly driven by clues your line doesn't see yet.
+- **R² = 0.20** means 80% of the baseline squared error remains. It doesn't explain the cause. A negative R² means the line did worse than predicting the mean.
+
+**How could a fitted line lose to the mean?** Ordinary least squares with an intercept can always choose a flat line at the training mean, so it cannot lose on those same rows. On two **new** sales of £400k and £420k, suppose the frozen line predicts £380k and £400k. In thousands of pounds its squared misses total 800. Predicting the new pair’s mean of £410k scores 200. That gives R² = 1 − 800/200 = **−3**. The test mean is a benchmark calculated after the sales.
 
 ---
 
 ## What if price depends on more than just size?
 
-In real life, nobody prices a London flat using floor area alone. Bedrooms and walking distance to the Tube matter hugely too.
+Two 75 m² flats have the same estimate so far. What if one has an extra bedroom or a shorter walk to the Tube?
 
-**Multiple linear regression** handles multiple **clues (called features)** with zero change to the core idea: instead of one slope knob, the computer learns **one weight knob per feature** and adds them up. Try building a flat below and watch each clue contribute its slice to the predicted price.
+**Multiple linear regression** learns a weight for each input, also called a **feature**. Try building a flat below. Add one bedroom while holding the other inputs fixed, then move it farther from the station. Which contribution changes each time?
 
 <div id="multiple-clues" class="scroll-mt-24"></div>
 
-<MultiFeaturePriceLab client:load />
+<MultiFeaturePriceLab client:visible={{ rootMargin: '600px' }} />
 
-Whether a model uses **1 clue** or **50 clues**, linear regression is always doing the exact same thing: taking a starting baseline and adding up weighted contributions from each feature.
+The model starts at the intercept, multiplies each feature by its own weight and adds those contributions. If the walking-time coefficient is negative, an extra minute subtracts the same amount at every floor area.
+
+### What does a regression coefficient mean?
+
+In a model with size and bedrooms, the bedroom coefficient compares homes **at the same floor area**. A third bedroom in a 75 m² flat may mean a smaller living room. Comparing three-bedroom homes with all two-bedroom homes answers a different question because the three-bedroom homes may also be larger.
+
+If every three-bedroom home in your sample is much bigger than every two-bedroom home, the data give you little evidence for that same-size comparison. Check the range of overlapping sizes before interpreting the estimate. The coefficient cannot tell you what building a partition would do to a particular sale price.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -95,54 +119,48 @@ Whether a model uses **1 clue** or **50 clues**, linear regression is always doi
 
   <MathBlock latex="\text{MSE} = \frac{1}{n} \sum_{i=1}^{n} (y_i - \hat{y}_i)^2" />
 
-  **Closed-form Exact Solution (Normal Equation):** Because MSE for a straight line is a single smooth bowl with one bottom, you don't *have* to step downhill on small or medium datasets. Linear algebra jumps straight to the exact optimum in one shot:
+  **Two ways to minimize the same loss.** Put a leading 1 in every row of X for the intercept. A gradient step subtracts the following vector multiplied by the learning rate.
+
+  <MathBlock latex="\nabla_{\boldsymbol{\beta}}\text{MSE}=\frac{2}{n}\mathbf{X}^{\top}(\mathbf{X}\boldsymbol{\beta}-\mathbf{y})" />
+
+  **Normal equation.** At a minimum this gradient is zero. Rearranging gives <InlineMath latex="\mathbf{X}^{\top}\mathbf{X}\boldsymbol{\beta}=\mathbf{X}^{\top}\mathbf{y}" />. When the columns of the design matrix are linearly independent, the squared-error bowl has a unique bottom. The following expression gives the least-squares fit.
 
   <MathBlock latex="\hat{\boldsymbol{\beta}} = (\mathbf{X}^\top \mathbf{X})^{-1}\mathbf{X}^\top \mathbf{y}" />
 
-  In practice, tabular tools use this exact solve (via QR/SVD decomposition) when datasets fit comfortably in memory, and switch to **gradient descent** when there are millions of rows or thousands of features where inverting <InlineMath latex="\mathbf{X}^\top \mathbf{X}" /> becomes too expensive.
+  Try recording the floor area twice, in square metres and square feet. The second column adds no independent information, so this inverse no longer exists. [NumPy’s least-squares solver](https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html) can still return a solution. See [why the rank stays the same](/learn/vector-spaces-basis/).
 
   **Coefficient of Determination (<InlineMath latex="R^2" />):** Fraction of squared error erased compared to predicting the sample mean <InlineMath latex="\bar{y}" />:
 
   <MathBlock latex="R^2 = 1 - \frac{\text{SS}_{\text{res}}}{\text{SS}_{\text{tot}}} = 1 - \frac{\sum (y_i - \hat{y}_i)^2}{\sum (y_i - \bar{y})^2}" />
 
-  **Classical OLS assumptions (LINE):** (1) **L**inearity of the mean relationship, (2) **I**ndependence of errors, (3) **N**ormality of residuals (needed for exact confidence intervals and p-values, not for point predictions), and (4) **E**qual variance (**homoscedasticity**) across the input range. As *Anscombe's Quartet* famously proved, four completely different datasets can share the exact same slope, intercept, and <InlineMath latex="R^2" />, so always inspect a **residual plot** before citing a fit.
+  **Fitting a line and making an inference.** Least squares can fit a line even when the errors have unequal spread. To interpret its coefficients as a linear conditional mean, the errors should average to zero at each combination of predictors. The usual textbook uncertainty formulas assume uncorrelated errors with constant variance. Independent normal errors also give exact small-sample t and F inference under the classical model. A residual plot can expose curvature or changing spread. Anscombe's quartet illustrates how very similar fitted lines and summary statistics can hide radically different scatterplots.
 </DeepDive>
 
-<DeepDive title="See how tiny this is in Python" tag="Optional Code">
-  <CodeBlock language="python">{`import numpy as np
+<DeepDive title="Fit the ten sales and add the Mayfair studio" tag="Python">
 
-sizes  = np.array([34, 46, 54, 66, 76, 86, 98, 110, 122, 134])
-prices = np.array([265, 310, 375, 390, 460, 455, 530, 540, 615, 645])
+  First compare the two estimates for your 75 m² flat when one extra sale enters the data. Then return to the original ten sales and add illustrative bedroom counts. How much does the estimate change when you go from two to three bedrooms at the same size? Uses NumPy.
 
-# Fit linear regression (slope m, intercept b)
-m, b = np.polyfit(sizes, prices, deg=1)
-preds = b + m * sizes
+<CodeBlock language="python" filename="linear-regression.py">{exampleLinearRegressionPy}</CodeBlock>
 
-# Compute R² directly from squared mistakes
-ss_res = np.sum((prices - preds) ** 2)
-ss_tot = np.sum((prices - prices.mean()) ** 2)
-r2 = 1 - ss_res / ss_tot
-
-print(f"Rule: £{b:.0f}k + £{m:.1f}k per m²  (R² = {r2:.2f})")
-print(f"Predicted price for a 75 m² flat: £{b + m * 75:.0f}k")`}</CodeBlock>
+  Adding the Mayfair sale moves the size-only estimate from about £430k to £492k. On the original ten rows the two-feature model predicts about £426k with two bedrooms and £457k with three. Their £31k difference is the fitted bedroom coefficient, subject to the overlap limitation above.
 </DeepDive>
 
 ---
 
 ## When linear regression breaks
 
-Linear regression is fast, transparent, and surprisingly powerful, **until you hand it data that breaks its assumptions.** Test the two biggest traps yourself below:
+Your line fits ten sales. How much should you trust it in a different market or beyond the oldest car in a dataset?
 
-1. **Extreme outliers:** Drop a tiny £910k Mayfair studio into normal neighborhood sales and watch the squared-error line panic and tilt upward (then compare with an outlier-calm rule).
-2. **Curved data & extrapolation:** Switch to **2. Curved Data & Extrapolation** to see a straight ruler try to predict used car resale value and crash below **£0** when asked about older cars. Below the main car chart, watch the **residual plot (a chart of leftover misses, actual minus predicted)**: when those leftover misses form a U-shape instead of random scatter around zero, it is a clear signal that a straight line is the wrong shape.
+1. Add a **£910k Mayfair studio**. Compare the change in the slope under squared error with the change under a loss that gives large misses less influence.
+2. Switch to **2. Curved Data & Extrapolation**. How old can a car be before the predicted price becomes implausible? Read the residuals below the chart. Each one is the actual price minus the prediction. A U-shape means the line is missing a pattern.
 
 <div id="when-it-breaks" class="scroll-mt-24"></div>
 
-<OutlierSandboxLab client:load />
+<OutlierSandboxLab client:visible={{ rootMargin: '600px' }} />
 
-Knowing **when not to trust a straight line** is half of real-world machine learning. Before relying on any linear regression model, run four fast sanity checks:
+Go back to your first estimate for the **75 m² flat**. How much would you let that one Mayfair sale change your offer? Before quoting the new price, check four things.
 
-1. **Is the pattern actually straight?** Check the residual plot. Random scatter around zero is healthy, while a clear U-shape or wave means you need curves, trees, or a non-linear model.
-2. **Are your examples independent?** Repeated measurements from the same person or consecutive stock prices aren't independent, and they can trick a model into overconfidence.
-3. **Is the scatter roughly even left-to-right?** If predictions are tight for small flats but wildly spread out for mansions (a "fan" shape), confidence ranges become unreliable.
-4. **Are extreme outliers or unseen ranges distorting the rule?** Use a gentler scorer (called **Huber regression**, which stops letting one giant outlier dominate the squaring penalty) when rare extremes skew the line, and never blindly trust predictions far outside the range your data actually covered.
+1. **Is the pattern actually straight?** Check the residual plot. A U-shape suggests trying a squared input. A model can bend in age and still count as **linear regression** if it simply adds weighted features such as age and age². The weights enter linearly.
+2. **Are your examples independent?** Repeated measurements from the same person or sales on the same street can share errors. Treating them as independent may make an estimate look too precise.
+3. **Is the scatter roughly even left-to-right?** If the errors fan out as homes get larger, uncertainty intervals that assume constant spread may be too narrow for the biggest homes.
+4. **How sensitive is the fit?** Huber loss grows linearly for sufficiently large misses. It can limit their influence, though an unusual floor area can still move the line. Check predictions well beyond the observed range separately.

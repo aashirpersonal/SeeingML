@@ -67,6 +67,9 @@ export function EmbeddingMapLab() {
       </div>
 
       <div className="px-4 pb-2 pt-3">
+        <p className="mb-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+          The points are hand-placed examples. The angles and similarities use these two-dimensional coordinates.
+        </p>
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
           <span className="text-xs text-[var(--color-text-muted)]">
             Click any word dot on the map, like &quot;king&quot; or &quot;cat&quot;, or use the quick-pick buttons below.

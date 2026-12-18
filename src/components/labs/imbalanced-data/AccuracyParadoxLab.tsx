@@ -56,7 +56,7 @@ export function AccuracyParadoxLab() {
             onClick={() => setModelMode('lazy')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               modelMode === 'lazy'
-                ? 'bg-[#b84444] text-white'
+                ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -68,7 +68,7 @@ export function AccuracyParadoxLab() {
             onClick={() => setModelMode('smart')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               modelMode === 'smart'
-                ? 'bg-[#2e7d5b] text-white'
+                ? 'bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >

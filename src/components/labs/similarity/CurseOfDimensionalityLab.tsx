@@ -85,12 +85,7 @@ export function CurseOfDimensionalityLab() {
     };
   }, [dims]);
 
-  const reaction =
-    dims <= 3
-      ? `In ${dims}D space (${dims === 2 ? 'like a flat coin' : 'like a real orange'}), your nearest neighbor is ${metrics.ratio.toFixed(2)}x closer than your farthest neighbor, and only ${metrics.shellLabel}% of volume sits in the outer 10% peel. Everyday distance intuition works cleanly here!`
-      : dims < 20
-        ? `At ${dims} feature columns, distance contrast is already fading fast: your farthest neighbor is now only ${metrics.ratio.toFixed(2)}x farther than your nearest neighbor, and ${metrics.shellLabel}% of the entire space has shifted into the thin outer peel.`
-        : `Welcome to the Curse of Dimensionality (${dims} columns)! Your farthest neighbor is now only ${metrics.ratio.toFixed(2)}x farther than your nearest neighbor (everyone bunches up near the far edge), and ${metrics.shellLabel}% of the entire space sits inside the thin outer orange peel!`;
+  const reaction = `At ${dims} dimensions the farthest point is ${metrics.ratio.toFixed(2)} times as far from the query as the nearest. These are sampled points in a cube. The separate ball illustration shows ${metrics.shellLabel}% of its volume in the outer 10% of the radius.`;
 
   const ratioColor = metrics.ratio < 1.8 ? 'var(--color-domain-6)' : metrics.ratio < 3 ? 'var(--color-domain-5)' : 'var(--color-domain-4)';
 

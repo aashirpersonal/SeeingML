@@ -1,3 +1,5 @@
+import styles from './GradientMountain3DLab.module.css';
+import { useSceneStatus } from '../SceneStatus';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ALL_OPTIMIZERS,
@@ -55,9 +57,9 @@ const GUIDED_CHAPTERS: readonly GuidedChapterSpec[] = [
     badge: 'Step 1 of 5 · Alpine Bowl',
     title: 'How big a stride should you take downhill?',
     summary:
-      'Every training step follows the downhill slope multiplied by your Learning Rate (eta). Tap the 4 step-size presets below on this smooth 3D Alpine Bowl to feel crawl, sweet-spot glide, valley bounce, and cliff-edge explosion to NaN.',
+      'Vanilla SGD moves against the gradient. The learning rate scales that move. Try the four presets from the same starting point.',
     watchFor:
-      'Try Explode (1.18) to watch Vanilla SGD leap higher up the opposite cliffs before catapulting off on step 4, then click Sweet Spot (0.25) to recover.',
+      'Compare 1.18 with 0.25. Which path crosses the bottom? Does crossing it bring the next point closer to the goal?',
     surfaceId: 'alpine-bowl',
     optimizers: ['sgd'],
     lr: 0.25,
@@ -72,9 +74,9 @@ const GUIDED_CHAPTERS: readonly GuidedChapterSpec[] = [
     badge: 'Step 2 of 5 · Narrow Canyon',
     title: 'Why plain SGD zig-zags inside steep canyons',
     summary:
-      'Real neural networks rarely sit inside round bowls. Their loss mountains form steep, narrow gorges (25x steeper across the walls than lengthwise down the valley floor). Plain Vanilla SGD slams back and forth across the cliffs while barely inching toward the goal.',
+      'In this example, curvature across the canyon is 25 times greater than along its floor. A step that barely advances along the floor can carry SGD across the canyon.',
     watchFor:
-      'Watch the glowing coral trail bounce violently wall to wall across the canyon rim while the 2D contour minimap traces a sawtooth zig-zag.',
+      'Follow the trail on the contour map. Compare its side-to-side motion with its progress down the valley.',
     surfaceId: 'narrow-canyon',
     optimizers: ['sgd'],
     lr: 0.19,
@@ -89,9 +91,9 @@ const GUIDED_CHAPTERS: readonly GuidedChapterSpec[] = [
     badge: 'Step 3 of 5 · SGD vs. Momentum vs. Adam',
     title: 'Race Vanilla SGD against Momentum and Adam',
     summary:
-      'Drop all three optimizers onto the exact same canyon ridge. Momentum adds heavy bowling-ball inertia so opposite wall bounces cancel out. Adam pairs Momentum with automatic per-axis braking and boosting, gliding straight down the gorge floor.',
+      'Start all three in the same spot. Momentum carries some of the previous motion into each update. Adam uses recent gradients and squared gradients to adjust the step on each axis.',
     watchFor:
-      'Compare the three trails on both the 3D canyon and the synced 2D contour map below, plus watch Adam drop its loss curve almost immediately.',
+      'Pause after a few steps. Which path has the lowest loss now? Is it still ahead at the end?',
     surfaceId: 'narrow-canyon',
     optimizers: ['sgd', 'momentum', 'adam'],
     lr: 0.19,
@@ -106,9 +108,9 @@ const GUIDED_CHAPTERS: readonly GuidedChapterSpec[] = [
     badge: 'Step 4 of 5 · Non-Convex Hazards',
     title: 'Escape flat saddle passes and decoy valleys',
     summary:
-      'Deep learning landscapes are packed with flat mountain passes (saddle points: uphill left and right, downhill front and back) and tempting shallow decoy valleys. Vanilla SGD freezes on the saddle spine or settles inside the decoy, while Momentum, Adam, and mini-batch noise break free.',
+      'A saddle slopes up in one direction and down in another. A shallow local minimum slopes up in every direction nearby. Compare what happens to a small downhill step in each case.',
     watchFor:
-      'Switch between Saddle Pass and Twin Valleys below, then toggle Mini-Batch Noise to watch Adam and Momentum crest the barrier into the deep global basin.',
+      'Switch between Saddle Pass and Twin Valleys. Add mini-batch noise, then replay. Does it help the path escape or push it away from the goal?',
     surfaceId: 'saddle-pass',
     optimizers: ['sgd', 'momentum', 'adam'],
     lr: 0.16,
@@ -121,11 +123,11 @@ const GUIDED_CHAPTERS: readonly GuidedChapterSpec[] = [
     id: 4,
     pill: '5. Sandbox',
     badge: 'Step 5 of 5 · Full Mountain Lab',
-    title: 'Click anywhere on any 3D mountain to launch a race',
+    title: 'Can the racers follow a bend in the valley?',
     summary:
-      'All five analytical 3D terrains and all four optimizers (including AdamW with decoupled weight decay) are now unlocked. Click directly anywhere on the 3D mountain or the 2D contour minimap to drop racers, tune learning rate, add mini-batch noise, or enable Warmup + Cosine Decay.',
+      'All four optimizers start on Rosenbrock Ridge. AdamW adds weight decay to Adam. Try a different starting point on the mountain or the contour map.',
     watchFor:
-      'Try Rosenbrock Ridge with SGD, Momentum, Adam, and AdamW active, or click high on the mountain rim to test your own starting drop.',
+      'Does the same optimizer win from both starting points? Open the sandbox to tune the learning rate, add noise or change terrain.',
     surfaceId: 'rosenbrock-ridge',
     optimizers: ['sgd', 'momentum', 'adam', 'adamw'],
     lr: 0.12,
@@ -140,7 +142,7 @@ const BOWL_LR_PRESETS = [
   { id: 'tiny', label: 'Too Tiny', lr: 0.04 },
   { id: 'sweet', label: 'Sweet Spot', lr: 0.25 },
   { id: 'bounce', label: 'Bounce', lr: 0.88 },
-  { id: 'explode', label: 'Explode (NaN)', lr: 1.18 },
+  { id: 'explode', label: 'Overshoot', lr: 1.18 },
 ] as const;
 
 let lastCopiedAnnouncement = '';
@@ -165,101 +167,64 @@ function legacyCopyText(text: string): boolean {
   }
 }
 
-function detectWebGLSupport(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-    return Boolean(gl);
-  } catch {
-    return false;
-  }
-}
-
 function domToMapCoord(coord: number): number {
   return Number((((clampCoord(coord) - DOMAIN_MIN) / (DOMAIN_MAX - DOMAIN_MIN)) * 220).toFixed(2));
 }
 
+const RACER_CUES: Record<OptimizerId, string> = {
+  sgd: 'Follows the negative gradient.',
+  momentum: 'Carries past motion.',
+  adam: 'Adapts each axis.',
+  adamw: 'Adds weight decay to Adam.',
+};
+
+const SURFACE_CUES: Record<SurfaceId, string> = {
+  'alpine-bowl': 'After crossing the bottom, does the next point land closer to the center?',
+  'narrow-canyon': 'Compare motion across the canyon with progress along the floor.',
+  'local-minima': 'Which valley does the path enter? A small slope can hide a deeper valley.',
+  'saddle-pass': 'Where does the path slow down? Look for a downhill route near the saddle.',
+  'rosenbrock-ridge': 'Does the path follow the bend or cross to the other wall?',
+};
+
 function buildCoachMessage(params: {
   surfaceId: SurfaceId;
-  lr: number;
-  noise: number;
-  schedule: boolean;
+  step: number;
+  atEnd: boolean;
+  playing: boolean;
   enabledOptimizers: readonly OptimizerId[];
   trajectories: Record<OptimizerId, OptimizerTrajectory>;
 }): string {
-  const { surfaceId, lr, noise, schedule, enabledOptimizers, trajectories } = params;
+  const { surfaceId, step, atEnd, playing, enabledOptimizers, trajectories } = params;
+  const cue = SURFACE_CUES[surfaceId];
+  if (step === 0) return cue;
 
-  const explodedOpts = enabledOptimizers.filter((o) => trajectories[o].status === 'exploded');
-  if (explodedOpts.length > 0) {
-    const first = explodedOpts[0];
-    const step = trajectories[first].explodeStep ?? 4;
-    const safeHint = surfaceId === 'alpine-bowl' ? '0.25' : String(SURFACES[surfaceId].defaultLr);
-    return `Learning rate ${lr.toFixed(2)} overshot the opposite cliff on step ${step} and exploded to NaN (${OPTIMIZER_META[first].name}). Try ${safeHint} to watch it glide cleanly into the basin.`;
-  }
+  const visible = enabledOptimizers.map((opt) => {
+    const { steps } = trajectories[opt];
+    const current = steps[Math.min(step, steps.length - 1)];
+    return { name: OPTIMIZER_META[opt].shortName, current, opt };
+  });
+  const outside = visible.filter(({ current }) => current.exploded);
+  const inside = visible.filter(({ current }) => !current.exploded);
+  const stopped = outside.length === 1
+    ? `${outside[0].name} left the simulation range at step ${outside[0].current.step}.`
+    : outside.length ? `${outside.length} racers left the simulation range.` : '';
+  if (!inside.length) return `${stopped} Try a smaller learning rate from the same starting point.`;
+  if (playing && !atEnd) return stopped ? `${stopped} ${cue}` : cue;
 
-  if (surfaceId === 'alpine-bowl' && enabledOptimizers.length === 1 && enabledOptimizers[0] === 'sgd') {
-    if (lr <= 0.08) {
-      return `At learning rate ${lr.toFixed(2)}, Vanilla SGD crawls down the Alpine Bowl in tiny steps. Tap Sweet Spot (0.25) to cut steps dramatically.`;
-    }
-    if (lr >= 0.72) {
-      return `At learning rate ${lr.toFixed(2)}, each jump overshoots the valley floor and bounces wall to wall before settling. Above 1.00, the bowl explodes to NaN.`;
-    }
-    const conv = trajectories.sgd.convergeStep;
-    return `Sweet spot: learning rate ${lr.toFixed(2)} glides Vanilla SGD straight into the global basin${conv ? ` in just ${conv} steps` : ''} with zero oscillation.`;
-  }
+  const lowest = Math.min(...inside.map(({ current }) => current.loss));
+  const leaders = inside.filter(({ current }) => current.loss === lowest);
+  const names = leaders.map(({ name }) => name).join(' and ');
+  const result = inside.length === 1
+    ? `${names} went from loss ${trajectories[leaders[0].opt].steps[0].loss.toFixed(4)} to ${lowest.toFixed(4)} in ${step} ${step === 1 ? 'step' : 'steps'}.`
+    : `At step ${step}, ${names} ${leaders.length === 1 ? 'has' : 'share'} the lowest loss (${lowest.toFixed(4)}).`;
+  if (stopped) return `${stopped} ${result}`;
+  if (!atEnd) return `${result} ${cue}`;
 
-  if (surfaceId === 'narrow-canyon') {
-    if (enabledOptimizers.length === 1 && enabledOptimizers[0] === 'sgd') {
-      return `Vanilla SGD slams wall to wall across the 25:1 canyon cliffs while barely creeping toward the valley floor. Race it against Momentum and Adam next to see the fix.`;
-    }
-    const adamTraj = trajectories.adam;
-    const momTraj = trajectories.momentum;
-    if (enabledOptimizers.includes('adam') && enabledOptimizers.includes('sgd')) {
-      return `In the 25:1 canyon, Momentum cancels opposite cliff bounces like a heavy ball (converged step ${momTraj.convergeStep ?? 'fast'}), while Adam brakes the steep wall immediately (loss ${adamTraj.steps[Math.min(5, adamTraj.steps.length - 1)].loss.toFixed(2)} by step 5).`;
-    }
-  }
-
-  if (surfaceId === 'local-minima') {
-    const escaped = enabledOptimizers.filter((o) => trajectories[o].status === 'converged');
-    const trapped = enabledOptimizers.filter((o) => trajectories[o].status === 'trapped');
-    if (escaped.length > 0 && trapped.length > 0) {
-      const escNames = escaped.map((o) => OPTIMIZER_META[o].shortName).join(' and ');
-      const trapNames = trapped.map((o) => OPTIMIZER_META[o].shortName).join(' and ');
-      return `${trapNames} settled inside the shallow decoy valley, while ${escNames} ${noise > 0 ? 'rode mini-batch noise and inertia ' : 'carried enough momentum '}over the ridge into the deep global basin.`;
-    }
-    if (trapped.length === enabledOptimizers.length && trapped.length > 0) {
-      return `All enabled racers settled inside the shallow decoy valley (loss ${trajectories[trapped[0]].finalLoss.toFixed(2)}). Try adding Mini-Batch Noise (0.35) or clicking closer to the central ridge.`;
-    }
-  }
-
-  if (surfaceId === 'saddle-pass') {
-    const sgdLoss20 = trajectories.sgd.steps[Math.min(20, trajectories.sgd.steps.length - 1)].loss;
-    const adamLoss20 = trajectories.adam.steps[Math.min(20, trajectories.adam.steps.length - 1)].loss;
-    if (enabledOptimizers.includes('sgd') && enabledOptimizers.includes('adam') && sgdLoss20 > adamLoss20 + 0.3) {
-      return `Near the flat saddle pass, Vanilla SGD stalls on the ridge (loss ${sgdLoss20.toFixed(2)} at step 20) while Adam amplifies the tiny downhill slope and drops straight into the valley (loss ${adamLoss20.toFixed(2)}).`;
-    }
-  }
-
-  if (surfaceId === 'rosenbrock-ridge') {
-    const winners = enabledOptimizers
-      .filter((o) => trajectories[o].status === 'converged')
-      .sort((a, b) => (trajectories[a].convergeStep ?? 99) - (trajectories[b].convergeStep ?? 99));
-    if (winners.length > 0) {
-      return `${OPTIMIZER_META[winners[0]].name} navigated the curved banana trench to the global minimum in ${trajectories[winners[0]].convergeStep ?? 40} steps.${enabledOptimizers.includes('adamw') ? ' Notice AdamW gently pulling weights inward with decoupled weight decay.' : ''}`;
-    }
-  }
-
-  // Generic crisp summary for custom clicks / sandbox combinations
-  const best = [...enabledOptimizers].sort(
-    (a, b) => (Number.isFinite(trajectories[a].finalLoss) ? trajectories[a].finalLoss : 9e9) -
-      (Number.isFinite(trajectories[b].finalLoss) ? trajectories[b].finalLoss : 9e9),
-  )[0];
-  const bestTraj = best ? trajectories[best] : null;
-  if (best && bestTraj) {
-    return `${OPTIMIZER_META[best].name} led the race on ${SURFACES[surfaceId].name} with final loss ${bestTraj.finalLoss.toFixed(3)}${schedule ? ' using Warmup + Cosine Decay' : ''}${noise > 0 ? ` and ${noise.toFixed(2)} mini-batch noise` : ''}. Click anywhere on the mountain to test another drop.`;
-  }
-  return `Click anywhere on the 3D mountain or 2D contour map to drop optimizers and compare their downhill paths.`;
+  const trapped = inside.filter(({ opt }) => trajectories[opt].status === 'trapped');
+  const ending = trapped.length
+    ? `${trapped.map(({ name }) => name).join(' and ')} finished near the ${surfaceId === 'local-minima' ? 'shallower minimum' : 'saddle'}.`
+    : 'Change one setting. Replay from the same point and compare final losses.';
+  return `${result} ${ending}`;
 }
 
 export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DLabProps) {
@@ -299,15 +264,15 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
   // Environment & UI Feedback
   const [isLight, setIsLight] = useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
-  const [webglReady, setWebglReady] = useState<boolean>(false);
-  const [webglFailed, setWebglFailed] = useState<boolean>(false);
+  const sceneStatus = useSceneStatus(canvasHostRef);
+  const { ready: webglReady, failure: webglFailed, attempt } = sceneStatus;
   const [hoverPayload, setHoverPayload] = useState<TerrainHoverPayload | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copyStatusText, setCopyStatusText] = useState<string>('');
 
   const surface = SURFACES[surfaceId];
-  const chapter = GUIDED_CHAPTERS[chapterId];
+  const nextChapter = GUIDED_CHAPTERS[chapterId + 1];
   const maxSteps = DEFAULT_MAX_STEPS;
 
   // Deterministic precomputed contours & optimizer trajectories
@@ -337,17 +302,19 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
     return m;
   }, [enabledOptimizers, trajectories]);
 
+  // The charts, status and explanation all describe the last completed update.
+  const displayedStepInt = Math.max(0, Math.min(activeMaxStep, Math.floor(playStep)));
   const coachMessage = useMemo(
     () =>
       buildCoachMessage({
         surfaceId,
-        lr,
-        noise,
-        schedule,
+        step: displayedStepInt,
+        atEnd: displayedStepInt === activeMaxStep,
+        playing,
         enabledOptimizers,
         trajectories,
       }),
-    [surfaceId, lr, noise, schedule, enabledOptimizers, trajectories],
+    [surfaceId, displayedStepInt, activeMaxStep, playing, enabledOptimizers, trajectories],
   );
 
   // Restore shareable URL query state on client mount (keeps SSR + hydration 100% identical)
@@ -514,11 +481,6 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
 
   // Dynamically load Three.js WebGL scene on client only
   useEffect(() => {
-    if (!detectWebGLSupport()) {
-      setWebglFailed(true);
-      return;
-    }
-
     let cancelled = false;
     let instance: GradientMountainThreeScene | null = null;
 
@@ -546,17 +508,17 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
               onHoverChange: (p) => setHoverPayload(p),
               onProjectLabels: updateProjectedLabels,
               onUserOrbitStart: () => setAutoOrbit(false),
-              onContextLost: () => setWebglFailed(true),
+              onContextLost: sceneStatus.lost,
             },
           );
           sceneRef.current = instance;
-          setWebglReady(true);
-        } catch {
-          setWebglFailed(true);
+          sceneStatus.mounted();
+        } catch (error) {
+          sceneStatus.failed('init', error);
         }
       })
-      .catch(() => {
-        if (!cancelled) setWebglFailed(true);
+      .catch((error) => {
+        if (!cancelled) sceneStatus.failed('load', error);
       });
 
     return () => {
@@ -567,7 +529,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   // Push reactive state into Three.js scene
   useEffect(() => {
@@ -586,6 +548,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
       paused: !playing,
     });
   }, [
+    webglReady,
     surfaceId,
     dropX,
     dropZ,
@@ -702,6 +665,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
 
   const enterSandbox = () => {
     setExperience('sandbox');
+    setMobileControlsOpen(true);
     if (enabledOptimizers.length < 2) {
       setEnabledOptimizers(['sgd', 'momentum', 'adam']);
     }
@@ -851,8 +815,6 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
         curY: cur.exploded ? padT : yAt(cur.loss),
         exploded: cur.exploded,
         curLoss: cur.loss,
-        status: traj.status,
-        convergeStep: traj.convergeStep,
         explodeStep: traj.explodeStep,
       };
     });
@@ -860,9 +822,6 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
     const cursorX = xAt(Math.max(0, Math.min(playStep, maxStepAxis)));
     return { W, H, padL, padR, padT, padB, maxStepAxis, cursorX, lines };
   }, [enabledOptimizers, trajectories, activeMaxStep, playStep, isLight]);
-
-  const displayedStepInt = Math.max(0, Math.min(activeMaxStep, Math.round(playStep)));
-  const isFullControls = experience === 'sandbox' || chapterId === 4;
 
   // Unique IDs for form controls & SVG clipPaths
   const scrubberId = `${uid}-step-scrubber`;
@@ -876,19 +835,19 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
     <div
       role="region"
       aria-label="Interactive 3D Gradient Descent Topographic Mountain Lab"
-      className={`flex flex-col overflow-hidden border border-[var(--color-border)] bg-[var(--color-bg-subtle)] ${
+      className={`flex flex-col overflow-x-hidden border border-[var(--color-border)] bg-[var(--color-bg-subtle)] ${
         theaterMode
-          ? 'fixed inset-0 z-[100] m-0 h-[100dvh] w-screen rounded-none border-0'
+          ? 'fixed inset-0 z-[100] m-0 h-[100dvh] w-screen overflow-y-auto overscroll-contain rounded-none border-0'
           : embedMode
-            ? 'my-0 rounded-[var(--radius-xl)] shadow-md'
-            : 'my-8 rounded-[var(--radius-xl)] shadow-lg'
+            ? 'my-0 overflow-y-hidden rounded-[var(--radius-xl)] shadow-md'
+            : `${styles.inline} my-8 overflow-y-hidden rounded-[var(--radius-xl)] shadow-lg`
       }`}
     >
       {/* ── Top Header Bar ── */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-2.5">
+      <div className={`${styles.bar} flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-2.5`}>
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
-          <span className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
             3D Loss Mountain: Gradient Descent &amp; Optimizers
           </span>
         </div>
@@ -972,7 +931,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
 
       {/* ── Secondary Strip: 5-Chapter Guided Progress Rail OR 5-Terrain Switcher ── */}
       {experience === 'guided' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2">
+        <div className={`${styles.bar} flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2`}>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Guided story steps">
             {GUIDED_CHAPTERS.map((ch) => {
               const active = ch.id === chapterId;
@@ -1010,7 +969,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
               <button
                 type="button"
                 onClick={() => goToChapter(chapterId + 1)}
-                className="min-h-[30px] cursor-pointer rounded bg-[var(--color-accent)] px-3 py-0.5 text-[11px] font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+                className="min-h-[30px] min-w-28 cursor-pointer rounded bg-[var(--color-accent)] px-3 py-0.5 text-[11px] font-semibold text-white hover:bg-[var(--color-accent-hover)]"
               >
                 Next Step →
               </button>
@@ -1018,7 +977,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
               <button
                 type="button"
                 onClick={enterSandbox}
-                className="min-h-[30px] cursor-pointer rounded bg-[var(--color-domain-4)] px-3 py-0.5 text-[11px] font-semibold text-[#14110f] hover:opacity-90"
+                className="min-h-[30px] min-w-28 cursor-pointer rounded bg-[var(--color-domain-4)] px-3 py-0.5 text-[11px] font-semibold text-[#14110f] hover:opacity-90"
               >
                 Open Sandbox →
               </button>
@@ -1026,7 +985,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2">
+        <div className={`${styles.bar} flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2`}>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="3D loss landscapes">
             {SURFACE_LIST.map((s) => {
               const active = s.id === surfaceId;
@@ -1059,21 +1018,17 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
       )}
 
       {/* ── Main Split Stage: 3D Mountain + Synced 2D HUD (Left 8) | Story / Controls (Right 4) ── */}
-      <div className={`grid grid-cols-1 lg:grid-cols-12 ${theaterMode ? 'min-h-0 flex-1' : ''}`}>
+      <div className={`${styles.stage} grid grid-cols-1 [overflow-anchor:none] lg:grid-cols-12 ${theaterMode ? 'flex-auto' : ''}`}>
         {/* Left Column: 3D Viewport + Playback + Dual Synced HUD */}
-        <div
-          className={`flex flex-col bg-[var(--color-bg)] lg:col-span-8 ${
-            theaterMode ? 'min-h-0 flex-1 lg:h-full' : ''
-          }`}
-        >
+        <div className="flex flex-col bg-[var(--color-bg)] lg:col-span-8">
           {/* Compact Non-Overlapping Viewport Sub-Bar: Active Terrain + 3D Camera Presets */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-1.5">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <div className={`${styles.camera} flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-1.5`}>
+            <div className="flex min-w-0 basis-[17rem] flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-domain-5)]">
-                {surface.name}
+                {surfaceId === 'local-minima' ? 'Twin Valleys' : surface.name}
               </span>
               <span className="font-mono text-[11px] font-semibold text-[var(--color-text-muted)]">
-                LR η = {lr.toFixed(2)}
+                LR η {lr.toFixed(2)}
                 {noise > 0 ? ` · Noise ${noise.toFixed(2)}` : ''}
                 {schedule ? ' · Cosine' : ''}
               </span>
@@ -1126,14 +1081,18 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
 
           {/* 3D Topographic Mountain Canvas */}
           <div
-            className={`relative overflow-hidden bg-[var(--color-bg)] ${
+            className={`${styles.viewport} relative overflow-hidden bg-[var(--color-bg)] ${
               theaterMode
                 ? 'min-h-[300px] flex-1'
                 : 'h-[320px] sm:h-[420px] lg:h-[448px]'
             }`}
           >
-            {webglFailed ? (
+            <div ref={canvasHostRef} className="absolute inset-0" style={{visibility: webglFailed ? 'hidden' : 'visible'}} />
+            <div ref={labelOverlayRef} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true" hidden={Boolean(webglFailed)} />
+            {webglFailed && (
               <GradientMountainFallbackSvg
+                failure={webglFailed}
+                retry={sceneStatus.retry}
                 surfaceId={surfaceId}
                 dropX={dropX}
                 dropZ={dropZ}
@@ -1143,27 +1102,18 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
                 isLight={isLight}
                 onDropPoint={handleDropPoint}
               />
-            ) : (
-              <>
-                <div ref={canvasHostRef} className="absolute inset-0" />
-                <div
-                  ref={labelOverlayRef}
-                  className="pointer-events-none absolute inset-0 overflow-hidden"
-                  aria-hidden="true"
-                />
-                {!webglReady && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg)]/90">
-                    <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 font-mono text-xs text-[var(--color-text-muted)]">
-                      Sculpting 3D Loss Mountain...
-                    </span>
-                  </div>
-                )}
-              </>
+            )}
+            {!webglReady && !webglFailed && (
+              <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg)]/90">
+                <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 font-mono text-xs text-[var(--color-text-muted)]">
+                  Sculpting 3D Loss Mountain...
+                </span>
+              </div>
             )}
 
             {/* Floating Pointer Hover Slope Readout (Desktop pointer hover only) */}
             {hoverPayload && !webglFailed && (
-              <div className="pointer-events-none absolute bottom-2.5 left-3 rounded-[var(--radius-md)] border border-[var(--color-accent)]/55 bg-[var(--color-bg)]/90 px-2.5 py-1 font-mono text-[10px] text-[var(--color-text-muted)] backdrop-blur-sm">
+              <div className={`${styles.readout} pointer-events-none absolute bottom-2.5 left-3 rounded-[var(--radius-md)] border border-[var(--color-accent)]/55 bg-[var(--color-bg)]/90 px-2.5 py-1 font-mono text-[10px] text-[var(--color-text-muted)] backdrop-blur-sm`}>
                 Click to drop at ({hoverPayload.x.toFixed(1)}, {hoverPayload.z.toFixed(1)}) · Loss{' '}
                 <strong className="text-[var(--color-text)]">{hoverPayload.loss.toFixed(2)}</strong> · Slope{' '}
                 <strong className="text-[var(--color-accent-text)]">{hoverPayload.gradMag.toFixed(1)}</strong>
@@ -1172,19 +1122,19 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
 
             {/* Bottom-Right Interaction Hint */}
             {!webglFailed && (
-              <div className="pointer-events-none absolute bottom-2.5 right-3 hidden rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)]/82 px-2.5 py-1 text-[10px] text-[var(--color-text-subtle)] backdrop-blur-xs sm:block">
+              <div className={`${styles.hint} pointer-events-none absolute bottom-2.5 right-3 hidden rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)]/82 px-2.5 py-1 text-[10px] text-[var(--color-text-subtle)] backdrop-blur-xs sm:block`}>
                 Click anywhere on mountain to drop · Drag to rotate · Scroll to zoom
               </div>
             )}
           </div>
 
           {/* ── Playback & Step Scrubber Strip ── */}
-          <div className="flex flex-wrap items-center gap-2.5 border-y border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/80 px-4 py-2">
+          <div className={`${styles.playback} flex flex-wrap items-center gap-2.5 border-y border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/80 px-4 py-2`}>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={togglePlayPause}
-                className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                className="min-h-[30px] min-w-[5.5rem] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               >
                 {playing ? 'Pause' : playStep >= activeMaxStep - 0.05 ? 'Play Again' : 'Play'}
               </button>
@@ -1200,7 +1150,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
             <div className="flex min-w-[140px] flex-1 items-center gap-2">
               <label
                 htmlFor={scrubberId}
-                className="shrink-0 font-mono text-[10px] font-semibold text-[var(--color-text-subtle)]"
+                className="w-[10ch] shrink-0 font-mono text-[10px] font-semibold text-[var(--color-text-subtle)]"
               >
                 Step {displayedStepInt}/{activeMaxStep}
               </label>
@@ -1239,12 +1189,12 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
           </div>
 
           {/* ── Synced Live HUD: 2D Topographic Contour Minimap + Live Loss-vs-Step Race Chart ── */}
-          <div className="grid grid-cols-1 gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5 sm:grid-cols-12">
+          <div className={`${styles.charts} grid grid-cols-1 gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5 sm:grid-cols-12`}>
             {/* Synced 2D Topographic Contour Minimap (Clickable!) */}
             <div className="flex flex-col rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 sm:col-span-5">
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text)]">
-                  Synced 2D Contour Map
+                  <span className={styles.mapPrefix}>Synced </span>2D Contour Map
                 </span>
                 <span className="text-[10px] text-[var(--color-text-subtle)]">Click to drop</span>
               </div>
@@ -1252,7 +1202,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
               <div className="flex flex-1 items-center justify-center">
                 <svg
                   viewBox="0 0 220 220"
-                  className="aspect-square max-h-[172px] w-full max-w-[172px] cursor-crosshair rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]"
+                  className={`${styles.contour} aspect-square max-h-[172px] w-full max-w-[172px] cursor-crosshair rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]`}
                   aria-label={`2D bird's-eye contour map of ${surface.name}. Click anywhere to drop optimizers.`}
                   onClick={handleMinimapClick}
                 >
@@ -1350,7 +1300,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
             </div>
 
             {/* Live Loss-vs-Step Race Sparkline */}
-            <div className="flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 sm:col-span-7">
+            <div className={`${styles.race} @container flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-2.5 sm:col-span-7`}>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text)]">
                   Live Loss vs. Step Race
@@ -1471,28 +1421,21 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
                 </g>
               </svg>
 
-              {/* Live Optimizer Status Pills */}
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {/* Keep two result rows even when the first lesson has a single racer. */}
+              <div className={`${styles.results} mt-1.5 grid min-h-[4.875rem] grid-cols-2 grid-rows-2 gap-1.5 @min-[18rem]:min-h-12`}>
                 {lossChartData.lines.map((ln) => (
                   <div
                     key={ln.opt}
-                    className="inline-flex items-center gap-1.5 rounded border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-[10px]"
+                    className="flex flex-col items-center justify-center rounded border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-1 py-0.5 text-[10px] only:col-span-full only:row-span-full @min-[18rem]:flex-row @min-[18rem]:gap-1.5"
                   >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: ln.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="font-semibold text-[var(--color-text)]">
-                      {OPTIMIZER_META[ln.opt].shortName}:
+                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-text)]">
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ln.color }} aria-hidden="true" />
+                      {OPTIMIZER_META[ln.opt].shortName}
                     </span>
                     {ln.exploded ? (
-                      <span className="font-bold text-[#e06c6c]">NaN (Step {ln.explodeStep})</span>
+                      <span className="font-mono font-bold text-[var(--color-domain-6)]">Out at {ln.explodeStep}</span>
                     ) : (
-                      <span className="text-[var(--color-text-muted)]">
-                        {ln.curLoss.toFixed(3)}
-                        {ln.status === 'trapped' && displayedStepInt >= activeMaxStep - 1 ? ' · Trapped' : ''}
-                      </span>
+                      <span className="font-mono text-[var(--color-text-muted)]">{ln.curLoss.toFixed(4)}</span>
                     )}
                   </div>
                 ))}
@@ -1500,231 +1443,263 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
             </div>
           </div>
 
-          {/* ── Plain-English Coach Reaction Bar (aria-live="polite") ── */}
+          {/* ── Plain-English Coach Reaction Bar ── */}
           <div
-            aria-live="polite"
-            className="flex items-start gap-2.5 bg-[var(--color-bg-elevated)]/55 px-4 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
+            aria-live={playing ? 'off' : 'polite'}
+            className={`${styles.coach} @container flex items-start gap-2.5 bg-[var(--color-bg-elevated)]/55 px-4 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]`}
           >
             <span
               className="mt-0.5 shrink-0 rounded bg-[var(--color-accent-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent-text)]"
             >
               Coach
             </span>
-            <p className="m-0 text-xs leading-relaxed text-[var(--color-text)]">{coachMessage}</p>
+            <p className="m-0 min-h-[6lh] text-xs leading-relaxed text-[var(--color-text)] @min-[17rem]:min-h-[5lh] @min-[19rem]:min-h-[4lh] @min-[24rem]:min-h-[3lh] @min-[32rem]:min-h-[2lh]">
+              {coachMessage}
+            </p>
           </div>
         </div>
 
         {/* ── Right Column: Guided Story Narrator OR Full Mountain Sandbox Controls ── */}
-        <div
-          className={`flex flex-col border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] lg:col-span-4 lg:border-l lg:border-t-0 ${
-            theaterMode ? 'overflow-y-auto' : ''
-          }`}
-        >
-          {experience === 'guided' && !isFullControls ? (
-            <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
-              <div className="flex flex-col gap-3.5">
-                <div>
-                  <span className="inline-block rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
-                    {chapter.badge}
-                  </span>
-                  <h3 className="mt-2 text-base font-bold leading-snug text-[var(--color-text)]">
-                    {chapter.title}
-                  </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                    {chapter.summary}
-                  </p>
-                </div>
+        <div className="flex flex-col border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] lg:col-span-4 lg:border-l lg:border-t-0">
+          {experience === 'guided' ? (
+            <div className={`${styles.story} @container flex flex-1 flex-col p-4 sm:p-5`}>
+              {/* Let the longest chapter size the shared rows at the current font and width.
+                  Only the active panel is visible or available to focus and assistive tech. */}
+              <div className={`${styles.chapters} grid flex-1 grid-cols-1 grid-rows-[auto_auto_auto] content-around gap-3.5`}>
+                {GUIDED_CHAPTERS.map((chapter) => (
+                  <div
+                    key={chapter.id}
+                    inert={chapter.id !== chapterId}
+                    className={`col-start-1 row-span-3 row-start-1 grid grid-cols-1 grid-rows-subgrid items-center ${
+                      chapter.id === chapterId ? '' : 'invisible'
+                    }`}
+                  >
+                    <div>
+                      <span className="inline-block rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
+                        {chapter.badge}
+                      </span>
+                      <h3 className="mt-2 text-base font-bold leading-snug text-[var(--color-text)]">
+                        {chapter.title}
+                      </h3>
+                      <p className="mt-2 text-[13px] leading-relaxed lg:text-sm text-[var(--color-text-muted)]">
+                        {chapter.summary}
+                      </p>
+                    </div>
 
-                {/* Chapter 1: 4 Tactile Learning Rate Presets + Dial */}
-                {chapterId === 0 && (
-                  <div className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/45 bg-[var(--color-bg)] p-3">
-                    <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-                      Tap a Step Size Preset
-                    </span>
-                    <div className="mt-2 grid grid-cols-2 gap-1.5" role="group" aria-label="Learning rate presets">
-                      {BOWL_LR_PRESETS.map((p) => {
-                        const active = Math.abs(lr - p.lr) < 0.015;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => {
-                              setLr(p.lr);
+                    {/* Chapter 1: 4 Tactile Learning Rate Presets + Dial */}
+                    {chapter.id === 0 && (
+                      <div className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/45 bg-[var(--color-bg)] p-3">
+                        <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                          Tap a Step Size Preset
+                        </span>
+                        <div className={`${styles.presets} mt-2 grid grid-cols-2 gap-1.5`} role="group" aria-label="Learning rate presets">
+                          {BOWL_LR_PRESETS.map((p) => {
+                            const active = Math.abs(lr - p.lr) < 0.015;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => {
+                                  setLr(p.lr);
+                                  setPlayStep(0);
+                                  setPlaying(true);
+                                  setReplayNonce((n) => n + 1);
+                                }}
+                                className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1.5 text-left text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                                  active
+                                    ? p.id === 'explode'
+                                      ? 'border-[#d94d43] bg-[var(--color-domain-6)] text-[var(--color-bg)]'
+                                      : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
+                                }`}
+                              >
+                                <span className="block leading-tight">{p.label}</span>
+                                <span className={`font-mono text-[10px] ${active ? 'opacity-90' : 'text-[var(--color-text-subtle)]'}`}>
+                                  η = {p.lr.toFixed(2)}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="mt-3">
+                          <div className="flex items-center justify-between text-xs">
+                            <label htmlFor={lrSliderId} className="font-medium text-[var(--color-text)]">
+                              Learning Rate (<code className="font-mono text-[var(--color-accent-text)]">η</code>)
+                            </label>
+                            <span className="font-mono text-xs font-bold text-[var(--color-text)]">
+                              {lr.toFixed(2)}
+                            </span>
+                          </div>
+                          <input
+                            id={lrSliderId}
+                            type="range"
+                            min={2}
+                            max={130}
+                            step={1}
+                            value={Math.round(lr * 100)}
+                            onChange={(e) => {
+                              setLr(Number(e.target.value) / 100);
                               setPlayStep(0);
                               setPlaying(true);
                               setReplayNonce((n) => n + 1);
                             }}
-                            className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1.5 text-left text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                              active
-                                ? p.id === 'explode'
-                                  ? 'border-[#d94d43] bg-[#d94d43] text-white'
-                                  : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
-                            }`}
-                          >
-                            <span className="block leading-tight">{p.label}</span>
-                            <span className={`font-mono text-[10px] ${active ? 'opacity-90' : 'text-[var(--color-text-subtle)]'}`}>
-                              η = {p.lr.toFixed(2)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                            className="vdb-range mt-1.5 w-full"
+                          />
+                        </div>
+                      </div>
+                    )}
 
-                    <div className="mt-3">
-                      <div className="flex items-center justify-between text-xs">
-                        <label htmlFor={lrSliderId} className="font-medium text-[var(--color-text)]">
-                          Learning Rate (<code className="font-mono text-[var(--color-accent-text)]">η</code>)
-                        </label>
-                        <span className="font-mono text-xs font-bold text-[var(--color-text)]">
-                          {lr.toFixed(2)}
+                    {/* Chapter 2: Canyon Steepness Comparison Card */}
+                    {chapter.id === 1 && (
+                      <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 text-xs">
+                        <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-5)]">
+                          One step at η = 0.19
                         </span>
+                        <div className="mt-2 flex flex-col gap-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                          <div>
+                            <strong className="text-[var(--color-text)]">Across the canyon</strong> each step multiplies z by 1 − 0.19 × 10 = −0.90. The sign flips.
+                          </div>
+                          <div>
+                            <strong className="text-[var(--color-text)]">Along the floor</strong> each step multiplies x by 1 − 0.19 × 0.4 = 0.924. Only 7.6% of that distance closes.
+                          </div>
+                        </div>
                       </div>
-                      <input
-                        id={lrSliderId}
-                        type="range"
-                        min={2}
-                        max={130}
-                        step={1}
-                        value={Math.round(lr * 100)}
-                        onChange={(e) => {
-                          setLr(Number(e.target.value) / 100);
-                          setPlayStep(0);
-                          setPlaying(true);
-                          setReplayNonce((n) => n + 1);
-                        }}
-                        className="vdb-range mt-1.5 w-full"
-                      />
-                    </div>
-                  </div>
-                )}
+                    )}
 
-                {/* Chapter 2: Canyon Steepness Comparison Card */}
-                {chapterId === 1 && (
-                  <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 text-xs">
-                    <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-5)]">
-                      Why the Canyon Breaks Plain SGD
-                    </span>
-                    <div className="mt-2 flex flex-col gap-1.5 text-[11px] text-[var(--color-text-muted)]">
-                      <div>
-                        <strong className="text-[var(--color-text)]">Steep walls (25x curvature):</strong> forces a small step limit so SGD does not explode.
-                      </div>
-                      <div>
-                        <strong className="text-[var(--color-text)]">Flat floor (1x curvature):</strong> the same tiny step barely moves lengthwise toward the goal.
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Chapter 3: Optimizer Legend & Quick Toggle Pills */}
-                {chapterId === 2 && (
-                  <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-                    <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-                      Active Racers (Toggle to Compare)
-                    </span>
-                    <div className="mt-2 flex flex-col gap-1.5">
-                      {ALL_OPTIMIZERS.map((opt) => {
-                        const active = enabledOptimizers.includes(opt);
-                        const meta = OPTIMIZER_META[opt];
-                        const color = isLight ? meta.lightColor : meta.darkColor;
-                        return (
-                          <button
-                            key={opt}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => toggleOptimizer(opt)}
-                            className={`flex min-h-[34px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                              active
-                                ? 'border-[var(--color-accent)]/60 bg-[var(--color-bg-subtle)]'
-                                : 'border-[var(--color-border-subtle)] bg-transparent opacity-60 hover:opacity-100'
-                            }`}
-                          >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: color }}
-                                aria-hidden="true"
-                              />
-                              <div className="min-w-0">
-                                <span className="block text-[11px] font-semibold text-[var(--color-text)]">
-                                  {meta.name}
+                    {/* Chapter 3: Optimizer Legend & Quick Toggle Pills */}
+                    {chapter.id === 2 && (
+                      <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
+                        <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                          Active Racers (Toggle to Compare)
+                        </span>
+                        <div className={`${styles.racers} mt-2 flex flex-col gap-1.5`}>
+                          {ALL_OPTIMIZERS.map((opt) => {
+                            const active = enabledOptimizers.includes(opt);
+                            const meta = OPTIMIZER_META[opt];
+                            const color = isLight ? meta.lightColor : meta.darkColor;
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => toggleOptimizer(opt)}
+                                className={`flex min-h-[34px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                                  active
+                                    ? 'border-[var(--color-accent)]/60 bg-[var(--color-bg-subtle)]'
+                                    : 'border-[var(--color-border-subtle)] bg-transparent'
+                                }`}
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: color }}
+                                    aria-hidden="true"
+                                  />
+                                  <div className="min-w-0">
+                                    <span className="block text-[11px] font-semibold text-[var(--color-text)]">
+                                      {meta.name}
+                                    </span>
+                                    <span className={`${styles.racerCue} block text-[10px] text-[var(--color-text-subtle)]`}>
+                                      {RACER_CUES[opt]}
+                                    </span>
+                                  </div>
+                                </div>
+                                <span className="shrink-0 font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
+                                  {active ? 'ON' : 'OFF'}
                                 </span>
-                                <span className="block truncate text-[10px] text-[var(--color-text-subtle)]">
-                                  {meta.role}
-                                </span>
-                              </div>
-                            </div>
-                            <span className="shrink-0 font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
-                              {active ? 'ON' : 'OFF'}
-                            </span>
-                          </button>
-                        );
-                      })}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Chapter 4: Saddle Pass vs. Local Minima Switcher + Noise Boost */}
+                    {chapter.id === 3 && (
+                      <div className="flex flex-col gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-domain-3)]/50 bg-[var(--color-bg)] p-3">
+                        <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-3)]">
+                          Switch Non-Convex Trap
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Hazard landscape">
+                          {(
+                            [
+                              { id: 'saddle-pass', label: 'Saddle Pass' },
+                              { id: 'local-minima', label: 'Twin Valleys' },
+                            ] as const
+                          ).map((opt) => {
+                            const active = surfaceId === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => applySurfaceDefaults(opt.id, true)}
+                                className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                                  active
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          type="button"
+                          aria-pressed={noise > 0}
+                          onClick={() => {
+                            setNoise((n) => (n > 0 ? 0 : 0.35));
+                            setPlayStep(0);
+                            setPlaying(true);
+                            setReplayNonce((n) => n + 1);
+                          }}
+                          className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-3 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                            noise > 0
+                              ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)]/20 text-[var(--color-text)]'
+                              : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                          }`}
+                        >
+                          {noise > 0 ? 'Mini-Batch Noise: ON (0.35)' : 'Add Mini-Batch Noise (0.35)'}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Chapter 5: vary only the starting point before unlocking all settings. */}
+                    {chapter.id === 4 && (
+                      <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
+                        <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
+                          Compare starting points
+                        </span>
+                        <div className="mt-2 grid gap-2" role="group" aria-label="Rosenbrock starting points">
+                          {([SURFACES['rosenbrock-ridge'].defaultDrop, [1.42, 0.92]] as const).map(([x, z]) => (
+                            <button
+                              key={x}
+                              type="button"
+                              aria-pressed={dropX === x && dropZ === z}
+                              onClick={() => handleDropPoint(x, z)}
+                              className="min-h-10 cursor-pointer rounded border border-[var(--color-border)] px-2 py-2 text-xs font-semibold text-[var(--color-text)] hover:border-[var(--color-accent)] aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent-subtle)]"
+                            >
+                              {x < 0 ? 'Left' : 'Right'} slope ({x}, {z})
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* What to Watch For Box */}
+                    <div className={`${styles.notice} rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] px-3 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)] lg:text-[13px]`}>
+                      <strong className="text-[var(--color-text)]">What to notice:</strong> {chapter.watchFor}
                     </div>
                   </div>
-                )}
-
-                {/* Chapter 4: Saddle Pass vs. Local Minima Switcher + Noise Boost */}
-                {chapterId === 3 && (
-                  <div className="flex flex-col gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-domain-3)]/50 bg-[var(--color-bg)] p-3">
-                    <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-3)]">
-                      Switch Non-Convex Trap
-                    </span>
-                    <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Hazard landscape">
-                      {(
-                        [
-                          { id: 'saddle-pass', label: 'Saddle Pass' },
-                          { id: 'local-minima', label: 'Twin Valleys' },
-                        ] as const
-                      ).map((opt) => {
-                        const active = surfaceId === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => applySurfaceDefaults(opt.id, true)}
-                            className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                              active
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <button
-                      type="button"
-                      aria-pressed={noise > 0}
-                      onClick={() => {
-                        setNoise((n) => (n > 0 ? 0 : 0.35));
-                        setPlayStep(0);
-                        setPlaying(true);
-                        setReplayNonce((n) => n + 1);
-                      }}
-                      className={`min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-3 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                        noise > 0
-                          ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)]/20 text-[var(--color-text)]'
-                          : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                      }`}
-                    >
-                      {noise > 0 ? 'Mini-Batch Noise: ON (0.35)' : 'Add Mini-Batch Noise (0.35)'}
-                    </button>
-                  </div>
-                )}
-
-                {/* What to Watch For Box */}
-                <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] px-3 py-2 text-[11px] leading-relaxed text-[var(--color-text-subtle)]">
-                  <strong className="text-[var(--color-text)]">What to notice:</strong> {chapter.watchFor}
-                </div>
+                ))}
               </div>
 
               {/* Guided Footer Navigation */}
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3.5">
+              <div className={`${styles.storyFooter} mt-4 flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3.5`}>
                 <button
                   type="button"
                   disabled={chapterId === 0}
@@ -1735,15 +1710,20 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
                 </button>
                 <button
                   type="button"
-                  onClick={() => goToChapter(chapterId + 1)}
-                  className="min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+                  onClick={nextChapter ? () => goToChapter(nextChapter.id) : enterSandbox}
+                  className="min-h-[calc(2lh+0.875rem)] flex-1 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-2 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
                 >
-                  Next: {GUIDED_CHAPTERS[chapterId + 1].pill} →
+                  {nextChapter ? (
+                    <>
+                      Next:<span className="hidden @min-[14rem]:inline"> {nextChapter.pill}</span>
+                      <span className="@min-[14rem]:hidden"> {nextChapter.id + 1}</span> →
+                    </>
+                  ) : 'Open Sandbox →'}
                 </button>
               </div>
             </div>
           ) : (
-            /* ── FULL MOUNTAIN SANDBOX CONTROL DECK (Chapter 5 OR Sandbox Tab) ── */
+            /* ── FULL MOUNTAIN SANDBOX CONTROL DECK ── */
             <>
               <button
                 type="button"
@@ -1756,7 +1736,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
               </button>
 
               <div
-                className={`${
+                className={`${styles.sandbox} ${
                   mobileControlsOpen ? 'flex' : 'hidden'
                 } flex-1 flex-col divide-y divide-[var(--color-border-subtle)] lg:flex`}
               >
@@ -1765,7 +1745,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
                   <span className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-5)]">
                     1. Choose 3D Loss Landscape
                   </span>
-                  <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="3D Terrain selector">
+                  <div className={`${styles.duplicateTerrains} mt-2 flex flex-wrap gap-1.5`} role="group" aria-label="3D Terrain selector">
                     {SURFACE_LIST.map((s) => {
                       const active = s.id === surfaceId;
                       return (
@@ -1914,7 +1894,7 @@ export function GradientMountain3DLab({ embedMode = false }: GradientMountain3DL
                   </div>
 
                   {/* Toggles: Warmup + Cosine Decay & 3D Slope Vectors */}
-                  <div className="grid grid-cols-1 gap-2 pt-1">
+                  <div className={`${styles.switches} grid grid-cols-1 gap-2 pt-1`}>
                     <button
                       type="button"
                       aria-pressed={schedule}

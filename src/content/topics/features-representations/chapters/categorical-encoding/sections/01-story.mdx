@@ -4,112 +4,137 @@ chapterId: "categorical-encoding"
 type: "narrative"
 order: 1
 title: "Categorical Encoding Explained Visually"
-estimatedMinutes: 7
+estimatedMinutes: 9
 keyPoints:
-  - "Machine learning equations only accept numbers. Converting text labels into arbitrary integers (Camden = 1, Croydon = 2, Hackney = 3, Mayfair = 4) forces straight-line models to invent fake numeric spacing."
-  - "Use Ordinal Encoding only for naturally ordered ranks (Small < Medium < Large). Use One-Hot Encoding for unordered labels with fewer than about 20 values, and drop one redundant reference column when using plain linear equations."
-  - "High-cardinality columns with thousands of unique values (like 50,000 ZIP codes or 250,000 user IDs) blow up One-Hot tables into mostly empty zeros. Switch to Smoothed Target Encoding or Learned Embeddings instead."
-  - "Always compute Target Encoding averages on practice (training) rows only, and apply smoothing so a rare category seen once never memorizes a one-row fluke."
+  - "Giving neighbourhoods consecutive numbers forces a linear model to use a fixed price difference between adjacent codes."
+  - "One-hot encoding gives each category a binary column. Ordinal codes preserve a meaningful order, such as cup size."
+  - "With an intercept, the full set of indicators is redundant. Choose a reference category to interpret regression coefficients as differences."
+  - "For rare streets, smoothing reduces the influence of one sale. Cross-fitting keeps its own price out of its training feature."
 ---
 
+import exampleOneHotEncodingPy from './one-hot-encoding.py?raw';
 import { LabelEncodingTrapLab } from '@components/labs/categorical-encoding/LabelEncodingTrapLab';
 import { OneHotAndDummyTrapLab } from '@components/labs/categorical-encoding/OneHotAndDummyTrapLab';
 import { HighCardinalityLab } from '@components/labs/categorical-encoding/HighCardinalityLab';
 import { TargetEncodingSmoothingLab } from '@components/labs/categorical-encoding/TargetEncodingSmoothingLab';
 
-Computers cannot do math on raw words like `"Hackney"` or `"Mayfair"`. Before any machine learning model can learn from a spreadsheet, every text column must be converted into numbers without inventing fake rankings between labels that have no natural order. Turning unordered categories into clean 0/1 switches with **One-Hot Encoding** (and knowing when to use ranked numbers or averages instead) is one of the highest-impact steps in real-world data preparation.
+**One-hot encoding** converts a categorical feature into one binary column per category. For a home in Hackney, the Hackney column gets a 1 and the other neighbourhoods get 0. A linear model can then learn a separate price difference for each place.
 
-The quickest shortcut beginners try is **Label Encoding**: alphabetize four London boroughs and assign `Camden = 1`, `Croydon = 2`, `Hackney = 3`, `Mayfair = 4`. Now hand those innocent-looking numbers to **Linear Regression** (a model that draws one straight line by multiplying each number by a learned price-per-step **weight**). Watch what goes wrong below, then switch to **Clean: One-Hot Switches**.
+What goes wrong with a single numbered column? Start with Camden = 1, Croydon = 2, Hackney = 3 and Mayfair = 4. Prices fall from Camden to Croydon, then rise. Can one straight line follow both moves?
 
 <div id="label-trap" class="scroll-mt-24"></div>
 
 <LabelEncodingTrapLab client:load />
 
-Because `1, 2, 3, 4` sit evenly along a number line, Linear Regression is forced to assume home prices step upward by the exact same pound amount from Camden to Croydon to Hackney to Mayfair. **One-Hot Encoding** breaks that fake ladder by giving each borough its own independent 0/1 light switch, letting every neighborhood learn its own true average price.
+The fitted line adds **£90k per alphabetical step**. It predicts £570k for Croydon, where the example average is £340k. An intercept can shift the line, but cannot change that equal spacing. **One-Hot Switches** can match all four averages here. How well they predict the next sale is a separate question.
+
+## One-hot encoding vs label encoding
+
+**Label encoding** assigns an integer to each name. On the numbered column, Camden lies three steps from Mayfair and one from Croydon. Swap two names in the codebook and a nearest-neighbour search can change its answer. With all four one-hot columns, any two distinct neighbourhoods differ in exactly two places. Reordering the columns preserves every Euclidean distance.
+
+In scikit-learn, [LabelEncoder](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.LabelEncoder.html) assigns codes to the classes you want to predict. For input features, decide whether the number should convey a rank, an identity or an estimate from previous sales.
 
 ---
 
 ## What Is One-Hot Encoding? (vs. Ordinal Encoding & the Dummy Variable Trap)
 
-Not every text column needs separate 0/1 switches. If a coffee shop records cup sizes (`Small`, `Medium`, `Large`, `X-Large`), the categories genuinely climb in real physical order, so **Ordinal Encoding** (`1, 2, 3, 4`) preserves that natural ranking in a single compact column.
+Cup sizes have an order. **Ordinal encoding** can represent Small, Medium, Large and X-Large as 1, 2, 3 and 4. A straight-line model using that one column also assumes equal changes between adjacent sizes. Would you make that assumption about price?
 
-For unordered categories like neighborhoods, **One-Hot Encoding** creates one 0/1 switch per category. Notice one sneaky quirk when you keep every switch, though: if you know a neighborhood is NOT Croydon, NOT Hackney, and NOT Mayfair, you already know with 100% certainty it must be Camden! Keeping that 4th switch adds zero new information and makes plain linear equations tie because multiple weight combinations produce the exact same prediction. Statisticians call this redundant-column tie the **Dummy Variable Trap**, and the fix is simple: drop one reference column so the baseline neighborhood is represented cleanly by all zeros.
+[One-hot encoding](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.OneHotEncoder.html) gives each neighbourhood a separate switch. Turn on exactly one switch per row and add the columns. Which existing column does their sum reproduce if the model has an intercept?
 
 Switch between **Unordered (Borough)** and **Ordered (Cup Size)** below, then click **Drop 1 Redundant Column (Reference Baseline)** to watch the redundant switch disappear cleanly.
 
 <div id="onehot-ordinal" class="scroll-mt-24"></div>
 
-<OneHotAndDummyTrapLab client:load />
+<OneHotAndDummyTrapLab client:visible={{ rootMargin: '600px' }} />
+
+## The dummy variable trap
+
+With an intercept and four indicators, adding £10k to the intercept and subtracting £10k from **each** indicator weight changes no prediction. Every sale activates exactly one indicator, so the changes cancel. This is the **dummy variable trap**. A least-squares solver may still return a fit, but the data cannot tell you which set of weights is right.
+
+Drop Camden and fit the four averages again. In this model the intercept becomes Camden’s £680k. Every remaining coefficient measures a difference from Camden.
+
+<ComparisonTable caption="House prices with Camden as the reference category" columns={["Area","Croydon, Hackney, Mayfair","Adjustment","Prediction"]} rows={[
+  ["Camden","0, 0, 0","£0","£680k"],
+  ["Croydon","1, 0, 0","−£340k","£340k"],
+  ["Hackney","0, 1, 0","−£160k","£520k"],
+  ["Mayfair","0, 0, 1","+£240k","£920k"]
+]} />
+
+Use `drop='first'` in `OneHotEncoder` or `drop_first=True` in [pandas get_dummies](https://pandas.pydata.org/docs/reference/api/pandas.get_dummies.html) for this reference coding. Verify which category comes first and keep the same column order when scoring new rows. Keep all columns if you want a ridge penalty to treat the areas symmetrically. For distance-based models dropping Camden also has a cost. Camden now lies one unit from every other area, while Croydon and Hackney are √2 units apart.
+
+**Check an unfamiliar name before deployment.** With `handle_unknown='ignore'`, a new area produces zeros across this block. After dropping Camden that gives the new area Camden’s estimate. If that would mislead buyers, group rare training areas into an “other” category and map new names there too.
+
+A blank address is another case. You may want separate columns for “address missing” and “other known areas”. Give blanks their own label before encoding and make sure the label has a column. If training contained no blanks, a model has no evidence yet for what that column should be worth.
 
 ---
 
 ## When One-Hot breaks: high-cardinality columns
 
-**Cardinality** simply means how many unique categories live inside one column, like 4 neighborhoods compared with 50,000 ZIP codes!
+**Cardinality** counts the distinct values in a column. Compare four neighbourhoods with 50,000 ZIP codes. Which problem can sparse storage solve?
 
-One-Hot Encoding shines on low-cardinality columns with roughly 3 to 15 unique categories. Now imagine encoding **50,000 ZIP codes** or **250,000 user IDs**. One-Hot Encoding would add 50,000 brand-new columns where almost every single cell is `0`, bloating memory and giving your model tens of thousands of near-empty columns to sort through.
-
-Instead of exploding your spreadsheet width, teams switch to two compact fixes:
-
-- **Target Encoding:** replace each ZIP code with one rich number showing its historical average outcome (for example, the share of luxury homes in that area).
-- **Learned Embeddings:** for massive ID columns like 250,000 user or product IDs in neural networks, let the model learn 16 to 64 compact meaning coordinates for each ID so similar items land close together automatically.
-
-Start on **ZIP Codes (50,000)** below to watch One-Hot explode your table width, then click through all four category counts to see what teams use instead.
+Try all four category counts. Treat the recommendations as starting points. How often does each category recur, and will you encounter the same categories at prediction time?
 
 <div id="high-cardinality" class="scroll-mt-24"></div>
 
-<HighCardinalityLab client:load />
+<HighCardinalityLab client:visible={{ rootMargin: '600px' }} />
+
+At 50,000 ZIP codes, each row has 49,999 zeros. Sparse storage can record just the active column and value, along with row information. That saves memory. It still leaves a street with one sale just as hard to price.
+
+<ComparisonTable caption="What can a model learn from a high-cardinality input?" columns={["Encoding","Input for one street","What can go wrong"]} rows={[
+  ["One-hot","One active street indicator","An infrequent street has little evidence."],
+  ["Frequency","Its share of training sales","Equally common streets look identical."],
+  ["Target","A smoothed price from other sales","Using this sale’s price leaks the answer."],
+  ["Embedding","A learned vector of numbers","A new street has no trained vector."]
+]} />
+
+A tree can isolate Croydon’s numeric code 2 with two threshold tests or its one-hot column with one test. Now suppose **30 streets** sit in the same expensive school district. A tree testing one street indicator at a time must keep splitting to collect them. A street with two sales may even be too small to form a leaf. A district column could capture that pattern in one split. Some implementations also split directly on sets of categories, as [XGBoost’s categorical data guide](https://xgboost.readthedocs.io/en/stable/tutorials/categorical.html) shows.
+
+An **embedding** gives each street a row of adjustable numbers. For each training sale, the model looks up that row, uses it alongside the home’s features and adjusts the numbers to reduce prediction error. Two streets with similar effects on prices can end up with similar representations. A street seen only once still gives the model very little to learn from.
 
 ---
 
 ## Target Encoding without overfitting (smoothing rare categories)
 
-**Target Encoding** compresses thousands of streets or ZIP codes into **one** informative number by replacing each category with its historical average outcome (for example, the share of luxury homes on that street).
+For a binary outcome, [target encoding](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.TargetEncoder.html) can summarize a street with the historical fraction of homes in the positive class. For a numeric rent target, you could instead use an average rent.
 
-There is just one catch: what if a tiny street only appears **once** in your dataset, and that single home happens to be luxury? Raw Target Encoding writes down **100% luxury** for that entire street! Trusting a tiny 1-home street with a 100% rate is classic **overfitting**: memorizing a one-row fluke instead of learning a reliable pattern.
+A street with one luxury home has a raw luxury rate of **100%**. Would you use that number for the second home? What if you were training on the first home itself?
 
-The fix is **Smoothing**: blending tiny-sample streets back toward the citywide average based on how many examples you actually have. A busy street with 150 homes has strong real evidence, so its average barely moves; a rare 1-home street gets pulled calmly back toward the 30% citywide average. A single dial called **Blending Strength (`m`)** sets how much pull the citywide average has.
-
-One safety rule is essential: always compute target averages on **Practice (Training) rows only** (specifically using other training rows, called **out-of-fold** encoding) so a row never peeks at its own answer!
-
-Slide **Blending Strength (`m`)** below from `0` upward to watch the 1-home fluke settle safely toward the citywide average while the busy street holds firm.
+**Smoothing** pulls a small sample toward the citywide rate of 30%. Change **Blending Strength (`m`)** and compare the one-home street with a street of 150 homes. Which estimate moves more?
 
 <div id="target-smoothing" class="scroll-mt-24"></div>
 
-<TargetEncodingSmoothingLab client:load />
+<TargetEncodingSmoothingLab client:visible={{ rootMargin: '600px' }} />
+
+## Does smoothing prevent target leakage?
+
+Set `m` to 9. On Rare Mews, the one luxury sale combines with nine imagined sales at the 30% city rate. The estimate is **(1 + 9 × 0.30) / 10 = 37%**. If that sale were ordinary, the result would be **27%**, holding the city rate fixed. That ten-point gap lets the model distinguish the labels using a feature calculated from the answer. Busy High St has 93 luxury sales out of 150 and moves only from 62% to about 60%.
+
+Use [cross-fitting](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_target_encoder_cross_val.html) within each training split. Encode each fold using the other folds, including their overall average. With Rare Mews held out, its street has no sales left, so its training feature falls back to the other folds’ average. For a **second** home, the first sale is now legitimate evidence and the 37% estimate can be useful.
+
+Fit the mapping for validation or new examples on the full training split. Keep related households together when evaluating new households. For a future sale, only use past outcomes available by its prediction date.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
 <DeepDive title="See Dummy Collinearity, Micci-Barreca Target Smoothing & Out-of-Fold Rules" tag="Thesis / Reference">
-  **1. Exact Dummy Variable Collinearity:** For a categorical feature with <InlineMath latex="K" /> levels encoded via indicators <InlineMath latex="d_1, \dots, d_K \in \{0,1\}" />, every row satisfies <InlineMath latex="\sum_{k=1}^{K} d_k = 1" />, which is linearly dependent on the intercept column <InlineMath latex="\mathbf{1}" />. In unregularized OLS, <InlineMath latex="\mathbf{X}^\top \mathbf{X}" /> becomes singular (rank-deficient). Dropping one reference category (<InlineMath latex="K - 1" /> dummies) restores full column rank; in Ridge/Lasso or neural networks, regularization resolves the singularity automatically and keeping all <InlineMath latex="K" /> columns treats all categories symmetrically under the penalty!
+  **Indicator dependence.** When every row has exactly one active category, the indicators sum to the intercept column. An unpenalized model can give the same prediction with different sets of coefficients. Dropping one reference category removes this dependence. Other sources of redundancy can remain. Ridge with a positive penalty can stabilize the fit while keeping all indicators.
 
-  **2. Empirical-Bayes Smoothed Target Encoding (Micci-Barreca, 2001):** For category <InlineMath latex="c" /> with <InlineMath latex="n_c" /> training examples, sample target mean <InlineMath latex="\bar{y}_c" />, global training prior <InlineMath latex="\bar{y}" />, and smoothing weight <InlineMath latex="m > 0" />:
+  **Smoothed target encoding.** Consider category <InlineMath latex="c" /> with <InlineMath latex="n_c" /> training examples, sample target mean <InlineMath latex="\bar{y}_c" />, global training prior <InlineMath latex="\bar{y}" />, and smoothing weight <InlineMath latex="m > 0" />. The weighted average is
 
   <MathBlock latex="\hat{e}(c) = \frac{n_c \,\bar{y}_c + m \,\bar{y}}{n_c + m}" />
 
-  As <InlineMath latex="n_c \to \infty" />, <InlineMath latex="\hat{e}(c) \to \bar{y}_c" />; when <InlineMath latex="n_c = 0" /> (unseen category at test time), <InlineMath latex="\hat{e}(c) = \bar{y}" /> cleanly with zero crash!
+  When the category count grows with the smoothing parameter fixed, its mean gains weight. An unseen category gets the global training mean for positive smoothing. Without smoothing, specify a fallback explicitly.
 
-  **3. Preventing Target Leakage (Out-of-Fold Encoding):** Computing <InlineMath latex="\bar{y}_c" /> using a row's own label <InlineMath latex="y_i" /> leaks target information directly into the feature. Modern tools (`sklearn.preprocessing.TargetEncoder`, CatBoost ordered target statistics) compute every training row's encoding strictly from *other* cross-validation folds (out-of-fold) so validation performance stays honest.
+  **Out-of-fold encoding.** In scikit-learn, `TargetEncoder.fit_transform` uses internal cross-fitting for training rows. Calling `fit` and then `transform` on the same rows gives a different result and can leak their targets.
 </DeepDive>
 
-<DeepDive title="See safe One-Hot & Out-of-Fold Target Encoding in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, TargetEncoder
-from sklearn.pipeline import make_pipeline
-from sklearn.linear_model import Ridge
+<DeepDive title="Combine three encoders in one pipeline" tag="Python">
 
-preprocess = ColumnTransformer([
-    ("borough", OneHotEncoder(handle_unknown="ignore", drop="if_binary"), ["borough"]),
-    ("size", OrdinalEncoder(categories=[["Small", "Medium", "Large", "X-Large"]]), ["cup_size"]),
-    ("postcode", TargetEncoder(smooth="auto", cv=5), ["postcode"]),
-], remainder="passthrough")
+Compare a known postcode with an unseen one. The last column of the transformed order holds the postcode estimate. For an unknown postcode it falls back to the training mean price. A blank borough has its own indicator here because one training order lacked a borough. Uses pandas and scikit-learn 1.3+.
 
-pipe = make_pipeline(preprocess, Ridge(alpha=1.0))
-pipe.fit(X_train, y_train)`}</CodeBlock>
+<CodeBlock language="python" filename="one-hot-encoding.py">{exampleOneHotEncodingPy}</CodeBlock>
 </DeepDive>
 
 ---
 
-**Next step: putting every numeric feature on a fair scale**
-
-Now both your numbers and your text categories live cleanly in numeric columns. One crucial snag remains: if `Age` runs from `20` to `65` while `Annual Salary` runs from `£20,000` to `£120,000`, Salary will bully every distance and gradient calculation. Next up in [Feature Scaling & Normalization](/learn/feature-scaling-normalization/), we fix that visually.
+What happens when age in years competes with salary in pounds in a nearest-neighbour search? Try [Feature Scaling & Normalization](/learn/feature-scaling-normalization/) to see how changing units can change the result.

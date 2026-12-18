@@ -4,228 +4,186 @@ chapterId: "gpu-offloading-parallelism"
 type: "narrative"
 order: 1
 title: "GPU Offloading, Multi-GPU Splits & Clusters: TP vs. PP Explained"
-estimatedMinutes: 9
+estimatedMinutes: 15
 keyPoints:
-  - "Think of multi-memory LLMs as desks connected by hallways: GPU Offloading (-ngl) spills overflow layers onto a slow hallway cart (CPU RAM), Pipeline Parallelism (PP) crosses the hallway once per device boundary, and Tensor Parallelism (TP) checks in across the hallway twice per layer."
-  - "Offloading even 25% of a dense model's layers (60/80 on Llama 3.3 70B) into DDR4 or DDR5 RAM drops speed by 4x to 8x, whereas MoE expert-only offloading (--n-cpu-moe) pins attention and KV cache in VRAM to stay above 22 to 38 tok/s."
-  - "Tensor Parallelism delivers ~1.5x to 1.9x faster single-stream speed across 2 GPUs on NVLink (450 GB/s), PCIe 4.0/5.0, 200G ConnectX-7 RDMA (22 GB/s), or TB5 RDMA (10.5 GB/s), while Pipeline Parallelism rescues slow 10GbE and 1GbE home networks."
-  - "On mixed-GPU rigs, always pack the fastest GPU full first (--tensor-split 83,17) and respect Fast-Subset Dominance: never spread a model that already fits on your fast GPU onto a slower card."
+  - "Check usable memory on each device before comparing generation speeds."
+  - "CPU-resident layers can compute locally and pass activations across the boundary."
+  - "Frequent synchronization makes tensor parallelism sensitive to link latency."
 ---
 
+import exampleSplitLayersSh from './split-layers.sh?raw';
+import exampleAutoOffloadSh from './auto-offload.sh?raw';
+import exampleGpuOffloadingParallelismPy from './gpu-offloading-parallelism.py?raw';
 import { LayerOffloadCliffLab } from '@components/labs/gpu-offloading-parallelism/LayerOffloadCliffLab';
 import { TpVsPpWireTrafficLab } from '@components/labs/gpu-offloading-parallelism/TpVsPpWireTrafficLab';
 
-Imagine you finally outgrow a single graphics card. Maybe you want to run a huge **70B** model on one **24 GB RTX 4090** plus **64 GB of System RAM**, maybe you have an old **RTX 3060** sitting in a closet waiting to join your main GPU, or maybe you are eyeing two quiet **NVIDIA DGX Spark** boxes or **Mac Studios** wired together on your desk.
+**GPU offloading** puts some of a model’s layers on a graphics card while the CPU handles the rest. How many fit depends on the memory left after other work, including the cache for your conversation.
 
-Every strategy for stretching an LLM past one GPU comes down to one simple picture: **desks connected by hallways**.
-
-1. **<KeyTerm id="gpu-offloading">GPU Offloading (`-ngl`)</KeyTerm>:** You keep as many model layers as fit on your fast GPU desk and leave the leftover layers on a slow **hallway cart**: your main CPU System RAM, reached across **PCIe** (the motherboard slot highway connecting your graphics card to your CPU and RAM, unpacked in [Hardware, VRAM & Bandwidth](/learn/local-llm-hardware/)). For every single generated word (token), your GPU finishes its layers in a blink and then waits while the CPU slowly flips through the hallway cart.
-2. **<KeyTerm id="pipeline-parallelism">Pipeline Parallelism (PP)</KeyTerm>:** You split the model like a relay race across two desks (Layers 1 to 40 on Desk 1, Layers 41 to 80 on Desk 2). Desk 1 runs its half, walks down the hallway **exactly once** to hand off a tiny sticky note of intermediate numbers, and lets Desk 2 finish the word.
-3. **<KeyTerm id="tensor-parallelism">Tensor Parallelism (TP)</KeyTerm>:** Both desks co-write every single word together in parallel, splitting every layer matrix down the middle. That cuts memory reading time nearly in half, with one catch: both desks have to pause for an **AllReduce** (a quick group check-in where every card swaps and adds up its partial answers) **twice per layer** (`160` round-trips per word on an 80-layer model!).
-
-Over a giant direct bridge like **NVLink** (NVIDIA's ultra-wide datacenter link connecting GPUs directly without going through the motherboard, `450 GB/s`) or **200G ConnectX-7 RDMA** (Remote Direct Memory Access, direct memory-to-memory networking that bypasses the CPU, `22 GB/s`), checking in twice per layer takes milliseconds and Tensor Parallelism flies. Over a narrow **1GbE home Ethernet wire (`0.11 GB/s`)**, checking in 160 times per word creates a massive traffic jam and Pipeline Parallelism rescues the day.
-
-Let's test both cliffs visually, starting with why spilling layers into CPU RAM feels so brutal.
-
----
+Suppose the weights alone take 40 GiB and your card holds 24 GiB. What fraction can go on the GPU?
 
 <div id="gpu-offloading" class="scroll-mt-24"></div>
 
-## What Is GPU Offloading? (-ngl Whole Layers vs. --n-cpu-moe Experts)
+<div id="what-is-gpu-offloading--ngl-whole-layers-vs-n-cpu-moe-experts" class="scroll-mt-24" aria-hidden="true"></div>
 
-GPU offloading splits a large language model across fast GPU VRAM and slower host CPU System RAM when the full model does not fit on one card. In `llama.cpp`, spilling just 25% of dense layers (`-ngl 60` of `80` on Llama 3.3 70B) cuts speed 4x to 8x, whereas MoE expert-only offloading (`--n-cpu-moe`) sustains 22 to 38+ tok/s.
+## Which layers fit?
 
-When you load a compressed **GGUF** model file (explained in [Quantization & Formats](/learn/llm-quantization/)) inside a local runner like `llama.cpp` or `Ollama` (covered in [Local LLM Engines](/learn/local-llm-engines/)), you pick how many Transformer layers sit inside your graphics card using **`-ngl`** (short for *"number of GPU layers"*; Ollama exposes the exact same setting as `num_gpu`):
-
-- **`-ngl 0`:** All layers stay in CPU RAM (`0%` GPU).
-- **`-ngl 999`:** Put every layer that exists into <KeyTerm id="vram">VRAM</KeyTerm> (`100%` GPU).
-- **`-ngl 38`:** Pin the first `38` layers inside VRAM and leave the remaining `42` layers in host CPU RAM.
-
-Why does spilling *just 25%* of a dense model (`20` out of `80` layers of `Llama 3.3 70B Q4_K_M`) cause such a dramatic collapse in token generation speed (**decode** `tok/s`, explored in [Prefill, Decode & Batching](/learn/llm-inference-prefill-decode/))? Because <KeyTerm id="memory-bandwidth">Memory Bandwidth</KeyTerm> is brutally lopsided:
-
-- An **RTX 4090** reads its own VRAM at **`1,008 GB/s`**. Reading 75% of the model (`34 GB`) takes only **`~43 ms`**.
-- Dual-channel **DDR5 RAM** runs at **`75 GB/s`** (**13x slower**) and **DDR4** at **`38 GB/s`** (**26x slower**). Reading just the leftover 25% (`11.3 GB`) takes **`194 ms` on DDR5** or **`383 ms` on DDR4**!
-- Because the GPU must sit idle waiting for the CPU cart to finish those 20 layers on every single word, speed plunges from **`17.3 tok/s`** down to **`4.1 tok/s` (DDR5)** or **`2.3 tok/s` (DDR4)**: a **4.2x to 7.5x drop** from spilling only a quarter of the model!
-
-Now contrast that with a sparse <KeyTerm id="mixture-of-experts">Mixture of Experts (MoE)</KeyTerm> model like `Qwen 4 35B-A3B` (`40 layers`, `21.2 GB` total, only `3B` active per token), which we unpacked in [Mixture of Experts (MoE) Explained](/learn/mixture-of-experts-moe/). Instead of kicking whole layers onto CPU RAM with `-ngl`, `llama.cpp`'s **`--n-cpu-moe`** flag (*"send only MoE experts to CPU, keep attention on GPU"*) pins **100% of the shared attention blocks, router, and KV cache** (the model's short-term conversation memory from [KV Cache & Context Cliffs](/learn/kv-cache-context-window/)) inside GPU VRAM and moves only the inactive specialist weights to CPU RAM. Because each token wakes up only `8 of 128` experts, the CPU reads barely **`1.18 GB`** per word instead of `45 GB`! Even with **all 40 layers of routed experts in CPU RAM** (using just `~2.8 GB` VRAM so it fits on an 8 GB GPU!), you still generate **`~38 tok/s` on DDR5** and **`~22 tok/s` on DDR4**.
-
-Drag the GPU Layers slider in **Lab 1** below and flip between **Dense 70B (`-ngl`)** and **MoE 35B (`--n-cpu-moe`)** to watch packets jam across the narrow PCIe bridge the moment dense layers spill into RAM:
+Give other processes 1 GiB and reserve 2 GiB for cache and buffers. Try moving 15 of the 20 dense groups to the GPU. How many have to move back before everything fits?
 
 <LayerOffloadCliffLab client:load />
 
-<Callout type="tip">
-  **Rule of Thumb for `-ngl` vs. `--n-cpu-moe`:** On dense models, shrinking your quant (for example from `Q6_K` down to `Q4_K_M` or `IQ4_XS`) so 100% of layers fit in VRAM almost always beats partial CPU offloading. On MoE models, always set `-ngl 999` first so attention and KV cache stay pinned on the GPU, then raise `--n-cpu-moe N` just high enough to clear any VRAM overflow!
-</Callout>
+<details class="deep-dive try-prediction" data-practice-objective="gop-obj-5">
+  <summary>A placement leaves 12 GiB of weights on the host. The machine has 16 GiB RAM, of which 6 GiB is already in use. Is this a viable in-memory plan?</summary>
+  <p>Only 10 GiB remains before runtime buffers. Free memory or reduce the footprint, then confirm the selected backend supports splitting that model across the intended devices.</p>
+</details>
 
----
+Each dense group needs 2 GiB. With 21 GiB available for weights, you can fit **ten groups**. The spare 1 GiB cannot hold an eleventh. You still need 20 GiB of free host RAM for the other ten, plus room for any host buffers.
+
+A GPU layer reads its weights locally. A CPU layer can do the same in RAM, sending its **output** onward. Switch to routed experts. In this example every expert has a home, but each token reads just 10% of each expert pool on average.
+
+### Why can a few CPU layers slow down generation?
+
+For work that happens in sequence, divide each device’s bytes by its own [memory bandwidth](/learn/local-llm-hardware/), then add the times. The lab assumes the GPU sustains 78% of 1,008 GB/s and the CPU sustains 78% of 75 GB/s. One GiB is about 1.074 decimal GB.
+
+<ComparisonTable caption="Weight reads for one token using the most groups that fit" columns={["Lab model", "Weights on GPU and CPU", "GPU read time", "CPU read time", "Serial total"]} rows={[
+["Dense layers","20 GiB and 20 GiB","27.3 ms","367.1 ms","394.4 ms"],
+["Routed experts","21 GiB and 3 GiB","7.8 ms","5.5 ms","13.3 ms"]
+]}/>
+
+The dense model reads half its weights from RAM, yet that accounts for **93% of the read time**. The routed model keeps its 4 GiB backbone and 17 expert groups on the card. The CPU reads just `3 GiB × 10% = 0.3 GiB` on average. These are different models. The table leaves out computation, transfers and [conversation cache](/learn/kv-cache-context-window/) reads.
+
+The location of the computation matters. If the CPU computes a layer, its weights can stay in RAM. If the GPU fetches the weights to compute that layer, include the copy over PCIe. Charging for a full weight transfer every time a CPU layer runs can greatly overstate the penalty.
+
+### How to set GPU layers in llama.cpp and Ollama
+
+In [llama.cpp's server options](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), `-ngl` is short for `--n-gpu-layers`. A limit on layers gives no fixed percentage of bytes. Some layers contain much larger tensors. Start with the context you actually need and one request at a time.
+
+<CodeBlock language="bash" filename="auto-offload.sh">{exampleAutoOffloadSh}</CodeBlock>
+
+Replace the file path and check the load log for GPU layers, model buffers and KV allocations. Use `llama-server --help` to check which options your build supports. Change one setting per run.
+
+- **Dense model.** Use `-ngl 0` for zero GPU layers or `--device none` to disable device offloading. An integer like `-ngl 20` caps the layer count. `-ngl all` requests every layer and can exceed available memory. Compare the fastest split that fits with a smaller [quantized file](/learn/llm-quantization/) that stays on the card.
+- **[Mixture of Experts](/learn/mixture-of-experts-moe/).** Try `-ngl all --n-cpu-moe 8` if the GPU can hold the remaining work. This keeps the MoE weights of the first eight layers on the CPU. Each layer can hold many experts. Increase the layer count if memory is tight. `--cpu-moe` applies to all MoE weights. Check attention and cache placement separately.
+- **Ollama.** Start with automatic placement. For GGUF models, the [runner option](https://github.com/ollama/ollama/blob/main/api/types.go) `num_gpu` can specify [partial offload by layer count](https://github.com/ollama/ollama/blob/main/server/sched.go). Load the model and run `ollama ps`. The [PROCESSOR column](https://docs.ollama.com/faq) reports the memory split. A 50/50 split can still put most of the work on one device. Verify the result again after changing context length.
 
 <div id="tp-vs-pp" class="scroll-mt-24"></div>
 
-## Tensor Parallelism (TP) vs. Pipeline Parallelism (PP) Explained Visually
+<div id="tensor-parallelism-tp-vs-pipeline-parallelism-pp-explained-visually" class="scroll-mt-24" aria-hidden="true"></div>
 
-Tensor Parallelism (TP) slices every matrix across multiple GPUs so all cards compute each token in parallel for a 1.5x to 1.9x speedup on 2 GPUs, at the cost of `2 x layers` AllReduce syncs per token. Pipeline Parallelism (PP) runs layers sequentially with only one activation hop per GPU boundary, rescuing slow 10GbE and 1GbE links.
+## Tensor parallelism vs pipeline parallelism
 
-Suppose you plug in a second GPU (or wire two AI boxes together) so `Llama 3.3 70B Q4_K_M` (`42.8 GB` weights + `2.6 GB` KV cache) finally fits entirely in fast memory with zero CPU RAM spill. Now your inference engine has to pick **how** those two desks cooperate:
+Both GPUs have enough memory. One design passes a result between cards once. The other exchanges partial results inside each layer. Switch to home Ethernet. Which design spends more time waiting?
 
-- **Pipeline Parallelism (PP) (Sequential Relay Race):** Node A holds Layers `1-40` and Node B holds Layers `41-80`. Node A runs its 40 layers while Node B waits, sends **one tiny `16 KB` activation vector** across the cable, and then Node B runs Layers `41-80`.
-  - **Pro:** Works cleanly with mismatched GPU sizes, needs almost zero cable bandwidth, and stays rock-steady even across `10GbE` or `1GbE` home Ethernet!
-  - **Con:** For a single user (batch size 1), only one GPU works at a time. You double total VRAM capacity, yet single-stream speed stays at 1-GPU pace (`~16 tok/s` for 70B across 2x 936 GB/s cards). *(PP only lifts total throughput when serving many concurrent users at once, which we examine in [LLM Serving Engines: vLLM vs. SGLang vs. TensorRT-LLM](/learn/llm-serving-engines/).)*
-- **Tensor Parallelism (TP) (Co-Writing Every Word):** Both nodes hold `50%` of every layer's attention heads and feed-forward columns. Both GPUs read their half of the weights **at the exact same instant**, cutting memory read time in half (`62 ms -> 31 ms` on 2 nodes, `15.5 ms` on 4 nodes!).
-  - **Pro:** Truly multiplies single-user decode speed (**~1.5x to 1.9x** on 2 fast-linked GPUs, **~2.5x to 3.2x** on 4 NVLink GPUs!).
-  - **Con:** After every attention block and every feed-forward block, all nodes must pause for an **AllReduce** check-in to sum their partial results (`2 x 80 = 160` wire syncs per single word!).
+<TpVsPpWireTrafficLab client:visible={{ rootMargin: '600px' }} />
 
-Notice the crossover: **your hallway cable decides which strategy wins!** Flip between **Pipeline (PP)** and **Tensor (TP)** across all three cables in **Lab 2** below to see why 160 sync pulses per word fly on **NVLink / 200G RDMA** yet choke **Home 1GbE LAN**:
+- **Pipeline parallelism** assigns consecutive stages to different devices. In a two-stage forward pass, the first card passes its result to the second once. Another request can occupy the first stage while the second finishes.
+- **Tensor parallelism** splits operations inside a layer. Both devices can compute at once, but they need to exchange partial results. In the [Megatron example](https://arxiv.org/abs/1909.08053), the pattern includes two forward collective operations per Transformer layer.
 
-<TpVsPpWireTrafficLab client:load />
+### Why do the GPUs need to add anything?
 
-<VersusCard
-  left={{
-    name: "Tensor Parallelism (TP)",
-    badge: "Co-write every layer in parallel",
-    icon: "network",
-    accent: "violet",
-    pickIf: "You have 2 to 8 matched GPUs or AI boxes linked by NVLink, PCIe 4/5, 200G RDMA, or TB5 RDMA and want 1.5x to 1.9x faster single-user decode speed.",
-  }}
-  right={{
-    name: "Pipeline Parallelism (PP)",
-    badge: "Hand off sequential layer chunks",
-    icon: "layers",
-    accent: "amber",
-    pickIf: "You are combining mismatched GPU cards (like RTX 4090 + 3060) or clustering home PCs over 10GbE or 1GbE Ethernet where TP stalls on wire traffic.",
-  }}
-  metrics={[
-    { label: "1-User Speed", leftLabel: "1.5x-1.9x faster", leftScore: 5, rightLabel: "1-GPU pace", rightScore: 2 },
-    { label: "Wire Trips / Word", leftLabel: "160 AllReduce syncs", leftScore: 2, rightLabel: "1 tiny handoff", rightScore: 5 },
-    { label: "Slow LAN Survival", leftLabel: "Chokes on 1GbE", leftScore: 1, rightLabel: "Steady on 1GbE", rightScore: 5 },
-    { label: "Mixed GPU Cards", leftLabel: "Needs matched GPUs", leftScore: 2, rightLabel: "Any VRAM mix", rightScore: 5 },
-    { label: "Best Interconnect", leftLabel: "NVLink / PCIe / RDMA", leftScore: 5, rightLabel: "Any cable or LAN", rightScore: 4 },
-  ]}
-  verdict="Let your cable decide: use Tensor Parallelism over fast links (NVLink, PCIe 4/5, 200G RDMA, TB5 RDMA) to multiply speed, and use Pipeline Parallelism for mismatched cards or slow 10GbE/1GbE home networks."
-/>
+Imagine a feed-forward layer that expands one token into many hidden features, then combines those features back into the token state. In a common tensor split, each card computes a different group of features. A pointwise activation can run independently on each card. But one output coordinate of the next projection can depend on **both** groups.
 
-Here is the complete 8-tier interconnect ladder from datacenter NVLink down to home Gigabit Ethernet so you know instantly whether to pick **TP** or **PP**:
+Suppose that coordinate is the dot product of [2, 3, 4, 5] with [1, 2, 1, −1]. Card A has the first two features and gets 2 × 1 + 3 × 2 = **8**. Card B has the last two and gets 4 × 1 + 5 × (−1) = **−1**. Neither answer is the finished coordinate. A collective operation called **AllReduce** sums the contributions and returns **7** to both cards. Real implementations combine many coordinates in one operation.
 
-<ComparisonTable
-  columns={["Interconnect Tier", "Effective Bandwidth", "Hop Latency", "TP Friendly?", "Best Multi-GPU / Cluster Strategy"]}
-  rows={[
-    ["NVLink 4/5 (Datacenter)", "450 GB/s", "1.5 us", "Yes (Ideal)", "Tensor Parallelism (TP=2 to TP=8); AllReduce is nearly invisible"],
-    ["PCIe 5.0 x16 (Local Bus)", "52 GB/s", "5 us", "Yes", "Fast 2-4 GPU TP in vLLM/SGLang or high-speed MoE DMA streaming"],
-    ["PCIe 4.0 x16 (Consumer GPU)", "26 GB/s", "7 us", "Yes", "2-GPU TP (~1.7x speedup) or llama.cpp PP; ~38x slower than RTX 4090 VRAM"],
-    ["200 GbE ConnectX-7 RDMA", "22 GB/s", "8 us", "Yes", "Clusters 2x-4x NVIDIA DGX Spark boxes for viable vLLM TP=2/4"],
-    ["Thunderbolt 5 RDMA (120 Gbps)", "10.5 GB/s", "18 us", "Yes", "Connects clustered Mac Studios cleanly via Apple MLX distributed TP"],
-    ["Thunderbolt 4 / USB4 (40 Gbps)", "3.4 GB/s", "45 us", "No", "Great for single eGPU when model fits 100% in VRAM; avoid TP or spill"],
-    ["10 GbE Ethernet", "1.1 GB/s", "75 us", "No", "Use Pipeline Parallelism (--rpc / -pp); TP syncs erase parallel gains"],
-    ["1 GbE Home LAN", "0.11 GB/s", "210 us", "No", "Strictly Pipeline Parallelism only (1 hop/node); TP collapses 3x to 5x slower"]
-  ]}
-/>
+The attention heads can also be divided between cards. Their output projection needs the same kind of combination. This gives one exchange after attention and another after the feed-forward network in the Megatron layout. Other parallel layouts can change the communication pattern.
 
----
+With 80 layers and two exchanges per layer, tensor parallelism (TP) incurs 160 waits. At 210 microseconds per exchange, the delays alone add up to **33.6 milliseconds**. Transferring the data takes additional time. The lab counts each collective as one equivalent transfer.
+
+<details class="deep-dive try-prediction" data-practice-objective="gop-obj-2">
+  <summary>Two devices split a model at one layer boundary. What changes if both devices instead split every layer’s matrix?</summary>
+  <p>The first arrangement transfers activations at the stage boundary. The second usually exchanges partial results repeatedly inside the model. Count both bytes and synchronization points before comparing the two.</p>
+</details>
+
+### When does tensor parallelism beat a pipeline split?
+
+Suppose the two stages of a pipeline (PP) take 20 ms each to generate one token. They run one after the other. With TP, suppose the cards compute concurrently in 24 ms before communication. That saves 16 ms, so the **159 extra exchanges** must each take less than `16 ms ÷ 159`, about **101 microseconds**. This assumes equal message sizes and no overlap.
+
+In the lab, 10 GbE takes about 90 microseconds per exchange, just inside that budget. At 1 GbE it takes 359 microseconds, well outside it. The faster link only gives TP a small margin. What happens if TP compute time rises from 24 to 30 ms? You need the pipeline time on the new setup too.
+
+- **PP still takes 40 ms**, perhaps after moving layers to the faster card. TP now saves only 10 ms. Divide by 159 and each extra exchange must cost less than 63 microseconds. At 90 microseconds PP wins.
+- **PP also slows, to 46 ms.** TP again saves 16 ms before communication. The budget returns to about 101 microseconds. At the same 90 microseconds TP wins. You can check the totals directly. PP takes 46.09 ms including one exchange. TP takes 44.4 ms including 160 exchanges.
+
+The deciding number is the difference between the two compute times on the same machine. A change of hardware can move both.
+
+<ComparisonTable caption="Interconnect options for two devices. Timing columns use the lab’s illustrative inputs for 16 KiB exchanges." columns={["Connection", "Lab rate", "Startup per exchange", "160 exchanges", "What to test first"]} rows={[
+["NVLink on linked GPUs","450 GB/s","1.5 µs","0.25 ms","TP with a supported GPU pair"],
+["PCIe 5.0 x16","52 GB/s","5 µs","0.85 ms","TP if both slots keep their lanes"],
+["PCIe 4.0 x16","26 GB/s","7 µs","1.22 ms","Check direct GPU access and compare TP with layers"],
+["200 Gb/s RDMA","22 GB/s","8 µs","1.40 ms","Check the network interface used by each worker"],
+["Thunderbolt 5","8 GB/s","18 µs","3.21 ms","On supported Macs compare MLX transports"],
+["Thunderbolt 4","3.4 GB/s","45 µs","7.97 ms","Keep the model on one external GPU"],
+["10 GbE","1.1 GB/s","75 µs","14.38 ms","Start with PP and measure small exchanges"],
+["1 GbE","0.11 GB/s","210 µs","57.43 ms","Use few stages or independent workers"]
+]}/>
+
+The lab lets you change the cost of an exchange while keeping the model fixed. **Its rates and startup times are assumptions.** A 10 Gb/s link has a raw ceiling of 1.25 GB/s. Divide by eight to convert bits to bytes, then allow for overhead. These distinctions also matter for faster links.
+
+- [NVIDIA’s H100 example](https://docs.nvidia.com/cuda/archive/12.2.0/hopper-tuning-guide/index.html) quotes 900 GB/s across all NVLinks **in both directions combined**. A particular GPU pair may have fewer links. [PCI-SIG’s per-lane rates](https://pcisig.com/what-bit-rates-does-pcie-50-specification-support-and-how-does-it-compare-prior-pcie-generations) give raw x16 limits of 64 GB/s for Gen 5 and 32 GB/s for Gen 4 in one direction before encoding and packet overhead. A slot wired for x8 halves those limits.
+- [Intel’s Thunderbolt specifications](https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2023-09/thunderbolt-5-technology-brief.pdf) give 40 Gb/s for Thunderbolt 4 and 80 Gb/s for a symmetric Thunderbolt 5 link. The latter gives 10 GB/s per direction before overhead. The 120 Gb/s display boost is asymmetric.
+- **Remote direct memory access (RDMA)** lets network hardware access registered memory directly. The cards, drivers and runtime must all support the path. A successful network ping cannot tell you the cost of an AllReduce. Measure the actual collective at the message size your model uses.
+
+For a long prompt, many tokens can cross a stage together. At 16 KiB per token, 512 tokens amount to **8 MiB** at that boundary. For multiple users, the first stage can start another request while the second is busy. Measure [prompt processing and decode](/learn/llm-inference-prefill-decode/) separately before picking a split.
 
 <div id="mixed-gpu-clusters" class="scroll-mt-24"></div>
 
-## Mixing Different GPUs (Frankenstein Rigs), eGPUs & Connected AI Boxes
+<div id="mixing-different-gpus-frankenstein-rigs-egpus--connected-ai-boxes" class="scroll-mt-24" aria-hidden="true"></div>
 
-You can mix mismatched GPUs like an RTX 4090 (1,008 GB/s) and RTX 3060 (360 GB/s) in `llama.cpp` by packing the fastest card full first with `--tensor-split 83,17`. If a smaller 10 GB model already fits on the 4090 alone, Fast-Subset Dominance proves isolating the fast card runs 37% faster than spreading layers across both GPUs.
+## What changes with a slower second card?
 
-In the real world, very few home builders buy matching $30,000 datacenter cards. Instead, people combine spare desktop GPUs, plug in external laptop enclosures, or wire two unified-memory boxes together. Each topology follows one clear rule:
+If the model fits one GPU, measure it there first. A second card might finish its share late enough to make every synchronized step slower. If the model cannot fit, compare with a feasible alternative such as a CPU split or a smaller file.
 
-1. **Mismatched "Frankenstein" Rigs (`RTX 4090 + RTX 3060`):** Because `llama.cpp` runs layers sequentially across cards (Pipeline Parallelism), your effective speed is governed by the **weighted harmonic mean** of every card holding layers. You control that ratio with **`--tensor-split`** (a `llama.cpp` flag that sets the exact percentage of layers placed on each GPU, such as `83,17`):
-   - **When a model overflows Card 0 (e.g., `27 GB`):** Pack the fast card right up to its usable ceiling first (**Fastest-GPU-First Packing**, `--tensor-split 83,17` places `22.4 GB` on the `1,008 GB/s` 4090 and only `4.6 GB` on the `360 GB/s` 3060). That runs **+22% faster** (`~22.3` vs `~18.3 tok/s`) than default VRAM-proportional splitting (`67,33`).
-   - **When a model fits inside Card 0 (e.g., `10 GB`):** Apply **Fast-Subset Dominance**! Leave the slower RTX 3060 completely idle (`CUDA_VISIBLE_DEVICES=0`) so 100% of tokens read at `1,008 GB/s` (`~78.6 tok/s`) instead of dragging down to `632 GB/s` (`~49.3 tok/s`).
-2. **Mixed-Vendor Rigs (`NVIDIA RTX 4090 + AMD RX 7900 XTX`):** NVIDIA's CUDA cannot drive an AMD GPU, and AMD's ROCm cannot drive an NVIDIA GPU. To pool all `48 GB` (`24 + 24 GB`) in one pipeline, `llama.cpp` switches to **Vulkan** (an open, cross-vendor graphics and compute engine that lets NVIDIA and AMD cards cooperate inside the same app, `-dev Vulkan0,Vulkan1`). Even with a modest `~13%` Vulkan overhead compared to native CUDA, running a `34 GB` model across both `960+ GB/s` cards (`~19.8 tok/s`) crushes spilling `12 GB` into host DDR5 RAM (`~4.3 tok/s`) by **4.6x**!
-3. **Thunderbolt 4 External GPUs (eGPUs):** An **eGPU** (an external desktop graphics card housed in a box and plugged into a laptop or mini-PC over a Thunderbolt cable) has a narrow `3.4 GB/s` link, yet if a `20.9 GB` model (`Qwen 3 32B Q4`) fits **100% inside the eGPU's VRAM**, the cable is only used once during model loading (`~6 seconds`)! Every generated word stays inside the eGPU at full `1,008 GB/s` speed (`~37.6 tok/s`). Spill just `5 GB` outside the eGPU across TB4, however, and speed collapses **63x** to `0.6 tok/s`!
-4. **Connected <KeyTerm id="unified-memory">Unified Memory</KeyTerm> AI Boxes (`2x-4x DGX Spark` & `2x Mac Studio`):** Modern desktop AI clusters skip motherboard PCIe risers entirely. Linking **2x NVIDIA DGX Spark** boxes (`108.8 GB` usable each, `273 GB/s`) via built-in **200G ConnectX-7 RDMA (`22 GB/s`)** lets **vLLM** (covered in [LLM Serving Engines](/learn/llm-serving-engines/)) run real `TP=2`, accelerating `gpt-oss 120B MXFP4` from `~32.8` to `~60.2 tok/s` (`+84%`) with `147 GB` of spare memory! Likewise, linking **2x Mac Studio M4 Max** desktops (`96 GB` default wired each, `546 GB/s`) over a single **Thunderbolt 5 RDMA (`10.5 GB/s`)** cable lets **Apple MLX** (covered in [Local LLM Engines](/learn/local-llm-engines/)) shard `Llama 3.3 70B Q8_0` across `192 GB` of unified memory at **1.88x** single-Mac speed.
+### How to split a model across an RTX 4090 and RTX 3060
 
-<ConceptStrip
-  items={[
-    {
-      icon: "chip",
-      accent: "violet",
-      tag: "Mixed GPUs",
-      title: "Mixed GPUs & Fast-Subset Dominance",
-      summary: "Pack your fastest GPU full first (--tensor-split 83,17) when a model overflows, and isolate your fast card alone (CUDA_VISIBLE_DEVICES=0) whenever a smaller model already fits. For NVIDIA + AMD pairs, Vulkan pools all VRAM and beats CPU RAM spill by 4.6x.",
-      href: "/tools/llm-rig-lab/?preset=frankenstein-4090-3060&model=qwen-3-32b",
-      linkLabel: "Simulate 4090 + 3060 rig",
-    },
-    {
-      icon: "bolt",
-      accent: "amber",
-      tag: "TB4 eGPU",
-      title: "Thunderbolt 4 eGPU Cliffs",
-      summary: "Over a 3.4 GB/s TB4 cable, a model that fits 100% inside eGPU VRAM loads in ~6 seconds and decodes at full internal VRAM speed (~37.6 tok/s on a 4090). Spill even 5 GB back over the cable and speed plunges over 60x to 0.6 tok/s.",
-    },
-    {
-      icon: "network",
-      accent: "emerald",
-      tag: "200G / TB5",
-      title: "Connected AI Boxes & Mac Clusters",
-      summary: "Wire 2x DGX Spark boxes over 200G ConnectX-7 RDMA for vLLM TP=2 (+84% on gpt-oss 120B MXFP4) or 2x Mac Studio M4 Max desktops over TB5 RDMA for Apple MLX distributed TP (1.88x faster on 70B Q8_0 across 192 GB).",
-      href: "/tools/llm-vram-calculator/?model=gpt-oss-120b&quant=mxfp4&ctx=32768&gpu=dgx-spark-128&gpus=2&rt=vllm",
-      linkLabel: "Plan 2x DGX Spark cluster",
-    },
-  ]}
-/>
+Suppose your faster card has **20 GiB** free for weights after reserves, and your slower one has **10 GiB**. For easy arithmetic, assume sustained rates of 800 and 250 GiB/s and 1 GiB layer groups. In a sequential layer split, both reads must finish. You can calculate each row as `1,000 × (fast GiB ÷ 800 + slow GiB ÷ 250)` milliseconds.
 
-<CommonMistake>
-  **Spreading a Small Model Across a Fast GPU + a Slow GPU:** Many builders install a spare 12 GB RTX 3060 next to an RTX 4090, leave auto-split enabled, and accidentally cut their 8B and 14B chat speeds by **30% to 40%**! Because sequential layer execution waits on the slower card for every layer placed on it, **Fast-Subset Dominance** is non-negotiable: only activate a slower secondary GPU when your model + KV cache genuinely exceed the faster GPU's usable VRAM.
-</CommonMistake>
+<ComparisonTable caption="Illustrative serial read times, before the handoff between cards" columns={["Weights", "Fast card", "Slow card", "Read time", "Decision"]} rows={[
+["12 GiB","12 GiB","0 GiB","15 ms","Try the fast card alone"],
+["12 GiB","8 GiB","4 GiB","26 ms","Adds 11 ms despite the spare capacity"],
+["24 GiB","16 GiB","8 GiB","52 ms","Fits both cards in a 2 to 1 ratio"],
+["24 GiB","20 GiB","4 GiB","41 ms","Move only the overflow in this example"],
+["32 GiB","20 GiB","12 GiB","Does not fit","Find another 2 GiB or reduce the footprint"]
+]}/>
 
-Ready to test your own mixed-GPU build or 2-box AI cluster? Open the pre-filled **RTX 4090 + RTX 3060** rig in the [LLM Rig Simulation Lab](/tools/llm-rig-lab/?preset=frankenstein-4090-3060&model=qwen-3-32b), or inspect a **2x DGX Spark vLLM TP=2** deployment running `gpt-oss 120B MXFP4` at `32K` context in the [LLM VRAM & KV Cache Calculator](/tools/llm-vram-calculator/?model=gpt-oss-120b&quant=mxfp4&ctx=32768&gpu=dgx-spark-128&gpus=2&rt=vllm).
+The last feasible split puts five times as much on the fast card. In [llama.cpp’s multi-GPU guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/multi-gpu.md), `--tensor-split 5,1` sets relative shares in device order. **The flag name can mislead you.** The split mode determines whether the engine assigns whole layers or splits operations inside them.
 
----
+<CodeBlock language="bash" filename="split-layers.sh">{exampleSplitLayersSh}</CodeBlock>
+
+Use the device names from `--list-devices` with the faster card first. Compare with `--tensor-split 2,1`. Real layer boundaries, output weights and per-card cache allocations can move the result away from the requested proportions. If the first card fills, reduce its share. For the smaller model, try `--device CUDA0 --split-mode none` without the ratio.
+
+On a supported pair, test `--split-mode tensor` separately. The documented experimental mode requires Flash Attention, an unquantized KV cache and a supported architecture. Set context explicitly because automatic fitting is unavailable in this mode. Compare generated answers as well as timings.
+
+### Mixed vendors, external GPUs and two-machine clusters
+
+- **NVIDIA and AMD.** A [Vulkan build of llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md#vulkan) is one option to investigate. If both devices appear, test each alone, then try `--device Vulkan0,Vulkan1 --split-mode layer` using the listed names. Check that the model loads correctly and both devices receive layers. If the combination fails, use separate workers for independent requests.
+- **Thunderbolt eGPU.** Verify host, enclosure, driver and engine support. [Apple’s Mac eGPU support](https://support.apple.com/en-us/102363) requires an Intel Mac. A 20 GB load at the lab’s 3.4 GB/s takes about 5.9 seconds once. Copying 1 GB on every step would add about 294 ms each time. Determine whether weights or only activations actually cross the cable.
+- **Two NVIDIA DGX Sparks.** Each [ConnectX-7 port](https://docs.nvidia.com/dgx/dgx-spark/spark-clustering.html) supports up to 200 Gb/s. In [NVIDIA’s two-node vLLM recipe](https://build.nvidia.com/spark/vllm-cluster/advanced), both processes use `--nnodes 2` and the same head address. The head uses `--node-rank 0`, the worker uses `--node-rank 1 --headless`. The separate `--tensor-parallel-size 2` setting splits the supported model. That flag alone cannot start a remote worker.
+- **Two Mac Studios.** For [MLX over Thunderbolt RDMA](https://github.com/ml-explore/mlx/blob/main/docs/src/usage/distributed.rst), check Thunderbolt 5 support, macOS 26.2 or later and RDMA enablement on both Macs. Verify devices with `ibv_devices`. The MLX launcher uses `--backend jaccl --hostfile hosts.json` with a file describing the connected devices. Each Mac still needs room for its own model share, operating system and caches.
+
+### What to check when adding a GPU makes inference slower
+
+1. **Out of memory at startup.** Read the allocations on each device. If one card is full and the other has room, check device order and move a layer group. If both are full, reduce context, parallel requests or weight size.
+2. **Slow from the first generated token.** Check for CPU layers and indirect copies. On NVIDIA systems, [NCCL’s diagnostic guide](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/troubleshooting/gpu_troubleshooting.html) covers peer access and `nvbandwidth`. A fast bulk copy can still hide expensive small synchronizations.
+3. **Good solo speed, poor throughput under load.** Repeat the same prompt set with multiple requests. If each GPU can hold a full copy, compare independent replicas against [vLLM’s tensor and pipeline settings](https://docs.vllm.ai/en/stable/serving/parallelism_scaling/). Record time to first token, time between tokens and completed requests per minute. The [serving guide](/learn/llm-serving-engines/) covers how those requests share memory.
+
+### Should two GPUs split one model or serve two copies?
+
+Try this with a model small enough for either card. Suppose a single request takes **6 seconds** on the first GPU and **10 seconds** on the second. A split model on both takes 5 seconds. Those are example times for fixed-length jobs, including prompt processing.
+
+For one person waiting for one answer, the split wins. For six queued requests, dispatch four to the fast replica and two to the slow one. The fast card finishes at 6, 12, 18 and 24 seconds. The other finishes at 10 and 20 seconds. The last reader gets a reply at **24 seconds**. A split server that processes one request at a time takes **30 seconds** for all six.
+
+Sending three requests to each replica would also take 30 seconds. You could miss the benefit of independent copies just by using round-robin assignment. This calculation assumes one active request per copy and no batching. Repeat it with the [real scheduler](/learn/llm-serving-engines/) before picking a deployment.
+
+Now return to a model too large for either device. Replicating that file is off the table. Compare splitting against a smaller conversion that fits one card, using both answer quality and the wait for the final request.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See Exact Hybrid Offload & Interconnect AllReduce Formulas" tag="Optional Math">
-  Three clean equations govern nearly every multi-memory and multi-GPU local LLM setup:
+<DeepDive title="Budget a 16 KiB exchange" tag="Optional Python">
 
-  **1. Hybrid GPU + CPU RAM Offload Time per Token:** When <InlineMath latex="W_{\text{gpu}}" /> GB of active weights and KV cache sit in VRAM (bandwidth <InlineMath latex="\text{BW}_{\text{gpu}}" />) and <InlineMath latex="W_{\text{ram}}" /> GB spill into host RAM (bandwidth <InlineMath latex="\text{BW}_{\text{ram}}" />) with memory-controller efficiency <InlineMath latex="\eta \approx 0.78" />:
+Assume 8,192 values at two bytes each and a single equivalent transfer per synchronization. A real collective can require multiple rounds. Measure your path before relying on these numbers.
 
-  <MathBlock latex="t_{\text{hybrid}} = \frac{W_{\text{gpu}}}{\text{BW}_{\text{gpu}} \cdot \eta} + \frac{W_{\text{ram}}}{\text{BW}_{\text{ram}} \cdot \eta} + t_{\text{pcie}}" />
+<CodeBlock language="python" filename="gpu-offloading-parallelism.py">{exampleGpuOffloadingParallelismPy}</CodeBlock>
 
-  Because <InlineMath latex="\text{BW}_{\text{ram}}" /> (`38` to `75 GB/s`) is 13x to 26x smaller than <InlineMath latex="\text{BW}_{\text{gpu}}" /> (`1,008 GB/s`), even a small nonzero <InlineMath latex="W_{\text{ram}}" /> term dominates <InlineMath latex="t_{\text{hybrid}}" /> and sends <InlineMath latex="\text{tok/s} = 1 / t_{\text{hybrid}}" /> tumbling off a cliff!
+The 160 exchanges cost about 57.4 ms in this example before any model computation. The one handoff excludes returning sampled tokens and coordination traffic.
 
-  **2. Tensor Parallelism Interconnect Sync Overhead:** Across an <InlineMath latex="L" />-layer Transformer, TP performs **2 AllReduce collectives per layer** (after self-attention and after the feed-forward block). For wire latency <InlineMath latex="t_{\text{hop}}" /> and effective link bandwidth <InlineMath latex="\text{BW}_{\text{link}}" />:
-
-  <MathBlock latex="t_{\text{sync}} = 2 L \cdot \left( t_{\text{hop}} + \frac{\text{Activation Bytes}}{\text{BW}_{\text{link}}} \right)" />
-
-  Tensor Parallelism beats Pipeline Parallelism whenever the memory-read time saved by parallelizing across <InlineMath latex="N" /> nodes exceeds this wire sync cost: <InlineMath latex="\left(1 - \frac{1}{N}\right) t_{\text{mem}} > t_{\text{sync}}" />.
-
-  **3. Harmonic Effective Bandwidth on Mixed GPUs (Pipeline Split):** When fraction <InlineMath latex="f_i" /> of active layers lives on GPU <InlineMath latex="i" /> with bandwidth <InlineMath latex="\text{BW}_i" /> (<InlineMath latex="\sum_i f_i = 1" />), the combined decode speed behaves like one virtual card with harmonic mean bandwidth:
-
-  <MathBlock latex="\text{BW}_{\text{eff}} = \left( \sum_{i} \frac{f_i}{\text{BW}_i} \right)^{-1}" />
-
-  For an RTX 4090 (`1,008 GB/s`) + RTX 3060 (`360 GB/s`): packing `83/17` yields <InlineMath latex="(0.83/1008 + 0.17/360)^{-1} \approx 772\text{ GB/s}" />, whereas naive `67/33` drops to <InlineMath latex="632\text{ GB/s}" />!
 </DeepDive>
 
-<DeepDive title="Real Multi-GPU & Cluster CLI Commands (llama.cpp, vLLM, MLX)" tag="Optional CLI">
-  Use these production-tested launch templates for offloading, mixed GPUs, mixed-vendor Vulkan, and RDMA clusters:
-
-  <CodeBlock language="bash">{`# 1. Dense partial GPU offload (-ngl) on 1x 24 GB GPU + 64 GB RAM
-llama-server -m llama-3.3-70b-q4_k_m.gguf -ngl 38 -c 8192 -fa on
-
-# 2. MoE expert-only CPU offload (pins attention + KV on GPU VRAM!)
-llama-server -m qwen-4-35b-a3b-q4_k_m.gguf -ngl 999 --n-cpu-moe 20 -c 16384 -fa on
-
-# 3. Mixed-GPU Fastest-First packing (RTX 4090 83% + RTX 3060 17%)
-llama-server -m qwen3-32b-q5_k_m.gguf -ngl 999 --tensor-split 83,17 -c 16384
-
-# 4. Fast-Subset Dominance: isolate ONLY the RTX 4090 for a 10 GB model
-CUDA_VISIBLE_DEVICES=0 llama-server -m phi-4-14b-q4_k_m.gguf -ngl 999 -c 8192
-
-# 5. Mixed-Vendor NVIDIA + AMD via cross-platform Vulkan backend
-llama-server -m llama-3.3-70b-iq3_xxs.gguf -ngl 999 -dev Vulkan0,Vulkan1 --tensor-split 65,35
-
-# 6. 2x NVIDIA DGX Spark cluster over 200G ConnectX-7 RDMA (vLLM TP=2)
-vllm serve openai/gpt-oss-120b --tensor-parallel-size 2 --max-model-len 32768
-
-# 7. 2x Mac Studio M4 Max cluster over Thunderbolt 5 RDMA (Apple MLX TP=2)
-mlx.launch --backend jaccl --hosts mac1,mac2 \\
-  mlx_lm.generate --model mlx-community/Llama-3.3-70B-Instruct-8bit`}</CodeBlock>
-</DeepDive>
-
----
-
-Now you can diagnose any multi-memory bottleneck on sight: keep dense layers off the PCIe hallway cart, pin MoE attention in VRAM, use **Tensor Parallelism** over fast links (`NVLink`, `PCIe`, `200G RDMA`, `TB5 RDMA`) and **Pipeline Parallelism** over slow Ethernet, and always pack your fastest GPU full first.
-
-Next up: which actual local software engine should run your model? Should you stick with **Ollama** or **LM Studio**, drop down to **llama.cpp** or **Apple MLX**, or unlock specialist MoE streaming with **Strata**, **Basalt**, or **ExLlamaV3**? Let's decode the entire local runtime ecosystem visually in **Chapter 7**: [Local LLM Engines](/learn/local-llm-engines/). And when you are ready to scale from one user to dozens of concurrent API requests on multi-GPU servers, jump ahead to **Chapter 8**: [LLM Serving Engines: vLLM vs. SGLang vs. TensorRT-LLM](/learn/llm-serving-engines/).
+[Try an uneven GPU pair](/tools/llm-rig-lab/?preset=frankenstein-4090-3060&model=qwen-3-32b) or [inspect a two-node memory estimate](/tools/llm-vram-calculator/?model=gpt-oss-120b&quant=mxfp4&ctx=32768&gpu=dgx-spark-128&gpus=2&rt=vllm). These plans estimate resources. Confirm your [chosen engine](/learn/local-llm-engines/) supports the actual split.

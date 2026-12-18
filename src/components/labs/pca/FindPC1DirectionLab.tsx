@@ -1,403 +1,364 @@
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Plot3D } from '../shared/Plot3D';
+import { axes, camera, cloudScene, grid, labels } from './cloudScene';
+import { plane, project, scale, space, type Point, type Projection } from './projection';
 
-// 18 centered 2D points (standardized Floor Area x, Flat Price y) tilted around ~36 deg
-const CLOUD: readonly { x: number; y: number }[] = [
-  { x: -2.1, y: -1.4 },
-  { x: -1.8, y: -1.6 },
-  { x: -1.5, y: -0.9 },
-  { x: -1.2, y: -1.1 },
-  { x: -0.9, y: -0.5 },
-  { x: -0.7, y: -0.8 },
-  { x: -0.4, y: -0.1 },
-  { x: -0.2, y: -0.4 },
-  { x: 0.0, y: 0.2 },
-  { x: 0.2, y: -0.2 },
-  { x: 0.4, y: 0.5 },
-  { x: 0.7, y: 0.3 },
-  { x: 0.9, y: 0.9 },
-  { x: 1.2, y: 0.7 },
-  { x: 1.4, y: 1.2 },
-  { x: 1.7, y: 1.0 },
-  { x: 1.9, y: 1.6 },
-  { x: 2.1, y: 1.3 },
-];
+const ticks = [-2, -1, 0, 1, 2];
 
-const W = 680;
-const H = 296;
-const PLOT_LEFT = 82;
-const PLOT_RIGHT = 646;
-const PLOT_TOP = 20;
-const PLOT_BOTTOM = 248;
-const CX = (PLOT_LEFT + PLOT_RIGHT) / 2;
-const CY = (PLOT_TOP + PLOT_BOTTOM) / 2;
-const SCALE = 60;
-
-const X_TICKS = [-2, -1, 0, 1, 2] as const;
-const Y_TICKS = [-1, 0, 1] as const;
-
-export function FindPC1DirectionLab() {
-  const [angleDeg, setAngleDeg] = useState(0);
-  const [showDrops, setShowDrops] = useState(true);
-  const angId = useId();
-
-  // Exact analytical PC1 angle of CLOUD from 2x2 second-moment matrix
-  const optimal = useMemo(() => {
-    let sxx = 0;
-    let syy = 0;
-    let sxy = 0;
-    for (const p of CLOUD) {
-      sxx += p.x * p.x;
-      syy += p.y * p.y;
-      sxy += p.x * p.y;
-    }
-    const rad = 0.5 * Math.atan2(2 * sxy, sxx - syy);
-    const deg = Math.round(((rad * 180) / Math.PI + 180) % 180);
-    return { deg, totalSpread: sxx + syy };
-  }, []);
-
-  const stats = useMemo(() => {
-    const rad = (angleDeg * Math.PI) / 180;
-    const ux = Math.cos(rad);
-    const uy = Math.sin(rad);
-    let projSum = 0;
-    let missSum = 0;
-
-    const projected = CLOUD.map((p) => {
-      const t = p.x * ux + p.y * uy;
-      const px = t * ux;
-      const py = t * uy;
-      projSum += t * t;
-      missSum += (p.x - px) ** 2 + (p.y - py) ** 2;
-      return {
-        ox: Number((CX + p.x * SCALE).toFixed(1)),
-        oy: Number((CY - p.y * SCALE).toFixed(1)),
-        px: Number((CX + px * SCALE).toFixed(1)),
-        py: Number((CY - py * SCALE).toFixed(1)),
-      };
-    });
-
-    const pctVar = Math.round((projSum / optimal.totalSpread) * 100);
-    const pctMiss = 100 - pctVar;
-    return {
-      ux,
-      uy,
-      projected,
-      pctVar,
-      pctMiss,
-      totalMiss: Number(missSum.toFixed(1)),
-    };
-  }, [angleDeg, optimal.totalSpread]);
-
-  const diffOpt = Math.min(
-    Math.abs(angleDeg - optimal.deg),
-    180 - Math.abs(angleDeg - optimal.deg),
-  );
-  const isOptimal = diffOpt <= 3;
-
-  // Clip the rotating projection line cleanly inside the plot frame at every angle
-  const hw = (PLOT_RIGHT - PLOT_LEFT) / 2 - 14;
-  const hh = (PLOT_BOTTOM - PLOT_TOP) / 2 - 10;
-  const maxTx = Math.abs(stats.ux) > 1e-6 ? hw / Math.abs(stats.ux) : Infinity;
-  const maxTy = Math.abs(stats.uy) > 1e-6 ? hh / Math.abs(stats.uy) : Infinity;
-  const halfLen = Math.min(220, maxTx, maxTy);
-
-  const x1 = Number((CX - stats.ux * halfLen).toFixed(1));
-  const y1 = Number((CY + stats.uy * halfLen).toFixed(1));
-  const x2 = Number((CX + stats.ux * halfLen).toFixed(1));
-  const y2 = Number((CY - stats.uy * halfLen).toFixed(1));
-
-  const reaction = isOptimal
-    ? `Bullseye! Right around ${optimal.deg}°, the green shadows capture ${stats.pctVar}% of the 2D spread AND the total amber drop-line miss (reconstruction error) shrinks to its smallest possible value (${stats.totalMiss}). That exact line is Principal Component 1 (PC1)!`
-    : stats.pctVar <= 15
-      ? `Almost sideways! At ${angleDeg}°, the green shadows collapse to just ${stats.pctVar}% of the spread while the total amber drop-line miss (reconstruction error) swells to ${stats.totalMiss}. Rotate toward ${optimal.deg}° to open the shadows wide.`
-      : `At ${angleDeg}°, this axis captures ${stats.pctVar}% of the variance, leaving a total amber drop-line miss (reconstruction error) of ${stats.totalMiss}. Drag toward ${optimal.deg}° (or click Snap to True PC1) to stretch the green shadows out as wide as possible.`;
+// The fallback projects all three coordinates onto an oblique view. It uses
+// the same 3D shadows as the interactive scene even when WebGL is unavailable.
+function CloudSVG({
+  result,
+  spatial,
+  showMisses,
+}: {
+  result: Projection;
+  spatial: boolean;
+  showMisses: boolean;
+}) {
+  const { axis, rows } = result;
+  function screen([x, y, z]: Point) {
+    if (!spatial) return { cx: 51 * x, cy: -51 * y };
+    // Orthographic view from the same direction as the initial camera.
+    return { cx: 39 * (0.8 * x + 0.6 * y), cy: 39 * (0.36 * x - 0.48 * y - 0.8 * z) };
+  }
+  const segment = (from: Point, to: Point) => ({
+    x1: screen(from).cx,
+    y1: screen(from).cy,
+    x2: screen(to).cx,
+    y2: screen(to).cy,
+  });
+  const halfLength = spatial ? 3.4 : Math.min(2.85, 2.26 / Math.abs(axis[1]));
+  const tip = screen(scale(axis, halfLength));
+  const rotation = (Math.atan2(tip.cy, tip.cx) * 180) / Math.PI;
 
   return (
-    <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 1: Rotate the Line to Discover Principal Component 1 (PC1)
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setAngleDeg(optimal.deg)}
-            className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
-          >
-            Snap to True PC1 ({optimal.deg}°)
-          </button>
-          <button
-            type="button"
-            aria-pressed={showDrops}
-            onClick={() => setShowDrops((v) => !v)}
-            className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
-          >
-            {showDrops ? 'Hide Miss Lines' : 'Show Miss Lines'}
-          </button>
-        </div>
-      </div>
-
-      {/* Clear legend bar above SVG */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-            Original flats (2D)
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-domain-4)]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]" aria-hidden="true" />
-            Green shadows: spread captured ({stats.pctVar}%)
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-domain-5)]">
-            <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[var(--color-domain-5)]" aria-hidden="true" />
-            Amber drops: total miss ({stats.totalMiss})
-          </span>
-        </div>
-      </div>
-
-      <div className="px-4 pb-2 pt-3">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
-          role="img"
-          aria-label="2D scatter cloud of Floor Area versus Flat Price with a rotatable PCA projection axis showing green projected shadows and amber perpendicular drop-line misses"
-        >
-          {/* Plot frame */}
-          <rect
-            x={PLOT_LEFT}
-            y={PLOT_TOP}
-            width={PLOT_RIGHT - PLOT_LEFT}
-            height={PLOT_BOTTOM - PLOT_TOP}
-            fill="none"
-            stroke="var(--color-border-subtle)"
-            strokeWidth="1"
-          />
-
-          {/* Subtle gridlines + X ticks */}
-          {X_TICKS.map((tick) => {
-            const tx = CX + tick * SCALE;
-            const isZero = tick === 0;
-            return (
-              <g key={`xt-${tick}`}>
-                <line
-                  x1={tx}
-                  x2={tx}
-                  y1={PLOT_TOP}
-                  y2={PLOT_BOTTOM}
-                  stroke={isZero ? 'var(--color-border)' : 'var(--color-border-subtle)'}
-                  strokeDasharray={isZero ? undefined : '3 4'}
-                  strokeWidth={isZero ? 1.2 : 1}
-                />
-                <line
-                  x1={tx}
-                  x2={tx}
-                  y1={PLOT_BOTTOM}
-                  y2={PLOT_BOTTOM + 5}
-                  stroke="var(--color-text-subtle)"
-                  strokeWidth="1"
-                />
-                <text
-                  x={tx}
-                  y={PLOT_BOTTOM + 18}
-                  textAnchor="middle"
-                  fontSize="10.5"
-                  fill="var(--color-text-subtle)"
-                >
-                  {tick > 0 ? `+${tick}` : `${tick}`}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Subtle gridlines + Y ticks */}
-          {Y_TICKS.map((tick) => {
-            const ty = CY - tick * SCALE;
-            const isZero = tick === 0;
-            return (
-              <g key={`yt-${tick}`}>
-                <line
-                  x1={PLOT_LEFT}
-                  x2={PLOT_RIGHT}
-                  y1={ty}
-                  y2={ty}
-                  stroke={isZero ? 'var(--color-border)' : 'var(--color-border-subtle)'}
-                  strokeDasharray={isZero ? undefined : '3 4'}
-                  strokeWidth={isZero ? 1.2 : 1}
-                />
-                <line
-                  x1={PLOT_LEFT - 5}
-                  x2={PLOT_LEFT}
-                  y1={ty}
-                  y2={ty}
-                  stroke="var(--color-text-subtle)"
-                  strokeWidth="1"
-                />
-                <text
-                  x={PLOT_LEFT - 10}
-                  y={ty + 3.5}
-                  textAnchor="end"
-                  fontSize="10.5"
-                  fill="var(--color-text-subtle)"
-                >
-                  {tick > 0 ? `+${tick}` : `${tick}`}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Axis labels */}
-          <text
-            x={CX}
-            y={H - 8}
-            textAnchor="middle"
-            fontSize="11.5"
-            fontWeight="600"
-            fill="var(--color-text)"
-          >
-            Floor Area (centered)
-          </text>
-          <text
-            x={24}
-            y={CY}
-            textAnchor="middle"
-            fontSize="11.5"
-            fontWeight="600"
-            fill="var(--color-text)"
-            transform={`rotate(-90 24 ${CY})`}
-          >
-            Flat Price (centered)
-          </text>
-
-          {/* Rotating candidate PC1 axis */}
-          <line
-            x1={x1}
-            y1={y1}
-            x2={x2}
-            y2={y2}
-            stroke={isOptimal ? 'var(--color-domain-4)' : 'var(--color-accent)'}
-            strokeWidth="2.8"
-          />
-
-          {/* Perpendicular drop lines (reconstruction error) */}
-          {showDrops &&
-            stats.projected.map((pt, i) => (
-              <line
-                key={`d-${i}`}
-                x1={pt.ox}
-                y1={pt.oy}
-                x2={pt.px}
-                y2={pt.py}
-                stroke="var(--color-domain-5)"
-                strokeWidth="1.6"
-                strokeDasharray="3 3"
-                opacity={0.85}
-              />
-            ))}
-
-          {/* Projected shadows on the axis */}
-          {stats.projected.map((pt, i) => (
-            <circle key={`p-${i}`} cx={pt.px} cy={pt.py} r={4.2} fill="var(--color-domain-4)" />
+    <svg
+      className="h-full w-full select-none"
+      viewBox={spatial ? '-172 -142 344 284' : '-184 -128 344 284'}
+      role="img"
+      aria-label={
+        spatial
+          ? 'Oblique view of 18 flats with centred area, price and upkeep, projected onto one line.'
+          : 'Floor area versus price for 18 flats. Each green shadow is the closest point on the line.'
+      }
+    >
+      {spatial ? (
+        <>
+          {grid.map(([a, b], i) => (
+            <line key={i} {...segment(a, b)} stroke="var(--color-border)" />
           ))}
-
-          {/* Original 2D points */}
-          {stats.projected.map((pt, i) => (
-            <circle
-              key={`o-${i}`}
-              cx={pt.ox}
-              cy={pt.oy}
-              r={5.2}
-              fill="var(--color-accent)"
-              stroke="var(--color-bg)"
-              strokeWidth="1.7"
-            />
+          {axes.map(([a, b], i) => (
+            <line key={i} {...segment(a, b)} stroke="var(--color-text-muted)" opacity=".6" />
           ))}
-
-          {/* Status badge inside plot corner */}
-          {isOptimal && (
-            <g>
-              <rect
-                x={PLOT_RIGHT - 92}
-                y={PLOT_TOP + 8}
-                width={82}
-                height={22}
-                rx={6}
-                fill="var(--color-tip-subtle)"
-                stroke="var(--color-domain-4)"
-                strokeWidth="1"
-              />
-              <text
-                x={PLOT_RIGHT - 51}
-                y={PLOT_TOP + 22.5}
-                textAnchor="middle"
-                fontSize="10.5"
-                fontWeight="700"
-                fill="var(--color-domain-4)"
-              >
-                PC1 Found!
+          {labels.map(([text, p]) => (
+            <text
+              key={text}
+              x={screen(p).cx}
+              y={screen(p).cy}
+              fontSize="15"
+              textAnchor="middle"
+              fill="var(--color-text)"
+            >
+              {text}
+            </text>
+          ))}
+        </>
+      ) : (
+        <g fontSize="13" fill="var(--color-text-subtle)" textAnchor="middle">
+          {ticks.map((tick) => (
+            <g key={tick} stroke={tick === 0 ? 'var(--color-text-subtle)' : 'var(--color-border)'}>
+              <line x1={tick * 51} x2={tick * 51} y1="-116" y2="116" />
+              <line y1={-tick * 51} y2={-tick * 51} x1="-144" x2="144" />
+              <text stroke="none" x={tick * 51} y="130">
+                {tick}
+              </text>
+              <text stroke="none" x="-154" y={4 - tick * 51}>
+                {tick}
               </text>
             </g>
-          )}
-        </svg>
+          ))}
+          <g fill="var(--color-text)" fontSize="14" fontWeight="500">
+            <text y="150">Floor area (centred)</text>
+            <text transform="rotate(-90)" y="-170">
+              Flat price (centred)
+            </text>
+          </g>
+        </g>
+      )}
+      <g stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round">
+        <line {...segment(scale(axis, -halfLength), scale(axis, halfLength))} />
+        <path
+          d="M-8 -4 L0 0 L-8 4"
+          fill="none"
+          transform={`translate(${tip.cx} ${tip.cy}) rotate(${rotation})`}
+        />
+      </g>
+      {showMisses &&
+        rows.map(({ point, shadow }, i) => (
+          <line
+            key={i}
+            {...segment(point, shadow)}
+            stroke="var(--color-domain-5)"
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+          />
+        ))}
+      {rows.map(({ shadow }, i) => (
+        <circle key={i} {...screen(shadow)} r="3.9" fill="var(--color-domain-4)" />
+      ))}
+      {rows.map(({ point }, i) => (
+        <circle
+          key={i}
+          {...screen(point)}
+          r="4.8"
+          fill="var(--color-accent)"
+          stroke="var(--color-bg)"
+          strokeWidth="1.3"
+        />
+      ))}
+    </svg>
+  );
+}
+
+function ScoreStrip({ rows }: Pick<Projection, 'rows'>) {
+  const position = (score: number) => `${50 + (score / 3.3) * 50}%`;
+  const scores = rows.map(({ score }) => score);
+  const min = Math.min(...scores).toFixed(2);
+  const max = Math.max(...scores).toFixed(2);
+  return (
+    <div className="mx-4 border-t border-[var(--color-border-subtle)] py-3 text-xs text-[var(--color-text-muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        One score per flat
+        <span className="font-mono text-[var(--color-domain-4)]">
+          {min} to {max}
+        </span>
+      </div>
+      <div className="relative mt-1 h-9" aria-hidden="true">
+        <div className="absolute inset-x-0 top-2 border-t border-[var(--color-text-subtle)]" />
+        {[-3, 0, 3].map((tick) => (
+          <span
+            key={tick}
+            className="absolute bottom-0 -translate-x-1/2 font-mono"
+            style={{ left: position(tick) }}
+          >
+            {tick > 0 ? '+' : ''}
+            {tick}
+          </span>
+        ))}
+        {rows.map(({ score }, i) => (
+          <span
+            key={i}
+            className="absolute top-0 h-4 w-[3px] -translate-x-1/2 rounded-full bg-[var(--color-domain-4)]"
+            style={{ left: position(score) }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const button =
+  'min-h-10 cursor-pointer rounded-md border border-[var(--color-border)] px-2 text-xs font-semibold hover:border-[var(--color-accent)] @md:px-3';
+const toggle = `${button} aria-pressed:bg-[var(--color-accent-subtle)] aria-pressed:border-[var(--color-accent)] aria-pressed:text-[var(--color-accent-text)]`;
+
+export function FindPC1DirectionLab() {
+  const [spatial, setSpatial] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const [tilt, setTilt] = useState(0);
+  const [showMisses, setShowMisses] = useState(true);
+  const data = spatial ? space : plane;
+  const result = useMemo(
+    () => project(data, turn, spatial ? tilt : 0),
+    [data, turn, spatial, tilt],
+  );
+  const draw = useMemo(() => cloudScene(result, showMisses), [result, showMisses]);
+  const svg = <CloudSVG result={result} spatial={spatial} showMisses={showMisses} />;
+  const found = turn === data.turn && (!spatial || tilt === data.tilt);
+  const goal = spatial ? 90 : 95;
+  function feedback() {
+    if (found)
+      return 'You found PC1 to the nearest degree. No other slider setting keeps more variance.';
+    if (spatial && Math.abs(tilt) === 90)
+      return 'The axis points along upkeep. Turning it in the area–price plane has no effect at this tilt.';
+    if (!spatial && turn === 180)
+      return 'The scores have opposite signs compared with 0°. Their spread stays the same.';
+    if (result.pct >= goal)
+      return `You reached the ${goal}% goal. Snap to PC1 to see how close your line is.`;
+    return spatial
+      ? 'Orbiting changes only the view. Can you use the sliders to keep 90% of the variance?'
+      : 'Can you keep 95% of the variance? Turn the line and watch the green marks spread out.';
+  }
+
+  return (
+    <div className="@container my-8 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)]">
+      <div className="flex items-center gap-2.5 rounded-t-[var(--radius-xl)] border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3">
+        <span
+          className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-accent)]"
+          aria-hidden="true"
+        />
+        <span className="text-xs font-semibold uppercase tracking-wider">
+          Interactive Lab 1: Rotate the Line to Discover Principal Component 1 (PC1)
+        </span>
       </div>
 
-      <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-5 py-4">
-        {/* Live dual balance meters showing variance conservation */}
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2">
-            <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="font-medium text-[var(--color-text)]">Green Shadow Spread (Variance Kept)</span>
-              <span className="font-mono font-bold text-[var(--color-domain-4)]">{stats.pctVar}%</span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-              <div
-                className="h-full rounded-full bg-[var(--color-domain-4)] transition-all duration-100"
-                style={{ width: `${stats.pctVar}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 py-2">
-            <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="font-medium text-[var(--color-text)]">Total Amber Drop-Line Miss (Reconstruction Error)</span>
-              <span className="font-mono font-bold text-[var(--color-domain-5)]">{stats.totalMiss}</span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-              <div
-                className="h-full rounded-full bg-[var(--color-domain-5)] transition-all duration-100"
-                style={{ width: `${stats.pctMiss}%` }}
-              />
-            </div>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2.5 @xl:px-4">
+        <div role="group" aria-label="Features to include" className="flex gap-2">
+          <button
+            type="button"
+            className={toggle}
+            aria-pressed={!spatial}
+            onClick={() => setSpatial(false)}
+          >
+            2D · Area + price
+          </button>
+          <button
+            type="button"
+            className={toggle}
+            aria-pressed={spatial}
+            onClick={() => setSpatial(true)}
+          >
+            3D · Add upkeep
+          </button>
         </div>
-
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <label htmlFor={angId} className="font-medium text-[var(--color-text)]">
-            Projection Axis Angle
-          </label>
-          <span className="font-mono text-[var(--color-accent-text)]">
-            {angleDeg}° ({stats.pctVar}% variance captured)
+        <div className="flex flex-wrap items-center gap-x-3 text-xs text-[var(--color-text-muted)]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full bg-[var(--color-accent)]" />
+            Flats
           </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-[var(--color-domain-4)]" />
+            Shadows
+          </span>
+          <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={showMisses}
+              className="size-4 accent-[var(--color-accent)]"
+              onChange={(e) => setShowMisses(e.target.checked)}
+            />
+            <span className="w-4 border-t-2 border-dashed border-[var(--color-domain-5)]" />
+            Misses
+          </label>
         </div>
-        <input
-          id={angId}
-          type="range"
-          min={0}
-          max={180}
-          step={1}
-          value={angleDeg}
-          onChange={(e) => setAngleDeg(Number(e.target.value))}
-          className="w-full accent-[var(--color-accent)]"
-        />
+      </div>
 
-        <div
-          aria-live="polite"
-          className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]"
-        >
-          {reaction}
+      <div className="grid grid-cols-1 border-t border-[var(--color-border)] @2xl:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="min-w-0 bg-[var(--color-bg)] @2xl:rounded-bl-[var(--radius-xl)]">
+          <div className="h-[clamp(16rem,82cqw,23rem)]">
+            {spatial ? (
+              <Plot3D
+                label="Floor area, price and upkeep for 18 flats projected onto the chosen line"
+                camera={camera}
+                target={[0, 0, 0]}
+                draw={draw}
+                fallback={svg}
+              />
+            ) : (
+              svg
+            )}
+          </div>
+          <ScoreStrip rows={result.rows} />
+        </div>
+        <div className="flex flex-col justify-center gap-3 border-t border-[var(--color-border)] p-4 text-xs @2xl:border-t-0 @2xl:border-l">
+          <div>
+            <div className="flex items-center justify-between font-semibold">
+              <span>Variance kept</span>
+              <span className="font-mono text-2xl text-[var(--color-domain-4)]">{result.pct}%</span>
+            </div>
+            <div
+              className="my-2 h-2 overflow-hidden rounded-full bg-[var(--color-border)]"
+              aria-hidden="true"
+            >
+              <div
+                className="h-full rounded-full bg-[var(--color-domain-4)]"
+                style={{ width: `${result.pct}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[var(--color-text-muted)]">
+              Score variance{' '}
+              <span className="font-mono">
+                {result.variance.toFixed(2)} of {result.totalVariance.toFixed(2)}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center justify-between">
+              Sum of squared misses{' '}
+              <span className="font-mono font-bold text-[var(--color-domain-5)]">
+                {result.misses.toFixed(1)}
+              </span>
+            </div>
+          </div>
+          <div className="border-t border-[var(--color-border)] pt-3">
+            <label className="block font-medium">
+              <span className="flex justify-between">
+                Turn from area toward price
+                <span className="font-mono text-[var(--color-accent-text)]">{turn}°</span>
+              </span>
+              <input
+                type="range"
+                aria-label="Turn from area toward price"
+                aria-valuetext={`${turn} degrees`}
+                min={0}
+                max={180}
+                step={1}
+                value={turn}
+                onChange={(e) => setTurn(Number(e.target.value))}
+                className="h-9 w-full cursor-pointer accent-[var(--color-accent)]"
+              />
+            </label>
+            <label className="block font-medium">
+              <span className="flex justify-between">
+                Tilt toward upkeep
+                <span className="font-mono text-[var(--color-accent-text)]">
+                  {spatial ? `${tilt}°` : '3D only'}
+                </span>
+              </span>
+              <input
+                type="range"
+                aria-label="Tilt toward upkeep"
+                aria-valuetext={`${spatial ? tilt : 0} degrees`}
+                disabled={!spatial}
+                min={-90}
+                max={90}
+                step={1}
+                value={spatial ? tilt : 0}
+                onChange={(e) => setTilt(Number(e.target.value))}
+                className="h-9 w-full cursor-pointer accent-[var(--color-accent)] disabled:cursor-default"
+              />
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={`${button} flex-1 bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)]`}
+              onClick={() => {
+                setTurn(data.turn);
+                setTilt(data.tilt);
+              }}
+            >
+              Snap to PC1
+            </button>
+            <button
+              type="button"
+              className={button}
+              onClick={() => {
+                setTurn(0);
+                setTilt(0);
+              }}
+            >
+              Reset axis
+            </button>
+          </div>
+          <div
+            aria-live="polite"
+            aria-atomic="true"
+            className="min-h-[4.875em] leading-relaxed text-[var(--color-text-muted)]"
+          >
+            <span className="sr-only">
+              {result.pct}% variance kept. Squared misses total {result.misses.toFixed(1)}.
+            </span>
+            {feedback()}
+          </div>
         </div>
       </div>
     </div>

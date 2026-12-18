@@ -4,90 +4,121 @@ chapterId: "imbalanced-data"
 type: "narrative"
 order: 1
 title: "Imbalanced Data, Precision & Recall Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 10
 keyPoints:
   - "When one class is rare (like 1% cancer or 0.5% bank fraud), a lazy model that always guesses the majority class can score 99% accuracy while catching zero real cases."
   - "Replace raw accuracy with the 2x2 confusion matrix: Precision tracks how trustworthy your alarms are, Recall tracks how many real cases you caught, and F1 balances both."
-  - "On severely imbalanced data, ROC curves can stay deceptively rosy above 0.90 while Precision-Recall (PR) curves immediately expose a flood of false alarms."
-  - "Fix class imbalance in order: tune your alarm cutoff first, test extra mistake penalties (class weights) second, and if you ever use SMOTE oversampling, apply it strictly inside training splits so synthetic clones never leak into validation."
+  - "If scores within each class stay the same, a lower prevalence can reduce precision while leaving the ROC curve unchanged."
+  - "Compare threshold tuning with class weights or resampling. Use SMOTE only inside training folds. Check probability calibration at the real class mix."
 ---
 
+import exampleImbalancedDataPy from './imbalanced-data.py?raw';
 import { AccuracyParadoxLab } from '@components/labs/imbalanced-data/AccuracyParadoxLab';
 import { ConfusionThresholdLab } from '@components/labs/imbalanced-data/ConfusionThresholdLab';
 import { RocVsPrLab } from '@components/labs/imbalanced-data/RocVsPrLab';
 import { ImbalanceFixesLab } from '@components/labs/imbalanced-data/ImbalanceFixesLab';
 
-Suppose a hospital builds an AI tool to scan 1,000 routine checkups for a rare early-stage tumor. Out of every 1,000 patients, **990 are healthy** and only **10 actually need urgent care (1%)**.
+**Recall** measures the share of actual cases a classifier finds. **Precision** measures the share of its alerts that are correct. **F1** combines both into one score.
 
-An engineer excitedly walks into the meeting and announces: *"Our model hit **99.0% accuracy**!"*
+A fictional clinic screens 1,000 people. Only ten have the condition. With such **imbalanced data**, a rule that flags nobody gets 990 answers right and misses every case.
 
-Sounds incredible, until you peek inside the code and discover the model ignores the scan completely and outputs **"Healthy"** for every single person who walks through the door.
+Imagine a new rule finds eight of the ten cases. Could it also beat 99% accuracy if it sends nine false alarms?
 
-When one outcome is much rarer than the other, you are dealing with **imbalanced data**, and plain accuracy can disguise total failure. Try toggling between **Lazy Model** and **Real Screening Model** across different rarity levels below to feel the **Accuracy Paradox** firsthand.
+Keep the condition at **1%** and switch from **Lazy Model** to **Real Screening Model**. Use the counts beneath the tiles. Each tile represents ten people, so the picture rounds some groups.
 
 <div id="accuracy-paradox" class="scroll-mt-24"></div>
 
 <AccuracyParadoxLab client:load />
 
-On imbalanced problems (cancer screening, credit card fraud, jet engine failure, spam detection), **plain accuracy is a vanity metric**. A genuinely helpful model that catches 8 of 10 sick patients while flagging a few dozen healthy scans for a double-check can actually show *lower* headline accuracy than a broken rubber stamp!
+The second rule catches **eight of ten** cases but sends **84 false alarms**. That gives 80% recall, about 9% precision and 91.4% accuracy. To beat 99% accuracy with eight detections, it would need fewer than eight false alarms.
 
 ---
 
 ## Precision vs. Recall, F1 Score & the Confusion Matrix
 
-Instead of mashing every right and wrong guess into one misleading accuracy percentage, sort all four possible outcomes into a simple 2x2 table called a **Confusion Matrix**:
+A **confusion matrix** sorts outcomes by what the rule predicted and what actually happened.
 
-- **True Positives (TP):** Sick patients we caught.
-- **False Negatives (FN):** Sick patients we missed (dangerous in medicine!).
-- **False Positives (FP):** Healthy patients we alarmed unnecessarily (costly follow-ups, or important emails sent to spam!).
-- **True Negatives (TN):** Healthy patients we cleared cleanly.
+- **True positives (TP)** are the cases that triggered an alert.
+- **False negatives (FN)** are the cases the rule missed.
+- **False positives (FP)** are alerts for people without the condition.
+- **True negatives (TN)** are people without the condition who received no alert.
 
-From those four boxes come the three metrics real ML teams actually monitor:
+Three metrics answer different questions about those four boxes.
 1. **Precision:** Out of everyone we flagged, how many were truly sick? (Measures how trustworthy your alarms are.)
 2. **Recall:** Out of all truly sick patients, how many did we actually catch? (Measures how few real cases slipped past.)
-3. **F1 Score:** A strict combined grade that crashes toward 0% if either Precision or Recall is awful (in math, this is called a **harmonic mean**). Unlike a regular average, it refuses to give a passing score to a lazy model that aces one number while failing the other.
+3. **F1 score** is the harmonic mean of precision and recall. A low value for either pulls the combined score down.
 
-Grab the amber **Cut** handle below and slide it left and right, or try the three clinic presets, to watch Precision and Recall trade places in real time.
+Move the amber **Cut** handle to the right. Before you pass the next patient, guess whether removing that alarm will help precision. What happens to recall if you remove a real case?
 
 <div id="confusion-matrix" class="scroll-mt-24"></div>
 
-<ConfusionThresholdLab client:load />
+<ConfusionThresholdLab client:visible={{ rootMargin: '600px' }} />
+
+Removing one false alarm leaves the number of cases found unchanged and raises precision if there were true alerts. Losing an alert for a real case lowers recall. If the cutoff removes every alert, precision has a zero denominator. Report that no alerts were issued and say how you handled the undefined metric.
 
 ---
 
 ## Why ROC curves can disguise rare-event failure (ROC vs. PR)
 
-So far, we inspected one alarm cutoff at a time. To compare models across *every possible cutoff* from `0%` to `100%` at once, teams sweep the alarm cutoff from one end to the other and trace a curve showing every trade-off the model can make.
+So far, we inspected one alarm cutoff at a time. Lower the cutoff from above the highest score to below the lowest. As each new group receives an alert, mark how many cases and false alarms the rule now catches.
 
-The classic version is the **ROC curve** (*Receiver Operating Characteristic*), summarized by its **AUC** (*Area Under the Curve*), a single score from `0.50` (a random coin flip) up to `1.00` (perfect separation). Its vertical axis is **True Positive Rate**, which is simply **Recall** (the share of sick patients caught), while its horizontal axis is **False Positive Rate**, which divides false alarms by **all healthy patients**.
+The **ROC curve** plots recall against the false positive rate, the fraction of healthy patients who receive false alarms. Its [area, ROC-AUC](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html), runs from 0 to 1. Random rankings average 0.50, perfect separation scores 1 and systematically reversed rankings can fall below 0.50.
 
-Here is the trap that catches even experienced practitioners: when you have 990 healthy patients, creating **50 false alarms** only nudges False Positive Rate up by `50 / 990 = 0.05`, so the ROC curve barely flinches!
+Suppose 50 of 990 healthy patients receive false alarms. The false positive rate is about 5%. Even if you detect all ten cases, what fraction of the 60 alerts is correct?
 
-Click **50% Balanced** and then **1% Rare** below to watch the exact same model's **ROC-AUC stay frozen** while its **Precision-Recall curve** drops sharply to tell the honest story.
+Only **10 out of 60**, or **16.7%**, are correct. That is five false alarms per real case, even with perfect recall. A **precision-recall (PR) curve** plots recall horizontally and precision vertically. Mark this cutoff at 100% recall and 16.7% precision. A random selection of patients would have expected precision equal to the share with the condition, here 1%.
+
+Try **50% Balanced**, then **1% Rare**. This example holds the score distribution within each class fixed. Predict which curve will move. Compare your result with [Saito and Rehmsmeier’s analysis](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0118432) of precision and recall under class imbalance.
 
 <div id="roc-vs-pr" class="scroll-mt-24"></div>
 
-<RocVsPrLab client:load />
+<RocVsPrLab client:visible={{ rootMargin: '600px' }} />
 
-That contrast explains why the **Precision-Recall curve (PR-AUC)** is the gold standard for rare-event detection: Precision compares true catches directly against false alarms (`TP / (TP + FP)`), so huge healthy populations can never hide a noisy alarm system.
+Why did the ROC curve stay put? At a given cutoff, recall divides by the number of people with the condition. The false positive rate divides by the number without it. Each fraction stays within **one class**. Precision mixes both classes in the alert queue. If the condition becomes rarer while both rates hold steady, false alarms take a larger share of that queue.
+
+Try a different prevalence in the [confusion matrix calculator](/tools/confusion-matrix-calculator/). Holding the detection and false alarm rates fixed, how many unnecessary appointments must the clinic schedule for each real case? That is the practical cost hidden by a steady ROC curve.
 
 ---
 
 ## Three real fixes for imbalanced data (and one sneaky leak)
 
-Once you are measuring the right metric, how do you actually improve rare-class detection without ruining your model's honesty? Most teams try three practical levers, in this order:
+Can you reach a useful recall without more false alarms than you can review? First check what the current scores allow. Then decide whether a different fit is worth testing.
 
-1. **Threshold Tuning (Move the Alarm Cutoff):** Leave training untouched so the model's risk percentages stay realistic, then slide the decision cutoff lower (for example, from `50%` down to `15%`) so doctors catch more rare cases.
-2. **Class Weights (Extra Mistake Penalties):** During training, tell the model that missing one rare sick patient counts as a much bigger mistake (such as 10x heavier) than a false alarm on a healthy patient. This nudges the model to pay close attention to rare patterns without inventing fake data.
-3. **Oversampling and SMOTE (Making Extra Rare Examples):** **Oversampling** adds extra copies of rare examples during training so the rare class is harder to ignore. The most famous method is **SMOTE** (*Synthetic Minority Oversampling*), which picks neighboring rare sick patients and creates blended synthetic copies in between them.
+1. **Tune the threshold.** Compare [precision and recall at different cutoffs](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.precision_recall_curve.html) using validation data. A lower cutoff can detect more cases and also increase false alarms. Changing the threshold alone leaves the underlying scores unchanged.
+2. **Class weights.** Count each positive example’s contribution to the training loss more heavily, perhaps by a factor of ten. This can change which patterns the model learns.
+3. **Oversampling and SMOTE.** Random oversampling repeats minority observations. [SMOTE](https://imbalanced-learn.org/stable/over_sampling.html) (Synthetic Minority Over-sampling Technique) can instead construct a new point between two nearby minority examples. A point one quarter of the way from [2, 4] to [6, 8] is [3, 5]. Check whether such intermediate values make sense for your features.
 
-Watch out for one sneaky trap with SMOTE: if you generate synthetic copies on your *entire dataset before splitting* into training and validation sets, near-identical clones of the same rare patient end up in both groups. Your model then scores a fake, sky-high validation grade because it is tested on clones of patients it already practiced on, only to fail on brand-new patients later. Always run SMOTE strictly *inside* your training split!
+**Split first.** When you synthesize a point before splitting, a future validation patient may help create a training point. A test set with extra synthetic cases can also have a very different alert mix from the real queue. Either mistake can distort the estimate. [Keep resampling inside each training fold](https://imbalanced-learn.org/stable/common_pitfalls.html).
 
 Compare all three fixes below, and on Tab 3 toggle between **Broken: SMOTE Before Split** and **Safe: SMOTE Inside Training Only** to see that oversampling leak happen visually.
 
 <div id="imbalance-fixes" class="scroll-mt-24"></div>
 
-<ImbalanceFixesLab client:load />
+<ImbalanceFixesLab client:visible={{ rootMargin: '600px' }} />
+
+Imagine 10 of 100 similar cases are positive. If each positive counts ten times during training, the weighted share becomes 100 / (100 + 90) ≈ 53%, even though the observed rate is 10%. A model trained on the weighted data can learn that higher rate. Check calibration on separate examples with the class mix you expect in use. For instance, among 100 future alerts scored near 40%, would about 40 actually be cases?
+
+### Calculate precision, recall and F1 by hand
+
+Return to the question at the top. A rule catches eight of the ten cases and sends **nine** false alarms. Out of 990 people without the condition, 981 receive no alert. Compare that proposal with the rule in the first experiment.
+
+<ComparisonTable caption="Two fictional screening rules for the same 1,000 people" columns={["Count or score","Nine false alarms","84 false alarms"]} rows={[
+["True positives and false negatives","8 found, 2 missed","8 found, 2 missed"],
+["True negatives","981","906"],
+["People flagged","17","92"],
+["Precision","8 / 17 = 47.1%","8 / 92 = 8.7%"],
+["Recall","8 / 10 = 80%","8 / 10 = 80%"],
+["F1","16 / 27 = 59.3%","16 / 102 = 15.7%"],
+["Accuracy","989 / 1,000 = 98.9%","914 / 1,000 = 91.4%"]
+]}/>
+
+The first rule falls **one person** short of tying 99% accuracy and two short of beating it. Yet it catches eight people the always-negative rule would miss. To compute F1 directly, double the true positives and divide by that same doubled count plus false positives and false negatives. The 981 true negatives do not enter that calculation.
+
+### PR-AUC vs average precision
+
+A precision-recall curve lets you compare many possible alert thresholds. To summarize it, [average precision](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.average_precision_score.html) weights each precision by the increase in recall at that step. A trapezoidal PR-AUC joins neighbouring points with straight lines. The two numbers can differ, particularly when a small number of positive cases makes recall jump in large steps. Report which calculation you used and the prevalence in the evaluation data.
+
+If the team can review only 20 alerts, compare the top 20 scores on a held-out period. Report the number found, how many cases were left out and what happens when two scores tie at the cutoff. A whole-curve summary cannot tell you how that particular queue performed.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -98,41 +129,30 @@ Compare all three fixes below, and on Tab 3 toggle between **Broken: SMOTE Befor
 
   <MathBlock latex="F_\beta = (1 + \beta^2)\,\frac{\text{Precision} \cdot \text{Recall}}{\beta^2 \cdot \text{Precision} + \text{Recall}}, \qquad F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}" />
 
-  Setting <InlineMath latex="\beta = 2" /> (<InlineMath latex="F_2" />) weights Recall twice as heavily as Precision (medical screening); setting <InlineMath latex="\beta = 0.5" /> weights Precision twice as heavily (spam / content moderation).
+  For positive precision and recall, the reciprocal of the F-score is a weighted average of their reciprocals. With <InlineMath latex="\beta=2" /> the weight on reciprocal recall is four times the weight on reciprocal precision. With <InlineMath latex="\beta=0.5" /> that ratio reverses.
 
-  **2. Bayes-Optimal Cost-Sensitive Threshold (Elkan, 2001):** If a classifier outputs calibrated posterior probabilities <InlineMath latex="\hat{p} = P(Y=1 \mid \mathbf{x})" />, and a False Positive costs <InlineMath latex="C_{\text{FP}}" /> while a False Negative costs <InlineMath latex="C_{\text{FN}}" />, expected cost is minimized strictly at:
+  **2. Choosing a cutoff from costs.** Assume calibrated probabilities in the deployment population, zero cost for correct decisions and constant costs for false positives and false negatives. Equating the two expected costs gives this cutoff.
 
   <MathBlock latex="\tau^* = \frac{C_{\text{FP}}}{C_{\text{FP}} + C_{\text{FN}}}" />
 
-  For example, if missing a malignant tumor is 19× costlier than a follow-up biopsy, the optimal decision threshold is <InlineMath latex="\tau^* = \frac{1}{1+19} = 0.05" />, requiring **zero** distortion of training class priors!
+  For example, let missing a faulty part cost 19 units and a false alarm cost one unit. At a fault probability of 5%, both actions cost 0.95 units in expectation. Above that point flagging costs less.
 
-  **3. ROC-AUC vs. PR-AUC & Matthews Correlation Coefficient (MCC):** As demonstrated by **Saito &amp; Rehmsmeier (2015, *PLOS ONE*)**, ROC-AUC is invariant to class prevalence whereas PR-AUC reflects the real-world precision drop under severe skew. When you need a single symmetric summary across all four confusion quadrants, **Matthews Correlation Coefficient (MCC)** (Chicco &amp; Jurman, 2020) remains strictly honest even at 99:1 skew:
+  **3. ROC-AUC, precision and Matthews correlation coefficient (MCC).** If the distribution of scores within each class stays fixed, changing the class proportions leaves ROC-AUC unchanged but can alter precision substantially (Saito &amp; Rehmsmeier, 2015). MCC summarizes all four counts. Check the denominator for zero before interpreting it.
 
   <MathBlock latex="\text{MCC} = \frac{\text{TP}\cdot\text{TN} - \text{FP}\cdot\text{FN}}{\sqrt{(\text{TP}+\text{FP})(\text{TP}+\text{FN})(\text{TN}+\text{FP})(\text{TN}+\text{FN})}}" />
 
-  **4. Caution on Resampling / SMOTE (Chawla et al., 2002):** Artificially balancing training classes via SMOTE shifts the learned log-odds intercept by <InlineMath latex="\ln\!\left(\frac{\pi_{\text{resampled}}(1-\pi_{\text{true}})}{\pi_{\text{true}}(1-\pi_{\text{resampled}})}\right)" />, miscalibrating raw probabilities unless recalibrated afterward (see van den Goorbergh et al., 2022, *JAMIA*). Always benchmark plain threshold tuning first.
+  **4. Why resampling can change probabilities.** Suppose only the positive fraction changes from <InlineMath latex="\pi" /> to <InlineMath latex="\pi'" /> and both within-class feature distributions are unchanged. Bayes’ rule multiplies the prior odds by the same likelihood ratio in both populations. The population log-odds at each feature value therefore shift by
+
+  <MathBlock latex="\ln\!\left(\frac{\pi'(1-\pi)}{\pi(1-\pi')}\right)" />
+
+  This is a population identity under those assumptions. Fitted coefficients can also depend on sample size, model choice and regularization. With **SMOTE**, interpolating between observations can change the minority feature distribution itself. A single intercept correction need not recover the original probabilities (see Chawla et al., 2002 and van den Goorbergh et al., 2022, *JAMIA*).
 </DeepDive>
 
-<DeepDive title="See PR-AUC, class weights & threshold tuning in Python" tag="Optional Code">
-  <CodeBlock language="python">{`from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import average_precision_score, precision_recall_curve, classification_report
-import numpy as np
+<DeepDive title="Choose an F1 threshold on validation data" tag="Python">
 
-# Option A: Keep honest probabilities, then pick threshold on validation set
-model = LogisticRegression()
-model.fit(X_train, y_train)
-probs = model.predict_proba(X_val)[:, 1]
+  Compare the rare class’s recall with its precision. A different cost for each kind of mistake could change your choice of threshold. Uses NumPy and scikit-learn.
 
-print("PR-AUC (Average Precision):", round(average_precision_score(y_val, probs), 3))
-
-# Pick the threshold that maximizes F1 on validation
-prec, rec, thresholds = precision_recall_curve(y_val, probs)
-f1_scores = 2 * prec[:-1] * rec[:-1] / np.maximum(prec[:-1] + rec[:-1], 1e-9)
-best_t = thresholds[np.argmax(f1_scores)]
-
-preds = (probs >= best_t).astype(int)
-print(f"Best validation threshold: {best_t:.2f}")
-print(classification_report(y_val, preds, digits=3))`}</CodeBlock>
+<CodeBlock language="python" filename="imbalanced-data.py">{exampleImbalancedDataPy}</CodeBlock>
 </DeepDive>
 
 ---

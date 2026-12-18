@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { guideStyle as s } from '@lib/data/localLlmGuideData';
 
 type Workload = 'code' | 'prose';
 type TokenSpec = readonly [target: string, wrongDraft?: string];
@@ -90,23 +91,26 @@ export function SpeculativeDecodingRaceLab() {
     return () => window.clearInterval(timer);
   }, [isPlaying, clampedStep, maxStep]);
 
+  const correction = activePass.bubbles.find(b => b.status === 'fix');
   const caption = isDrafting
-    ? `Pass ${passIdx + 1} (Drafting): The tiny drafter shoots ${activePass.bubbles.length} amber guesses ahead in microseconds before the big model reads VRAM.`
-    : activePass.bonus
-      ? `Pass ${passIdx + 1} (Verified in 1 pass): All 4 drafts matched! The big model accepts all 4 AND gives 1 free bonus token ("${activePass.bonus}").`
-      : `Pass ${passIdx + 1} (Verified in 1 pass): Matching drafts flip emerald while the mismatch bounces coral and snaps to the big model's exact word.`;
+    ? `Pass ${passIdx + 1} proposes ${activePass.bubbles.length} draft tokens. Look for the first disagreement in the next step.`
+    : correction
+      ? `Replace “${correction.draft}” with “${correction.target}”. Keep any earlier matches and discard any later guesses in this pass.`
+      : activePass.bonus
+        ? `All four guesses match. The target can also emit its next prediction, “${activePass.bonus}”.`
+        : 'All remaining guesses match and the example is complete.';
 
   return (
     <section
       aria-label="Standard versus Speculative Decoding Race Lab"
-      className="not-prose my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"
+      className={s.frame}
     >
-      {/* Header + 100% Identical Output Shield Badge */}
+
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 3: Speculative &amp; MTP Race
+          <span className="text-sm font-semibold text-[var(--color-text)]">
+            Speculative decoding
           </span>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-4)]/45 bg-[var(--color-domain-4)]/12 px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-[var(--color-domain-4)]">
@@ -114,47 +118,40 @@ export function SpeculativeDecodingRaceLab() {
             <path d="M12 3l7 3v5c0 5-3.2 8.4-7 10-3.8-1.6-7-5-7-10V6l7-3z" />
             <path d="M9 12l2 2 4-4" />
           </svg>
-          100% Identical Output
+          Greedy verification
         </span>
       </div>
 
       {/* Body */}
       <div className="px-4 pb-3.5 pt-3.5 sm:px-5">
         <p className="mb-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          <strong className="text-[var(--color-text)]">Try it:</strong> Pick Code vs. Creative
-          Prose and step forward to watch a tiny fast drafter guess 4 tokens ahead while the big
-          model checks all 4 in ONE pass.
+          Step through two scripted examples. The target checks up to four guesses per pass. A higher token count per pass can help, but drafting and verification also take time.
         </p>
 
-        {/* Only 2 Controls: Workload Toggle + Step/Play/Reset */}
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Workload type">
             {([
-              ['code', 'Code (~80% match)'],
-              ['prose', 'Prose (~60% match)'],
+              ['code', 'Code'],
+              ['prose', 'Prose'],
             ] as const).map(([w, label]) => (
               <button
                 key={w}
                 type="button"
                 aria-pressed={workload === w}
                 onClick={() => { setWorkload(w); setIsPlaying(false); setStep(3); }}
-                className={`min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  workload === w
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                    : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                }`}
+                className={s.option}
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className={s.row}>
             <button
               type="button"
               disabled={clampedStep >= maxStep}
               onClick={() => { setIsPlaying(false); setStep((s) => Math.min(maxStep, s + 1)); }}
-              className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1 font-mono text-xs font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              className={s.option}
             >
               Step
             </button>
@@ -162,14 +159,14 @@ export function SpeculativeDecodingRaceLab() {
               type="button"
               aria-pressed={isPlaying}
               onClick={() => { if (clampedStep >= maxStep) setStep(0); setIsPlaying((p) => !p); }}
-              className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+              className={s.option}
             >
               {isPlaying ? 'Pause' : clampedStep >= maxStep ? 'Replay' : 'Play'}
             </button>
             <button
               type="button"
               onClick={() => { setIsPlaying(false); setStep(0); }}
-              className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+              className={s.option}
             >
               Reset
             </button>
@@ -177,16 +174,34 @@ export function SpeculativeDecodingRaceLab() {
         </div>
 
         {/* Illustrated 2-Track Race SVG */}
+        <div className="sm:hidden space-y-2">
+          <div className={s.note}>Output after {verifiedPasses} target passes</div>
+          <div className="rounded-md border border-[var(--color-border)] p-2 text-xs">
+            Standard · {stream.slice(0,stdCount).map(([value])=>value).join(' ') || 'Waiting'}
+          </div>
+          <div className="rounded-md border border-[var(--color-domain-4)] p-2 text-xs">
+            Speculative · {stream.slice(0,specCount).map(([value])=>value).join(' ') || 'Waiting'}
+          </div>
+          <div className={s.note}>Pass {passIdx+1} · {isDrafting ? 'Draft' : 'Verify'}</div>
+          <div className="grid grid-cols-4 gap-1">
+            {activePass.bubbles.map((b,i)=>(
+              <span key={i} className="grid place-items-center gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] py-2 font-mono text-xs">
+                <span className={!isDrafting && b.status!=='ok'?'line-through':''}>{b.draft}</span>
+                <strong>{isDrafting?'Guess':b.status==='fix'?b.target:b.status==='skip'?'Drop':'Keep'}</strong>
+              </span>
+            ))}
+          </div>
+        </div>
         <svg
           viewBox="0 0 720 215"
-          className="h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
+          className="hidden sm:block h-auto w-full select-none rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]"
           role="img"
           aria-label={`Two-track token race after ${verifiedPasses} passes: Standard emitted ${stdCount} tokens while Speculative emitted ${specCount} tokens.`}
         >
           {/* Top Track: Standard (1 word per pass) */}
           <rect x="14" y="14" width="692" height="74" rx="12" fill="var(--color-bg-subtle)" stroke="var(--color-border)" strokeWidth="1.2" />
           <text x="28" y="39" fontSize="11" fontWeight="800" fontFamily="var(--font-mono)" fill="var(--color-text)">STANDARD</text>
-          <text x="28" y="55" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)">1 word / pass</text>
+          <text x="28" y="55" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)">1 token / pass</text>
           <text x="28" y="74" fontSize="11" fontWeight="800" fontFamily="var(--font-mono)" fill="var(--color-text-muted)">{stdCount} / 12 tok</text>
 
           {stream.map(([tok], i) => {
@@ -205,7 +220,7 @@ export function SpeculativeDecodingRaceLab() {
           {/* Bottom Track: Speculative / MTP */}
           <rect x="14" y="100" width="692" height="101" rx="12" fill="var(--color-bg-subtle)" stroke="var(--color-domain-4)" strokeWidth="1.8" />
           <text x="28" y="125" fontSize="11" fontWeight="800" fontFamily="var(--font-mono)" fill="var(--color-domain-4)">SPECULATIVE</text>
-          <text x="28" y="141" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)">4 guesses + 1 check</text>
+          <text x="28" y="141" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--color-text-subtle)">Up to 4 guesses</text>
           <text x="28" y="162" fontSize="11.5" fontWeight="800" fontFamily="var(--font-mono)" fill="var(--color-domain-4)">{specCount} / 12 tok</text>
           <text x="28" y="182" fontSize="9" fontWeight="700" fontFamily="var(--font-mono)" fill={isDrafting ? 'var(--color-domain-5)' : 'var(--color-accent-text)'}>
             {isDrafting ? `PASS ${passIdx + 1}: DRAFT` : `PASS ${passIdx + 1}: VERIFY`}
@@ -267,9 +282,8 @@ export function SpeculativeDecodingRaceLab() {
           )}
         </svg>
 
-        {/* 2 Big Scannable Numbers */}
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="flex items-baseline justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
             <span className="font-mono text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
               After {verifiedPasses} {verifiedPasses === 1 ? 'Pass' : 'Passes'}
             </span>
@@ -277,16 +291,15 @@ export function SpeculativeDecodingRaceLab() {
               {specCount} <span className="text-xs font-semibold text-[var(--color-text-muted)]">vs {stdCount}</span>
             </span>
           </div>
-          <div className="flex items-baseline justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
-            <span className="font-mono text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">Real Speedup</span>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3.5 py-2.5">
+            <span className="font-mono text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">Tokens per check</span>
             <span className="font-mono text-xl font-extrabold text-[var(--color-accent-text)] sm:text-2xl">
-              {workload === 'code' ? '~2.0x' : '~1.4x'}
+              {verifiedPasses ? (specCount / verifiedPasses).toFixed(1) : '…'}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Fixed-Height Caption Bar (CLS = 0) */}
       <div className="flex min-h-[56px] items-center border-t border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2.5 sm:px-5">
         <p aria-live="polite" className="text-xs leading-relaxed text-[var(--color-text-muted)]">
           {caption}

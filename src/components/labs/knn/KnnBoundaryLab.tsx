@@ -41,7 +41,7 @@ export function KnnBoundaryLab() {
     k === 1
       ? 'K = 1 (Memorizing Noise / Overfitting): notice the tiny green island carved inside the amber Dark Roast zone and the amber island inside Light Roast! Trusting just 1 neighbor memorizes every mislabeled bean (100% accuracy on known data, costly mistakes on new beans). Click K = 5 next to smooth those islands away!'
       : k === 5
-        ? 'K = 5 (Balanced Sweet Spot): polling 5 neighbors erases both noisy outlier islands cleanly, leaving an organic, trustworthy boundary between Light and Dark roasts. Click K = 15 next to see what happens when you smooth too far.'
+        ? 'K = 5 (Wider vote): polling 5 neighbors erases both noisy outlier islands cleanly, but only validation data can tell you whether this helps with new coffees. Click K = 15 next to see what happens when you smooth too far.'
         : 'K = 15 (Oversmoothing / Underfitting): polling 15 out of 22 coffees washes out local shape and pulls borderline pockets toward whichever group has more nearby dots.';
 
   return (

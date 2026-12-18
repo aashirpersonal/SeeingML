@@ -4,81 +4,133 @@ chapterId: "gradient-boosting"
 type: "narrative"
 order: 1
 title: "Gradient Boosting Explained Visually"
-estimatedMinutes: 8
+estimatedMinutes: 11
 keyPoints:
-  - "Gradient Boosting chains small trees one after another, where every new tree predicts the leftover errors (residuals) left behind by the earlier trees."
-  - "Scaling each tree's correction by a small step size, called the learning rate (shrinkage, typically 0.03 to 0.15), stops the model from chasing noisy training spikes."
-  - "Unlike Random Forests, growing too many boosted trees eventually memorizes noise; always watch unseen test error and stop early at the sweet spot."
-  - "XGBoost, LightGBM, and CatBoost dominate real-world tables thanks to fast bucketed splits (histograms), smart tree shapes, and built-in text category handling."
+  - "For squared-error regression, each new tree tries to predict what earlier trees still miss."
+  - "The learning rate controls how much of a proposed correction to apply. A smaller step often needs more rounds."
+  - "Use validation error to choose a stopping point. Check the chosen model on a separate test set."
+  - "Tree libraries differ in how they search for splits, grow branches and handle categories. Compare them under the same validation scheme."
 ---
 
+import exampleGradientBoostingPy from './gradient-boosting.py?raw';
 import { ResidualRelayLab } from '@components/labs/gradient-boosting/ResidualRelayLab';
 import { ShrinkageLearningRateLab } from '@components/labs/gradient-boosting/ShrinkageLearningRateLab';
 import { BaggingVsBoostingLab } from '@components/labs/gradient-boosting/BaggingVsBoostingLab';
 import { ModernGbdtsLab } from '@components/labs/gradient-boosting/ModernGbdtsLab';
 
-Imagine trying to sink a 400-yard golf hole. You never expect one magic swing to drop straight into the cup. Your first swing gets you roughly 300 yards closer, your second swing closes the remaining 90 yards, and a careful final putt taps in the last 10 feet.
+**Gradient boosting** adds models one at a time. Each new model learns a correction that aims to reduce the current error. For a bike station using squared error, a small decision tree learns from the **residuals**, the actual rentals minus the forecast for each hour.
 
-**Gradient Boosted Decision Trees (GBDTs)** solve prediction problems with that exact sequential relay strategy. Instead of growing 300 deep independent trees in parallel like a [Random Forest](/learn/random-forests/), Gradient Boosting starts with one flat average guess, measures every **leftover error** (called a **residual**, meaning `Actual minus Predicted`), and trains a tiny shallow tree strictly to patch those leftover errors!
+At **8 am**, riders rented 196 bikes. The first forecast is the same for every hour, about 142 bikes. That leaves a residual of **+54 bikes**. Should the next tree add 54 to every hour in the morning?
 
-To track how accurate the relay team is getting, we measure the typical prediction miss in bikes per hour, called **RMSE** (**Root Mean Squared Error**, where lower is better and `0` means every hour was predicted dead-on).
+The station tracks **root mean squared error (RMSE)** across all hours. Square each miss, average the squares and take the square root. The result is back in bikes per hour.
 
-Click through **Start (0)** up to **+18 Trees** below on a city's hourly bike-share demand, and watch the bottom **Leftover Mistakes** bars shrink flat toward zero as **Avg Miss (RMSE)** drops!
+Select **+1 Tree** and find the 8 am bar under **Leftover Mistakes**, third from the left. If the overall RMSE falls again at **+2 Trees**, must that bar get shorter?
 
 <div id="residual-relay" class="scroll-mt-24"></div>
 
 <ResidualRelayLab client:load />
 
-Because each shallow tree only takes a small corrective bite, a handful of tiny depth-2 trees stitch together to hug complex, wavy real-world patterns that a straight line could never touch.
+The second tree cuts training RMSE from **51.6 to 41.9** bikes per hour. Yet the 8 am forecast slips from about 148 to 145, further from 196. Hours in the same leaf share a correction. A [squared-error regressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingRegressor.html) can improve the fit overall while making one hour worse.
+
+### Where did the negative correction come from?
+
+The second tree puts **6 am through 2 pm** in one leaf. Return to **+1 Tree** to see the nine residuals it had to fit. Here they are in time order, rounded to one decimal place.
+
+<ComparisonTable
+  caption="Residuals for the hours in the second tree’s first leaf"
+  columns={["Hours", "First hour", "Second hour", "Third hour"]}
+  rows={[
+    ["6–8 am", "−65.1", "−29.9", "+48.1"],
+    ["9–11 am", "+26.1", "−35.9", "+44.1"],
+    ["Noon–2 pm", "−23.9", "−19.9", "−13.9"]
+  ]}
+/>
+
+A leaf can return only one number. Which one minimizes the sum of squared misses? The **mean** of these residuals. They total about −70, so the tree recommends **−7.8 bikes** for every hour in the group. The lab applies 35% of that change. At 8 am the new forecast is 147.9 − 0.35 × 7.8 ≈ **145.2**. At 6 am the same downward move brings the forecast closer to 42. The next tree will see both of those updated misses.
+
+Why a mean? At the mean the positive and negative gaps sum to zero. Move the correction one bike higher and the changes proportional to those gaps cancel. The extra 1² from each of the nine squares remains, so the total squared error rises by nine.
+
+### Why call this gradient boosting?
+
+The **gradient** tells us how the loss changes as we increase a forecast. For half the squared error, the slope is the forecast minus the actual value. Reverse that sign to move downhill and you get the residual. Fitting a tree to these directions turns one suggestion per training row into a rule that can also predict a correction for a new hour.
+
+Change the question to “Will the station run out?” and the units change. For binary log loss a tree can update a **log-odds score**. A sigmoid turns the score into a probability. The downhill signal is the observed label (0 or 1) minus that probability.
+
+Suppose a leaf contains three stockouts and one well-stocked hour, each starting at 50% risk. Their signals add up to 0.5 + 0.5 + 0.5 − 0.5 = **1**. An [XGBoost-style update](https://xgboost.readthedocs.io/en/stable/tutorials/model.html) also measures how fast the slopes change. Here each row contributes 0.5 × (1 − 0.5) = 0.25 of curvature. With no penalty, the proposed score change is 1 ÷ (4 × 0.25) = 1. At a learning rate of 0.2 the score moves from 0 to 0.2. The new risk is **about 55%**, because sigmoid(0.2) ≈ 0.55. Adding 0.2 directly to the probability would give the wrong answer.
 
 ---
 
-## Learning Rate (Shrinkage): why tiny careful steps win
+<div id="learning-rate-shrinkage-why-tiny-careful-steps-win" class="scroll-mt-24" aria-hidden="true"></div>
 
-Instead of letting every new tree leap 100% of the way onto its leftover errors, Gradient Boosting multiplies each tree's correction by a **step size** called the **learning rate** (often written `lr`, and also called **shrinkage**).
+## How learning rate changes the best stopping point
 
-What happens if you pick a reckless step size and let each tree leap 85% of the way onto its errors (`lr = 0.85`)? It immediately pounces onto random one-off noisy hours (`11:00` and `15:00`) and builds a jagged roller coaster that misses badly on a normal weekday.
+The fraction of a correction you accept is the **learning rate** (often written `lr`). Using only part of the proposed change is called **shrinkage**.
 
-Shrink each tree's vote to a gentle step size (`lr = 0.15`), and the team glides calmly toward the true demand wave instead! Switch between **Reckless Step Size (`lr = 0.85`)** and **Gentle Step Size (`lr = 0.15`)** below, and slide the number of boosting rounds from `1` to `35` to compare **Unseen Test Miss (Test RMSE)**.
+Suppose the new tree recommends adding 20 rentals. A step of 0.85 adds 17. A step of 0.15 adds just three. Which would you trust if a festival caused yesterday's spike?
+
+Compare **Large Step Size** and **Gentle Step Size** over 1 to 35 rounds. Find the smallest **validation RMSE** for each. Does the faster start also give the best forecast?
 
 <div id="shrinkage" class="scroll-mt-24"></div>
 
-<ShrinkageLearningRateLab client:load />
+<ShrinkageLearningRateLab client:visible={{ rootMargin: '600px' }} />
 
-In real-world projects, engineers pair a small learning rate (`0.03` to `0.10`) with a generous tree budget (`500` to `3,000` rounds), hold back a separate validation split of unseen rows, and let **Early Stopping** pause automatically the moment **unseen test error** (also called **validation loss**) stops improving.
+Here the large step does best around round 4 and the gentle step around round 15. [Early stopping](https://scikit-learn.org/stable/auto_examples/ensemble/plot_gradient_boosting_early_stopping.html) waits for a stretch without meaningful validation improvement. Check which round your library keeps. Reserve fresh days for testing.
 
 ---
 
 ## Random Forest (Bagging) vs. Gradient Boosting
 
-This is one of the most common interview and architecture questions in machine learning: *both build teams of decision trees, so how do their error curves behave differently?*
+What would happen if every tree forecast the full rental count independently?
 
-A [Random Forest](/learn/random-forests/) builds hundreds of deep, independent trees in parallel and averages their votes. That averaging cancels out **variance** (the jumpy mistakes caused by chasing random noise in one training sample), so its error curve drops smoothly and plateaus safely forever.
+A [random forest](/learn/random-forests/) averages predictions from trees trained on different samples. If one tree predicts a festival spike and the other 99 predict ordinary traffic, that one tree has just 1% of the weight. The benefit shrinks if the trees all make similar mistakes.
 
-**Gradient Boosting** builds shallow trees sequentially so each tree corrects the previous team's mistakes. That relay slices away **bias** (the systematic under-fitting miss where a too-simple model fails to reach real peaks and dips), driving unseen test error even lower than a Random Forest. The trade-off: if you keep adding trees past the sweet spot without **Early Stopping**, the relay starts memorizing noise and unseen test error climbs back up!
+**Gradient boosting** adds corrections in sequence. That can reduce a persistent miss like the morning rush. It can also keep fitting one-off events long after performance on new days has stopped improving.
 
-Start at `10` trees and drag the **Number of Trees** slider from `1` to `100` below to discover that U-shaped sweet spot yourself.
+This comparison uses **illustrative curves**. Find the lowest validation error as you move from 1 to 100 trees. On a new dataset the winner and stopping point can both change.
 
 <div id="bagging-vs-boosting" class="scroll-mt-24"></div>
 
-<BaggingVsBoostingLab client:load />
+<BaggingVsBoostingLab client:visible={{ rootMargin: '600px' }} />
 
 ---
 
 ## The Big Three of tabular ML: XGBoost, LightGBM & CatBoost
 
-If you check Kaggle leaderboards, credit risk engines, demand forecasting pipelines, and hospital triage models on structured tables (spreadsheets, CSVs, and SQL tables), three modern Gradient Boosting libraries consistently outperform deep neural networks year after year.
+Compare [XGBoost](https://arxiv.org/abs/1603.02754), **LightGBM** and **CatBoost** on the same training days and score them on the same later days.
 
-Why are these modern libraries so much faster and stronger than textbook trees? Two big upgrades do the heavy lifting:
+Two choices affect both the cost of training and the patterns the model learns.
 
-- **Histogram binning (smart bucketing):** Instead of testing millions of exact decimal cutoffs on every numeric column, modern engines group numbers into roughly 256 tidy buckets, cutting training time by 5x to 15x with virtually the same accuracy.
-- **Different ways of growing branches and reading categories:** **XGBoost** grows balanced level-by-level trees with strong built-in safeguards against extreme guesses and smart defaults for missing cells; **LightGBM** pairs fast 256-bucket histograms with **leaf-wise growth** (splitting whichever single box fixes the biggest error next) for blazing speed on millions of rows; and **CatBoost** grows mirror-image balanced rows while reading raw text categories (like city or store type) directly out of the box.
+- **Histogram binning** groups similar values into buckets so a tree can compare fewer candidate cutoffs. Fewer bins can save time but miss a useful distinction.
+- **Tree growth and categories** also matter. Compare level-wise growth in XGBoost with LightGBM's leaf-wise splits. CatBoost can use categorical columns such as station names directly. Check the settings before comparing results.
 
-Click each engine below to see how its tree grows visually and when to reach for it.
+Which growth policy asks the same question across a whole level? Libraries can support several settings.
 
 <div id="modern-gbdts" class="scroll-mt-24"></div>
 
-<ModernGbdtsLab client:load />
+<ModernGbdtsLab client:visible={{ rootMargin: '600px' }} />
+
+### XGBoost vs LightGBM vs CatBoost vs Random Forest
+
+CatBoost's default symmetric trees use the same question at every node on a level. Two other trees can grow one level at a time and still ask different questions in the left and right branches. That distinction matters when you compare the controls in each library.
+
+<ComparisonTable
+  caption="How to run a first comparison on hourly bike rentals"
+  columns={["Model", "How the trees grow", "First control to try", "What to look for on later days"]}
+  rows={[
+    ["Random forest", "Each tree learns the full target independently", "Raise min_samples_leaf", "Do quieter leaves improve forecasts without erasing rush hour?"],
+    ["XGBoost", "Successive corrections, depthwise by default for standard tree boosters", "Pair max_depth with learning_rate", "Do deep trees keep fitting one unusual day?"],
+    ["LightGBM", "The most promising leaf can split again before its neighbours", "Limit num_leaves and raise min_data_in_leaf", "Does a tiny group of stations get a branch of its own?"],
+    ["CatBoost", "Symmetric by default, with support for categorical inputs", "Try a shallower depth and declare station as categorical", "How well does a new station do relative to familiar ones?"]
+  ]}
+/>
+
+The [XGBoost parameter guide](https://xgboost.readthedocs.io/en/stable/parameter.html) also documents loss-guided growth. For [LightGBM's leaf-wise trees](https://lightgbm.readthedocs.io/en/stable/Parameters-Tuning.html), a limit of 16 leaves still allows an uneven tree deeper than four splits. A [symmetric CatBoost tree](https://catboost.ai/docs/en/concepts/parameter-tuning) of depth four has 16 leaf positions. Matching the leaf count alone gives the models different freedom to isolate a rare event.
+
+### How would you choose a winner?
+
+Train on the first four weeks, validate on week five and leave week six untouched. Use only information available when the forecast is made. Give each model the same tuning budget. Record training time and prediction time separately, along with the error for the morning peak.
+
+Suppose one model misses three validation hours by 0, 0 and 12 bikes and another misses by 5, 5 and 5. The first wins on mean absolute error, **4 vs 5**. The second wins on RMSE, **5 vs 6.93**. If a single empty station is especially costly, check which misses are underestimates and when they occur. Choose the measure before tuning. Score your final choice on week six once.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
@@ -87,7 +139,7 @@ Click each engine below to see how its tree grows visually and when to reach for
 
   <MathBlock latex="r_{i,m} = -\left[\frac{\partial \mathcal{L}(y_i, F(x_i))}{\partial F(x_i)}\right]_{F = F_{m-1}}" />
 
-  For Squared Error <InlineMath latex="\mathcal{L} = \frac{1}{2}(y_i - F(x_i))^2" />, this negative gradient simplifies identically to the raw residual <InlineMath latex="r_{i,m} = y_i - F_{m-1}(x_i)" />. For binary Log-Loss classification, <InlineMath latex="r_{i,m} = y_i - \sigma(F_{m-1}(x_i))" /> (actual label minus predicted probability!). Each shallow tree <InlineMath latex="h_m" /> is fitted to <InlineMath latex="r_{i,m}" /> and shrunk by learning rate <InlineMath latex="\eta \in (0, 1]" />.
+  For Squared Error <InlineMath latex="\mathcal{L} = \frac{1}{2}(y_i - F(x_i))^2" />, this negative gradient simplifies identically to the raw residual <InlineMath latex="r_{i,m} = y_i - F_{m-1}(x_i)" />. For binary Log-Loss classification, <InlineMath latex="r_{i,m} = y_i - \sigma(F_{m-1}(x_i))" /> (actual label minus predicted probability!). In first-order boosting a tree approximates the negative gradients. A separate leaf calculation can refine the size of each update. For binary log loss an unpenalized Newton step in a leaf divides the sum of its negative gradients by <InlineMath latex="\sum_i p_i(1-p_i)" />. Scale the score update by the learning rate before applying the sigmoid.
 
   **2. XGBoost 2nd-Order Taylor Approximation &amp; Optimal Leaf Weights (Chen &amp; Guestrin, 2016):** XGBoost accelerates and regularizes boosting by taking a second-order Taylor expansion using per-sample gradient <InlineMath latex="g_i = \partial_{\hat{y}} \mathcal{L}" /> and Hessian curvature <InlineMath latex="h_i = \partial_{\hat{y}}^2 \mathcal{L}" />, plus explicit leaf penalty <InlineMath latex="\Omega(f) = \gamma T + \frac{1}{2}\lambda \sum_{j=1}^{T} w_j^2" />:
 
@@ -96,29 +148,17 @@ Click each engine below to see how its tree grows visually and when to reach for
   Notice how <InlineMath latex="\lambda" /> shrinks extreme leaf weights on tiny noisy leaves (analogous to Ridge <InlineMath latex="L_2" /> regularization), while <InlineMath latex="\gamma" /> refuses to create any new branch whose gain fails to clear the complexity threshold!
 </DeepDive>
 
-<DeepDive title="See Modern Histogram Gradient Boosting with Early Stopping in Python" tag="Optional Code">
-  <CodeBlock language="python">{`# Built right into modern scikit-learn (inspired directly by LightGBM!)
-from sklearn.ensemble import HistGradientBoostingRegressor
+<DeepDive title="Watch early stopping choose the number of rounds" tag="Python">
 
-gbdt = HistGradientBoostingRegressor(
-    learning_rate=0.05,        # gentle shrinkage
-    max_iter=500,              # generous round budget
-    max_leaf_nodes=31,         # controls tree complexity
-    l2_regularization=1.0,     # shrinks noisy leaves
-    early_stopping=True,       # automatically stops when validation plateaus
-    validation_fraction=0.15,
-    n_iter_no_change=20,
-    random_state=42,
-)
-gbdt.fit(X_train, y_train)
-print("Stopped cleanly at round:", gbdt.n_iter_)
-print("Test R^2:", round(gbdt.score(X_test, y_test), 3))`}</CodeBlock>
+  This [XGBoost example](https://xgboost.readthedocs.io/en/stable/python/python_api.html#xgboost.XGBRegressor) simulates six weeks of hourly counts. The model sees only the hour and weekday. Compare the validation error and the chosen round at two learning rates. The final print uses the untouched sixth week. Uses NumPy and XGBoost 3.x.
+
+<CodeBlock language="python" filename="gradient-boosting.py">{exampleGradientBoostingPy}</CodeBlock>
 </DeepDive>
 
 ---
 
 **Beyond axis-aligned trees: geometry, margins & kernels**
 
-Trees and boosted forests slice space strictly along straight yes-or-no box cuts. What if your data comes from high-dimensional text, biology, or curved geometric rings where you want the **widest, safest buffer highway** between classes instead of boxes?
+These trees split along one feature at a time. What if a single diagonal line could separate two classes? How much room could you leave between the line and the closest examples?
 
 Next up: [Support Vector Machines (SVM)](/learn/support-vector-machines/).

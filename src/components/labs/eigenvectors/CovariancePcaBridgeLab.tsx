@@ -396,20 +396,20 @@ export function CovariancePcaBridgeLab() {
               <strong className="text-[var(--color-domain-4)]">{pc1Pct}%</strong> of total spread (λ₁ ={' '}
               {lam1.toFixed(2)}), while the secondary axis (PC2) still holds a meaningful{' '}
               <strong className="text-[var(--color-domain-5)]">{pc2Pct}%</strong> (λ₂ = {lam2.toFixed(2)}). Keep
-              sliding toward 0.80 or 0.90 to see when dropping PC2 becomes safe!
+              sliding toward 0.80 or 0.90 to compare how much variance PC2 retains.
             </span>
           )}
           {canDropPc2 && (
             <span>
               <strong className="text-[var(--color-domain-4)]">
-                Safe for PCA compression (ρ = {rho.toFixed(2)})!
+                Most variance lies on PC1 (ρ = {rho.toFixed(2)})!
               </strong>{' '}
               Because the covariance table is symmetric, its eigenvectors stay guaranteed 90° perpendicular, and the
               main spread axis (PC1) now captures{' '}
               <strong className="text-[var(--color-domain-4)]">{pc1Pct}%</strong> of all data spread (λ₁ ={' '}
               {lam1.toFixed(2)}). With only{' '}
               <strong className="text-[var(--color-domain-5)]">{pc2Pct}%</strong> left along the secondary axis (λ₂ ={' '}
-              {lam2.toFixed(2)}), PCA can safely drop PC2 and compress this 2D cloud onto a single line!
+              {lam2.toFixed(2)}), dropping PC2 would lose that variance. Check whether your task needs it.
             </span>
           )}
         </div>

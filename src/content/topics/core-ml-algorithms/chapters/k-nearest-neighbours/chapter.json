@@ -5,9 +5,9 @@
   "slug": "k-nearest-neighbors",
   "title": "K-Nearest Neighbors (KNN Algorithm)",
   "shortTitle": "K-Nearest Neighbors",
-  "tagline": "Predict a new example simply by asking its K closest neighbors to vote, and see why choosing K and scaling features make or break the result.",
-  "overview": "An interactive visual guide to K-Nearest Neighbors (KNN) classification and regression. Drag a mystery coffee bean across 2D feature space to watch K neighbors vote, compare K=1 overfitting islands against K=5 and K=15 decision maps, test 1/d distance-weighted voting, and diagnose scaling, latency, and high-dimensional limits.",
-  "realWorldHook": "Walk into a new neighborhood and wonder how much a house costs. Before writing any equation, you simply glance at the 5 closest houses on the same street and average their prices. That everyday instinct is K-Nearest Neighbors.",
+  "tagline": "Can one nearby coffee outweigh four votes for another roast?",
+  "overview": "Explore K-Nearest Neighbors (KNN) by moving a coffee on a flavor map. Compare votes, tune K on validation data and see how units change the nearest match.",
+  "realWorldHook": "A bag of coffee has lost its label. How much should the closest roast count if the next four coffees taste very different?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,34 +25,34 @@
     {
       "id": "knn-obj-3",
       "bloom": "apply",
-      "text": "Decide when inverse-distance (1/d) weighting outperforms uniform voting and why odd K values prevent ties in binary classification."
+      "text": "Compare equal and inverse-distance votes and explain when odd K prevents a tie."
     },
     {
       "id": "knn-obj-4",
       "bloom": "evaluate",
-      "text": "Identify KNN failure modes (unscaled features, O(N) lazy prediction latency, and the Curse of Dimensionality) and choose appropriate fixes like StandardScaler or HNSW."
+      "text": "Identify how units, search time and noisy dimensions affect neighbor selection."
     }
   ],
   "faq": [
     {
       "question": "How does K-Nearest Neighbors (KNN) work in simple terms?",
-      "answer": "KNN stores all labeled training examples and waits until a new query arrives. It measures the distance from the query to every stored point, grabs the K closest neighbors, and predicts the majority class (for classification) or average value (for regression)."
+      "answer": "KNN looks up the K closest examples under a chosen distance. With equal weights it predicts the most common class or averages the neighbors’ numeric values."
     },
     {
       "question": "How do you choose the right value of K in KNN?",
-      "answer": "Use cross-validation on your training data to test several odd values of K (such as 3, 5, 7, 11, or near sqrt(N)). Too small (K = 1) memorizes single noisy points; too large blurs real local clusters into one generic guess."
+      "answer": "Compare several values of K by cross-validation. With two classes and equal votes, odd K avoids a tie. Small neighbourhoods can track noisy labels, while large ones can blur a local pattern."
     },
     {
       "question": "Why is KNN called a lazy learner?",
-      "answer": "Unlike Linear Regression or Decision Trees, KNN does almost no mathematical work during training: it simply keeps the training dataset in memory and defers all distance computation until prediction time."
+      "answer": "KNN defers the prediction rule until a query arrives. It can still spend time building a search index during training."
     },
     {
       "question": "Does KNN require feature scaling?",
-      "answer": "Yes, almost always. Because KNN relies directly on geometric distances, a column measured in thousands (like annual salary) will completely dominate a column measured in small numbers (like years of experience) unless you apply StandardScaler or MinMaxScaler first."
+      "answer": "Scale inputs when their units would otherwise give one feature too much influence. Fit the scaler on training rows and compare the choices on validation data."
     },
     {
       "question": "When should you use distance-weighted KNN instead of uniform voting?",
-      "answer": "Use distance weighting (weights='distance' in scikit-learn) when clusters vary in density or when a query sits right next to one very close neighbor while the remaining K-1 neighbors lie much farther away."
+      "answer": "Try inverse-distance weights if nearby examples carry more information. A close mislabeled example can also dominate, so compare both rules on held-out folds."
     }
   ],
   "sections": [
@@ -60,7 +60,7 @@
       "id": "knn-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "K-Nearest Neighbors Explained Visually"
     },
@@ -74,13 +74,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": null,
   "nextChapterId": "decision-trees",
   "seo": {
     "title": "K-Nearest Neighbors (KNN Algorithm) Visualized | SeeingML",
-    "description": "Explore the K-Nearest Neighbors (KNN) algorithm interactively: drag query points, tune K decision boundaries, test 1/d distance weighting, and avoid traps.",
+    "description": "Explore K-Nearest Neighbors (KNN) by moving a coffee on a flavor map. Compare votes, tune K on validation data and see how units change the nearest match.",
     "keywords": [
       "k nearest neighbors",
       "knn algorithm",
@@ -91,11 +91,11 @@
     ],
     "canonicalUrl": "https://seeingml.com/learn/k-nearest-neighbors/",
     "ogTitle": "K-Nearest Neighbors (KNN Algorithm) Visualized | SeeingML",
-    "ogDescription": "Explore the K-Nearest Neighbors (KNN) algorithm interactively: drag query points, tune K decision boundaries, test 1/d distance weighting, and avoid traps.",
+    "ogDescription": "Explore K-Nearest Neighbors (KNN) by moving a coffee on a flavor map. Compare votes, tune K on validation data and see how units change the nearest match.",
     "ogImage": "https://seeingml.com/og/k-nearest-neighbors.png",
     "twitterCard": "summary_large_image",
     "twitterTitle": "K-Nearest Neighbors (KNN Algorithm) Visualized | SeeingML",
-    "twitterDescription": "Explore the K-Nearest Neighbors (KNN) algorithm interactively: drag query points, tune K decision boundaries, test 1/d distance weighting, and avoid traps.",
+    "twitterDescription": "Explore K-Nearest Neighbors (KNN) by moving a coffee on a flavor map. Compare votes, tune K on validation data and see how units change the nearest match.",
     "twitterImage": "https://seeingml.com/og/k-nearest-neighbors.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -107,5 +107,5 @@
   },
   "status": "published",
   "publishedAt": "2026-11-29T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

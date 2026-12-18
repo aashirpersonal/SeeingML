@@ -5,9 +5,9 @@
   "slug": "one-hot-encoding",
   "title": "One-Hot Encoding & Categorical Encoding",
   "shortTitle": "One-Hot Encoding",
-  "tagline": "How to turn text categories like London boroughs, cup sizes, and postcodes into clean numbers without tricking your model into fake math.",
-  "overview": "An interactive visual guide to categorical encoding for machine learning. See why assigning 1, 2, 3 to nominal categories breaks linear models, explore One-Hot Encoding, Ordinal ranks, and the Dummy Variable Trap, handle high-cardinality columns, and prevent rare-category overfitting with smoothed out-of-fold Target Encoding.",
-  "realWorldHook": "If you encode Camden = 1, Croydon = 2, Hackney = 3, and Mayfair = 4, a linear model thinks Mayfair is worth four times Camden. How do you pass text into math safely?",
+  "tagline": "If you rename a neighbourhood, should its home price estimate change?",
+  "overview": "Compare one-hot encoding with label, ordinal and target encoding for house prices. Avoid the dummy variable trap and spot leakage on rare streets.",
+  "realWorldHook": "Camden’s average sale price is twice Croydon’s in this example. What would a straight line through their alphabetical codes predict?",
   "layout": "visual-story",
   "isFlagship": true,
   "interactiveCount": 4,
@@ -25,46 +25,46 @@
     {
       "id": "ce-obj-3",
       "bloom": "analyse",
-      "text": "Recognize when high-cardinality columns cause One-Hot matrix explosion and select Frequency, Target, or Embedding encodings instead."
+      "text": "Compare sparse one-hot columns with frequency encoding, target encoding and learned embeddings for high-cardinality features."
     },
     {
       "id": "ce-obj-4",
       "bloom": "apply",
-      "text": "Apply empirical-Bayes smoothing and out-of-fold computation to keep Target Encoding free of label leakage and rare-category overfitting."
+      "text": "Distinguish smoothing a rare category from excluding a row’s own label through cross-fitting."
     }
   ],
   "faq": [
     {
       "question": "What is one-hot encoding in machine learning?",
-      "answer": "One-hot encoding turns a categorical column like City (London, Paris, Tokyo) into separate binary 0/1 columns (is_London, is_Paris, is_Tokyo) so models do not invent fake numerical rankings like Tokyo > Paris > London."
+      "answer": "One-hot encoding creates a binary column for each category. With columns for Camden, Croydon, Hackney and Mayfair in that order, a Hackney sale becomes [0, 0, 1, 0]."
     },
     {
       "question": "Does Random Forest or XGBoost need one-hot encoding?",
-      "answer": "Tree models can split on integer categories, but arbitrary integer codes still force deep, inefficient splits for unordered categories. For low-cardinality categories, one-hot encoding is safe and clear; for high-cardinality columns, smoothed target encoding or native categorical support in LightGBM and XGBoost works better."
+      "answer": "A random forest that uses numeric thresholds can split on integer codes, but one-hot columns can make unordered groups easier to isolate. XGBoost also supports categorical splits when configured for categorical input."
     },
     {
       "question": "Does one-hot encoding increase dimensionality?",
-      "answer": "Yes. Each unique category adds a new binary column, so a column with 500 postcodes adds 500 sparse columns. That is why high-cardinality features work better with smoothed target encoding, frequency encoding, or learned embeddings."
+      "answer": "Yes. A full encoding of 500 postcodes produces 500 columns with just one active value per known postcode. Sparse storage saves memory, but estimating the effect of a rare postcode still takes data."
     },
     {
       "question": "When should I use One-Hot Encoding vs. Ordinal Encoding?",
-      "answer": "Use One-Hot Encoding for nominal categories with no built-in ranking (cities, colours, payment types) when there are fewer than ~20 unique values. Use Ordinal Encoding only when categories carry a real order (Small < Medium < Large or Bronze < Silver < Gold)."
+      "answer": "Choose one-hot encoding for unordered categories such as neighbourhoods. Use ordinal codes when a ranking is meaningful, such as cup sizes. In linear regression, consecutive codes also imply equal steps in the prediction."
     },
     {
       "question": "What is the Dummy Variable Trap (and when should I use drop_first)?",
-      "answer": "When you one-hot encode K categories into K columns, every row sums to 1, making the final column 100% redundant from the others. Unregularized OLS regression cannot invert the collinear matrix unless you drop one reference column (drop_first=True). Regularized models (Ridge, neural nets) and trees work fine with all K columns."
+      "answer": "With an intercept and one indicator per category, exactly one indicator is active in every training row. Their sum duplicates the intercept. Dropping a reference category removes this dependency for an unpenalized fit."
     },
     {
-      "question": "Why does One-Hot Encoding fail on postcodes or user IDs?",
-      "answer": "High-cardinality columns with thousands of unique values explode into thousands of 99.9%-zero columns, wasting memory, slowing training, and starving decision tree splits. Use smoothed Target Encoding, Frequency Encoding, or learned neural embeddings instead."
+      "question": "Can one-hot encoding work for postcodes or user IDs?",
+      "answer": "Yes. Sparse storage can make wide tables practical. Rare categories may still have too little evidence for a reliable estimate. Compare a grouped or cross-fitted alternative on held-out data."
     },
     {
       "question": "How do you prevent data leakage when using Target Encoding?",
-      "answer": "Because Target Encoding uses the training label y to encode categories, computing it directly on the same rows you train on leaks the answer into the feature. Always compute Target Encoding out-of-fold inside cross-validation (like scikit-learn's TargetEncoder) and apply smoothing for rare categories."
+      "answer": "Encode each training row from other folds, including the overall average used for smoothing. Keep validation and test labels out of every mapping. Smoothing alone can still leak the row’s own answer."
     },
     {
       "question": "What happens when an unseen category appears in production or test data?",
-      "answer": "Configure your encoder explicitly with handle_unknown='ignore' (all-zero One-Hot row) or fallback to the global training prior for Target Encoding so new cities or product codes never crash your live pipeline."
+      "answer": "Choose an explicit policy for unseen categories. With handle_unknown='ignore', one-hot encoding produces all zeros for that feature. If a reference column was dropped, an unknown category then looks like the reference."
     }
   ],
   "sections": [
@@ -72,7 +72,7 @@
       "id": "ce-story",
       "type": "narrative",
       "order": 1,
-      "estimatedMinutes": 7,
+      "estimatedMinutes": 9,
       "contentPath": "sections/01-story.mdx",
       "title": "Categorical Encoding Explained Visually"
     },
@@ -86,13 +86,13 @@
     }
   ],
   "order": 1,
-  "estimatedMinutes": 8,
+  "estimatedMinutes": 10,
   "difficulty": "foundational",
   "previousChapterId": "data-quality-outliers",
   "nextChapterId": "normalisation-scaling",
   "seo": {
-    "title": "One-Hot Encoding & Categorical Encoding Guide | SeeingML",
-    "description": "Understand one-hot encoding visually: see why label encoding tricks models, avoid the dummy variable trap, and compare ordinal vs target encoding.",
+    "title": "One-Hot Encoding vs Label and Target Encoding | SeeingML",
+    "description": "Compare one-hot encoding with label, ordinal and target encoding for house prices. Avoid the dummy variable trap and spot leakage on rare streets.",
     "keywords": [
       "one hot encoding",
       "what is one hot encoding",
@@ -103,12 +103,12 @@
       "ordinal encoding"
     ],
     "canonicalUrl": "https://seeingml.com/learn/one-hot-encoding/",
-    "ogTitle": "One-Hot Encoding & Categorical Encoding Guide | SeeingML",
-    "ogDescription": "Understand one-hot encoding visually: see why label encoding tricks models, avoid the dummy variable trap, and compare ordinal vs target encoding.",
+    "ogTitle": "One-Hot Encoding vs Label and Target Encoding | SeeingML",
+    "ogDescription": "Compare one-hot encoding with label, ordinal and target encoding for house prices. Avoid the dummy variable trap and spot leakage on rare streets.",
     "ogImage": "https://seeingml.com/og/one-hot-encoding.png",
     "twitterCard": "summary_large_image",
-    "twitterTitle": "One-Hot Encoding & Categorical Encoding Guide | SeeingML",
-    "twitterDescription": "Understand one-hot encoding visually: see why label encoding tricks models, avoid the dummy variable trap, and compare ordinal vs target encoding.",
+    "twitterTitle": "One-Hot Encoding vs Label and Target Encoding | SeeingML",
+    "twitterDescription": "Compare one-hot encoding with label, ordinal and target encoding for house prices. Avoid the dummy variable trap and spot leakage on rare streets.",
     "twitterImage": "https://seeingml.com/og/one-hot-encoding.png",
     "jsonLdTypes": [
       "LearningResource",
@@ -120,5 +120,5 @@
   },
   "status": "published",
   "publishedAt": "2026-03-22T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

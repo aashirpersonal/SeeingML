@@ -112,7 +112,7 @@ export function GroupAndTimeCVLab() {
             onClick={() => setTab('group')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               tab === 'group'
-                ? 'bg-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -124,7 +124,7 @@ export function GroupAndTimeCVLab() {
             onClick={() => setTab('time')}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
               tab === 'time'
-                ? 'bg-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -147,7 +147,7 @@ export function GroupAndTimeCVLab() {
               onClick={() => setSafeForCurrentTab(false)}
               className={`min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors ${
                 !safeMode
-                  ? 'bg-[var(--color-domain-6)] text-white'
+                  ? 'bg-[var(--color-domain-6)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -360,7 +360,7 @@ export function GroupAndTimeCVLab() {
                               role === 'val'
                                 ? 'border border-[var(--color-domain-5)] text-[var(--color-text)]'
                                 : role === 'train'
-                                  ? 'bg-[var(--color-accent)] text-white'
+                                  ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                                   : 'border border-dashed border-[var(--color-border)] text-[var(--color-text-subtle)]'
                             }`}
                             style={
@@ -391,7 +391,7 @@ export function GroupAndTimeCVLab() {
                     type="button"
                     disabled={timeFold === 0}
                     onClick={() => setTimeFold((r) => Math.max(0, r - 1))}
-                    className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:text-[var(--color-text-subtle)]"
                   >
                     Previous Split
                   </button>
@@ -399,7 +399,7 @@ export function GroupAndTimeCVLab() {
                     type="button"
                     disabled={timeFold === 4}
                     onClick={() => setTimeFold((r) => Math.min(4, r + 1))}
-                    className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:text-[var(--color-text-subtle)]"
                   >
                     Next Split
                   </button>

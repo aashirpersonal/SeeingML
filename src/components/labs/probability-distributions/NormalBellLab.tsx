@@ -28,7 +28,7 @@ export function NormalBellLab() {
     const pts: string[] = [];
     const latePts: string[] = [];
     const bandPts: string[] = [];
-    const steps = 120;
+    const steps = 260;
     const baseY = (PAD.top + PH).toFixed(1);
 
     const bLo = mean - band * sd;
@@ -64,17 +64,16 @@ export function NormalBellLab() {
 
   const lateProbPct = Number(((1 - normalCdf(cutoff, mean, sd)) * 100).toFixed(1));
   const bandLabel = band === 1 ? '68%' : band === 2 ? '95%' : band === 3 ? '99.7%' : 'Off';
-  const bandLow = Math.max(0, mean - band * sd);
+  const bandLow = mean - band * sd;
   const bandHigh = mean + band * sd;
 
   const riskNote =
-    lateProbPct >= 50
-      ? 'More than half of mornings miss the cutoff: you would need to leave earlier!'
-      : lateProbPct >= 20
-        ? 'High late-arrival risk: widening the spread pushes a large slice past your cutoff.'
-        : lateProbPct >= 5
-          ? 'Noticeable tail risk: most mornings are fine, but occasional slow days make you late.'
-          : 'Comfortable buffer: almost all mornings finish well before your meeting cutoff.';
+    cutoff === mean
+      ? 'The cutoff equals the mean. Half the Normal curve lies on either side at every spread.'
+      : cutoff < mean
+        ? 'The cutoff is below the mean. A wider curve puts more trips below the cutoff, reducing the chance of being late.'
+        : 'The cutoff is above the mean. A wider curve puts more trips beyond the cutoff, increasing the chance of being late.';
+  const lateChance = lateProbPct === 0 ? '<0.1%' : lateProbPct === 100 ? '>99.9%' : `${lateProbPct}%`;
 
   const badgeX = Math.min(W - 156, Math.max(PAD.left + 4, sx(cutoff) - 72));
   const badgeCenterX = badgeX + 74;
@@ -108,7 +107,7 @@ export function NormalBellLab() {
               onClick={() => setBand(opt.v)}
               className={`min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors ${
                 band === opt.v
-                  ? 'bg-[var(--color-accent)] text-white'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
               }`}
             >
@@ -121,20 +120,7 @@ export function NormalBellLab() {
       {/* Guided prompt + legend */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-4 py-2 text-xs text-[var(--color-text-muted)] sm:px-5">
         <span>
-          {band === 0 ? (
-            <>
-              Try clicking <strong className="text-[var(--color-text)]">±1 SD (68%)</strong> or sliding{' '}
-              <strong className="text-[var(--color-text)]">Spread (1 SD)</strong> wider to watch your late-arrival risk
-              grow!
-            </>
-          ) : (
-            <>
-              Try clicking <strong className="text-[var(--color-text)]">±2 SD (95%)</strong> or{' '}
-              <strong className="text-[var(--color-text)]">±3 SD (99.7%)</strong>, or sliding{' '}
-              <strong className="text-[var(--color-text)]">Spread (1 SD)</strong> wider to watch your late-arrival risk
-              grow!
-            </>
-          )}
+          Move the cutoff across the mean. Does widening <strong>Spread (1 SD)</strong> always make a late arrival more likely?
         </span>
 
         <div className="flex flex-wrap items-center gap-3 text-[11px]">
@@ -180,7 +166,7 @@ export function NormalBellLab() {
             fill="var(--color-text-subtle)"
             transform={`rotate(-90 16 ${PAD.top + PH / 2})`}
           >
-            Likelihood
+            Probability density
           </text>
 
           {/* Baseline */}
@@ -299,7 +285,7 @@ export function NormalBellLab() {
             fontWeight="700"
             fill="var(--color-text)"
           >
-            &gt; {cutoff}m: {lateProbPct}% chance
+            &gt; {cutoff}m: {lateChance} chance
           </text>
         </svg>
       </div>
@@ -374,15 +360,17 @@ export function NormalBellLab() {
         >
           {band > 0 && (
             <span>
-              About <strong className="text-[var(--color-text)]">{bandLabel}</strong> of your commutes fall between{' '}
+              About <strong className="text-[var(--color-text)]">{bandLabel}</strong> of the Normal model’s probability lies between{' '}
               <strong className="text-[var(--color-text)]">
                 {bandLow} and {bandHigh} minutes
               </strong>{' '}
-              (±{band} SD, or μ ± {band}σ).{' '}
+              (±{band} SD).{' '}
+              {(bandLow < X_MIN || bandHigh > X_MAX) && 'The chart shows only the part from 0 to 65 minutes. '}
+              {bandLow < 0 && 'A negative time is possible in the model but impossible on the road. '}
             </span>
           )}
           <span>
-            There is a <strong className="text-[var(--color-text)]">{lateProbPct}%</strong> chance a random morning
+            There is a <strong className="text-[var(--color-text)]">{lateChance}</strong> chance a random morning
             takes longer than {cutoff} minutes. {riskNote}
           </span>
         </div>

@@ -4,58 +4,58 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "km-q1",
       "type": "multiple-choice",
-      "question": "Why can you NOT choose the best number of clusters K simply by picking whichever K produces the lowest WCSS (total squared distance)?",
+      "question": "You cluster 500 standardized customer profiles with K-Means across K = 2 to 500 and want to choose a useful K. Why can you not just pick whichever K gives the lowest WCSS inertia, and what should you check instead?",
       "options": [
-        "Because WCSS always shrinks toward 0 as you add more hubs (reaching 0 when every single home has its own hub)",
-        "Because WCSS always gets larger as you add more hubs",
-        "Because K-Means only works for K = 2",
-        "Because WCSS requires labeled training answers first"
+        "WCSS levels off past K = 10; pick the highest K before inertia climbs",
+        "WCSS only tracks centroid spacing; minimize silhouette score instead",
+        "WCSS drops to 0 at K = 500; pair an elbow curve with silhouette score",
+        "WCSS favors equal cluster sizes; pick K by balancing counts per cluster"
       ],
-      "correct": 0,
-      "explanation": "Adding more hubs (centroids) always shrinks the distance from homes to their nearest hub. Instead of chasing the lowest raw WCSS, look for the sharp Elbow Curve bend and confirm with the highest Silhouette Score.",
+      "correct": 2,
+      "explanation": "The best possible inertia cannot increase with another center. A center per profile can give zero cost. Compare practical smaller values with the elbow and silhouette, which is undefined at one cluster per profile.",
       "linkedObjective": "km-obj-2"
     },
     {
       "id": "km-q2",
       "type": "multiple-choice",
-      "question": "How does K-Means++ improve over dropping starting hubs completely at random?",
+      "question": "K-Means++ chooses its first starting centroid at an existing store located at x = 0 km. Remaining stores sit at x = 1 km, x = 2 km, and x = 6 km, with empty land out at x = 20 km. How does K-Means++ select the second starting centroid?",
       "options": [
-        "It spreads starting hubs far apart by strongly preferring empty areas far away from hubs already placed",
-        "It automatically picks the best value of K without you choosing K",
-        "It removes the need to put features on the same scale",
-        "It turns K-Means into a supervised algorithm that uses labels"
+        "Samples an existing store by squared distance, strongly favoring x = 6 km",
+        "Places the centroid in empty land at x = 20 km, farthest from x = 0 km",
+        "Places the centroid directly at the remaining stores' mean of x = 3 km",
+        "Samples one of the three remaining stores with equal one-third chance"
       ],
       "correct": 0,
-      "explanation": "Spreading starting hubs far apart avoids crowding two hubs into the same neighborhood and keeps Lloyd's loop from getting stuck in a weak layout.",
+      "explanation": "K-Means++ selects starting centroids only from actual data points, never empty space. Candidate weights equal squared distance D(x)^2 to the nearest chosen centroid (1, 4, and 36 here), so x = 6 km is strongly preferred over nearby stores.",
       "linkedObjective": "km-obj-3"
     },
     {
       "id": "km-q3",
       "type": "multiple-choice",
-      "question": "Your unlabeled sensor dots form two clean concentric rings (an inner circle surrounded by an outer halo). K-Means slices straight down the middle of both rings. Which clustering algorithm fits this shape naturally?",
+      "question": "Unlabeled, standardized 2D sensor points form two clean crescent bands curving around each other with an empty gap between them. K-Means with K = 2 slices straight through both crescents. Which method fits this shape naturally?",
       "options": [
-        "DBSCAN, which follows dense connected chains of neighboring dots around rings and curves",
-        "K-Means run for 500 more rounds",
-        "Plain Linear Regression",
-        "Increasing K from 2 to 20"
+        "A two-component Gaussian Mixture Model, which traces S-shaped bands",
+        "DBSCAN, which follows dense chains of nearby points along curves",
+        "K-Means run for 500 extra rounds so both centroids can untangle",
+        "K-Means++, which picks smarter starting centroids to curve borders"
       ],
-      "correct": 0,
-      "explanation": "K-Means only divides space with straight halfway fences between hubs, so it slices concentric rings like a pizza. DBSCAN follows dense connected chains of neighboring dots, tracing rings and curves cleanly.",
+      "correct": 1,
+      "explanation": "K-Means draws straight boundaries around cluster means, and a two-component Gaussian Mixture Model assumes elliptical blobs rather than interlocking crescents. DBSCAN connects dense neighboring points instead, following curved shapes cleanly when features are properly scaled.",
       "linkedObjective": "km-obj-4"
     },
     {
       "id": "km-q4",
       "type": "true-or-false",
-      "statement": "Because K-Means measures straight-line distance from every point to each hub (centroid), skipping feature scaling on mixed-unit columns (like Annual Spend in dollars vs. Visits per Month) lets the larger-number column dominate the clusters.",
-      "correct": true,
-      "explanation": "True! Just like KNN and SVMs, always put your columns on the same scale before running K-Means so every feature contributes fairly to straight-line distances.",
-      "linkedObjective": "km-obj-4"
+      "statement": "A single hub serves homes at kilometres 1, 1, 1 and 9. K-Means will put the hub at 1 because three households live there.",
+      "correct": false,
+      "explanation": "The mean is 3, giving squared cost 4 + 4 + 4 + 36 = 48. At 1 it would cost 64. A hub at 1 would minimize total straight-line distance.",
+      "linkedObjective": "km-obj-1"
     }
   ]
 }

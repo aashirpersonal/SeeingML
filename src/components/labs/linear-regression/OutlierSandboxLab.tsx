@@ -10,7 +10,7 @@ import {
 
 const VBW = 640;
 const VBH = 360;
-const PAD = { top: 24, right: 24, bottom: 48, left: 60 } as const;
+const PAD = { top: 24, right: 30, bottom: 48, left: 78 } as const;
 const PLOT_W = VBW - PAD.left - PAD.right;
 const PLOT_H = VBH - PAD.top - PAD.bottom;
 
@@ -25,29 +25,36 @@ const sy = (priceK: number) => PAD.top + PLOT_H - ((priceK - Y_MIN) / (Y_MAX - Y
 const invX = (svgX: number) =>
   Math.max(X_MIN + 4, Math.min(X_MAX - 4, X_MIN + ((svgX - PAD.left) / PLOT_W) * (X_MAX - X_MIN)));
 const invY = (svgY: number) =>
-  Math.max(Y_MIN + 20, Math.min(Y_MAX - 20, Y_MIN + ((PAD.top + PLOT_H - svgY) / PLOT_H) * (Y_MAX - Y_MIN)));
+  Math.max(
+    Y_MIN + 20,
+    Math.min(Y_MAX - 20, Y_MIN + ((PAD.top + PLOT_H - svgY) / PLOT_H) * (Y_MAX - Y_MIN)),
+  );
 
 // Mode 2: Used Car Depreciation (curved relationship + negative-price extrapolation trap)
 const CAR_DATA = [
-  { age: 0,  val: 34 },
-  { age: 1,  val: 26 },
-  { age: 2,  val: 20.5 },
-  { age: 3,  val: 16.5 },
-  { age: 4,  val: 13.5 },
-  { age: 5,  val: 11.2 },
-  { age: 6,  val: 9.8 },
-  { age: 7,  val: 8.6 },
-  { age: 8,  val: 7.7 },
-  { age: 9,  val: 7.0 },
+  { age: 0, val: 34 },
+  { age: 1, val: 26 },
+  { age: 2, val: 20.5 },
+  { age: 3, val: 16.5 },
+  { age: 4, val: 13.5 },
+  { age: 5, val: 11.2 },
+  { age: 6, val: 9.8 },
+  { age: 7, val: 8.6 },
+  { age: 8, val: 7.7 },
+  { age: 9, val: 7.0 },
   { age: 10, val: 6.5 },
 ];
 
 const CX_MIN = 0;
 const CX_MAX = 15;
-const CY_MIN = -8;
+// Fit both plots on the same age axis. The line reaches −£10k at age 15.
+const RESIDUAL_ZERO = VBH - PAD.bottom - 36;
+const CAR_PLOT_H = RESIDUAL_ZERO - 72 - PAD.top;
+const CY_MIN = -13;
 const CY_MAX = 38;
 const csx = (age: number) => PAD.left + ((age - CX_MIN) / (CX_MAX - CX_MIN)) * PLOT_W;
-const csy = (val: number) => PAD.top + PLOT_H - ((val - CY_MIN) / (CY_MAX - CY_MIN)) * PLOT_H;
+const csy = (val: number) => PAD.top + ((CY_MAX - val) / (CY_MAX - CY_MIN)) * CAR_PLOT_H;
+const residualY = (value: number) => RESIDUAL_ZERO - value * 4.5;
 
 // OLS fit for car depreciation on observed ages 0 to 10
 const CAR_FIT = (() => {
@@ -126,9 +133,7 @@ export function OutlierSandboxLab() {
     const { x, y } = toSvgCoords(e.clientX, e.clientY);
     const sqm = Math.round(invX(x));
     const priceK = Math.round(invY(y));
-    setHomes((prev) =>
-      prev.map((h) => (h.id === draggingId ? { ...h, sizeSqm: sqm, priceK } : h)),
-    );
+    setHomes((prev) => prev.map((h) => (h.id === draggingId ? { ...h, sizeSqm: sqm, priceK } : h)));
   }
 
   function handlePointerUp() {
@@ -157,25 +162,29 @@ export function OutlierSandboxLab() {
 
   const formatGBP = (v: number) => `${v < 0 ? '-' : ''}£${Math.abs(v).toFixed(1)}k`;
 
+  const shiftLabel = `${shift60 > 0 ? '+' : shift60 < 0 ? '−' : ''}£${Math.abs(shift60)}k`;
   const insightMessage =
     tab === 'curves'
       ? carLinePred < 0
-        ? `At age ${carAgeQuery} years, the straight line predicts ${formatGBP(carLinePred)}, claiming you have to PAY someone to take a working car! Look at the residual plot below: the clear U-shape proves a straight line is the wrong tool.`
-        : `Even inside years 0 to 10, look at the residual plot below: leftover misses form a clean U-shape (positive at both ends, negative in the middle). That pattern is classic proof that your data is curved.`
-      : Math.abs(shift60) <= 5
-        ? 'Click empty space to add a home, drag any dot, or drop the Mayfair studio to watch one extreme sale bend the line.'
-        : showCalmLine
-          ? `Standard squared-error line shifted a 60 m² flat by ${shift60 > 0 ? '+' : ''}£${shift60}k (to £${current60}k), while the outlier-calm line stayed near £${calm60}k.`
-          : `Whoa! That shift pulled the predicted price of an ordinary 60 m² flat by ${shift60 > 0 ? '+' : ''}£${shift60}k (from £${original60}k to £${current60}k), because squaring one huge miss gives it massive pull.`;
+        ? `At age ${carAgeQuery}, the line predicts ${formatGBP(carLinePred)}. The training examples stop at age 10. Even there, the U-shaped residuals signal a poor fit.`
+        : 'The line underestimates prices at both ends of the observed range and overestimates them in the middle. This U-shaped pattern suggests a curve.'
+      : showCalmLine
+        ? `For 60 m², the squared-error line predicts £${current60}k (${shiftLabel} from the original). The outlier-calm line predicts £${calm60}k.`
+        : Math.abs(shift60) <= 5
+          ? `The line predicts £${current60}k for 60 m². How much could one unusual sale change that estimate?`
+          : `For 60 m², the estimate changed from £${original60}k to £${current60}k (${shiftLabel}). Squaring the errors gives large misses extra influence.`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       {/* Header with 2 failure-mode tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
+          <span
+            className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-domain-6)]"
+            aria-hidden="true"
+          />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive Lab 5: When Linear Regression Breaks
+            Lab 5 · When the line fails
           </span>
         </div>
 
@@ -213,7 +222,8 @@ export function OutlierSandboxLab() {
             {/* Helpful inline interaction hint for beginners */}
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
               <span>
-                <strong className="text-[var(--color-text)]">Try it:</strong> Drop the £910k Mayfair studio below, drag any dot up or down, or click empty space to watch the line tilt.
+                <strong className="text-[var(--color-text)]">Try it:</strong> Drop the £910k Mayfair
+                studio below, drag any dot up or down, or click empty space to watch the line tilt.
               </span>
             </div>
 
@@ -221,7 +231,7 @@ export function OutlierSandboxLab() {
               <svg
                 ref={svgRef}
                 viewBox={`0 0 ${VBW} ${VBH}`}
-                className="block h-auto w-full select-none"
+                className="mx-auto block w-full max-w-[46rem] max-sm:[&_text]:text-[18px] select-none"
                 style={{ cursor: draggingId ? 'grabbing' : 'crosshair' }}
                 role="img"
                 aria-label="Interactive scatter plot of London homes where adding or dragging an extreme outlier pulls the standard linear regression line off course"
@@ -232,20 +242,64 @@ export function OutlierSandboxLab() {
               >
                 {[200, 400, 600, 800].map((t) => (
                   <g key={t}>
-                    <line x1={PAD.left} y1={sy(t)} x2={VBW - PAD.right} y2={sy(t)} stroke="var(--color-border-subtle)" strokeWidth={1} />
-                    <text x={PAD.left - 10} y={sy(t) + 4} textAnchor="end" fontSize={11} fill="var(--color-text-subtle)">£{t}k</text>
+                    <line
+                      x1={PAD.left}
+                      y1={sy(t)}
+                      x2={VBW - PAD.right}
+                      y2={sy(t)}
+                      stroke="var(--color-border-subtle)"
+                      strokeWidth={1}
+                    />
+                    <text
+                      x={PAD.left - 10}
+                      y={sy(t) + 4}
+                      textAnchor="end"
+                      fontSize={11}
+                      fill="var(--color-text-subtle)"
+                    >
+                      {t}
+                    </text>
                   </g>
                 ))}
                 {[40, 60, 80, 100, 120, 140].map((t) => (
                   <g key={t}>
-                    <line x1={sx(t)} y1={PAD.top} x2={sx(t)} y2={VBH - PAD.bottom} stroke="var(--color-border-subtle)" strokeWidth={1} opacity={0.55} />
-                    <text x={sx(t)} y={VBH - PAD.bottom + 18} textAnchor="middle" fontSize={11} fill="var(--color-text-subtle)">{t} m²</text>
+                    <line
+                      x1={sx(t)}
+                      y1={PAD.top}
+                      x2={sx(t)}
+                      y2={VBH - PAD.bottom}
+                      stroke="var(--color-border-subtle)"
+                      strokeWidth={1}
+                      opacity={0.55}
+                    />
+                    <text
+                      x={sx(t)}
+                      y={VBH - PAD.bottom + 18}
+                      textAnchor="middle"
+                      fontSize={11}
+                      fill="var(--color-text-subtle)"
+                    >
+                      {t} m²
+                    </text>
                   </g>
                 ))}
-                <text x={PAD.left + PLOT_W / 2} y={VBH - 8} textAnchor="middle" fontSize={11} fontWeight={500} fill="var(--color-text-muted)">
+                <text
+                  x={PAD.left + PLOT_W / 2}
+                  y={VBH - 8}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fontWeight={500}
+                  fill="var(--color-text-muted)"
+                >
                   Floor area (square meters)
                 </text>
-                <text transform={`translate(16, ${PAD.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fontWeight={500} fill="var(--color-text-muted)">
+                <text
+                  transform={`translate(16, ${PAD.top + PLOT_H / 2}) rotate(-90)`}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fontWeight={500}
+                  fill="var(--color-text-muted)"
+                >
                   Sold price (£ thousands)
                 </text>
 
@@ -314,7 +368,8 @@ export function OutlierSandboxLab() {
                         />
                         {home.id === PENTHOUSE_OUTLIER.id && (
                           <text
-                            x={11}
+                            x={home.sizeSqm > 110 ? -11 : 11}
+                            textAnchor={home.sizeSqm > 110 ? 'end' : 'start'}
                             y={4}
                             fontSize={10.5}
                             fontWeight={600}
@@ -331,14 +386,43 @@ export function OutlierSandboxLab() {
                   })}
                 </g>
 
-                <g transform={`translate(${VBW - PAD.right - 190}, ${PAD.top + 8})`}>
-                  <rect width={182} height={showCalmLine ? 46 : 26} rx={6} fill="var(--color-bg-elevated)" stroke="var(--color-border)" strokeWidth={1} opacity={0.95} />
-                  <line x1={10} y1={13} x2={26} y2={13} stroke="var(--color-accent)" strokeWidth={2.75} />
-                  <text x={32} y={17} fontSize={10} fill="var(--color-text-muted)">Standard (squared error)</text>
+                <g
+                  pointerEvents="none"
+                  transform={`translate(${VBW - PAD.right - 190}, ${PAD.top + 8})`}
+                >
+                  <rect
+                    width={182}
+                    height={showCalmLine ? 46 : 26}
+                    rx={6}
+                    fill="var(--color-bg-elevated)"
+                    stroke="var(--color-border)"
+                    strokeWidth={1}
+                    opacity={0.95}
+                  />
+                  <line
+                    x1={10}
+                    y1={13}
+                    x2={26}
+                    y2={13}
+                    stroke="var(--color-accent)"
+                    strokeWidth={2.75}
+                  />
+                  <text x={32} y={17} fontSize={10} fill="var(--color-text-muted)">
+                    Squared error
+                  </text>
                   {showCalmLine && (
                     <>
-                      <line x1={10} y1={33} x2={26} y2={33} stroke="var(--color-domain-4)" strokeWidth={2.75} />
-                      <text x={32} y={37} fontSize={10} fill="var(--color-domain-4)">Outlier-calm line</text>
+                      <line
+                        x1={10}
+                        y1={33}
+                        x2={26}
+                        y2={33}
+                        stroke="var(--color-domain-4)"
+                        strokeWidth={2.75}
+                      />
+                      <text x={32} y={37} fontSize={10} fill="var(--color-domain-4)">
+                        Outlier-calm line
+                      </text>
                     </>
                   )}
                 </g>
@@ -353,7 +437,10 @@ export function OutlierSandboxLab() {
                   aria-pressed={hasMayfairStudio}
                   style={
                     hasMayfairStudio
-                      ? { backgroundColor: 'color-mix(in srgb, var(--color-domain-6) 15%, transparent)' }
+                      ? {
+                          backgroundColor:
+                            'color-mix(in srgb, var(--color-domain-6) 15%, transparent)',
+                        }
                       : undefined
                   }
                   className={`min-h-[40px] cursor-pointer rounded-[var(--radius-md)] px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
@@ -371,7 +458,10 @@ export function OutlierSandboxLab() {
                   aria-pressed={showCalmLine}
                   style={
                     showCalmLine
-                      ? { backgroundColor: 'color-mix(in srgb, var(--color-domain-4) 15%, transparent)' }
+                      ? {
+                          backgroundColor:
+                            'color-mix(in srgb, var(--color-domain-4) 15%, transparent)',
+                        }
                       : undefined
                   }
                   className={`min-h-[40px] cursor-pointer rounded-[var(--radius-md)] border px-4 py-2 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
@@ -402,31 +492,48 @@ export function OutlierSandboxLab() {
             {/* Explicit legend for Tab 2 curves, fit, and residuals */}
             <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[var(--color-text-muted)]">
               <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-domain-4)]">
-                <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--color-domain-4)]" aria-hidden="true" />
-                True depreciation curve
+                <span
+                  className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--color-domain-4)]"
+                  aria-hidden="true"
+                />
+                Depreciation curve
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-0.5 w-4 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-                Straight linear fit
+                <span
+                  className="inline-block h-0.5 w-4 rounded-full bg-[var(--color-accent)]"
+                  aria-hidden="true"
+                />
+                Linear fit
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-text)]" aria-hidden="true" />
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-text)]"
+                  aria-hidden="true"
+                />
                 Observed cars (0 to 10 yr)
               </span>
               <span className="inline-flex items-center gap-1.5 text-[var(--color-domain-5)]">
-                <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-5)]" aria-hidden="true" />
-                Residual dots (leftover misses)
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--color-domain-5)]"
+                  aria-hidden="true"
+                />
+                Residuals
               </span>
             </div>
 
             <div className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]">
-              <svg viewBox={`0 0 ${VBW} ${VBH}`} className="block h-auto w-full" role="img" aria-label="Used car resale value versus car age showing a straight linear regression line dropping below zero pounds for older cars">
+              <svg
+                viewBox={`0 0 ${VBW} ${VBH}`}
+                className="mx-auto block w-full max-w-[46rem] max-sm:[&_text]:text-[18px]"
+                role="img"
+                aria-label="Used car resale prices and residuals by age. The fitted line drops below zero beyond the observed ages. The residuals form a U."
+              >
                 {/* Extrapolation danger zone (age > 10) */}
                 <rect
                   x={csx(10)}
                   y={PAD.top}
                   width={csx(CX_MAX) - csx(10)}
-                  height={PLOT_H}
+                  height={CAR_PLOT_H}
                   fill="var(--color-domain-6)"
                   fillOpacity={0.08}
                 />
@@ -438,7 +545,7 @@ export function OutlierSandboxLab() {
                   fontWeight={600}
                   fill="var(--color-domain-6)"
                 >
-                  Unseen future (extrapolation)
+                  Extrapolation
                 </text>
 
                 {/* Negative price region */}
@@ -446,12 +553,12 @@ export function OutlierSandboxLab() {
                   x={PAD.left}
                   y={csy(0)}
                   width={PLOT_W}
-                  height={VBH - PAD.bottom - csy(0)}
+                  height={PAD.top + CAR_PLOT_H - csy(0)}
                   fill="var(--color-domain-6)"
                   fillOpacity={0.07}
                 />
 
-                {[0, 10, 20, 30].map((v) => (
+                {[-10, 0, 10, 20, 30].map((v) => (
                   <g key={v}>
                     <line
                       x1={PAD.left}
@@ -462,25 +569,58 @@ export function OutlierSandboxLab() {
                       strokeWidth={v === 0 ? 1.5 : 1}
                       strokeDasharray={v === 0 ? '4 3' : undefined}
                     />
-                    <text x={PAD.left - 10} y={csy(v) + 4} textAnchor="end" fontSize={11} fill={v === 0 ? 'var(--color-domain-6)' : 'var(--color-text-subtle)'}>
-                      £{v}k
+                    <text
+                      x={PAD.left - 10}
+                      y={csy(v) + 4}
+                      textAnchor="end"
+                      fontSize={11}
+                      fill={v === 0 ? 'var(--color-domain-6)' : 'var(--color-text-subtle)'}
+                    >
+                      {v < 0 ? '−' : ''}
+                      {Math.abs(v)}
                     </text>
                   </g>
                 ))}
                 {[0, 3, 6, 9, 12, 15].map((a) => (
-                  <text key={a} x={csx(a)} y={VBH - PAD.bottom + 18} textAnchor="middle" fontSize={11} fill="var(--color-text-subtle)">
+                  <text
+                    key={a}
+                    x={csx(a)}
+                    y={VBH - PAD.bottom + 18}
+                    textAnchor="middle"
+                    fontSize={11}
+                    fill="var(--color-text-subtle)"
+                  >
                     {a} yr
                   </text>
                 ))}
-                <text x={PAD.left + PLOT_W / 2} y={VBH - 8} textAnchor="middle" fontSize={11} fontWeight={500} fill="var(--color-text-muted)">
+                <text
+                  x={PAD.left + PLOT_W / 2}
+                  y={VBH - 8}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fontWeight={500}
+                  fill="var(--color-text-muted)"
+                >
                   Used car age (years)
                 </text>
-                <text transform={`translate(16, ${PAD.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fontWeight={500} fill="var(--color-text-muted)">
+                <text
+                  transform={`translate(16, ${PAD.top + CAR_PLOT_H / 2}) rotate(-90)`}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fontWeight={500}
+                  fill="var(--color-text-muted)"
+                >
                   Resale value (£k)
                 </text>
 
                 {/* True curved depreciation */}
-                <path d={carCurvePath} fill="none" stroke="var(--color-domain-4)" strokeWidth={2.5} strokeDasharray="6 4" />
+                <path
+                  d={carCurvePath}
+                  fill="none"
+                  stroke="var(--color-domain-4)"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 4"
+                />
 
                 {/* Straight linear regression line */}
                 <line
@@ -494,7 +634,15 @@ export function OutlierSandboxLab() {
 
                 {/* Observed car points */}
                 {CAR_DATA.map((d) => (
-                  <circle key={d.age} cx={csx(d.age)} cy={csy(d.val)} r={4.5} fill="var(--color-text)" stroke="var(--color-bg)" strokeWidth={1.75} />
+                  <circle
+                    key={d.age}
+                    cx={csx(d.age)}
+                    cy={csy(d.val)}
+                    r={4.5}
+                    fill="var(--color-text)"
+                    stroke="var(--color-bg)"
+                    strokeWidth={1.75}
+                  />
                 ))}
 
                 {/* Interactive query age marker */}
@@ -502,7 +650,7 @@ export function OutlierSandboxLab() {
                   x1={csx(carAgeQuery)}
                   y1={PAD.top}
                   x2={csx(carAgeQuery)}
-                  y2={VBH - PAD.bottom}
+                  y2={PAD.top + CAR_PLOT_H}
                   stroke="var(--color-text-subtle)"
                   strokeDasharray="3 3"
                   strokeWidth={1}
@@ -516,36 +664,44 @@ export function OutlierSandboxLab() {
                   strokeWidth={2}
                 />
                 <text
-                  x={Math.min(VBW - PAD.right - 72, Math.max(PAD.left + 72, csx(carAgeQuery)))}
-                  y={csy(carLinePred) - 12}
-                  textAnchor="middle"
-                  fontSize={11}
-                  fontWeight={700}
+                  x={PAD.left}
+                  y={16}
+                  fontSize={12}
+                  fontWeight={600}
                   fill={carLinePred < 0 ? 'var(--color-domain-6)' : 'var(--color-accent-text)'}
-                  stroke="var(--color-bg)"
-                  strokeWidth={3}
-                  paintOrder="stroke"
                 >
-                  Line predicts {formatGBP(carLinePred)}
+                  Line at age {carAgeQuery} · {formatGBP(carLinePred)}
                 </text>
-              </svg>
-            </div>
 
-            {/* Synced Residual Plot (Actual minus Predicted): U-shape exposes non-linearity */}
-            <div className="mt-3 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)]">
-              <svg viewBox={`0 0 ${VBW} 130`} className="block h-auto w-full" role="img" aria-label="Residual plot showing a distinct U-shaped error pattern around zero, diagnosing a curved non-linear relationship">
-                <text x={PAD.left} y={16} fontSize={10} fontWeight={600} fill="var(--color-text-muted)">
-                  Residual Plot (leftover misses: actual minus predicted): a U-shape means the true trend is curved
+                {/* Align residuals with the same ages in the price plot above. */}
+                <text
+                  x={PAD.left}
+                  y={RESIDUAL_ZERO - 50}
+                  fontSize={12}
+                  fontWeight={600}
+                  fill="var(--color-text-muted)"
+                >
+                  Residuals · actual price minus prediction
                 </text>
-                {/* Zero baseline */}
-                <line x1={PAD.left} y1={66} x2={VBW - PAD.right} y2={66} stroke="var(--color-border)" strokeDasharray="4 3" strokeWidth={1.2} />
-                <text x={PAD.left - 8} y={70} textAnchor="end" fontSize={9.5} fill="var(--color-text-subtle)">£0k</text>
-                <text x={PAD.left - 8} y={36} textAnchor="end" fontSize={9} fill="var(--color-text-subtle)">+£8k</text>
-                <text x={PAD.left - 8} y={102} textAnchor="end" fontSize={9} fill="var(--color-text-subtle)">-£8k</text>
-
-                {[0, 3, 6, 9].map((a) => (
-                  <text key={`rt-${a}`} x={csx(a)} y={122} textAnchor="middle" fontSize={9.5} fill="var(--color-text-subtle)">
-                    {a} yr
+                <line
+                  x1={PAD.left}
+                  y1={RESIDUAL_ZERO}
+                  x2={VBW - PAD.right}
+                  y2={RESIDUAL_ZERO}
+                  stroke="var(--color-border)"
+                  strokeDasharray="4 3"
+                  strokeWidth={1.2}
+                />
+                {[-8, 0, 8].map((value) => (
+                  <text
+                    key={value}
+                    x={PAD.left - 8}
+                    y={residualY(value) + 4}
+                    textAnchor="end"
+                    fontSize={11}
+                    fill="var(--color-text-subtle)"
+                  >
+                    {value < 0 ? '−' : value > 0 ? '+' : ''}£{Math.abs(value)}k
                   </text>
                 ))}
 
@@ -553,12 +709,27 @@ export function OutlierSandboxLab() {
                 {CAR_DATA.map((d) => {
                   const pred = CAR_FIT.intercept + CAR_FIT.slope * d.age;
                   const resid = d.val - pred; // ranges roughly -4 to +8
-                  const ry = Math.max(28, Math.min(104, 66 - resid * 4.5));
+                  const ry = residualY(resid);
                   const rx = csx(d.age);
                   return (
                     <g key={`res-${d.age}`}>
-                      <line x1={rx} y1={66} x2={rx} y2={ry} stroke="var(--color-domain-5)" strokeWidth={1.5} opacity={0.7} />
-                      <circle cx={rx} cy={ry} r={4} fill="var(--color-domain-5)" stroke="var(--color-bg)" strokeWidth={1.5} />
+                      <line
+                        x1={rx}
+                        y1={RESIDUAL_ZERO}
+                        x2={rx}
+                        y2={ry}
+                        stroke="var(--color-domain-5)"
+                        strokeWidth={1.5}
+                        opacity={0.7}
+                      />
+                      <circle
+                        cx={rx}
+                        cy={ry}
+                        r={4}
+                        fill="var(--color-domain-5)"
+                        stroke="var(--color-bg)"
+                        strokeWidth={1.5}
+                      />
                     </g>
                   );
                 })}
@@ -568,9 +739,11 @@ export function OutlierSandboxLab() {
             <div className="mt-4">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <label htmlFor={carSliderId} className="font-medium text-[var(--color-text-muted)]">
-                  Ask the straight line to guess resale value at car age:
+                  Car age
                 </label>
-                <span className="font-mono text-[var(--color-text)]">{carAgeQuery} years old</span>
+                <span className="font-mono text-[var(--color-text)]">
+                  {carAgeQuery} {carAgeQuery === 1 ? 'year' : 'years'} · {formatGBP(carLinePred)}
+                </span>
               </div>
               <input
                 id={carSliderId}
@@ -579,8 +752,9 @@ export function OutlierSandboxLab() {
                 max={15}
                 step={1}
                 value={carAgeQuery}
+                aria-valuetext={`${carAgeQuery} ${carAgeQuery === 1 ? 'year' : 'years'}, predicted price ${formatGBP(carLinePred)}`}
                 onChange={(e) => setCarAgeQuery(e.target.valueAsNumber)}
-                className="w-full cursor-pointer accent-[var(--color-domain-6)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                className="block h-5 w-full cursor-pointer accent-[var(--color-domain-6)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               />
             </div>
           </>
@@ -588,7 +762,7 @@ export function OutlierSandboxLab() {
 
         <div
           aria-live="polite"
-          className="mt-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-2.5 text-xs text-[var(--color-text-muted)]"
+          className="mt-4 content-center lg:min-h-[54px] rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-4 py-2.5 text-xs text-[var(--color-text-muted)]"
         >
           {insightMessage}
         </div>

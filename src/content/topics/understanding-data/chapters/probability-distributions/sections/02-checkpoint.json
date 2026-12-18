@@ -4,57 +4,57 @@
   "type": "checkpoint",
   "order": 2,
   "estimatedMinutes": 1,
-  "title": "Quick Intuition Check",
-  "instructions": "Four quick real-world scenarios. No scores, just test your intuition.",
+  "title": "Test your understanding",
+  "instructions": "Try a prediction, then check the reasoning. You can go back and review any answer.",
   "questions": [
     {
       "id": "pd-q1",
       "type": "multiple-choice",
-      "question": "Battery life for a phone model follows a Normal curve with mean 14 hours and standard deviation 1.5 hours. Roughly 95% of phones last between which two values?",
+      "question": "Filled cereal boxes follow a Normal distribution with a mean of 500 grams and a standard deviation of 10 grams. Any box under 480 grams fails inspection. Using the 68-95-99.7 rule, roughly what percentage of boxes fail?",
       "options": [
-        "11 hours and 17 hours (mean ± 2 standard deviations)",
-        "12.5 hours and 15.5 hours (mean ± 1 standard deviation)",
-        "13 hours and 15 hours",
-        "0 hours and 14 hours"
+        "About 5.0%, from the full share falling past two standard deviations",
+        "About 2.5%, from the single lower tail past two standard deviations",
+        "About 16%, from the single lower tail past one standard deviation",
+        "About 32%, from the full share falling outside one standard deviation"
       ],
-      "correct": 0,
-      "explanation": "By the 68-95-99.7 rule, about 95% of a Normal distribution sits within ±2 standard deviations (±2σ): 14 - 2(1.5) = 11 hours up to 14 + 2(1.5) = 17 hours.",
+      "correct": 1,
+      "explanation": "Because 480 grams sits two standard deviations below the 500-gram mean, about 95% of boxes fall between 480 and 520 grams. Symmetry splits the remaining 5% across both tails, leaving roughly 2.5% below 480 grams.",
       "linkedObjective": "pd-obj-1"
     },
     {
       "id": "pd-q2",
       "type": "multiple-choice",
-      "question": "A café wants to model how many customers walk through the door each hour (average 9/hour, no fixed ceiling). Which distribution fits naturally?",
+      "question": "A support desk receives independent chat requests at a constant average rate of 4 per hour. You want to model the continuous waiting time in minutes until the next request arrives. Which distribution fits best?",
       "options": [
-        "Poisson distribution (counts of independent events per time window)",
-        "Binomial distribution with 2 tries",
-        "Uniform flat distribution",
-        "Log-Normal distribution"
+        "Poisson distribution, for counting total events inside one fixed hour",
+        "Exponential distribution, for waiting times between steady random events",
+        "Binomial distribution, for counting successes across fixed test trials",
+        "Normal distribution, for symmetric errors clustered around an average"
       ],
-      "correct": 0,
-      "explanation": "The Poisson distribution models counts of independent random events arriving in a fixed window of time or space when you know the average arrival rate (here, 9 customers per hour).",
+      "correct": 1,
+      "explanation": "When independent events arrive at a steady average rate, the continuous waiting time until the next arrival follows an Exponential distribution. Poisson models the count of events in a fixed window, while Binomial models successes across fixed trials.",
       "linkedObjective": "pd-obj-2"
     },
     {
       "id": "pd-q3",
       "type": "multiple-choice",
-      "question": "Individual website order values are heavily right-skewed. If you repeatedly take random batches of 50 orders and plot each batch's average, what shape appears?",
+      "question": "A parcel costs £2 to ship 99% of the time and £502 otherwise. You draw independent batches of ten. Roughly what fraction of the batch averages equal exactly £2?",
       "options": [
-        "A symmetric Normal bell curve, thanks to the Central Limit Theorem",
-        "An even sharper right-skewed spike",
-        "A perfectly flat horizontal bar",
-        "Two completely separate peaks"
+        "About 1%, because that is the share of expensive parcels",
+        "About 10%, because ten parcels each have a 1% risk",
+        "About 99%, the probability for any one parcel",
+        "About 90%, the probability that all ten cost £2"
       ],
-      "correct": 0,
-      "explanation": "The Central Limit Theorem shows that taking the average of enough independent draws produces a Normal bell curve even when individual records are heavily skewed.",
+      "correct": 3,
+      "explanation": "The average can equal £2 only if every parcel costs £2. Multiplying 0.99 ten times gives about 0.904. The spike persists even though the population mean is £7.",
       "linkedObjective": "pd-obj-3"
     },
     {
       "id": "pd-q4",
       "type": "true-or-false",
-      "statement": "When using a logarithm to compress a heavily right-skewed revenue column that includes £0 rows, you should add 1 before taking the logarithm so zero-value rows do not crash.",
-      "correct": true,
-      "explanation": "True! A logarithm turns huge 10x jumps (£10, £100, £1,000) into equal steps (1, 2, 3), and adding 1 first (log(1 + x)) turns £0 rows cleanly into 0 instead of an undefined error.",
+      "statement": "Applying the plain logarithm log(x) directly to a right-skewed daily ad-clicks column that includes 0-click days safely maps those zero rows to 0.",
+      "correct": false,
+      "explanation": "The plain logarithm of zero is undefined and causes negative infinity or an error rather than returning zero. For non-negative count columns containing zeros, use log1p(x), which computes log(x + 1) and maps 0 to 0.",
       "linkedObjective": "pd-obj-4"
     }
   ]

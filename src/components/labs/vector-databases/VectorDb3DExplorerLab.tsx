@@ -1,3 +1,5 @@
+import './vector-walkthrough.css';
+import { useSceneStatus } from '../SceneStatus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CLUSTERS,
@@ -32,7 +34,7 @@ interface GuidedChapter {
   readonly badge: string;
   readonly title: string;
   readonly summary: string;
-  readonly watchFor: string;
+  readonly watchFor?: string;
   readonly mode: IndexVisualMode;
   readonly visibleLayers: 1 | 3;
   readonly targetFloorLift: number;
@@ -46,11 +48,11 @@ const GUIDED_CHAPTERS: readonly GuidedChapter[] = [
     id: 0,
     pill: '1. Meaning Map',
     badge: 'Step 1 of 7 · Start Simple',
-    title: 'First, forget 3D layers: meet the Meaning Map',
+    title: 'Predict the nearest topic',
     summary:
-      'A vector database starts by placing every article onto a map of meaning. Articles about similar ideas sit close together (Space, Oceans, Medicine, Culinary, History, AI). The glowing golden diamond is your question landing right next to Space articles.',
+      'Each dot represents an article. Similar articles cluster together. The gold diamond marks your question.',
     watchFor:
-      'Hover any colored sphere to read its article title, then hit Next Step to see how a computer finds the closest matches.',
+      'Which group contains the closest article? Test your guess, then use Slow Scan to see the five best matches.',
     mode: 'hnsw',
     visibleLayers: 1,
     targetFloorLift: 0,
@@ -62,11 +64,11 @@ const GUIDED_CHAPTERS: readonly GuidedChapter[] = [
     id: 1,
     pill: '2. Slow Scan',
     badge: 'Step 2 of 7 · The Problem',
-    title: 'The naive way: check every single article (Flat Scan)',
+    title: 'Check every article',
     summary:
-      'Without an index, the computer measures distance from your question to EVERY article on the map, one by one. Watch the coral wave sweep across all 120 dots. That is 100% accurate, yet at 10 million articles it becomes painfully slow.',
+      'Flat search compares the question with every article. The five closest matches are our baseline.',
     watchFor:
-      'Watch the Articles Checked counter climb all the way to 120 of 120 before the 5 green winners appear.',
+      'Watch the counter. Even after finding a good match, the scan has to rule out a better one.',
     mode: 'flat',
     visibleLayers: 1,
     targetFloorLift: 0,
@@ -78,11 +80,11 @@ const GUIDED_CHAPTERS: readonly GuidedChapter[] = [
     id: 2,
     pill: '3. 3D Highways',
     badge: 'Step 3 of 7 · The Big Idea',
-    title: 'Stack express highways above the map (HNSW)',
+    title: 'Stack the map in layers',
     summary:
-      'To find one cafe in Europe, you do not walk door to door from London! You take an Express Flight (Floor 2), then a Regional Highway (Floor 1), then Local Streets (Floor 0). HNSW promotes a few hub articles upward to build that exact 3-story shortcut map.',
+      'HNSW puts a small sample of articles on upper floors. Longer links can move a search across the map quickly.',
     watchFor:
-      'Watch Floor 1 and Floor 2 rise upward! Vertical lines show the exact same hub article living on multiple floors.',
+      'Follow a vertical line. It connects copies of the same article, with different links on each floor.',
     mode: 'hnsw',
     visibleLayers: 3,
     targetFloorLift: 1,
@@ -94,11 +96,11 @@ const GUIDED_CHAPTERS: readonly GuidedChapter[] = [
     id: 3,
     pill: '4. Express Hops',
     badge: 'Step 4 of 7 · Floor 2',
-    title: 'Leap clear across the map on Floor 2',
+    title: 'Cross the top floor',
     summary:
-      'Every HNSW search starts at a single top-floor airport (START HUB). The bright orb inspects only its few connected Floor 2 neighbors, picks whichever sits closest to your question, and leaps straight across unrelated topics in just 2 or 3 hops.',
+      'Start at the entry point. Check its neighbors and move to a closer one. Repeat until no link improves the match.',
     watchFor:
-      'Lower floors are dimmed so you can follow the glowing orb leaping along golden Floor 2 highways (lilac rays show neighbors compared).',
+      'Watch the gold route and the lilac lines. Which articles did the search consider but skip?',
     mode: 'hnsw',
     visibleLayers: 3,
     targetFloorLift: 1,
@@ -110,11 +112,11 @@ const GUIDED_CHAPTERS: readonly GuidedChapter[] = [
     id: 4,
     pill: '5. Elevator Drop',
     badge: 'Step 5 of 7 · Floor 1',
-    title: 'Take the vertical elevator down to Floor 1',
+    title: 'Drop one level',
     summary:
-      'Once no Floor 2 neighbor gets any closer to your question, the orb drops straight down the glowing cyan elevator pillar onto the exact same article on Floor 1. Medium-range regional links now steer right above your target neighborhood.',
+      'The search stays at the same article and moves down a floor. Now it can follow a denser set of links.',
     watchFor:
-      'Watch the glowing cyan beam drop vertically from Floor 2 to Floor 1, then watch the orb take shorter regional hops.',
+      'Follow the cyan line. Does dropping one floor change the article, or only the routes available from it?',
     mode: 'hnsw',
     visibleLayers: 3,
     targetFloorLift: 1,
@@ -126,11 +128,9 @@ const GUIDED_CHAPTERS: readonly GuidedChapter[] = [
     id: 5,
     pill: '6. Local Search',
     badge: 'Step 6 of 7 · Floor 0 & efSearch',
-    title: 'Explore local streets and collect Top-5 matches',
+    title: 'Look for nearby matches',
     summary:
-      'Finally, the orb rides down to dense Floor 0 and explores nearby streets. Instead of stopping at the first dead end, HNSW keeps a shortlist of backup candidates called efSearch (search thoroughness), crowning the 5 closest green matches while skipping ~70% of the map!',
-    watchFor:
-      'Drag the single Search Thoroughness (efSearch) slider below to trade speed against accuracy in real time.',
+      'At ground level, HNSW keeps several routes open. Raise efSearch to explore more candidates. Can you get all five?',
     mode: 'hnsw',
     visibleLayers: 3,
     targetFloorLift: 1,
@@ -142,11 +142,9 @@ const GUIDED_CHAPTERS: readonly GuidedChapter[] = [
     id: 6,
     pill: '7. Zones (IVF)',
     badge: 'Step 7 of 7 · Another Strategy',
-    title: 'Alternative strategy: split the map into zones (IVF)',
+    title: 'Open nearby zones',
     summary:
-      'Instead of 3D highway graphs, an IVF index groups articles into flat Voronoi zones with a floating center crystal in each zone. A query checks the centers first and opens only the closest nprobe zones, skipping every faded zone outside.',
-    watchFor:
-      'Try the tricky Roman Harbors question at 1 zone to spot a coral-red match missed across a zone border, then open 2 zones to catch it!',
+      'IVF groups articles around centers. Raise nprobe to search more zones. Can a close article lie just across a boundary?',
     mode: 'ivf',
     visibleLayers: 1,
     targetFloorLift: 0,
@@ -189,10 +187,10 @@ function describeStepPlainly(step: HnswTraceStep, docs: readonly VectorDoc[]): s
     return `Start at Floor ${step.layer} hub "${title}" (match ${Math.round(step.currentBestSim * 100)}%).`;
   }
   if (step.kind === 'greedy-hop') {
-    return `Checked ${step.evaluatedIds.length} Floor ${step.layer} links -> hopped closer to "${title}" (${Math.round(step.currentBestSim * 100)}%).`;
+    return `Checked ${step.evaluatedIds.length} links on Floor ${step.layer}. Moved to "${title}" (${Math.round(step.currentBestSim * 100)}%).`;
   }
   if (step.kind === 'descend') {
-    return `No closer Floor ${step.layer + 1} hub -> took cyan elevator down to Floor ${step.layer} via "${title}".`;
+    return `No closer hub on Floor ${step.layer + 1}. Dropped to Floor ${step.layer} at "${title}".`;
   }
   if (step.kind === 'beam-expand') {
     return `Explored ${step.evaluatedIds.length} Floor 0 neighbors around "${title}" (best so far: ${Math.round(step.currentBestSim * 100)}%).`;
@@ -200,15 +198,27 @@ function describeStepPlainly(step: HnswTraceStep, docs: readonly VectorDoc[]): s
   return `Done! Found Top-5 matches after checking only ${step.cumulativeDistChecks} of ${docs.length} articles.`;
 }
 
-function detectWebGLSupport(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-    return Boolean(gl);
-  } catch {
-    return false;
-  }
+// Score against the full-dimensional search, never the projected distance on screen.
+function TopicPrediction({ nearest, light }: { nearest: VectorDoc; light: boolean }) {
+  const [pick, setPick] = useState<number | null>(null);
+  const topic = CLUSTERS[nearest.clusterId];
+  return (
+    <div className="vdb-prediction">
+      <div role="group" aria-label="Predict the nearest topic" className="grid grid-cols-2 gap-1.5">
+        {CLUSTERS.map((c) => (
+          <button key={c.id} type="button" aria-pressed={pick === c.id} onClick={() => setPick(c.id)}>
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: light ? c.lightColor : c.darkColor }} />
+            {c.shortName}
+          </button>
+        ))}
+      </div>
+      <p role="status" className="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+        {pick === null
+          ? 'The map is a projection. The search compares all 16 coordinates.'
+          : <><strong>{pick === nearest.clusterId ? 'That’s it.' : 'Closest topic: ' + topic.shortName + '.'}</strong> The nearest article is “{nearest.title}”.</>}
+      </p>
+    </div>
+  );
 }
 
 export function VectorDb3DExplorerLab() {
@@ -223,6 +233,7 @@ export function VectorDb3DExplorerLab() {
   const [experience, setExperience] = useState<ExperienceMode>('guided');
   const [chapterId, setChapterId] = useState<number>(0);
   const [replayNonce, setReplayNonce] = useState<number>(0);
+  const scrubbed = useRef(false);
 
   // Core algorithm & sandbox parameters
   const [corpusSize, setCorpusSize] = useState<120 | 240>(120);
@@ -250,8 +261,8 @@ export function VectorDb3DExplorerLab() {
   // Theme, WebGL & Reduced Motion detection
   const [isLight, setIsLight] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [webglReady, setWebglReady] = useState(false);
-  const [webglFailed, setWebglFailed] = useState(false);
+  const sceneStatus = useSceneStatus(canvasHostRef);
+  const { ready: webglReady, failure: webglFailed, attempt } = sceneStatus;
   const [hoverInfo, setHoverInfo] = useState<HoverPayload | null>(null);
 
   // Deterministic corpus, HNSW index, and IVF index
@@ -450,15 +461,15 @@ export function VectorDb3DExplorerLab() {
         el.textContent = lbl.text;
       } else if (lbl.tone === 'query') {
         el.className =
-          'rounded-full bg-[#d4904a] px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-[#1a1614] shadow-sm whitespace-nowrap';
+          'rounded-full bg-[var(--color-domain-5)] px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-[var(--color-bg)] shadow-sm whitespace-nowrap';
         el.textContent = lbl.text;
       } else if (lbl.tone === 'entry') {
         el.className =
-          'rounded-full border border-[#d4904a]/75 bg-[var(--color-bg)]/92 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-[#d4904a] whitespace-nowrap';
+          'rounded-full border border-[var(--color-domain-5)]/75 bg-[var(--color-bg)]/92 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-[var(--color-domain-5)] whitespace-nowrap';
         el.textContent = lbl.text;
       } else if (lbl.tone === 'winner') {
         el.className =
-          'rounded-full bg-[#4aaa80] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#14110f] shadow-sm whitespace-nowrap';
+          'rounded-full bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[var(--color-bg)] shadow-sm whitespace-nowrap';
         el.textContent = lbl.subtext ? `${lbl.text} ${lbl.subtext}` : lbl.text;
       }
     }
@@ -483,11 +494,6 @@ export function VectorDb3DExplorerLab() {
 
   // Dynamically load Three.js WebGL scene on client only
   useEffect(() => {
-    if (!detectWebGLSupport()) {
-      setWebglFailed(true);
-      return;
-    }
-
     let cancelled = false;
     let instance: HnswThreeScene | null = null;
 
@@ -522,17 +528,17 @@ export function VectorDb3DExplorerLab() {
               onHoverChange: (payload) => setHoverInfo(payload),
               onNodeClick: handleNodeClick,
               onProjectLabels: updateProjectedLabels,
-              onContextLost: () => setWebglFailed(true),
+              onContextLost: sceneStatus.lost,
             },
           );
           sceneRef.current = instance;
-          setWebglReady(true);
-        } catch {
-          setWebglFailed(true);
+          sceneStatus.mounted();
+        } catch (error) {
+          sceneStatus.failed('init', error);
         }
       })
-      .catch(() => {
-        if (!cancelled) setWebglFailed(true);
+      .catch((error) => {
+        if (!cancelled) sceneStatus.failed('load', error);
       });
 
     return () => {
@@ -543,7 +549,7 @@ export function VectorDb3DExplorerLab() {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   // Push reactive state updates into live Three.js scene
   useEffect(() => {
@@ -570,6 +576,7 @@ export function VectorDb3DExplorerLab() {
       paused,
     });
   }, [
+    webglReady,
     effectiveMode,
     hnsw,
     ivf,
@@ -644,7 +651,11 @@ export function VectorDb3DExplorerLab() {
       msPerHop = 340;
     }
 
-    if (reducedMotion || paused) {
+    // A manual breadth change should update results immediately. It must not
+    // restart the whole traversal or temporarily remove the results under a slider.
+    const inspectResult = scrubbed.current;
+    scrubbed.current = false;
+    if (reducedMotion || paused || inspectResult) {
       setActiveStep(endIdx);
       setStepAnimProgress(1);
       return;
@@ -797,7 +808,7 @@ export function VectorDb3DExplorerLab() {
   const currentHnswStep = activeStep >= 0 ? hnswResult.steps[clampedStepIdx] : null;
   const isTraceComplete =
     effectiveMode === 'ivf' ||
-    (effectiveMode === 'flat' && flatProgress >= 0.98) ||
+    (effectiveMode === 'flat' && flatProgress >= 1) ||
     (effectiveMode === 'hnsw' && activeStep >= hnswResult.steps.length - 1);
 
   const articlesChecked =
@@ -836,11 +847,12 @@ export function VectorDb3DExplorerLab() {
           : chapterId === 5
             ? layerRanges.firstDescendToL0
             : 0;
-    const slice = hnswResult.steps.slice(start, end + 1);
-    // Keep the last 4 most recent events crisp and readable
-    return slice.slice(-4);
+    return hnswResult.steps.slice(Math.max(start, end - 2), end + 1);
   }, [experience, chapterId, activeStep, hnswResult.steps, layerRanges]);
 
+  const isGuided = experience === 'guided';
+  const hasReplay = [1, 3, 4, 5].includes(chapterId);
+  const roman = presetQueries.find((q) => q.id === 'roman-harbors');
   const showTopMetrics =
     experience === 'sandbox' || chapterId === 1 || chapterId >= 3;
 
@@ -860,7 +872,7 @@ export function VectorDb3DExplorerLab() {
         <div className="flex items-center gap-2.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-7)]" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text)]">
-            Interactive 3D Walkthrough: Inside a Vector Database
+            Vector search in 3D
           </span>
         </div>
 
@@ -948,14 +960,16 @@ export function VectorDb3DExplorerLab() {
               return (
                 <button
                   key={ch.id}
+                  aria-label={ch.pill}
+                  title={ch.pill}
                   type="button"
                   aria-pressed={active}
                   onClick={() => goToChapter(ch.id)}
                   className={`min-h-[28px] cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                     active
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                       : visited
-                        ? 'border-[var(--color-domain-4)]/45 bg-[var(--color-domain-4)]/10 text-[var(--color-text)] hover:border-[var(--color-accent)]'
+                        ? 'border-[var(--color-domain-4)]/45 bg-[var(--color-domain-4)]/5 text-[var(--color-text)] hover:border-[var(--color-accent)]'
                         : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                   }`}
                 >
@@ -965,9 +979,8 @@ export function VectorDb3DExplorerLab() {
             })}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {(chapterId === 1 || chapterId === 3 || chapterId === 4 || chapterId === 5) && (
-              <button
+          <div className="vdb-rail-actions flex items-center gap-1.5">
+              <button disabled={!hasReplay}
                 type="button"
                 onClick={() => {
                   setPaused(false);
@@ -978,7 +991,6 @@ export function VectorDb3DExplorerLab() {
               >
                 ↻ Replay
               </button>
-            )}
             <button
               type="button"
               disabled={chapterId === 0}
@@ -991,7 +1003,7 @@ export function VectorDb3DExplorerLab() {
               <button
                 type="button"
                 onClick={() => goToChapter(chapterId + 1)}
-                className="min-h-[28px] cursor-pointer rounded bg-[var(--color-accent)] px-3 py-0.5 text-[11px] font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+                className="min-h-[28px] cursor-pointer rounded bg-[var(--color-accent)] px-3 py-0.5 text-[11px] font-semibold text-[var(--color-bg)] hover:bg-[var(--color-accent-hover)]"
               >
                 Next Step →
               </button>
@@ -999,9 +1011,9 @@ export function VectorDb3DExplorerLab() {
               <button
                 type="button"
                 onClick={() => enterSandbox('hnsw')}
-                className="min-h-[28px] cursor-pointer rounded bg-[var(--color-domain-4)] px-3 py-0.5 text-[11px] font-semibold text-[#14110f] hover:opacity-90"
+                className="min-h-[28px] cursor-pointer rounded bg-[var(--color-domain-4)] px-3 py-0.5 text-[11px] font-semibold text-[var(--color-bg)] hover:opacity-90"
               >
-                Open Free Sandbox →
+                Sandbox →
               </button>
             )}
           </div>
@@ -1023,7 +1035,7 @@ export function VectorDb3DExplorerLab() {
                 onClick={() => handleSandboxModeSwitch(opt.id)}
                 className={`min-h-[28px] cursor-pointer rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors ${
                   sandboxMode === opt.id
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -1044,13 +1056,13 @@ export function VectorDb3DExplorerLab() {
 
       {/* Main Split Stage: Unobstructed 3D Canvas + Right Story / Sandbox Panel */}
       <div
-        className={`grid grid-cols-1 lg:grid-cols-12 ${
-          theaterMode ? 'min-h-0 flex-1' : ''
+        className={`vdb-stage grid grid-cols-1 ${
+          theaterMode ? 'vdb-theater min-h-0 flex-1' : ''
         }`}
       >
         {/* Left: 3D WebGL Viewport */}
         <div
-          className={`flex flex-col bg-[var(--color-bg)] lg:col-span-8 ${
+          className={`flex flex-col bg-[var(--color-bg)] ${
             theaterMode ? 'min-h-0 flex-1 lg:h-full' : ''
           }`}
         >
@@ -1061,8 +1073,12 @@ export function VectorDb3DExplorerLab() {
                 : 'h-[350px] sm:h-[470px] lg:h-auto lg:min-h-[560px] lg:flex-1'
             }`}
           >
-            {webglFailed ? (
+            <div ref={canvasHostRef} className="absolute inset-0" style={{visibility: webglFailed ? 'hidden' : 'visible'}} />
+            <div ref={labelOverlayRef} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true" hidden={Boolean(webglFailed)} />
+            {webglFailed && (
               <HnswFallbackSvg
+                failure={webglFailed}
+                retry={sceneStatus.retry}
                 mode={effectiveMode}
                 hnsw={hnsw}
                 ivf={ivf}
@@ -1071,29 +1087,21 @@ export function VectorDb3DExplorerLab() {
                 flatResult={flatResult}
                 ivfResult={ivfResult}
                 activeStep={Math.max(0, activeStep)}
+                showWinners={effectiveShowWinners && isTraceComplete}
                 isLight={isLight}
                 onSelectDoc={handleNodeClick}
               />
-            ) : (
-              <>
-                <div ref={canvasHostRef} className="absolute inset-0" />
-                <div
-                  ref={labelOverlayRef}
-                  className="pointer-events-none absolute inset-0 overflow-hidden"
-                  aria-hidden="true"
-                />
-                {!webglReady && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg)]/90">
-                    <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 font-mono text-xs text-[var(--color-text-muted)]">
-                      Loading 3D Meaning Map...
-                    </span>
-                  </div>
-                )}
-              </>
+            )}
+            {!webglReady && !webglFailed && (
+              <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg)]/90">
+                <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-4 py-2 font-mono text-xs text-[var(--color-text-muted)]">
+                  Loading 3D Meaning Map...
+                </span>
+              </div>
             )}
 
             {/* Plain-English Live Telemetry Pill Strip (hidden on Chapter 1 & 3 so zero distraction!) */}
-            {showTopMetrics && (
+            {showTopMetrics && !webglFailed && (
               <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">
                 <div className="vdb-hud-card rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]/90 px-2.5 py-1.5 backdrop-blur-sm">
                   <span className="block text-[9px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
@@ -1120,7 +1128,7 @@ export function VectorDb3DExplorerLab() {
 
                     <div className="vdb-hud-card rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)]/90 px-2.5 py-1.5 backdrop-blur-sm">
                       <span className="block text-[9px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                        Accuracy (Recall@5)
+                        Recall@5
                       </span>
                       <span
                         className={`font-mono text-sm font-bold ${
@@ -1141,11 +1149,11 @@ export function VectorDb3DExplorerLab() {
 
             {/* Subtle interaction hint in bottom-right of canvas */}
             <div className="pointer-events-none absolute bottom-2.5 right-3 hidden rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)]/80 px-2.5 py-1 text-[10px] text-[var(--color-text-subtle)] backdrop-blur-xs sm:block">
-              Drag to rotate · Scroll to zoom · Hover any dot to inspect
+              {webglFailed ? 'Select a dot to inspect' : 'Drag to rotate · Scroll to zoom · Hover any dot to inspect'}
             </div>
 
             {/* Hover Node Inspector Card */}
-            {hoverInfo && (
+            {hoverInfo && !webglFailed && (
               <div
                 className="pointer-events-none absolute z-20 w-60 rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-bg-elevated)]/96 p-2.5 text-xs shadow-xl backdrop-blur-md"
                 style={{
@@ -1185,6 +1193,18 @@ export function VectorDb3DExplorerLab() {
             )}
           </div>
 
+          {webglFailed && (isGuided || showTopMetrics) && (
+            <div className="vdb-fallback-counts flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-[var(--color-border-subtle)] px-3 py-2 text-xs tabular-nums text-[var(--color-text)]">
+              {showTopMetrics ? <span>Articles Checked {articlesChecked} of {docs.length}</span> : <span>{docs.length} articles on the map</span>}
+              {showTopMetrics && isTraceComplete && (
+                <>
+                  <span>Skipped {skippedPct}%</span>
+                  <span>Recall@5 {accuracyPct}%</span>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Sandbox Step Scrubber Strip (only shown in Free Sandbox + HNSW mode) */}
           {experience === 'sandbox' && sandboxMode === 'hnsw' && (
             <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/75 px-4 py-2.5">
@@ -1221,219 +1241,142 @@ export function VectorDb3DExplorerLab() {
 
         {/* Right Column: Calm Guided Story Narrator OR Full Sandbox Control Deck */}
         <div
-          className={`flex flex-col border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] lg:col-span-4 lg:border-l lg:border-t-0 ${
-            theaterMode ? 'overflow-y-auto' : ''
+          className={`vdb-narrator flex flex-col border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] lg:border-l lg:border-t-0 ${
+            theaterMode ? 'lg:overflow-y-auto' : ''
           }`}
         >
-          {experience === 'guided' ? (
-            /* ── GUIDED BEGINNER NARRATOR PANEL (ALWAYS VISIBLE ON DESKTOP & MOBILE) ── */
-            <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
-              <div className="flex flex-col gap-3.5">
-                <div>
-                  <span className="inline-block rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
-                    {chapter.badge}
-                  </span>
-                  <h3 className="mt-2 text-base font-bold leading-snug text-[var(--color-text)]">
-                    {chapter.title}
-                  </h3>
-                  <div className="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                    {chapter.summary}
-                  </div>
-                </div>
-
-                {/* Active Question Context Card */}
-                <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
-                  <span className="block text-[9px] font-semibold uppercase tracking-widest text-[var(--color-domain-5)]">
-                    Active Question
-                  </span>
-                  <div className="mt-0.5 text-xs font-medium text-[var(--color-text)]">
-                    &ldquo;{activeQuery.text}&rdquo;
-                  </div>
-                </div>
-
-                {/* Chapter 3: Plain-English 3-Floor Analogy Card */}
-                {chapterId === 2 && (
-                  <div className="flex flex-col gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#d4904a]" />
-                      <strong className="text-[var(--color-text)]">Floor 2 (Express Flights):</strong>
-                      <span className="text-[var(--color-text-muted)]">{hnsw.layerNodes[2].length} hubs</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#7c6fcd]" />
-                      <strong className="text-[var(--color-text)]">Floor 1 (Regional Highways):</strong>
-                      <span className="text-[var(--color-text-muted)]">{hnsw.layerNodes[1].length} hubs</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#4aadbd]" />
-                      <strong className="text-[var(--color-text)]">Floor 0 (Local Streets):</strong>
-                      <span className="text-[var(--color-text-muted)]">All {hnsw.layerNodes[0].length} articles</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Chapters 4, 5, 6: Live Animated Play-by-Play Narration Feed */}
-                {playByPlaySteps.length > 0 && (
-                  <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="text-[9px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-                        What Is Happening Right Now
+          {isGuided ? (
+            <div className="vdb-lesson">
+              <header>
+                <span className="font-mono text-[11px] font-medium text-[var(--color-accent-text)]">
+                  {chapter.badge}
+                </span>
+                <h3 className="mt-1 font-semibold text-[var(--color-text)]">{chapter.title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-text-muted)]">{chapter.summary}</p>
+              </header>
+              <div className="vdb-question">
+                <span className="vdb-caption text-[var(--color-domain-5)]">Active question</span>
+                <div className="mt-1 text-xs font-medium text-[var(--color-text)]">{activeQuery.text}</div>
+              </div>
+              <div className="vdb-prompt">
+                {chapterId === 5 || chapterId === 6 ? (
+                  <>
+                    <label className="flex items-center justify-between text-xs font-semibold">
+                      {chapterId === 5 ? 'Search breadth (efSearch)' : 'Zones to open (nprobe)'}
+                      <span className="font-mono text-[var(--color-accent-text)]">
+                        {chapterId === 5 ? efSearch : nprobe + ' of ' + ivf.nlist}
                       </span>
-                      <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                        Live trace
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-1.5" role="list">
-                      {playByPlaySteps.map((st, idx) => {
-                        const isLatest = idx === playByPlaySteps.length - 1;
-                        return (
-                          <div
-                            key={st.index}
-                            role="listitem"
-                            className={`rounded px-2 py-1.5 text-[11px] leading-snug ${
-                              isLatest
-                                ? 'border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)]/55 font-medium text-[var(--color-text)]'
-                                : 'text-[var(--color-text-subtle)]'
-                            }`}
-                          >
-                            {describeStepPlainly(st, docs)}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Chapter 6 ONLY: Introduce ONE slider (Search Thoroughness / efSearch) */}
-                {chapterId === 5 && (
-                  <div className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/45 bg-[var(--color-bg)] p-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <label htmlFor="guided-efsearch" className="font-semibold text-[var(--color-text)]">
-                        Search Thoroughness (<code className="font-mono text-[var(--color-accent-text)]">efSearch</code>)
-                      </label>
-                      <span className="font-mono text-xs font-bold text-[var(--color-text)]">{efSearch}</span>
-                    </div>
-                    <input
-                      id="guided-efsearch"
-                      type="range"
-                      min={1}
-                      max={28}
-                      step={1}
-                      value={efSearch}
-                      onChange={(e) => {
-                        setEfSearch(Number(e.target.value));
-                        setActiveStep(999);
-                        setStepAnimProgress(1);
-                      }}
-                      className="vdb-range mt-1.5 w-full"
-                    />
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-text-subtle)]">
-                      <span>Higher = checks more nearby streets</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const roman = presetQueries.find((q) => q.id === 'roman-harbors');
-                          if (roman) {
-                            setActiveQuery(roman);
-                            setEfSearch(1);
-                            setReplayNonce((n) => n + 1);
+                      <input
+                        type="range" min={1} step={1}
+                        id={chapterId === 5 ? 'guided-efsearch' : 'guided-nprobe'}
+                        max={chapterId === 5 ? 28 : ivf.nlist}
+                        value={chapterId === 5 ? efSearch : nprobe}
+                        onChange={(e) => {
+                          if (chapterId === 5) {
+                            scrubbed.current = true;
+                            setEfSearch(e.target.valueAsNumber);
+                            setActiveStep(999);
+                            setStepAnimProgress(1);
+                          } else {
+                            setNprobe(e.target.valueAsNumber);
                           }
                         }}
-                        className="cursor-pointer font-semibold text-[var(--color-accent-text)] underline hover:opacity-85"
+                        className="vdb-range h-5 w-full"
+                      />
+                    </label>
+                    {roman && (
+                      <button
+                        type="button"
+                        className="cursor-pointer text-left text-xs font-medium text-[var(--color-accent-text)] underline underline-offset-2"
+                        onClick={() => {
+                          setCorpusSize(120);
+                          setActiveQuery(roman);
+                          if (chapterId === 5) {
+                            setEfSearch(1);
+                            setReplayNonce((n) => n + 1);
+                          } else setNprobe(1);
+                        }}
                       >
-                        Try tricky query at efSearch=1
+                        {chapterId === 5 ? 'Try tricky query at efSearch=1' : 'Load Roman Harbors (120 articles, 1 zone)'}
                       </button>
-                    </div>
-                  </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">{chapter.watchFor}</p>
                 )}
-
-                {/* Chapter 7 ONLY: Introduce ONE slider (Zones to Open / nprobe) */}
-                {chapterId === 6 && (
-                  <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-3)]/50 bg-[var(--color-bg)] p-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <label htmlFor="guided-nprobe" className="font-semibold text-[var(--color-text)]">
-                        Zones to Open (<code className="font-mono text-[var(--color-domain-3)]">nprobe</code>)
-                      </label>
-                      <span className="font-mono text-xs font-bold text-[var(--color-text)]">
-                        {nprobe} of {ivf.nlist}
-                      </span>
-                    </div>
-                    <input
-                      id="guided-nprobe"
-                      type="range"
-                      min={1}
-                      max={6}
-                      step={1}
-                      value={nprobe}
-                      onChange={(e) => setNprobe(Number(e.target.value))}
-                      className="vdb-range mt-1.5 w-full"
-                    />
-                    <div className="mt-2 flex flex-col gap-1.5 text-[11px] text-[var(--color-text-muted)]">
-                      {ivfResult.boundaryMissIds.length > 0 ? (
-                        <span className="font-semibold text-[#d96b57]">
-                          Border miss! {ivfResult.boundaryMissIds.length} true Top-5 match(es) sit just outside the opened zone (shown in coral). Drag slider to 2!
-                        </span>
-                      ) : (
-                        <span className="text-[var(--color-domain-4)]">
-                          All Top-5 matches captured inside the opened zone(s)!
-                        </span>
-                      )}
-                      {activeQuery.id !== 'roman-harbors' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const roman = presetQueries.find((q) => q.id === 'roman-harbors');
-                            if (roman) {
-                              setActiveQuery(roman);
-                              setNprobe(1);
-                            }
-                          }}
-                          className="w-fit cursor-pointer font-semibold text-[var(--color-accent-text)] underline"
-                        >
-                          Load tricky border question (Roman Harbors, 1 zone)
-                        </button>
-                      )}
-                    </div>
+              </div>
+              {/* One place for evidence. A running trace yields to the ranked results. */}
+              <div className="vdb-evidence">
+                {chapterId === 0 ? (
+                  <TopicPrediction
+                    key={activeQuery.id + corpusSize}
+                    nearest={docs[flatResult.matches[0].docId]}
+                    light={isLight}
+                  />
+                ) : chapterId === 2 ? (
+                  <div className="grid gap-3">
+                    <span className="vdb-caption">Articles on each floor</span>
+                    {[2, 1, 0].map((layer) => (
+                      <div key={layer}>
+                        <div className="mb-1 flex justify-between text-xs">
+                          <span>Floor {layer} · {['Local streets', 'Regional links', 'Express links'][layer]}</span>
+                          <strong className="font-mono">{hnsw.layerNodes[layer].length}</strong>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded bg-[var(--color-border)]">
+                          <div className="h-full rounded bg-[var(--color-accent)]" style={{width: (100 * hnsw.layerNodes[layer].length / docs.length) + '%'}} />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                )}
-
-                {/* Top-5 Winning Articles (shown once a search finds matches in Ch 2, 6, 7) */}
-                {(chapterId === 1 || chapterId === 5 || chapterId === 6) && isTraceComplete && (
+                ) : (chapterId === 1 || chapterId >= 5) && isTraceComplete ? (
                   <div>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-domain-4)]">
-                      Top-5 Matching Articles Found
-                    </span>
-                    <div className="mt-1.5 flex flex-col gap-1" role="list">
-                      {activeMatches.slice(0, 3).map((m, idx) => {
-                        const doc = docs[m.docId];
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="vdb-caption text-[var(--color-domain-4)]">Top-5 Matching Articles Found</span>
+                      <span className="font-mono text-[10px] text-[var(--color-text-muted)]">{Math.round(accuracyPct / 20)}/5 exact</span>
+                    </div>
+                    <ol className="mt-1" role="list" aria-label="Top 5 matching articles">
+                      {activeMatches.map((match, i) => {
+                        const exact = match.isTrueTopK;
                         return (
-                          <div
-                            key={`${doc.id}-${idx}`}
-                            role="listitem"
-                            className="flex items-center justify-between gap-2 rounded border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-1 text-[11px]"
-                          >
-                            <span className="truncate font-medium text-[var(--color-text)]">
-                              <strong className="mr-1.5 font-mono text-[var(--color-domain-4)]">#{idx + 1}</strong>
-                              {doc.title}
+                          <li key={match.docId} className="flex items-center gap-2 border-t border-[var(--color-border-subtle)] py-1 text-[11px] leading-snug">
+                            <span className="font-mono text-[var(--color-text-muted)]">{i+1}</span>
+                            <span className="min-w-0 flex-1">{docs[match.docId].title}</span>
+                            <span className="font-mono text-[var(--color-text-muted)]">{Math.round(match.similarity * 100)}%</span>
+                            <span className={exact ? 'text-[var(--color-domain-4)]' : 'text-[var(--color-domain-6)]'}>
+                              <span aria-hidden="true">{exact ? '✓' : '×'}</span>
+                              <span className="sr-only">{exact ? 'In the exact top five' : 'Outside the exact top five'}</span>
                             </span>
-                            <span className="shrink-0 font-mono text-[10px] text-[var(--color-text-muted)]">
-                              {Math.round(m.similarity * 100)}%
-                            </span>
-                          </div>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ol>
+                    <p className="mt-1 text-[11px] leading-snug text-[var(--color-text-muted)]">
+                      {chapterId === 6 && ivfResult.boundaryMissIds.length > 0
+                        ? 'Missed ' + ivfResult.boundaryMissIds.length + ' outside the open zones. Try one more zone.'
+                        : 'Percentages show similarity. A tick marks an exact top-five result.'}
+                    </p>
+                  </div>
+                ) : chapterId === 1 ? (
+                  <div>
+                    <span className="vdb-caption">Checking every article</span>
+                    <div className="my-3 font-mono text-xl tabular-nums">{articlesChecked} / {docs.length}</div>
+                    <progress aria-label="Articles checked" className="w-full accent-[var(--color-accent)]" max={docs.length} value={articlesChecked}/>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="vdb-caption text-[var(--color-accent-text)]">Live search trace</span>
+                    <ol role="list" className="mt-1">
+                      {playByPlaySteps.map((st) => (
+                        <li key={st.index} className="border-t border-[var(--color-border-subtle)] py-2 text-[11px] leading-snug text-[var(--color-text-muted)] last:font-semibold last:text-[var(--color-text)]">
+                          {describeStepPlainly(st, docs)}
+                        </li>
+                      ))}
+                    </ol>
                   </div>
                 )}
-
-                {/* What to Watch For Hint */}
-                <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] px-3 py-2 text-[11px] leading-relaxed text-[var(--color-text-subtle)]">
-                  <strong className="text-[var(--color-text)]">What to notice:</strong> {chapter.watchFor}
-                </div>
               </div>
-
               {/* Bottom Prominent Navigation Buttons */}
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3.5">
+              <div className="vdb-next flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-2.5">
                 <button
                   type="button"
                   disabled={chapterId === 0}
@@ -1447,17 +1390,17 @@ export function VectorDb3DExplorerLab() {
                   <button
                     type="button"
                     onClick={() => goToChapter(chapterId + 1)}
-                    className="min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+                    className="min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-[var(--color-bg)] transition-colors hover:bg-[var(--color-accent-hover)]"
                   >
-                    Next: {GUIDED_CHAPTERS[chapterId + 1].pill} →
+                    {GUIDED_CHAPTERS[chapterId + 1].pill} →
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => enterSandbox('hnsw')}
-                    className="min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-domain-4)] px-4 py-1.5 text-xs font-semibold text-[#14110f] transition-opacity hover:opacity-90"
+                    className="min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-domain-4)] px-4 py-1.5 text-xs font-semibold text-[var(--color-bg)] transition-opacity hover:opacity-90"
                   >
-                    Unlock Free 3D Sandbox →
+                    Open Sandbox →
                   </button>
                 )}
               </div>
@@ -1480,7 +1423,7 @@ export function VectorDb3DExplorerLab() {
                 <div className="p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
-                      Ask Any Question
+                      Choose a question · synthetic vectors
                     </span>
                     <button
                       type="button"
@@ -1504,7 +1447,7 @@ export function VectorDb3DExplorerLab() {
                           onClick={() => handleQuerySelect(q)}
                           className={`min-h-[28px] cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                             selected
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                               : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                           }`}
                         >
@@ -1530,7 +1473,7 @@ export function VectorDb3DExplorerLab() {
                           onClick={() => setCorpusSize(sz)}
                           className={`cursor-pointer rounded px-2 py-0.5 font-mono font-semibold ${
                             corpusSize === sz
-                              ? 'bg-[var(--color-accent)] text-white'
+                              ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                               : 'text-[var(--color-text-muted)]'
                           }`}
                         >
@@ -1653,7 +1596,7 @@ export function VectorDb3DExplorerLab() {
                         Checked <strong>{ivfResult.centroidChecks}</strong> zone centers +{' '}
                         <strong>{ivfResult.docChecks}</strong> articles inside opened zones.
                         {ivfResult.boundaryMissIds.length > 0 ? (
-                          <span className="ml-1 font-semibold text-[#d96b57]">
+                          <span className="ml-1 font-semibold text-[var(--color-domain-6)]">
                             Missed {ivfResult.boundaryMissIds.length} true match(es) across a zone border (coral)!
                           </span>
                         ) : (
@@ -1667,7 +1610,7 @@ export function VectorDb3DExplorerLab() {
 
                   {sandboxMode === 'flat' && (
                     <div className="mt-2.5 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                      Flat Scan checks every single one of the <strong>{docs.length}</strong> articles. Zero index knobs, guaranteed <strong>100% accuracy</strong>, but slows down linearly as your library grows.
+                      Flat Scan checks every single one of the <strong>{docs.length}</strong> articles. Zero index knobs, guaranteed <strong>100% recall</strong> against exact search, but slows down linearly as your library grows.
                     </div>
                   )}
                 </div>

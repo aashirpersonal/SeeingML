@@ -5,9 +5,9 @@
   "slug": "vector-databases",
   "title": "Vector Databases & HNSW",
   "shortTitle": "Vector Databases & HNSW",
-  "tagline": "Fly inside a 3D multi-layer HNSW skip graph to see how vector databases search millions of embeddings in milliseconds, compare IVF vs. HNSW, and shrink RAM 32x with Product Quantization.",
-  "overview": "An interactive 3D visual guide to vector databases, approximate nearest neighbor (ANN) search, and the HNSW algorithm. Orbit stacked HNSW express layers, compare brute-force flat scan against IVF Voronoi pruning, compress 1,536-dim embeddings with Product Quantization, and avoid production metadata filtering traps.",
-  "realWorldHook": "Searching 10 million embeddings with brute-force cosine similarity is like driving door to door down every residential street in Europe to find one cafe. HNSW builds express flights (Layer 2) and regional highways (Layer 1) directly above your neighborhood map (Layer 0) so every query lands in milliseconds.",
+  "tagline": "Follow a 3D search through HNSW, make it miss a neighbour and test how much extra work it takes to find that neighbour again.",
+  "overview": "Trace a search through a 3D HNSW graph. Compare it with a flat scan and IVF, measure recall, then try product quantization, exact reranking and metadata filters.",
+  "realWorldHook": "The article closest to your query sits just across a cell boundary. How much of the collection must you search to find it?",
   "layout": "visual-story",
   "isFlagship": true,
   "is3D": true,
@@ -17,12 +17,12 @@
     {
       "id": "vdb-obj-1",
       "bloom": "understand",
-      "text": "Explain what a vector database stores and why exact brute-force nearest-neighbor search hits an O(N) latency wall at million-vector scale."
+      "text": "Explain what a vector database stores and count the comparisons in an exhaustive search."
     },
     {
       "id": "vdb-obj-2",
       "bloom": "apply",
-      "text": "Trace how HNSW (Hierarchical Navigable Small World) combines greedy descent across sparse upper skip layers with Layer 0 beam search tuned by M, efConstruction, and efSearch."
+      "text": "Trace the greedy descent and wider base search in HNSW. Distinguish the graph settings M and efConstruction from the query setting efSearch."
     },
     {
       "id": "vdb-obj-3",
@@ -32,33 +32,33 @@
     {
       "id": "vdb-obj-4",
       "bloom": "evaluate",
-      "text": "Diagnose post-filtering recall collapse under selective metadata predicates and choose appropriately between FAISS, pgvector, Qdrant, Milvus, and DiskANN."
+      "text": "Diagnose failures after filtering and compare indexing approaches against a filtered exact baseline."
     }
   ],
   "faq": [
     {
       "question": "What is a vector database in AI?",
-      "answer": "A vector database is a specialized data store built to index and search high-dimensional numerical embeddings (such as 1,536-dimensional text or image vectors) by semantic similarity rather than exact keyword or SQL equality. It pairs Approximate Nearest Neighbor (ANN) indexes like HNSW or IVF with metadata filtering, persistence, and horizontal scaling for RAG and semantic search."
+      "answer": "A vector database stores numeric representations alongside identifiers and metadata. It can rank stored vectors by similarity to a query and restrict results with filters."
     },
     {
       "question": "How do vector databases work under the hood?",
-      "answer": "First, an embedding model converts each document, image, or product into a dense vector of numbers. Instead of scanning every stored vector on every query (which scales linearly as O(N)), the database builds a smart search structure such as a multi-layer HNSW proximity graph or IVF Voronoi clusters so queries evaluate only a tiny fraction of vectors while returning near-exact top-K matches."
+      "answer": "An embedding model converts documents and queries into compatible vectors. A flat scan compares every vector. An approximate index can examine fewer candidates but may leave out close neighbors."
     },
     {
       "question": "What is the HNSW algorithm and why is it so fast?",
-      "answer": "HNSW (Hierarchical Navigable Small World, Malkov and Yashunin 2018) is a multi-layer proximity graph modeled like a 3D skip list. Sparse upper layers carry long-range express links across the whole vector space, while the dense bottom layer (Layer 0) connects local semantic neighbors. A query starts at the top, hops rapidly across clusters, drops vertically to finer layers, and runs a local beam search controlled by efSearch in roughly O(log N) distance checks."
+      "answer": "HNSW searches a layered graph. Sparse upper levels guide the query toward a promising area. The base layer includes every point and lets the query explore several alternatives. Compare latency and recall on your own data."
     },
     {
       "question": "HNSW vs. IVF: which vector index should I choose?",
-      "answer": "Choose HNSW when you want the fastest sub-millisecond query latency and highest Recall@K (95% to 99%+) and have enough RAM to hold the graph edges alongside your vectors. Choose IVF (especially IVF-PQ) when memory budget is tight, index build times must stay fast on massive datasets, or you can tolerate slightly higher query latency by tuning nprobe."
+      "answer": "Try HNSW when memory permits a graph index and you need high recall at low latency. Try IVF when probing a subset of clusters fits your data better. Measure both against exact search with the same queries and filters."
     },
     {
       "question": "What is product quantization (PQ) in vector search?",
-      "answer": "Product Quantization compresses high-dimensional float32 vectors by 16x to 64x by splitting each vector into m independent subvectors and replacing each subvector with a single 1-byte ID pointing to its nearest learned K-Means centroid. At query time, Asymmetric Distance Computation (ADC) approximates distances using fast lookup-table additions, and oversampling plus exact float32 reranking recovers near-100% Recall@K."
+      "answer": "Product quantization represents chunks of a vector by compact codebook indices. Approximate distance calculations use these codes to find a shortlist. Exact reranking can correct the order inside the shortlist but cannot recover neighbours that were never included."
     },
     {
       "question": "Is FAISS a vector database, and how does it compare to Qdrant or pgvector?",
-      "answer": "No: FAISS (Facebook AI Similarity Search) is a high-performance C++/Python indexing library for in-memory and GPU nearest-neighbor search, not a full database. It lacks built-in CRUD persistence, crash recovery, replication, and rich metadata filtering out of the box. Dedicated vector databases (Qdrant, Milvus, Weaviate) or Postgres extensions (pgvector) wrap ANN algorithms like HNSW with storage durability, hybrid filtering, and production APIs."
+      "answer": "FAISS provides indexing and search algorithms and can serialize indexes. A service using it must also handle records, access control and operational requirements. Qdrant is a database. pgvector adds vector operations and indexes to PostgreSQL."
     }
   ],
   "sections": [
@@ -117,5 +117,5 @@
   },
   "status": "published",
   "publishedAt": "2026-12-01T00:00:00Z",
-  "updatedAt": "2026-12-01T00:00:00Z"
+  "updatedAt": "2026-12-18T00:00:00Z"
 }

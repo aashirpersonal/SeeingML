@@ -11,41 +11,23 @@ const GLOSSARY: Record<string, GlossaryEntry> = Object.fromEntries(
   (glossaryData as GlossaryEntry[]).map((g) => [g.id, g]),
 );
 
-// Server-rendered CSS tooltip — no client hydration needed.
-// Glossary lookup happens at build time via the imported JSON.
-// Accessibility: the trigger is focusable (tabIndex=0) and aria-describedby
-// points at the popover; the popover surfaces on hover AND on keyboard/click
-// focus via group-focus-within, matching WAI-ARIA tooltip pattern.
+// Native popovers work with keyboard, touch and Escape without a React island.
 export function KeyTerm({ id, children }: KeyTermProps) {
   const entry = GLOSSARY[id];
-  const tooltipId = `kt-${id}`;
+  if (!entry) throw new Error('Unknown glossary entry: ' + id);
+  const target = 'kt-' + id;
   return (
-    <span className="group relative inline-block" data-glossary-id={id}>
-      <span
-        tabIndex={0}
-        role="button"
-        aria-describedby={tooltipId}
-        className="cursor-help rounded-sm border-b border-dotted border-[var(--color-accent)] text-[var(--color-text)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+    <span data-glossary-id={id}>
+      <button
+        type="button"
+        popoverTarget={target}
+        className="cursor-help border-b border-dotted border-[var(--ink-accent)] text-[var(--color-text)]"
       >
         {children}
-      </span>
-      <span
-        id={tooltipId}
-        role="tooltip"
-        className="pointer-events-none absolute bottom-full left-0 z-20 mb-2 w-64 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 shadow-lg opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
-      >
-        {entry ? (
-          <>
-            <span className="block text-xs font-semibold text-[var(--color-text)]">
-              {entry.term}
-            </span>
-            <span className="mt-1.5 block text-xs leading-relaxed text-[var(--color-text-muted)]">
-              {entry.definition}
-            </span>
-          </>
-        ) : (
-          <span className="block text-xs text-[var(--color-text-subtle)]">{id}</span>
-        )}
+      </button>
+      <span id={target} popover="auto" className="info-tip-popover">
+        <strong className="mb-1 block text-sm">{entry.term}</strong>
+        <span className="block text-sm leading-relaxed">{entry.definition}</span>
       </span>
     </span>
   );

@@ -6,28 +6,42 @@ order: 1
 title: "Vector Databases & HNSW Explained in 3D"
 estimatedMinutes: 13
 keyPoints:
-  - "A vector database stores AI embeddings on a map of meaning and uses Approximate Nearest Neighbor (ANN) shortcuts to return top-K matches in milliseconds instead of checking every document."
-  - "HNSW (Hierarchical Navigable Small World) stacks 3 express floors above your data: Floor 2 leaps across topics, Floor 1 narrows the region, and Floor 0 runs a thorough local search (efSearch)."
-  - "IVF groups articles into topic rooms (Voronoi zones) and searches only the nearest nprobe rooms, saving RAM compared to HNSW while risking boundary misses if nprobe is too small."
-  - "Product Quantization (PQ) shrinks 1,536-number embeddings up to 64x by replacing slices with 1-byte swatch IDs; grabbing top-20 compressed matches and reranking exact originals restores 100% accuracy."
-  - "Never combine strict filters with naive post-filtering: use filter-aware iterative HNSW so queries skip non-matching rows mid-search instead of returning empty results."
+  - "A vector database searches numerical representations of items. Approximate indexes can reduce the number of comparisons at the risk of missing close matches."
+  - "HNSW uses sparse upper layers to reach a promising area and a more detailed graph at the base. The illustration uses three layers."
+  - "An inverted file index groups vectors into cells. Probing more cells may recover neighbors near a boundary."
+  - "Product quantization reduces vector storage by replacing slices with codebook IDs. Reranking can correct the order of retrieved candidates only."
+  - "A restrictive filter can wipe out a short candidate list. Compare a filtered exact search with an index that can gather more matching candidates."
 ---
 
+import exampleFaissHnswAndIvfpqPy from './faiss_hnsw_and_ivfpq.py?raw';
+import exampleQdrantFilterPy from './qdrant_filter.py?raw';
+import examplePgvectorHnswSql from './pgvector_hnsw.sql?raw';
 import { VectorDb3DExplorerLab } from '@components/labs/vector-databases/VectorDb3DExplorerLab';
 import { RecallLatencyLab } from '@components/labs/vector-databases/RecallLatencyLab';
 import { ProductQuantizationLab } from '@components/labs/vector-databases/ProductQuantizationLab';
 import { VectorStackLab } from '@components/labs/vector-databases/VectorStackLab';
 import { EmbedButton } from '@components/ui/EmbedButton';
 
-What is a **vector database**? Imagine running a digital library of 10 million articles. A visitor asks: *"How do space telescopes detect water on alien moons?"* Regular keyword search struggles when the best article is titled *"Europa Subsurface Saltwater Ocean"* and never even repeats the word *"telescopes"*.
+A **vector database** stores lists of numbers called vectors and finds the ones closest to a query. **HNSW** speeds up many searches by following links between nearby vectors. Taking shortcuts can also mean missing a close match.
 
-An AI embedding model (from [Tokenization & Word Embeddings](/learn/tokenization-embeddings/)) solves this by turning every article into coordinates on a **map of meaning**, so similar ideas sit right next to each other. A **vector database** stores that map and builds smart shortcuts (called **Approximate Nearest Neighbor** indexes, like **HNSW**) so you can find the closest matching articles in milliseconds instead of checking every single document one by one.
+Say you ask about water on alien moons. An [embedding model](/learn/tokenization-embeddings/) can put your question close to an article about Europa’s ocean even if the wording differs. The lab uses synthetic vectors so you can see the search in three dimensions.
 
-**Start with Step 1 below and click Next Step.** We will build a 3D vector database **one floor at a time**, watching each step animate live before unlocking the full **Free 3D Sandbox**.
+Before you run a search, guess which points lie closest to the gold diamond. Choose **2. Slow Scan** to reveal the closest five. Then jump to **6. Local Search**. How many of those five does HNSW find, and how many articles does it check?
 
 <div id="hnsw-3d-explorer" class="scroll-mt-24"></div>
 
 <VectorDb3DExplorerLab client:load />
+
+<details class="deep-dive">
+  <summary>Check your result · Can 38 comparisons find the same five articles as 120?</summary>
+
+  For the **water on alien moons** question, the full scan checks all 120 articles. With `efSearch = 12`, HNSW checks **38 distinct articles** and returns the same five. That’s 82 fewer checks and **100% recall at five**.
+
+  Try the **Roman harbors** question. At `efSearch = 1`, HNSW checks 20 articles and recovers four of the five. At 12 it checks 38. Only fifth place changes. An article about Roman aqueducts replaces one about Angkor Wat.
+
+  Why does that matter? A convincing first result can hide a missed neighbour further down the list. These counts come from the lab’s 120 synthetic vectors and default graph. They count distance checks. Elapsed time also depends on the index and hardware.
+
+</details>
 
 <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-4 py-2.5">
   <span class="text-xs text-[var(--color-text-muted)]">
@@ -48,22 +62,30 @@ An AI embedding model (from [Tokenization & Word Embeddings](/learn/tokenization
 
 <div id="how-hnsw-skips" class="scroll-mt-24"></div>
 
-## How the HNSW algorithm skips millions of vectors
+<div id="how-the-hnsw-algorithm-skips-millions-of-vectors" class="scroll-mt-24"></div>
 
-Now that you have watched the 3 floors rise and seen the glowing orb hop across them, let's put official names to what just happened. That 3-story shortcut map is called **HNSW (Hierarchical Navigable Small World)**, introduced by Malkov and Yashunin (2018), built on the same distance math you saw in [Cosine Similarity](/learn/similarity-distance/) and [K-Nearest Neighbors](/learn/k-nearest-neighbors/):
+## How HNSW narrows the search
 
-- **Floor 2 (Express Flights):** Only a tiny fraction of articles gets promoted to the top floor. Long-range bridges cross the entire meaning map in 1 or 2 hops, jumping from *Culinary & Coffee* straight over to *Space & Astrophysics* in milliseconds.
-- **Floor 1 (Regional Highways):** When no Floor 2 hub gets closer to your question, the search takes the glowing cyan vertical elevator straight down to the exact same article on Floor 1, where medium-range links narrow in on the target region.
-- **Floor 0 (Local Streets + Beam Search):** Every article lives on the ground floor. Instead of stopping at the first local dead end, HNSW keeps a live shortlist of backup candidates called **`efSearch`** (search thoroughness) until it is confident it found the true closest neighbors.
+The **HNSW algorithm** is a form of approximate nearest neighbor (ANN) search. [Hierarchical Navigable Small World graphs](https://arxiv.org/abs/1603.09320) connect vectors by proximity. The explorer uses three layers to make the route visible. Real indexes can have more or fewer. To revisit the distance measure, see [cosine similarity](/learn/similarity-distance/) and [nearest neighbors](/learn/k-nearest-neighbors/).
 
-Three knobs govern almost every real-world HNSW deployment (all unlocked in the **Free 3D Sandbox** tab above):
+- **Floor 2.** A sparse sample of points gives the search a chance to cover a long distance with one edge.
+- **Floor 1.** When no adjacent point improves the distance, move to the same point one level down. More links are now available.
+- **Floor 0.** All articles are present. The search can keep several promising candidates instead of committing to a single path.
 
-1. **`efSearch` (Search thoroughness at query time):** Your live speed-vs-accuracy dial! Raising `efSearch` checks more nearby ground-floor streets and prevents missed matches; lowering it speeds up every query immediately.
-2. **`M` (Links per article):** Higher `M` (typically `16` to `32` in production) builds more highway bridges for higher accuracy, at the cost of extra RAM per article (`~2M` edges on Floor 0).
-3. **`efConstruction` (Map-building effort):** Controls how carefully HNSW picks diverse bridges once when adding articles to the library. Higher values (`100` to `200`) build a cleaner map with zero extra RAM cost at query time.
+How can a path through a worse match lead to a better one? Suppose the current point is 0.30 units from your query. Its two neighbors are at 0.25 and 0.33. A greedy walk visits the first and stops if none of its links improve on 0.25. The second might have a link to an article at 0.05. Keeping that branch available gives a wider search a chance to reach it.
+
+Try these settings in the **Free 3D Sandbox**. Which can you change without rebuilding the graph?
+
+1. **`efSearch`** controls how widely the query explores. A larger budget can increase recall and work, with no guarantee that the next setting will find another match.
+2. **`M`** controls the number of links in the graph. More links typically cost more storage.
+3. **`efConstruction`** sets how much effort goes into finding neighbors when inserting a point. It can change graph quality and build time.
+
+**Where do the links come from?** Insert a new article on Europa. Suppose its randomly chosen highest floor is 1. On floor 2 use the new vector as a query to find an entry point below. On floors 1 and 0, search for neighbors with `efConstruction`, choose up to `M` links on each floor and add links back from those neighbors. A node with too many links can lose some during pruning. Keeping links in different directions gives future searches a way out of a tight cluster.
+
+Tune `efSearch` on the existing graph. To compare build settings, construct a second graph with a different `M` or `efConstruction`. The lab allows a search effort of one with five results to show a miss. In [hnswlib](https://github.com/nmslib/hnswlib/blob/master/ALGO_PARAMS.md), the candidate list size `ef` must be at least the number of neighbors requested. Neither setting tells you the total number of distances computed.
 
 <Callout type="tip">
-  <strong>Try breaking HNSW yourself:</strong> jump to <strong>Step 6 (Local Search)</strong> above and click <em>"Try tricky query at efSearch=1"</em>. Because the ground floor stops checking the instant it hits a local pocket, accuracy drops! Drag <strong>Search Thoroughness (efSearch)</strong> back up to <strong>12</strong> and watch the search bridge across and hit 100% accuracy.
+  <strong>Try a difficult query.</strong> Return to Step 6 and use the tricky query at efSearch=1. Before raising search thoroughness to 12, predict which neighbour the search missed. Track whether the extra work helps for this query.
 </Callout>
 
 ---
@@ -72,49 +94,68 @@ Three knobs govern almost every real-world HNSW deployment (all unlocked in the 
 
 ## HNSW vs. IVF: tuning recall, latency, and scale
 
-Every fast vector index makes one core trade-off: **speed** (how few articles you check) vs. **accuracy** (how many of the true top 5 matches you find, called **Recall@5**).
+If a search retrieves three of the exact five closest neighbors, its **Recall@5** is `3 / 5 = 60%`. This measures agreement with exact vector search. Whether those neighbors answer a reader’s question is a separate test.
 
-If HNSW is a 3-floor highway network, its main rival **IVF (Inverted File Index)** works like sorting a giant library into labeled topic rooms (**Voronoi zones**, built with [K-Means Clustering](/learn/k-means-clustering/)). When a question arrives, IVF checks which room signs look closest, opens only the nearest **`nprobe`** rooms, and scans every article inside them.
+An [inverted file index (IVF)](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) often uses [k-means](/learn/k-means-clustering/) to group vectors into cells. A query checks the cell centers, selects `nprobe` promising cells and compares the vectors inside them.
 
-- **Why pick IVF?** It stores no highway links, so it builds faster and uses less memory than HNSW.
-- **What is the catch?** If your question lands right near the fence between two rooms and `nprobe = 1`, great matches sitting inches across the wall stay hidden until you open more rooms.
+Which index checks fewer articles at similar recall? The chart averages six queries over 240 articles. Larger scale and latency estimates are illustrative.
 
-Walk through the **3 guided buttons** in Lab 2 below (and click any dot on the chart) to see how HNSW and IVF compare from **100K** up to **100M articles**, and notice the big memory surprise waiting at Step 3!
+<RecallLatencyLab client:visible={{ rootMargin: '600px' }} />
 
-<RecallLatencyLab client:load />
+- **Storage.** IVF-Flat stores full vectors and cell assignments. It avoids a graph of links but needs centroids and an inverted list for each cell.
+- **Boundary misses.** In the explorer, load *Roman Harbors* with 120 articles and one zone. Opening a second zone changes recall from 3/5 to 5/5 for this example. Switching to 240 articles changes the partition and can remove the miss entirely.
+
+### What does one more IVF probe cost?
+
+With a million records in 1,000 equally populated cells, `nprobe = 4` visits 4,000 records after locating the centers. With cells of sizes 500, 700, 2,000 and 8,000 the same setting visits **11,200**. If a few queries take much longer than the rest, check the sizes of their lists. HNSW spends its effort following links, so `efSearch = 4` has no equivalent meaning.
+
+For a fair comparison, fix the queries, distance metric and filters. Increase `nprobe` for IVF-Flat and `efSearch` for HNSW until both meet your recall target. Compare memory, build time and the 95th percentile of query latency at the same concurrency. If only a few hundred rows qualify after filtering, include a flat scan of those rows.
 
 <ComparisonTable
-  columns={['Index Family', 'Query Speed', 'Top-5 Accuracy', 'Memory (RAM) Cost', 'Best Everyday Fit']}
+  caption="Where five vector indexes spend time and memory"
+  columns={['Index family', 'Work per query', 'Recall at five', 'Main storage', 'When to try it']}
   rows={[
-    ['Flat (Brute Force)', 'Slow past ~100K articles', '100% exact', '1.0x (raw vectors only)', 'Small libraries (<100K) or exact benchmarks'],
-    ['IVF-Flat (Topic Zones)', 'Fast (pick nprobe rooms)', 'High (90% to 98%)', '~1.02x (room centers only)', 'Fast index builds and moderate RAM budgets'],
-    ['IVF-PQ (Compressed)', 'Very fast (swatch lookups)', 'Good (reranks to 95%+)', '0.03x to 0.08x (16x to 64x smaller)', '10M to 1B articles on tight memory budgets'],
-    ['HNSW (3-Floor Map)', 'Sub-millisecond O(log N)', 'Very high (96% to 99.5%)', '~1.2x to 1.6x (highway links)', 'Default pick for live RAG and semantic search'],
-    ['DiskANN (SSD Graph)', 'Low-ms NVMe disk reads', 'High (95% to 98%)', '~0.15x to 0.25x (tiny RAM index)', '100M+ scale without giant RAM clusters'],
+    ['Flat', 'Scan all vectors', 'Exact reference', 'Original vectors', 'Small collections or benchmarks'],
+    ['IVF-Flat', 'Scan selected cells', 'Depends on cells probed', 'Originals and centroids', 'Partitionable data'],
+    ['IVF-PQ', 'Compare codes in selected cells', 'Limited by candidate recall', 'Codes and codebooks, plus any originals', 'Tight memory budget'],
+    ['HNSW', 'Traverse graph neighbours', 'Depends on search effort and graph quality', 'Vectors and graph links', 'Interactive semantic search'],
+    ['DiskANN', 'Combine memory and disk reads', 'Depends on search effort', 'Compressed vectors in RAM, graph and full vectors on SSD', 'Collections larger than RAM'],
   ]}
 />
+
+Why keep two copies? In the [original DiskANN design](https://papers.neurips.cc/paper_files/paper/2019/file/09853c7fb1d3f8ee67a61b6bf4a7f8e6-Paper.pdf#page=6), a compact code in RAM helps the search decide which point to visit next. Reading that point’s links from SSD also brings back its full coordinates for accurate scoring. A better final ranking is possible without keeping every full vector in RAM.
 
 ---
 
 <div id="product-quantization" class="scroll-mt-24"></div>
 
-## Product quantization (PQ): shrinking embeddings 32x
+<div id="product-quantization-pq-shrinking-embeddings-32x" class="scroll-mt-24"></div>
 
-Notice the painful surprise from Step 3 of Lab 2 above: even though HNSW searches 10 million articles in ~1 millisecond, **just storing 10 million standard embeddings in RAM takes 61.4 GB** (`10,000,000 × 1,536 decimal numbers × 4 bytes`) before adding a single highway link!
+## How much storage can product quantization save?
 
-**Product Quantization (PQ)** solves that memory bill with a clever **paint-swatch trick**:
+**Product quantization (PQ)** replaces each part of a vector with an index into a shared collection of patterns.
 
-1. **Slice each long list of numbers into short chunks:** Cut a 1,536-number vector into `m` short slices (for example, `96` slices of 16 numbers each).
-2. **Build a 256-pattern Swatch Book for each slice:** Group common slice patterns into `256` reusable prototypes. Because `0` to `255` fits in **one single byte**, you can replace 16 full decimal numbers (`64 bytes`) with a **1-byte Swatch ID** (like `#12`)!
-3. **Store tiny byte codes in RAM:** A full `6,144-byte` article shrinks down to just **`96 bytes` (64x smaller!)**, dropping 10 million articles from **61.4 GB down to ~1 GB**.
-4. **Fix tiny rounding slips with 4x Reranking:** Swatch rounding can slightly nudge the top-5 order. So the database grabs the top **20** compressed candidates from RAM in microseconds, loads just those **20** full originals from disk, and re-sorts them cleanly back to **100% accuracy**.
+Start with the coffee query and 16 coordinates. The compressed search finds three of the exact top five. Rerank **5**, then **20** candidates. Which setting changes the result list?
 
-Click **Step 1 -> Step 2 -> Step 3** below to watch 61.44 GB shrink to ~1 GB, see real compression drift appear, and then watch 4x Reranking fix it live!
+<ProductQuantizationLab client:visible={{ rootMargin: '600px' }} />
 
-<ProductQuantizationLab client:load />
+For the coffee query, reranking just the five results can change their order but still gives **3/5**. The 20-item shortlist contains both missing neighbors, so exact reranking reaches **5/5** in this case.
+
+A larger shortlist only helps if it contains a missing result. If the alien moons article ranks 21st by approximate distance, even a shortlist of 20 excludes it.
+
+Ten million vectors with 1,536 float32 coordinates each require `10,000,000 × 1,536 × 4 = 61,440,000,000` bytes, or **61.44 GB**, before index overhead.
+
+1. Divide 1,536 coordinates into 96 slices of 16 coordinates each.
+2. Learn 256 representative patterns for each slice. The nearest pattern can be identified by a single byte, from 0 through 255.
+3. The resulting code takes **96 bytes** per article, a factor of 64 below 6,144. Ten million codes need 0.96 GB. Add eight bytes per record ID and the estimate becomes **1.04 GB**, excluding codebooks and the original vectors.
+4. **Rerank a shortlist.** For five results, take the best 20 compressed candidates and compare their original vectors exactly. This can fix the order of those 20. It cannot find a missing article.
+
+### Did the index miss a cell or misjudge a distance?
+
+In the FAISS example below, IVF-PQ searches four of 32 lists. Try `nprobe = 32` with the same queries. Scanning every list removes errors from skipping cells. If recall is still low, look at the compressed scores. Now try IVF-Flat with the original four probes and the same partition to measure the effect of skipping cells alone. This [FAISS diagnostic](https://github.com/facebookresearch/faiss/wiki/FAQ) assumes no other scan limit and a consistent way of handling ties.
 
 <Callout type="insight">
-  <strong>Gentler &amp; extreme cousins (SQ8 and Binary Quantization):</strong> Want simpler compression with almost zero accuracy drop? <strong>Scalar Quantization (SQ8)</strong> rounds each decimal into an 8-bit integer (<strong>4x less RAM</strong>, ~99% accuracy). Want extreme speed? <strong>Binary Quantization (BQ)</strong> keeps only whether each number is positive or negative (<strong>1 bit per number = 32x smaller</strong>), then reranks the top candidates from disk!
+  <strong>Other storage choices.</strong> An 8-bit scalar code uses a quarter of the raw space of a 32-bit float. A binary sign code uses one bit per value. Compare recall against exact search on your own queries and include any stored originals in the memory or disk budget.
 </Callout>
 
 ---
@@ -125,120 +166,58 @@ Click **Step 1 -> Step 2 -> Step 3** below to watch 61.44 GB shrink to ~1 GB, se
 
 In real [RAG & AI Agents](/learn/rag-and-ai-agents/), users rarely search your entire database blindly. They ask things like *"Find our refund policy, **but only verified 2026 articles**."*
 
-Mixing a regular `WHERE` filter with a vector search map hides a classic trap:
+Try three strategies on 240 articles. The grid shows the closest 48. What happens if you search first, then discard every result that fails the filter?
 
-- **Search first, filter after (Post-filtering):** Runs HNSW to grab the 5 closest articles overall, then throws away any that fail your filter. When only 7% of articles pass, **all 5 get thrown away and the user sees 0 results!**
-- **Filter first, scan all passing (Pre-filtering):** Finds every matching article first and scans them one by one. Fast when only 7% match, but slow again when 60% match!
-- **Check filters while hopping (Filter-Aware HNSW):** Modern engines like Qdrant, Weaviate, Milvus, and `pgvector 0.8+` check your filter directly during the graph walk, skipping disqualified dots until 5 valid winners are found.
+<VectorStackLab client:visible={{ rootMargin: '600px' }} />
 
-Watch all three strategies play out on the **48-article visual map** below, then click the project scenario on the right to see whether **pgvector**, **Qdrant**, **FAISS**, or **DiskANN** fits best!
+The order of search and filtering changes which articles can make the final list.
 
-<VectorStackLab client:load />
+- **Post-filtering.** Take the five closest articles, then check the filter. With only 7% of the collection eligible, you could lose all five. How many survive depends on the query.
+- **Pre-filtering.** Find the eligible articles first. An exact scan can be practical when that subset is small.
+- **Filter-aware or iterative search.** Let the index account for eligibility or collect more candidates when too few survive. Work limits can still leave fewer than five. Check against an exact search on the eligible subset.
+
+### Choosing between FAISS, pgvector, Qdrant and DiskANN
+
+For an offline experiment, FAISS gives you exact and approximate indexes to compare in one process. A saved index still leaves your application responsible for synchronizing document edits, deletions and permissions.
+
+If verified status and publication year already live in PostgreSQL, try **pgvector** alongside ordinary indexes on those columns. Check the query plan. With an approximate index, iterative scans can request more candidates after a filter removes rows. For a dedicated service, [Qdrant payload indexes](https://qdrant.tech/documentation/manage-data/indexing/) let you index frequently filtered fields. Test the same combinations of fields that users actually request.
+
+If the graph would exceed RAM, [DiskANN](https://www.microsoft.com/en-us/research/publication/diskann-fast-accurate-billion-point-nearest-neighbor-search-on-a-single-node/) moves much of the search to SSD. Benchmark with both a cold and a warm cache. A small set of repeated queries can hide storage costs.
 
 <div id="formula-and-code" class="scroll-mt-24"></div>
 
-<DeepDive title="See HNSW Layer Math, Search Complexity & Product Quantization ADC Equations" tag="Optional Math">
-  **1. HNSW Exponential Layer Assignment (Malkov & Yashunin, 2018):** When inserting vector <InlineMath latex="x" />, its maximum layer <InlineMath latex="l" /> is drawn from an exponentially decaying distribution scaled by <InlineMath latex="m_L = 1 / \ln(M)" />:
+<DeepDive title="Choose HNSW neighbors and score compressed vectors" tag="Optional Math">
+  **1. Choosing a level in HNSW.** All vectors start at the base. With the scale <InlineMath latex="m_L = 1 / \ln(M)" /> and <InlineMath latex="M > 1" />, this random draw gives each vector its highest level <InlineMath latex="l" />. About one in <InlineMath latex="M" /> vectors reaches level one or higher.
 
   <MathBlock latex="l = \left\lfloor -\ln\!\big(\operatorname{uniform}(0, 1)\big) \cdot m_L \right\rfloor, \qquad m_L = \frac{1}{\ln M}" />
 
-  This produces <InlineMath latex="\mathcal{O}(\log N)" /> layers with geometrically shrinking node counts, mirroring a probabilistic Skip List so upper-layer greedy descent traverses the space in <InlineMath latex="\mathcal{O}(\log N)" /> hops.
+  The number of points tends to shrink geometrically at higher levels. That helps explain how the search can take long jumps. It does not guarantee a fixed number of hops on every dataset.
 
-  **2. Diversity-Preserving Neighbor Selection (Heuristic):** Rather than linking only to the <InlineMath latex="M" /> nearest nodes (which traps graphs inside isolated clusters), HNSW adds candidate <InlineMath latex="e" /> to node <InlineMath latex="q" />'s neighborhood only when <InlineMath latex="e" /> is closer to <InlineMath latex="q" /> than to any already-selected neighbor <InlineMath latex="r \in R" />:
+  **2. Choosing different directions.** Selecting only the closest neighbors can concentrate links inside one cluster. In one HNSW heuristic, accept the closest candidate first. For each subsequent candidate <InlineMath latex="e" />, check whether it is closer to the new node <InlineMath latex="q" /> than to every neighbor already chosen in <InlineMath latex="R" />.
 
   <MathBlock latex="d(q, e) < \min_{r \in R} d(e, r)" />
 
-  **3. Product Quantization & Asymmetric Distance Computation (Jégou et al., 2011):** Splitting <InlineMath latex="x \in \mathbb{R}^D" /> into <InlineMath latex="m" /> disjoint subvectors <InlineMath latex="x = [x^{(1)}, \dots, x^{(m)}]" /> quantized to codebook centroids <InlineMath latex="c_{j}^{(i)} \in \mathbb{R}^{D/m}" /> yields squared Euclidean distance approximation via <InlineMath latex="m" /> scalar table lookups:
+  **3. Asymmetric distance computation (ADC).** Keep the query at full precision and compare it with compressed vectors. Divide a vector <InlineMath latex="x \in \mathbb{R}^D" /> into <InlineMath latex="m" /> equal parts. Store a code for each part that selects a representative vector from its codebook. For each query, tabulate the squared distance from each query part to every representative in its codebook. Scoring one stored vector then takes <InlineMath latex="m" /> lookups and a sum.
 
   <MathBlock latex="\hat{d}(q, x)^2 = \sum_{i=1}^{m} \left\| q^{(i)} - c_{\text{code}_i(x)}^{(i)} \right\|_2^2" />
 
   For unit-normalized vectors (<InlineMath latex="\|q\|_2 = \|x\|_2 = 1" />), squared L2 distance relates monotonically to cosine similarity via <InlineMath latex="\|q - x\|_2^2 = 2\big(1 - \cos(q, x)\big)" />.
 </DeepDive>
 
-<DeepDive title="See Production Code: FAISS, Qdrant & PostgreSQL pgvector" tag="Optional Code">
-  **1. FAISS (Python research & GPU indexing: HNSW + IVF-PQ):**
-  <CodeBlock language="python" filename="faiss_hnsw_and_ivfpq.py">{`import faiss
-import numpy as np
+<DeepDive title="Compare exact and approximate search, then add a filter" tag="Optional Code">
+  **1. Measure recall against a known answer.** Install `faiss-cpu` and `numpy`. Use a separate set of queries so the nearest result is never a copy of the query itself. Compare four probes with all 32. IVF-Flat and IVF-PQ share the same cell centers. With all cells open, which one agrees with the exact scan?
 
-dim = 1536
-xb = np.random.randn(100_000, dim).astype("float32")
-faiss.normalize_L2(xb)  # Unit-normalize so Inner Product == Cosine Similarity
+<CodeBlock language="python" filename="faiss_hnsw_and_ivfpq.py">{exampleFaissHnswAndIvfpqPy}</CodeBlock>
 
-# Option A: HNSW (fast sub-ms queries, higher RAM)
-hnsw = faiss.IndexHNSWFlat(dim, 16, faiss.METRIC_INNER_PRODUCT)
-hnsw.hnsw.efConstruction = 128
-hnsw.add(xb)
-hnsw.hnsw.efSearch = 64  # Live recall-vs-latency throttle
+  **2. Filter by metadata.** Install `qdrant-client` and use its [in-memory mode](https://github.com/qdrant/qdrant-client#local-mode). This checks which rows qualify. Run a server separately to measure index performance.
 
-# Option B: IVF-PQ (compressed 64x smaller RAM for 10M+ vectors)
-nlist, m_subspaces, bits = 256, 96, 8
-quantizer = faiss.IndexFlatIP(dim)
-ivfpq = faiss.IndexIVFPQ(quantizer, dim, nlist, m_subspaces, bits, faiss.METRIC_INNER_PRODUCT)
-ivfpq.train(xb)
-ivfpq.add(xb)
-ivfpq.nprobe = 16
+<CodeBlock language="python" filename="qdrant_filter.py">{exampleQdrantFilterPy}</CodeBlock>
 
-query = xb[:1]
-scores, ids = hnsw.search(query, k=5)`}</CodeBlock>
+  **3. Run the same comparison in SQL.** Use PostgreSQL with [pgvector](https://github.com/pgvector/pgvector/tree/v0.8.7#iterative-index-scans) 0.8 or later. The table is temporary. With only two rows the planner may choose a sequential scan, even when the HNSW index exists.
 
-  **2. Qdrant (Dedicated Vector DB with Filtered HNSW + Scalar Quantization):**
-  <CodeBlock language="python" filename="qdrant_filtered_hnsw.py">{`from qdrant_client import QdrantClient, models
-
-client = QdrantClient(url="http://localhost:6333")
-
-client.create_collection(
-    collection_name="knowledge_docs",
-    vectors_config=models.VectorParams(size=1536, distance=models.Distance.COSINE),
-    hnsw_config=models.HnswConfigDiff(m=16, ef_construct=128),
-    quantization_config=models.ScalarQuantization(
-        scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8, always_ram=True)
-    ),
-)
-
-# Filter-aware HNSW + oversampling + automatic exact rescoring
-hits = client.query_points(
-    collection_name="knowledge_docs",
-    query=query_vector,
-    query_filter=models.Filter(
-        must=[
-            models.FieldCondition(key="verified", match=models.MatchValue(value=True)),
-            models.FieldCondition(key="year", range=models.Range(gte=2025)),
-        ]
-    ),
-    search_params=models.SearchParams(
-        hnsw_ef=64,
-        quantization=models.QuantizationSearchParams(rescore=True, oversampling=3.0),
-    ),
-    limit=5,
-)`}</CodeBlock>
-
-  **3. PostgreSQL `pgvector` (HNSW Index + Iterative Filtered Scan):**
-  <CodeBlock language="sql" filename="pgvector_hnsw.sql">{`CREATE EXTENSION IF NOT EXISTS vector;
-
-CREATE TABLE documents (
-  id BIGSERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  verified BOOLEAN NOT NULL DEFAULT false,
-  year INT NOT NULL,
-  embedding vector(1536)
-);
-
--- Build an HNSW cosine index with M = 16, ef_construction = 128
-CREATE INDEX documents_embedding_hnsw
-  ON documents USING hnsw (embedding vector_cosine_ops)
-  WITH (m = 16, ef_construction = 128);
-
--- Tune ef_search and enable iterative scans (pgvector 0.8+) for strict WHERE filters
-SET hnsw.ef_search = 64;
-SET hnsw.iterative_scan = relaxed_order;
-
-SELECT id, title, 1 - (embedding <=> $1::vector) AS cosine_similarity
-FROM documents
-WHERE verified = true AND year >= 2025
-ORDER BY embedding <=> $1::vector
-LIMIT 5;`}</CodeBlock>
+<CodeBlock language="sql" filename="pgvector_hnsw.sql">{examplePgvectorHnswSql}</CodeBlock>
 </DeepDive>
 
 ---
 
-Next up in **Path 05: Modern AI & LLMs**: plug your vector database straight into an LLM prompt alongside keyword search and tool-calling loops in **[RAG & AI Agents](/learn/rag-and-ai-agents/)**!
+Connect these results to keyword search and tool calls in [RAG and AI agents](/learn/rag-and-ai-agents/).

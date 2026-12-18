@@ -1,3 +1,4 @@
+import { SceneStatus } from '../SceneStatus';
 import { useId, useMemo } from 'react';
 import {
   DOMAIN_MAX,
@@ -11,7 +12,7 @@ import {
   type SurfaceId,
 } from '@lib/utils/gradientMountainEngine';
 
-interface GradientMountainFallbackSvgProps {
+interface GradientMountainFallbackSvgProps extends React.ComponentProps<typeof SceneStatus> {
   surfaceId: SurfaceId;
   dropX: number;
   dropZ: number;
@@ -31,6 +32,8 @@ function domToSvg(coord: number): number {
  * WebGL is unavailable or GPU context is lost. Click anywhere to drop racers.
  */
 export function GradientMountainFallbackSvg({
+  failure,
+  retry,
   surfaceId,
   dropX,
   dropZ,
@@ -56,9 +59,7 @@ export function GradientMountainFallbackSvg({
 
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--color-bg)] p-4">
-      <div className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-1 text-[11px] font-medium text-[var(--color-text-muted)]">
-        2D Topographic Map View (WebGL unavailable: click anywhere on the contours to drop racers)
-      </div>
+      <SceneStatus failure={failure} retry={retry} />
 
       <svg
         viewBox="0 0 220 220"

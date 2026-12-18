@@ -1,305 +1,247 @@
 ---
-import Logo from '@components/ui/Logo.astro';
-import { ThemeSwitcher } from '@components/ui/ThemeSwitcher';
-
+import Logo from './Logo.astro';
+import { DOMAINS } from '@lib/data/domains';
 const navLinks = [
-  { href: '/learn/',     label: 'Guides'    },
-  { href: '/tools/',     label: 'Tools'     },
-  { href: '/changelog/', label: 'Changelog' },
-  { href: '/about/',     label: 'About'     },
+  ['/learn/', 'Guides'],
+  ['/tools/', 'Tools'],
+  ['/changelog/', 'Changelog'],
+  ['/about/', 'About'],
 ];
-
-const path = Astro.url.pathname;
+const here = (url: string) => (Astro.url.pathname.startsWith(url) ? 'page' : undefined);
+const isGuide = /^\/learn\/[^/]+\/?$/.test(Astro.url.pathname);
 ---
 
-<header
-  class="fixed left-0 right-0 top-0 z-50 h-14 border-b border-[var(--color-border-subtle)] bg-[var(--color-header-bg)] backdrop-blur-[12px] backdrop-saturate-150"
->
-  <div class="flex h-full items-center justify-between px-4 lg:px-6">
+<header class="site-head">
+  <div class:list={['bar', isGuide ? 'guide-bar' : 'sml-frame']}>
     <Logo />
-
-    <nav class="hidden items-center gap-8 md:flex" aria-label="Main navigation">
-      {navLinks.map(({ href, label }) => (
-        <a
-          href={href}
-          class={`text-sm transition-colors hover:text-[var(--color-text)] ${
-            path.startsWith(href)
-              ? 'font-medium text-[var(--color-text)]'
-              : 'text-[var(--color-text-subtle)]'
-          }`}
-        >
+    <nav aria-label="Main navigation">
+      {navLinks.map(([href, label]) => (
+        <a href={href} aria-current={here(href)}>
           {label}
         </a>
       ))}
     </nav>
-
-    <div class="flex items-center gap-2.5">
-      <a
-        href="https://github.com/aashirpersonal/SeeingML"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="SeeingML on GitHub"
-        title="View source on GitHub"
-        class="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--color-border-subtle)] text-[var(--color-text-subtle)] transition-colors hover:border-[var(--color-border)] hover:text-[var(--color-text)]"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+    <div class="actions">
+      <a aria-label="Search guides" title="Search guides" href="/learn/#guide-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m16 16 5 5" />
         </svg>
       </a>
-
-      <ThemeSwitcher client:load />
-
-      <button
-        id="sml-menu-btn"
-        type="button"
-        aria-label="Open navigation menu"
-        aria-expanded="false"
-        aria-controls="sml-drawer"
-        class="flex h-11 w-11 items-center justify-center text-[var(--color-text-subtle)] md:hidden"
-      >
-        <svg id="sml-icon-ham" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <line x1="2" y1="5"  x2="18" y2="5"  stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          <line x1="2" y1="10" x2="18" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          <line x1="2" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      <button id="theme-mode" aria-label="Switch theme" type="button">
+        <svg viewBox="0 0 24 24" class="sun" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5" />
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
         </svg>
-        <svg id="sml-icon-x" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" style="display:none">
-          <line x1="4" y1="4"  x2="16" y2="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          <line x1="16" y1="4" x2="4"  y2="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        <svg viewBox="0 0 24 24" class="moon" aria-hidden="true">
+          <path d="M21 14.5A9.5 9.5 0 0 1 9.5 3 9.5 9.5 0 1 0 21 14.5Z" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="Open navigation menu"
+        aria-controls="sml-drawer"
+        aria-expanded="false"
+        id="sml-menu-btn"
+      >
+        <svg id="sml-icon-ham" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 6h18M3 12h18M3 18h18" />
         </svg>
       </button>
     </div>
   </div>
 </header>
-
-<div
-  id="sml-backdrop"
-  aria-hidden="true"
-  class="fixed inset-0 z-40 bg-black/50"
-  style="display: none; opacity: 0; transition: opacity 0.3s ease-in-out;"
-></div>
-
-<div
-  id="sml-drawer"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Navigation menu"
-  aria-hidden="true"
-  inert
-  class="fixed right-0 top-0 z-50 flex h-full w-72 flex-col"
-  style="background: var(--color-bg-elevated); border-left: 1px solid var(--color-border); transform: translateX(100%); transition: transform 0.3s ease-in-out;"
->
-  <div class="flex shrink-0 items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
-    <a href="/" class="inline-flex items-center text-xl no-underline">
-      <span class="font-light text-[var(--color-text)]">Seeing</span><span class="font-bold tracking-tight text-[var(--color-accent-text)]">ML</span>
-    </a>
-    <button
-      id="sml-drawer-close"
-      type="button"
-      aria-label="Close navigation menu"
-      class="flex h-11 w-11 items-center justify-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
-    >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <line x1="3" y1="3" x2="13" y2="13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-        <line x1="13" y1="3" x2="3"  y2="13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+<dialog id="sml-drawer" aria-label="Site navigation">
+  <div class="bar">
+    <Logo />
+    <button type="button" id="sml-drawer-close" aria-label="Close navigation menu" autofocus>
+      <svg id="sml-icon-x" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m5 5 14 14M5 19 19 5" />
       </svg>
     </button>
   </div>
-
-  <div class="flex-1 overflow-y-auto">
-    <p class="px-5 pb-2 pt-6 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
-      Navigate
-    </p>
-    <nav aria-label="Mobile main navigation">
-      {navLinks.map(({ href, label }) => (
-        <a
-          href={href}
-          data-drawer-close=""
-          class={`block w-full px-5 py-3 text-base transition-colors hover:bg-[var(--color-bg-subtle)] ${
-            path.startsWith(href)
-              ? 'text-[var(--color-accent-text)]'
-              : 'text-[var(--color-text)]'
-          }`}
-        >
-          {label}
-        </a>
-      ))}
-    </nav>
-
-    <p class="px-5 pb-2 pt-6 text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-subtle)]">
-      Jump Straight In
-    </p>
-
-    <a
-      href="/learn/linear-regression/"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-accent);"
-    >
-      <span>Linear Regression</span>
-      <span
-        class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-accent-text)]"
-        style="background: color-mix(in srgb, var(--color-accent) 16%, transparent);"
-      >Start</span>
-    </a>
-
-    <a
-      href="/tools/llm-vram-calculator/"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-7);"
-    >
-      <span>LLM VRAM Calculator</span>
-      <span
-        class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-domain-7)]"
-        style="background: color-mix(in srgb, var(--color-domain-7) 16%, transparent);"
-      >Tool</span>
-    </a>
-
-    <a
-      href="/tools/llm-rig-lab/"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-5);"
-    >
-      <span>LLM Simulation Lab</span>
-      <span
-        class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-domain-5)]"
-        style="background: color-mix(in srgb, var(--color-domain-5) 16%, transparent);"
-      >Tool</span>
-    </a>
-
-    <a
-      href="/tools/confusion-matrix-calculator/"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-4);"
-    >
-      <span>Confusion Matrix Calculator</span>
-      <span
-        class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-domain-4)]"
-        style="background: color-mix(in srgb, var(--color-domain-4) 16%, transparent);"
-      >Tool</span>
-    </a>
-
-    <a
-      href="/learn/#how-machines-learn"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-1);"
-    >
-      <span>How Machines Learn</span>
-    </a>
-
-    <a
-      href="/learn/#working-with-data"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-2);"
-    >
-      <span>Working With Data</span>
-    </a>
-
-    <a
-      href="/learn/#core-ml-models"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-3);"
-    >
-      <span>Core ML Models</span>
-    </a>
-
-    <a
-      href="/learn/#neural-networks-deep-learning"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-5);"
-    >
-      <span>Neural Networks &amp; Deep Learning</span>
-    </a>
-
-    <a
-      href="/learn/#modern-ai-llms"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-7);"
-    >
-      <span>Modern AI &amp; LLMs</span>
-    </a>
-
-    <a
-      href="/learn/#math-toolkit"
-      data-drawer-close=""
-      class="flex items-center gap-2 px-5 py-3 text-sm text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-      style="border-left: 3px solid var(--color-domain-4);"
-    >
-      <span>Visual Math Toolkit</span>
-    </a>
-  </div>
-
-  <div class="shrink-0 border-t border-[var(--color-border-subtle)] px-5 pb-8 pt-4">
-    <a
-      href="/learn/linear-regression/"
-      data-drawer-close=""
-      class="block w-full rounded-lg bg-[var(--color-accent)] py-3 text-center text-sm font-semibold text-white transition-opacity hover:opacity-90"
-    >
-      Try Linear Regression →
-    </a>
-  </div>
-</div>
-
-<script is:inline>
-  (function () {
-    var backdrop = document.getElementById('sml-backdrop');
-    var drawer   = document.getElementById('sml-drawer');
-    var menuBtn  = document.getElementById('sml-menu-btn');
-    var closeBtn = document.getElementById('sml-drawer-close');
-    var iconHam  = document.getElementById('sml-icon-ham');
-    var iconX    = document.getElementById('sml-icon-x');
-
-    function openDrawer() {
-      drawer.removeAttribute('inert');
-      backdrop.style.display = 'block';
-      requestAnimationFrame(function () {
-        backdrop.style.opacity   = '1';
-        drawer.style.transform   = 'translateX(0)';
-      });
-      menuBtn.setAttribute('aria-expanded', 'true');
-      menuBtn.setAttribute('aria-label', 'Close navigation menu');
-      drawer.setAttribute('aria-hidden', 'false');
-      backdrop.setAttribute('aria-hidden', 'false');
-      document.body.style.overflow = 'hidden';
-      iconHam.style.display = 'none';
-      iconX.style.display   = 'block';
-      closeBtn.focus();
-    }
-
-    function closeDrawer() {
-      drawer.setAttribute('inert', '');
-      backdrop.style.opacity = '0';
-      drawer.style.transform = 'translateX(100%)';
-      menuBtn.setAttribute('aria-expanded', 'false');
-      menuBtn.setAttribute('aria-label', 'Open navigation menu');
-      drawer.setAttribute('aria-hidden', 'true');
-      backdrop.setAttribute('aria-hidden', 'true');
-      document.body.style.overflow = '';
-      iconHam.style.display = 'block';
-      iconX.style.display   = 'none';
-      setTimeout(function () { backdrop.style.display = 'none'; }, 300);
-    }
-
-    menuBtn.addEventListener('click', openDrawer);
-    closeBtn.addEventListener('click', function () { closeDrawer(); menuBtn.focus(); });
-    backdrop.addEventListener('click', closeDrawer);
-
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && drawer.getAttribute('aria-hidden') === 'false') {
-        closeDrawer();
-        menuBtn.focus();
-      }
-    });
-
-    drawer.querySelectorAll('[data-drawer-close]').forEach(function (el) {
-      el.addEventListener('click', closeDrawer);
-    });
-  })();
+  <nav aria-label="Mobile main navigation">
+    {navLinks.map(([href, label]) => (
+      <a href={href} aria-current={here(href)}>
+        {label}
+      </a>
+    ))}
+  </nav>
+  <nav aria-label="Learning paths">
+    {DOMAINS.map((d) => (
+      <a href={`/learn/#${d.slug}`}>{d.title}</a>
+    ))}
+  </nav>
+  <nav aria-label="Calculators">
+    <a href="/tools/llm-vram-calculator/">LLM VRAM Calculator</a>
+    <a href="/tools/llm-rig-lab/">LLM Simulation Lab</a>
+    <a href="/tools/confusion-matrix-calculator/">Confusion Matrix Calculator</a>
+  </nav>
+</dialog>
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>('#theme-mode')!;
+  const setTheme = (light: boolean) => {
+    document.documentElement.classList.toggle('light-theme', light);
+    document
+      .querySelector('meta[name="color-scheme"]')
+      ?.setAttribute('content', light ? 'light' : 'dark');
+    toggle.title = 'Switch to ' + (light ? 'dark' : 'light') + ' theme';
+    toggle.setAttribute('aria-label', toggle.title);
+  };
+  setTheme(document.documentElement.classList.contains('light-theme'));
+  toggle.addEventListener('click', () => {
+    const next = !document.documentElement.classList.contains('light-theme');
+    setTheme(next);
+    try {
+      localStorage.setItem('seeingml-theme', next ? 'light' : 'dark');
+    } catch {}
+  });
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'seeingml-theme') setTheme(e.newValue === 'light');
+  });
+  const menu = document.querySelector<HTMLDialogElement>('#sml-drawer')!;
+  const open = document.getElementById('sml-menu-btn')!;
+  open.addEventListener('click', () => {
+    menu.showModal();
+    open.setAttribute('aria-expanded', 'true');
+  });
+  menu.addEventListener('close', () => open.setAttribute('aria-expanded', 'false'));
+  menu.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('a,button') || e.clientX < menu.getBoundingClientRect().left)
+      menu.close();
+  });
+  matchMedia('(min-width: 761px)').addEventListener('change', (e) => {
+    if (e.matches) menu.close();
+  });
 </script>
+<style>
+  .site-head {
+    position: fixed;
+    z-index: 50;
+    inset: 0 0 auto;
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-bg);
+  }
+  .bar,
+  .actions,
+  nav,
+  .actions a,
+  button {
+    display: flex;
+    align-items: center;
+  }
+  .bar {
+    height: 55px;
+    justify-content: space-between;
+  }
+  .guide-bar {
+    padding-inline: min(1.5rem, 6.25vw);
+  }
+  @media (min-width: 761px) {
+    .guide-bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      justify-items: start;
+      padding-inline: 1.5rem;
+    }
+    .site-head .guide-bar nav {
+      padding-right: 0;
+    }
+    .guide-bar .actions {
+      justify-self: end;
+    }
+  }
+  @media (min-width: 1024px) {
+    .guide-bar {
+      padding-inline: 1.8rem;
+    }
+  }
+  .site-head nav {
+    gap: 32px;
+    margin-inline: auto;
+    padding-right: 34px;
+  }
+  nav a {
+    padding: 12px 0;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-weight: 510;
+    text-decoration: none;
+  }
+  nav a:hover,
+  nav a[aria-current],
+  .actions a:hover,
+  button:hover {
+    color: var(--ink-accent);
+  }
+  .actions {
+    gap: 4px;
+  }
+  .actions a,
+  button {
+    width: 40px;
+    height: 40px;
+    justify-content: center;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    border-radius: 50%;
+  }
+  .actions a:hover,
+  button:hover {
+    background: var(--color-bg-elevated);
+  }
+  svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .moon,
+  :global(.light-theme) .sun,
+  #sml-menu-btn {
+    display: none;
+  }
+  :global(.light-theme) .moon {
+    display: block;
+  }
+  dialog {
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    max-height: 100%;
+    height: 100%;
+    width: min(94vw, 370px);
+    overflow-y: auto;
+    padding: 0 22px;
+    color: var(--color-text);
+    background: var(--color-bg);
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: #0008;
+  }
+  dialog nav {
+    align-items: stretch;
+    flex-direction: column;
+    padding-block: 12px;
+    border-top: 1px solid var(--reading-line);
+  }
+  dialog nav a {
+    padding: 11px 0;
+  }
+  :global(html:has(#sml-drawer[open])) {
+    overflow: hidden;
+  }
+  @media (max-width: 760px) {
+    .site-head nav {
+      display: none;
+    }
+    #sml-menu-btn {
+      display: flex;
+    }
+  }
+</style>

@@ -56,8 +56,8 @@ export function WhyScaleMattersLab() {
   const searchRadius = Number(Math.min(pxDistB, pxDistC).toFixed(1));
 
   const reaction = scaled
-    ? `Now Age and Salary share a fair 1:1 box! Candidate C (29 yrs, £58k) snaps right next to you at just ${dC.toFixed(2)} units away, easily beating 62-year-old Candidate B (${dB.toFixed(2)} units). Scaling restored common sense!`
-    : `Without scaling, pounds stretch the Salary axis so wide that Age gets squashed nearly flat! Straight-line distance claims 62-year-old Candidate B (distance ${Math.round(dB).toLocaleString()}) is 15x closer to you than 29-year-old Candidate C (distance ${Math.round(dC).toLocaleString()}). Click "Scaled (Fair Units)" to fix the geometry!`;
+    ? `Candidate C is ${dC.toFixed(2)} standardized units away and B is ${dB.toFixed(2)} away. Does this ranking suit your recommendation task?`
+    : `B is ${dB.toFixed(1)} raw units away and C is ${dC.toFixed(1)} away. The salary difference dominates. What happens if one unit measures a standard deviation?`;
 
   return (
     <div className="my-8 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
@@ -101,16 +101,14 @@ export function WhyScaleMattersLab() {
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
-            Scaled (Fair Units)
+            Scaled
           </button>
         </div>
       </div>
 
       {/* Guided prompt */}
       <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg)]/60 px-5 py-2 text-xs text-[var(--color-text-muted)]">
-        {scaled
-          ? 'Both clues now share equal visual footing (1:1 square). Toggle back anytime to see the unscaled distortion.'
-          : 'Step 1: Notice how raw pounds squash Age into a thin strip so B sits inside your search circle. Step 2: Click "Scaled (Fair Units)".'}
+        Use 12 years and £18,000 as the standard deviations. Compare the same three people in both views.
       </div>
 
       {/* SVG Map */}
