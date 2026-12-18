@@ -8,6 +8,7 @@
 // (Gemma 3/4, Mistral), Hybrid SSM/Linear Attention (Nemotron-H, Granite 4 H, Qwen3-Next/3.5,
 // Jamba, LFM2/3, Kimi Linear), and exact safetensors total parameter counts from the HF Hub API.
 
+import { decodeObject, fetchImportJson, fetchRange, withDeadline } from './hfImportReader';
 import {
   round1,
   round2,
@@ -71,6 +72,7 @@ export interface HfParseResult {
   readonly detectedQuantId?: QuantId;
   readonly detectedLabQuantId?: LabQuantId;
   readonly detectedNotes: readonly string[];
+  readonly estimateNotice?: string;
 }
 
 function num(v: unknown): number | undefined {
@@ -2035,20 +2037,6 @@ export function parseHuggingFaceConfigJson(
   };
 }
 
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function runBatched<T, R>(
   items: readonly T[],
   batchSize: number,
@@ -2063,69 +2051,64 @@ async function runBatched<T, R>(
   return results;
 }
 
-/**
- * Fetches safetensors JSON headers across all shards via tiny HTTP Range requests (CORS-enabled on HF CDN).
- * Strictly bounded by shard count (<= 50) and cumulative header size (<= 2.5 MB) so giant NVFP4 multi-MB headers
- * never waste bandwidth while standard checkpoints (e.g. Qwen4-35B-A3B: 66 KB total, Gemma-4-E4B: 281 KB) get
- * 100% exact 4-bucket classification in a few hundred milliseconds.
- */
+function isTensorMetadata(value: unknown): value is SafetensorsTensorMeta {
+  const tensor = asObj(value);
+  if (typeof tensor?.dtype !== 'string' || !Array.isArray(tensor.shape)) return false;
+  if (!tensor.shape.every((dim) => Number.isSafeInteger(dim) && dim >= 0)) return false;
+  const offsets = tensor.data_offsets;
+  return offsets === undefined || (
+    Array.isArray(offsets) && offsets.length === 2 && offsets.every(Number.isSafeInteger) &&
+    offsets[0] >= 0 && offsets[1] >= offsets[0]
+  );
+}
+
+// At most four concurrent requests and 50 shards. Read every length prefix
+// before requesting any header so we can enforce the aggregate budget.
 async function fetchAllSafetensorsHeaders(
-  repoId: string,
+  baseUrl: string,
   shardFilenames: readonly string[],
+  importSignal: AbortSignal,
 ): Promise<Record<string, SafetensorsTensorMeta> | undefined> {
-  if (shardFilenames.length === 0 || shardFilenames.length > 50) return undefined;
-
-  const MAX_SINGLE_HEADER_BYTES = 1_500_000;
-  const MAX_TOTAL_HEADER_BYTES = 2_500_000;
-
+  if (importSignal.aborted || shardFilenames.length === 0 || shardFilenames.length > 50) return undefined;
+  const group = new AbortController();
+  const stop = () => group.abort();
+  importSignal.addEventListener('abort', stop, { once: true });
+  const signal = group.signal;
   try {
-    const headerLens = await runBatched(shardFilenames, 12, async (filename) => {
-      const url = `https://huggingface.co/${repoId}/resolve/main/${filename}`;
-      const res = await fetchWithTimeout(
-        url,
-        { mode: 'cors', headers: { Range: 'bytes=0-7' } },
-        4000,
-      );
-      if (!res.ok && res.status !== 206) return -1;
-      const buf = await res.arrayBuffer();
-      if (buf.byteLength < 8) return -1;
-      const len = Number(new DataView(buf).getBigUint64(0, true));
-      return Number.isFinite(len) && len > 0 && len <= MAX_SINGLE_HEADER_BYTES ? len : -1;
+    const shards = await runBatched(shardFilenames, 4, async (filename) => {
+      const url = baseUrl + filename.split('/').map(encodeURIComponent).join('/');
+      const { bytes, total } = await fetchRange(url, signal, 0, 8);
+      const size = Number(new DataView(bytes.buffer).getBigUint64(0, true));
+      if (size <= 0 || size > 1_500_000 || (total !== undefined && size + 8 > total)) {
+        throw new Error('Invalid header length');
+      }
+      return { url, size, total };
     });
+    if (shards.reduce((sum, shard) => sum + shard.size, 0) > 2_500_000) return undefined;
 
-    if (headerLens.some((len) => len <= 0)) return undefined;
-    const totalHeaderBytes = headerLens.reduce((sum, len) => sum + len, 0);
-    if (totalHeaderBytes > MAX_TOTAL_HEADER_BYTES) return undefined;
-
-    const shardHeaders = await runBatched(
-      shardFilenames.map((filename, idx) => ({ filename, len: headerLens[idx] })),
-      10,
-      async ({ filename, len }) => {
-        const url = `https://huggingface.co/${repoId}/resolve/main/${filename}`;
-        const res = await fetchWithTimeout(
-          url,
-          { mode: 'cors', headers: { Range: `bytes=8-${7 + len}` } },
-          6000,
-        );
-        if (!res.ok && res.status !== 206) return null;
-        const parsed = asObj(await res.json());
-        return parsed as Record<string, SafetensorsTensorMeta> | null;
-      },
-    );
-
-    if (shardHeaders.some((h) => !h)) return undefined;
-
-    const merged: Record<string, SafetensorsTensorMeta> = {};
-    for (const shard of shardHeaders) {
-      if (!shard) continue;
-      for (const [k, v] of Object.entries(shard)) {
-        if (k === '__metadata__') continue;
-        merged[k] = v;
+    const headers = await runBatched(shards, 4, async ({ url, size, total }) => {
+      const body = await fetchRange(url, signal, 8, size);
+      if (total !== undefined && body.total !== undefined && body.total !== total) {
+        throw new Error('Shard size changed during import');
+      }
+      return decodeObject(body.bytes);
+    });
+    const merged: Record<string, SafetensorsTensorMeta> = Object.create(null);
+    for (const shard of headers) {
+      for (const [name, value] of Object.entries(shard)) {
+        if (name === '__metadata__') continue;
+        if (name in merged || !isTensorMetadata(value)) return undefined;
+        merged[name] = value;
       }
     }
     return Object.keys(merged).length > 0 ? merged : undefined;
   } catch {
     return undefined;
+  } finally {
+    // Promise.all rejects on the first failure. Cancel the remaining readers
+    // before an optional index lookup, without cancelling the whole import.
+    importSignal.removeEventListener('abort', stop);
+    stop();
   }
 }
 
@@ -2134,26 +2117,24 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
   if (!checked.ok) {
     throw new Error(checked.error);
   }
-  const repoId = checked.repoId;
+  return withDeadline(12_000, (signal) => loadConfig(checked.repoId, signal));
+}
 
-  const configUrl = `https://huggingface.co/${repoId}/raw/main/config.json`;
+async function loadConfig(repoId: string, signal: AbortSignal): Promise<HfParseResult> {
+  // Give the optional repository lookup only part of the total deadline. Pin
+  // config and tensor reads to the same revision whenever the Hub gives us one.
   const apiUrl = `https://huggingface.co/api/models/${repoId}?blobs=true`;
-
-  const [configSettled, apiSettled] = await Promise.allSettled([
-    fetch(configUrl, { mode: 'cors' }),
-    fetch(apiUrl, { mode: 'cors' }),
-  ]);
-
-  if (configSettled.status === 'rejected') {
-    throw new Error(
-      'Could not reach Hugging Face directly (network or CORS blocked). Click "Paste config.json instead" below to import manually.',
-    );
-  }
-
-  const response = configSettled.value;
-  const apiOk = apiSettled.status === 'fulfilled' && apiSettled.value.ok;
+  const apiJson = await withDeadline(3_000, async (lookupSignal) =>
+    (await fetchImportJson(apiUrl, lookupSignal, 4_000_000)).data,
+  ).catch(() => undefined);
+  const revision = typeof apiJson?.sha === 'string' && /^[a-f0-9]{40}$/i.test(apiJson.sha)
+    ? apiJson.sha : 'main';
+  const rawUrl = `https://huggingface.co/${repoId}/raw/${revision}/`;
+  const response = await fetchImportJson(rawUrl + 'config.json', signal, 2_000_000).catch(() => {
+    throw new Error('Could not read config.json from Hugging Face. Paste config.json below to import manually.');
+  });
   if (response.status === 401 || response.status === 403) {
-    if (apiOk) {
+    if (apiJson) {
       throw new Error(
         `Repo "${repoId}" is gated on Hugging Face. Open its Files and versions tab, copy config.json, and use "Paste config.json instead" below.`,
       );
@@ -2162,56 +2143,49 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
       `Model "${repoId}" was not found on Hugging Face (or is private). Double-check the Repo ID using the copy icon next to the model title on Hugging Face.`,
     );
   }
+  const siblings = Array.isArray(apiJson?.siblings)
+    ? apiJson.siblings.filter((file): file is Record<string, unknown> => Boolean(asObj(file)))
+    : [];
   if (response.status === 404) {
-    if (apiOk && apiSettled.status === 'fulfilled') {
-      try {
-        const apiJson = (await apiSettled.value.json()) as Record<string, unknown>;
-        const siblings = Array.isArray(apiJson.siblings)
-          ? (apiJson.siblings as Record<string, unknown>[])
-          : [];
-        const ggufFiles = siblings.filter(
-          (s) => typeof s.rfilename === 'string' && s.rfilename.toLowerCase().endsWith('.gguf'),
+    if (apiJson) {
+      const ggufFiles = siblings.filter(
+        (s) => typeof s.rfilename === 'string' && s.rfilename.toLowerCase().endsWith('.gguf'),
+      );
+      const cardData = asObj(apiJson.cardData);
+      const rawBaseModel = cardData?.base_model;
+      const baseModelId =
+        typeof rawBaseModel === 'string'
+          ? rawBaseModel
+          : Array.isArray(rawBaseModel) && typeof rawBaseModel[0] === 'string'
+            ? rawBaseModel[0]
+            : undefined;
+      if (ggufFiles.length > 0) {
+        const sampleFiles = ggufFiles
+          .slice(0, 3)
+          .map((f) => {
+            const name = String(f.rfilename).split('/').pop() ?? String(f.rfilename);
+            const lfs = asObj(f.lfs);
+            const sz = posNum(f.size) ?? posNum(lfs?.size);
+            return sz ? `${name} (${round1(sz / 1024 ** 3)} GiB)` : name;
+          })
+          .join(', ');
+        const baseHint = baseModelId
+          ? ` Paste its base model Repo ID "${baseModelId}" to load the architecture, then select your GGUF quant.`
+          : ' Paste the base model Repo ID instead to load the architecture, then select your GGUF quant.';
+        throw new Error(
+          `Repo "${repoId}" is a GGUF-only repo (${ggufFiles.length} GGUF file${ggufFiles.length > 1 ? 's' : ''}, e.g. ${sampleFiles}) with no config.json.${baseHint}`,
         );
-        const cardData = asObj(apiJson.cardData);
-        const rawBaseModel = cardData?.base_model;
-        const baseModelId =
-          typeof rawBaseModel === 'string'
-            ? rawBaseModel
-            : Array.isArray(rawBaseModel) && typeof rawBaseModel[0] === 'string'
-              ? rawBaseModel[0]
-              : undefined;
-        if (ggufFiles.length > 0) {
-          const sampleFiles = ggufFiles
-            .slice(0, 3)
-            .map((f) => {
-              const name = String(f.rfilename).split('/').pop() ?? String(f.rfilename);
-              const lfs = asObj(f.lfs);
-              const sz = posNum(f.size) ?? posNum(lfs?.size);
-              return sz ? `${name} (${round1(sz / 1024 ** 3)} GiB)` : name;
-            })
-            .join(', ');
-          const baseHint = baseModelId
-            ? ` Paste its base model Repo ID "${baseModelId}" to load the architecture, then select your GGUF quant.`
-            : ' Paste the base model Repo ID instead to load the architecture, then select your GGUF quant.';
-          throw new Error(
-            `Repo "${repoId}" is a GGUF-only repo (${ggufFiles.length} GGUF file${ggufFiles.length > 1 ? 's' : ''}, e.g. ${sampleFiles}) with no config.json.${baseHint}`,
-          );
-        }
-      } catch (innerErr) {
-        if (innerErr instanceof Error && innerErr.message.includes('GGUF-only repo')) {
-          throw innerErr;
-        }
       }
     }
     throw new Error(
       `No config.json found in "${repoId}". If this is a GGUF-only repo, paste the base model Repo ID instead (or use "Paste config.json instead" below).`,
     );
   }
-  if (!response.ok) {
-    throw new Error(`Hugging Face returned HTTP ${response.status} for "${repoId}".`);
+  if (!response.data) {
+    throw new Error(`Hugging Face returned HTTP ${response.status} for "${repoId}". Paste config.json below.`);
   }
 
-  const json = (await response.json()) as Record<string, unknown>;
+  const json = response.data;
   const rootObj = asObj(json);
   const nestedCfg =
     asObj(rootObj?.language_config) ??
@@ -2222,17 +2196,13 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
   );
 
   let hubMeta: HfHubMetadata | undefined;
-  if (apiSettled.status === 'fulfilled' && apiSettled.value.ok) {
+  if (apiJson) {
     try {
-      const apiJson = (await apiSettled.value.json()) as Record<string, unknown>;
       const st = asObj(apiJson.safetensors);
       const stTotal = posNum(st?.total);
       const stParams = asObj(st?.parameters) as Record<string, number> | null;
 
       // Exact summed safetensors byte size from HF Hub blobs metadata (prefers root shards over /original duplicates)
-      const siblings = Array.isArray(apiJson.siblings)
-        ? (apiJson.siblings as Record<string, unknown>[])
-        : [];
       const allStFiles = siblings.filter(
         (s) => typeof s.rfilename === 'string' && s.rfilename.endsWith('.safetensors'),
       );
@@ -2254,26 +2224,19 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
         const qSize = posNum(quantFile.size) ?? posNum(asObj(quantFile.lfs)?.size) ?? 0;
         if (qSize <= 8_000_000) {
           try {
-            const qRes = await fetch(
-              `https://huggingface.co/${repoId}/raw/main/hf_quant_config.json`,
-              { mode: 'cors' },
-            );
-            if (qRes.ok) {
-              const qJson = asObj(await qRes.json());
-              if (qJson) hfQuantConfig = qJson;
-            }
+            hfQuantConfig = (await fetchImportJson(rawUrl + 'hf_quant_config.json', signal, 8_000_000)).data;
           } catch {
             // Optional fallback metadata
           }
         }
       }
 
-      // Range-fetch safetensors headers when bounded (<= 50 shards & <= 2.5 MB cumulative header size)
-      // for 100% exact 4-bucket classification (sparse lookup tables, non-layer, exact per-layer weights, other).
       const shardFilenames = targetStFiles
         .map((f) => (typeof f.rfilename === 'string' ? f.rfilename : ''))
         .filter(Boolean);
-      const safetensorsHeader = await fetchAllSafetensorsHeaders(repoId, shardFilenames);
+      const safetensorsHeader = await fetchAllSafetensorsHeaders(
+        `https://huggingface.co/${repoId}/resolve/${revision}/`, shardFilenames, signal,
+      );
 
       // If headers were skipped (e.g. > 2.5 MB giant NVFP4 headers) and still no quant config while U8 exists,
       // inspect small model.safetensors.index.json for *_weight_scale_2 patterns.
@@ -2284,12 +2247,10 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
         const idxSize = idxFile ? posNum(idxFile.size) ?? posNum(asObj(idxFile.lfs)?.size) ?? 0 : 0;
         if (idxFile && !idxFile.lfs && idxSize > 0 && idxSize <= 5_000_000) {
           try {
-            const idxRes = await fetch(
-              `https://huggingface.co/${repoId}/raw/main/model.safetensors.index.json`,
-              { mode: 'cors' },
-            );
-            if (idxRes.ok) {
-              const idxJson = asObj(await idxRes.json());
+            const idxJson = (await fetchImportJson(
+              rawUrl + 'model.safetensors.index.json', signal, 5_000_000,
+            )).data;
+            if (idxJson) {
               const wm = asObj(idxJson?.weight_map);
               if (wm) safetensorsTensorNames = Object.keys(wm);
               const idxMeta = asObj(idxJson?.metadata);
@@ -2324,5 +2285,10 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
     }
   }
 
-  return parseHuggingFaceConfigJson(json, repoId, hubMeta);
+  const parsed = parseHuggingFaceConfigJson(json, repoId, hubMeta);
+  if (hubMeta?.safetensorsHeader) return parsed;
+  const estimateNotice = hubMeta
+    ? 'Tensor headers unavailable. Estimates use config.json and Hub metadata.'
+    : 'Tensor headers unavailable. Estimates use config.json only.';
+  return { ...parsed, estimateNotice, detectedNotes: [estimateNotice, ...parsed.detectedNotes] };
 }

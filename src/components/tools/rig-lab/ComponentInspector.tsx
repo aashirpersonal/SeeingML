@@ -47,6 +47,7 @@ import {
   type OptimalRecipe,
   type RuntimeComparisonRow,
 } from '@lib/utils/rigSolver';
+import type { HfParseResult } from '@lib/utils/hfConfigParser';
 import type { InspectorTarget } from './RigWorkbenchCanvas';
 
 export type InspectorTab = 'overview' | 'runtimes' | 'tune';
@@ -475,6 +476,7 @@ export function ComponentInspector({
   const [pasteJson, setPasteJson] = useState('');
   const [hfLoading, setHfLoading] = useState(false);
   const [hfError, setHfError] = useState('');
+  const [hfEstimate, setHfEstimate] = useState<HfParseResult>();
 
   const activeSim = activeRecipe?.simulation ?? null;
   const placement = useMemo(() => (activeSim ? classifyRigPlacement(activeSim) : null), [activeSim]);
@@ -900,6 +902,12 @@ export function ComponentInspector({
     });
   };
 
+  const applyHfModel = (res: HfParseResult) => {
+    setHfEstimate(undefined);
+    onImportCustomModel(res.spec, res.maxContext);
+    onCloseEditor();
+  };
+
   const handleHfFetch = async (overrideRepo?: string) => {
     const raw = (overrideRepo ?? hfRepoInput).trim();
     if (!raw) {
@@ -907,6 +915,7 @@ export function ComponentInspector({
       return;
     }
     setHfError('');
+    setHfEstimate(undefined);
     setHfLoading(true);
     try {
       const { fetchHuggingFaceConfig, validateHfRepoInput } = await import(
@@ -918,8 +927,8 @@ export function ComponentInspector({
         return;
       }
       const res = await fetchHuggingFaceConfig(checked.repoId);
-      onImportCustomModel(res.spec, res.maxContext);
-      onCloseEditor();
+      if (res.estimateNotice) setHfEstimate(res);
+      else applyHfModel(res);
     } catch (err) {
       setHfError(err instanceof Error ? err.message : 'Unable to fetch config.json.');
     } finally {
@@ -929,6 +938,7 @@ export function ComponentInspector({
 
   const handleHfPaste = async () => {
     setHfError('');
+    setHfEstimate(undefined);
     if (!pasteJson.trim()) {
       setHfError('Paste config.json contents first.');
       return;
@@ -937,8 +947,7 @@ export function ComponentInspector({
       const parsed = JSON.parse(pasteJson);
       const { parseHuggingFaceConfigJson } = await import('../../../lib/utils/hfConfigParser');
       const res = parseHuggingFaceConfigJson(parsed, hfRepoInput || undefined);
-      onImportCustomModel(res.spec, res.maxContext);
-      onCloseEditor();
+      applyHfModel(res);
     } catch (err) {
       setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax.');
     }
@@ -2763,7 +2772,11 @@ export function ComponentInspector({
                     id={hfRepoInputId}
                     type="text"
                     value={hfRepoInput}
-                    onChange={(e) => setHfRepoInput(e.target.value)}
+                    disabled={hfLoading}
+                    onChange={(e) => {
+                      setHfEstimate(undefined);
+                      setHfRepoInput(e.target.value);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !hfLoading) {
                         e.preventDefault();
@@ -2787,6 +2800,7 @@ export function ComponentInspector({
                     <button
                       key={repo}
                       type="button"
+                      disabled={hfLoading}
                       onClick={() => {
                         setHfRepoInput(repo);
                         void handleHfFetch(repo);
@@ -2811,6 +2825,18 @@ export function ComponentInspector({
                     </span>
                   )}
                 </div>
+                {hfEstimate && (
+                  <div role="status" className="text-xs leading-relaxed text-[var(--color-text)]">
+                    {hfEstimate.estimateNotice}{' '}
+                    <button
+                      type="button"
+                      onClick={() => applyHfModel(hfEstimate)}
+                      className="min-h-[32px] cursor-pointer font-semibold text-[var(--color-accent-text)] underline"
+                    >
+                      Use estimate for {hfEstimate.spec.name}
+                    </button>
+                  </div>
+                )}
                 {showPasteBox && (
                   <div className="flex flex-col gap-1.5">
                     <textarea
@@ -2822,6 +2848,7 @@ export function ComponentInspector({
                     />
                     <button
                       type="button"
+                      disabled={hfLoading}
                       onClick={() => void handleHfPaste()}
                       className="min-h-[28px] self-start cursor-pointer rounded-lg bg-[var(--color-accent)] px-3 text-[11px] font-semibold text-white"
                     >

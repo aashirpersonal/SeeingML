@@ -29,6 +29,7 @@ import {
   type RigGpuSlot,
   type RigSpec,
 } from '@lib/utils/rigPhysicsEngine';
+import type { HfParseResult } from '@lib/utils/hfConfigParser';
 import type { SnappedPartsState } from './RigWorkbenchCanvas';
 
 export type SetupStep = 1 | 2 | 3 | 4;
@@ -377,6 +378,7 @@ export function RigSetupWizard({
   const [pasteJson, setPasteJson] = useState('');
   const [hfLoading, setHfLoading] = useState(false);
   const [hfError, setHfError] = useState('');
+  const [hfEstimate, setHfEstimate] = useState<HfParseResult>();
 
   // Track transition direction cleanly for smooth slide+fade animations
   const prevNavRef = useRef<{ step: SetupStep; cat: SystemCategory }>({
@@ -897,9 +899,17 @@ export function RigSetupWizard({
     onComplete();
   };
 
+  const applyHfModel = (res: HfParseResult) => {
+    setHfEstimate(undefined);
+    onImportCustomModel(res.spec, res.maxContext);
+    onChangeSnapped({ cpu: true, gpus: true, ramAndStorage: true, model: true });
+    onComplete();
+  };
+
   // Strict dynamic import ONLY on Hugging Face submit
   const handleHfFetch = async () => {
     setHfError('');
+    setHfEstimate(undefined);
     setHfLoading(true);
     try {
       const { fetchHuggingFaceConfig, validateHfRepoInput } = await import(
@@ -911,14 +921,8 @@ export function RigSetupWizard({
         return;
       }
       const res = await fetchHuggingFaceConfig(checked.repoId);
-      onImportCustomModel(res.spec, res.maxContext);
-      onChangeSnapped({
-        cpu: true,
-        gpus: true,
-        ramAndStorage: true,
-        model: true,
-      });
-      onComplete();
+      if (res.estimateNotice) setHfEstimate(res);
+      else applyHfModel(res);
     } catch (err) {
       setHfError(
         err instanceof Error ? err.message : 'Unable to load Hugging Face model config.',
@@ -930,6 +934,7 @@ export function RigSetupWizard({
 
   const handleHfPaste = async () => {
     setHfError('');
+    setHfEstimate(undefined);
     if (!pasteJson.trim()) {
       setHfError('Paste config.json contents first.');
       return;
@@ -938,14 +943,7 @@ export function RigSetupWizard({
       const parsed = JSON.parse(pasteJson);
       const { parseHuggingFaceConfigJson } = await import('../../../lib/utils/hfConfigParser');
       const res = parseHuggingFaceConfigJson(parsed, hfInput || undefined);
-      onImportCustomModel(res.spec, res.maxContext);
-      onChangeSnapped({
-        cpu: true,
-        gpus: true,
-        ramAndStorage: true,
-        model: true,
-      });
-      onComplete();
+      applyHfModel(res);
     } catch (err) {
       setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax.');
     }
@@ -2107,7 +2105,11 @@ export function RigSetupWizard({
                     id={hfRepoId}
                     type="text"
                     value={hfInput}
-                    onChange={(e) => setHfInput(e.target.value)}
+                    disabled={hfLoading}
+                    onChange={(e) => {
+                      setHfEstimate(undefined);
+                      setHfInput(e.target.value);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !hfLoading) {
                         e.preventDefault();
@@ -2140,6 +2142,18 @@ export function RigSetupWizard({
                     </span>
                   )}
                 </div>
+                {hfEstimate && (
+                  <div role="status" className="text-xs leading-relaxed text-[var(--color-text)]">
+                    {hfEstimate.estimateNotice}{' '}
+                    <button
+                      type="button"
+                      onClick={() => applyHfModel(hfEstimate)}
+                      className="min-h-[32px] cursor-pointer font-semibold text-[var(--color-accent-text)] underline"
+                    >
+                      Use estimate for {hfEstimate.spec.name}
+                    </button>
+                  </div>
+                )}
                 {showPasteJson && (
                   <div className="flex flex-col gap-1.5">
                     <textarea
@@ -2151,6 +2165,7 @@ export function RigSetupWizard({
                     />
                     <button
                       type="button"
+                      disabled={hfLoading}
                       onClick={() => void handleHfPaste()}
                       className="min-h-[28px] self-start cursor-pointer rounded-lg bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
                     >
