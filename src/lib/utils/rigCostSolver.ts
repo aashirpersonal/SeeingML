@@ -9,6 +9,16 @@
 // Zero React or DOM imports so Node SSR, tests, and browser hydration stay identical.
 
 import {
+  compareCostSchedules,
+  HOURS_PER_MONTH,
+  PROJECTION_MONTHS,
+  purchaseCostAtMonth,
+  rentalSchedule,
+  type CostCrossing,
+  type TcoCurvePoint,
+} from '../inference/costSchedule';
+export type { TcoCurvePoint } from '../inference/costSchedule';
+import {
   formatContextLabel,
   getGpuPreset,
   round1,
@@ -16,10 +26,7 @@ import {
   round3,
   type ModelPreset,
 } from './llmVramEngine';
-import type {
-  RigSimulationResult,
-  SpeculativeWorkload,
-} from './rigPhysicsEngine';
+import type { RigSimulationResult, SpeculativeWorkload } from './rigPhysicsEngine';
 import {
   buildWhyItWon,
   getQualityTierLabel,
@@ -33,7 +40,6 @@ import {
   RETAIL_HARDWARE_BUILDS,
   VPS_CATALOG,
   VPS_PROVIDERS,
-  computeVpsEffectiveMonthlyUsd,
   getRetailBuildAmazonUrl,
   getVpsPlanUrl,
   getVpsProvider,
@@ -59,6 +65,7 @@ export interface Mode3CostOptions {
   readonly dutyCycleFraction?: number;
   readonly includeElectricity?: boolean;
   readonly pricingMode?: VpsPricingMode;
+  readonly horizonMonths?: number;
   readonly amazonRegion?: AmazonRegionId;
   readonly speculativePreference?: Mode2SpeculativePreference;
   readonly speculativeWorkload?: SpeculativeWorkload;
@@ -74,16 +81,31 @@ export interface ResolvedMode3Options {
   readonly dutyCycleFraction: number;
   readonly includeElectricity: boolean;
   readonly pricingMode: VpsPricingMode;
+  readonly horizonMonths: number;
   readonly amazonRegion: AmazonRegionId;
   readonly speculativePreference: Mode2SpeculativePreference;
   readonly speculativeWorkload: SpeculativeWorkload;
   readonly minQualityFloor: CostQualityFloor;
 }
 
-export interface QualifyingVpsOption {
+type PricingKeys =
+  | 'electricityUsdPerKwh'
+  | 'dutyCycleFraction'
+  | 'includeElectricity'
+  | 'pricingMode'
+  | 'amazonRegion'
+  | 'horizonMonths';
+
+interface CostCandidates {
+  readonly model: ModelPreset;
+  readonly workload: Omit<ResolvedMode3Options, PricingKeys>;
+  readonly rentals: readonly { plan: VpsPlan; winningRecipe: OptimalRecipe }[];
+  readonly purchases: readonly { build: RetailHardwareBuild; winningRecipe: OptimalRecipe }[];
+}
+
+export interface QualifyingVpsOption extends ReturnType<typeof rentalSchedule> {
   readonly plan: VpsPlan;
   readonly provider: VpsProviderMeta;
-  readonly effectiveMonthlyUsd: number;
   readonly standardMonthlyUsd: number;
   readonly promoMonthlyUsd: number | null;
   readonly promoTermMonths: number | null;
@@ -99,17 +121,12 @@ export interface QualifyingRetailOption {
   readonly build: RetailHardwareBuild;
   readonly totalUpfrontUsd: number;
   readonly monthlyElectricityUsd: number;
+  readonly horizonCostUsd: number;
   readonly tco24MonthUsd: number;
   readonly tco36MonthUsd: number;
   readonly amazonUrl: string;
   readonly winningRecipe: OptimalRecipe;
   readonly costPerMillionTokens24MoApprox: number | null;
-}
-
-export interface TcoCurvePoint {
-  readonly month: number;
-  readonly vpsCumulativeUsd: number;
-  readonly retailCumulativeUsd: number;
 }
 
 export interface Mode3CostResult {
@@ -119,13 +136,13 @@ export interface Mode3CostResult {
   readonly fastestVps: QualifyingVpsOption | null;
   readonly bestRetail: QualifyingRetailOption | null;
   readonly breakEvenMonths: number | null;
+  readonly crossover: CostCrossing | null;
   readonly tcoCurve: readonly TcoCurvePoint[];
   readonly qualifyingVpsOptions: readonly QualifyingVpsOption[];
   readonly qualifyingRetailOptions: readonly QualifyingRetailOption[];
   readonly verdictSummary: string;
 }
 
-const HOURS_PER_MONTH = 730;
 const APPROVED_VPS_PROVIDER_IDS = new Set<VpsProviderId>([
   'databasemart',
   'contabo',
@@ -159,9 +176,7 @@ function pickQualifyingRecipeForCost(
       r.simulation.maxSafeContextTokens >= targetContext,
   );
   if (qualifyingTop.length > 0) {
-    qualifyingTop.sort(
-      (a, b) => b.simulation.estimatedTokPerSec - a.simulation.estimatedTokPerSec,
-    );
+    qualifyingTop.sort((a, b) => b.simulation.estimatedTokPerSec - a.simulation.estimatedTokPerSec);
     return qualifyingTop[0];
   }
 
@@ -196,33 +211,11 @@ function pickQualifyingRecipeForCost(
   };
 }
 
-function computeVpsCumulativeAtMonth(
-  plan: VpsPlan,
-  month: number,
-  pricingMode: VpsPricingMode,
-): number {
-  if (month <= 0) return round2(plan.setupFeeUsd);
-  if (
-    pricingMode === 'promo' &&
-    plan.promoMonthlyUsd !== undefined &&
-    plan.promoTermMonths !== undefined &&
-    plan.promoTermMonths > 0
-  ) {
-    const promoMonths = Math.min(month, plan.promoTermMonths);
-    const renewalMonths = Math.max(0, month - promoMonths);
-    return round2(
-      plan.setupFeeUsd +
-        promoMonths * plan.promoMonthlyUsd +
-        renewalMonths * plan.renewalMonthlyUsd,
-    );
-  }
-  return round2(plan.setupFeeUsd + month * plan.monthlyUsd);
-}
-
-export function compareVpsVsBuyNew(
+/** The expensive search depends on workload and hardware, never on prices. */
+export function findCostCandidates(
   model: ModelPreset,
-  opts?: Mode3CostOptions,
-): Mode3CostResult {
+  opts?: Omit<Mode3CostOptions, PricingKeys>,
+): CostCandidates {
   const targetContext = Math.max(
     512,
     Math.min(model.maxContext, Math.round(opts?.targetContext ?? 16384)),
@@ -233,38 +226,21 @@ export function compareVpsVsBuyNew(
     Math.min(targetContext, Math.round(opts?.promptTokens ?? Math.min(2048, targetContext))),
   );
   const batchSize = Math.max(1, Math.round(opts?.batchSize ?? 1));
-  const electricityUsdPerKwh = Math.max(0, opts?.electricityUsdPerKwh ?? 0.16);
-  const dutyCycleFraction = clamp(opts?.dutyCycleFraction ?? 0.25, 0, 1);
-  const includeElectricity = opts?.includeElectricity ?? true;
-  const pricingMode: VpsPricingMode = opts?.pricingMode ?? 'standard';
-  const amazonRegion: AmazonRegionId = opts?.amazonRegion ?? 'us';
   const speculativePreference: Mode2SpeculativePreference = opts?.speculativePreference ?? 'auto';
   const speculativeWorkload: SpeculativeWorkload = opts?.speculativeWorkload ?? 'code';
   const minQualityFloor: CostQualityFloor = opts?.minQualityFloor ?? '4bit';
 
-  const resolvedOpts: ResolvedMode3Options = {
+  const workload = {
     targetContext,
     minTokPerSec,
     promptTokens,
     batchSize,
-    electricityUsdPerKwh,
-    dutyCycleFraction,
-    includeElectricity,
-    pricingMode,
-    amazonRegion,
     speculativePreference,
     speculativeWorkload,
     minQualityFloor,
   };
-
-  const activeSecondsPerMonth = HOURS_PER_MONTH * 3600 * Math.max(0.01, dutyCycleFraction);
-
-  // 1. Evaluate every plan in VPS_CATALOG (strictly our 5 approved providers)
-  const qualifyingVpsOptions: QualifyingVpsOption[] = [];
-  for (const plan of VPS_CATALOG) {
-    if (!APPROVED_VPS_PROVIDER_IDS.has(plan.providerId)) continue;
-
-    const solve = solveOptimalRecipes(plan.rig, model, {
+  function qualify(rig: VpsPlan['rig']): OptimalRecipe | null {
+    const solve = solveOptimalRecipes(rig, model, {
       targetContext,
       promptTokens,
       batchSize,
@@ -273,33 +249,61 @@ export function compareVpsVsBuyNew(
       speculativeWorkload,
       includeAllCandidates: true,
     });
-    const winningRecipe = pickQualifyingRecipeForCost(
-      solve,
-      targetContext,
-      minTokPerSec,
-      minQualityFloor,
-    );
-    if (!winningRecipe) continue;
+    return pickQualifyingRecipeForCost(solve, targetContext, minTokPerSec, minQualityFloor);
+  }
 
-    const standardMonthlyUsd = computeVpsEffectiveMonthlyUsd(plan, 1);
-    const hasPromo =
-      plan.promoMonthlyUsd !== undefined &&
-      plan.promoTermMonths !== undefined &&
-      plan.promoTermMonths > 0;
-    const effectiveMonthlyUsd =
-      pricingMode === 'promo' && hasPromo
-        ? computeVpsEffectiveMonthlyUsd(plan, plan.promoTermMonths!)
-        : standardMonthlyUsd;
+  const rentals = VPS_CATALOG.flatMap((plan) => {
+    if (!APPROVED_VPS_PROVIDER_IDS.has(plan.providerId)) return [];
+    const winningRecipe = qualify(plan.rig);
+    return winningRecipe ? [{ plan, winningRecipe }] : [];
+  });
+  const purchases = RETAIL_HARDWARE_BUILDS.flatMap((build) => {
+    if (!build.rig.gpus.every((slot) => getGpuPreset(slot.gpuId).isNewRetailAvailable === true)) {
+      return [];
+    }
+    const winningRecipe = qualify(build.rig);
+    return winningRecipe ? [{ build, winningRecipe }] : [];
+  });
+  return { model, workload, rentals, purchases };
+}
 
+/** Reprice qualified recipes without running new simulations. */
+export function priceCostCandidates(
+  candidates: CostCandidates,
+  opts?: Pick<Mode3CostOptions, PricingKeys>,
+): Mode3CostResult {
+  const { model, workload, rentals, purchases } = candidates;
+  const { targetContext, minTokPerSec } = workload;
+  const electricityUsdPerKwh = Math.max(0, opts?.electricityUsdPerKwh ?? 0.16);
+  const dutyCycleFraction = clamp(opts?.dutyCycleFraction ?? 0.25, 0, 1);
+  const includeElectricity = opts?.includeElectricity ?? true;
+  const pricingMode: VpsPricingMode = opts?.pricingMode ?? 'standard';
+  const amazonRegion: AmazonRegionId = opts?.amazonRegion ?? 'us';
+  const horizonMonths = clamp(Math.round(opts?.horizonMonths ?? 24), 1, PROJECTION_MONTHS);
+  const resolvedOpts: ResolvedMode3Options = {
+    ...workload,
+    electricityUsdPerKwh,
+    dutyCycleFraction,
+    includeElectricity,
+    pricingMode,
+    horizonMonths,
+    amazonRegion,
+  };
+  const activeSecondsPerMonth = HOURS_PER_MONTH * 3600 * dutyCycleFraction;
+  const qualifyingVpsOptions: QualifyingVpsOption[] = [];
+  for (const { plan, winningRecipe } of rentals) {
+    const schedule = rentalSchedule(plan, pricingMode === 'promo', horizonMonths);
     const monthlyTokens = winningRecipe.simulation.batchedTokPerSec * activeSecondsPerMonth;
     const costPerMillionTokensApprox =
-      monthlyTokens > 0 ? round3((effectiveMonthlyUsd / monthlyTokens) * 1_000_000) : null;
+      monthlyTokens > 0
+        ? round3((schedule.horizonCostUsd / horizonMonths / monthlyTokens) * 1_000_000)
+        : null;
 
     qualifyingVpsOptions.push({
       plan,
       provider: getVpsProvider(plan.providerId),
-      effectiveMonthlyUsd,
-      standardMonthlyUsd,
+      ...schedule,
+      standardMonthlyUsd: plan.monthlyUsd,
       promoMonthlyUsd: plan.promoMonthlyUsd ?? null,
       promoTermMonths: plan.promoTermMonths ?? null,
       minTermMonths: plan.minTermMonths,
@@ -312,47 +316,31 @@ export function compareVpsVsBuyNew(
   }
 
   qualifyingVpsOptions.sort((a, b) => {
-    if (a.effectiveMonthlyUsd !== b.effectiveMonthlyUsd) {
-      return a.effectiveMonthlyUsd - b.effectiveMonthlyUsd;
+    if (a.horizonCostUsd !== b.horizonCostUsd) {
+      return a.horizonCostUsd - b.horizonCostUsd;
     }
-    if (b.winningRecipe.simulation.estimatedTokPerSec !== a.winningRecipe.simulation.estimatedTokPerSec) {
-      return b.winningRecipe.simulation.estimatedTokPerSec - a.winningRecipe.simulation.estimatedTokPerSec;
+    if (
+      b.winningRecipe.simulation.estimatedTokPerSec !==
+      a.winningRecipe.simulation.estimatedTokPerSec
+    ) {
+      return (
+        b.winningRecipe.simulation.estimatedTokPerSec -
+        a.winningRecipe.simulation.estimatedTokPerSec
+      );
     }
     return Number(b.isDedicatedCpu) - Number(a.isDedicatedCpu);
   });
 
-  // 2. Evaluate every build in RETAIL_HARDWARE_BUILDS (strictly isNewRetailAvailable === true)
   const qualifyingRetailOptions: QualifyingRetailOption[] = [];
-  for (const build of RETAIL_HARDWARE_BUILDS) {
-    const allGpusNewRetail = build.rig.gpus.every(
-      (slot) => getGpuPreset(slot.gpuId).isNewRetailAvailable === true,
-    );
-    if (!allGpusNewRetail) continue;
-
-    const solve = solveOptimalRecipes(build.rig, model, {
-      targetContext,
-      promptTokens,
-      batchSize,
-      minUsableTokPerSec: minTokPerSec,
-      speculativePreference,
-      speculativeWorkload,
-      includeAllCandidates: true,
-    });
-    const winningRecipe = pickQualifyingRecipeForCost(
-      solve,
-      targetContext,
-      minTokPerSec,
-      minQualityFloor,
-    );
-    if (!winningRecipe) continue;
-
+  for (const { build, winningRecipe } of purchases) {
     const blendedWatts =
       dutyCycleFraction * build.loadWatts + (1 - dutyCycleFraction) * build.idleWatts;
     const monthlyElectricityUsd = includeElectricity
       ? round2(HOURS_PER_MONTH * (blendedWatts / 1000) * electricityUsdPerKwh)
       : 0;
-    const tco24MonthUsd = round2(build.totalUpfrontUsd + 24 * monthlyElectricityUsd);
-    const tco36MonthUsd = round2(build.totalUpfrontUsd + 36 * monthlyElectricityUsd);
+    const purchase = { totalUpfrontUsd: build.totalUpfrontUsd, monthlyElectricityUsd };
+    const tco24MonthUsd = purchaseCostAtMonth(purchase, 24);
+    const tco36MonthUsd = purchaseCostAtMonth(purchase, 36);
 
     const monthlyTokens = winningRecipe.simulation.batchedTokPerSec * activeSecondsPerMonth;
     const amortizedMonthly24 = tco24MonthUsd / 24;
@@ -361,8 +349,8 @@ export function compareVpsVsBuyNew(
 
     qualifyingRetailOptions.push({
       build,
-      totalUpfrontUsd: build.totalUpfrontUsd,
-      monthlyElectricityUsd,
+      ...purchase,
+      horizonCostUsd: purchaseCostAtMonth(purchase, horizonMonths),
       tco24MonthUsd,
       tco36MonthUsd,
       amazonUrl: getRetailBuildAmazonUrl(build, amazonRegion),
@@ -372,69 +360,44 @@ export function compareVpsVsBuyNew(
   }
 
   qualifyingRetailOptions.sort((a, b) => {
+    if (a.horizonCostUsd !== b.horizonCostUsd) return a.horizonCostUsd - b.horizonCostUsd;
     if (a.totalUpfrontUsd !== b.totalUpfrontUsd) {
       return a.totalUpfrontUsd - b.totalUpfrontUsd;
     }
-    if (a.tco24MonthUsd !== b.tco24MonthUsd) {
-      return a.tco24MonthUsd - b.tco24MonthUsd;
-    }
-    return b.winningRecipe.simulation.estimatedTokPerSec - a.winningRecipe.simulation.estimatedTokPerSec;
+    return (
+      b.winningRecipe.simulation.estimatedTokPerSec - a.winningRecipe.simulation.estimatedTokPerSec
+    );
   });
 
-  // 3. Side-by-side winners, break-even math & 0..36 month TCO crossover series
   const bestVps = qualifyingVpsOptions[0] ?? null;
+  const bestRetail = qualifyingRetailOptions[0] ?? null;
+  const fastestVps = qualifyingVpsOptions.reduce<QualifyingVpsOption | null>((fastest, option) => {
+    if (option === bestVps) return fastest;
+    return !fastest ||
+      option.winningRecipe.simulation.estimatedTokPerSec >
+        fastest.winningRecipe.simulation.estimatedTokPerSec
+      ? option
+      : fastest;
+  }, null);
 
-  let fastestVps: QualifyingVpsOption | null = null;
-  if (qualifyingVpsOptions.length > 1) {
-    const bySpeed = [...qualifyingVpsOptions].sort(
-      (a, b) =>
-        b.winningRecipe.simulation.estimatedTokPerSec -
-        a.winningRecipe.simulation.estimatedTokPerSec,
-    );
-    fastestVps =
-      bySpeed[0].plan.id !== bestVps?.plan.id ? bySpeed[0] : (qualifyingVpsOptions[1] ?? null);
-  }
-
-  let bestRetail: QualifyingRetailOption | null = null;
-  if (qualifyingRetailOptions.length > 0) {
-    const by24MoTco = [...qualifyingRetailOptions].sort((a, b) => {
-      if (a.tco24MonthUsd !== b.tco24MonthUsd) return a.tco24MonthUsd - b.tco24MonthUsd;
-      if (a.totalUpfrontUsd !== b.totalUpfrontUsd) return a.totalUpfrontUsd - b.totalUpfrontUsd;
-      return b.winningRecipe.simulation.estimatedTokPerSec - a.winningRecipe.simulation.estimatedTokPerSec;
-    });
-    bestRetail = by24MoTco[0];
-  }
-
-  const breakEvenMonths =
-    bestVps && bestRetail && bestVps.effectiveMonthlyUsd > bestRetail.monthlyElectricityUsd
-      ? round1(
-          bestRetail.totalUpfrontUsd /
-            (bestVps.effectiveMonthlyUsd - bestRetail.monthlyElectricityUsd),
-        )
-      : null;
-
-  const tcoCurve: TcoCurvePoint[] = [];
-  if (bestVps && bestRetail) {
-    for (let month = 0; month <= 36; month++) {
-      const vpsCumulativeUsd = computeVpsCumulativeAtMonth(bestVps.plan, month, pricingMode);
-      const retailCumulativeUsd = round2(
-        bestRetail.totalUpfrontUsd + month * bestRetail.monthlyElectricityUsd,
-      );
-      tcoCurve.push({
-        month,
-        vpsCumulativeUsd,
-        retailCumulativeUsd,
-      });
-    }
-  }
+  const { crossover, tcoCurve } =
+    bestVps && bestRetail
+      ? compareCostSchedules(bestVps.billing, bestRetail)
+      : { crossover: null, tcoCurve: [] };
+  const breakEvenMonths = crossover ? round1(crossover.month) : null;
 
   let verdictSummary: string;
   if (bestVps && bestRetail) {
-    if (breakEvenMonths !== null) {
-      verdictSummary = `Buying ${bestRetail.build.shortName} ($${bestRetail.totalUpfrontUsd.toLocaleString('en-US')} upfront + $${bestRetail.monthlyElectricityUsd.toFixed(2)}/mo power) breaks even in ${breakEvenMonths} months against renting ${bestVps.provider.shortName} ${bestVps.plan.planName} ($${bestVps.effectiveMonthlyUsd.toFixed(2)}/mo).`;
-    } else {
-      verdictSummary = `Renting ${bestVps.provider.shortName} ${bestVps.plan.planName} ($${bestVps.effectiveMonthlyUsd.toFixed(2)}/mo) stays cheaper than local electricity alone ($${bestRetail.monthlyElectricityUsd.toFixed(2)}/mo) on ${bestRetail.build.shortName}.`;
-    }
+    const savings = tcoCurve[horizonMonths].savingsFromBuyingUsd;
+    const decision =
+      savings === 0
+        ? 'Renting and buying cost the same'
+        : `${savings > 0 ? 'Buying' : 'Renting'} saves $${Math.abs(savings).toFixed(2)}`;
+    const crossing =
+      breakEvenMonths === null
+        ? `No break-even through month ${PROJECTION_MONTHS}.`
+        : `The costs break even at ${breakEvenMonths} months.`;
+    verdictSummary = `${decision} over ${horizonMonths} months. Renting ${bestVps.provider.shortName} ${bestVps.plan.planName} costs $${bestVps.horizonCostUsd.toFixed(2)}. Buying ${bestRetail.build.shortName} costs $${bestRetail.horizonCostUsd.toFixed(2)}. ${crossing}`;
   } else if (bestRetail) {
     verdictSummary = `No monthly VPS plan in the 5-provider catalog reached ${minTokPerSec} tok/s at ${formatContextLabel(targetContext)}; buying new hardware starts with ${bestRetail.build.shortName} at $${bestRetail.totalUpfrontUsd.toLocaleString('en-US')}.`;
   } else if (bestVps) {
@@ -450,11 +413,17 @@ export function compareVpsVsBuyNew(
     fastestVps,
     bestRetail,
     breakEvenMonths,
+    crossover,
     tcoCurve,
     qualifyingVpsOptions,
     qualifyingRetailOptions,
     verdictSummary,
   };
+}
+
+/** Existing callers can still evaluate and price in a single operation. */
+export function compareVpsVsBuyNew(model: ModelPreset, opts?: Mode3CostOptions): Mode3CostResult {
+  return priceCostCandidates(findCostCandidates(model, opts), opts);
 }
 
 // Re-export key catalogs & types for ergonomic Mode 3 UI consumption

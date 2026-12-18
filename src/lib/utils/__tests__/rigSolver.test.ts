@@ -595,15 +595,15 @@ test('3a. Mode 3 enforces 5 approved VPS providers, new-retail-only hardware, ac
     assert.ok(opt.winningRecipe.simulation.estimatedTokPerSec >= 15);
   }
 
-  // Strictly sorted ascending by totalUpfrontUsd
+  // Rank both sides over the same period (24 months by default).
   for (let i = 1; i < res.qualifyingRetailOptions.length; i++) {
     assert.ok(
-      res.qualifyingRetailOptions[i - 1].totalUpfrontUsd <=
-        res.qualifyingRetailOptions[i].totalUpfrontUsd,
+      res.qualifyingRetailOptions[i - 1].tco24MonthUsd <=
+        res.qualifyingRetailOptions[i].tco24MonthUsd,
     );
   }
 
-  // Verify exact break-even months formula
+  // With a flat rate, no setup and a crossing inside 36 months, simple payback also agrees.
   const expectedBreakEven = Number(
     (
       res.bestRetail.totalUpfrontUsd /

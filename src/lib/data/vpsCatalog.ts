@@ -23,6 +23,7 @@ import type {
   RamGenId,
 } from './hardwareCatalog';
 import type { ClusterInterconnectId } from '../utils/llmVramEngine';
+import { rentalSchedule } from '../inference/costSchedule';
 
 // Structurally identical to RigGpuSlot / RigCpuOverrides / RigSpec in rigPhysicsEngine.ts
 // so plans and retail builds plug directly into simulateRigRun without circular imports.
@@ -1927,25 +1928,7 @@ export function computeVpsEffectiveMonthlyUsd(
   horizonMonths: number,
 ): number {
   const months = Math.max(1, Math.round(horizonMonths));
-  const usePromo =
-    plan.promoMonthlyUsd !== undefined &&
-    plan.promoTermMonths !== undefined &&
-    plan.promoTermMonths > 0 &&
-    months >= plan.promoTermMonths;
-
-  let totalUsd: number;
-  if (usePromo) {
-    const promoMonths = Math.min(months, plan.promoTermMonths!);
-    const renewalMonths = Math.max(0, months - promoMonths);
-    totalUsd =
-      plan.setupFeeUsd +
-      promoMonths * plan.promoMonthlyUsd! +
-      renewalMonths * plan.renewalMonthlyUsd;
-  } else {
-    totalUsd = plan.setupFeeUsd + months * plan.monthlyUsd;
-  }
-
-  return Number((totalUsd / months).toFixed(2));
+  return rentalSchedule(plan, true, months).effectiveMonthlyUsd;
 }
 
 export function getRetailBuildById(id: string): RetailHardwareBuild | undefined {
