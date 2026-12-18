@@ -28,7 +28,7 @@ import {
   getValidGpuCounts,
   isGpuOnlyQuant,
   isSingleNodeCpuOnly,
-  parseStateFromSearch,
+  readCalculatorSetup,
   round1,
   round2,
   serializeStateToQuery,
@@ -507,6 +507,8 @@ function isDefaultState(state: CalculatorState): boolean {
     state.batchSize === DEFAULT_CALCULATOR_STATE.batchSize &&
     state.mode === DEFAULT_CALCULATOR_STATE.mode &&
     state.runtime === DEFAULT_CALCULATOR_STATE.runtime &&
+    state.gpuMemUtil === DEFAULT_CALCULATOR_STATE.gpuMemUtil &&
+    state.prefixCacheShare === DEFAULT_CALCULATOR_STATE.prefixCacheShare &&
     state.gpuId === DEFAULT_CALCULATOR_STATE.gpuId &&
     state.gpuCount === DEFAULT_CALCULATOR_STATE.gpuCount &&
     state.clusterInterconnect === DEFAULT_CALCULATOR_STATE.clusterInterconnect &&
@@ -526,6 +528,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const [state, setState] = useState<CalculatorState>(DEFAULT_CALCULATOR_STATE);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [resetSignal, setResetSignal] = useState(0);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const [hasHydratedParams, setHasHydratedParams] = useState(false);
 
   // Progressive disclosure states: clean by default, expand on demand
@@ -578,25 +581,27 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     const onMotionChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
     mq.addEventListener?.('change', onMotionChange);
 
-    if (window.location.search.length > 1) {
-      const parsed = parseStateFromSearch(window.location.search);
+    const restore = () => {
+      const { state: parsed, unavailable } = readCalculatorSetup(window.location.search);
+      setUnavailable(unavailable);
       setState(parsed);
       setActiveScenarioId(null);
-      if (
+      setShowAdvanced(
         parsed.runtime !== 'llamacpp' ||
         parsed.batchSize > 1 ||
         parsed.kvPrecisionId !== 'fp16' ||
         parsed.offloadLayers > 0 ||
         parsed.moeOffloadLayers > 0 ||
         parsed.llamaMoeCache ||
-        parsed.kvStreaming
-      ) {
-        setShowAdvanced(true);
-      }
-    }
+        parsed.kvStreaming,
+      );
+    };
+    restore();
+    window.addEventListener('popstate', restore);
     setHasHydratedParams(true);
 
     return () => {
+      window.removeEventListener('popstate', restore);
       mq.removeEventListener?.('change', onMotionChange);
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
       if (cmdTimerRef.current !== null) window.clearTimeout(cmdTimerRef.current);
@@ -607,8 +612,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const syncUrl = useCallback(
     (next: CalculatorState) => {
       if (typeof window !== 'undefined' && !embedMode && hasHydratedParams) {
-        const query = serializeStateToQuery(next);
-        window.history.replaceState(null, '', `${window.location.pathname}?${query}${window.location.hash}`);
+        const query = next.modelId === 'custom' && next.customModel.hfRepoId
+          ? ''
+          : '?' + serializeStateToQuery(next);
+        window.history.replaceState(window.history.state, '', `${window.location.pathname}${query}${window.location.hash}`);
       }
     },
     [embedMode, hasHydratedParams],
@@ -680,9 +687,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     setShowAllQuants(false);
     setShowAdvanced(false);
     setResetSignal((n) => n + 1);
+    setUnavailable([]);
     setState(DEFAULT_CALCULATOR_STATE);
     if (typeof window !== 'undefined' && !embedMode) {
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.hash}`);
     }
   }, [embedMode]);
 
@@ -812,7 +820,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     const query = serializeStateToQuery(state);
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://seeingml.com';
-    const shareUrl = `${origin}/tools/llm-vram-calculator/?${query}`;
+    const shareUrl = `${origin}/tools/llm-vram-calculator/?${query}${window.location.hash}`;
     handleCopyText(shareUrl, 'Share link copied', setShareStatus, setShareState, shareTimerRef);
   }, [state, handleCopyText]);
 
@@ -1139,6 +1147,17 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   }, [breakdown.nativeQuantId, breakdown.resolvedModel.nativeQuantLabel, breakdown.resolvedModel.nativeWeightsBpw]);
 
   const validGpuCounts = getValidGpuCounts(activeGpu);
+  const localImport = state.modelId === 'custom' && state.customModel.hfRepoId;
+
+  if (unavailable.length) {
+    return (
+      <div role="alert" className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+        <p>Unable to restore this setup. Check the following settings in the link.</p>
+        <p className="font-medium">{unavailable.join(', ')}</p>
+        <button type="button" className="underline" onClick={handleReset}>Start a new calculation</button>
+      </div>
+    );
+  }
 
   return (
     <div className={`flex flex-col ${embedMode ? 'gap-4' : 'gap-5'}`}>
@@ -1206,13 +1225,20 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
           {!embedMode && (
             <>
+              {localImport && (
+                <span className="text-xs text-[var(--color-text-muted)]">
+                  Sharing is off to keep the imported repository ID private.
+                </span>
+              )}
               <div className="copy-control">
                 <button
                   type="button"
                   onClick={handleCopyShareLink}
+                  disabled={Boolean(localImport)}
+                  title="Copy inputs for recalculation with the current catalog"
                   className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                 >
-                  <span>{shareState === 'copied' ? 'Copied!' : 'Share'}</span>
+                  <span>{shareState === 'copied' ? 'Copied!' : 'Share setup'}</span>
                 </button>
                 <span role="status" className={shareStatus ? 'text-xs font-medium text-[var(--color-domain-4)]' : 'sr-only'}>
                   {shareStatus}

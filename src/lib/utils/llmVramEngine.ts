@@ -798,7 +798,7 @@ export const DEFAULT_CUSTOM_MODEL: CustomModelSpec = {
 };
 
 export const DEFAULT_CUSTOM_GPU: CustomGpuSpec = {
-  name: 'Mixed Rig (3090 + 3060)',
+  name: 'Custom device',
   vramGB: 36,
   bandwidthGBs: 650,
   isUnified: false,
@@ -3052,6 +3052,7 @@ function buildRunCommand(
         1024,
     );
     const isNativeStrataArch =
+      model.id !== 'custom' &&
       /qwen.*(flash|4|3\.8|3\.6|next)|inkling|hy4|ornith/i.test(`${model.id} ${model.name} ${model.hfRepoId ?? ''}`);
     const archCompatNote =
       model.isMoE && !isNativeStrataArch
@@ -5762,12 +5763,13 @@ export function buildSpecCardViewModel(
 
 export function serializeStateToQuery(state: CalculatorState): string {
   const params = new URLSearchParams();
+  params.set('v', '1');
   params.set('model', state.modelId);
   if (state.modelId === 'custom') {
     const cm = state.customModel;
-    params.set('name', cm.name);
-    params.set('params', String(round2(cm.totalParamsB)));
-    params.set('active', String(round2(cm.activeParamsB)));
+    // Legacy names remain readable. New links never include user labels or repository IDs.
+    params.set('params', String(cm.totalParamsB));
+    params.set('active', String(cm.activeParamsB));
     if (cm.isMoE !== undefined) params.set('moe', cm.isMoE ? '1' : '0');
     params.set('layers', String(cm.layers));
     params.set('hidden', String(cm.hiddenDim));
@@ -5781,7 +5783,7 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (cm.maxContext) params.set('mctx', String(cm.maxContext));
     if (cm.mlaLatentDim) params.set('mladim', String(cm.mlaLatentDim));
     if (cm.attentionLayerRatio && cm.attentionLayerRatio < 1) {
-      params.set('aratio', String(round3(cm.attentionLayerRatio)));
+      params.set('aratio', String(cm.attentionLayerRatio));
     }
     if (cm.kvEffectiveLayers) params.set('kveff', String(cm.kvEffectiveLayers));
     if (cm.kvGlobalLayers !== undefined) params.set('kvgl', String(cm.kvGlobalLayers));
@@ -5825,8 +5827,8 @@ export function serializeStateToQuery(state: CalculatorState): string {
   params.set('ctx', String(state.contextLength));
   params.set('gpu', state.gpuId);
   if (state.gpuId === 'custom') {
-    params.set('gvram', String(round1(state.customGpu.vramGB)));
-    params.set('gbw', String(Math.round(state.customGpu.bandwidthGBs)));
+    params.set('gvram', String(state.customGpu.vramGB));
+    params.set('gbw', String(state.customGpu.bandwidthGBs));
     if (state.customGpu.isUnified) params.set('gunified', '1');
     if (state.customGpu.isCpuOnly) params.set('gcpu', '1');
   }
@@ -5844,18 +5846,27 @@ export function serializeStateToQuery(state: CalculatorState): string {
     }
     if (!state.gradCheckpointing) params.set('ckpt', '0');
     if (!state.flashAttnChunkedCe) params.set('fce', '0');
-  } else {
-    if (state.runtime !== 'llamacpp') params.set('rt', state.runtime);
-    if (state.kvPrecisionId !== 'fp16') params.set('kv', state.kvPrecisionId);
-    if (state.offloadLayers > 0) params.set('offload', String(state.offloadLayers));
-    if (state.moeOffloadLayers > 0) params.set('moff', String(state.moeOffloadLayers));
-    if (state.llamaMoeCache) params.set('lmc', '1');
-    if (state.hostRamGB > 0) params.set('hram', String(state.hostRamGB));
-    if (state.ramType && state.ramType !== 'ddr5') params.set('ramt', state.ramType);
-    if (state.storageType && state.storageType !== 'nvme4') params.set('ssd', state.storageType);
-    if (state.kvStreaming) params.set('kvstr', '1');
-    if (state.prefixCacheShare > 0) params.set('pcache', String(Math.round(state.prefixCacheShare * 100)));
   }
+  // Runtime settings survive switching to training and back. Use integer
+  // percentage points, like pcache, so 80% never depends on display rounding.
+  if (
+    state.gpuMemUtil !== DEFAULT_CALCULATOR_STATE.gpuMemUtil ||
+    state.runtime === 'vllm' ||
+    state.runtime === 'sglang' ||
+    state.runtime === 'trtllm'
+  ) {
+    params.set('util', String(Math.round(state.gpuMemUtil * 100)));
+  }
+  if (state.runtime !== 'llamacpp') params.set('rt', state.runtime);
+  if (state.kvPrecisionId !== 'fp16') params.set('kv', state.kvPrecisionId);
+  if (state.offloadLayers > 0) params.set('offload', String(state.offloadLayers));
+  if (state.moeOffloadLayers > 0) params.set('moff', String(state.moeOffloadLayers));
+  if (state.llamaMoeCache) params.set('lmc', '1');
+  if (state.hostRamGB > 0) params.set('hram', String(state.hostRamGB));
+  if (state.ramType && state.ramType !== 'ddr5') params.set('ramt', state.ramType);
+  if (state.storageType && state.storageType !== 'nvme4') params.set('ssd', state.storageType);
+  if (state.kvStreaming) params.set('kvstr', '1');
+  if (state.prefixCacheShare > 0) params.set('pcache', String(Math.round(state.prefixCacheShare * 100)));
   if (state.batchSize !== 1) params.set('batch', String(state.batchSize));
   return params.toString();
 }
@@ -5900,7 +5911,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
   const tieRaw = params.get('tie');
 
   const customModel: CustomModelSpec = {
-    name: params.get('name') || DEFAULT_CUSTOM_MODEL.name,
+    name: params.get('name') || (validModel === 'custom' ? 'Custom model' : DEFAULT_CUSTOM_MODEL.name),
     totalParamsB:
       Number.isFinite(totalP) && totalP >= 0.1 && totalP <= 3000
         ? totalP
@@ -6085,6 +6096,12 @@ export function parseStateFromSearch(search: string): CalculatorState {
       ? linkRaw
       : 'auto';
 
+  // Unversioned links did not carry the cap. Preserve their original 90% budget.
+  const util = params.get('util') ?? '';
+  const gpuMemUtil = /^\d{2}$/.test(util) && Number(util) >= 70 && Number(util) <= 98
+    ? Number(util) / 100
+    : DEFAULT_CALCULATOR_STATE.gpuMemUtil;
+
   const pcacheNum = Number(params.get('pcache'));
   const validPcache =
     Number.isFinite(pcacheNum) && pcacheNum >= 0 && pcacheNum <= 75 ? pcacheNum / 100 : 0;
@@ -6130,7 +6147,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
     batchSize: validBatch,
     mode: validMode,
     runtime: validRt,
-    gpuMemUtil: DEFAULT_CALCULATOR_STATE.gpuMemUtil,
+    gpuMemUtil,
     prefixCacheShare: validPcache,
     loraRank: validRank,
     loraTargets: validLtarget,
@@ -6152,4 +6169,34 @@ export function parseStateFromSearch(search: string): CalculatorState {
     storageType: validStorageType,
     kvStreaming: params.get('kvstr') === '1',
   };
+}
+
+/** Keep the legacy parser permissive for callers, but never present a substituted
+ * device, model or runtime as the result of opening a shared scenario. */
+export function readCalculatorSetup(search: string) {
+  const params = new URLSearchParams(search);
+  const state = parseStateFromSearch(search);
+  const unavailable: string[] = [];
+  const check = (name: string, actual: string | null, expected: string) => {
+    if (actual !== null && actual !== expected) unavailable.push(name);
+  };
+  check('link version', params.get('v'), '1');
+  check('model', params.get('model') ?? params.get('m'), state.modelId);
+  check('hardware', params.get('gpu'), state.gpuId);
+  check('runtime', params.get('rt'), state.runtime);
+  check('quantization', params.get('quant') ?? params.get('q'), state.quantId);
+  check('cache precision', params.get('kv'), state.kvPrecisionId);
+  check('workload', params.get('mode'), state.mode);
+  check('memory cap', params.get('util'), String(Math.round(state.gpuMemUtil * 100)));
+  const checkNumber = (name: string, value: string | null, expected: number) => {
+    if (value !== null && Number(value) !== expected) unavailable.push(name);
+  };
+  checkNumber('device count', params.get('gpus') ?? params.get('n'), state.gpuCount);
+  checkNumber('batch size', params.get('batch') ?? params.get('b'), state.batchSize);
+  checkNumber('context length', params.get('ctx'), state.contextLength);
+  if (state.gpuId === 'custom') {
+    checkNumber('device memory', params.get('gvram') ?? '', state.customGpu.vramGB);
+    checkNumber('device bandwidth', params.get('gbw') ?? '', state.customGpu.bandwidthGBs);
+  }
+  return { state, unavailable };
 }
