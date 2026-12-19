@@ -51,7 +51,7 @@ function transfer(rig: RigSpec, sim: RigSimulationResult) {
 }
 
 test('dual 3090 layer transfers preserve both device reserves and the host embedding', () => {
-  for (const contextLength of [8192, 20480]) {
+  for (const contextLength of [8192, 20481]) {
     const sim = simulateRigRun(pair, llama70, { ...recipe, contextLength });
     assert.equal(sim.devicePlan?.kind, 'layer');
     assert.equal(sim.status, contextLength === 8192 ? 'tight' : 'oom');
@@ -278,7 +278,7 @@ test('the matrix cannot recommend four ranks when Phi-4 has ten KV heads', () =>
 test('the current rig keeps its reserves through context changes only while the hardware matches', () => {
   const sim = simulateRigRun(pair, llama70, { ...recipe, contextLength: 8192 });
   const { state } = transfer(pair, sim);
-  const changed = applyCalculatorPatch(state, { contextLength: 20480 });
+  const changed = applyCalculatorPatch(state, { contextLength: 20481 });
   assert.deepEqual(changed.gpuReservesGiB, [0.2, 0.15]);
   assert.equal(calculateVramBreakdown(changed).status, 'oom');
   for (const patch of [{ gpuId: 'rtx-4090-24' }, { gpuCount: 4 }]) {

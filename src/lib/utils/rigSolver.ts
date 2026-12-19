@@ -153,7 +153,9 @@ export interface RankedModelEntry {
   readonly bucket: RigFitBucket;
   readonly utilityScore: number;
   readonly bestRecipe: OptimalRecipe;
+  /** RAM used by offloaded work. An input embedding alone is not an offloaded layer. */
   readonly ramOffloadGB: number;
+  readonly hostUsedGB: number;
   readonly ssdSpillGB: number;
   readonly streamingMethodLabel: string | null;
 }
@@ -729,7 +731,9 @@ function formatPlacementSummary(sim: RigSimulationResult): string {
     if (sim.parallelismMode === 'pipeline_split') {
       return `packed fastest-first across ${sim.usedSlotIndices.length} GPUs`;
     }
-    return '100% resident in VRAM';
+    return sim.singleLlama
+      ? `with the input embedding in host RAM (${sim.requiredHostRamGB} GiB)`
+      : '100% resident in VRAM';
   }
   if (sim.resolvedOffloadMode === 'moe_cache') {
     const hitPct = Math.round(sim.expertCacheHitRate * 100);
@@ -1535,14 +1539,18 @@ function formatFittingRuntimeReason(
       const slotName =
         sim.slotAllocations.find((a) => a.slotIndex === sim.usedSlotIndices[0])?.gpuName ??
         'fastest GPU';
-      return `Fits 100% on ${slotName} with ${quant} kernels${wrapperNote}`;
+      return sim.singleLlama
+        ? `GPU layers on ${slotName} with ${sim.requiredHostRamGB} GiB in host RAM`
+        : `Fits 100% on ${slotName} with ${quant} kernels${wrapperNote}`;
     }
     if (sim.usedSlotIndices.length > 1) {
       const splitLabel =
         sim.parallelismMode === 'tensor_parallel' ? 'Tensor Parallel' : 'pipeline split';
       return `Fits across ${sim.usedSlotIndices.length} GPUs (${splitLabel}) with ${quant}${wrapperNote}`;
     }
-    return `Fits 100% in VRAM with ${quant} kernels${wrapperNote}`;
+    return sim.singleLlama
+      ? `GPU layers and cache with ${sim.requiredHostRamGB} GiB in host RAM for ${quant}${wrapperNote}`
+      : `Fits 100% in VRAM with ${quant} kernels${wrapperNote}`;
   }
   if (sim.resolvedOffloadMode === 'moe_cache') {
     return `Dynamic hot-expert VRAM cache + ${Math.round(rig.hostRamGB)} GB RAM streaming`;
@@ -2606,6 +2614,7 @@ export function rankModelsForRig(
           simulation: bestResident,
         },
         ramOffloadGB: ram,
+        hostUsedGB: bestResident.hostMemory ? bestResident.requiredHostRamGB : ram,
         ssdSpillGB: ssd,
         streamingMethodLabel: null,
       });
@@ -2631,6 +2640,7 @@ export function rankModelsForRig(
           simulation: bestStreaming,
         },
         ramOffloadGB: ram,
+        hostUsedGB: bestStreaming.hostMemory ? bestStreaming.requiredHostRamGB : ram,
         ssdSpillGB: ssd,
         streamingMethodLabel: getStreamingMethodLabel(bestStreaming),
       });

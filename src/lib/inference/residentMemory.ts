@@ -111,9 +111,13 @@ export interface ResidentAllocations {
   readonly workspaceBytes: number;
 }
 
-// One physical pool with all tensors and cache resident.
-// No additional host offload is required. Host staging and process RSS remain unknown.
-export function evaluateResidentMemory(budget: DeviceBudget, allocations: ResidentAllocations) {
+// One device. Pass separately accounted host allocations for split execution.
+// Host startup staging and process RSS remain unknown.
+export function evaluateResidentMemory(
+  budget: DeviceBudget,
+  allocations: ResidentAllocations,
+  hostOffloadBytes = 0,
+) {
   const { weightsBytes, cacheBytes, workspaceBytes } = allocations;
   const requiredBytes = weightsBytes + cacheBytes + workspaceBytes;
   if (
@@ -131,7 +135,7 @@ export function evaluateResidentMemory(budget: DeviceBudget, allocations: Reside
     requiredBytes,
     marginBytes,
     status,
-    hostOffloadBytes: 0,
+    hostOffloadBytes,
     hostStagingBytes: null,
     evidence: 'estimated',
   } as const;

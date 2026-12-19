@@ -1050,7 +1050,7 @@ test('11. All 11 engines produce command templates for supported formats, LabQua
 
 // ─── Test 12: Verifier Regression - Host RAM OOM in layer_offload & moe_cpu_offload ─
 
-test('12. Verifier regression: layer_offload and moe_cpu_offload flag OOM, SSD swap penalty, and warning when exceeding usable Host RAM', () => {
+test('12. Dense RAM shortfalls are hard failures. Only the expert spill model adds SSD swap.', () => {
   const lowRamRig: RigSpec = {
     osEnv: 'windows_wddm',
     cpuFamilyId: 'modern_standard',
@@ -1069,8 +1069,11 @@ test('12. Verifier regression: layer_offload and moe_cpu_offload flag OOM, SSD s
   });
   assert.equal(res405.status, 'oom');
   assert.equal(res405.maxSafeContextTokens, 0);
-  assert.ok(res405.nvmeExpertSpillGB > 200, `Expected massive Host RAM spill, got ${res405.nvmeExpertSpillGB}`);
-  assert.ok(res405.latencyWaterfall.ssdSpillMs > 0, `Expected non-zero SSD swap penalty in decode waterfall`);
+  // Input + 124/126 of the repeating weights at 4.85 bpw + 124 KV blocks of 16 MiB.
+  assert.equal(res405.offloadLayersUsed, 124);
+  assert.equal(res405.hostMemory?.marginBytes, -231_683_817_171);
+  assert.equal(res405.nvmeExpertSpillGB, 0);
+  assert.equal(res405.latencyWaterfall.ssdSpillMs, 0);
   assert.ok(res405.warnings.some((w) => /Host RAM overflow/i.test(w)));
 
   // Dense 70B Q4 (~35 GB offloaded) on 8 GB VRAM + 16 GB RAM must also OOM
@@ -1082,8 +1085,10 @@ test('12. Verifier regression: layer_offload and moe_cpu_offload flag OOM, SSD s
     offloadMode: 'auto',
   });
   assert.equal(res70.status, 'oom');
-  assert.ok(res70.nvmeExpertSpillGB > 20);
-  assert.ok(res70.latencyWaterfall.ssdSpillMs > 0);
+  assert.equal(res70.offloadLayersUsed, 70);
+  assert.equal(res70.hostMemory?.marginBytes, -26_846_958_331);
+  assert.equal(res70.nvmeExpertSpillGB, 0);
+  assert.equal(res70.latencyWaterfall.ssdSpillMs, 0);
 
   // Giant 400B MoE via moe_cpu_offload on 24 GB VRAM + 16 GB RAM must OOM with SSD swap penalty
   const lowRam4090: RigSpec = {

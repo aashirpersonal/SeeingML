@@ -17,7 +17,8 @@ import {
   type ResidentMemory,
 } from '../inference/residentMemory';
 import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
-import { llamaModelArgs } from './llamaLaunch';
+import { llamaCacheIssue, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
+import { fixedLlamaFlags, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
@@ -324,6 +325,7 @@ export interface SpeculativeResult {
 }
 
 export interface RigSimulationResult {
+  readonly singleLlama: SingleLlamaPlan | null;
   readonly devicePlan: DevicePlan | null;
   readonly residentMemory: ResidentMemory | null;
   readonly hostMemory: HostMemory | null;
@@ -1807,6 +1809,7 @@ export function buildRigCliCommand(opts: {
   readonly slotAllocations: readonly GpuSlotAllocation[];
   readonly tensorSplitArg: string | null;
   readonly fixedLayerPlan?: boolean;
+  readonly singleLlama?: SingleLlamaPlan | null;
   readonly offloadLayersUsed: number;
   readonly moeOffloadLayersUsed: number;
   readonly offloadedTableGB: number;
@@ -2172,15 +2175,17 @@ export function buildRigCliCommand(opts: {
   }
 
   // 11. llama.cpp (default universal engine)
-  const splitFlag = tensorSplitArg
-    ? `${opts.fixedLayerPlan ? ' --split-mode layer --fit off' : ''} --tensor-split ${tensorSplitArg}`
-    : '';
+  const splitFlag = opts.singleLlama ? fixedLlamaFlags()
+    : opts.fixedLayerPlan && tensorSplitArg ? fixedLlamaFlags(tensorSplitArg)
+    : tensorSplitArg ? ` --tensor-split ${tensorSplitArg}` : '';
   const mainGpuIndex = visibleDevicesPrefix ? 0 : usedSlotIndices[0];
   const mainGpuFlag =
     excludedSlotIndices.length > 0 && usedSlotIndices.length === 1
       ? ` --main-gpu ${mainGpuIndex}`
       : '';
-  const { note, target, flags: specFlag } = llamaModelArgs(model.id, repo, quantTag, speculative);
+  const { note, target, flags: specFlag } = opts.singleLlama || opts.fixedLayerPlan
+    ? fixedLlamaModel(model.id, quantTag)
+    : llamaModelArgs(model.id, repo, quantTag, speculative);
   const vulkanNote =
     usedVendors.length > 1
       ? `# Mixed-vendor Vulkan build (GGML_VULKAN=1) spanning ${usedVendors.join(' + ')}\n`
@@ -2190,7 +2195,7 @@ export function buildRigCliCommand(opts: {
     const dioFlag = ssdOffloadedTableGB > 0 ? ' --load-mode dio --lazy-mode on' : '';
     return {
       label: 'llama.cpp CPU-Only Command',
-      command: `${note}llama-cli ${target} -ngl 0 -t $(nproc)${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+      command: `${note}llama-cli ${target} -ngl 0${opts.singleLlama ? splitFlag : ' -t $(nproc)'}${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2218,7 +2223,7 @@ export function buildRigCliCommand(opts: {
   }
 
   const gpuLayers = Math.max(0, model.layers - offloadLayersUsed);
-  const nglFlag = offloadLayersUsed === 0 ? '999' : String(gpuLayers);
+  const nglFlag = opts.singleLlama?.gpuLayerFlag ?? (offloadLayersUsed === 0 ? '999' : String(gpuLayers));
   const moeFlag =
     resolvedOffloadMode === 'moe_cpu_offload' && moeOffloadLayersUsed > 0
       ? moeOffloadLayersUsed >= model.layers
@@ -3165,8 +3170,12 @@ export function simulateRigRun(
   const buckets = computeLabWeightBuckets(model, config.quantId);
   const labQuant = getLabQuantFormat(config.quantId);
 
-  const unsupportedFormat = modelIssue(engine.id, model.isMoE) ??
-    formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId);
+  const expertModeError = !model.isMoE &&
+    (requestedOffloadMode === 'moe_cache' || requestedOffloadMode === 'moe_cpu_offload')
+    ? 'Expert placement requires a mixture-of-experts model.' : null;
+  const unsupportedFormat = expertModeError ?? modelIssue(engine.id, model.isMoE) ??
+    formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId) ??
+    (engine.id === 'llamacpp' ? llamaCacheIssue(model, config.kvPrecisionId) : null);
   if (unsupportedFormat) warnings.push(unsupportedFormat);
 
   // 2. Validate speculative decoding eligibility & compute head VRAM footprint BEFORE sizing hotExpertCacheGB
@@ -3287,6 +3296,22 @@ export function simulateRigRun(
     topology.isCpuOnlyRig,
   );
 
+  // Resolve a single llama.cpp card before selecting offload mode. Using the
+  // stored checkpoint size here would put the input embedding on the GPU.
+  const planOne = (slot: ResolvedGpuSlot, hostLayers: number | 'auto') =>
+    engine.id === 'llamacpp' && batchSize === 1 && effectiveSpecMode === 'off' &&
+    !unsupportedFormat && !canStreamKv && !slot.isUnified && !slot.isCpuOnly
+      ? planSingleLlama({
+          model, weights: buckets, hostLayers, hostGiB: topology.usableHostRamGB,
+          precision: config.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, contextLength,
+          budget: deviceBudget(slot.rawVramGB, Math.min(slot.osReserveGB, slot.rawVramGB - 0.5), 1),
+        })
+      : null;
+  let singleLlama = topology.activeGpuSlots.length === 1 && fullRigEligibility.eligible &&
+      (requestedOffloadMode === 'auto' || requestedOffloadMode === 'layer_offload' || requestedOffloadMode === 'vram_only')
+    ? planOne(topology.activeGpuSlots[0], requestedOffloadMode === 'vram_only' ? 0 : 'auto')
+    : null;
+
   // 5. Resolve offload mode ('auto' -> concrete physical execution mode)
   let resolvedOffloadMode: Exclude<OffloadMode, 'auto'>;
   let effectiveOffloadTables = Boolean(config.offloadTables);
@@ -3301,6 +3326,10 @@ export function simulateRigRun(
   ) {
     resolvedOffloadMode = 'vram_only';
     advisories.push('The CPU and GPU use shared memory. Moving layers or experts to the CPU frees no capacity.');
+  } else if (singleLlama) {
+    resolvedOffloadMode = !singleLlama.gpuLayers
+      ? 'cpu_only'
+      : singleLlama.hostLayers ? 'layer_offload' : 'vram_only';
   } else if (requestedOffloadMode !== 'auto') {
     resolvedOffloadMode = requestedOffloadMode;
   } else {
@@ -3421,6 +3450,7 @@ export function simulateRigRun(
   let placement: PackedPlacement;
 
   if (resolvedOffloadMode === 'cpu_only') {
+    offloadLayersUsed = singleLlama?.hostLayers ?? 0;
     gpuWeightsGB = Math.max(0, buckets.totalWeightsGB - ssdOffloadedTableGB);
     vramKvGB = cacheAt(contextLength);
     kvCacheGB = vramKvGB;
@@ -3663,6 +3693,10 @@ export function simulateRigRun(
           `Host RAM overflow: offloaded MoE routed experts (${round1(offloadedMoeGB)} GB) exceed usable Host RAM (${round1(topology.usableHostRamGB)} GB) by ${round1(nvmeExpertSpillGB)} GB. Upgrade Host RAM or switch to dynamic MoE streaming.`,
         );
       }
+    } else if (singleLlama) {
+      offloadLayersUsed = singleLlama.hostLayers;
+      coldExpertsGB = (singleLlama.host.weightsBytes - singleLlama.inputBytes) / GIB;
+      requiredHostRamGB = singleLlama.host.requiredBytes / GIB;
     } else if (resolvedOffloadMode === 'layer_offload') {
       const baseVram =
         Math.max(0, buckets.totalWeightsGB - offloadedTableGB - ssdOffloadedTableGB) +
@@ -3707,7 +3741,8 @@ export function simulateRigRun(
     }
 
     // Re-pack final exact GPU workload across active GPUs so slotAllocations & --tensor-split match exact VRAM usage!
-    const exactGpuWorkloadGB = gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB;
+    const exactGpuWorkloadGB = singleLlama ? singleLlama.memory.requiredBytes / GIB
+      : gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB;
     placement = packWorkloadFastestFirst(
       topology.activeGpuSlots,
       exactGpuWorkloadGB,
@@ -3842,12 +3877,22 @@ export function simulateRigRun(
         utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
       })
     : null;
-  if (devicePlan) {
+  if (fixedDense && usedSlots.length === 1 && topology.activeGpuSlots.length > 1) {
+    singleLlama = planOne(slot, 0);
+  }
+  if (singleLlama) {
+    gpuWeightsGB = singleLlama.memory.allocations.weightsBytes / GIB;
+    kvCacheGB = singleLlama.blockCacheBytes / GIB;
+    vramKvGB = singleLlama.memory.allocations.cacheBytes / GIB;
+    runtimeOverheadGB = singleLlama.memory.allocations.workspaceBytes / GIB;
+    requiredHostRamGB = singleLlama.host.requiredBytes / GIB;
+    advisories.push('The input embedding uses host RAM. Each transformer layer keeps its cache on the device that runs it.');
+  } else if (devicePlan) {
     placement = applyDevicePlan(placement, devicePlan);
     gpuWeightsGB = devicePlan.weightsBytes / GIB;
     kvCacheGB = vramKvGB = devicePlan.cacheBytes / GIB;
     runtimeOverheadGB = devicePlan.workspaceBytes / GIB;
-    requiredHostRamGB = devicePlan.hostWeightsBytes / GIB;
+    requiredHostRamGB = (devicePlan.host?.requiredBytes ?? 0) / GIB;
     if (devicePlan.hostWeightsBytes) {
       advisories.push('The input embedding uses host memory. KV follows the layers assigned to each GPU.');
     }
@@ -3860,7 +3905,7 @@ export function simulateRigRun(
     runtimeOverheadGB = computeFinalRuntimeForCount(1);
     kvCacheGB = vramKvGB = cacheAt(contextLength);
   }
-  const residentMemory =
+  const residentMemory = singleLlama ? singleLlama.memory :
     slot &&
     engineCompatible &&
     (topology.activeGpuSlots.length === 1 || (fixedDense && usedSlots.length === 1)) &&
@@ -3887,13 +3932,15 @@ export function simulateRigRun(
   const fixedSplit = slot && topology.activeGpuSlots.length === 1 && !slot.isUnified &&
     !model.isMoE && !offloadedTableGB && !mtpHeadVramGB && (engineCompatible || hypothetical) &&
     (resolvedOffloadMode === 'layer_offload' || (resolvedOffloadMode === 'vram_only' && canStreamKv));
-  const hostMemory = devicePlan ? devicePlan.host : fixedSplit
+  const hostMemory = singleLlama ? singleLlama.host : devicePlan ? devicePlan.host : fixedSplit
     ? evaluateHostMemory(topology.usableHostRamGB, requiredHostRamGB - ramStreamedKvGB, ramStreamedKvGB)
     : null;
   if (hostMemory?.status === 'oom' || (resolvedOffloadMode === 'vram_only' &&
       Math.round(ramStreamedKvGB * GIB) > Math.floor(topology.usableHostRamGB * GIB))) {
     hostRamOom = true;
-    warnings.push(devicePlan?.hostWeightsBytes
+    warnings.push(singleLlama
+      ? 'Host RAM overflow. The input, CPU weights and local cache exceed usable memory.'
+      : devicePlan?.hostWeightsBytes
       ? 'Host RAM cannot hold the input embedding. Reducing context will not change its size.'
       : 'Host RAM cannot hold the offloaded layers and streamed cache at this context.');
   }
@@ -3931,7 +3978,7 @@ export function simulateRigRun(
   const isMoeStreamingActive = resolvedOffloadMode === 'moe_cache' && coldExpertsGB > 0.05;
   const overflow = checkExact ? marginGB < 0 : overflowGB > 0.02;
   const status: FitStatus =
-    devicePlan?.status ?? residentMemory?.status ??
+    singleLlama?.status ?? devicePlan?.status ?? residentMemory?.status ??
     (overflow || hostRamOom
       ? 'oom'
       : isMoeStreamingActive
@@ -4145,7 +4192,9 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if (devicePlan) {
+  if (singleLlama) {
+    maxSafeContextTokens = Math.min(model.maxContext, singleLlama.maxContext);
+  } else if (devicePlan) {
     maxSafeContextTokens = Math.min(model.maxContext, devicePlan.maxContext);
   } else if (hostMemory) {
     maxSafeContextTokens = splitContextLimit({
@@ -4238,6 +4287,7 @@ export function simulateRigRun(
     slotAllocations,
     tensorSplitArg: placement.tensorSplitArg,
     fixedLayerPlan: devicePlan?.kind === 'layer',
+    singleLlama,
     offloadLayersUsed,
     moeOffloadLayersUsed,
     offloadedTableGB,
@@ -4260,6 +4310,7 @@ export function simulateRigRun(
     engine,
     config,
     devicePlan,
+    singleLlama,
     residentMemory,
     hostMemory,
     status,
@@ -4351,7 +4402,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
   const isSparseTableInSsd = ssdTableGB > 0.05;
   const ramUsedGB = topology.isCpuOnlyRig
     ? round2(sim.totalVramUsedGB)
-    : sim.resolvedOffloadMode === 'cpu_only' || sim.devicePlan?.hostWeightsBytes
+    : sim.resolvedOffloadMode === 'cpu_only' || sim.devicePlan?.hostWeightsBytes || sim.singleLlama
       ? round2(sim.requiredHostRamGB)
       : round2(coldExpertsInRamGB + sim.ramResidentTableGB + sim.ramStreamedKvGB);
   const ssdUsedGB = round2(sim.nvmeExpertSpillGB + ssdTableGB);
@@ -4382,7 +4433,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
       badgeLabel: isSparseTableInSsd ? 'CPU RAM + SSD Table' : 'Runs in CPU RAM',
       shortSummary: isSparseTableInSsd
         ? `Core weights run in ${round1(sim.totalVramUsedGB)} / ${round1(topology.usableHostRamGB)} GB ${ramGenLabel}; ${round1(ssdTableGB)} GB ${tableShortName} stays on ${topology.storageSpec.shortLabel} via Direct I/O.`
-        : `Runs in ${round1(sim.totalVramUsedGB)} / ${round1(topology.usableHostRamGB)} GB ${ramGenLabel} host RAM.`,
+        : `Runs in ${round1(sim.requiredHostRamGB)} / ${round1(topology.usableHostRamGB)} GB ${ramGenLabel} host RAM.`,
       tableShortName,
       isCoreInVram: false,
       isWeightOrExpertStreaming: false,
@@ -4469,9 +4520,9 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
         : '';
     return {
       kind: 'vram_resident',
-      badgeLabel: sim.devicePlan?.hostWeightsBytes ? 'GPU layers and host embedding' : 'Fits in VRAM',
-      shortSummary: sim.devicePlan?.hostWeightsBytes
-        ? `Layers and KV fit${multiNote}. The input embedding needs ${ramUsedGB} GiB of host RAM.`
+      badgeLabel: sim.singleLlama || sim.devicePlan?.hostWeightsBytes ? 'GPU layers and host embedding' : 'Fits in VRAM',
+      shortSummary: sim.singleLlama || sim.devicePlan?.hostWeightsBytes
+        ? `Layers and KV fit${multiNote}. Host allocations including the input embedding need ${ramUsedGB} GiB.`
         : `Core weights fit 100% in VRAM${multiNote} (${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB).`,
       tableShortName,
       isCoreInVram: true,
@@ -4523,7 +4574,9 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
   return {
     kind: 'ram_offload',
     badgeLabel: 'RAM Layer Offload',
-    shortSummary: `Offloads ${sim.offloadLayersUsed}/${sim.model.layers} layers (${round1(sim.coldExpertsGB)} GB) to ${ramGenLabel} host RAM.`,
+    shortSummary: sim.singleLlama
+      ? `${sim.offloadLayersUsed}/${sim.model.layers} layers run on the CPU. Host weights and cache need ${ramUsedGB} GiB.`
+      : `Offloads ${sim.offloadLayersUsed}/${sim.model.layers} layers (${round1(sim.coldExpertsGB)} GB) to ${ramGenLabel} host RAM.`,
     tableShortName,
     isCoreInVram: false,
     isWeightOrExpertStreaming: true,

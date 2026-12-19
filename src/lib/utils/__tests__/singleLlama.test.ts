@@ -1,0 +1,341 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  DEFAULT_CALCULATOR_STATE,
+  MODEL_PRESETS,
+  calculateVramBreakdown,
+  buildContextCliffSeries,
+  readCalculatorSetup,
+  type CalculatorState,
+} from '../llmVramEngine';
+import { buildRigCalculatorLink } from '../rigCalculatorLink';
+import { simulateRigRun, type RigSpec } from '../rigPhysicsEngine';
+
+const GiB = 2 ** 30;
+const llama = MODEL_PRESETS.find((m) => m.id === 'llama-3.1-8b')!;
+const input = 128256 * 4096 * 2;
+const repeating = 16_060_000_000 - 2 * input;
+const kv = 2 * 32 * 8 * 128 * 2;
+const gpuId = 'rtx-4080-16';
+const rig: RigSpec = {
+  gpus: [{ gpuId }],
+  hostRamGB: 64,
+  cpuFamilyId: 'ryzen_7000_9000',
+  osEnv: 'linux_headless',
+  storageTier: 'nvme4',
+};
+const config = {
+  engineId: 'llamacpp',
+  quantId: 'fp16',
+  kvPrecisionId: 'fp16',
+  batchSize: 1,
+  speculativeMode: 'off',
+} as const;
+const state: CalculatorState = {
+  ...DEFAULT_CALCULATOR_STATE,
+  gpuId,
+  modelId: llama.id,
+  gpuReserveGiB: 0.2,
+  hostRamGB: 64,
+  hostReserveGiB: 1.5,
+};
+function calc(contextLength: number, patch: Partial<CalculatorState> = {}) {
+  return calculateVramBreakdown({ ...state, contextLength, ...patch });
+}
+function run(
+  contextLength: number,
+  offloadMode: 'auto' | 'vram_only' | 'layer_offload' = 'vram_only',
+) {
+  return simulateRigRun(rig, llama, { ...config, offloadMode, contextLength });
+}
+test('one-card full offload keeps the input matrix on CPU and rounds only the KV context', () => {
+  for (const n of [511, 512, 513, 8191, 8192, 8193, 8960, 8961]) {
+    const result = calc(n);
+    const lab = run(n);
+    const scratch = Math.round(0.706 * GiB + Math.min(n, 512) * 4096 * 8 * 0.32);
+    const positions = Math.ceil(n / 256) * 256;
+    const memory = result.residentMemory!;
+    assert.equal(memory.allocations.weightsBytes, 16_060_000_000 - input);
+    assert.equal(result.hostMemory?.weightsBytes, input);
+    assert.equal(memory.allocations.cacheBytes, positions * kv);
+    assert.equal(memory.allocations.workspaceBytes, scratch);
+    assert.equal(result.maxSafeContextTokens, 8960);
+    assert.equal(result.status, n > 8960 ? 'oom' : 'tight');
+    assert.deepEqual(memory, lab.residentMemory);
+    assert.deepEqual(result.hostMemory, lab.hostMemory);
+    assert.equal(lab.maxSafeContextTokens, result.maxSafeContextTokens);
+    assert.equal(result.runCommand, lab.runCommand);
+    assert.match(result.runCommand, /--fit off/);
+    assert.match(result.runCommand, /llama-cli -m "path\/to\/llama-3\.1-8b-FP16\.gguf"/);
+    assert.doesNotMatch(result.runCommand, /-hf /);
+    assert.doesNotMatch(result.runCommand, /--tensor-split/);
+  }
+});
+
+test('Auto chooses the fewest CPU blocks and preserves the output and KV split on replay', () => {
+  for (const [n, blocks] of [
+    [8193, 0],
+    [8960, 0],
+    [8961, 1],
+    [16384, 2],
+  ]) {
+    const sim = run(n, 'auto');
+    assert.equal(sim.offloadLayersUsed, blocks);
+    assert.equal(sim.resolvedOffloadMode, blocks ? 'layer_offload' : 'vram_only');
+    assert.notEqual(sim.status, 'oom');
+    assert.match(sim.runCommand, new RegExp('-ngl ' + (blocks ? 33 - blocks : 999) + ' '));
+    const positions = Math.ceil(n / 256) * 256;
+    const memory = sim.residentMemory!;
+    assert.equal(memory.allocations.weightsBytes, input + ((32 - blocks) * repeating) / 32);
+    assert.equal(memory.allocations.cacheBytes, ((32 - blocks) * positions * kv) / 32);
+    assert.equal(sim.hostMemory?.weightsBytes, input + (blocks * repeating) / 32);
+    assert.equal(sim.hostMemory?.cacheBytes, (blocks * positions * kv) / 32);
+    assert.equal(sim.ramStreamedKvGB, 0);
+    const link = buildRigCalculatorLink(sim, rig, llama.id);
+    assert.ok(link.url, link.differences.join(' '));
+    const setup = readCalculatorSetup(new URL(link.url, 'https://seeingml.com').search);
+    assert.deepEqual(setup.unavailable, []);
+    const replay = calculateVramBreakdown(setup.state);
+    assert.deepEqual(replay.residentMemory, memory);
+    assert.deepEqual(replay.hostMemory, sim.hostMemory);
+    assert.equal(replay.runCommand, sim.runCommand);
+    assert.equal(replay.maxSafeContextTokens, sim.maxSafeContextTokens);
+  }
+});
+
+test('before the physical batch limit, scratch can set a cutoff within a KV page', () => {
+  const gpuReserveGiB = 1341879986 / GiB;
+  const exact = calc(333, { gpuReserveGiB });
+  const over = calc(334, { gpuReserveGiB });
+  assert.equal(exact.residentMemory?.marginBytes, 0);
+  assert.equal(exact.status, 'tight');
+  assert.equal(exact.maxSafeContextTokens, 333);
+  assert.equal(over.residentMemory?.marginBytes, -10486);
+  assert.equal(over.status, 'oom');
+  assert.equal(over.maxSafeContextTokens, 333);
+});
+
+test('tied token weights require a host copy without subtracting the GPU output', () => {
+  const result = calc(8192, { modelId: 'llama-3.2-3b', gpuId: 'rtx-4060-8' });
+  assert.equal(result.residentMemory?.allocations.weightsBytes, 6_420_000_000);
+  assert.equal(result.hostMemory?.weightsBytes, 788_004_864);
+  assert.equal(result.maxSafeContextTokens, 10496);
+});
+
+test('quantized KV includes one rotation pair per block and a separate host table', () => {
+  for (const [kvPrecisionId, bytes] of [
+    ['q8', 34],
+    ['q4', 18],
+  ] as const) {
+    const result = calc(8193, { kvPrecisionId, offloadLayers: 1 });
+    const fixed = (128 * 128 + 64 * 64) * 4;
+    const perBlock = (8448 * 2 * 8 * 128 * bytes) / 32 + fixed;
+    assert.equal(result.residentMemory?.allocations.cacheBytes, 31 * perBlock);
+    assert.equal(result.hostMemory?.cacheBytes, perBlock + fixed);
+    assert.equal(
+      result.kvPer1kTokensGB,
+      Math.round(((1024 * 2 * 32 * 8 * 128 * bytes) / 32 / GiB) * 1000) / 1000,
+    );
+  }
+});
+
+test('a fixed layer split checks host cache at every candidate context', () => {
+  const layers = 8;
+  const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32;
+  const patch = {
+    offloadLayers: layers,
+    hostRamGB: 16,
+    hostReserveGiB: 16 - available / GiB,
+    gpuId: 'rtx-4090-24',
+  };
+  const exact = calc(8192, patch);
+  const over = calc(8193, patch);
+  assert.equal(exact.hostMemory?.marginBytes, 0);
+  assert.equal(exact.status, 'tight');
+  assert.equal(over.status, 'oom');
+  assert.equal(over.hostMemory?.marginBytes, -8_388_608);
+  assert.equal(over.maxSafeContextTokens, 8192);
+  assert.equal(
+    buildContextCliffSeries({ ...state, ...patch, contextLength: 8193 }, over).activeCliffTokens,
+    8192,
+  );
+});
+
+test('a custom one-card transfer retains host OS reserves or stays in the Lab', () => {
+  for (const hostRamGB of [16, 8]) {
+    const custom = { ...rig, gpus: [{ gpuId: 'rtx-4060-8', customBandwidthGBs: 300 }], hostRamGB };
+    const sim = simulateRigRun(custom, llama, {
+      ...config,
+      contextLength: 53760,
+      offloadMode: 'auto',
+    });
+    assert.equal(sim.status, 'oom');
+    const link = buildRigCalculatorLink(sim, custom, llama.id);
+    if (hostRamGB === 8) {
+      assert.equal(link.url, null);
+      assert.match(link.differences.join(' '), /host RAM/);
+      continue;
+    }
+    assert.ok(link.url);
+    const restored = readCalculatorSetup(new URL(link.url, 'https://seeingml.com').search);
+    assert.deepEqual(restored.unavailable, []);
+    const next = calculateVramBreakdown(restored.state);
+    assert.equal(next.status, 'oom');
+    assert.deepEqual(next.hostMemory, sim.hostMemory);
+    assert.equal(next.maxSafeContextTokens, 47360);
+  }
+});
+
+test('a stale expert preference cannot suppress dense layer placement or produce a runnable expert command', () => {
+  const setup = readCalculatorSetup(
+    '?v=1&model=llama-3.1-8b&quant=fp16&ctx=8192&gpu=rtx-4060-8&offload=20&lmc=1&hram=16',
+  );
+  const result = calculateVramBreakdown(setup.state);
+  assert.match(result.runCommand, /-ngl 13 /);
+  assert.equal(result.singleLlama?.hostLayers, 20);
+  for (const offloadMode of ['moe_cache', 'moe_cpu_offload'] as const) {
+    const sim = simulateRigRun(rig, llama, { ...config, contextLength: 8192, offloadMode });
+    assert.equal(sim.engineCompatible, false);
+    assert.match(sim.runCommand, /^# /);
+  }
+});
+
+test('fixes use runnable precisions and price exactly the CPU blocks named in the CLI', () => {
+  const base = { ...state, gpuId: 'rtx-4090-24', contextLength: 81920 };
+  const overflow = calculateVramBreakdown(base);
+  assert.equal(overflow.status, 'oom');
+  for (const id of ['quant-q8_0', 'kv-q8', 'offload-2']) {
+    const fix = overflow.smartFixes.find((f) => f.id === id);
+    assert.ok(fix, id);
+    const next = calculateVramBreakdown({ ...base, ...fix.patch });
+    assert.equal(next.unsupportedReason, null);
+    assert.notEqual(next.status, 'oom');
+    if (id.startsWith('offload')) {
+      assert.match(fix.detail, /-ngl 31/);
+      assert.match(next.runCommand, /-ngl 31 /);
+    }
+  }
+});
+
+test('a host-only OOM offers a rechecked redistribution with the same card and model', () => {
+  const base = {
+    ...state,
+    gpuId: 'rtx-4060-8',
+    hostRamGB: 16,
+    hostReserveGiB: undefined,
+    offloadLayers: 31,
+    contextLength: 32768,
+  };
+  const bad = calculateVramBreakdown(base);
+  assert.equal(bad.status, 'oom');
+  assert.equal(bad.hostMemory?.status, 'oom');
+  assert.equal(bad.overflowGB, 0);
+  const action = bad.smartFixes.find((x) => x.patch.offloadLayers !== undefined);
+  assert.ok(action);
+  const corrected = calculateVramBreakdown({ ...base, ...action.patch });
+  assert.equal(corrected.unsupportedReason, null);
+  assert.notEqual(corrected.status, 'oom');
+  assert.ok(corrected.hostMemory!.marginBytes! >= 0);
+  assert.ok(corrected.residentMemory!.marginBytes >= 0);
+});
+
+test('a transfer cannot silently replace a fitting IQ4_XS with Q4_K_M', () => {
+  const small = { ...rig, gpus: [{ gpuId: 'rtx-4060-8' }] };
+  const sim = simulateRigRun(small, llama, {
+    ...config,
+    quantId: 'iq4_xs',
+    contextLength: 24576,
+    offloadMode: 'vram_only',
+  });
+  assert.equal(sim.status, 'tight');
+  assert.equal(buildRigCalculatorLink(sim, small, llama.id).url, null);
+});
+
+test('fully moving a tied model to the host removes its extra output copy and GPU allocations', () => {
+  const result = calc(8193, { modelId: 'llama-3.2-3b', offloadLayers: 28 });
+  assert.equal(result.residentMemory?.requiredBytes, 0);
+  assert.equal(result.hostMemory?.weightsBytes, 6420000000);
+  assert.equal(result.hostMemory?.cacheBytes, 28 * 2 * 8 * 128 * 2 * 8448);
+  assert.ok(result.hostMemory!.workspaceBytes > 0);
+  assert.equal(result.estimatedTokPerSec, null);
+  assert.match(result.runCommand, /-ngl 0 /);
+});
+
+test('Q4 cache requires complete blocks of 32 values in each head', () => {
+  const invalid = simulateRigRun(
+    rig,
+    { ...llama, headDim: 80 },
+    { ...config, kvPrecisionId: 'q4', contextLength: 4096 },
+  );
+  assert.equal(invalid.engineCompatible, false);
+  assert.match(invalid.unsupportedReason ?? '', /32/);
+  const valid = simulateRigRun(
+    rig,
+    { ...llama, headDim: 96 },
+    { ...config, kvPrecisionId: 'q4', contextLength: 4096 },
+  );
+  assert.equal(valid.engineCompatible, true);
+  assert.equal(valid.hostMemory?.cacheBytes, 0);
+  assert.equal(valid.residentMemory?.allocations.cacheBytes, 4096 * 2 * 8 * 96 * 18);
+});
+
+test('Auto with no GPU blocks reports CPU placement, preserves RAM and never invents SSD spill', () => {
+  for (const hostRamGB of [16, 24, 64]) {
+    const tiny = { ...rig, hostRamGB, gpus: [{ gpuId, customVramGB: 2 }] };
+    const sim = simulateRigRun(tiny, llama, {
+      ...config,
+      offloadMode: 'auto',
+      contextLength: 8192,
+    });
+    const hostBytes = 16_060_000_000 + 8192 * kv + Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32);
+    assert.equal(sim.status, hostRamGB === 16 ? 'oom' : 'fit');
+    assert.equal(sim.resolvedOffloadMode, 'cpu_only');
+    assert.equal(sim.parallelismMode, 'cpu_only');
+    assert.deepEqual(sim.usedSlotIndices, []);
+    assert.equal(sim.offloadLayersUsed, llama.layers);
+    assert.equal(sim.totalVramUsedGB, 0);
+    assert.equal(sim.hostMemory?.requiredBytes, hostBytes);
+    assert.equal(sim.nvmeExpertSpillGB, 0);
+    assert.match(sim.runCommand, /-ngl 0 --split-mode none --fit off -b 2048 -ub 512 /);
+    const link = buildRigCalculatorLink(sim, tiny, llama.id);
+    const setup = readCalculatorSetup(new URL(link.url!, 'https://seeingml.com').search);
+    const result = calculateVramBreakdown(setup.state);
+    assert.equal(setup.state.hostRamGB, hostRamGB);
+    assert.equal(result.runCommand, sim.runCommand);
+    assert.equal(result.status, sim.status);
+    assert.equal(result.hostMemory?.requiredBytes, hostBytes);
+    assert.equal(result.maxSafeContextTokens, sim.maxSafeContextTokens);
+    if (hostRamGB === 16) {
+      assert.equal(result.maxSafeContextTokens, 0);
+      assert.doesNotMatch(result.verdict, /reduce context/i);
+    }
+  }
+});
+
+test('the CPU-only fix requires a known, sufficient host budget', () => {
+  for (const hostRamGB of [0, 16, 64]) {
+    const base = {
+      ...state,
+      gpuId: 'custom',
+      contextLength: 8192,
+      hostRamGB,
+      customGpu: { ...state.customGpu, vramGB: 2, bandwidthGBs: 288 },
+    };
+    const result = calculateVramBreakdown(base);
+    assert.equal(result.status, 'oom');
+    const fix = result.smartFixes.find((f) => f.id === 'cpu-only');
+    assert.equal(Boolean(fix), hostRamGB === 64);
+    if (fix) {
+      const next = calculateVramBreakdown({ ...base, ...fix.patch });
+      assert.equal(next.status, 'fit');
+      assert.match(next.runCommand, /-ngl 0 /);
+      assert.equal(next.totalVramGB, 0);
+    }
+    for (const action of result.smartFixes) {
+      assert.doesNotMatch(action.detail, /tensor-parallel/i);
+    }
+  }
+});

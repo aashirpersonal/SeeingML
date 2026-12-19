@@ -1,6 +1,18 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { LLAMA_BATCH, LLAMA_UBATCH } from '../inference/llamaLayers';
+
+// A base repository and a quantization tag do not identify a GGUF artifact.
+export function fixedLlamaModel(modelId: string, quantTag: string) {
+  const name = modelId.replace(/[^a-zA-Z0-9._-]/g, '-');
+  return {
+    note: '# Replace the path with the matching GGUF file.\n',
+    target: `-m "path/to/${name}-${quantTag}.gguf"`,
+    flags: '',
+  };
+}
+
 // Upstream llama.cpp only. Forks have independent CLI contracts.
 // https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md
 // https://github.com/ggml-org/llama.cpp/blob/master/tools/cli/README.md
@@ -17,7 +29,7 @@ export function llamaModelArgs(
   // No GGUF inventory is pinned for these profiles. Use explicit local path
   // templates so a base repository cannot select a different quant or draft.
   const name = modelId.replace(/[^a-zA-Z0-9._-]/g, '-');
-  const target = `-m "path/to/${name}-${quantTag}.gguf"`;
+  const { target } = fixedLlamaModel(name, quantTag);
   const limit = `--spec-draft-n-max ${spec.draftTokens}`;
   if (spec.effectiveMode === 'mtp') {
     return {
@@ -31,4 +43,13 @@ export function llamaModelArgs(
     target,
     flags: ` --spec-type draft-dflash2 ${limit} --spec-draft-model "path/to/${name}-DFlash2.gguf"`,
   };
+}
+
+// The solver prices the declared split and physical microbatch. Keep both
+// independent of runtime defaults and other visible GPUs on the machine.
+export function fixedLlamaFlags(split?: string): string {
+  const placement = split
+    ? `--split-mode layer --fit off --tensor-split ${split}`
+    : '--split-mode none --fit off';
+  return ` ${placement} -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH}`;
 }

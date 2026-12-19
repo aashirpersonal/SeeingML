@@ -1,7 +1,13 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import { estimateCacheBytes, kvElementsPerTokenPerLayer, type KvPrecisionId } from './cache';
+import {
+  type DenseArchitecture as Architecture,
+  uniformAttention,
+  estimateCacheBytes,
+  kvElementsPerTokenPerLayer,
+  type KvPrecisionId,
+} from './cache';
 import { evaluateHostMemory, type HostMemory } from './hostMemory';
 import {
   GIB,
@@ -13,6 +19,13 @@ import {
 } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
 import type { WeightBuckets } from './weights';
+import {
+  llamaWeightLayout,
+  llamaCacheLayout,
+  llamaWorkspaceBytes,
+  llamaCacheLength,
+  llamaCacheIssue,
+} from './llamaLayers';
 
 interface Device {
   readonly slotIndex: number;
@@ -20,12 +33,6 @@ interface Device {
   readonly osReserveGB: number;
   readonly bandwidthGBs: number;
 }
-
-type Architecture = Parameters<typeof estimateCacheBytes>[0] & {
-  readonly hiddenDim: number;
-  readonly isMoE: boolean;
-  readonly tieWordEmbeddings: boolean;
-};
 
 interface Request {
   readonly model: Architecture;
@@ -66,19 +73,6 @@ export interface DevicePlan {
   readonly maxUtilization: number;
   readonly status: 'fit' | 'tight' | 'oom';
   readonly maxContext: number;
-}
-
-function uniformAttention(model: Architecture) {
-  return (
-    !model.isMoE &&
-    model.attentionType !== 'mla' &&
-    !model.kvEffectiveLayers &&
-    model.kvGlobalLayers === undefined &&
-    model.kvLocalLayers === undefined &&
-    !model.swaWindow &&
-    !model.sparseAttnTopK &&
-    (model.attentionLayerRatio === undefined || model.attentionLayerRatio === 1)
-  );
 }
 
 // GQA splits complete KV heads or replicates each KV head on an equal group of ranks.
@@ -176,13 +170,16 @@ export function planDenseDevices(req: Request): DevicePlan | null {
     count < 2 ||
     !uniformAttention(model) ||
     weights.sparseTableGB ||
-    (!tensor && (engine.id !== 'llamacpp' || batchSize !== 1 || count > model.layers)) ||
+    (!tensor &&
+      (engine.id !== 'llamacpp' ||
+        batchSize !== 1 ||
+        count > model.layers ||
+        llamaCacheIssue(model, req.precision))) ||
     (tensor && tensorIssue(model, count))
   )
     return null;
 
-  const total = Math.round(weights.totalWeightsGB * GIB);
-  const repeating = Math.round(weights.transformerLayersGB * GIB);
+  const { total, repeating, input, output } = llamaWeightLayout(weights, model.tieWordEmbeddings);
   if (
     !Number.isSafeInteger(total) ||
     !Number.isSafeInteger(repeating) ||
@@ -198,15 +195,11 @@ export function planDenseDevices(req: Request): DevicePlan | null {
     ),
   );
 
-  // llama.cpp assigns the input embedding to the CPU and output to the final
-  // GPU. For tied embeddings the two buffers need separate copies. Leave
-  // other non-block tensors on the last card, outside the input matrix.
-  const nonBlock = total - repeating;
-  const hostWeightsBytes = tensor
-    ? 0
-    : Math.min(nonBlock, Math.round(weights.inputEmbeddingGB * GIB));
-  const output = model.tieWordEmbeddings ? nonBlock : nonBlock - hostWeightsBytes;
-  const host = hostWeightsBytes ? evaluateHostMemory(req.hostGiB, hostWeightsBytes / GIB, 0) : null;
+  const layerCache = tensor ? null : llamaCacheLayout(model, req.precision);
+  const hostWeightsBytes = tensor ? 0 : input;
+  const host = layerCache
+    ? evaluateHostMemory(req.hostGiB, input / GIB, layerCache.hostTables / GIB)
+    : null;
   const kvHeads =
     model.attentionType === 'mqa'
       ? 1
@@ -225,31 +218,35 @@ export function planDenseDevices(req: Request): DevicePlan | null {
       weights.blockBpw) /
       8,
   );
-  const allocatedLength = (n: number) => (tensor ? n : Math.ceil(n / 256) * 256);
+  const allocatedLength = (n: number) => (tensor ? n : llamaCacheLength(n));
   const cacheAt = (n: number) =>
-    Math.round(
-      estimateCacheBytes(model, {
-        length: allocatedLength(n),
-        batch: batchSize,
-        precision: req.precision,
-        prefixShare: req.prefixShare,
-        multiplier: kvReplication * (1 + engine.kvPagingOverheadPct / 100),
-      }).allocatedBytes,
-    );
+    layerCache
+      ? layerCache.perLayerAt(n) * model.layers
+      : Math.round(
+          estimateCacheBytes(model, {
+            length: allocatedLength(n),
+            batch: batchSize,
+            precision: req.precision,
+            prefixShare: req.prefixShare,
+            multiplier: kvReplication * (1 + engine.kvPagingOverheadPct / 100),
+          }).allocatedBytes,
+        );
 
   // One executor base per card, plus a single scratch and layer-buffer budget
   // shared by rank (TP) or by the number of local repeating blocks (layer).
   const base = engine.vramRuntimeOverheadGB * GIB;
   const workspaceAt = (n: number) =>
-    estimateWorkspaceBytes({
-      layers: model.layers,
-      hiddenDim: model.hiddenDim,
-      contextLength: n,
-      batchSize,
-      executors: count,
-      baseBytes: base,
-      serving: tensor,
-    });
+    layerCache
+      ? llamaWorkspaceBytes(model, n, count, engine.vramRuntimeOverheadGB)
+      : estimateWorkspaceBytes({
+          layers: model.layers,
+          hiddenDim: model.hiddenDim,
+          contextLength: n,
+          batchSize,
+          executors: count,
+          baseBytes: base,
+          serving: tensor,
+        });
   const counts = tensor
     ? devices.map(() => model.layers)
     : chooseLayers(

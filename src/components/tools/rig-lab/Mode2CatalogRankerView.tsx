@@ -673,8 +673,8 @@ export function Mode2CatalogRankerView({
                     </span>
                     <span className="font-mono text-[var(--color-text-muted)]">
                       VRAM {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)} GB
-                      {highlightedExternal.entry.ramOffloadGB > 0.05
-                        ? ` / RAM ${round1(highlightedExternal.entry.ramOffloadGB)} GB`
+                      {highlightedExternal.entry.hostUsedGB > 0.05
+                        ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GB`
                         : ''}
                       {highlightedExternal.entry.ssdSpillGB > 0.05
                         ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GB`
@@ -1131,7 +1131,7 @@ export function Mode2CatalogRankerView({
                           </div>
                           {!sim.topology.isCpuOnlyRig && (
                             <div className="mt-0.5 text-[var(--color-text-muted)]">
-                              RAM {entry.ramOffloadGB > 0.05 ? `${round1(entry.ramOffloadGB)} GB` : '0 GB'}
+                              RAM {entry.hostUsedGB > 0.05 ? `${round1(entry.hostUsedGB)} GB` : '0 GB'}
                             </div>
                           )}
                           {entry.ssdSpillGB > 0.05 && (
@@ -1281,7 +1281,7 @@ export function Mode2CatalogRankerView({
                         </span>
                         {!sim.topology.isCpuOnlyRig && (
                           <span className="block text-[11px] text-[var(--color-text-muted)]">
-                            RAM {round1(entry.ramOffloadGB)} GB
+                            RAM {round1(entry.hostUsedGB)} GB
                             {entry.ssdSpillGB > 0.05 ? ` | SSD ${round1(entry.ssdSpillGB)} GB` : ''}
                           </span>
                         )}

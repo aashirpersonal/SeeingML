@@ -731,7 +731,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       }
       if (
         state.hostRamGB > 0 &&
-        (state.runtime === 'strata' || (state.runtime === 'llamacpp' && state.llamaMoeCache))
+        (state.runtime === 'strata' || (state.runtime === 'llamacpp' && (state.llamaMoeCache || breakdown.hostMemory)))
       ) {
         parts.push(`${state.hostRamGB}G RAM`);
       }
@@ -2432,6 +2432,23 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                             </div>
                           )}
 
+                        {(breakdown.singleLlama || breakdown.devicePlan?.host) && (
+                          <label className="flex items-center justify-between gap-2 text-xs">
+                            Host system RAM
+                            <select
+                              value={state.hostRamGB}
+                              onChange={(e) => updateState({ hostRamGB: Number(e.target.value) })}
+                              className="min-h-[28px] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 font-mono"
+                            >
+                              {!HOST_RAM_OPTIONS.includes(state.hostRamGB) && (
+                                <option value={state.hostRamGB}>{state.hostRamGB} GiB</option>
+                              )}
+                              {HOST_RAM_OPTIONS.map((ram) => (
+                                <option key={ram} value={ram}>{ram ? `${ram} GiB` : 'Unknown'}</option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                         {!(state.runtime === 'llamacpp' && state.llamaMoeCache && breakdown.resolvedModel.isMoE && !activeGpu.isUnified) && (
                           <div>
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2802,7 +2819,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             </span>
           </div>
 
-          {breakdown.residentMemory && <ResidentMemoryDetails memory={breakdown.residentMemory} />}
+          {breakdown.residentMemory && <ResidentMemoryDetails memory={breakdown.residentMemory} host={breakdown.hostMemory} />}
           {state.hostReserveGiB && state.mode === 'inference' && (
             <p className="text-xs text-[var(--color-text-muted)]">
               This setup reserves {round2(state.hostReserveGiB)} GiB of host RAM for the OS.{' '}
@@ -3251,9 +3268,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   : showMoeRow
                     ? `-ngl 999 ${moeFlag}`
                     : showLayersRow && breakdown.offloadedTableGB > 0
-                      ? `-ngl ${breakdown.resolvedModel.layers - state.offloadLayers} ${otFlag}`
+                      ? `-ngl ${breakdown.singleLlama?.gpuLayerFlag ?? (breakdown.resolvedModel.layers - state.offloadLayers)} ${otFlag}`
                       : showLayersRow
-                        ? `-ngl ${breakdown.resolvedModel.layers - state.offloadLayers}`
+                        ? `-ngl ${breakdown.singleLlama?.gpuLayerFlag ?? (breakdown.resolvedModel.layers - state.offloadLayers)}`
                         : otFlag;
 
               return (
@@ -3554,7 +3571,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   Make It Fit (1-Click Fixes)
                 </span>
                 <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                  Free {breakdown.displayOverflowGB || '<0.01'} GiB
+                  {breakdown.hostMemory?.status === 'oom'
+                    ? 'Host RAM limit'
+                    : `Free ${breakdown.displayOverflowGB || '<0.01'} GiB`}
                 </span>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">

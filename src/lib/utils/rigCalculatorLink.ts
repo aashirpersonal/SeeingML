@@ -76,7 +76,7 @@ export function buildRigCalculatorLink(
     };
   }
   const topo = sim.topology;
-  if (sim.resolvedOffloadMode === 'cpu_only' && !topo.isCpuOnlyRig) {
+  if (sim.resolvedOffloadMode === 'cpu_only' && !topo.isCpuOnlyRig && !sim.singleLlama) {
     return {
       url: null,
       differences: ['A forced CPU-only run cannot be transferred as a GPU setup.'],
@@ -130,8 +130,8 @@ export function buildRigCalculatorLink(
     );
   const explicitRam =
     Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
-  if (sim.devicePlan) {
-    if (!standard || sim.excludedSlotIndices.length) {
+  if (sim.devicePlan || sim.singleLlama) {
+    if (sim.devicePlan && (!standard || sim.excludedSlotIndices.length)) {
       return {
         url: null,
         differences: [
@@ -139,15 +139,15 @@ export function buildRigCalculatorLink(
         ],
       };
     }
-    if (sim.devicePlan.host && !explicitRam) {
+    if (sim.hostMemory && !explicitRam) {
       return {
         url: null,
         differences: [
-          'Keep this setup in the Lab. The calculator cannot represent the host RAM budget for the input embedding.',
+          'Keep this setup in the Lab. The calculator cannot represent the host RAM budget for this placement.',
         ],
       };
     }
-    if (sim.devicePlan.kind === 'tensor' && Math.round(gpuMemUtil * 100) / 100 !== gpuMemUtil) {
+    if (sim.devicePlan?.kind === 'tensor' && Math.round(gpuMemUtil * 100) / 100 !== gpuMemUtil) {
       return {
         url: null,
         differences: [
@@ -155,7 +155,11 @@ export function buildRigCalculatorLink(
         ],
       };
     }
-    if (runtime !== sim.config.engineId || quantId !== sim.config.quantId || changesPrefix) {
+    if (
+      runtime !== sim.config.engineId ||
+      quantId !== sim.config.quantId ||
+      (changesPrefix && !sim.singleLlama)
+    ) {
       return {
         url: null,
         differences: [
@@ -171,10 +175,10 @@ export function buildRigCalculatorLink(
     name: topo.isCpuOnlyRig ? topo.cpuFamily.shortLabel : 'Custom rig',
     vramGB: topo.isCpuOnlyRig
       ? rig.hostRamGB
-      : singleSubset
+      : singleSubset || sim.singleLlama
         ? slots[0].rawVramGB
         : round1(topo.totalRawVramGB),
-    bandwidthGBs: Math.round(sim.rawHarmonicBandwidthGBs || topo.effectiveHostRamBwGBs),
+    bandwidthGBs: Math.round(sim.singleLlama ? slots[0].bandwidthGBs : sim.rawHarmonicBandwidthGBs || topo.effectiveHostRamBwGBs),
     isUnified: topo.isUnifiedRig,
     isCpuOnly: topo.isCpuOnlyRig,
   };
@@ -212,7 +216,10 @@ export function buildRigCalculatorLink(
   if (sim.speculative.effectiveMode !== 'off')
     differences.push('Speculative decoding is turned off.');
   const transferHost = Boolean(
-    sim.hostMemory && explicitRam && standard && (gpuCount === 1 || sim.devicePlan),
+    sim.hostMemory &&
+    explicitRam &&
+    (standard || sim.singleLlama) &&
+    (gpuCount === 1 || sim.devicePlan),
   );
   if (sim.devicePlan) {
     differences.push(

@@ -127,7 +127,7 @@ export function RigMiniSchematic({
   const ramUsedGB = simulation
     ? topology.isCpuOnlyRig
       ? round2(simulation.totalVramUsedGB)
-      : simulation.resolvedOffloadMode === 'cpu_only'
+      : simulation.resolvedOffloadMode === 'cpu_only' || simulation.hostMemory
         ? round2(simulation.requiredHostRamGB)
         : round2(
             Math.max(0, simulation.coldExpertsGB - simulation.nvmeExpertSpillGB) +

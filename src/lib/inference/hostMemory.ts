@@ -5,11 +5,17 @@ import { GIB, largestFittingContext } from './residentMemory';
 
 /** Fixed, separate host allocations. Mapped experts and startup staging are
  * different policies. An unspecified host cannot establish a successful fit. */
-export function evaluateHostMemory(usableGiB: number | null, weightsGiB: number, cacheGiB: number) {
+export function evaluateHostMemory(
+  usableGiB: number | null,
+  weightsGiB: number,
+  cacheGiB: number,
+  workspaceGiB = 0,
+) {
   const usableBytes = usableGiB === null ? null : Math.floor(usableGiB * GIB);
   const weightsBytes = Math.round(weightsGiB * GIB);
   const cacheBytes = Math.round(cacheGiB * GIB);
-  const requiredBytes = weightsBytes + cacheBytes;
+  const workspaceBytes = Math.round(workspaceGiB * GIB);
+  const requiredBytes = weightsBytes + cacheBytes + workspaceBytes;
   const marginBytes = usableBytes === null ? null : usableBytes - requiredBytes;
   const status =
     marginBytes === null
@@ -23,6 +29,7 @@ export function evaluateHostMemory(usableGiB: number | null, weightsGiB: number,
     usableBytes,
     weightsBytes,
     cacheBytes,
+    workspaceBytes,
     requiredBytes,
     marginBytes,
     status,

@@ -303,6 +303,7 @@ function formatStructuredPlacement(
 ): string {
   const ramLabel = topology.ramGen.toUpperCase();
   if (placement.kind === 'vram_resident') {
+    if (sim.hostMemory) return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM + ${placement.ramUsedGB} GiB host RAM`;
     return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB VRAM (100% resident)`;
   }
   if (placement.kind === 'unified') {
@@ -1386,7 +1387,7 @@ export function ComponentInspector({
                     )}
                   </div>
 
-                  {activeSim.residentMemory && <ResidentMemoryDetails memory={activeSim.residentMemory} />}
+                  {activeSim.residentMemory && <ResidentMemoryDetails memory={activeSim.residentMemory} host={activeSim.hostMemory} />}
 
                   {/* Structured 2-Column Spec Grid */}
                   <dl className="mt-2.5 grid grid-cols-2 gap-1.5">

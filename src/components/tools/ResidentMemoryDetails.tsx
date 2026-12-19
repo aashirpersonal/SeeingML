@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import type { HostMemory } from '@lib/inference/hostMemory';
 import { GIB, type ResidentMemory } from '@lib/inference/residentMemory';
 
 function formatMemory(bytes: number): string {
@@ -10,7 +11,13 @@ function formatMemory(bytes: number): string {
 }
 
 /** The same resolved byte amounts explain both tools. No simulation runs on expansion. */
-export function ResidentMemoryDetails({ memory }: { memory: ResidentMemory }) {
+export function ResidentMemoryDetails({
+  memory,
+  host,
+}: {
+  memory: ResidentMemory;
+  host?: HostMemory | null;
+}) {
   const { budget, allocations, marginBytes } = memory;
   const shared = budget.pool === 'unified';
   const limitLabels = {
@@ -46,12 +53,27 @@ export function ResidentMemoryDetails({ memory }: { memory: ResidentMemory }) {
         <dd>{formatMemory(allocations.workspaceBytes)}</dd>
         <dt className="font-semibold">Estimated requirement</dt>
         <dd>{formatMemory(memory.requiredBytes)}</dd>
+        {host && (
+          <>
+            <dt>Host weights</dt>
+            <dd>{formatMemory(host.weightsBytes)}</dd>
+            <dt>Host cache and workspace</dt>
+            <dd>{formatMemory(host.cacheBytes + host.workspaceBytes)}</dd>
+            <dt>Host RAM needed / usable</dt>
+            <dd>
+              {formatMemory(host.requiredBytes)} /{' '}
+              {host.usableBytes === null ? 'Unknown' : formatMemory(host.usableBytes)}
+            </dd>
+          </>
+        )}
       </dl>
       <p className="mt-2">
         The fit check uses unrounded estimates. Runtime buffers can vary by build.{' '}
         {shared
           ? 'CPU and GPU use one pool. Moving layers to the CPU does not free shared memory.'
-          : 'This setup keeps the model on one GPU.'}{' '}
+          : host
+            ? 'The host and GPU have separate budgets. Cache stays with its layers.'
+            : 'This setup keeps the model on one GPU.'}{' '}
         Host startup memory is unknown.
       </p>
     </details>

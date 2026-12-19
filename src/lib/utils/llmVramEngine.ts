@@ -16,6 +16,10 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import { fixedLlamaFlags, fixedLlamaModel } from './llamaLaunch';
+import {
+  llamaCacheIssue, llamaCacheLayout, llamaGpuLayerFlag, llamaWorkspaceBytes, planSingleLlama, type SingleLlamaPlan,
+} from '../inference/llamaLayers';
 import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
@@ -386,6 +390,7 @@ export interface CpuFriendlyHint {
 export interface VramBreakdown {
   /** Capacity status is separate from whether this exact setup can be launched. */
   readonly unsupportedReason: string | null;
+  readonly singleLlama: SingleLlamaPlan | null;
   readonly devicePlan: DevicePlan | null;
   readonly residentMemory: ResidentMemory | null;
   readonly hostMemory: HostMemory | null;
@@ -2543,6 +2548,7 @@ function buildRunCommand(
     readonly llamaMoeCacheCpuShare: number;
   },
   devicePlan?: DevicePlan | null,
+  singleLlama?: SingleLlamaPlan | null,
 ): { label: string; command: string } {
   const repo = model.hfRepoId ?? `<org/${model.id}>`;
   const ollamaTag = model.ollamaTag ?? model.id;
@@ -2870,7 +2876,7 @@ function buildRunCommand(
   }
 
   const gpuLayers = Math.max(0, model.layers - offloadLayers);
-  const nglFlag = offloadLayers === 0 ? '999' : String(gpuLayers);
+  const nglFlag = singleLlama?.gpuLayerFlag ?? (offloadLayers === 0 ? '999' : String(gpuLayers));
   const moeFlag =
     moeOffloadLayers > 0 && model.isMoE && !gpu.isUnified && !gpu.isCpuOnly
       ? moeOffloadLayers >= model.layers
@@ -2881,9 +2887,11 @@ function buildRunCommand(
     gpu.isAppleSilicon && state.gpuCount > 1
       ? `# Clustered across ${state.gpuCount}x ${gpu.shortName} via Exo / MLX / llama.cpp RPC (${gpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'})\n`
       : '';
-  const fixedSplitFlag = devicePlan?.kind === 'layer'
-    ? ` --split-mode layer --fit off --tensor-split ${layerSplitUnits(devicePlan).join(',')}`
-    : '';
+  const fixedSplitFlag = singleLlama ? fixedLlamaFlags()
+    : devicePlan?.kind === 'layer' ? fixedLlamaFlags(layerSplitUnits(devicePlan).join(',')) : '';
+  const { note, target } = fixedSplitFlag
+    ? fixedLlamaModel(model.id, quantTag)
+    : { note: '', target: `-hf ${repo}:${quantTag}` };
   const unifiedSsdDioHeader =
     gpu.isUnified && ssdOffloadedTableGB > 0
       ? `# Direct I/O (--load-mode dio --lazy-mode on) streams the ~${round1(ssdOffloadedTableGB)} GB O(1) sparse table lazily from ${storageSpec.shortLabel}, avoiding OS page-cache RAM bloat\n`
@@ -2897,7 +2905,7 @@ function buildRunCommand(
       gpu.isAppleSilicon && state.gpuCount > 1
         ? `Clustered Mac CLI (${state.gpuCount}x)`
         : 'llama.cpp CLI Command',
-    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${fixedSplitFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on`,
+    command: `${macClusterHeader}${unifiedSsdDioHeader}${note}llama-cli ${target} -ngl ${nglFlag}${moeFlag}${otFlag}${fixedSplitFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on`,
   };
 }
 
@@ -2993,11 +3001,14 @@ function buildSmartFixes(
     totalVramGB: number;
     usableGpuCapacityGB: number;
     overflowGB: number;
+    minimumHostLayers?: number;
+    host: HostMemory | null;
     maxVramContextTokens: number;
   },
   cpuFriendlyHint: CpuFriendlyHint | null,
 ): SmartFixAction[] {
-  if (breakdown.overflowGB <= 0) return [];
+  const hostShort = breakdown.host?.status === 'oom';
+  if (breakdown.overflowGB <= 0 && !hostShort) return [];
 
   interface CandidateFix extends SmartFixAction {
     readonly fitsNow: boolean;
@@ -3014,7 +3025,7 @@ function buildSmartFixes(
     patch: Partial<CalculatorState>,
   ) => {
     const sim = calculateVramBreakdownInternal(applyCalculatorPatch(state, patch), true);
-    if (sim.status === 'oom' || sim.unsupportedReason) return; // Never show a Make It Fit button that still OOMs!
+    if (sim.status === 'oom' || sim.unsupportedReason) return false; // Never show a Make It Fit button that still OOMs!
 
     const memSavedGB = Math.max(0, breakdown.totalVramGB - sim.totalVramGB);
     const capGainGB = Math.max(0, sim.usableGpuCapacityGB - breakdown.usableGpuCapacityGB);
@@ -3029,7 +3040,26 @@ function buildSmartFixes(
       fitsNow: true,
       reliefRatio: 1,
     });
+    return true;
   };
+
+  if (hostShort && breakdown.overflowGB <= 0) {
+    const target = breakdown.minimumHostLayers;
+    if (target !== undefined && target < state.offloadLayers) {
+      considerFix(
+        'rebalance-host',
+        (sim) => `Move ${state.offloadLayers - target} layers back to GPU (${sim.requiredHostRamGB} GiB host RAM)`,
+        'Checks the new layer split against both memory budgets.',
+        { offloadLayers: target },
+      );
+    }
+    const limit = breakdown.maxVramContextTokens;
+    if (limit >= 256 && limit < state.contextLength) {
+      considerFix('host-context', () => `Trim context to ${limit} tokens`,
+        'Reduce the cache on the host and GPU.', { contextLength: limit });
+    }
+    return candidates;
+  }
 
   // Unified memory / CPU RAM override fix if applicable
   if ((gpu.isUnified || gpu.isCpuOnly) && !state.unifiedOverride && gpu.maxUsableRatio && gpu.defaultUsableRatio) {
@@ -3235,7 +3265,7 @@ function buildSmartFixes(
 
     for (const qId of candidateQuants) {
       const sim = calculateVramBreakdownInternal({ ...state, quantId: qId }, true);
-      if (sim.status !== 'oom' && sim.totalVramGB < breakdown.totalVramGB - 0.2) {
+      if (!sim.unsupportedReason && sim.status !== 'oom' && sim.totalVramGB < breakdown.totalVramGB - 0.2) {
         const labelText =
           qId === nativeId ? `Native ${sim.effectiveQuantLabel}` : sim.effectiveQuantLabel;
         considerFix(
@@ -3312,14 +3342,15 @@ function buildSmartFixes(
     }
 
     if (state.kvPrecisionId === 'fp16' && breakdown.kvCacheGB >= 0.8) {
-      const targetKv: KvPrecisionId =
-        breakdown.kvCacheGB * 0.5 >= breakdown.overflowGB ? 'fp8' : 'q4';
-      considerFix(
-        `kv-${targetKv}`,
-        (_sim, saved) => `Quantize KV to ${targetKv.toUpperCase()} (-${round1(saved)} GB)`,
-        'Compresses cached attention Keys & Values',
-        { kvPrecisionId: targetKv },
-      );
+      // A lower byte count alone cannot establish runtime compatibility.
+      for (const targetKv of ['fp8', 'q8', 'q4'] as const) {
+        if (considerFix(
+          `kv-${targetKv}`,
+          (_sim, saved) => `Quantize KV to ${targetKv.toUpperCase()} (-${round1(saved)} GB)`,
+          'Compresses cached attention keys and values',
+          { kvPrecisionId: targetKv },
+        )) break;
+      }
     }
 
     if (
@@ -3394,7 +3425,9 @@ function buildSmartFixes(
             ? gpu.clusterLinkLabel ?? 'RDMA / Thunderbolt cluster'
             : gpu.id === 'dgx-spark-128'
               ? 'ConnectX-7 / 200G QSFP DGX Spark cluster'
-              : 'Tensor-parallel split across multiple GPUs',
+              : state.runtime === 'llamacpp'
+                ? 'Layer split across multiple GPUs'
+                : 'Tensor-parallel split across multiple GPUs',
           { gpuCount: nextCount, offloadLayers: 0 },
         );
       }
@@ -3468,12 +3501,19 @@ function buildSmartFixes(
           const extraLayersNeeded = Math.ceil(
             (breakdown.overflowGB + 0.25) / breakdown.weightPerLayerGB,
           );
-          const targetOffload = state.offloadLayers + extraLayersNeeded;
-          if (targetOffload > state.offloadLayers && targetOffload < model.layers) {
+          const targetOffload = breakdown.minimumHostLayers ?? (state.offloadLayers + extraLayersNeeded);
+          if (breakdown.minimumHostLayers === model.layers && state.hostRamGB > 0) {
+            considerFix(
+              'cpu-only',
+              (sim) => `Run on the CPU (${sim.requiredHostRamGB} GiB host RAM)`,
+              'Keep all layers and cache in host memory (-ngl 0).',
+              { offloadLayers: model.layers, moeOffloadLayers: 0 },
+            );
+          } else if (targetOffload > state.offloadLayers && targetOffload < model.layers) {
             considerFix(
               `offload-${targetOffload}`,
               (_sim, saved) => `Offload ${targetOffload} layers to RAM (-${round1(saved)} GB)`,
-              `Keep ${model.layers - targetOffload}/${model.layers} layers on GPU (-ngl ${model.layers - targetOffload})`,
+              `Keep ${model.layers - targetOffload}/${model.layers} layers on GPU (-ngl ${breakdown.minimumHostLayers === undefined ? model.layers - targetOffload : llamaGpuLayerFlag(model.layers, targetOffload)})`,
               { offloadLayers: targetOffload, moeOffloadLayers: 0 },
             );
           }
@@ -3727,7 +3767,7 @@ function calculateVramBreakdownInternal(
     ? Math.max(0, Math.min(model.layers, state.moeOffloadLayers))
     : 0;
   const clampedOffload =
-    canOffload && !state.llamaMoeCache && clampedMoeOffload === 0
+    canOffload && !(model.isMoE && state.llamaMoeCache) && clampedMoeOffload === 0
       ? Math.max(0, Math.min(model.layers, state.offloadLayers))
       : 0;
 
@@ -4210,12 +4250,21 @@ function calculateVramBreakdownInternal(
     ? placementIssue(engine, offloadedTableGB > 0 || ssdOffloadedTableGB > 0, state.offloadLayers > 0)
     : null;
   const rankError = isServingInference && !gpu.isUnified ? tensorIssue(model, effectiveGpuCount) : null;
-  const unsupportedReason = formatError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
+  const cacheError = state.mode === 'inference' && state.runtime === 'llamacpp'
+    ? llamaCacheIssue(model, state.kvPrecisionId) : null;
+  const unsupportedReason = formatError ?? cacheError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
   if (unsupportedReason) {
     estimatedTokPerSec = null;
     denseComparisonTokPerSec = null;
   }
   const hostGiB = state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null;
+  const singleLlama = budget?.pool === 'discrete' && state.runtime === 'llamacpp' &&
+    state.batchSize === 1 && !unsupportedReason && !ssdOffloadedTableGB && inferenceWeights
+    ? planSingleLlama({
+        model, weights: inferenceWeights, budget, hostGiB, contextLength: state.contextLength,
+        precision: state.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, hostLayers: clampedOffload,
+      })
+    : null;
   const devicePlan = state.mode === 'inference' && effectiveGpuCount > 1 && effectiveGpuCount <= 128 &&
     !gpu.isUnified && !gpu.isCpuOnly && !model.isMoE && !ramOffloadGB && !ssdOffloadedTableGB &&
     !unsupportedReason && inferenceWeights
@@ -4229,14 +4278,22 @@ function calculateVramBreakdownInternal(
         prefixShare: effectivePrefixShare, utilization: state.gpuMemUtil, hostGiB,
       })
     : null;
-  if (devicePlan) {
+  if (singleLlama) {
+    const { allocations } = singleLlama.memory;
+    gpuWeightsGB = allocations.weightsBytes / GIB;
+    kvCacheGB = singleLlama.blockCacheBytes / GIB;
+    vramKvGB = allocations.cacheBytes / GIB;
+    runtimeOverheadGB = activationsAndRuntimeGB = allocations.workspaceBytes / GIB;
+    requiredHostRamGB = ramOffloadGB = singleLlama.host.requiredBytes / GIB;
+    if (!singleLlama.gpuLayers) estimatedTokPerSec = denseComparisonTokPerSec = null;
+  } else if (devicePlan) {
     cap.usableGB = devicePlan.usableBytes / GIB;
     gpuWeightsGB = devicePlan.weightsBytes / GIB;
     kvCacheGB = vramKvGB = devicePlan.cacheBytes / GIB;
     runtimeOverheadGB = activationsAndRuntimeGB = devicePlan.workspaceBytes / GIB;
-    requiredHostRamGB = ramOffloadGB = devicePlan.hostWeightsBytes / GIB;
+    requiredHostRamGB = ramOffloadGB = (devicePlan.host?.requiredBytes ?? 0) / GIB;
   }
-  const residentMemory =
+  const residentMemory = singleLlama ? singleLlama.memory :
     budget &&
     (!model.isMoE || gpu.isUnified) &&
     !ramOffloadGB &&
@@ -4259,7 +4316,7 @@ function calculateVramBreakdownInternal(
 
   const fixedSplit = budget && !gpu.isUnified && !model.isMoE && !offloadedTableGB &&
     !formatError && (clampedOffload > 0 || hypothetical);
-  const hostMemory = devicePlan ? devicePlan.host : fixedSplit
+  const hostMemory = singleLlama ? singleLlama.host : devicePlan ? devicePlan.host : fixedSplit
     ? evaluateHostMemory(
         hostGiB,
         ramOffloadGB - ramStreamedKvGB,
@@ -4306,7 +4363,7 @@ function calculateVramBreakdownInternal(
         ? nonExpertWeightsGB + runtimeOverheadGB + vramReserveGB + minExpertCacheFloorGB
         : nonExpertWeightsGB + runtimeOverheadGB
       : gpuWeightsGB + runtimeOverheadGB;
-  const maxVramContextTokens = devicePlan ? devicePlan.maxContext : hostMemory && budget
+  const maxVramContextTokens = singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
     ? splitContextLimit({
         ceiling: Math.max(1048576, model.maxContext),
         deviceBytes: budget.usableBytes,
@@ -4344,8 +4401,9 @@ function calculateVramBreakdownInternal(
     state.mode === 'inference'
       ? computeFixedSsmStateGB(model, state.batchSize)
       : 0;
-  const kvPer1kTokensGB =
-    state.mode === 'inference'
+  const kvPer1kTokensGB = singleLlama || devicePlan?.kind === 'layer'
+    ? llamaCacheLayout(model, state.kvPrecisionId).tokenPerLayer * model.layers * 1024 / GIB
+    : state.mode === 'inference'
       ? Math.max(
           0,
           cacheAt((devicePlan?.allocatedTokensPerSequence ?? state.contextLength) + 1024).allocatedBytes / GIB -
@@ -4382,6 +4440,8 @@ function calculateVramBreakdownInternal(
           totalVramGB,
           usableGpuCapacityGB: cap.usableGB,
           overflowGB,
+          minimumHostLayers: singleLlama?.minimumHostLayers,
+          host: hostMemory,
           maxVramContextTokens,
         },
         cpuFriendlyHint,
@@ -4439,8 +4499,9 @@ function calculateVramBreakdownInternal(
       : round1(roundedTotalVramGB);
   const displayRamOffloadGB = round1(roundedRamOffloadGB);
   const displayOffloadedTableGB = round1(roundedOffloadedTableGB);
-  const displayOffloadedLayersGB =
-    offloadedTableGB > 0
+  const displayOffloadedLayersGB = singleLlama
+    ? round2(singleLlama.hostLayers * weightPerLayerGB)
+    : offloadedTableGB > 0
       ? round1(Math.max(0, displayRamOffloadGB - displayOffloadedTableGB))
       : displayRamOffloadGB;
   const displayHotExpertCacheGB = round1(hotExpertCacheGB);
@@ -4562,11 +4623,21 @@ function calculateVramBreakdownInternal(
       verdict += ` The input embedding needs ${round2(devicePlan.hostWeightsBytes / GIB)} GiB of host RAM.`;
     }
   }
+  if (singleLlama && !singleLlama.gpuLayers) {
+    verdict = `All layers run on the CPU. The estimate requires ${round2(requiredHostRamGB)} GiB of host RAM.`;
+  } else if (singleLlama && !singleLlama.hostLayers) {
+    verdict += ` The input embedding uses ${round2(singleLlama.inputBytes / GIB)} GiB of host RAM.`;
+  }
   if (hostMemory?.status === 'oom') {
     const short = round2(Math.abs(hostMemory.marginBytes!) / GIB) || '<0.01';
-    verdict = devicePlan?.hostWeightsBytes
-      ? `Host RAM is ${short} GiB short. The input embedding needs ${round2(hostMemory.requiredBytes / GIB)} GiB regardless of context length.`
-      : `Host RAM is ${short} GiB short. The host allocations need ${round2(hostMemory.requiredBytes / GIB)} GiB. Reduce context or keep more layers on the GPU.`;
+    verdict = devicePlan?.hostWeightsBytes || (singleLlama && !singleLlama.hostLayers)
+      ? `Host RAM is ${short} GiB short. Fixed host allocations need ${round2(hostMemory.requiredBytes / GIB)} GiB regardless of context length.`
+      : `Host RAM is ${short} GiB short. The host allocations need ${round2(hostMemory.requiredBytes / GIB)} GiB.`;
+    if (singleLlama && singleLlama.hostLayers > 0) {
+      verdict += maxSafeContextTokens >= 256
+        ? ` This split supports up to ${maxSafeContextTokens} tokens.`
+        : 'This split needs more host memory or a smaller model.';
+    }
   } else if (hostMemory?.status === 'unknown' && hostMemory.requiredBytes > 0) {
     verdict += ' Host RAM capacity is unknown. Only the GPU budget has been checked.';
   }
@@ -4600,6 +4671,7 @@ function calculateVramBreakdownInternal(
         }
       : undefined,
     devicePlan,
+    singleLlama,
   );
   const cloudCostPerHr = gpu.cloudUsdPerHr ? round2(gpu.cloudUsdPerHr * effectiveGpuCount) : null;
   const sparseTableOffloadUnsupportedOnUnified = Boolean(gpu.isUnified) && sparseTableGB > 0;
@@ -4673,6 +4745,7 @@ function calculateVramBreakdownInternal(
     activationsAndRuntimeGB: round2(activationsAndRuntimeGB),
     trainableParamsM: round2(trainableParamsM),
     devicePlan,
+    singleLlama,
     residentMemory,
     hostMemory,
     totalVramGB: roundedTotalVramGB,
@@ -4773,9 +4846,14 @@ export function buildContextCliffSeries(
     (state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm');
   const kvOverheadMultiplier = breakdown.tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
 
+  const layerLayout = breakdown.singleLlama || breakdown.devicePlan?.kind === 'layer'
+    ? llamaCacheLayout(model, state.kvPrecisionId) : null;
   const points: ContextCliffPoint[] = sampleContexts.map((ctx) => {
     if (state.mode === 'inference') {
-      const runtimeGB = estimateInferenceRuntimeGB(
+      const runtimeGB = layerLayout
+        ? breakdown.singleLlama?.gpuLayers === 0 ? 0
+          : llamaWorkspaceBytes(model, ctx, effectiveGpuCount, getInferenceEngine(state.runtime).vramRuntimeOverheadGB) / GIB
+        : estimateInferenceRuntimeGB(
         model,
         ctx,
         state.batchSize,
@@ -4791,10 +4869,11 @@ export function buildContextCliffSeries(
         state.kvStreaming
           ? Math.min(ctx, STRATA_KV_RESIDENT_TOKENS)
           : ctx;
-      const activeKv =
-        computeKvCacheGB(
+      const activeKv = layerLayout
+        ? layerLayout.perLayerAt(ctx) * (breakdown.singleLlama?.gpuLayers ?? model.layers) / GIB
+        : computeKvCacheGB(
           model,
-          breakdown.devicePlan?.kind === 'layer' ? Math.ceil(effectiveCtxForVramKv / 256) * 256 : effectiveCtxForVramKv,
+          effectiveCtxForVramKv,
           state.batchSize,
           state.kvPrecisionId,
           undefined,

@@ -470,6 +470,11 @@ test('2a. Mode 2 cleanly partitions fitsInVram vs unlockedByStreaming across all
       assert.ok(vEntry.ramOffloadGB <= 0.05, `${item.name}: VRAM entry "${vEntry.model.id}" has ramOffloadGB=${vEntry.ramOffloadGB}`);
       assert.ok(vEntry.ssdSpillGB <= 0.05, `${item.name}: VRAM entry "${vEntry.model.id}" has ssdSpillGB=${vEntry.ssdSpillGB}`);
       assert.equal(vEntry.streamingMethodLabel, null);
+      const sim = vEntry.bestRecipe.simulation;
+      if (sim.singleLlama) {
+        assert.equal(sim.singleLlama.hostLayers, 0);
+        assert.equal(vEntry.hostUsedGB, sim.requiredHostRamGB);
+      }
     }
 
     // Verify monotonic descending sort by utilityScore

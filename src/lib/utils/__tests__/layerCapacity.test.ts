@@ -36,7 +36,7 @@ const GiB = 2 ** 30;
 const allWeights = (70_550_000_000 * 485) / 800;
 const embedding = (128_256 * 8192 * 485) / 800;
 const layerWeights = (allWeights - 2 * embedding) / 80;
-const scratch = 8192 * 8192 * 8 * 0.32;
+const scratch = 512 * 8192 * 8 * 0.32;
 const kvPerLayerToken = 2 * 8 * 128 * 2;
 const device = [41, 39].map((layers, slot) => ({
   budget: 24 * GiB - Math.round((slot === 0 ? 0.2 : 0.15) * GiB),
@@ -108,7 +108,7 @@ test('the first 3090 runs out on the next 256-token page with aggregate space le
     ({ budget, weights, workspace, kvPerToken }) =>
       Math.floor((budget - weights - workspace) / (256 * kvPerToken)) * 256,
   );
-  assert.deepEqual(limits, [19_968, 23_808]);
+  assert.deepEqual(limits, [20_480, 24_320]);
   const limit = Math.min(...limits);
   for (const tokens of [8192, limit - 1, limit, limit + 1]) {
     const sim = run(tokens);
@@ -151,7 +151,7 @@ test('forcing an unequal pair retains both executors across the greedy placement
     assert.ok(plan.devices.every((d) => d.layerCount > 0));
     assert.equal(
       plan.workspaceBytes,
-      Math.round((2 * 0.45 + 64 * 0.008) * GiB + 8192 * 5120 * 8 * 0.32),
+      Math.round((2 * 0.45 + 64 * 0.008) * GiB + 512 * 5120 * 8 * 0.32),
     );
     assert.equal(
       plan.devices.reduce((a, d) => a + d.memory.requiredBytes, 0),

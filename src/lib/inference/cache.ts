@@ -27,6 +27,28 @@ interface CacheProfile {
   readonly sparseAttnIndexerDim?: number;
 }
 
+export type DenseArchitecture = CacheProfile & {
+  readonly hiddenDim: number;
+  readonly isMoE: boolean;
+  readonly tieWordEmbeddings: boolean;
+};
+
+export function uniformAttention(model: DenseArchitecture) {
+  return (
+    [model.layers, model.headDim, model.hiddenDim, model.numHeads, model.numKvHeads].every(
+      (size) => Number.isSafeInteger(size) && size > 0,
+    ) &&
+    !model.isMoE &&
+    model.attentionType !== 'mla' &&
+    !model.kvEffectiveLayers &&
+    model.kvGlobalLayers === undefined &&
+    model.kvLocalLayers === undefined &&
+    !model.swaWindow &&
+    !model.sparseAttnTopK &&
+    (model.attentionLayerRatio === undefined || model.attentionLayerRatio === 1)
+  );
+}
+
 // Q8_0 and Q4_0 include one two-byte scale per 32 values. Other runtime
 // formats using the generic Q4/Q8 choices are approximations of this layout.
 export const ELEMENT_BYTES = { fp16: 2, fp8: 1, q8: 34 / 32, q4: 18 / 32 } as const;

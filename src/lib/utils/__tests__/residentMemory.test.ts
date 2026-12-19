@@ -45,8 +45,9 @@ for (const [runtime, baseGiB, serving] of [
       offloadMode: 'vram_only',
       speculativeMode: 'off',
     });
-    // Independently derived from 8192 tokens x width 4096 x 8 bytes x 32% = 0.08 GiB.
-    const workspace = baseGiB + 0.08 + 32 * (serving ? 0.012 : 0.008);
+    const llama = runtime === 'llamacpp';
+    const scratch = ((llama ? 512 : 8192) * 4096 * 8 * 0.32) / GIB;
+    const workspace = baseGiB + scratch + 32 * (serving ? 0.012 : 0.008);
     assert.equal(calc.runtimeOverheadGB, Number(workspace.toFixed(2)));
     assert.equal(lab.runtimeOverheadGB, calc.runtimeOverheadGB);
     assert.equal(lab.gpuWeightsGB, calc.gpuWeightsGB);
@@ -54,7 +55,9 @@ for (const [runtime, baseGiB, serving] of [
     assert.equal(lab.totalVramUsedGB, calc.totalVramGB);
     // The generic calculator profile has no OS reserve. Carry over the actual Lab policy.
     assert.ok(lab.residentMemory && calc.residentMemory);
-    assert.equal(lab.residentMemory.allocations.weightsBytes, 16_060_000_000);
+    const hostInput = llama ? 128256 * 4096 * 2 : 0;
+    assert.equal(lab.residentMemory.allocations.weightsBytes, 16_060_000_000 - hostInput);
+    assert.equal(lab.hostMemory?.weightsBytes ?? 0, hostInput);
     assert.equal(
       lab.residentMemory.allocations.cacheBytes,
       Math.round(2 * GIB * (serving ? 1.04 : 1)),
@@ -105,8 +108,8 @@ test('the cap follows the OS reserve and exact fit differs from one byte over', 
   assert.throws(() => evaluateResidentMemory(budget, { ...terms, weightsBytes: -1 }), RangeError);
 });
 
-test('a 2K starting prompt cannot freeze workspace when recommending the final context', () => {
-  const state = { ...DEFAULT_CALCULATOR_STATE, gpuReserveGiB: 0.2, contextLength: 2048 };
+test('a short prompt cannot freeze workspace when recommending the final context', () => {
+  const state = { ...DEFAULT_CALCULATOR_STATE, gpuReserveGiB: 0.2, contextLength: 256 };
   const calc = calculateVramBreakdown(state);
   const simulate = (contextLength: number) =>
     simulateRigRun(rig, model, {
@@ -117,12 +120,13 @@ test('a 2K starting prompt cannot freeze workspace when recommending the final c
       offloadMode: 'vram_only',
       speculativeMode: 'off',
     });
-  // 23.8 GiB less 16.06 billion bytes of weights and 0.786 GiB of scratch + context.
-  const limit = Math.floor((23.8 * 2 ** 30 - 16_060_000_000 - 0.786 * 2 ** 30) / 131072);
-  assert.equal(limit, 66002);
+  // Input on CPU. 512-token physical microbatch, 256-token KV allocation.
+  const free = 23.8 * GIB - (16_060_000_000 - 128256 * 4096 * 2) - 0.711 * GIB;
+  const limit = 256 * Math.floor(free / (256 * 131072));
+  assert.equal(limit, 74496);
   assert.equal(calc.maxSafeContextTokens, limit);
   assert.equal(buildContextCliffSeries(state, calc).activeCliffTokens, limit);
-  assert.equal(simulate(2048).maxSafeContextTokens, limit);
+  assert.equal(simulate(256).maxSafeContextTokens, limit);
   for (const contextLength of [limit, limit + 1]) {
     const status: 'tight' | 'oom' = contextLength === limit ? 'tight' : 'oom';
     assert.equal(calculateVramBreakdown({ ...state, contextLength }).status, status);
@@ -167,7 +171,8 @@ test('4060 Laptop Q6_K cannot regain the OS reserve on transfer', () => {
     engineId: 'llamacpp',
     quantId: 'q6_k',
     kvPrecisionId: 'fp16',
-    contextLength: 8192,
+    // The 8K request now fits. The next page above 10,752 still needs the OS reserve.
+    contextLength: 10753,
     offloadMode: 'vram_only',
   });
   assert.equal(lab.status, 'oom');
