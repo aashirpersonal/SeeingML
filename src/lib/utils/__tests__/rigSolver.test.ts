@@ -182,8 +182,8 @@ test('1b. Mode 1 emits honest cannotFitDiagnostic on impossible combo (Kimi K3.1
 
   const diag = res.cannotFitDiagnostic;
   assert.ok(diag.headline.includes('Kimi'), `Unexpected headline: ${diag.headline}`);
-  assert.ok(diag.minVramNeededGB > diag.currentUsableVramGB);
-  assert.ok(diag.minRamNeededGB > diag.currentUsableRamGB);
+  assert.ok(diag.minVramNeededGB !== null && diag.minVramNeededGB > diag.currentUsableVramGB);
+  assert.ok(diag.minRamNeededGB !== null && diag.minRamNeededGB > diag.currentUsableRamGB);
   assert.ok(diag.suggestedUpgrades.length >= 2, 'Expected concrete actionable upgrade suggestions');
   assert.ok(!diag.headline.includes(EM_DASH));
   assert.ok(!diag.explanation.includes(EM_DASH));

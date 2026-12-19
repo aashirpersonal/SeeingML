@@ -151,15 +151,23 @@ export function ModelPicker({
       setHfRepoInput(overrideRepo);
     }
 
+    // A closed or replaced import panel must not apply its pending response.
+    const importField = document.getElementById(hfInputId);
     setHfLoading(true);
     try {
-      const res = await fetchHuggingFaceConfig(checked.repoId);
+      const res = await fetchHuggingFaceConfig(rawInput);
+      if (!importField?.isConnected) return;
       onImportHfModel(res.spec, res.maxContext, res.detectedQuantId);
-      setHfSuccess(
-        `Loaded ${res.spec.name} (${res.spec.totalParamsB}B): ${res.detectedNotes.join(' · ')}`,
-      );
+      if (res.spec.gguf) {
+        setShowHfPanel(false);
+      } else {
+        setHfSuccess(
+          `Loaded ${res.spec.name} (${res.spec.totalParamsB}B): ${res.detectedNotes.join(' · ')}`,
+        );
+      }
       setOpen(false);
     } catch (err) {
+      if (!importField?.isConnected) return;
       setHfError(err instanceof Error ? err.message : 'Failed to load model from Hugging Face.');
     } finally {
       setHfLoading(false);
@@ -385,14 +393,15 @@ export function ModelPicker({
         <div className="rounded-[var(--radius-lg)] border border-[var(--color-accent)]/50 bg-[var(--color-bg)] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor={hfInputId} className="text-xs font-semibold text-[var(--color-text)]">
-              Import Any Hugging Face Model
+              Import a Hugging Face Model
             </label>
             <span className="rounded-full bg-[var(--color-accent-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
               Repo ID or URL
             </span>
           </div>
           <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
-            Just paste the <strong className="text-[var(--color-text)]">Repo ID</strong> (<code className="font-mono text-[11px] text-[var(--color-accent-text)]">org/model</code>) or full Hugging Face URL; no file download needed. We fetch architecture &amp; exact safetensors sizes automatically.
+            Paste a public repo ID or the Hugging Face link to a specific GGUF file.
+            For supported GGUFs, the file header supplies the model details even without <code>config.json</code>.
           </p>
           <p className="mt-1.5 flex items-start gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
             <svg
@@ -416,6 +425,7 @@ export function ModelPicker({
               id={hfInputId}
               type="text"
               value={hfRepoInput}
+              disabled={hfLoading}
               aria-invalid={Boolean(hfError)}
               onChange={(e) => {
                 setHfRepoInput(e.target.value);
@@ -427,7 +437,7 @@ export function ModelPicker({
                   handleHfFetch();
                 }
               }}
-              placeholder="Paste Repo ID (org/model) or huggingface.co URL"
+              placeholder="org/model or Hugging Face file URL"
               className={`min-h-[38px] flex-1 rounded-[var(--radius-md)] border bg-[var(--color-bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:outline-none ${
                 hfError
                   ? 'border-[var(--color-domain-6)] focus:border-[var(--color-domain-6)]'
@@ -495,6 +505,7 @@ export function ModelPicker({
               <button
                 type="button"
                 onClick={handlePasteImport}
+                disabled={hfLoading}
                 className="mt-2 min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] hover:bg-[var(--color-accent)] hover:text-white"
               >
                 Parse &amp; Load Architecture

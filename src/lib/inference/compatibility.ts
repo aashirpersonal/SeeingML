@@ -13,6 +13,26 @@ export function boardIssue(gpu: {
     : null;
 }
 
+// A chosen file fixes the stored quantization. A different recipe needs
+// its own artifact, even if the two files are in the same repository.
+export function ggufIssue(
+  model: { readonly gguf?: { readonly quantId: string }; readonly maxContext: number },
+  runtime: string,
+  quant: string,
+  batch: number,
+  context: number,
+  inference = true,
+): string | null {
+  if (!model.gguf) return null;
+  if (!inference || runtime !== 'llamacpp' || batch !== 1)
+    return 'Use llama.cpp inference with one sequence for this GGUF file.';
+  if (quant !== model.gguf.quantId)
+    return `This GGUF contains ${model.gguf.quantId.toUpperCase()} weights. Import another file to change quantization.`;
+  if (context > model.maxContext)
+    return `This GGUF declares a maximum of ${model.maxContext} tokens. Reduce the context to use this estimate.`;
+  return null;
+}
+
 interface RuntimeFormats {
   readonly shortLabel: string;
   readonly supportedQuantFamilies: readonly string[];

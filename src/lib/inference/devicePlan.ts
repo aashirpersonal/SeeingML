@@ -179,7 +179,10 @@ export function planDenseDevices(req: Request): DevicePlan | null {
   )
     return null;
 
-  const { total, repeating, input, output } = llamaWeightLayout(weights, model.tieWordEmbeddings);
+  const { total, repeating, input, output, shared } = llamaWeightLayout(
+    weights,
+    model.tieWordEmbeddings,
+  );
   if (
     !Number.isSafeInteger(total) ||
     !Number.isSafeInteger(repeating) ||
@@ -253,7 +256,7 @@ export function planDenseDevices(req: Request): DevicePlan | null {
         devices,
         budgets.map((b) => b.usableBytes),
         model.layers,
-        base,
+        base + shared,
         (repeating + cacheAt(contextLength) + workspaceAt(contextLength) - base * count) /
           model.layers,
         output,
@@ -268,9 +271,11 @@ export function planDenseDevices(req: Request): DevicePlan | null {
     const last = start;
     const byLayer = (bytes: number) =>
       Math.round(bytes * (last / model.layers)) - Math.round(bytes * (first / model.layers));
+    const offsets = weights.gguf?.blockOffsets;
+    const blockBytes = offsets ? offsets[last] - offsets[first] : byLayer(repeating);
     const weightsBytes = tensor
       ? equalPart(total + replicatedProjectionBytes, count, i)
-      : byLayer(repeating) + (i === count - 1 ? output : 0);
+      : blockBytes + shared + (i === count - 1 ? output : 0);
     return {
       slotIndex: d.slotIndex,
       layerCount: counts[i],

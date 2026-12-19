@@ -21,7 +21,7 @@ import { llamaCacheIssue, planSingleLlama, type SingleLlamaPlan } from '../infer
 import { fixedLlamaFlags, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { boardIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
+import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   CLUSTER_INTERCONNECTS,
@@ -2187,8 +2187,8 @@ export function buildRigCliCommand(opts: {
     excludedSlotIndices.length > 0 && usedSlotIndices.length === 1
       ? ` --main-gpu ${mainGpuIndex}`
       : '';
-  const { note, target, flags: specFlag } = opts.singleLlama || opts.fixedLayerPlan
-    ? fixedLlamaModel(model.id, quantTag)
+  const { note, target, flags: specFlag } = opts.singleLlama || opts.fixedLayerPlan || model.gguf
+    ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename)
     : llamaModelArgs(model.id, repo, quantTag, speculative);
   const vulkanNote =
     usedVendors.length > 1
@@ -3177,7 +3177,9 @@ export function simulateRigRun(
   const expertModeError = !model.isMoE &&
     (requestedOffloadMode === 'moe_cache' || requestedOffloadMode === 'moe_cpu_offload')
     ? 'Expert placement requires a mixture-of-experts model.' : null;
-  const unsupportedFormat = expertModeError ?? modelIssue(engine.id, model.isMoE) ??
+  const artifactError = ggufIssue(model, engine.id, config.quantId, batchSize, contextLength) ??
+    (model.gguf && requestedSpecMode !== 'off' ? 'Speculative decoding requires a separate verified artifact.' : null);
+  const unsupportedFormat = artifactError ?? expertModeError ?? modelIssue(engine.id, model.isMoE) ??
     formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId) ??
     (engine.id === 'llamacpp' ? llamaCacheIssue(model, config.kvPrecisionId) : null);
   if (unsupportedFormat) warnings.push(unsupportedFormat);
@@ -3782,7 +3784,13 @@ export function simulateRigRun(
   if (placementError) warnings.push(placementError);
   const rankError = engine.isServing && !topology.isUnifiedRig ? tensorIssue(model, usedSlots.length) : null;
   if (rankError) warnings.push(rankError);
-  const unsupportedReason = unsupportedFormat ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
+  const splitIssue = model.gguf &&
+    (topology.isDistributedCpuCluster || (usedSlots.length > 1 && (topology.isUnifiedRig ||
+     resolvedOffloadMode !== 'vram_only' || usedSlots.length > model.layers)) ||
+     (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
+    ? 'Use discrete GPUs without CPU layers for a multi-device GGUF split.' : null;
+  if (splitIssue) warnings.push(splitIssue);
+  const unsupportedReason = unsupportedFormat ?? splitIssue ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
       ? subsetEligibility.reasons[0] ?? 'The runtime cannot use the selected devices.'
       : null
@@ -4196,7 +4204,7 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if (usedSlots.some(s => boardIssue(s.gpu))) {
+  if ((model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
     maxSafeContextTokens = 0;
   } else if (singleLlama) {
     maxSafeContextTokens = Math.min(model.maxContext, singleLlama.maxContext);

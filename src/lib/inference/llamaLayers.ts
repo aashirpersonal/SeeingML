@@ -59,9 +59,10 @@ export function llamaCacheLayout(model: DenseArchitecture, precision: KvPrecisio
 export function llamaWeightLayout(weights: WeightBuckets, tied: boolean) {
   const total = Math.round(weights.totalWeightsGB * GIB);
   const repeating = Math.round(weights.transformerLayersGB * GIB);
-  const nonBlock = total - repeating;
+  const shared = weights.gguf?.sharedBytes ?? 0;
+  const nonBlock = total - repeating - shared;
   const input = Math.min(nonBlock, Math.round(weights.inputEmbeddingGB * GIB));
-  return { total, repeating, input, output: tied ? nonBlock : nonBlock - input };
+  return { total, repeating, input, shared, output: tied ? nonBlock : nonBlock - input };
 }
 
 export function llamaWorkspaceBytes(
@@ -115,8 +116,10 @@ export function planSingleLlama(req: SingleRequest) {
   if (!Number.isSafeInteger(w.total) || w.repeating <= 0 || w.repeating > w.total) return null;
   const cache = llamaCacheLayout(model, req.precision);
   const blocks = model.layers;
-  const prefix = (k: number) => Math.round((w.repeating * k) / blocks);
-  const gpuWeights = (k: number) => (k === blocks ? 0 : w.output + w.repeating - prefix(k));
+  const prefix = (k: number) =>
+    weights.gguf?.blockOffsets[k] ?? Math.round((w.repeating * k) / blocks);
+  const gpuWeights = (k: number) =>
+    k === blocks ? 0 : w.shared + w.output + w.repeating - prefix(k);
   const gpuRequired = (k: number, n: number) =>
     k === blocks
       ? 0
@@ -138,7 +141,7 @@ export function planSingleLlama(req: SingleRequest) {
       ? minimumHostLayers
       : Math.min(blocks, Math.max(0, Math.trunc(req.hostLayers)));
   const gpu = blocks - cpu;
-  const hostWeights = gpu === 0 ? w.total : w.input + prefix(cpu);
+  const hostWeights = gpu === 0 ? w.total : w.input + prefix(cpu) + (cpu > 0 ? w.shared : 0);
   const hostCache = (n: number) => cache.hostTables + cpu * cache.perLayerAt(n);
   const hostWorkspace = (n: number) => (gpu === 0 ? llamaWorkspaceBytes(model, n, 1, 0.25) : 0);
   const host = evaluateHostMemory(

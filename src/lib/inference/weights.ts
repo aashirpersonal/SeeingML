@@ -3,10 +3,12 @@
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
 import { GIB } from './residentMemory';
+import type { GgufInventory } from './ggufModel';
 
 /** Parameter counts are billions of elements. Native inventory sizes are GiB.
  * A nominal format describes an estimate, not a measured checkpoint. */
 interface WeightProfile {
+  readonly gguf?: GgufInventory;
   readonly totalParamsB: number;
   readonly activeParamsB: number;
   readonly isMoE: boolean;
@@ -38,6 +40,7 @@ interface StorageFormat {
 }
 
 export interface WeightBuckets {
+  readonly gguf?: GgufInventory;
   readonly totalWeightsGB: number;
   /** One token matrix only. Excludes any separate output head and auxiliary tensors. */
   readonly inputEmbeddingGB: number;
@@ -139,6 +142,32 @@ export function estimateWeights(
   gpuOnly: boolean,
   nativeBpw: number,
 ): WeightBuckets {
+  // Keep raw tensor storage separate from file alignment and allocator overhead.
+  // Never recover observed bytes by multiplying rounded parameters by a bpw.
+  const file = model.gguf;
+  if (file && file.quantId === quant.id) {
+    const repeating = file.blockOffsets[model.layers];
+    const totalWeightsGB = file.payloadBytes / GIB;
+    const bpw = (8 * file.payloadBytes) / (model.totalParamsB * 1e9);
+    return {
+      gguf: file,
+      totalWeightsGB,
+      inputEmbeddingGB: file.inputBytes / GIB,
+      blockBpw: (8 * repeating) / file.blockParameters,
+      sparseTableGB: 0,
+      transformerLayersGB: repeating / GIB,
+      nonLayerGB: (file.payloadBytes - repeating) / GIB,
+      routedExpertsGB: 0,
+      nonExpertWeightsGB: totalWeightsGB,
+      routedExpertPerLayerGB: 0,
+      activeRoutedShare: 0,
+      weightPerLayerGB: repeating / model.layers / GIB,
+      effectiveBpw: bpw,
+      activeBpw: bpw,
+      nonExpertActiveBpw: bpw,
+      label: 'GGUF ' + file.quantId.toUpperCase(),
+    };
+  }
   const {
     sparseParamsB,
     nonTableParamsB,

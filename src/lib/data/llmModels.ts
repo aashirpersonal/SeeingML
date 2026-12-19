@@ -29,6 +29,7 @@ export interface ModelPreset {
   readonly family: string;
   readonly aliases?: string;
   readonly hfRepoId?: string;
+  readonly gguf?: import('../inference/ggufModel').GgufInventory;
   readonly ollamaTag?: string;
   readonly totalParamsB: number;
   readonly activeParamsB: number;

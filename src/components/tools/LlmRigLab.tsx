@@ -693,8 +693,19 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setPinnedKvPrecisionId(null);
   }, []);
 
+  const resetGgufWorkload = useCallback(() => {
+    setBatchSize(1);
+    setSpeculativePreference('off');
+    setSelectedCandidateKey(null);
+    setOverrideSimulation(null);
+    setSetupNotice('');
+  }, []);
+
   const handleImportCustomModel = useCallback(
     (spec: CustomModelSpec, recommendedCtx?: number) => {
+      // The solver restricts the file to its runtime and quant. Clear manual
+      // overrides from the old model before selecting a new recipe.
+      if (spec.gguf) resetGgufWorkload();
       setCustomModel(spec);
       setSelectedModelId('custom');
       setSelectedCandidateKey(null);
@@ -705,7 +716,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         setTargetContext((prev) => Math.min(prev, recommendedCtx));
       }
     },
-    [],
+    [resetGgufWorkload],
   );
 
   const handleSelectRuntimeSimulation = useCallback((sim: RigSimulationResult) => {
@@ -718,23 +729,17 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const handleSelectModelForMode1 = useCallback(
     (model: ModelPreset, customSpec?: CustomModelSpec) => {
       if (customSpec) {
-        setCustomModel(customSpec);
-        setSelectedModelId('custom');
+        handleImportCustomModel(customSpec, model.maxContext);
       } else {
-        setSelectedModelId(model.id);
+        handleSelectModelById(model.id);
       }
-      setTargetContext((prev) => Math.min(prev, model.maxContext));
-      setSelectedCandidateKey(null);
-      setOverrideSimulation(null);
-      setPinnedQuantId(null);
-      setPinnedKvPrecisionId(null);
       setEditorTarget(null);
       setInspectorTab('overview');
       setSnapped(ALL_SNAPPED);
       setSetupComplete(true);
       setActiveMode('optimize');
     },
-    [],
+    [handleImportCustomModel, handleSelectModelById],
   );
 
   const handleLoadRigOntoBench = useCallback((nextRig: RigSpec, model: ModelPreset) => {
@@ -1002,6 +1007,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const isSingleViewportCockpit = activeMode === 'optimize';
   const missingCandidate = selectedCandidateKey && solveResult &&
     (!baseRecipe || recipeConfigKey(baseRecipe.simulation) !== selectedCandidateKey);
+  const gguf = activeMode === 'optimize' && resolvedModel.gguf;
 
   if (restoring) return <p role="status" className="p-4">Loading shared hardware…</p>;
 
@@ -1027,11 +1033,13 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           isSingleViewportCockpit ? 'min-h-0' : 'pb-12'
         }`}
       >
-        {(setupNotice || missingCandidate || activeMode === 'rank') && (
-          <p role="status" className="mb-2 text-xs text-[var(--color-text-muted)]">
+        {(setupNotice || missingCandidate || gguf || activeMode === 'rank') && (
+          <p role="status" className="mb-2 break-words text-xs text-[var(--color-text-muted)]">
             {setupNotice || (missingCandidate
               ? 'The saved runtime is unavailable. Showing the current recommendation.'
-              : 'Setup links include hardware and workload. Filters and imported models stay local.')}
+              : gguf
+                ? <>GGUF weights from <bdi>{gguf.filename}</bdi> · revision {gguf.revision.slice(0, 8)}. Runtime memory is estimated.</>
+                : 'Setup links include hardware and workload. Filters and imported models stay local.')}
           </p>
         )}
         {/* ── SLIM TOP APP BAR (~40px) ── */}
@@ -1669,6 +1677,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                   batchSize={batchSize}
                   speculativePreference={mode2And3SpecPref}
                   speculativeWorkload={speculativeWorkload}
+                  onGgufImport={resetGgufWorkload}
                   onSelectModelForMode1={handleSelectModelForMode1}
                   onEditRigOnWorkbench={() => setActiveMode('optimize')}
                 />

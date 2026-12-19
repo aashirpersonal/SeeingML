@@ -28,6 +28,7 @@ export interface Mode2CatalogRankerViewProps {
   readonly batchSize: number;
   readonly speculativePreference: 'auto' | 'off';
   readonly speculativeWorkload: 'code' | 'prose';
+  readonly onGgufImport: () => void;
   readonly onSelectModelForMode1: (model: ModelPreset, customSpec?: CustomModelSpec) => void;
   readonly onEditRigOnWorkbench: () => void;
 }
@@ -185,6 +186,7 @@ export function Mode2CatalogRankerView({
   batchSize,
   speculativePreference,
   speculativeWorkload,
+  onGgufImport,
   onSelectModelForMode1,
   onEditRigOnWorkbench,
 }: Mode2CatalogRankerViewProps) {
@@ -376,6 +378,8 @@ export function Mode2CatalogRankerView({
       setHfInput(overrideRepo);
     }
 
+    // A closed or replaced import panel must not apply its pending response.
+    const importField = document.getElementById(hfInputId);
     setHfLoading(true);
     try {
       // Dynamic import ONLY on submit so Mode 2 keeps zero static parser bundle weight
@@ -386,9 +390,12 @@ export function Mode2CatalogRankerView({
         return;
       }
 
-      const parsed = await parser.fetchHuggingFaceConfig(checked.repoId);
+      const parsed = await parser.fetchHuggingFaceConfig(raw);
+      if (!importField?.isConnected) return;
       const resolvedBase = resolveModel('custom', parsed.spec);
-      const uniqueId = `hf-custom:${checked.repoId.toLowerCase()}`;
+      const { gguf } = parsed.spec;
+      const repoKey = `hf-custom:${checked.repoId.toLowerCase()}`;
+      const uniqueId = gguf ? `${repoKey}@${gguf.revision}/${gguf.filename}` : repoKey;
       const taggedModel: ModelPreset = {
         ...resolvedBase,
         id: uniqueId,
@@ -403,9 +410,11 @@ export function Mode2CatalogRankerView({
         detectedNotes: parsed.detectedNotes,
       };
 
+      if (gguf) onGgufImport();
       setExternalRecords((prev) => [nextRecord, ...prev.filter((r) => r.id !== uniqueId)]);
       setHighlightedExternalId(uniqueId);
     } catch (err) {
+      if (!importField?.isConnected) return;
       setHfError(
         err instanceof Error
           ? err.message
@@ -522,10 +531,10 @@ export function Mode2CatalogRankerView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-[var(--color-text)]">
-              Test Any External Hugging Face Repo on This Rig
+              Test a Hugging Face Model on This Rig
             </h3>
             <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-              Fetch any open-weight repo config.json and safetensors headers on demand to rank it beside the {MODEL_PRESETS.length}-model catalog.
+              Paste a public repo ID or a specific GGUF file URL. GGUF imports compare one sequence with speculative decoding off.
             </p>
           </div>
           <button
@@ -555,6 +564,7 @@ export function Mode2CatalogRankerView({
             id={hfInputId}
             type="text"
             value={hfInput}
+            disabled={hfLoading}
             onChange={(e) => {
               setHfInput(e.target.value);
               if (hfError) setHfError('');
@@ -683,10 +693,18 @@ export function Mode2CatalogRankerView({
                   </div>
                 ) : (
                   <p className="mt-1.5 text-xs text-[var(--color-text)]">
-                    Cannot fit this rig ({rigSummaryText}) even with compact quantization and RAM/SSD streaming at {formatContextLabel(evalContext)} context. Open in Mode 1 for exact OOM breakdown and upgrade suggestions.
+                    {highlightedExternal.record.model.gguf
+                      ? 'No eligible llama.cpp setup was found for this GGUF. Load it onto the bench to check the hardware and context.'
+                      : `Cannot fit this rig (${rigSummaryText}) even with compact quantization and RAM/SSD streaming at ${formatContextLabel(evalContext)} context. Open in Mode 1 for exact OOM breakdown and upgrade suggestions.`}
                   </p>
                 )}
 
+                {highlightedExternal.record.model.gguf && (
+                  <p className="mt-1.5 break-words text-xs text-[var(--color-text-muted)]">
+                    <bdi>{highlightedExternal.record.model.gguf.filename}</bdi> · revision{' '}
+                    {highlightedExternal.record.model.gguf.revision.slice(0, 8)}. Runtime memory is estimated.
+                  </p>
+                )}
                 {highlightedExternal.record.detectedNotes.length > 0 && (
                   <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--color-text-muted)]">
                     {highlightedExternal.record.detectedNotes.slice(0, 3).join(' | ')}

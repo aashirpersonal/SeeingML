@@ -4,7 +4,17 @@
 import { LLAMA_BATCH, LLAMA_UBATCH } from '../inference/llamaLayers';
 
 // A base repository and a quantization tag do not identify a GGUF artifact.
-export function fixedLlamaModel(modelId: string, quantTag: string) {
+export function fixedLlamaModel(modelId: string, quantTag: string, filename?: string) {
+  if (filename) {
+    // The file path is untrusted Hub data. Use a neutral path if the name
+    // contains shell metacharacters, even inside a quoted argument.
+    const local = /^[a-zA-Z0-9 @._+/-]+$/.test(filename) ? filename : 'model.gguf';
+    return {
+      note: '# Replace the path with the selected local GGUF file.\n',
+      target: `-m "path/to/${local}"`,
+      flags: '',
+    };
+  }
   const name = modelId.replace(/[^a-zA-Z0-9._-]/g, '-');
   return {
     note: '# Replace the path with the matching GGUF file.\n',

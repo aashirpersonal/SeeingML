@@ -918,6 +918,8 @@ export function ComponentInspector({
     }
     setHfError('');
     setHfEstimate(undefined);
+    // A closed or replaced import panel must not apply its pending response.
+    const importField = document.getElementById(hfRepoInputId);
     setHfLoading(true);
     try {
       const { fetchHuggingFaceConfig, validateHfRepoInput } = await import(
@@ -928,11 +930,13 @@ export function ComponentInspector({
         setHfError(checked.error);
         return;
       }
-      const res = await fetchHuggingFaceConfig(checked.repoId);
+      const res = await fetchHuggingFaceConfig(raw);
+      if (!importField?.isConnected) return;
       if (res.estimateNotice) setHfEstimate(res);
       else applyHfModel(res);
     } catch (err) {
-      setHfError(err instanceof Error ? err.message : 'Unable to fetch config.json.');
+      if (!importField?.isConnected) return;
+      setHfError(err instanceof Error ? err.message : 'Unable to read the model metadata.');
     } finally {
       setHfLoading(false);
     }
@@ -2771,7 +2775,7 @@ export function ComponentInspector({
             {showHfImport && (
               <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-bg)] p-2.5">
                 <label htmlFor={hfRepoInputId} className="sr-only">
-                  Hugging Face repo ID
+                  Hugging Face repo ID or GGUF URL
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -2789,7 +2793,7 @@ export function ComponentInspector({
                         void handleHfFetch();
                       }
                     }}
-                    placeholder="Qwen/Qwen3.5-35B-A3B"
+                    placeholder="org/model or GGUF URL"
                     className="min-h-[32px] flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 font-mono text-[11px] text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
                   />
                   <button

@@ -910,6 +910,8 @@ export function RigSetupWizard({
   const handleHfFetch = async () => {
     setHfError('');
     setHfEstimate(undefined);
+    // A closed or replaced import panel must not apply its pending response.
+    const importField = document.getElementById(hfRepoId);
     setHfLoading(true);
     try {
       const { fetchHuggingFaceConfig, validateHfRepoInput } = await import(
@@ -920,10 +922,12 @@ export function RigSetupWizard({
         setHfError(checked.error);
         return;
       }
-      const res = await fetchHuggingFaceConfig(checked.repoId);
+      const res = await fetchHuggingFaceConfig(hfInput);
+      if (!importField?.isConnected) return;
       if (res.estimateNotice) setHfEstimate(res);
       else applyHfModel(res);
     } catch (err) {
+      if (!importField?.isConnected) return;
       setHfError(
         err instanceof Error ? err.message : 'Unable to load Hugging Face model config.',
       );
@@ -2116,7 +2120,7 @@ export function RigSetupWizard({
                         void handleHfFetch();
                       }
                     }}
-                    placeholder="Qwen/Qwen3.5-35B-A3B or HF URL"
+                    placeholder="org/model or Hugging Face GGUF URL"
                     className="min-h-[34px] flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
                   />
                   <button

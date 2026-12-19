@@ -10,8 +10,9 @@
 //   Presets: RIG_ARCHETYPE_PRESETS (7 one-click Lab hardware templates)
 //   (Mode 3 compareVpsVsBuyNew lives in rigCostSolver.ts to keep vpsCatalog.ts lazy-loaded.)
 
-import { formatIssue, modelIssue } from '../inference/compatibility';
+import { formatIssue, ggufIssue, modelIssue } from '../inference/compatibility';
 import {
+  GIB,
   MODEL_PRESETS,
   computeKvCacheGB,
   formatContextLabel,
@@ -98,8 +99,8 @@ export interface OptimalRecipe {
 export interface CannotFitDiagnostic {
   readonly headline: string;
   readonly explanation: string;
-  readonly minVramNeededGB: number;
-  readonly minRamNeededGB: number;
+  readonly minVramNeededGB: number | null;
+  readonly minRamNeededGB: number | null;
   readonly currentUsableVramGB: number;
   readonly currentUsableRamGB: number;
   readonly suggestedUpgrades: readonly string[];
@@ -452,6 +453,7 @@ function getCandidateQuantsForEngine(
   anySlotSupportsMxfp4: boolean,
   purpose: 'manual' | 'search' = 'search',
 ): LabQuantId[] {
+  if (model.gguf) return engine.id === 'llamacpp' ? [model.gguf.quantId] : [];
   const result: LabQuantId[] = [];
   const seen = new Set<LabQuantId>();
   const add = (q: LabQuantId) => {
@@ -802,12 +804,65 @@ export function buildWhyItWon(
   return `${engineQuant} with ${kvTag} KV cache stretches safe context to ${ctxText} (${round2(sim.kvCacheGB)} GB KV at target length) while sustaining ${sim.estimatedTokPerSec} tok/s.`;
 }
 
+// Use the same placement in search, ranking and the fallback diagnostic.
+// The fixed GGUF path has no multi-device CPU spill model yet.
+function initialOffloadMode(topology: ResolvedRigTopology, model: ModelPreset): OffloadMode {
+  if (topology.isCpuOnlyRig) return 'cpu_only';
+  if (topology.isUnifiedRig || (model.gguf && topology.activeGpuSlots.length > 1))
+    return 'vram_only';
+  return 'auto';
+}
+
 function buildCannotFitDiagnostic(
+  rig: RigSpec,
   topology: ResolvedRigTopology,
   model: ModelPreset,
   targetContext: number,
   batchSize: number,
 ): CannotFitDiagnostic {
+  if (model.gguf) {
+    // A fixed artifact cannot be shrunk by substituting an unrelated IQ2 file.
+    // Re-evaluate a concrete low-cache placement even when the search pruned it.
+    const probe = simulateRigRun(rig, model, {
+      engineId: 'llamacpp',
+      quantId: model.gguf.quantId,
+      batchSize,
+      kvPrecisionId: model.headDim % 32 === 0 ? 'q4' : 'fp16',
+      contextLength: targetContext,
+      offloadMode: initialOffloadMode(topology, model),
+      speculativeMode: 'off',
+    });
+    const unsupported = probe.unsupportedReason;
+    const storage = `${model.gguf.quantId.toUpperCase()} weights occupy ${round2(model.gguf.payloadBytes / GIB)} GiB before device overhead.`;
+    const hostShort = probe.hostMemory?.status === 'oom';
+    const capacity = hostShort
+      ? 'usable host RAM'
+      : topology.isUnifiedRig || topology.isCpuOnlyRig
+        ? 'available memory'
+        : 'available GPU memory';
+    const reason =
+      probe.status === 'oom'
+        ? `The tested placement with ${probe.config.kvPrecisionId.toUpperCase()} KV exceeds ${capacity}.`
+        : 'No tested placement met the current solver requirements.';
+    return {
+      headline: unsupported
+        ? 'This GGUF setup is unsupported.'
+        : 'No recommended setup for this GGUF file.',
+      explanation: unsupported ?? `${storage} ${reason}`,
+      minVramNeededGB: null,
+      minRamNeededGB: null,
+      currentUsableVramGB: round2(topology.totalUsableVramGB),
+      currentUsableRamGB: round2(topology.usableHostRamGB),
+      suggestedUpgrades:
+        !unsupported &&
+        probe.maxSafeContextTokens >= 512 &&
+        probe.maxSafeContextTokens < targetContext
+          ? [
+              `Try a context of ${probe.maxSafeContextTokens} tokens with the same file and placement.`,
+            ]
+          : [],
+    };
+  }
   const iq2Buckets = computeLabWeightBuckets(model, 'iq2_s');
   const q4Buckets = computeLabWeightBuckets(model, 'q4_k_m');
   const minKvQ4 = computeKvCacheGB(model, targetContext, batchSize, 'q4');
@@ -1007,11 +1062,7 @@ export function solveOptimalRecipes(
       }
 
       // Offload modes to sweep for this (engine, quant)
-      const offloadModes: OffloadMode[] = topology.isCpuOnlyRig
-        ? ['cpu_only']
-        : topology.isUnifiedRig
-          ? ['vram_only']
-          : ['auto'];
+      const offloadModes: OffloadMode[] = [initialOffloadMode(topology, model)];
 
       // For llama.cpp on MoE rigs overflowing VRAM, also explore static --n-cpu-moe alongside dynamic ClassLRU
       if (
@@ -1162,7 +1213,7 @@ export function solveOptimalRecipes(
       allCandidates: [],
       evaluatedCount,
       feasibleCount: 0,
-      cannotFitDiagnostic: buildCannotFitDiagnostic(topology, model, targetContext, batchSize),
+      cannotFitDiagnostic: buildCannotFitDiagnostic(rig, topology, model, targetContext, batchSize),
     };
   }
 
@@ -1759,11 +1810,7 @@ function evaluateSingleEngineCandidates(
       }
     }
 
-    const offloadModes: OffloadMode[] = topology.isCpuOnlyRig
-      ? ['cpu_only']
-      : topology.isUnifiedRig
-        ? ['vram_only']
-        : ['auto'];
+    const offloadModes: OffloadMode[] = [initialOffloadMode(topology, model)];
 
     if (
       engine.id === 'llamacpp' &&
@@ -1940,7 +1987,14 @@ export function compareAllRuntimesForRig(
       }
     }
 
-    const modelError = modelIssue(engine.id, model.isMoE);
+    const modelError =
+      ggufIssue(
+        model,
+        engine.id,
+        model.gguf?.quantId ?? 'fp16',
+        resolvedOpts.batchSize,
+        resolvedOpts.targetContext,
+      ) ?? modelIssue(engine.id, model.isMoE);
     if (!isEligible || modelError) {
       draftRows.push({
         engine,
@@ -2001,14 +2055,17 @@ export function compareAllRuntimesForRig(
         catalogIndex,
         eligible: true,
         fits: false,
-        reason: formatEligibleOomReason(
-          engine,
-          topology,
-          model,
-          resolvedOpts.targetContext,
-          subsetOnly,
-          allowedQuantCount > 0,
-        ),
+        reason:
+          model.gguf && solveResult.cannotFitDiagnostic
+            ? solveResult.cannotFitDiagnostic.explanation
+            : formatEligibleOomReason(
+                engine,
+                topology,
+                model,
+                resolvedOpts.targetContext,
+                subsetOnly,
+                allowedQuantCount > 0,
+              ),
         bestSimulation: null,
         isRecommended: false,
       });
@@ -2402,7 +2459,30 @@ export function rankModelsForRig(
 
     // 1. Check resident (100% VRAM / Unified / CPU-RAM without SSD spill)
     const residentBudgetGB = topology.isCpuOnlyRig ? usableRam : totalVramCap;
-    for (const engineId of plan.residentEngines) {
+    // A file fixes the engine and weight encoding, even in the fast
+    // shortlist. Evaluate it directly instead of trying a preferred quant.
+    if (model.gguf) {
+      for (const kvPrecisionId of ['fp16', 'q8', 'q4'] as const) {
+        const sim = trySim(model, {
+          engineId: 'llamacpp',
+          quantId: model.gguf.quantId,
+          kvPrecisionId,
+          contextLength: effContext,
+          promptTokens: effPrompt,
+          batchSize,
+          offloadMode: initialOffloadMode(topology, model),
+          speculativeMode: 'off',
+          speculativeWorkload,
+        });
+        if (!sim) continue;
+        if (isResidentFit(sim)) {
+          bestResident = sim;
+          break;
+        }
+        bestStreaming ??= sim;
+      }
+    }
+    for (const engineId of model.gguf ? [] : plan.residentEngines) {
       const choice = chooseBestQuantForEngineBudget(
         engineId,
         model,
@@ -2438,7 +2518,7 @@ export function rankModelsForRig(
     }
 
     // 2. If not resident, evaluate streaming / offload pathways (only when resident failed)
-    if (!bestResident) {
+    if (!bestResident && !model.gguf) {
       // 2a. Unified or CPU-only SSD Direct I/O sparse table streaming
       if (
         (topology.isUnifiedRig || topology.isCpuOnlyRig) &&

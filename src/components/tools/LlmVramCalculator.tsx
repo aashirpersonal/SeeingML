@@ -501,6 +501,28 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   return true;
 }
 
+// An edited architecture no longer describes the file. Copy only geometry so
+// no tensor counts, format assumptions or repository references survive.
+function editableArchitecture(model: CustomModelSpec): CustomModelSpec {
+  if (!model.gguf) return model;
+  return {
+    name: 'Custom model',
+    localOnly: true,
+    totalParamsB: model.totalParamsB,
+    activeParamsB: model.activeParamsB,
+    layers: model.layers,
+    hiddenDim: model.hiddenDim,
+    numHeads: model.numHeads,
+    numKvHeads: model.numKvHeads,
+    headDim: model.headDim,
+    attentionType: model.attentionType,
+    vocabSize: model.vocabSize,
+    intermediateSize: model.intermediateSize,
+    tieWordEmbeddings: model.tieWordEmbeddings,
+    maxContext: model.maxContext,
+  };
+}
+
 function isDefaultState(state: CalculatorState): boolean {
   return (
     state.modelId === DEFAULT_CALCULATOR_STATE.modelId &&
@@ -641,7 +663,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     (patch: Partial<CustomModelSpec>) => {
       setActiveScenarioId(null);
       setState((prev) => {
-        const raw: CustomModelSpec = { ...prev.customModel, ...patch };
+        const raw: CustomModelSpec = { ...editableArchitecture(prev.customModel), ...patch };
         const merged: CustomModelSpec = {
           ...raw,
           activeParamsB: Math.min(raw.activeParamsB, raw.totalParamsB),
@@ -824,6 +846,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   );
 
   const handleCopyShareLink = useCallback(() => {
+    if (calculatorShareRestriction(state)) return;
     const query = serializeStateToQuery(state);
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://seeingml.com';
@@ -1117,7 +1140,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     }
     const base = getQuantFormat(qId);
     if (isNative && breakdown.resolvedModel.nativeWeightsBpw) {
-      return { ...base, bpw: breakdown.resolvedModel.nativeWeightsBpw };
+      return { ...base, bpw: round2(breakdown.resolvedModel.nativeWeightsBpw) };
     }
     return base;
   };
@@ -1150,14 +1173,21 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const allQuantFormats = useMemo(() => {
     const list: QuantId[] =
       breakdown.nativeQuantId === 'native' ||
-      (breakdown.resolvedModel.nativeQuantLabel && breakdown.resolvedModel.nativeWeightsBpw)
+      (!breakdown.resolvedModel.gguf && breakdown.resolvedModel.nativeQuantLabel && breakdown.resolvedModel.nativeWeightsBpw)
         ? ['native', ...QUANT_FORMATS.map((q) => q.id)]
         : QUANT_FORMATS.map((q) => q.id);
     return list.map(resolveQuantDisplay);
-  }, [breakdown.nativeQuantId, breakdown.resolvedModel.nativeQuantLabel, breakdown.resolvedModel.nativeWeightsBpw]);
+  }, [breakdown.nativeQuantId, breakdown.resolvedModel.nativeQuantLabel, breakdown.resolvedModel.nativeWeightsBpw, breakdown.resolvedModel.gguf]);
 
   const validGpuCounts = getValidGpuCounts(activeGpu);
   const shareRestriction = calculatorShareRestriction(state);
+  const ggufPlacement = breakdown.resolvedModel.gguf && breakdown.singleLlama;
+  const offloadUnit = breakdown.resolvedModel.gguf ? 'GiB' : 'GB';
+  const ramOffload = breakdown.displayRamOffloadGB || (ggufPlacement?.host.requiredBytes ? '<0.01' : 0);
+  const layerOffload = breakdown.displayOffloadedLayersGB || (ggufPlacement?.hostLayers ? '<0.01' : 0);
+  const layerWeightLabel = breakdown.resolvedModel.gguf
+    ? `avg ${breakdown.weightPerLayerGB || '<0.001'} GiB per layer`
+    : `${round2(breakdown.weightPerLayerGB)} GB/L`;
 
   if (unavailable.length) {
     return (
@@ -1356,6 +1386,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             onSelectCustom={() =>
               updateState({
                 modelId: 'custom',
+                customModel: editableArchitecture(state.customModel),
                 offloadLayers: 0,
                 moeOffloadLayers: 0,
                 llamaMoeCache: false,
@@ -1372,11 +1403,17 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 llamaMoeCache: false,
                 offloadTables: false,
                 kvStreaming: false,
-                ...(detectedQuantId
-                  ? { quantId: detectedQuantId }
-                  : isGpuOnlyQuant(state.quantId)
-                    ? { quantId: 'fp16' }
-                    : {}),
+                quantId: spec.gguf?.quantId ?? detectedQuantId ??
+                  (isGpuOnlyQuant(state.quantId) ? 'fp16' : state.quantId),
+                ...(spec.gguf
+                  ? {
+                      mode: 'inference' as const,
+                      runtime: 'llamacpp' as const,
+                      kvPrecisionId: state.kvPrecisionId === 'fp8' ? ('fp16' as const) : state.kvPrecisionId,
+                      batchSize: 1,
+                      prefixCacheShare: 0,
+                    }
+                  : {}),
                 ...(maxContext
                   ? { contextLength: Math.min(state.contextLength, Math.max(2048, maxContext)) }
                   : {}),
@@ -1387,6 +1424,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           {/* Custom Model Architecture (ONLY shown when Custom or HF Imported) */}
           {state.modelId === 'custom' && (
             <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3.5">
+              {state.customModel.gguf && (
+                <p className="break-words text-xs text-[var(--color-text-muted)]">
+                  GGUF weights from <bdi>{state.customModel.gguf.filename}</bdi> · revision{' '}
+                  {state.customModel.gguf.revision.slice(0, 8)}. Runtime memory is estimated.
+                  Editing the architecture switches to estimated weights.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="flex items-center justify-between gap-1 text-xs">
@@ -1398,7 +1442,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       type="number"
                       min={0.1}
                       max={3000}
-                      step={0.1}
+                      step={state.customModel.gguf ? 'any' : 0.1}
                       value={state.customModel.totalParamsB}
                       onChange={(e) => {
                         const v = Number(e.target.value);
@@ -1424,7 +1468,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       type="number"
                       min={0.1}
                       max={state.customModel.totalParamsB}
-                      step={0.1}
+                      step={state.customModel.gguf ? 'any' : 0.1}
                       value={state.customModel.activeParamsB}
                       onChange={(e) => {
                         const v = Number(e.target.value);
@@ -2453,11 +2497,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           <div>
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <label htmlFor={offloadSliderId} className="font-medium text-[var(--color-text-muted)]">
-                                Whole-Layer Offload ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers · {round2(breakdown.weightPerLayerGB)} GB/L)
+                                Whole-Layer Offload ({state.offloadLayers}/{breakdown.resolvedModel.layers} layers · {layerWeightLabel})
                               </label>
                               <div className="flex items-center gap-2">
                                 <span className="font-mono font-semibold text-[var(--color-text)]">
-                                  {breakdown.displayRamOffloadGB > 0 ? `${breakdown.displayRamOffloadGB} GB RAM` : 'All on GPU'}
+                                  {ramOffload ? `${ramOffload} ${offloadUnit} RAM` : 'All on GPU'}
                                 </span>
                                 {state.offloadLayers > 0 && (
                                   <button
@@ -3283,7 +3327,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                          breakdown.isSsdTableActive || breakdown.displayRamOffloadGB > 0
+                          breakdown.isSsdTableActive || ramOffload
                             ? 'bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]'
                             : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                         }`}
@@ -3294,8 +3338,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                             ? activeGpu.isCpuOnly
                               ? 'In System RAM'
                               : 'In Unified Memory'
-                            : breakdown.displayRamOffloadGB > 0
-                              ? `${breakdown.displayRamOffloadGB} GB in ${state.ramType !== 'ddr5' && breakdown.showRamTypeSelector ? `${ramSpec.shortLabel} ` : ''}RAM`
+                            : ramOffload
+                              ? `${ramOffload} ${offloadUnit} in ${state.ramType !== 'ddr5' && breakdown.showRamTypeSelector ? `${ramSpec.shortLabel} ` : ''}RAM`
                               : breakdown.sparseTableOffloadUnsupportedOnUnified
                                 ? 'Unified Memory'
                                 : 'All on GPU'}
@@ -3478,7 +3522,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                             Slower · CPU compute
                           </span>
                           <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                            {state.offloadLayers}/{breakdown.resolvedModel.layers} layers · {breakdown.displayOffloadedLayersGB} GB ({round2(breakdown.weightPerLayerGB)} GB/L)
+                            {state.offloadLayers}/{breakdown.resolvedModel.layers} layers · {layerOffload} {offloadUnit} ({layerWeightLabel})
                           </span>
                         </div>
                         <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">

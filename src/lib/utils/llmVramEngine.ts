@@ -26,7 +26,7 @@ export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } fr
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { boardIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
+import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   MODEL_AUDIT_OVERLAY,
@@ -235,6 +235,8 @@ export function getInterconnectSpec(id: Exclude<ClusterInterconnectId, 'auto'>):
 export interface CustomModelSpec {
   readonly name: string;
   readonly hfRepoId?: string;
+  readonly gguf?: import('../inference/ggufModel').GgufInventory;
+  readonly localOnly?: boolean;
   readonly totalParamsB: number;
   readonly activeParamsB: number;
   readonly isMoE?: boolean;
@@ -1177,8 +1179,9 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     shortName: label.length > 26 ? `${label.slice(0, 24)}...` : label,
     family: 'Custom / Hugging Face',
     hfRepoId: custom.hfRepoId,
-    totalParamsB: round2(totalParamsB),
-    activeParamsB: round2(activeParamsB),
+    gguf: custom.gguf,
+    totalParamsB: custom.gguf ? totalParamsB : round2(totalParamsB),
+    activeParamsB: custom.gguf ? activeParamsB : round2(activeParamsB),
     isMoE,
     isVision: custom.isVision,
     layers,
@@ -2664,9 +2667,11 @@ function buildRunCommand(
         command: `${ollamaSsdNote}OLLAMA_NUM_GPU=0 OLLAMA_NUM_CTX=${state.contextLength} ollama run ${ollamaTag}`,
       };
     }
+    const source = model.gguf ? fixedLlamaModel(model.id, quantTag, model.gguf.filename)
+      : { note: '', target: `-hf ${repo}:${quantTag}` };
     return {
       label: 'llama.cpp CPU-Only Command',
-      command: `${dioNote}llama-cli -hf ${repo}:${quantTag} -ngl 0 -t $(nproc)${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
+      command: `${source.note}${dioNote}llama-cli ${source.target} -ngl 0 -t $(nproc)${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
     };
   }
 
@@ -2889,8 +2894,8 @@ function buildRunCommand(
       : '';
   const fixedSplitFlag = singleLlama ? fixedLlamaFlags()
     : devicePlan?.kind === 'layer' ? fixedLlamaFlags(layerSplitUnits(devicePlan).join(',')) : '';
-  const { note, target } = fixedSplitFlag
-    ? fixedLlamaModel(model.id, quantTag)
+  const { note, target } = fixedSplitFlag || model.gguf
+    ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename)
     : { note: '', target: `-hf ${repo}:${quantTag}` };
   const unifiedSsdDioHeader =
     gpu.isUnified && ssdOffloadedTableGB > 0
@@ -4253,7 +4258,10 @@ function calculateVramBreakdownInternal(
   const cacheError = state.mode === 'inference' && state.runtime === 'llamacpp'
     ? llamaCacheIssue(model, state.kvPrecisionId) : null;
   const boardError = state.mode === 'inference' ? boardIssue(gpu) : null;
-  const unsupportedReason = boardError ?? formatError ?? cacheError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
+  const artifactError = ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
+    (model.gguf && effectiveGpuCount > 1 && (gpu.isCpuOnly || gpu.isUnified || clampedOffload || effectiveGpuCount > model.layers)
+      ? 'Use discrete GPUs with no CPU layers for a multi-device GGUF split.' : null);
+  const unsupportedReason = artifactError ?? boardError ?? formatError ?? cacheError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
   if (unsupportedReason) {
     estimatedTokPerSec = null;
     denseComparisonTokPerSec = null;
@@ -4364,7 +4372,7 @@ function calculateVramBreakdownInternal(
         ? nonExpertWeightsGB + runtimeOverheadGB + vramReserveGB + minExpertCacheFloorGB
         : nonExpertWeightsGB + runtimeOverheadGB
       : gpuWeightsGB + runtimeOverheadGB;
-  const maxVramContextTokens = boardError ? 0 : singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
+  const maxVramContextTokens = boardError || artifactError ? 0 : singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
     ? splitContextLimit({
         ceiling: Math.max(1048576, model.maxContext),
         deviceBytes: budget.usableBytes,
@@ -4418,11 +4426,11 @@ function calculateVramBreakdownInternal(
   const hardwarePrecisionWarning =
     state.mode === 'inference' ? computeHardwarePrecisionWarning(gpu, state.quantId) : null;
 
-  const cpuFriendlyHint = skipFixes
+  const cpuFriendlyHint = skipFixes || model.gguf
     ? null
     : computeCpuFriendlyHint(state, model, gpu, effectiveBpw, kvCacheGB);
 
-  const smartFixes = skipFixes || boardError
+  const smartFixes = skipFixes || boardError || artifactError
     ? []
     : buildSmartFixes(
         state,
@@ -4498,10 +4506,12 @@ function calculateVramBreakdownInternal(
     : status === 'oom'
       ? round1(Math.max(round1(roundedTotalVramGB), cap.usableGB + displayOverflowGB))
       : round1(roundedTotalVramGB);
-  const displayRamOffloadGB = round1(roundedRamOffloadGB);
+  const displayRamOffloadGB = model.gguf ? roundedRamOffloadGB : round1(roundedRamOffloadGB);
   const displayOffloadedTableGB = round1(roundedOffloadedTableGB);
   const displayOffloadedLayersGB = singleLlama
-    ? round2(singleLlama.hostLayers * weightPerLayerGB)
+    ? round2(model.gguf
+        ? model.gguf.blockOffsets[singleLlama.hostLayers] / GIB
+        : singleLlama.hostLayers * weightPerLayerGB)
     : offloadedTableGB > 0
       ? round1(Math.max(0, displayRamOffloadGB - displayOffloadedTableGB))
       : displayRamOffloadGB;
@@ -4643,7 +4653,8 @@ function calculateVramBreakdownInternal(
     verdict += ' Host RAM capacity is unknown. Only the GPU budget has been checked.';
   }
 
-  if (boardError) verdict = boardError;
+  if (model.gguf && unsupportedReason) verdict = unsupportedReason;
+  else if (boardError) verdict = boardError;
   const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRunCommand(
     state,
     model,
@@ -6036,7 +6047,7 @@ export function readCalculatorSetup(search: string) {
 
 export function calculatorShareRestriction(state: CalculatorState): string | null {
   if (state.modelId !== 'custom') return null;
-  if (state.customModel.hfRepoId)
+  if (state.customModel.hfRepoId || state.customModel.localOnly || state.customModel.gguf)
     return 'Sharing is off to keep the imported repository ID private.';
   const { unavailable } = readCalculatorSetup(serializeStateToQuery(state));
   return unavailable.length

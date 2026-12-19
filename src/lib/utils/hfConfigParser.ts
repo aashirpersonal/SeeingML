@@ -2117,18 +2117,53 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
   if (!checked.ok) {
     throw new Error(checked.error);
   }
-  return withDeadline(12_000, (signal) => loadConfig(checked.repoId, signal));
+  return withDeadline(12_000, (signal) => loadConfig(checked.repoId, repoInput, signal));
 }
 
-async function loadConfig(repoId: string, signal: AbortSignal): Promise<HfParseResult> {
-  // Give the optional repository lookup only part of the total deadline. Pin
-  // config and tensor reads to the same revision whenever the Hub gives us one.
-  const apiUrl = `https://huggingface.co/api/models/${repoId}?blobs=true`;
-  const apiJson = await withDeadline(3_000, async (lookupSignal) =>
-    (await fetchImportJson(apiUrl, lookupSignal, 4_000_000)).data,
+async function loadConfig(repoId: string, input: string, signal: AbortSignal): Promise<HfParseResult> {
+  const { parseHfLink, fetchHfGguf, missingArchitecture } = await import('./hfGguf');
+  const selection = parseHfLink(input, repoId);
+  const ref = selection?.revision;
+  const path = ref && ref !== 'main' ? '/revision/' + encodeURIComponent(ref) : '';
+  const apiUrl = `https://huggingface.co/api/models/${repoId}${path}?blobs=true`;
+  const lookup = await withDeadline(3_000, async (lookupSignal) =>
+    fetchImportJson(apiUrl, lookupSignal, 4_000_000),
   ).catch(() => undefined);
+  const apiJson = lookup?.data;
   const revision = typeof apiJson?.sha === 'string' && /^[a-f0-9]{40}$/i.test(apiJson.sha)
     ? apiJson.sha : 'main';
+  if (ref && ref !== 'main' && revision === 'main')
+    throw new Error('The selected Hugging Face revision could not be verified. Check access and the revision name.');
+  if (ref && /^[a-f0-9]{40}$/i.test(ref) && revision.toLowerCase() !== ref.toLowerCase())
+    throw new Error('The Hugging Face revision differs from the selected file link.');
+  const siblings = Array.isArray(apiJson?.siblings)
+    ? apiJson.siblings.filter((file): file is Record<string, unknown> => Boolean(asObj(file)))
+    : [];
+
+  async function importGguf(): Promise<HfParseResult> {
+    if (!apiJson) {
+      if (lookup?.status === 401 || lookup?.status === 403)
+        throw new Error('The repository is private or gated. Paste its matching config.json to estimate the architecture.');
+      throw new Error('Could not verify the Hugging Face repository and revision. Check the link or paste the matching config.json.');
+    }
+    const { modelFromGguf } = await import('../inference/ggufModel');
+    const file = await fetchHfGguf(repoId, revision, siblings, selection?.filename, signal);
+    const spec = modelFromGguf(repoId, revision, file);
+    const { filename, quantId, tensorCount } = spec.gguf;
+    return {
+      spec,
+      detectedQuantId: quantId,
+      detectedLabQuantId: quantId,
+      maxContext: spec.maxContext,
+      detectedNotes: [
+        `GGUF ${filename} at ${revision.slice(0, 8)}`,
+        `${tensorCount} stored tensors`,
+        'Workspace and device overhead remain estimates.',
+      ],
+    };
+  }
+  // A pasted file identifies a specific artifact even in a mixed repository.
+  if (selection?.filename) return importGguf();
   const rawUrl = `https://huggingface.co/${repoId}/raw/${revision}/`;
   const response = await fetchImportJson(rawUrl + 'config.json', signal, 2_000_000).catch(() => {
     throw new Error('Could not read config.json from Hugging Face. Paste config.json below to import manually.');
@@ -2143,43 +2178,18 @@ async function loadConfig(repoId: string, signal: AbortSignal): Promise<HfParseR
       `Model "${repoId}" was not found on Hugging Face (or is private). Double-check the Repo ID using the copy icon next to the model title on Hugging Face.`,
     );
   }
-  const siblings = Array.isArray(apiJson?.siblings)
-    ? apiJson.siblings.filter((file): file is Record<string, unknown> => Boolean(asObj(file)))
-    : [];
   if (response.status === 404) {
-    if (apiJson) {
-      const ggufFiles = siblings.filter(
-        (s) => typeof s.rfilename === 'string' && s.rfilename.toLowerCase().endsWith('.gguf'),
-      );
-      const cardData = asObj(apiJson.cardData);
-      const rawBaseModel = cardData?.base_model;
-      const baseModelId =
-        typeof rawBaseModel === 'string'
-          ? rawBaseModel
-          : Array.isArray(rawBaseModel) && typeof rawBaseModel[0] === 'string'
-            ? rawBaseModel[0]
-            : undefined;
-      if (ggufFiles.length > 0) {
-        const sampleFiles = ggufFiles
-          .slice(0, 3)
-          .map((f) => {
-            const name = String(f.rfilename).split('/').pop() ?? String(f.rfilename);
-            const lfs = asObj(f.lfs);
-            const sz = posNum(f.size) ?? posNum(lfs?.size);
-            return sz ? `${name} (${round1(sz / 1024 ** 3)} GiB)` : name;
-          })
-          .join(', ');
-        const baseHint = baseModelId
-          ? ` Paste its base model Repo ID "${baseModelId}" to load the architecture, then select your GGUF quant.`
-          : ' Paste the base model Repo ID instead to load the architecture, then select your GGUF quant.';
-        throw new Error(
-          `Repo "${repoId}" is a GGUF-only repo (${ggufFiles.length} GGUF file${ggufFiles.length > 1 ? 's' : ''}, e.g. ${sampleFiles}) with no config.json.${baseHint}`,
-        );
-      }
-    }
-    throw new Error(
-      `No config.json found in "${repoId}". If this is a GGUF-only repo, paste the base model Repo ID instead (or use "Paste config.json instead" below).`,
-    );
+    if (siblings.some(s => typeof s.rfilename === 'string' && /\.gguf$/i.test(s.rfilename)))
+      return importGguf();
+    // A declared parent is only a hint. Merges and other derivatives can
+    // change the number of layers, vocabulary or tensor representations.
+    const base = asObj(apiJson?.cardData)?.base_model;
+    const parent = Array.isArray(base) && base.length === 1 ? base[0] : base;
+    const hint = typeof parent === 'string' && parent.length <= 200 && parent !== repoId &&
+      parent.split('/').length === 2 && parent.split('/').every(part => HF_SLUG_SEGMENT_RE.test(part))
+      ? ` The model card names ${parent} as a base. Its architecture may differ.` : '';
+    const paths = siblings.map(s => s.rfilename).filter((p): p is string => typeof p === 'string');
+    throw new Error(missingArchitecture(paths) + hint);
   }
   if (!response.data) {
     throw new Error(`Hugging Face returned HTTP ${response.status} for "${repoId}". Paste config.json below.`);
