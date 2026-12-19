@@ -38,3 +38,8 @@ export function formatIssue(
 export function unavailableCommand(reason: string) {
   return { label: 'Unsupported configuration', command: '# ' + reason.replace(/[\r\n]+/g, ' ') };
 }
+
+// Upstream llama.cpp's offload_kqv enables GPU execution on each layer's
+// device. It does not select a token boundary or a separate host paging tier.
+export const HYPOTHETICAL_KV_SPLIT =
+  'This 32K GPU and host cache split is hypothetical. No matching llama.cpp launch option is verified.';

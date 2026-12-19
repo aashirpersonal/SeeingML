@@ -126,3 +126,14 @@ test('automatic host memory leaves the host margin unknown', () => {
   assert.equal(calc.hostMemory?.requiredBytes, 24 * 2 ** 30);
   assert.equal(calc.hostMemory?.marginBytes, null);
 });
+
+test('a hypothetical 32K split cannot become an executable llama.cpp recipe', () => {
+  const { lab, calc } = stream(32, 131072);
+  assert.equal(lab.engineCompatible, false);
+  for (const result of [lab, calc]) {
+    assert.match(result.unsupportedReason ?? '', /32K/);
+    assert.doesNotMatch(result.runCommand, /llama-cli|llama-server|--kv-offload/);
+    assert.ok(result.runCommand.startsWith('#'));
+    assert.equal(result.hostMemory?.requiredBytes, 24 * 2 ** 30);
+  }
+});

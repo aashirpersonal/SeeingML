@@ -2481,15 +2481,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-2 text-xs">
                             <div className="min-w-0">
                               <span className="font-semibold text-[var(--color-text)]">
-                                KV Offload to RAM{' '}
-                                <code className="font-mono text-[11px] font-normal text-[var(--color-accent-text)]">
-                                  --kv-offload
-                                </code>
+                                Hypothetical cache split
                               </span>
                               <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-                                {state.contextLength > STRATA_KV_RESIDENT_TOKENS
-                                  ? `Keeps ${formatContextLabel(STRATA_KV_RESIDENT_TOKENS)} KV in VRAM and offloads older KV pages to System RAM for long context.`
-                                  : `Activates automatically above ${formatContextLabel(STRATA_KV_RESIDENT_TOKENS)} context to stretch long-context fit.`}
+                                Estimate {formatContextLabel(STRATA_KV_RESIDENT_TOKENS)} tokens on the GPU and older
+                                positions in host RAM. No matching llama.cpp launch option is verified.
                               </p>
                             </div>
                             <button
@@ -2985,7 +2981,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 const hitPct = Math.round(breakdown.expertCacheHitRate * 100);
                 const vramSharePct = Math.round(breakdown.hotExpertFraction * 100);
                 const cliPreview = isLlamaLru
-                  ? `--moe-cache-mib ${breakdown.llamaMoeCacheMib} --moe-cache-cpu-share ${breakdown.llamaMoeCacheCpuShare.toFixed(2)}${state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS ? ' --kv-offload' : ''}`
+                  ? `--moe-cache-mib ${breakdown.llamaMoeCacheMib} --moe-cache-cpu-share ${breakdown.llamaMoeCacheCpuShare.toFixed(2)}`
                   : state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS
                     ? `--expert-cache auto --kv-streaming on`
                     : `--expert-cache auto`;

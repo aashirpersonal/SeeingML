@@ -108,7 +108,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsCpuLayerOffload: true,
     supportsMoeExpertOffload: true,
     supportsDynamicMoeCache: true,
-    supportsKvRamStreaming: true,
+    supportsKvRamStreaming: false,
     supportsSsdTableDirectIo: true,
     supportsPrefixCache: true,
     speculative: {

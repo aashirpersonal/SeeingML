@@ -17,7 +17,7 @@ import {
 } from '../inference/residentMemory';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { formatIssue, unavailableCommand } from '../inference/compatibility';
+import { formatIssue, HYPOTHETICAL_KV_SPLIT, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   CLUSTER_INTERCONNECTS,
@@ -1872,7 +1872,7 @@ export function buildRigCliCommand(opts: {
         : '';
     const moeFlag = resolvedOffloadMode === 'moe_cache' ? ' --expert-cache auto' : '';
     const kvStreamFlag =
-      config.kvStreaming && config.contextLength > STRATA_KV_RESIDENT_TOKENS
+      !topology.isUnifiedRig && config.kvStreaming && config.contextLength > STRATA_KV_RESIDENT_TOKENS
         ? ` --kv-streaming on --kv-resident ${STRATA_KV_RESIDENT_TOKENS}`
         : '';
     const specFlag =
@@ -1906,7 +1906,7 @@ export function buildRigCliCommand(opts: {
     const kvFlag =
       config.kvPrecisionId !== 'fp16' ? ` --kv ${strataKvMap[config.kvPrecisionId]}` : '';
     const kvStreamFlag =
-      config.kvStreaming && config.contextLength > STRATA_KV_RESIDENT_TOKENS
+      !topology.isUnifiedRig && config.kvStreaming && config.contextLength > STRATA_KV_RESIDENT_TOKENS
         ? ` --kv-streaming on --kv-resident ${STRATA_KV_RESIDENT_TOKENS}`
         : '';
     const specFlag =
@@ -2138,10 +2138,6 @@ export function buildRigCliCommand(opts: {
       : speculative.effectiveMode === 'mtp'
         ? ` --draft-max ${speculative.draftTokens}`
         : '';
-  const kvStreamFlag =
-    config.kvStreaming && config.contextLength > STRATA_KV_RESIDENT_TOKENS
-      ? ' --kv-offload'
-      : '';
   const vulkanNote =
     usedVendors.length > 1
       ? `# Mixed-vendor Vulkan build (GGML_VULKAN=1) spanning ${usedVendors.join(' + ')}\n`
@@ -2174,7 +2170,7 @@ export function buildRigCliCommand(opts: {
         : '';
     return {
       label: 'llama.cpp ClassLRU MoE Cache Command',
-      command: `${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} -c ${config.contextLength}${kvLlamaFlag}${kvStreamFlag} -fa on${specFlag}`,
+      command: `${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2201,7 +2197,7 @@ export function buildRigCliCommand(opts: {
       topology.isUnifiedRig && usedCount > 1
         ? `llama.cpp RPC Cluster Command (${usedCount} Nodes)`
         : 'llama.cpp Command',
-    command: `${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag}${npFlag} -c ${config.contextLength}${kvLlamaFlag}${kvStreamFlag} -fa on${specFlag}`,
+    command: `${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag}${npFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
   };
 }
 
@@ -3221,11 +3217,12 @@ export function simulateRigRun(
       ? initialGpuCount / model.numKvHeads
       : 1;
   const initialKvGB = cacheAt(contextLength, initialTpKvRep);
-  const isKvStreamingActive =
-    canHostRamOffloadTable &&
-    engine.supportsKvRamStreaming &&
-    Boolean(config.kvStreaming) &&
-    contextLength > STRATA_KV_RESIDENT_TOKENS;
+  // Retain hypothetical memory arithmetic for historical manual links only.
+  const hypothetical = canHostRamOffloadTable && engine.id === 'llamacpp' && Boolean(config.kvStreaming);
+  const canStreamKv = hypothetical ||
+    (canHostRamOffloadTable && engine.supportsKvRamStreaming && Boolean(config.kvStreaming));
+  const isKvStreamingActive = canStreamKv && contextLength > STRATA_KV_RESIDENT_TOKENS;
+  if (hypothetical) warnings.push(HYPOTHETICAL_KV_SPLIT);
   const initialResidentKvGB = isKvStreamingActive
     ? Math.min(
         initialKvGB,
@@ -3690,7 +3687,7 @@ export function simulateRigRun(
   }
 
   // Check if selected engine is compatible with the actually used GPU subset
-  const unsupportedReason = unsupportedFormat ?? (
+  const unsupportedReason = unsupportedFormat ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
       ? subsetEligibility.reasons[0] ?? 'The runtime cannot use the selected devices.'
       : null
@@ -3802,9 +3799,8 @@ export function simulateRigRun(
           runtimeOverheadGB,
         )
       : null;
-  const canStreamKv = canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming;
   const fixedSplit = slot && topology.activeGpuSlots.length === 1 && !slot.isUnified &&
-    !model.isMoE && !offloadedTableGB && !mtpHeadVramGB && engineCompatible &&
+    !model.isMoE && !offloadedTableGB && !mtpHeadVramGB && (engineCompatible || hypothetical) &&
     (resolvedOffloadMode === 'layer_offload' || (resolvedOffloadMode === 'vram_only' && canStreamKv));
   const hostMemory = fixedSplit
     ? evaluateHostMemory(topology.usableHostRamGB, requiredHostRamGB - ramStreamedKvGB, ramStreamedKvGB)
@@ -4083,7 +4079,7 @@ export function simulateRigRun(
         computeRuntimeOverheadGB(model, engine, ctx, batchSize, 1, topology.isUnifiedRig, false),
       );
     } else if (canStreamKv) {
-      // With --kv-streaming / --kv-offload, active 32K KV stays in VRAM and older KV pages live in Host RAM.
+      // With the modeled split, active 32K KV stays in VRAM and older KV pages live in Host RAM.
       // Cap maxSafeContextTokens cleanly by remaining usable Host RAM (after pinned experts / layers) and model.maxContext.
       const residentKvCapGB = kvAt(STRATA_KV_RESIDENT_TOKENS);
       const otherRamUsedGB =

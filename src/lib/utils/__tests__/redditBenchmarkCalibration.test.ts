@@ -281,7 +281,8 @@ test('Reddit calibration: AMD RDNA 3/4 MoE (#15), Strix Halo 60GB (#18), 8GB str
   assert.equal(r16.resolvedOffloadMode, 'vram_only');
   assert.notEqual(r16.status, 'oom');
   assert.ok(r16.ramStreamedKvGB > 1.5, 'Expected cold KV beyond 32K to stream from Host RAM');
-  assert.ok(r16.runCommand.includes('--kv-offload'), 'llama.cpp KV streaming CLI must include --kv-offload');
+  assert.equal(r16.engineCompatible, false);
+  assert.doesNotMatch(r16.runCommand, /--kv-offload|llama-cli/);
 
   // #24: RTX 3070 8GB + DDR4, Qwen4-35B 64K -> Reddit ~35 tok/s
   const r24 = simulateRigRun(
@@ -1013,7 +1014,7 @@ test('Final audit invariants: slot-order symmetry, KV replication, --kv-offload,
   assert.equal(calcLlama4x.tpKvReplicationFactor, 1, 'llama.cpp pipeline split must not replicate KV heads');
   assert.equal(calcVllm4x.tpKvReplicationFactor, 2, 'vLLM TP=4 with 2 KV heads must replicate KV 2x');
 
-  // 3. Dense llama.cpp --kv-offload maxSafeContextTokens, Context Cliff & CLI flag
+  // 3. Hypothetical cache placement keeps its arithmetic without inventing a CLI flag
   const denseKvRig: RigSpec = {
     cpuFamilyId: 'ryzen_7000_9000',
     hostRamGB: 64,
@@ -1048,7 +1049,8 @@ test('Final audit invariants: slot-order symmetry, KV replication, --kv-offload,
   const calcDenseKv = calculateVramBreakdown(calcDenseKvState);
   assert.notEqual(calcDenseKv.status, 'oom');
   assert.ok(calcDenseKv.maxSafeContextTokens >= 262144, `Calc dense --kv-offload maxSafeContextTokens (${calcDenseKv.maxSafeContextTokens}) must cover 262K`);
-  assert.ok(calcDenseKv.runCommand.includes('--kv-offload'), 'Calc llama.cpp CLI must emit --kv-offload');
+  assert.match(calcDenseKv.unsupportedReason ?? '', /hypothetical/);
+  assert.doesNotMatch(calcDenseKv.runCommand, /--kv-offload|llama-cli/);
 
   // 4. Multi-node 2x DGX Spark auto interconnect resolves to 200G ConnectX-7
   const sparkAuto = runCalc('gpt-oss-120b', {

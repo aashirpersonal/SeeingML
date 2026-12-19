@@ -20,7 +20,7 @@ export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } fr
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { formatIssue, unavailableCommand } from '../inference/compatibility';
+import { formatIssue, HYPOTHETICAL_KV_SPLIT, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   MODEL_AUDIT_OVERLAY,
@@ -2808,11 +2808,7 @@ function buildRunCommand(
       model.attentionLayerRatio && model.attentionLayerRatio > 0 && model.attentionLayerRatio < 1,
     );
     const npVal = isHybridModel ? 1 : state.batchSize;
-    const kvOffloadFlag =
-      state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS
-        ? ' --kv-offload'
-        : '';
-    const baseCmd = `llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} -c ${state.contextLength}${kvFlag}${kvOffloadFlag} -fa on`;
+    const baseCmd = `llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} -c ${state.contextLength}${kvFlag} -fa on`;
 
     if (strataMeta.status === 'oom') {
       const oomDetail =
@@ -2883,19 +2879,12 @@ function buildRunCommand(
     gpu.isUnified && sparseTableGB > 0 && ssdOffloadedTableGB <= 0
       ? `\n# Unified Memory shares GPU & RAM; keep --mmap enabled for NVMe-backed paging of the ~${round1(sparseTableGB)} GB sparse table`
       : '';
-  const llamaKvOffloadFlag =
-    !gpu.isUnified &&
-    !gpu.isCpuOnly &&
-    state.kvStreaming &&
-    state.contextLength > STRATA_KV_RESIDENT_TOKENS
-      ? ' --kv-offload'
-      : '';
   return {
     label:
       gpu.isAppleSilicon && state.gpuCount > 1
         ? `Clustered Mac CLI (${state.gpuCount}x)`
         : 'llama.cpp CLI Command',
-    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag}${llamaKvOffloadFlag} -fa on${unifiedMmapNote}`,
+    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on${unifiedMmapNote}`,
   };
 }
 
@@ -3908,7 +3897,7 @@ function calculateVramBreakdownInternal(
       // Dynamic MoE caching (Strata & llama.cpp ClassLRU) always offloads O(1) sparse lookup tables to Host RAM / NVMe mmap
       offloadedTableGB = sparseTableGB > 0 ? sparseTableGB : 0;
 
-      // Optional KV streaming (--kv-streaming / --kv-offload) keeps active 32K window in VRAM and streams cold KV from RAM
+      // Modeled KV streaming keeps active 32K window in VRAM and streams cold KV from RAM
       if (
         (isStrataMoeMode || isLlamaLruMoeMode) &&
         state.kvStreaming &&
@@ -4183,13 +4172,16 @@ function calculateVramBreakdownInternal(
   }
 
   const engine = getInferenceEngine(state.runtime);
-  const unsupportedReason = state.mode !== 'inference'
+  const formatError = state.mode !== 'inference'
     ? null
     : !engine.supportedVendors.includes(gpu.vendor) || (engine.requiresDiscreteGpu && gpu.isUnified)
       ? `${engine.shortLabel} has no supported configuration for this hardware.`
       : strataUnsupportedReason ?? formatIssue(
           engine, getLabQuantFormat(state.quantId), state.kvPrecisionId, model.nativeQuantId,
         );
+  const hypothetical = state.mode === 'inference' && state.runtime === 'llamacpp' &&
+    state.kvStreaming && !gpu.isUnified && !gpu.isCpuOnly;
+  const unsupportedReason = formatError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
   if (unsupportedReason) {
     estimatedTokPerSec = null;
     denseComparisonTokPerSec = null;
@@ -4215,7 +4207,7 @@ function calculateVramBreakdownInternal(
   const headroomGB = Math.max(0, cap.usableGB - totalVramGB);
 
   const fixedSplit = budget && !gpu.isUnified && !model.isMoE && !offloadedTableGB &&
-    !unsupportedReason && (clampedOffload > 0 || (state.kvStreaming && state.runtime === 'llamacpp'));
+    !formatError && (clampedOffload > 0 || hypothetical);
   const hostMemory = fixedSplit
     ? evaluateHostMemory(
         state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null,
@@ -4657,7 +4649,7 @@ function calculateVramBreakdownInternal(
     cloudCostPerHr,
     cpuFriendlyHint,
     smartFixes,
-    verdict: unsupportedReason ?? verdict,
+    verdict: formatError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT + ' ' + verdict : verdict),
     runCommandLabel: runCmd.label,
     runCommand: runCmd.command,
   };
