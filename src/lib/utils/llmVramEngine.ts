@@ -20,6 +20,7 @@ import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLau
 import {
   llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, cpuLlamaLayout, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
+import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
 import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { planDenseDevices, layerSplitUnits, llamaBackendIssue, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
@@ -4286,10 +4287,12 @@ function calculateVramBreakdownInternal(
   const splitError = denseSplit
     ? llamaSplitIssue(model.layers - clampedOffload, effectiveGpuCount)
     : localLlamaSplit ? llamaBackendIssue(effectiveGpuCount) : null;
+  const attentionError = state.mode === 'inference' && state.runtime === 'llamacpp' &&
+    !gpu.isCpuOnly && clampedOffload < model.layers ? llamaCudaAttentionIssue(model, gpu) : null;
   const artifactError = splitError ?? ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
     (model.gguf && effectiveGpuCount > 1 && !denseSplit
-      ? 'Use a supported discrete GPU split for this GGUF file.' : null);
-  const unsupportedReason = artifactError ?? boardError ?? formatError ?? cacheError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
+      ? 'Use a supported discrete GPU split for this GGUF file.' : null) ?? cacheError ?? attentionError;
+  const unsupportedReason = artifactError ?? boardError ?? formatError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
   if (unsupportedReason) {
     estimatedTokPerSec = null;
     denseComparisonTokPerSec = null;
@@ -4703,9 +4706,9 @@ function calculateVramBreakdownInternal(
     verdict += ' Host RAM capacity is unknown. Only the GPU budget has been checked.';
   }
 
-  if (model.gguf && unsupportedReason) verdict = unsupportedReason;
+  if (artifactError) verdict = artifactError;
+  else if (model.gguf && unsupportedReason) verdict = unsupportedReason;
   else if (boardError) verdict = boardError;
-  else if (splitError) verdict = splitError;
   const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRunCommand(
     state,
     model,

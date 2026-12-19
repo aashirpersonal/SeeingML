@@ -2,6 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { kvElementsPerTokenPerLayer, type DenseArchitecture, type KvPrecisionId } from './cache';
+import { llamaCudaAttentionIssue } from './llamaCudaAttention';
 import { CUDA_PROMPT_ROWS, cudaPromptReservation, type CudaPromptProfile } from './llamaCudaGraph';
 import { cpuExecution, type CpuDispatch, type CpuExecutionProfile } from './llamaCpu';
 import { hostPromptReservation, llamaPromptGraph } from './llamaGraph';
@@ -64,7 +65,7 @@ export interface LlamaGpu {
 
 // Native CUDA tensor-core prefill, ordinary equal-width K/V and no indexed
 // bias. At the CLI's 256+ prompt rows, Volta and later select MMA_F16.
-// ggml-cuda.cu:1430-1436, fattn.cu:845-854,949-999,1051-1088 and
+// ggml-cuda.cu:1430-1436, fattn.cu:845-892,949-999,1051-1088 and
 // fattn-common.cuh:84-114 append one FP16 copy of each non-F16 cache to
 // the attention result. CPU, other kernels and unknown devices are unpriced.
 export function llamaKvConversionPerCell(
@@ -78,7 +79,8 @@ export function llamaKvConversionPerCell(
     !/^sm_\d+$/.test(gpu.computeCapability ?? '') ||
     Number(gpu.computeCapability?.slice(3)) < 70 ||
     (precision !== 'q4' && precision !== 'q8') ||
-    ![64, 96, 128, 256].includes(model.headDim)
+    ![64, 96, 128, 256, 512].includes(model.headDim) ||
+    (model.headDim === 512 && llamaCudaAttentionIssue(model, gpu) !== null)
   )
     return 0;
   return 2 * kvElementsPerTokenPerLayer(model);

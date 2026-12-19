@@ -18,6 +18,7 @@ import {
 } from '../inference/residentMemory';
 import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaGpuLayerFlag, llamaPlanIssue, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
+import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
 import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes, uniformAttention } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
@@ -3186,9 +3187,10 @@ export function simulateRigRun(
     ? 'Expert placement requires a mixture-of-experts model.' : null;
   const artifactError = ggufIssue(model, engine.id, config.quantId, batchSize, contextLength) ??
     (model.gguf && requestedSpecMode !== 'off' ? 'Speculative decoding requires a separate verified artifact.' : null);
+  const cacheIssue = engine.id === 'llamacpp' ? llamaPlanIssue(model, config.kvPrecisionId) : null;
   const unsupportedFormat = artifactError ?? expertModeError ?? modelIssue(engine.id, model.isMoE) ??
     formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId) ??
-    (engine.id === 'llamacpp' ? llamaPlanIssue(model, config.kvPrecisionId) : null);
+    cacheIssue;
   if (unsupportedFormat) warnings.push(unsupportedFormat);
 
   // 2. Validate speculative decoding eligibility & compute head VRAM footprint BEFORE sizing hotExpertCacheGB
@@ -3843,7 +3845,29 @@ export function simulateRigRun(
   if (rankError) warnings.push(rankError);
   const unitIssue = splitRequest && usedSlots.length > 1
     ? llamaSplitIssue(model.layers - offloadLayersUsed, usedSlots.length) : null;
-  const splitIssue = unitIssue ?? (model.gguf && !mixedPlan &&
+  const denseCandidate = !topology.isUnifiedRig && !topology.isCpuOnlyRig &&
+    !model.isMoE && resolvedOffloadMode === 'vram_only' && !requiredHostRamGB && !ssdOffloadedTableGB &&
+    !mtpHeadVramGB && effectiveSpecMode === 'off' && !canStreamKv;
+  const planUsedDevices = () => planDenseDevices({
+    model, weights: buckets, devices: usedSlots, engine, contextLength, batchSize,
+    precision: config.kvPrecisionId, prefixShare: effectivePrefixShare,
+    utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
+  });
+  // A final output-only device runs no attention kernels. Resolve the
+  // layer plan once so compatibility and the memory ledger agree on slots.
+  const layerPlan = mixedPlan ?? (denseCandidate && !unsupportedFormat && !unitIssue &&
+    engine.id === 'llamacpp' && usedSlots.length > 1 ? planUsedDevices() : null);
+  let attentionIssue: string | null = null;
+  if (engine.id === 'llamacpp' && resolvedOffloadMode !== 'cpu_only' && offloadLayersUsed < model.layers &&
+      usedVendors.length === 1 && usedVendors[0] === 'nvidia') {
+    const outputOnly = new Set(layerPlan?.devices.filter(d => d.layerCount === 0).map(d => d.slotIndex));
+    for (const slot of usedSlots) {
+      if (outputOnly.has(slot.slotIndex)) continue;
+      attentionIssue = llamaCudaAttentionIssue(model, slot.gpu);
+      if (attentionIssue) break;
+    }
+  }
+  const splitIssue = unitIssue ?? attentionIssue ?? (model.gguf && !mixedPlan &&
     (topology.isDistributedCpuCluster || (usedSlots.length > 1 && (topology.isUnifiedRig ||
      resolvedOffloadMode !== 'vram_only' || usedSlots.length > model.layers + 1)) ||
      (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
@@ -3937,17 +3961,12 @@ export function simulateRigRun(
 
   // 8. Total VRAM & Fit Status
   const slot = usedSlots[0];
-  const fixedDense = engineCompatible && !topology.isUnifiedRig && !topology.isCpuOnlyRig &&
-    !model.isMoE && resolvedOffloadMode === 'vram_only' && !requiredHostRamGB && !ssdOffloadedTableGB &&
-    !mtpHeadVramGB && effectiveSpecMode === 'off' && !canStreamKv;
-  const devicePlan = mixedPlan ?? (fixedDense && usedSlots.length > 1 &&
-      (engine.id === 'llamacpp' || parallelismMode === 'tensor_parallel')
-    ? planDenseDevices({
-        model, weights: buckets, devices: usedSlots, engine, contextLength, batchSize,
-        precision: config.kvPrecisionId, prefixShare: effectivePrefixShare,
-        utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
-      })
-    : null);
+  const fixedDense = engineCompatible && denseCandidate;
+  let devicePlan = mixedPlan;
+  if (!devicePlan && fixedDense && usedSlots.length > 1) {
+    if (engine.id === 'llamacpp') devicePlan = layerPlan;
+    else if (parallelismMode === 'tensor_parallel') devicePlan = planUsedDevices();
+  }
   if (fixedDense && usedSlots.length === 1 && topology.activeGpuSlots.length > 1) {
     singleLlama = planOne(slot, 0);
   }
@@ -4276,7 +4295,7 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if (splitIssue || (model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
+  if (cacheIssue || splitIssue || (model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
     maxSafeContextTokens = 0;
   } else if (cpuLlama) {
     maxSafeContextTokens = Math.min(model.maxContext, cpuLlama.maxContext);

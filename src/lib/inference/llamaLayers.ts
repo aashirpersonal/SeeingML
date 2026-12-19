@@ -32,8 +32,17 @@ import {
 } from './llamaWorkspace';
 
 export function llamaPlanIssue(model: DenseArchitecture, precision?: KvPrecisionId) {
+  if (!uniformAttention(model)) return null;
+  // ggml.c:3428–3433,5568. K must broadcast to all query heads.
+  if (model.attentionType === 'gqa' && model.numHeads % model.numKvHeads !== 0) {
+    return 'llama.cpp grouped-query attention requires the query head count to be a multiple of the KV head count.';
+  }
+  // llama-graph.cpp:2197,3245–3247,3279 and ggml.c:5570. The
+  // permuted FP32 query has a head stride of 4 * headDim bytes.
+  if (model.headDim % 4 !== 0) {
+    return 'llama.cpp Flash Attention requires a 16-byte aligned query stride. Use a head width divisible by four.';
+  }
   if (
-    uniformAttention(model) &&
     // Keep dense row widths within the upstream 32-bit dimension range
     // and the combined graph payload exact even with four input slots.
     ![
@@ -45,11 +54,7 @@ export function llamaPlanIssue(model: DenseArchitecture, precision?: KvPrecision
   ) {
     return 'Invalid dimensions for llama.cpp graph or output buffers.';
   }
-  if (
-    uniformAttention(model) &&
-    (precision === 'q4' || precision === 'q8') &&
-    model.headDim % 32 !== 0
-  ) {
+  if ((precision === 'q4' || precision === 'q8') && model.headDim % 32 !== 0) {
     return 'llama.cpp Q4_0 and Q8_0 cache blocks require a head dimension divisible by 32.';
   }
   return null;
