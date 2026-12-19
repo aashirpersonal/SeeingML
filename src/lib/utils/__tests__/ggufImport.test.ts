@@ -656,8 +656,9 @@ test('an output-only GPU has no cache or shared rotation frequencies', async (t)
   assert.equal(output.weightsBytes, 144_643_072 + 3584 + 256);
   // Only the final projection runs here. The preceding GPU attends on all
   // 512 rows but executes the final feed-forward block on just one row.
-  assert.equal(plan.workspace?.devices[3].graphFloorBytes, 4 * (896 + 151936));
-  assert.equal(plan.workspace?.devices[2].graphFloorBytes, 512 * (8192 * 2 + 4 * 3 * 896));
+  assert.equal(plan.workspace?.devices[3].graphFloorBytes, 4 * (5 * 896 + 151936));
+  assert.equal(plan.workspace?.devices[2].graphFloorBytes,
+    4 * (512 * (8192 * 2 + 20 + 4 * 896) + 4) + 512 * 8 * 896);
 });
 
 test('the offload verdict distinguishes layer payload from total host or shared memory', async (t) => {
@@ -668,7 +669,7 @@ test('the offload verdict distinguishes layer payload from total host or shared 
   assert.equal(result.displayOffloadedLayersGB, 0.16);
   assert.equal(
     result.hostMemory?.workspaceBytes,
-    512 * (8192 * 2 + 4 * (896 + 3 * 4864)) + 151936 * 4,
+    512 * (8192 * 2 + 20 + 4 * (3 * 896 + 3 * 4864)) + 4 + 151936 * 4,
   );
   assert.match(result.verdict, /11 CPU layers, 0.36 GiB total host RAM/);
   const shared = calculateVramBreakdown({ ...base, gpuId: 'mac-mini-m4-24' });

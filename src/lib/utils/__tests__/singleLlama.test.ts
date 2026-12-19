@@ -144,8 +144,8 @@ test('quantized KV includes one rotation pair per block and a separate host tabl
 
 test('a fixed layer split checks host cache at every candidate context', () => {
   const layers = 8;
-  // A nonfinal CPU block needs the full mask, residual, gate, up and GLU.
-  const workspace = 512 * (2 * 8192 + 4 * (4096 + 3 * 14336)) + 4 * 128256;
+  // Two retained embeddings, mask, indices, residual, gate, up and GLU.
+  const workspace = 512 * (2 * 8192 + 20 + 4 * (3 * 4096 + 3 * 14336)) + 4 + 4 * 128256;
   const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32 + workspace;
   const patch = {
     offloadLayers: layers,
@@ -188,9 +188,9 @@ test('a custom one-card transfer retains host OS reserves or stays in the Lab', 
     assert.equal(next.status, 'oom');
     assert.deepEqual(next.hostMemory, sim.hostMemory);
     // The fixed 23 CPU blocks consume cache plus a host mask on each new page.
-    const fixed = input + (23 * repeating) / 32 + 512 * 4 * (4096 + 3 * 14336) + 128256 * 4;
+    const fixed = input + (23 * repeating) / 32 + 512 * (20 + 4 * (3 * 4096 + 3 * 14336)) + 4 + 128256 * 4;
     const limit = 256 * Math.floor((14.5 * GiB - fixed) / (256 * ((23 * kv) / 32 + 1024)));
-    assert.equal(limit, 46080);
+    assert.equal(limit, 45824);
     assert.equal(next.maxSafeContextTokens, limit);
   }
 });
@@ -378,11 +378,11 @@ test('a dual-GPU board cannot supply one contiguous VRAM pool or a no-split laun
   assert.equal(split.devicePlan?.devices.length, 2);
   assert.equal(split.devicePlan?.devices[0].memory.budget.physicalBytes, 24 * GiB);
   assert.equal(split.devicePlan?.devices[1].memory.budget.physicalBytes, 24 * GiB);
-  assert.equal(split.maxSafeContextTokens, 20480);
+  assert.equal(split.maxSafeContextTokens, 19712);
   assert.match(split.runCommand, /--split-mode layer --fit off --tensor-split 41,40/);
-  const overflow = simulateRigRun(paired, model, { ...request, contextLength: 20481 });
+  const overflow = simulateRigRun(paired, model, { ...request, contextLength: 19713 });
   assert.equal(overflow.status, 'oom');
-  assert.equal(overflow.devicePlan?.marginBytes, -35_350_156);
+  assert.equal(overflow.devicePlan?.marginBytes, -41_573_127);
 });
 
 test('the legacy B200 link resolves to the stated HGX budget and rejects a 186.73 GiB load', () => {
@@ -436,19 +436,19 @@ test('the last Q4 page, automatic CPU prefix and forced CPU use the same plan af
   const card = 'rtx-4060-8';
   const machine = { ...rig, gpus: [{ gpuId: card }] };
   const workload = { ...config, quantId: 'q4_k_m', kvPrecisionId: 'q4' } as const;
-  for (const contextLength of [78848, 78849]) {
+  for (const contextLength of [78592, 78593]) {
     const full = calc(contextLength, { ...workload, gpuId: card });
-    assert.equal(full.maxSafeContextTokens, 78848);
-    assert.equal(full.residentMemory?.marginBytes, contextLength === 78848 ? 4158509 : -6589395);
+    assert.equal(full.maxSafeContextTokens, 78592);
+    assert.equal(full.residentMemory?.marginBytes, contextLength === 78592 ? 6517805 : -4230099);
     for (const offloadMode of ['vram_only', 'auto', 'layer_offload', 'cpu_only'] as const) {
       const sim = simulateRigRun(machine, llama, { ...workload, contextLength, offloadMode });
       const blocks = offloadMode === 'cpu_only' ? 32
-        : offloadMode === 'vram_only' || contextLength === 78848 ? 0 : 1;
+        : offloadMode === 'vram_only' || contextLength === 78592 ? 0 : 1;
       assert.equal(sim.offloadLayersUsed, blocks);
-      assert.equal(sim.status === 'oom', blocks === 0 && contextLength === 78849);
-      const nextPage = contextLength === 78849;
-      const expectedHost = blocks === 32 ? (nextPage ? 8336175812 : 8326738628)
-        : blocks === 1 ? 719986987 : nextPage ? 408483639 : 408221495;
+      assert.equal(sim.status === 'oom', blocks === 0 && contextLength === 78593);
+      const nextPage = contextLength === 78593;
+      const expectedHost = blocks === 32 ? (nextPage ? 8326738628 : 8317301444)
+        : blocks === 1 ? 736217391 : nextPage ? 433391415 : 433129271;
       assert.equal(sim.hostMemory?.requiredBytes, expectedHost);
       const args = sim.runCommand.split('\n').at(-1)!.split(' ');
       assert.equal(args[args.indexOf('-ngl') + 1], blocks === 0 ? '999' : blocks === 1 ? '32' : '0');

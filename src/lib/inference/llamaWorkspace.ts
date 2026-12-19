@@ -2,6 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { kvElementsPerTokenPerLayer, type DenseArchitecture, type KvPrecisionId } from './cache';
+import { llamaPromptGraph } from './llamaGraph';
 import { GIB } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
 
@@ -90,44 +91,25 @@ export function planLlamaWorkspace(
   length: number,
   baseGiB: number,
   shards: readonly WorkspaceShard[],
+  pipelineAvailable = true,
 ) {
-  const { hiddenDim: h, intermediateSize: f, vocabSize: vocab } = model;
   const batchTokens = Math.min(length, LLAMA_BATCH);
   const u = Math.min(batchTokens, LLAMA_UBATCH);
   const cells = llamaCacheLength(length);
-  const maskBytes = 2 * cells * u;
-
-  // server-context.cpp:50-69,1250-1253 and common/speculative.cpp:3349-3358
-  // cap prompt outputs at one for this CLI. src/llama-context.cpp:2870-2955
-  // reserves a separate host logit row even if the projection is on GPU.
-  // Scope is backend buffers. CPU metadata (including the n_batch output
-  // index vector in llama-context.cpp:2918-2921) stays outside this ledger.
-  const hostOutputBytes = 4 * vocab;
-  const projectionBytes = 4 * (h + vocab);
-  // FP16 mask, FP32 input embeddings, token and position (I32), K and V
-  // indices (I64), one output index (I32). Inputs live together on the host.
-  // llama-graph.cpp:33-50,2878-2885,3080-3085, llama-kv-cache.cpp:1588-1613,
-  // ggml-backend.cpp:1410-1415, ggml-alloc.c:785-823.
-  const hostInputBytes = maskBytes + u * (4 * h + 2 * 4 + 2 * 8) + 4;
-
-  // ggml-alloc.c:22-49,780-884, llama-graph.cpp:2227-2284,3245-3288
-  // and models/llama.cpp:126-182. Residual + query + FA result, or residual
-  // + both projections + SwiGLU. Only the final FFN gathers a single row.
-  // The final projection can reuse attention storage. Take the largest phase.
-  const attentionBytes = maskBytes + 4 * u * (h + 2 * model.numHeads * model.headDim);
-  const ffnRowBytes = 4 * Math.max(h + 3 * f, 2 * h + 2 * f);
-  const feedForwardBytes = maskBytes + u * ffnRowBytes;
-  const floor = (blocks: number, output: boolean, finalBlock: boolean, conversion: number) =>
-    Math.max(
-      blocks ? attentionBytes + conversion : 0,
-      blocks > Number(finalBlock) ? feedForwardBytes : blocks ? ffnRowBytes : 0,
-      output ? projectionBytes : 0,
-    );
-
   const count = shards.length;
-  // The host prefix runs first. A GPU before an output-only card can own
-  // the final repeating block even when only a suffix is on the GPUs.
   const gpuBlocks = shards.reduce((sum, shard) => sum + shard.layerCount, 0);
+  const hostLayers = model.layers - gpuBlocks;
+
+  // llama-context.cpp:606–640,1023–1041, ggml/CMakeLists.txt:188. Price
+  // the initial request for a standard discrete build with async events,
+  // KV on the layer device, no overrides or extra accelerator backends.
+  // A failed prompt reserve can retry serially. Never assume a retry fits.
+  const parallel = pipelineAvailable && count > 1 && hostLayers === 0;
+  const graph = llamaPromptGraph(model, cells, u, hostLayers, parallel ? 4 : 1);
+
+  // server-context.cpp:50–69,1250–1253 and llama-context.cpp:2870–2955
+  // reserve one host logit row independent of scheduler copies.
+  const hostOutputBytes = 4 * model.vocabSize;
   const base = baseGiB * GIB;
   const allowance = llamaWorkspaceAllowance(model, length, count, baseGiB);
   const variable = allowance - count * base;
@@ -136,6 +118,7 @@ export function planLlamaWorkspace(
   const devices = shards.map(({ layerCount: blocks, conversionBytesPerCell }, i) => {
     // The single-card policy retains the whole scratch budget on partial
     // offload. Split plans round at cumulative boundaries to conserve bytes.
+    const firstLayer = hostLayers + end;
     end += blocks;
     const cumulative =
       i === count - 1 ? allowance : Math.round(base * (i + 1) + (variable * end) / gpuBlocks);
@@ -145,28 +128,24 @@ export function planLlamaWorkspace(
     // An output-only last GPU leaves the final transformer block on its predecessor.
     const output = i === count - 1;
     const kvConversionBytes = blocks ? cells * conversionBytesPerCell : 0;
-    const graph = floor(blocks, output, end === gpuBlocks, kvConversionBytes);
+    const floor = graph.deviceFloor(blocks, firstLayer, output, kvConversionBytes);
     return {
       layerCount: blocks,
       conversionBytesPerCell,
       kvConversionBytes,
-      ...executor(runtime, local, graph),
+      ...executor(runtime, local, floor),
     };
   });
   const host = executor(
     count ? 0 : Math.round(0.25 * GIB),
     count ? 0 : llamaWorkspaceAllowance(model, length, 1, 0.25),
-    Math.max(hostInputBytes, floor(model.layers - end, count === 0, count === 0, 0)),
+    graph.hostFloorBytes,
     hostOutputBytes,
   );
   return {
     batchTokens,
     microbatchTokens: u,
-    maskBytes,
-    attentionBytes,
-    feedForwardBytes,
-    projectionBytes,
-    hostInputBytes,
+    ...graph.detail,
     hostOutputBytes,
     host,
     devices,

@@ -108,12 +108,12 @@ test('mixed or CPU-only Lab plans replay on the same two cards with identical me
 test('Auto repairs local overflow despite an aggregate surplus and respects VRAM-only', () => {
   const base = { ...workload, quantId: 'q4_k_m', contextLength: 78592 } as const;
   const fixed = simulateRigRun(rig, model, { ...base, offloadMode: 'vram_only' });
-  assert.equal(fixed.devicePlan?.marginBytes, -5296917);
+  assert.equal(fixed.devicePlan?.marginBytes, -355840789);
   assert.equal(fixed.status, 'oom');
   assert.ok(fixed.devicePlan!.usableBytes > fixed.devicePlan!.requiredBytes);
   const auto = simulateRigRun(rig, model, { ...base, offloadMode: 'auto' });
   assert.equal(auto.offloadLayersUsed, 1);
-  assert.equal(auto.devicePlan?.marginBytes, 448841443);
+  assert.equal(auto.devicePlan?.marginBytes, 448831203);
   assert.notEqual(auto.status, 'oom');
   assert.match(auto.runCommand, /-ngl 32 .*--tensor-split 16,16 .*--no-op-offload/);
 });

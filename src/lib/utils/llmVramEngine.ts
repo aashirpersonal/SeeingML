@@ -22,7 +22,7 @@ import {
 } from '../inference/llamaLayers';
 import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
-import { planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
+import { planDenseDevices, layerSplitUnits, llamaBackendIssue, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { uniformAttention, ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
@@ -4263,11 +4263,13 @@ function calculateVramBreakdownInternal(
   const cacheError = state.mode === 'inference' && state.runtime === 'llamacpp'
     ? llamaPlanIssue(model, state.kvPrecisionId) : null;
   const boardError = state.mode === 'inference' ? boardIssue(gpu) : null;
-  const denseSplit = state.mode === 'inference' && state.runtime === 'llamacpp' &&
-    effectiveGpuCount > 1 && !gpu.isUnified && !gpu.isCpuOnly && state.batchSize === 1 &&
+  const localLlamaSplit = state.mode === 'inference' && state.runtime === 'llamacpp' &&
+    effectiveGpuCount > 1 && !gpu.isUnified && !gpu.isCpuOnly;
+  const denseSplit = localLlamaSplit && state.batchSize === 1 &&
     !sparseTableGB && !hypothetical && uniformAttention(model);
   const splitError = denseSplit
-    ? llamaSplitIssue(model.layers - clampedOffload, effectiveGpuCount) : null;
+    ? llamaSplitIssue(model.layers - clampedOffload, effectiveGpuCount)
+    : localLlamaSplit ? llamaBackendIssue(effectiveGpuCount) : null;
   const artifactError = splitError ?? ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
     (model.gguf && effectiveGpuCount > 1 && !denseSplit
       ? 'Use a supported discrete GPU split for this GGUF file.' : null);

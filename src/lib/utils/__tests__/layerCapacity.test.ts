@@ -41,7 +41,14 @@ const kvPerLayerToken = 2 * 8 * 128 * 2;
 const device = [41, 39].map((layers, slot) => ({
   budget: 24 * GiB - Math.round((slot === 0 ? 0.2 : 0.15) * GiB),
   weights: layers * layerWeights + (slot === 1 ? embedding : 0),
-  workspace: (0.45 + layers * 0.008) * GiB + (scratch * layers) / 80,
+  legacy: (0.45 + layers * 0.008) * GiB + (scratch * layers) / 80,
+  // Four input slots per GPU. The first keeps two mixed-branch inputs
+  // and the DUP. The final GPU alone receives the output selector.
+  fixed:
+    0.45 * GiB +
+    512 * (4 * (8192 + 3 * 28672) + 4 * (20 + 4 * 8192)) +
+    (slot === 0 ? 512 * (9 * 4 * 8192 + 4 * 8) : 16),
+  maskPerToken: 4 * 512 * 2,
   kvPerToken: layers * kvPerLayerToken,
 }));
 
@@ -58,7 +65,7 @@ test('two 3090s partition Llama 3.3 70B by layer, with CPU input and GPU output'
   assert.equal(sim.engineCompatible, true);
   assert.equal(sim.status, 'tight');
   const placement = classifyRigPlacement(sim);
-  assert.equal(placement.ramUsedGB, 0.62);
+  assert.equal(placement.ramUsedGB, 0.78);
   assert.match(placement.shortSummary, /input embedding/);
   assert.deepEqual(sim.usedSlotIndices, [0, 1]);
   const plan = sim.devicePlan;
@@ -74,7 +81,10 @@ test('two 3090s partition Llama 3.3 70B by layer, with CPU input and GPU output'
     assert.equal(memory.budget.usableBytes, expected.budget);
     withinByte(memory.allocations.weightsBytes, expected.weights);
     assert.equal(memory.allocations.cacheBytes, expected.kvPerToken * 8192);
-    withinByte(memory.allocations.workspaceBytes, expected.workspace);
+    withinByte(
+      memory.allocations.workspaceBytes,
+      Math.max(expected.legacy, expected.fixed + expected.maskPerToken * 8192),
+    );
     assert.equal(memory.marginBytes, expected.budget - memory.requiredBytes);
     assert.equal(memory.status, 'tight');
     placed += memory.allocations.weightsBytes;
@@ -105,10 +115,15 @@ test('the llama.cpp command reproduces the planned layers including the output s
 
 test('the first 3090 runs out on the next 256-token page with aggregate space left', () => {
   const limits = device.map(
-    ({ budget, weights, workspace, kvPerToken }) =>
-      Math.floor((budget - weights - workspace) / (256 * kvPerToken)) * 256,
+    ({ budget, weights, legacy, fixed, maskPerToken, kvPerToken }) =>
+      Math.floor(
+        Math.min(
+          (budget - weights - legacy) / kvPerToken,
+          (budget - weights - fixed) / (kvPerToken + maskPerToken),
+        ) / 256,
+      ) * 256,
   );
-  assert.deepEqual(limits, [20_480, 24_320]);
+  assert.deepEqual(limits, [19_712, 24_320]);
   const limit = Math.min(...limits);
   for (const tokens of [8192, limit - 1, limit, limit + 1]) {
     const sim = run(tokens);
@@ -151,9 +166,14 @@ test('forcing an unequal pair retains both executors across the greedy placement
     assert.ok(plan.devices.every((d) => d.layerCount > 0));
     // The smaller shard still needs a complete attention/FFN graph.
     const legacy = Math.round((2 * 0.45 + 64 * 0.008) * GiB + 512 * 5120 * 8 * 0.32);
-    const first = Math.round(0.45 * GiB + ((legacy - 0.9 * GiB) * plan.devices[0].layerCount) / 64);
-    const floor = 512 * (2 * contextLength + 4 * (5120 + 3 * 25600));
-    const second = Math.max(legacy - first, Math.round(0.9 * GiB) - Math.round(0.45 * GiB) + floor);
+    const base = Math.round(0.45 * GiB);
+    const share = Math.round(0.45 * GiB + ((legacy - 0.9 * GiB) * plan.devices[0].layerCount) / 64);
+    const common = 4 * 512 * (2 * contextLength + 20 + 4 * 5120);
+    const mixedInputs = (9 * 4 * 5120 + 4 * 8) * 512;
+    const ffn = 4 * 512 * (5120 + 3 * 25600);
+    const final = plan.devices[1].layerCount === 1 ? 8 * 512 * 5120 : ffn;
+    const first = Math.max(share, base + common + mixedInputs + ffn);
+    const second = Math.max(legacy - share, Math.round(0.9 * GiB) - base + common + 16 + final);
     assert.equal(plan.devices[0].memory.allocations.workspaceBytes, first);
     assert.equal(plan.devices[1].memory.allocations.workspaceBytes, second);
     assert.equal(plan.workspaceBytes, first + second);
@@ -190,7 +210,8 @@ test('a tied token matrix appears once on the host and once on the output device
     utilization: 0.9,
   } as const;
   const inputBytes = 128_256 * 4096 * 2;
-  const buffers = 512 * (8192 * 2 + 4096 * 4 + 24) + 4 + 128256 * 4;
+  const slot = 512 * (8192 * 2 + 4096 * 8 + 36) + 4;
+  const buffers = 4 * slot + 2 * 512 * 4096 * 4 + 128256 * 4;
   for (const margin of [-1, 0, 1]) {
     const plan = planDenseDevices({ ...recipe, hostGiB: (inputBytes + buffers + margin) / GiB });
     assert.ok(plan);

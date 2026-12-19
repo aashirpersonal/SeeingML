@@ -24,7 +24,14 @@ const state = {
   hostReserveGiB: 1.5,
   contextLength: 16128,
 } as const;
-const input = (cells: number, rows: number) => 2 * cells * rows + rows * (4096 * 4 + 24) + 4;
+const input = (cells: number, rows: number) => 2 * cells * rows + rows * (4096 * 8 + 36) + 4;
+const hostGraph = (cells: number, copies: number) =>
+  copies * input(cells, 512) + 2 * 4096 * 512 * 4 - (copies === 1 ? 512 * 4 : 0);
+const pipeline = (cells: number, i: number) => {
+  const activation = 4096 * 512 * 4;
+  const slots = 4 * (activation + 512 * (2 * cells + 20));
+  return slots + (i === 0 ? 4 * (2 * activation + 8 * 512) + activation : 16);
+};
 const output = 128256 * 4;
 
 test('fixed CLI at 16,128 cells separates one host output, graph and runtime in both tools', () => {
@@ -50,12 +57,12 @@ test('fixed CLI at 16,128 cells separates one host output, graph and runtime in 
   );
   const p = calc.singleLlama!;
   assert.deepEqual(lab.singleLlama, p);
-  assert.equal(p.host.workspaceBytes, input(16128, 512) + output);
+  assert.equal(p.host.workspaceBytes, hostGraph(16128, 1) + output);
   const w = p.workspace;
   assert.equal(w.hostOutputBytes, 513024);
   assert.equal(w.projectionBytes, 529408);
   assert.equal(w.maskBytes, 16515072);
-  assert.equal(w.devices[0].graphFloorBytes, 16515072 + 512 * 4 * (4096 + 3 * 14336));
+  assert.equal(w.devices[0].graphFloorBytes, 16515072 + 512 * (20 + 4 * (2 * 4096 + 3 * 14336)));
   assert.equal(w.devices[0].runtimeReserveBytes, 483183821);
   assert.equal(w.devices[0].graphEstimateBytes, 280246616);
   assert.equal(w.devices[0].totalBytes, 763430437);
@@ -67,14 +74,15 @@ test('the host mask grows on a new page, including when all blocks fit on the GP
   for (const gpuCount of [1, 2]) {
     const base = { ...state, contextLength: 8192, gpuCount };
     const host = calculateVramBreakdown(base).hostMemory!;
-    const required = host.weightsBytes + input(8192, 512) + output;
+    const copies = gpuCount === 1 ? 1 : 4;
+    const required = host.weightsBytes + hostGraph(8192, copies) + output;
     for (const margin of [-1, 0, 1]) {
       const setup = { ...base, hostRamGB: 16, hostReserveGiB: 16 - (required + margin) / GiB };
       const exact = calculateVramBreakdown(setup);
       const over = calculateVramBreakdown({ ...setup, contextLength: 8193 });
       assert.equal(exact.hostMemory?.marginBytes, margin);
       assert.equal(exact.status, margin < 0 ? 'oom' : 'tight');
-      assert.equal(over.hostMemory?.marginBytes, margin - 262144);
+      assert.equal(over.hostMemory?.marginBytes, margin - copies * 262144);
       assert.equal(over.maxSafeContextTokens, margin < 0 ? 7936 : 8192);
       assert.doesNotMatch(over.verdict, /regardless of context/);
       const fix = over.smartFixes.find((x) => x.id === 'host-context');
@@ -97,9 +105,10 @@ test('the causal batch cap precedes padding and graph tensors grow beyond the le
   const setup = { ...state, gpuCount: 2, contextLength: 131072 };
   const calc = calculateVramBreakdown(setup);
   const plan = calc.devicePlan!;
-  const floor = 2 * 131072 * 512 + 4 * 512 * (4096 + 3 * 14336);
-  assert.equal(plan.workspaceBytes, Math.round(0.9 * GiB) + 2 * floor);
-  assert.equal(plan.host?.workspaceBytes, input(131072, 512) + output);
+  const ffn = 4 * 512 * (4096 + 3 * 14336);
+  const floors = pipeline(131072, 0) + pipeline(131072, 1) + 2 * ffn;
+  assert.equal(plan.workspaceBytes, Math.round(0.9 * GiB) + floors);
+  assert.equal(plan.host?.workspaceBytes, hostGraph(131072, 4) + output);
   assert.equal(plan.workspace?.devices.length, 2);
   assert.equal(
     plan.devices.reduce((s, d) => s + d.memory.allocations.workspaceBytes, 0),
@@ -121,7 +130,7 @@ test('a long custom context prices the per-page graph growth at a single-GPU byt
     gpuId: 'rtx-a6000-48',
     contextLength,
   };
-  const graph = 512 * (contextLength * 2 + 4 * (4096 + 3 * 14336));
+  const graph = 512 * (contextLength * 2 + 20 + 4 * (2 * 4096 + 3 * 14336));
   const needed = 7973704888 + 131072 * contextLength + Math.round(0.45 * GiB) + graph;
   for (const margin of [-1, 0, 1]) {
     const candidate = { ...cfg, gpuReserveGiB: 48 - (needed + margin) / GiB };
@@ -138,34 +147,41 @@ test('a long custom context prices the per-page graph growth at a single-GPU byt
 });
 
 test('invalid custom output and feed-forward sizes cannot produce a fixed llama.cpp command', () => {
-  for (const field of ['intermediateSize', 'vocabSize']) {
-    const b = calculateVramBreakdown({
-      ...state,
-      modelId: 'custom',
-      customModel: { ...model, [field]: Number.MAX_SAFE_INTEGER },
-    });
-    assert.equal(b.singleLlama, null);
-    assert.match(b.unsupportedReason ?? '', /dimensions/);
-    assert.doesNotMatch(b.runCommand, /llama-cli /);
-  }
+  for (const field of ['intermediateSize', 'vocabSize'])
+    for (const width of [2 ** 32, Number.MAX_SAFE_INTEGER]) {
+      const b = calculateVramBreakdown({
+        ...state,
+        modelId: 'custom',
+        customModel: { ...model, [field]: width },
+      });
+      assert.equal(b.singleLlama, null);
+      assert.match(b.unsupportedReason ?? '', /dimensions/);
+      assert.doesNotMatch(b.runCommand, /llama-cli /);
+    }
 });
 
 test('quantized CUDA prompt attention reserves one temporary FP16 pair per executing device', () => {
   const contextLength = 131072;
   const conversion = contextLength * 2 * 8 * 128 * 2;
-  const attention = 2 * contextLength * 512 + 4 * 512 * 3 * 4096;
+  const hidden = 4 * 512 * 4096;
   for (const kvPrecisionId of ['q4', 'q8'] as const)
     for (const gpuCount of [1, 2]) {
       const setup = { ...state, kvPrecisionId, gpuCount, contextLength };
       const calc = calculateVramBreakdown(setup);
       const w = calc.singleLlama?.workspace ?? calc.devicePlan!.workspace!;
-      const total = Math.round(gpuCount * 0.45 * GiB) + gpuCount * (conversion + attention);
-      assert.equal(w.deviceBytes, total);
-      assert.equal(w.host.totalBytes, input(contextLength, 512) + output);
-      for (const device of w.devices) {
+      const floors = w.devices.map((device, i) => {
+        const persistent =
+          gpuCount === 1 ? hidden + 2 * contextLength * 512 : pipeline(contextLength, i);
+        const expected = persistent + 3 * hidden + conversion;
         assert.equal(device.kvConversionBytes, 536870912);
-        assert.equal(device.graphFloorBytes, attention + conversion);
-      }
+        assert.equal(device.graphFloorBytes, expected);
+        return expected;
+      });
+      assert.equal(
+        w.deviceBytes,
+        Math.round(gpuCount * 0.45 * GiB) + floors.reduce((a, b) => a + b),
+      );
+      assert.equal(w.host.totalBytes, hostGraph(contextLength, gpuCount === 1 ? 1 : 4) + output);
       const curve = buildContextCliffSeries(setup, calc);
       const bytes = calc.devicePlan?.requiredBytes ?? calc.residentMemory!.requiredBytes;
       assert.equal(curve.points.at(-1)?.activeTotalGB, Number((bytes / GiB).toFixed(2)));
@@ -179,7 +195,10 @@ test('CUDA conversion is local to the attention phase and disappears on CPU fall
   const base = { ...state, kvPrecisionId: 'q8' as const, contextLength: 8192 };
   const mixed = calculateVramBreakdown({ ...base, offloadLayers: 31 }).singleLlama!.workspace;
   assert.equal(mixed.devices[0].graphFloorBytes, 8192 * 512 * 2 + 512 * 4 * 3 * 4096 + 8192 * 4096);
-  assert.equal(mixed.host.graphFloorBytes, 8192 * 512 * 2 + 512 * 4 * (4096 + 3 * 14336));
+  assert.equal(
+    mixed.host.graphFloorBytes,
+    8192 * 512 * 2 + 512 * (4 * (3 * 4096 + 3 * 14336) + 20) + 4,
+  );
   const cpu = calculateVramBreakdown({ ...base, offloadLayers: 32 }).singleLlama!.workspace;
   assert.equal(cpu.deviceBytes, 0);
   assert.equal(cpu.host.graphFloorBytes, mixed.host.graphFloorBytes);
@@ -196,16 +215,16 @@ test('Q4 conversion changes the last safe page for an 8 GiB RTX 4060', () => {
     quantId: 'q4_k_m' as const,
     kvPrecisionId: 'q4' as const,
   };
-  const exact = calculateVramBreakdown({ ...setup, contextLength: 78848 });
-  const over = calculateVramBreakdown({ ...setup, contextLength: 78849 });
-  assert.equal(exact.maxSafeContextTokens, 78848);
+  const exact = calculateVramBreakdown({ ...setup, contextLength: 78592 });
+  const over = calculateVramBreakdown({ ...setup, contextLength: 78593 });
+  assert.equal(exact.maxSafeContextTokens, 78592);
   assert.equal(exact.status, 'tight');
-  assert.equal(over.maxSafeContextTokens, 78848);
+  assert.equal(over.maxSafeContextTokens, 78592);
   assert.equal(over.status, 'oom');
   // Per page: 32 packed Q4 K/V pairs, one FP16 mask, one FP16 conversion pair.
   const delta = 256 * ((32 * 2 * 8 * 128 * 18) / 32 + 2 * 512 + 4 * 8 * 128);
-  assert.equal(exact.residentMemory!.marginBytes, 4158509);
-  assert.equal(over.residentMemory!.marginBytes, 4158509 - delta);
+  assert.equal(exact.residentMemory!.marginBytes, 6517805);
+  assert.equal(over.residentMemory!.marginBytes, 6517805 - delta);
   assert.equal(over.singleLlama?.minimumHostLayers, 1);
 });
 
@@ -222,12 +241,12 @@ test('a generic GPU link cannot silently lose CUDA conversion memory', () => {
     quantId: 'q4_k_m',
     kvPrecisionId: 'q4',
     batchSize: 1,
-    contextLength: 78848,
+    contextLength: 78592,
     offloadMode: 'vram_only',
     speculativeMode: 'off',
   });
   assert.equal(lab.singleLlama!.devicePaddingBytes, 0);
-  assert.equal(lab.maxSafeContextTokens, 78848);
+  assert.equal(lab.maxSafeContextTokens, 78592);
   const link = buildRigCalculatorLink(lab, rig, model.id);
   assert.equal(link.url, null);
   assert.match(link.differences.join(' '), /conversion/);

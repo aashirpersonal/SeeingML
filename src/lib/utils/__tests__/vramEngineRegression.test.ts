@@ -94,15 +94,15 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
     }),
     expected: {
       status: 'tight',
-      // Full layer split keeps the input token matrix on the host.
-      totalVramGB: 45.79,
+      // Full layer split includes the host embedding and four scheduler slots.
+      totalVramGB: 45.9,
       usable: 48,
       gpuW: 39.24,
-      ramOff: 0.62,
+      ramOff: 0.81,
       kv: 5,
-      rt: 1.55,
+      rt: 1.66,
       toks: 16,
-      maxCtx: 21760,
+      maxCtx: 20736,
     },
   },
   {

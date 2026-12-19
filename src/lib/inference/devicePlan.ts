@@ -169,10 +169,21 @@ function chooseLayers(
   return result;
 }
 
+// ggml-backend.cpp:1179–1180,2543 and llama-context.cpp:531–536.
+// The default 16 backend slots include the CPU even at full offload.
+export function llamaBackendIssue(count: number) {
+  return count > 15
+    ? 'Standard llama.cpp supports at most 15 GPUs alongside the CPU. Use fewer cards.'
+    : null;
+}
+
 // Every selected card must take a repeating block or the output. An
 // explicitly host-only placement disables the model devices instead.
 export function llamaSplitIssue(gpuLayers: number, count: number) {
-  return gpuLayers > 0 && count > gpuLayers + 1
+  if (!gpuLayers) return null;
+  const limit = llamaBackendIssue(count);
+  if (limit) return limit;
+  return count > gpuLayers + 1
     ? 'This split has fewer GPU layers and output units than selected GPUs. Use fewer cards or keep more layers on them.'
     : null;
 }
@@ -191,13 +202,21 @@ export function autoLlamaSplit(req: Request, forceAll: boolean): DevicePlan | nu
   if (req.engine.id !== 'llamacpp') return null;
   const last = req.model.layers + 1 - req.devices.length;
   if (last < 0 && forceAll) return null;
+  let gpuFallback: number | undefined;
   for (let k = 0; k <= last; k++) {
     const candidate = { ...req, hostLayers: k };
     const plan = evaluateSplit(candidate, false);
     if (!plan) return null;
-    if (plan.marginBytes >= 0 || (forceAll && k === last)) return planDenseDevices(candidate);
+    if (plan.status !== 'oom') return planDenseDevices(candidate);
+    // The first CPU block disables pipeline copies and can *reduce* host
+    // use. Keep the earliest GPU-feasible split for the failure diagnosis
+    // if no candidate fits both budgets.
+    if (plan.marginBytes >= 0) gpuFallback ??= k;
   }
-  return planDenseDevices({ ...req, hostLayers: req.model.layers });
+  return planDenseDevices({
+    ...req,
+    hostLayers: gpuFallback ?? (forceAll ? last : req.model.layers),
+  });
 }
 
 function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {

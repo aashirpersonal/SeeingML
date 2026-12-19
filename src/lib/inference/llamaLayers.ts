@@ -21,22 +21,20 @@ import {
   llamaCacheLength,
   llamaKvConversionPerCell,
   planLlamaWorkspace,
-  LLAMA_UBATCH,
   type LlamaGpu,
 } from './llamaWorkspace';
 
 export function llamaPlanIssue(model: DenseArchitecture, precision?: KvPrecisionId) {
   if (
     uniformAttention(model) &&
+    // Keep dense row widths within the upstream 32-bit dimension range
+    // and the combined graph payload exact even with four input slots.
     ![
       model.vocabSize,
       model.intermediateSize,
       model.numHeads * model.headDim,
       model.hiddenDim,
-    ].every(
-      (width) =>
-        width > 0 && Number.isSafeInteger(width) && Number.isSafeInteger(width * 16 * LLAMA_UBATCH),
-    )
+    ].every((width) => width > 0 && Number.isInteger(width) && width <= 0xffff_ffff)
   ) {
     return 'Invalid dimensions for llama.cpp graph or output buffers.';
   }
