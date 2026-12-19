@@ -66,7 +66,8 @@ test('Reddit calibration: NVIDIA single consumer & workstation benchmarks (inclu
     r1a.estimatedTokPerSec >= 330 && r1a.estimatedTokPerSec <= 410,
     `#1a RTX 4090 DFlash2 expected 330-410 tok/s, got ${r1a.estimatedTokPerSec}`,
   );
-  assert.ok(r1a.runCommand.includes('--dflash2'), 'llama.cpp DFlash2 CLI must include --dflash2');
+  assert.match(r1a.runCommand, /--spec-type draft-dflash2 --spec-draft-n-max 6/);
+  assert.match(r1a.runCommand, /--spec-draft-model/);
 
   // #3: RTX 5090 Qwen4-35B-A3B Basalt MTP + realistic MoE FP4 prefill (~29.6K PP on Reddit)
   const r3 = simulateRigRun(

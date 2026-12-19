@@ -119,7 +119,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsPrefixCache: true,
     speculative: {
       supportsMtp: true,
-      mtpCliPattern: '--draft-max 4',
+      mtpCliPattern: '--spec-type draft-mtp --spec-draft-n-max 4',
       maxMtpDraftTokens: 4,
       supportsDflash: true,
       supportsDflash2: true,

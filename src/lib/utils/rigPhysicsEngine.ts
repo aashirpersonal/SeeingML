@@ -15,6 +15,7 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import { llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
@@ -2132,12 +2133,7 @@ export function buildRigCliCommand(opts: {
     excludedSlotIndices.length > 0 && usedSlotIndices.length === 1
       ? ` --main-gpu ${mainGpuIndex}`
       : '';
-  const specFlag =
-    speculative.effectiveMode === 'dflash'
-      ? ` --dflash2 --draft-max ${speculative.draftTokens}`
-      : speculative.effectiveMode === 'mtp'
-        ? ` --draft-max ${speculative.draftTokens}`
-        : '';
+  const { note, target, flags: specFlag } = llamaModelArgs(model.id, repo, quantTag, speculative);
   const vulkanNote =
     usedVendors.length > 1
       ? `# Mixed-vendor Vulkan build (GGML_VULKAN=1) spanning ${usedVendors.join(' + ')}\n`
@@ -2147,7 +2143,7 @@ export function buildRigCliCommand(opts: {
     const dioFlag = ssdOffloadedTableGB > 0 ? ' --load-mode dio --lazy-mode on' : '';
     return {
       label: 'llama.cpp CPU-Only Command',
-      command: `llama-cli -hf ${repo}:${quantTag} -ngl 0 -t $(nproc)${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on`,
+      command: `${note}llama-cli ${target} -ngl 0 -t $(nproc)${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2170,7 +2166,7 @@ export function buildRigCliCommand(opts: {
         : '';
     return {
       label: 'llama.cpp ClassLRU MoE Cache Command',
-      command: `${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+      command: `${note}${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server ${target} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2197,7 +2193,7 @@ export function buildRigCliCommand(opts: {
       topology.isUnifiedRig && usedCount > 1
         ? `llama.cpp RPC Cluster Command (${usedCount} Nodes)`
         : 'llama.cpp Command',
-    command: `${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag}${npFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+    command: `${note}${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}llama-cli ${target} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag}${npFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
   };
 }
 
@@ -3165,6 +3161,10 @@ export function simulateRigRun(
       const defaultDflash = engine.speculative.supportsDflash2 ? 6 : 4;
       draftTokens = clamp(config.mtpDraftTokens ?? defaultDflash, 1, 12);
     }
+  }
+
+  if (engine.id === 'llamacpp' && effectiveSpecMode === 'dflash') {
+    advisories.push('DFlash2 requires a matching draft GGUF. Its availability and size are unverified. Draft memory and speed are estimates.');
   }
 
   const mtpHeadVramGB = computeSpeculativeHeadVramGB(

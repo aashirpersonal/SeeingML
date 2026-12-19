@@ -254,3 +254,39 @@ test('automatic layer offload does not also remove an unconfigured sparse table'
   assert.equal(manual.engineCompatible, false);
   assert.deepEqual(executableLines(manual.runCommand), []);
 });
+
+test('llama.cpp speculative templates request the actual mode, draft length and matching files', () => {
+  const rig: RigSpec = { ...spark, gpus: [{ gpuId: 'rtx-4090-24' }] };
+  const moe = MODEL_PRESETS.find((m) => m.id === 'qwen-4-35b-a3b')!;
+  const dense = MODEL_PRESETS.find((m) => m.id === 'qwen-3-32b')!;
+  for (const [target, offloadMode, speculativeMode, count] of [
+    [dense, 'vram_only', 'dflash', 6],
+    [moe, 'moe_cache', 'dflash', 5],
+    [moe, 'moe_cache', 'mtp', 3],
+  ] as const) {
+    const sim = simulateRigRun(rig, target, {
+      engineId: 'llamacpp',
+      quantId: 'q4_k_m',
+      kvPrecisionId: 'q4',
+      contextLength: 16384,
+      offloadMode,
+      speculativeMode,
+      mtpDraftTokens: count,
+    });
+    assert.equal(sim.speculative.effectiveMode, speculativeMode);
+    assert.equal(sim.speculative.draftTokens, count);
+    assert.ok(sim.mtpHeadVramGB > 0);
+    const cli = sim.runCommand;
+    assert.match(cli, /llama-(?:server|cli) -m ".*Q4_K_M\.gguf"/);
+    assert.ok(cli.includes(`--spec-draft-n-max ${count}`));
+    assert.doesNotMatch(cli, /--draft-max|--dflash2| -hf /);
+    if (speculativeMode === 'dflash') {
+      assert.match(cli, /--spec-type draft-dflash2 /);
+      assert.match(cli, /--spec-draft-model ".*DFlash2\.gguf"/);
+      assert.match(cli, /matching DFlash2/);
+    } else {
+      assert.match(cli, /--spec-type draft-mtp /);
+      assert.doesNotMatch(cli, /--spec-draft-model/);
+    }
+  }
+});
