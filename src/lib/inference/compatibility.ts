@@ -1,6 +1,18 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+/** A board total cannot be passed to a solver that expects one addressable device. */
+export function boardIssue(gpu: {
+  readonly shortName: string;
+  readonly gpusPerBoard?: number;
+  readonly vramGB: number;
+}): string | null {
+  const n = gpu.gpusPerBoard ?? 1;
+  return n > 1
+    ? `${gpu.shortName} has ${n} separate GPUs with ${gpu.vramGB / n} GB each. Select the individual GPUs to estimate a layer split.`
+    : null;
+}
+
 interface RuntimeFormats {
   readonly shortLabel: string;
   readonly supportedQuantFamilies: readonly string[];

@@ -80,6 +80,8 @@ export type CpuFamilyId =
 export type CpuSimdClass = 'avx2' | 'avx2_vnni' | 'avx512' | 'amx';
 
 export interface GpuPreset {
+  /** Independent memory pools when the catalog row describes a whole board. */
+  readonly gpusPerBoard?: number;
   readonly id: string;
   readonly name: string;
   readonly shortName: string;
@@ -3722,7 +3724,9 @@ export const GPU_PRESETS: readonly GpuPreset[] = [
     amazonSearchQuery: 'NVIDIA RTX PRO 4500 Blackwell 32GB',
   },
   {
+    // https://www.maxsun.com/products/ms-intel-arc-pro-b60-dual-48g-fanless
     id: 'arc-pro-b60-dual-48',
+    gpusPerBoard: 2,
     name: 'Intel Arc Pro B60 Dual (48 GB)',
     shortName: 'Arc Pro B60 Dual (48 GB)',
     vramGB: 48,
@@ -4247,10 +4251,13 @@ export const GPU_PRESETS: readonly GpuPreset[] = [
     cloudUsdPerHr: 3.6,
   },
   {
+    // Keep the historical share ID. Plan for one HGX device, not the package label.
+    // https://docs.nvidia.com/reference-architectures/hgx-ai-factory/components
     id: 'b200-192',
-    name: 'NVIDIA B200 (192 GB)',
-    shortName: 'B200 (192 GB)',
-    vramGB: 192,
+    name: 'NVIDIA HGX B200 (180 GB per GPU)',
+    shortName: 'HGX B200 (180 GB)',
+    vramGB: 180,
+    extraNote: 'Uses the HGX B200 per-GPU capacity. Check the free memory reported by your host.',
     bandwidthGBs: 8000,
     category: 'Data Center',
     vendor: 'nvidia',

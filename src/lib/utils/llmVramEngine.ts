@@ -26,7 +26,7 @@ export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } fr
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
+import { boardIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   MODEL_AUDIT_OVERLAY,
@@ -4252,7 +4252,8 @@ function calculateVramBreakdownInternal(
   const rankError = isServingInference && !gpu.isUnified ? tensorIssue(model, effectiveGpuCount) : null;
   const cacheError = state.mode === 'inference' && state.runtime === 'llamacpp'
     ? llamaCacheIssue(model, state.kvPrecisionId) : null;
-  const unsupportedReason = formatError ?? cacheError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
+  const boardError = state.mode === 'inference' ? boardIssue(gpu) : null;
+  const unsupportedReason = boardError ?? formatError ?? cacheError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
   if (unsupportedReason) {
     estimatedTokPerSec = null;
     denseComparisonTokPerSec = null;
@@ -4363,7 +4364,7 @@ function calculateVramBreakdownInternal(
         ? nonExpertWeightsGB + runtimeOverheadGB + vramReserveGB + minExpertCacheFloorGB
         : nonExpertWeightsGB + runtimeOverheadGB
       : gpuWeightsGB + runtimeOverheadGB;
-  const maxVramContextTokens = singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
+  const maxVramContextTokens = boardError ? 0 : singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
     ? splitContextLimit({
         ceiling: Math.max(1048576, model.maxContext),
         deviceBytes: budget.usableBytes,
@@ -4421,7 +4422,7 @@ function calculateVramBreakdownInternal(
     ? null
     : computeCpuFriendlyHint(state, model, gpu, effectiveBpw, kvCacheGB);
 
-  const smartFixes = skipFixes
+  const smartFixes = skipFixes || boardError
     ? []
     : buildSmartFixes(
         state,
@@ -4636,12 +4637,13 @@ function calculateVramBreakdownInternal(
     if (singleLlama && singleLlama.hostLayers > 0) {
       verdict += maxSafeContextTokens >= 256
         ? ` This split supports up to ${maxSafeContextTokens} tokens.`
-        : 'This split needs more host memory or a smaller model.';
+        : ' This split needs more host memory or a smaller model.';
     }
   } else if (hostMemory?.status === 'unknown' && hostMemory.requiredBytes > 0) {
     verdict += ' Host RAM capacity is unknown. Only the GPU budget has been checked.';
   }
 
+  if (boardError) verdict = boardError;
   const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRunCommand(
     state,
     model,

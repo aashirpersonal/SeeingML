@@ -21,7 +21,7 @@ import { llamaCacheIssue, planSingleLlama, type SingleLlamaPlan } from '../infer
 import { fixedLlamaFlags, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
+import { boardIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   CLUSTER_INTERCONNECTS,
@@ -534,6 +534,10 @@ function evaluateSingleEngineEligibility(
     };
   }
 
+  for (const slot of activeGpuSlots) {
+    const issue = boardIssue(slot.gpu);
+    if (issue && !reasons.includes(issue)) reasons.push(issue);
+  }
   const hasUnifiedOnly = activeGpuSlots.every((s) => s.isUnified);
   const hasApple = activeGpuSlots.every((s) => Boolean(s.gpu.isAppleSilicon));
   const hasBlackwell = activeGpuSlots.every(
@@ -4192,7 +4196,9 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if (singleLlama) {
+  if (usedSlots.some(s => boardIssue(s.gpu))) {
+    maxSafeContextTokens = 0;
+  } else if (singleLlama) {
     maxSafeContextTokens = Math.min(model.maxContext, singleLlama.maxContext);
   } else if (devicePlan) {
     maxSafeContextTokens = Math.min(model.maxContext, devicePlan.maxContext);

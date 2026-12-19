@@ -339,3 +339,69 @@ test('the CPU-only fix requires a known, sufficient host budget', () => {
     }
   }
 });
+
+test('a dual-GPU board cannot supply one contiguous VRAM pool or a no-split launch', () => {
+  const model = MODEL_PRESETS.find((m) => m.id === 'llama-3.3-70b')!;
+  const gpuId = 'arc-pro-b60-dual-48';
+  const request = {
+    ...config,
+    contextLength: 8192,
+    quantId: 'q4_k_m',
+    offloadMode: 'vram_only',
+    forceAllGpus: true,
+  } as const;
+  const board = { ...rig, gpus: [{ gpuId }] };
+  const lab = simulateRigRun(board, model, request);
+  const calcBoard = calc(8192, { gpuId, modelId: model.id, quantId: 'q4_k_m' });
+  for (const result of [lab, calcBoard]) {
+    assert.match(result.unsupportedReason ?? '', /2 separate GPUs.*24 GB/);
+    assert.equal(result.singleLlama, null);
+    assert.doesNotMatch(result.runCommand, /llama-cli/);
+    assert.equal(result.maxSafeContextTokens, 0);
+  }
+  assert.equal(calcBoard.verdict, calcBoard.unsupportedReason);
+  assert.equal(lab.engineCompatible, false);
+  assert.equal(buildRigCalculatorLink(lab, board, model.id).url, null);
+  const paired = { ...rig, gpus: [{ gpuId: 'arc-pro-b60-24' }, { gpuId: 'arc-pro-b60-24' }] };
+  const split = simulateRigRun(paired, model, request);
+  assert.equal(split.engineCompatible, true);
+  assert.equal(split.devicePlan?.devices.length, 2);
+  assert.equal(split.devicePlan?.devices[0].memory.budget.physicalBytes, 24 * GiB);
+  assert.equal(split.devicePlan?.devices[1].memory.budget.physicalBytes, 24 * GiB);
+  assert.equal(split.maxSafeContextTokens, 20480);
+  assert.match(split.runCommand, /--split-mode layer --fit off --tensor-split 41,40/);
+  const overflow = simulateRigRun(paired, model, { ...request, contextLength: 20481 });
+  assert.equal(overflow.status, 'oom');
+  assert.equal(overflow.devicePlan?.marginBytes, -35_350_156);
+});
+
+test('the legacy B200 link resolves to the stated HGX budget and rejects a 186.73 GiB load', () => {
+  const model = MODEL_PRESETS.find((m) => m.id === 'llama-3.1-405b')!;
+  const gpuId = 'b200-192';
+  const request = {
+    ...config,
+    contextLength: 4096,
+    quantId: 'q3_k_m',
+    offloadMode: 'vram_only',
+  } as const;
+  const server: RigSpec = {
+    ...rig,
+    cpuFamilyId: 'amd_epyc_server',
+    hostRamGB: 256,
+    gpus: [{ gpuId }],
+  };
+  const lab = simulateRigRun(server, model, request);
+  const link = buildRigCalculatorLink(lab, server, model.id);
+  assert.match(link.url!, /gpu=b200-192/);
+  const parsed = readCalculatorSetup(new URL(link.url!, 'https://seeingml.com').search);
+  assert.deepEqual(parsed.unavailable, []);
+  const calculator = calculateVramBreakdown(parsed.state);
+  assert.match(calculator.resolvedGpu.name, /HGX B200.*180 GB/);
+  for (const run of [lab, calculator]) {
+    assert.equal(run.residentMemory?.budget.physicalBytes, 180 * GiB);
+    assert.equal(run.status, 'oom');
+    assert.equal(run.maxSafeContextTokens, 0);
+  }
+  assert.equal(calculator.totalVramGB, 186.73);
+  assert.deepEqual(calculator.residentMemory, lab.residentMemory);
+});
