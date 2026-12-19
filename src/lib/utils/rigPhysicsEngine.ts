@@ -16,6 +16,7 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaCacheIssue, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { fixedLlamaFlags, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
@@ -3308,6 +3309,7 @@ export function simulateRigRun(
     engine.id === 'llamacpp' && batchSize === 1 && effectiveSpecMode === 'off' &&
     !unsupportedFormat && !canStreamKv && !slot.isUnified && !slot.isCpuOnly
       ? planSingleLlama({
+          padded: usesPaddedBuffers(slot.gpu),
           model, weights: buckets, hostLayers, hostGiB: topology.usableHostRamGB,
           precision: config.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, contextLength,
           budget: deviceBudget(slot.rawVramGB, Math.min(slot.osReserveGB, slot.rawVramGB - 0.5), 1),

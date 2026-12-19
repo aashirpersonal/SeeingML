@@ -131,6 +131,14 @@ export function buildRigCalculatorLink(
   const explicitRam =
     Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
   if (sim.devicePlan || sim.singleLlama) {
+    if (!standard && sim.singleLlama?.devicePaddingBytes) {
+      return {
+        url: null,
+        differences: [
+          'Keep this setup in the Lab. A generic GPU link would lose the buffer padding used by this backend.',
+        ],
+      };
+    }
     if (sim.devicePlan && (!standard || sim.excludedSlotIndices.length)) {
       return {
         url: null,

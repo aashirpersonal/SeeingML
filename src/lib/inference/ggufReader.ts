@@ -49,6 +49,14 @@ const blocks = new Map<number, readonly [number, number]>([
   [30, [1, 2]], // BF16
 ]);
 
+// All supported block types occupy an exact binary fraction of a byte
+// per element. Scalar types need alignment but no quantized row tail.
+export function ggmlQuantBytesPerElement(type: number) {
+  const block = blocks.get(type);
+  if (!block) throw new Error('Unsupported GGML tensor type ' + type);
+  return block[0] === 1 ? 0 : block[1] / block[0];
+}
+
 function requireValid(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new Error('Invalid or unsupported GGUF. ' + reason);
 }

@@ -20,6 +20,7 @@ import { fixedLlamaFlags, fixedLlamaModel } from './llamaLaunch';
 import {
   llamaCacheIssue, llamaCacheLayout, llamaGpuLayerFlag, llamaWorkspaceBytes, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
+import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
@@ -4270,6 +4271,7 @@ function calculateVramBreakdownInternal(
   const singleLlama = budget?.pool === 'discrete' && state.runtime === 'llamacpp' &&
     state.batchSize === 1 && !unsupportedReason && !ssdOffloadedTableGB && inferenceWeights
     ? planSingleLlama({
+        padded: usesPaddedBuffers(gpu),
         model, weights: inferenceWeights, budget, hostGiB, contextLength: state.contextLength,
         precision: state.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, hostLayers: clampedOffload,
       })
@@ -4280,7 +4282,7 @@ function calculateVramBreakdownInternal(
     ? planDenseDevices({
         model, weights: inferenceWeights, engine,
         devices: Array.from({ length: effectiveGpuCount }, (_, slotIndex) => ({
-          slotIndex, rawVramGB: gpu.vramGB, bandwidthGBs: gpu.bandwidthGBs,
+          slotIndex, gpu, rawVramGB: gpu.vramGB, bandwidthGBs: gpu.bandwidthGBs,
           osReserveGB: state.gpuReservesGiB?.[slotIndex] ?? 0,
         })),
         contextLength: state.contextLength, batchSize: state.batchSize, precision: state.kvPrecisionId,
@@ -4570,6 +4572,7 @@ function calculateVramBreakdownInternal(
           ? ` · ${round1(nvmeExpertSpillGB)} GB SATA SPILL (Severe Bottleneck, <3 tok/s)`
           : ` · ${round1(nvmeExpertSpillGB)} GB ${storageSpec.shortLabel} spill`
         : '';
+    const cpuLayers = `${clampedOffload} CPU layer${clampedOffload === 1 ? '' : 's'}`;
     const offloadNote = isDistributedCpuCluster
       ? ` (distributed across ${effectiveGpuCount} CPU nodes via ${resolvedInterconnect?.shortLabel ?? '10G USB3 / Ethernet'}${isSsdTableActive ? ` · ${displaySsdOffloadedTableGB} GB table on ${storageSpec.shortLabel}` : ''})`
       : gpu.isCpuOnly
@@ -4589,7 +4592,9 @@ function calculateVramBreakdownInternal(
                 : offloadedTableGB > 0
                   ? ` (${displayOffloadedTableGB} GB sparse table in host RAM)`
                   : clampedOffload > 0
-                    ? ` (${clampedOffload} layers in ${displayRamOffloadGB} GB${ramTierSuffix} system RAM)`
+                    ? gpu.isUnified
+                      ? ` (${cpuLayers} in shared memory)`
+                      : ` (${cpuLayers}, ${displayRamOffloadGB} GiB total host${ramTierSuffix} RAM)`
                     : '';
     const leadWord = isMoeStreamingActive
       ? status === 'tight'
@@ -4883,7 +4888,7 @@ export function buildContextCliffSeries(
           ? Math.min(ctx, STRATA_KV_RESIDENT_TOKENS)
           : ctx;
       const activeKv = layerLayout
-        ? layerLayout.perLayerAt(ctx) * (breakdown.singleLlama?.gpuLayers ?? model.layers) / GIB
+        ? layerLayout.perLayerAt(ctx, usesPaddedBuffers(gpu)) * (breakdown.singleLlama?.gpuLayers ?? model.layers) / GIB
         : computeKvCacheGB(
           model,
           effectiveCtxForVramKv,

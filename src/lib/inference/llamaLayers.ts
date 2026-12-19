@@ -8,6 +8,7 @@ import {
   type DenseArchitecture,
   uniformAttention,
 } from './cache';
+import { tensorPaddingBytes } from './llamaAllocation';
 import { evaluateHostMemory } from './hostMemory';
 import {
   GIB,
@@ -49,9 +50,17 @@ export function llamaCacheLayout(model: DenseArchitecture, precision: KvPrecisio
     rotationPerLayer = 4 * (k * k + 64 * 64);
     for (let size = 64; size <= width; size *= 2) hostTables += 4 * size * size;
   }
-  const tokenPerLayer = kvElementsPerTokenPerLayer(model) * ELEMENT_BYTES[precision];
-  const perLayerAt = (n: number) => llamaCacheLength(n) * tokenPerLayer + rotationPerLayer;
-  return { perLayerAt, hostTables, rotationPerLayer, tokenPerLayer };
+  const elements = kvElementsPerTokenPerLayer(model);
+  const tokenPerLayer = elements * ELEMENT_BYTES[precision];
+  // Separate K and V allocations per layer, with ne[0] = KV heads × width.
+  // With 256-position pages each payload is already a multiple of 128 bytes.
+  const paddingPerLayer =
+    precision === 'q4' || precision === 'q8'
+      ? 2 * tensorPaddingBytes(0, elements / 2, ELEMENT_BYTES[precision])
+      : 0;
+  const perLayerAt = (n: number, padded = false) =>
+    llamaCacheLength(n) * tokenPerLayer + rotationPerLayer + (padded ? paddingPerLayer : 0);
+  return { perLayerAt, hostTables, rotationPerLayer, tokenPerLayer, paddingPerLayer };
 }
 
 // src/llama-model.cpp assigns the input to CPU and the output to the
@@ -62,7 +71,16 @@ export function llamaWeightLayout(weights: WeightBuckets, tied: boolean) {
   const shared = weights.gguf?.sharedBytes ?? 0;
   const nonBlock = total - repeating - shared;
   const input = Math.min(nonBlock, Math.round(weights.inputEmbeddingGB * GIB));
-  return { total, repeating, input, shared, output: tied ? nonBlock : nonBlock - input };
+  // Nominal bits per weight do not identify the tensor encodings needed for padding.
+  const extra = weights.gguf?.devicePadding;
+  const padding = (first: number, end: number, hasOutput: boolean) =>
+    extra
+      ? extra.blockOffsets[end] -
+        extra.blockOffsets[first] +
+        (end > first ? extra.sharedBytes : 0) +
+        (hasOutput ? extra.outputBytes : 0)
+      : 0;
+  return { total, repeating, input, shared, output: tied ? nonBlock : nonBlock - input, padding };
 }
 
 export function llamaWorkspaceBytes(
@@ -90,6 +108,7 @@ interface SingleRequest {
   readonly contextLength: number;
   readonly precision: KvPrecisionId;
   readonly baseGiB: number;
+  readonly padded: boolean;
   readonly hostLayers: number | 'auto';
 }
 
@@ -119,12 +138,18 @@ export function planSingleLlama(req: SingleRequest) {
   const prefix = (k: number) =>
     weights.gguf?.blockOffsets[k] ?? Math.round((w.repeating * k) / blocks);
   const gpuWeights = (k: number) =>
-    k === blocks ? 0 : w.shared + w.output + w.repeating - prefix(k);
+    k === blocks
+      ? 0
+      : w.shared +
+        w.output +
+        w.repeating -
+        prefix(k) +
+        (req.padded ? w.padding(k, blocks, true) : 0);
   const gpuRequired = (k: number, n: number) =>
     k === blocks
       ? 0
       : gpuWeights(k) +
-        (blocks - k) * cache.perLayerAt(n) +
+        (blocks - k) * cache.perLayerAt(n, req.padded) +
         llamaWorkspaceBytes(model, n, 1, baseGiB);
   // Check exact bytes instead of rounding the overflow into a layer count.
   // Each additional CPU block removes its own KV as well as its weights.
@@ -154,7 +179,7 @@ export function planSingleLlama(req: SingleRequest) {
     budget,
     {
       weightsBytes: gpuWeights(cpu),
-      cacheBytes: gpu * cache.perLayerAt(contextLength),
+      cacheBytes: gpu * cache.perLayerAt(contextLength, req.padded),
       workspaceBytes: gpu === 0 ? 0 : llamaWorkspaceBytes(model, contextLength, 1, baseGiB),
     },
     host.requiredBytes,
@@ -181,8 +206,11 @@ export function planSingleLlama(req: SingleRequest) {
     hostLayers: cpu,
     gpuLayers: gpu,
     inputBytes: w.input,
+    // A generic device link cannot reproduce a backend-specific allocation.
+    devicePaddingBytes:
+      req.padded && gpu > 0 ? w.padding(cpu, blocks, true) + gpu * cache.paddingPerLayer : 0,
     allocatedTokens: llamaCacheLength(contextLength),
-    blockCacheBytes: blocks * cache.perLayerAt(contextLength),
+    blockCacheBytes: cpu * cache.perLayerAt(contextLength) + memory.allocations.cacheBytes,
     gpuLayerFlag: llamaGpuLayerFlag(blocks, cpu),
   };
 }

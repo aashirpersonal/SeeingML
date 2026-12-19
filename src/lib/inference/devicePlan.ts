@@ -26,8 +26,10 @@ import {
   llamaCacheLength,
   llamaCacheIssue,
 } from './llamaLayers';
+import { usesPaddedBuffers } from './llamaAllocation';
 
 interface Device {
+  readonly gpu?: { readonly id: string; readonly vendor: string };
   readonly slotIndex: number;
   readonly rawVramGB: number;
   readonly osReserveGB: number;
@@ -179,7 +181,7 @@ export function planDenseDevices(req: Request): DevicePlan | null {
   )
     return null;
 
-  const { total, repeating, input, output, shared } = llamaWeightLayout(
+  const { total, repeating, input, output, shared, padding } = llamaWeightLayout(
     weights,
     model.tieWordEmbeddings,
   );
@@ -264,6 +266,10 @@ export function planDenseDevices(req: Request): DevicePlan | null {
 
   // Freeze placement before searching. Increasing the context cannot silently
   // move a block, drop a device or change a command.
+  // A mixed-vendor launch uses Vulkan on the entire selected subset.
+  const padded =
+    !tensor &&
+    devices.every((d) => usesPaddedBuffers(d.gpu) && d.gpu?.vendor === devices[0].gpu?.vendor);
   let start = 0;
   const shards = devices.map((d, i) => {
     const first = start;
@@ -273,16 +279,21 @@ export function planDenseDevices(req: Request): DevicePlan | null {
       Math.round(bytes * (last / model.layers)) - Math.round(bytes * (first / model.layers));
     const offsets = weights.gguf?.blockOffsets;
     const blockBytes = offsets ? offsets[last] - offsets[first] : byLayer(repeating);
+    const hasOutput = i === count - 1;
     const weightsBytes = tensor
       ? equalPart(total + replicatedProjectionBytes, count, i)
-      : blockBytes + shared + (i === count - 1 ? output : 0);
+      : blockBytes +
+        (counts[i] > 0 ? shared : 0) +
+        (hasOutput ? output : 0) +
+        (padded ? padding(first, last, hasOutput) : 0);
+    const extraCache = padded && layerCache ? counts[i] * layerCache.paddingPerLayer : 0;
     return {
       slotIndex: d.slotIndex,
       layerCount: counts[i],
       memoryAt: (cache: number, workspace: number) =>
         evaluateResidentMemory(budgets[i], {
           weightsBytes,
-          cacheBytes: tensor ? equalPart(cache, count, i) : byLayer(cache),
+          cacheBytes: tensor ? equalPart(cache, count, i) : byLayer(cache) + extraCache,
           workspaceBytes: tensor
             ? equalPart(workspace, count, i)
             : Math.round(base * (i + 1) + ((workspace - base * count) * last) / model.layers) -
@@ -290,13 +301,14 @@ export function planDenseDevices(req: Request): DevicePlan | null {
         }),
     };
   });
-  const cacheBytes = cacheAt(contextLength);
+  const baseCache = cacheAt(contextLength);
   const workspaceBytes = workspaceAt(contextLength);
   const rows = shards.map((s) => ({
     slotIndex: s.slotIndex,
     layerCount: s.layerCount,
-    memory: s.memoryAt(cacheBytes, workspaceBytes),
+    memory: s.memoryAt(baseCache, workspaceBytes),
   }));
+  const cacheBytes = rows.reduce((sum, r) => sum + r.memory.allocations.cacheBytes, 0);
   const limiting = rows.reduce((a, b) => (a.memory.marginBytes <= b.memory.marginBytes ? a : b));
   const weightsBytes = rows.reduce((sum, r) => sum + r.memory.allocations.weightsBytes, 0);
   const usableBytes = rows.reduce((sum, r) => sum + r.memory.budget.usableBytes, 0);

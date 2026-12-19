@@ -279,7 +279,10 @@ test('Q4 cache requires complete blocks of 32 values in each head', () => {
   );
   assert.equal(valid.engineCompatible, true);
   assert.equal(valid.hostMemory?.cacheBytes, 0);
-  assert.equal(valid.residentMemory?.allocations.cacheBytes, 4096 * 2 * 8 * 96 * 18);
+  // One 768-wide K and V per layer. Their 256-value tails occupy 144 bytes
+  // each, rounded to a 256-byte increment on CUDA.
+  const stored = 4096 * 2 * 8 * 96 * 18;
+  assert.equal(valid.residentMemory?.allocations.cacheBytes, stored + 32 * 2 * 256);
 });
 
 test('Auto with no GPU blocks reports CPU placement, preserves RAM and never invents SSD spill', () => {
@@ -404,4 +407,20 @@ test('the legacy B200 link resolves to the stated HGX budget and rejects a 186.7
   }
   assert.equal(calculator.totalVramGB, 186.73);
   assert.deepEqual(calculator.residentMemory, lab.residentMemory);
+});
+
+test('a generic device link cannot silently shed backend-specific KV padding', () => {
+  const model = MODEL_PRESETS.find((m) => m.id === 'phi-4-14b')!;
+  const modified = { ...rig, gpus: [{ gpuId: 'rtx-4090-24', customBandwidthGBs: 700 }] };
+  const sim = simulateRigRun(modified, model, {
+    ...config,
+    quantId: 'q4_k_m',
+    kvPrecisionId: 'q8',
+    contextLength: 8192,
+    offloadMode: 'vram_only',
+  });
+  assert.ok(sim.singleLlama?.gpuLayers);
+  const link = buildRigCalculatorLink(sim, modified, model.id);
+  assert.equal(link.url, null);
+  assert.match(link.differences.join(' '), /padding/);
 });

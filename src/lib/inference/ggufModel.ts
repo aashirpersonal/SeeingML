@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import type { readGgufHeader } from './ggufReader';
+import { tensorPaddingBytes } from './llamaAllocation';
+import { ggmlQuantBytesPerElement, type readGgufHeader } from './ggufReader';
 import type { CustomModelSpec, QuantId } from '../utils/llmVramEngine';
 
 type Directory = ReturnType<typeof readGgufHeader>;
@@ -21,6 +22,12 @@ export interface GgufInventory {
   /** Prefix sum, including zero. Subtract endpoints for an arbitrary device range. */
   readonly blockOffsets: readonly number[];
   readonly blockParameters: number;
+  /** Extra device allocation only. Never add this to stored payload or host weights. */
+  readonly devicePadding: {
+    readonly blockOffsets: readonly number[];
+    readonly sharedBytes: number;
+    readonly outputBytes: number;
+  };
 }
 
 // File recipes and tensor types use different enums. A K_M recipe can contain
@@ -107,6 +114,7 @@ export function modelFromGguf(
 
   const remaining = new Map(tensors.map((t) => [t.name, t]));
   let parameters = 0;
+  let padding = 0;
   function take(name: string, dimensions: number[], optional = false) {
     const t = remaining.get(name);
     if (!t && optional) return 0;
@@ -117,6 +125,7 @@ export function modelFromGguf(
       'Missing or inconsistent tensor ' + name + '.',
     );
     remaining.delete(name);
+    padding += tensorPaddingBytes(t.bytes, t.dimensions[0], ggmlQuantBytesPerElement(t.type));
     parameters += dimensions.reduce((a, b) => a * b, 1);
     return t.bytes;
   }
@@ -132,15 +141,22 @@ export function modelFromGguf(
   );
   const inputBytes = take('token_embd.weight', [hiddenDim, vocabSize]);
   const tieWordEmbeddings = !remaining.has('output.weight');
+  // The output device loads either its own tensor or a copy of the input.
+  if (!tieWordEmbeddings) padding = 0;
   take('output.weight', [hiddenDim, vocabSize], true);
   take('output_norm.weight', [hiddenDim]);
   if (arch === 'qwen2') take('output.bias', [vocabSize], true);
+  const outputPadding = padding;
+  padding = 0;
   // The same RoPE tensor can be referenced by each layer. It needs one
   // payload per distinct layer device, independently of the output head.
   const sharedBytes =
     arch === 'llama'
       ? take('rope_freqs.weight', [integer('rope.dimension_count', 1, headDim, headDim) / 2], true)
       : 0;
+  const sharedPadding = padding;
+  padding = 0;
+  const paddingOffsets = [0];
   const nonBlockParameters = parameters;
   const blockOffsets = [0];
   for (let i = 0; i < layers; i++) {
@@ -173,6 +189,7 @@ export function modelFromGguf(
     block('ffn_up.weight', [hiddenDim, intermediateSize]);
     block('ffn_down.weight', [intermediateSize, hiddenDim]);
     blockOffsets.push(blockOffsets[i] + bytes);
+    paddingOffsets.push(padding);
   }
   check(
     remaining.size === 0,
@@ -195,6 +212,11 @@ export function modelFromGguf(
     sharedBytes,
     blockOffsets,
     blockParameters: parameters - nonBlockParameters,
+    devicePadding: {
+      blockOffsets: paddingOffsets,
+      sharedBytes: sharedPadding,
+      outputBytes: outputPadding,
+    },
   };
   return {
     name: repoId.split('/')[1],

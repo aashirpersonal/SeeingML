@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { tensorPaddingBytes, usesPaddedBuffers } from '../../inference/llamaAllocation';
 import { fetchHuggingFaceConfig } from '../hfConfigParser';
 import {
   calculateVramBreakdown,
@@ -34,7 +35,9 @@ const rig: RigSpec = {
 function directory(
   opts: {
     output?: boolean;
+    layers?: number;
     uneven?: boolean;
+    mixedQwen?: boolean;
     omit?: string;
     arch?: string;
     kv?: number;
@@ -49,9 +52,9 @@ function directory(
   const ff = opts.ff ?? 4864;
   const metadata: Record<string, string | number> = {
     'general.architecture': arch,
-    'general.file_type': opts.recipe ?? 7,
+    'general.file_type': opts.recipe ?? (opts.mixedQwen ? 15 : 7),
     [arch + '.context_length']: opts.context ?? 32768,
-    [arch + '.block_count']: 24,
+    [arch + '.block_count']: opts.layers ?? 24,
     [arch + '.embedding_length']: 896,
     [arch + '.feed_forward_length']: ff,
     [arch + '.attention.head_count']: 14,
@@ -60,13 +63,25 @@ function directory(
   if (opts.window) metadata[arch + '.attention.sliding_window'] = opts.window;
   const rows: [string, number[], number][] = [];
   function add(name: string, dim: number[], type = dim.length === 1 ? 0 : 8) {
+    if (opts.mixedQwen && dim.length === 2 && name.startsWith('blk.')) {
+      // Actual Q4_K_M table in Ollama qwen2.5:0.5b, digest c5396e06af29.
+      // The exporter selected high-precision tensors in file traversal order.
+      const high = [0, 1, 3, 6, 7, 8, 9, 10, 13, 16, 19, 21].includes(Number(name.split('.')[1]));
+      type = name.endsWith('ffn_down.weight')
+        ? high
+          ? 14
+          : 12
+        : name.endsWith('attn_v.weight') && high
+          ? 8
+          : 6;
+    }
     if (name !== opts.omit) rows.push([name, dim, type]);
   }
   add('token_embd.weight', [896, 151936]);
   add('output_norm.weight', [896]);
   if (opts.output) add('output.weight', [896, 151936]);
   if (opts.rope) add('rope_freqs.weight', [32]);
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < (opts.layers ?? 24); i++) {
     const b = 'blk.' + i + '.';
     add(b + 'attn_norm.weight', [896]);
     add(b + 'ffn_norm.weight', [896]);
@@ -118,7 +133,15 @@ function directory(
     u32(type);
     u64(offset);
     const elements = dim.reduce((x, y) => x * y, 1);
-    offset += Math.ceil((elements * (type === 0 ? 4 : type === 1 ? 2 : 34 / 32)) / 32) * 32;
+    const bytes: Record<number, number> = {
+      0: 4,
+      1: 2,
+      6: 22 / 32,
+      8: 34 / 32,
+      12: 144 / 256,
+      14: 210 / 256,
+    };
+    offset += Math.ceil((elements * bytes[type]) / 32) * 32;
   }
   return { buffer, size: Math.ceil(cursor / 32) * 32 + offset };
 }
@@ -224,7 +247,7 @@ for (const output of [false, true]) {
       assert.match(lab.runCommand, /-m "path\/to\/quants\/test Q8_0\.gguf"/);
       assert.deepEqual(calc.singleLlama, lab.singleLlama);
       assert.equal(calc.hostMemory?.weightsBytes, 144_643_072);
-      assert.equal(calc.residentMemory?.allocations.weightsBytes, 525_120_000);
+      assert.equal(calc.residentMemory?.allocations.weightsBytes, 525_120_000 + 46_336);
       assert.equal(calc.residentMemory?.allocations.cacheBytes, 8192 * 24 * 2 * 2 * 64 * 2);
       const stored = output ? 669_763_072 : 525_120_000;
       assert.equal(computeInferenceWeightBuckets(model, 'q8_0').totalWeightsGB * GiB, stored);
@@ -243,7 +266,7 @@ for (const output of [false, true]) {
         offloadMode: 'vram_only',
         forceAllGpus: true,
       });
-      assert.equal(dual.devicePlan?.weightsBytes, 525_120_000);
+      assert.equal(dual.devicePlan?.weightsBytes, 525_120_000 + 46_336);
       assert.equal(dual.devicePlan?.host?.weightsBytes, 144_643_072);
       assert.deepEqual(split.devicePlan, dual.devicePlan);
       assert.equal(split.runCommand, dual.runCommand);
@@ -261,7 +284,10 @@ test('unequal mixed-precision blocks move with their own exact tensor storage', 
     const transferred = k * layer + (k ? extra : 0);
     assert.equal(calc.displayOffloadedLayersGB, Math.round((transferred / GiB) * 100) / 100);
     assert.equal(calc.hostMemory?.weightsBytes, 144_643_072 + transferred);
-    assert.equal(calc.residentMemory?.allocations.weightsBytes, 525_120_000 + extra - transferred);
+    assert.equal(
+      calc.residentMemory?.allocations.weightsBytes,
+      525_120_000 + extra - transferred + (24 - k) * 1920 + 256 - (k === 0 ? 256 : 0),
+    );
   }
   const dual = calculateVramBreakdown({
     ...base,
@@ -270,8 +296,11 @@ test('unequal mixed-precision blocks move with their own exact tensor storage', 
     gpuReservesGiB: [0.2, 0.15],
   });
   const first = dual.devicePlan!.devices[0];
-  assert.equal(first.memory.allocations.weightsBytes, first.layerCount * layer + extra);
-  assert.equal(dual.devicePlan!.weightsBytes, 525_120_000 + extra);
+  assert.equal(
+    first.memory.allocations.weightsBytes,
+    first.layerCount * (layer + 1920) + extra - 256,
+  );
+  assert.equal(dual.devicePlan!.weightsBytes, 525_120_000 + extra + 46_336 - 256);
 });
 test('shared RoPE data has one copy on each active layer device', async (t) => {
   hub(t, { arch: 'llama', rope: true });
@@ -289,13 +318,16 @@ test('shared RoPE data has one copy on each active layer device', async (t) => {
   const total = spec.gguf!.payloadBytes + 144_643_072;
   assert.equal(
     single.hostMemory!.weightsBytes + single.residentMemory!.allocations.weightsBytes,
-    total,
+    total + 46_336,
   );
   assert.equal(
     mixed.hostMemory!.weightsBytes + mixed.residentMemory!.allocations.weightsBytes,
-    total + 128,
+    total + 128 + 46_336 - 3 * 1920,
   );
-  assert.equal(pair.devicePlan!.host!.weightsBytes + pair.devicePlan!.weightsBytes, total + 128);
+  assert.equal(
+    pair.devicePlan!.host!.weightsBytes + pair.devicePlan!.weightsBytes,
+    total + 128 + 46_336,
+  );
 });
 test('the optimizer, manual launches and model ranking preserve file identity', async (t) => {
   hub(t, { arch: 'qwen3' });
@@ -455,5 +487,189 @@ test('insufficient RAM explains the actual selected file and rejects alternative
     const fixed = calculateVramBreakdown({ ...base, ...f.patch });
     assert.equal(fixed.unsupportedReason, null);
     assert.notEqual(fixed.status, 'oom');
+  }
+});
+
+test('CUDA padding follows tensor geometry and GPU layers, leaving stored and host bytes intact', async (t) => {
+  hub(t);
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const base = stateFor(spec);
+  const model = resolveModel('custom', spec);
+  // Each Q8_0 block has six 896-wide matrices (+256 each) and one
+  // 4864-wide matrix (+384). The tied output adds another 256 on CUDA.
+  for (const k of [0, 1, 11, 23, 24]) {
+    for (const kvPrecisionId of ['q4', 'q8', 'fp16'] as const) {
+      const gpu = 24 - k;
+      const size = { q4: 18, q8: 34, fp16: 64 }[kvPrecisionId];
+      const rotation = kvPrecisionId === 'fp16' ? 0 : 32768;
+      const hostTable = kvPrecisionId === 'fp16' ? 0 : 16384;
+      const perLayer = (8192 * 2 * 128 * size) / 32 + rotation;
+      const extra = { q4: 512, q8: 1024, fp16: 0 }[kvPrecisionId];
+      const calc = calculateVramBreakdown({ ...base, offloadLayers: k, kvPrecisionId });
+      const p = calc.singleLlama!;
+      assert.equal(p.host.weightsBytes, k === 24 ? 525120000 : 144643072 + k * 15853056);
+      assert.equal(p.host.cacheBytes, k * perLayer + hostTable);
+      assert.equal(p.memory.allocations.cacheBytes, gpu * (perLayer + extra));
+      assert.equal(p.blockCacheBytes, 24 * perLayer + gpu * extra);
+      assert.equal(
+        p.memory.allocations.weightsBytes,
+        gpu ? gpu * (15853056 + 1920) + 144643072 + 3584 + 256 : 0,
+      );
+      if (!k) {
+        const lab = simulateRigRun(rig, model, { ...request, kvPrecisionId });
+        assert.deepEqual(lab.singleLlama, p);
+      }
+    }
+  }
+  assert.equal(spec.gguf!.payloadBytes, 525120000);
+  // HIP and SYCL apply the same row and buffer alignment.
+  for (const gpuId of ['rx-7900-xtx-24', 'arc-a770-16']) {
+    const peer = calculateVramBreakdown({ ...base, gpuId, kvPrecisionId: 'q8' });
+    assert.equal(peer.singleLlama!.memory.allocations.weightsBytes, 525120000 + 46336);
+    assert.equal(peer.singleLlama!.memory.allocations.cacheBytes, 24 * (8192 * 272 + 32768 + 1024));
+  }
+});
+
+test('one byte below a padded CUDA plan requires offload and exceeds the fixed budget', async (t) => {
+  hub(t);
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const base = { ...stateFor(spec), kvPrecisionId: 'q8' as const };
+  const work = calculateVramBreakdown(base).singleLlama!.memory.allocations.workspaceBytes;
+  const expected = 525120000 + 46336 + 24 * (8192 * 272 + 32768 + 1024) + work;
+  for (const margin of [-1, 0, 1]) {
+    const gpuReserveGiB = 8 - (expected + margin) / GiB;
+    const calc = calculateVramBreakdown({ ...base, gpuReserveGiB });
+    const plan = calc.singleLlama!;
+    assert.equal(plan.memory.marginBytes, margin);
+    assert.equal(plan.minimumHostLayers, margin < 0 ? 1 : 0);
+    assert.equal(plan.status, margin < 0 ? 'oom' : 'tight');
+    assert.equal(plan.maxContext, margin < 0 ? 7936 : 8192);
+  }
+});
+
+test('ordinary CUDA allocations pad one final row, then align the tensor', () => {
+  assert.equal(tensorPaddingBytes(432, 256, 144 / 256), 640 - 432);
+  assert.equal(tensorPaddingBytes(121856, 896, 34 / 32), 256);
+  assert.equal(tensorPaddingBytes(544, 512, 34 / 32), 96);
+  assert.equal(tensorPaddingBytes(260, 65), 124);
+  assert.equal(tensorPaddingBytes(128, 32), 0);
+  assert.equal(usesPaddedBuffers({ id: 'custom', vendor: 'nvidia' }), false);
+});
+
+test('Qwen mixed GGUF storage differs from the reported CUDA buffer by 26,368 bytes', async (t) => {
+  // https://github.com/ollama/ollama/issues/9031#issuecomment-2654855072
+  // This is a tensor allocation comparison. The older runner had four slots.
+  hub(t, { mixedQwen: true }, 404, 'qwen-Q4_K_M.gguf');
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const base: CalculatorState = { ...stateFor(spec), quantId: 'q4_k_m', gpuId: 'h200-141' };
+  const calc = calculateVramBreakdown(base);
+  const plan = calc.singleLlama!;
+  assert.equal(spec.gguf!.tensorCount, 290);
+  assert.equal(spec.gguf!.payloadBytes, 391_859_712);
+  assert.equal(plan.memory.allocations.weightsBytes, 391_886_080);
+  assert.equal(plan.host.weightsBytes, 144_643_072);
+  assert.equal(plan.memory.allocations.cacheBytes, 96 * 1024 ** 2);
+  assert.equal((spec.gguf!.payloadBytes / 1024 ** 2).toFixed(2), '373.71');
+  assert.equal((plan.memory.allocations.weightsBytes / 1024 ** 2).toFixed(2), '373.73');
+  // Block 2 is ordinary. Block 3 has Q6_K down and Q8_0 value projections.
+  const two = calculateVramBreakdown({ ...base, offloadLayers: 2 }).singleLlama!;
+  const three = calculateVramBreakdown({ ...base, offloadLayers: 3 }).singleLlama!;
+  const four = calculateVramBreakdown({ ...base, offloadLayers: 4 }).singleLlama!;
+  assert.equal(three.host.weightsBytes - two.host.weightsBytes, 9_717_248);
+  assert.equal(four.host.weightsBytes - three.host.weightsBytes, 10_883_840);
+  assert.equal(
+    two.memory.allocations.weightsBytes - three.memory.allocations.weightsBytes,
+    9_717_248 + 1024,
+  );
+  assert.equal(
+    three.memory.allocations.weightsBytes - four.memory.allocations.weightsBytes,
+    10_883_840 + 1152,
+  );
+});
+
+test('two CUDA devices charge local cache padding and a single output, including context jumps', async (t) => {
+  hub(t);
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const base = stateFor(spec);
+  for (const contextLength of [8191, 8192, 8193]) {
+    const calc = calculateVramBreakdown({
+      ...base,
+      contextLength,
+      kvPrecisionId: 'q4',
+      gpuCount: 2,
+      gpuReserveGiB: undefined,
+      gpuReservesGiB: [0.2, 0.15],
+    });
+    const lab = simulateRigRun(
+      { ...rig, gpus: [...rig.gpus, ...rig.gpus] },
+      resolveModel('custom', spec),
+      {
+        ...request,
+        contextLength,
+        kvPrecisionId: 'q4',
+        offloadMode: 'vram_only',
+        forceAllGpus: true,
+      },
+    );
+    const plan = calc.devicePlan!;
+    assert.deepEqual(plan, lab.devicePlan);
+    assert.equal(plan.weightsBytes, 525120000 + 46336);
+    const local = (contextLength > 8192 ? 8448 : 8192) * 144 + 32768 + 512;
+    assert.equal(plan.cacheBytes, 24 * local);
+    plan.devices.forEach(({ layerCount, memory }, i) => {
+      assert.equal(memory.allocations.cacheBytes, layerCount * local);
+      assert.equal(
+        memory.allocations.weightsBytes,
+        layerCount * (15853056 + 1920) + (i === 1 ? 144643072 + 3584 + 256 : 0),
+      );
+    });
+  }
+});
+
+test('an output-only GPU has no cache or shared rotation frequencies', async (t) => {
+  hub(t, { arch: 'llama', rope: true, layers: 4 });
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const base = stateFor(spec);
+  const plan = calculateVramBreakdown({
+    ...base,
+    gpuCount: 4,
+    gpuReserveGiB: undefined,
+  }).devicePlan!;
+  assert.deepEqual(
+    plan.devices.map((d) => d.layerCount),
+    [2, 1, 1, 0],
+  );
+  const output = plan.devices[3].memory.allocations;
+  assert.equal(output.cacheBytes, 0);
+  assert.equal(output.weightsBytes, 144_643_072 + 3584 + 256);
+});
+
+test('the offload verdict distinguishes layer payload from total host or shared memory', async (t) => {
+  hub(t);
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const base = { ...stateFor(spec), offloadLayers: 11, kvPrecisionId: 'q8' as const };
+  const result = calculateVramBreakdown(base);
+  assert.equal(result.displayOffloadedLayersGB, 0.16);
+  assert.match(result.verdict, /11 CPU layers, 0.32 GiB total host RAM/);
+  const shared = calculateVramBreakdown({ ...base, gpuId: 'mac-mini-m4-24' });
+  assert.match(shared.verdict, /11 CPU layers in shared memory/);
+  assert.doesNotMatch(shared.verdict, /0 GB system RAM/);
+});
+
+test('mixed-vendor Vulkan splits exclude CUDA padding in either device order', async (t) => {
+  hub(t);
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const model = resolveModel('custom', spec);
+  const pair = [{ gpuId: 'rtx-4090-24' }, { gpuId: 'rx-7900-xtx-24' }];
+  for (const gpus of [pair, [...pair].reverse()]) {
+    const lab = simulateRigRun({ ...rig, gpus }, model, {
+      ...request,
+      kvPrecisionId: 'q8',
+      offloadMode: 'vram_only',
+      forceAllGpus: true,
+    });
+    assert.match(lab.runCommand, /GGML_VULKAN/);
+    assert.equal(lab.devicePlan!.weightsBytes, 525_120_000);
+    assert.equal(lab.devicePlan!.cacheBytes, 54_263_808);
   }
 });
