@@ -7,6 +7,9 @@
 
 import {
   deviceBudget,
+  unifiedBudget,
+  unifiedShare,
+  runtimeBudget,
   GIB,
   residentContextLimit,
   residentMemoryFromGiB,
@@ -2797,9 +2800,7 @@ function getUsableGpuCapacityGB(
   const rawGB = gpu.vramGB * effectiveCount;
   let ratio = 1;
   if (gpu.isUnified || gpu.isCpuOnly) {
-    ratio = unifiedOverride
-      ? (gpu.maxUsableRatio ?? 0.88)
-      : (gpu.defaultUsableRatio ?? 0.75);
+    ratio = unifiedShare(gpu, unifiedOverride);
   } else if (mode === 'inference' && (runtime === 'vllm' || runtime === 'sglang' || runtime === 'trtllm')) {
     ratio = Math.max(0.7, Math.min(0.98, gpuMemUtil));
   }
@@ -3445,9 +3446,7 @@ function buildSmartFixes(
         gpu.isCpuOnly ? `Free extra RAM (+${round1(capGain)} GB)` : `Raise unified GPU pool (+${round1(capGain)} GB)`,
       gpu.isCpuOnly
         ? 'Close background apps to free more system RAM'
-        : gpu.isAppleSilicon
-          ? 'Raises macOS wired GPU limit via sysctl iogpu.wired_limit_mb'
-          : 'Allocates higher GPU memory share in BIOS / OS settings',
+        : 'Assume more shared memory is available. This leaves less for the OS and other applications.',
       { unifiedOverride: true },
     );
   }
@@ -4099,16 +4098,15 @@ function calculateVramBreakdownInternal(
     state.runtime,
     state.gpuMemUtil,
   );
-  const singleDiscrete =
-    state.mode === 'inference' && effectiveGpuCount === 1 && !gpu.isCpuOnly && !gpu.isUnified;
-  const budget =
-    singleDiscrete && (!model.isMoE || state.gpuReserveGiB)
-      ? deviceBudget(
-          gpu.vramGB,
-          Math.min(state.gpuReserveGiB ?? 0, gpu.vramGB - 0.5),
-          legacyCap.ratio,
-        )
-      : null;
+  const singleDevice = state.mode === 'inference' && effectiveGpuCount === 1 && !gpu.isCpuOnly;
+  const pool = !singleDevice
+    ? null
+    : gpu.isUnified
+      ? unifiedBudget(gpu.vramGB, legacyCap.ratio)
+      : !model.isMoE || state.gpuReserveGiB
+        ? deviceBudget(gpu.vramGB, Math.min(state.gpuReserveGiB ?? 0, gpu.vramGB - 0.5), 1)
+        : null;
+  const budget = pool ? runtimeBudget(pool, state.runtime, state.gpuMemUtil) : null;
   const cap = budget ? { ...legacyCap, usableGB: budget.usableBytes / GIB } : legacyCap;
   const canOffload =
     state.mode === 'inference' &&
@@ -4506,8 +4504,9 @@ function calculateVramBreakdownInternal(
       }
 
       // Exact per-layer offloading using ONLY transformer layer bytes (excludes sparse tables, embeds, lm_head, vision, MTP)
+      // CPU execution on a SoC changes placement, never the physical weight footprint.
       const layerOffloadGB =
-        clampedOffload <= 0
+        gpu.isUnified || clampedOffload <= 0
           ? 0
           : clampedOffload >= model.layers
             ? transformerLayersGB + nonLayerGB
@@ -4606,13 +4605,14 @@ function calculateVramBreakdownInternal(
 
   const residentMemory =
     budget &&
-    !model.isMoE &&
+    (!model.isMoE || gpu.isUnified) &&
     !ramOffloadGB &&
     !ssdOffloadedTableGB &&
     !ramStreamedKvGB &&
     !strataUnsupportedReason
       ? residentMemoryFromGiB(budget, gpuWeightsGB, vramKvGB, runtimeOverheadGB)
       : null;
+  if (residentMemory) cap.usableGB = residentMemory.budget.usableBytes / GIB;
   const effectiveKvForVramGB = state.mode === 'inference' ? vramKvGB : kvCacheGB;
   const totalVramGB = residentMemory
     ? residentMemory.requiredBytes / GIB
@@ -4679,7 +4679,7 @@ function calculateVramBreakdownInternal(
               undefined,
               effectivePrefixShare,
             ) * kvOverheadMultiplier,
-          (ctx) => estimateInferenceRuntimeGB(model, ctx, state.batchSize, 1, state.runtime, false),
+          (ctx) => estimateInferenceRuntimeGB(model, ctx, state.batchSize, 1, state.runtime, Boolean(gpu.isUnified)),
         )
       : solveMaxContextForCapacity(
           state,
@@ -4762,7 +4762,7 @@ function calculateVramBreakdownInternal(
   const capLabel = gpu.isCpuOnly
     ? `${cap.usableGB} GiB usable of ${cap.rawGB} GiB system RAM`
     : gpu.isUnified
-      ? `${cap.usableGB} GiB usable of ${cap.rawGB} GiB unified`
+      ? `${round2(cap.usableGB)} GiB usable of ${cap.rawGB} GiB unified`
       : `${round2(cap.usableGB)} GiB`;
 
   const roundedTotalVramGB = round2(totalVramGB);
@@ -5028,7 +5028,7 @@ function calculateVramBreakdownInternal(
     isUnifiedSystem: Boolean(gpu.isUnified),
     isCpuOnlySystem: Boolean(gpu.isCpuOnly),
     isDistributedCpuCluster,
-    unifiedUsableRatio: cap.ratio,
+    unifiedUsableRatio: gpu.isUnified && budget ? cap.usableGB / gpu.vramGB : cap.ratio,
     appleMultiChipNote: Boolean(gpu.isAppleSilicon) && effectiveGpuCount > 1,
     resolvedInterconnect,
     pcieZero3Warning,

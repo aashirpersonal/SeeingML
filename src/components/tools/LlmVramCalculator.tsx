@@ -2831,7 +2831,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   label={breakdown.isCpuOnlySystem ? 'System RAM OS Reserve' : 'Unified Memory GPU Limit'}
                   body={
                     activeGpu.unifiedOsNote ??
-                    'macOS caps Metal wired GPU memory at ~75% by default. Power users can raise it to ~88% via sysctl iogpu.wired_limit_mb.'
+                    'This is an estimated share of installed memory. Raising it leaves less room for the OS and other apps. It does not change your system settings.'
                   }
                 />
               </div>

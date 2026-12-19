@@ -584,7 +584,8 @@ test('6. Blackwell RTX 5090 verifies Basalt NVFP4 + MTP/DFlash2; Apple M4/M5 Max
   );
   assert.ok(m4Mtp.runCommand.includes('mlx_lm.server'));
   assert.ok(m4Mtp.runCommand.includes('--draft-model auto'));
-  assert.ok(m5Mtp.runCommand.includes('iogpu.wired_limit_mb'));
+  assert.match(m5Mtp.runCommand, /Metal memory on each host/);
+  assert.doesNotMatch(m5Mtp.runCommand, /sudo|wired_limit_mb=/);
 });
 
 // ─── Test 7: REAL-HARDWARE MTP CALIBRATION #1 (RTX 5060 Ti 16GB + Basalt) ───

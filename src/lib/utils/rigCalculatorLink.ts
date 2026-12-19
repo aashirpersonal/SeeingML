@@ -142,7 +142,9 @@ export function buildRigCalculatorLink(
     differences.push('The calculator includes cards that the Lab left idle.');
   if (sim.speculative.effectiveMode !== 'off')
     differences.push('Speculative decoding is turned off.');
-  if (!sim.residentMemory) {
+  if (topo.isUnifiedRig && standard && gpuCount === 1) {
+    differences.push('CPU and GPU share one memory budget. The selected pool setting carries over.');
+  } else if (!sim.residentMemory) {
     differences.push(
       'The calculator uses its own memory reserves and host assumptions. Fit and speed may change.',
     );
@@ -154,7 +156,7 @@ export function buildRigCalculatorLink(
 
   const explicitRam =
     Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
-  if (!explicitRam) differences.push('Host RAM is outside the calculator range and will use Auto.');
+  if (!explicitRam && !topo.isUnifiedRig) differences.push('Host RAM is outside the calculator range and will use Auto.');
   const calcState: CalculatorState = {
     ...DEFAULT_CALCULATOR_STATE,
     modelId: selectedModelId,
@@ -164,7 +166,7 @@ export function buildRigCalculatorLink(
     batchSize: sim.config.batchSize ?? 1,
     mode: 'inference',
     runtime,
-    gpuReserveGiB: sim.residentMemory ? slots[0].osReserveGB : undefined,
+    gpuReserveGiB: sim.residentMemory?.budget.pool === 'discrete' ? slots[0].osReserveGB : undefined,
     gpuMemUtil: sim.config.gpuMemUtil ?? DEFAULT_CALCULATOR_STATE.gpuMemUtil,
     prefixCacheShare: canSharePrefix ? Math.min(prefix, 0.75) : 0,
     gpuId,
@@ -179,7 +181,7 @@ export function buildRigCalculatorLink(
       sim.offloadedTableGB > 0.05 ||
       sim.ssdOffloadedTableGB > 0.05 ||
       Boolean(sim.config.offloadTables),
-    hostRamGB: explicitRam ? rig.hostRamGB : 0,
+    hostRamGB: explicitRam && !topo.isUnifiedRig ? rig.hostRamGB : 0,
     ramType:
       topo.effectiveHostRamBwGBs >= 260
         ? 'ddr5_12ch'

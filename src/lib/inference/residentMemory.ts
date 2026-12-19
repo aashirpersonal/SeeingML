@@ -4,9 +4,18 @@
 
 export const GIB = 2 ** 30;
 
-// A reserve is unavailable to the process. A serving cap applies to what remains.
+// Device policy sets the available pool. Runtime flags are applied separately.
 // Neither is an allocation. Convert catalog GiB once when resolving the policy.
-export function deviceBudget(rawGiB: number, reserveGiB: number, fraction: number) {
+export interface DeviceBudget {
+  readonly pool: 'discrete' | 'unified';
+  readonly limit: 'available' | 'executor' | 'static' | 'kv';
+  readonly physicalBytes: number;
+  readonly reservedBytes: number;
+  readonly fraction: number;
+  readonly usableBytes: number;
+}
+
+export function deviceBudget(rawGiB: number, reserveGiB: number, fraction: number): DeviceBudget {
   const physicalBytes = Math.round(rawGiB * GIB);
   const reservedBytes = Math.round(reserveGiB * GIB);
   if (
@@ -20,10 +29,72 @@ export function deviceBudget(rawGiB: number, reserveGiB: number, fraction: numbe
     throw new RangeError('Invalid device memory budget');
   }
   const usableBytes = Math.floor((physicalBytes - reservedBytes) * fraction);
-  return { physicalBytes, reservedBytes, fraction, usableBytes };
+  return {
+    pool: 'discrete',
+    physicalBytes,
+    reservedBytes,
+    fraction,
+    usableBytes,
+    limit: 'available',
+  };
 }
 
-export type DeviceBudget = ReturnType<typeof deviceBudget>;
+/** A shared pool is limited once, even when the CPU runs some layers.
+ * The share is a planning assumption, not a measured OS allocation. */
+export function unifiedBudget(rawGiB: number, poolFraction: number): DeviceBudget {
+  const pool = deviceBudget(rawGiB, 0, poolFraction);
+  return {
+    ...pool,
+    pool: 'unified',
+    reservedBytes: pool.physicalBytes - pool.usableBytes,
+    fraction: 1,
+  };
+}
+
+export function unifiedShare(
+  profile: { defaultUsableRatio?: number; maxUsableRatio?: number },
+  raised: boolean,
+): number {
+  return raised ? (profile.maxUsableRatio ?? 0.88) : (profile.defaultUsableRatio ?? 0.75);
+}
+
+/** The runtime flags bound different allocations. Preserve the physical ceiling in
+ * all cases. Static and free-memory limits depend on the candidate workspace. */
+export function runtimeBudget(
+  pool: DeviceBudget,
+  runtime: string,
+  utilization = 0.9,
+): DeviceBudget {
+  const fraction = Math.min(0.98, Math.max(0.7, utilization));
+  if (runtime === 'vllm') {
+    return {
+      ...pool,
+      fraction,
+      limit: 'executor',
+      usableBytes: Math.min(pool.usableBytes, Math.floor(pool.physicalBytes * fraction)),
+    };
+  }
+  if (runtime === 'sglang') return { ...pool, fraction, limit: 'static' };
+  if (runtime === 'trtllm') return { ...pool, fraction, limit: 'kv' };
+  return pool;
+}
+
+function ceilingBytes(budget: DeviceBudget, weights: number, workspace: number): number {
+  const available = budget.physicalBytes - budget.reservedBytes;
+  if (budget.limit === 'static') {
+    // SGLang --mem-fraction-static covers weights and the KV pool.
+    return Math.min(available, Math.floor(budget.physicalBytes * budget.fraction) + workspace);
+  }
+  if (budget.limit === 'kv') {
+    // TensorRT-LLM limits KV as a fraction of free memory after loading.
+    // Use modeled non-cache allocations as the estimate of occupied memory.
+    const occupied = weights + workspace;
+    return occupied >= available
+      ? available
+      : occupied + Math.floor((available - occupied) * budget.fraction);
+  }
+  return budget.usableBytes;
+}
 
 export interface ResidentAllocations {
   readonly weightsBytes: number;
@@ -32,7 +103,7 @@ export interface ResidentAllocations {
   readonly workspaceBytes: number;
 }
 
-// v1 is deliberately scoped to one discrete GPU with all tensors and cache resident.
+// One physical pool with all tensors and cache resident.
 // No additional host offload is required. Host staging and process RSS remain unknown.
 export function evaluateResidentMemory(budget: DeviceBudget, allocations: ResidentAllocations) {
   const { weightsBytes, cacheBytes, workspaceBytes } = allocations;
@@ -43,11 +114,11 @@ export function evaluateResidentMemory(budget: DeviceBudget, allocations: Reside
     )
   )
     throw new RangeError('Expected nonnegative whole-byte allocations');
-  const marginBytes = budget.usableBytes - requiredBytes;
-  const status =
-    marginBytes < 0 ? 'oom' : requiredBytes >= 0.86 * budget.usableBytes ? 'tight' : 'fit';
+  const usableBytes = ceilingBytes(budget, weightsBytes, workspaceBytes);
+  const marginBytes = usableBytes - requiredBytes;
+  const status = marginBytes < 0 ? 'oom' : requiredBytes >= 0.86 * usableBytes ? 'tight' : 'fit';
   return {
-    budget,
+    budget: usableBytes === budget.usableBytes ? budget : { ...budget, usableBytes },
     allocations,
     requiredBytes,
     marginBytes,
@@ -87,13 +158,14 @@ export function residentContextLimit(
   cacheGiBAt: (tokens: number) => number,
   workspaceGiBAt: (tokens: number) => number,
 ): number {
-  const remaining = memory.budget.usableBytes - memory.allocations.weightsBytes;
+  const weights = memory.allocations.weightsBytes;
   let low = 0;
   let high = Math.min(Math.floor(ceiling), 2_097_152);
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    const needed = Math.round(cacheGiBAt(mid) * GIB) + Math.round(workspaceGiBAt(mid) * GIB);
-    if (needed <= remaining) low = mid;
+    const workspace = Math.round(workspaceGiBAt(mid) * GIB);
+    const needed = weights + Math.round(cacheGiBAt(mid) * GIB) + workspace;
+    if (needed <= ceilingBytes(memory.budget, weights, workspace)) low = mid;
     else high = mid - 1;
   }
   // Both tools require at least 256 tokens for a usable recipe.

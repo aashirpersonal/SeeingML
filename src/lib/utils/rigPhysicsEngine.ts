@@ -8,6 +8,9 @@
 
 import {
   deviceBudget,
+  runtimeBudget,
+  unifiedBudget,
+  unifiedShare,
   residentContextLimit,
   residentMemoryFromGiB,
   type ResidentMemory,
@@ -852,10 +855,8 @@ export function resolveRigTopology(rig: RigSpec): ResolvedRigTopology {
     let usableVramGB = rawVramGB;
 
     if (isUnified) {
-      const ratio = rig.unifiedOverride
-        ? (gpu.maxUsableRatio ?? 0.88)
-        : (gpu.defaultUsableRatio ?? 0.75);
-      usableVramGB = round2(rawVramGB * ratio);
+      const ratio = unifiedShare(gpu, Boolean(rig.unifiedOverride));
+      usableVramGB = unifiedBudget(rawVramGB, ratio).usableBytes / GIB;
       osReserveGB = round2(rawVramGB - usableVramGB);
     } else if (isCpuOnly) {
       const ratio = rig.unifiedOverride
@@ -1114,8 +1115,9 @@ export function resolveRigTopology(rig: RigSpec): ResolvedRigTopology {
     numaMode,
     hostPcieGen,
     vcpuShareDerating,
-    rawHostRamGB: round2(rawHostRamGB),
-    usableHostRamGB,
+    // A single SoC has one physical pool. Ignore a stale discrete-machine RAM input.
+    rawHostRamGB: isUnifiedRig && activeGpuSlots.length === 1 ? totalRawVramGB : round2(rawHostRamGB),
+    usableHostRamGB: isUnifiedRig && activeGpuSlots.length === 1 ? totalUsableVramGB : usableHostRamGB,
     effectiveHostRamBwGBs,
     cpuSimdClass: cpuFamily.simdClass,
     cpuPrefillGflops,
@@ -1180,6 +1182,9 @@ function getSlotEffectiveCapGB(
   engine: InferenceEngineSpec,
   gpuMemUtil?: number,
 ): number {
+  if (engine.id === 'vllm' && !slot.isCpuOnly) {
+    return Math.min(slot.usableVramGB, slot.rawVramGB * clamp(gpuMemUtil ?? 0.9, 0.7, 0.98));
+  }
   if (slot.isUnified || slot.isCpuOnly) return slot.usableVramGB;
   if (engine.isServing) {
     const util = clamp(gpuMemUtil ?? 0.9, 0.7, 0.98);
@@ -2103,7 +2108,7 @@ export function buildRigCliCommand(opts: {
         ? ` --draft-model auto --num-draft-tokens ${speculative.draftTokens}`
         : '';
     const wiredNote = topology.rig.unifiedOverride
-      ? `# Raise macOS Metal wired limit first: sudo sysctl iogpu.wired_limit_mb=${Math.round(topology.totalUsableVramGB * 1024)}\n`
+      ? '# Check available Metal memory on each host. The raised share is an estimate.\n'
       : '';
     const launcher =
       usedCount > 1
@@ -3412,6 +3417,14 @@ export function simulateRigRun(
 
   if (topology.isCpuOnlyRig || requestedOffloadMode === 'cpu_only') {
     resolvedOffloadMode = 'cpu_only';
+  } else if (
+    topology.isUnifiedRig &&
+    (requestedOffloadMode === 'layer_offload' ||
+      requestedOffloadMode === 'moe_cache' ||
+      requestedOffloadMode === 'moe_cpu_offload')
+  ) {
+    resolvedOffloadMode = 'vram_only';
+    advisories.push('The CPU and GPU use shared memory. Moving layers or experts to the CPU frees no capacity.');
   } else if (requestedOffloadMode !== 'auto') {
     resolvedOffloadMode = requestedOffloadMode;
   } else {
@@ -3954,19 +3967,20 @@ export function simulateRigRun(
     (config.quantId === 'native' || engine.supportedQuantFamilies.includes(labQuant.quantFamily)) &&
     engine.supportedKvPrecisions.includes(config.kvPrecisionId) &&
     topology.activeGpuSlots.length === 1 &&
-    !slot.isUnified &&
     !slot.isCpuOnly &&
-    !model.isMoE &&
+    (!model.isMoE || slot.isUnified) &&
     resolvedOffloadMode === 'vram_only' &&
     !requiredHostRamGB &&
     !ssdOffloadedTableGB &&
     !mtpHeadVramGB &&
     effectiveSpecMode === 'off'
       ? residentMemoryFromGiB(
-          deviceBudget(
-            slot.rawVramGB,
-            Math.min(slot.osReserveGB, slot.rawVramGB - 0.5),
-            engine.isServing ? clamp(config.gpuMemUtil ?? 0.9, 0.7, 0.98) : 1,
+          runtimeBudget(
+            slot.isUnified
+              ? unifiedBudget(slot.rawVramGB, unifiedShare(slot.gpu, Boolean(rig.unifiedOverride)))
+              : deviceBudget(slot.rawVramGB, Math.min(slot.osReserveGB, slot.rawVramGB - 0.5), 1),
+            engine.id,
+            config.gpuMemUtil,
           ),
           gpuWeightsGB,
           vramKvGB,
@@ -4016,6 +4030,11 @@ export function simulateRigRun(
           ? 'tight'
           : 'fit');
 
+  // The packing pass cannot know the final workspace or free-memory limit.
+  const slotAllocations = residentMemory
+    ? [{ ...placement.allocations[0], allocatedGB: totalVramUsedGB, usableVramGB: usableVramPoolGB, utilizationPct }]
+    : placement.allocations;
+
   // 9. Decode Speed Evaluation (Baseline OFF + Active Speculative Mode)
   const commonDecodeOpts = {
     topology,
@@ -4035,7 +4054,7 @@ export function simulateRigRun(
     resolvedOffloadMode,
     parallelismMode,
     usedSlots,
-    slotAllocations: placement.allocations,
+    slotAllocations,
     effectiveGpuBwGiBs: placement.effectiveHarmonicBwGiBs,
     hostToGpuDmaBwGBs,
     primaryHostDmaBwGBs,
@@ -4192,7 +4211,7 @@ export function simulateRigRun(
     promptTokens,
     batchSize,
     usedSlots,
-    slotAllocations: placement.allocations,
+    slotAllocations,
     usedPrecision,
     parallelismMode,
     resolvedOffloadMode,
@@ -4208,7 +4227,8 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if (status !== 'oom') {
+  const canStreamKv = canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming;
+  if (status !== 'oom' || (residentMemory && !canStreamKv)) {
     const kvMult =
       pagingMult *
       (parallelismMode === 'tensor_parallel' &&
@@ -4225,11 +4245,11 @@ export function simulateRigRun(
         undefined,
         effectivePrefixShare,
       ) * kvMult;
-    if (residentMemory && !config.kvStreaming) {
+    if (residentMemory && !canStreamKv) {
       maxSafeContextTokens = residentContextLimit(residentMemory, model.maxContext, kvAt, (ctx) =>
-        computeRuntimeOverheadGB(model, engine, ctx, batchSize, 1, false, false),
+        computeRuntimeOverheadGB(model, engine, ctx, batchSize, 1, topology.isUnifiedRig, false),
       );
-    } else if (canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming) {
+    } else if (canStreamKv) {
       // With --kv-streaming / --kv-offload, active 32K KV stays in VRAM and older KV pages live in Host RAM.
       // Cap maxSafeContextTokens cleanly by remaining usable Host RAM (after pinned experts / layers) and model.maxContext.
       const residentKvCapGB = kvAt(STRATA_KV_RESIDENT_TOKENS);
@@ -4295,7 +4315,7 @@ export function simulateRigRun(
     parallelismMode,
     usedSlotIndices,
     excludedSlotIndices,
-    slotAllocations: placement.allocations,
+    slotAllocations,
     tensorSplitArg: placement.tensorSplitArg,
     offloadLayersUsed,
     moeOffloadLayersUsed,
@@ -4326,7 +4346,7 @@ export function simulateRigRun(
     fastSubsetActive: placement.fastSubsetActive,
     usedSlotIndices,
     excludedSlotIndices,
-    slotAllocations: placement.allocations,
+    slotAllocations,
     tensorSplitPcts: placement.tensorSplitPcts,
     tensorSplitArg: placement.tensorSplitArg,
     usedPrecision,
