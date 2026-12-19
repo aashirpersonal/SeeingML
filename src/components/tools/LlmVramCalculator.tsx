@@ -4039,7 +4039,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 >
                   <rect width="116" height="20" rx="6" fill="var(--color-domain-6)" />
                   <text x="58" y="13.5" textAnchor="middle" fill="#ffffff" fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    OOM @ {formatContextLabel(cliffSeries.activeCliffTokens)}
+                    Max fit {formatContextLabel(cliffSeries.activeCliffTokens)}
                   </text>
                 </g>
               </g>

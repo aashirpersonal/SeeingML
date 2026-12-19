@@ -17,16 +17,23 @@ import {
   type DeviceBudget,
 } from './residentMemory';
 import type { WeightBuckets } from './weights';
-import { estimateWorkspaceBytes } from './workspace';
+import { llamaCacheLength, planLlamaWorkspace, LLAMA_UBATCH } from './llamaWorkspace';
 
-// llama.cpp 7b923e60af99239b876f33c192b736623ab573cf, single sequence.
-// src/llama-context.cpp caps n_ubatch *before* padding n_ctx. Physical
-// microbatch, cache positions and the number of requests are distinct.
-export const LLAMA_BATCH = 2048;
-export const LLAMA_UBATCH = 512;
-export const llamaCacheLength = (n: number) => Math.ceil(n / 256) * 256;
-
-export function llamaCacheIssue(model: DenseArchitecture, precision?: KvPrecisionId) {
+export function llamaPlanIssue(model: DenseArchitecture, precision?: KvPrecisionId) {
+  if (
+    uniformAttention(model) &&
+    ![
+      model.vocabSize,
+      model.intermediateSize,
+      model.numHeads * model.headDim,
+      model.hiddenDim,
+    ].every(
+      (width) =>
+        width > 0 && Number.isSafeInteger(width) && Number.isSafeInteger(width * 16 * LLAMA_UBATCH),
+    )
+  ) {
+    return 'Invalid dimensions for llama.cpp graph or output buffers.';
+  }
   if (
     uniformAttention(model) &&
     (precision === 'q4' || precision === 'q8') &&
@@ -83,23 +90,6 @@ export function llamaWeightLayout(weights: WeightBuckets, tied: boolean) {
   return { total, repeating, input, shared, output: tied ? nonBlock : nonBlock - input, padding };
 }
 
-export function llamaWorkspaceBytes(
-  model: DenseArchitecture,
-  length: number,
-  executors: number,
-  baseGiB: number,
-) {
-  return estimateWorkspaceBytes({
-    layers: model.layers,
-    hiddenDim: model.hiddenDim,
-    contextLength: Math.min(length, LLAMA_UBATCH),
-    batchSize: 1,
-    executors,
-    baseBytes: baseGiB * GIB,
-    serving: false,
-  });
-}
-
 interface SingleRequest {
   readonly model: DenseArchitecture;
   readonly weights: WeightBuckets;
@@ -121,14 +111,14 @@ export function llamaGpuLayerFlag(layers: number, cpu: number) {
 /** Fixed one-card placement. Only the prefix of CPU transformer blocks moves
  * with the slider. Their cache stays local. No simulated GPU-to-host paging.
  * Reserve the full estimated GPU workspace while any layers run there.
- * Host staging and extra CPU scratch in a mixed graph remain unknown. */
+ * Host staging and scratch beyond the graph estimate remain unknown. */
 export function planSingleLlama(req: SingleRequest) {
   const { model, weights, budget, contextLength, baseGiB } = req;
   if (
     budget.pool !== 'discrete' ||
     !uniformAttention(model) ||
     weights.sparseTableGB ||
-    llamaCacheIssue(model, req.precision)
+    llamaPlanIssue(model, req.precision)
   )
     return null;
   const w = llamaWeightLayout(weights, model.tieWordEmbeddings);
@@ -145,12 +135,12 @@ export function planSingleLlama(req: SingleRequest) {
         w.repeating -
         prefix(k) +
         (req.padded ? w.padding(k, blocks, true) : 0);
-  const gpuRequired = (k: number, n: number) =>
+  const workspaceAt = (k: number, n: number) =>
+    planLlamaWorkspace(model, n, baseGiB, k === blocks ? [] : [blocks - k]);
+  const gpuRequired = (k: number, n: number, work = workspaceAt(k, n)) =>
     k === blocks
       ? 0
-      : gpuWeights(k) +
-        (blocks - k) * cache.perLayerAt(n, req.padded) +
-        llamaWorkspaceBytes(model, n, 1, baseGiB);
+      : gpuWeights(k) + (blocks - k) * cache.perLayerAt(n, req.padded) + work.deviceBytes;
   // Check exact bytes instead of rounding the overflow into a layer count.
   // Each additional CPU block removes its own KV as well as its weights.
   let low = 0,
@@ -168,29 +158,30 @@ export function planSingleLlama(req: SingleRequest) {
   const gpu = blocks - cpu;
   const hostWeights = gpu === 0 ? w.total : w.input + prefix(cpu) + (cpu > 0 ? w.shared : 0);
   const hostCache = (n: number) => cache.hostTables + cpu * cache.perLayerAt(n);
-  const hostWorkspace = (n: number) => (gpu === 0 ? llamaWorkspaceBytes(model, n, 1, 0.25) : 0);
+  const workspace = workspaceAt(cpu, contextLength);
   const host = evaluateHostMemory(
     req.hostGiB,
     hostWeights / GIB,
     hostCache(contextLength) / GIB,
-    hostWorkspace(contextLength) / GIB,
+    workspace.host.totalBytes / GIB,
   );
   const memory = evaluateResidentMemory(
     budget,
     {
       weightsBytes: gpuWeights(cpu),
       cacheBytes: gpu * cache.perLayerAt(contextLength, req.padded),
-      workspaceBytes: gpu === 0 ? 0 : llamaWorkspaceBytes(model, contextLength, 1, baseGiB),
+      workspaceBytes: workspace.deviceBytes,
     },
     host.requiredBytes,
   );
-  const maxContext = largestFittingContext(
-    2_097_152,
-    (n) =>
-      gpuRequired(cpu, n) <= budget.usableBytes &&
+  const maxContext = largestFittingContext(2_097_152, (n) => {
+    const work = workspaceAt(cpu, n);
+    return (
+      gpuRequired(cpu, n, work) <= budget.usableBytes &&
       (host.usableBytes === null ||
-        hostWeights + hostCache(n) + hostWorkspace(n) <= host.usableBytes),
-  );
+        hostWeights + hostCache(n) + work.host.totalBytes <= host.usableBytes)
+    );
+  });
   const status: 'oom' | 'fit' | 'tight' =
     host.status === 'oom' || memory.status === 'oom'
       ? 'oom'
@@ -200,6 +191,7 @@ export function planSingleLlama(req: SingleRequest) {
   return {
     memory,
     host,
+    workspace,
     status,
     maxContext,
     minimumHostLayers,

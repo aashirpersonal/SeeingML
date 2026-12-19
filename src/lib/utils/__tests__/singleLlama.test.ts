@@ -144,7 +144,9 @@ test('quantized KV includes one rotation pair per block and a separate host tabl
 
 test('a fixed layer split checks host cache at every candidate context', () => {
   const layers = 8;
-  const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32;
+  // A nonfinal CPU block needs the full mask, residual, gate, up and GLU.
+  const workspace = 512 * (2 * 8192 + 4 * (4096 + 3 * 14336)) + 4 * 128256;
+  const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32 + workspace;
   const patch = {
     offloadLayers: layers,
     hostRamGB: 16,
@@ -156,7 +158,7 @@ test('a fixed layer split checks host cache at every candidate context', () => {
   assert.equal(exact.hostMemory?.marginBytes, 0);
   assert.equal(exact.status, 'tight');
   assert.equal(over.status, 'oom');
-  assert.equal(over.hostMemory?.marginBytes, -8_388_608);
+  assert.equal(over.hostMemory?.marginBytes, -8_388_608 - 256 * 512 * 2);
   assert.equal(over.maxSafeContextTokens, 8192);
   assert.equal(
     buildContextCliffSeries({ ...state, ...patch, contextLength: 8193 }, over).activeCliffTokens,
@@ -185,7 +187,11 @@ test('a custom one-card transfer retains host OS reserves or stays in the Lab', 
     const next = calculateVramBreakdown(restored.state);
     assert.equal(next.status, 'oom');
     assert.deepEqual(next.hostMemory, sim.hostMemory);
-    assert.equal(next.maxSafeContextTokens, 47360);
+    // The fixed 23 CPU blocks consume cache plus a host mask on each new page.
+    const fixed = input + (23 * repeating) / 32 + 512 * 4 * (4096 + 3 * 14336) + 128256 * 4;
+    const limit = 256 * Math.floor((14.5 * GiB - fixed) / (256 * ((23 * kv) / 32 + 1024)));
+    assert.equal(limit, 46080);
+    assert.equal(next.maxSafeContextTokens, limit);
   }
 });
 
@@ -293,7 +299,8 @@ test('Auto with no GPU blocks reports CPU placement, preserves RAM and never inv
       offloadMode: 'auto',
       contextLength: 8192,
     });
-    const hostBytes = 16_060_000_000 + 8192 * kv + Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32);
+    const hostBytes =
+      16_060_000_000 + 8192 * kv + Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32) + 128256 * 4;
     assert.equal(sim.status, hostRamGB === 16 ? 'oom' : 'fit');
     assert.equal(sim.resolvedOffloadMode, 'cpu_only');
     assert.equal(sim.parallelismMode, 'cpu_only');

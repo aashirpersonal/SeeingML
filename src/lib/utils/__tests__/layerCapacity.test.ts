@@ -58,7 +58,7 @@ test('two 3090s partition Llama 3.3 70B by layer, with CPU input and GPU output'
   assert.equal(sim.engineCompatible, true);
   assert.equal(sim.status, 'tight');
   const placement = classifyRigPlacement(sim);
-  assert.equal(placement.ramUsedGB, 0.59);
+  assert.equal(placement.ramUsedGB, 0.62);
   assert.match(placement.shortSummary, /input embedding/);
   assert.deepEqual(sim.usedSlotIndices, [0, 1]);
   const plan = sim.devicePlan;
@@ -149,10 +149,14 @@ test('forcing an unequal pair retains both executors across the greedy placement
       64,
     );
     assert.ok(plan.devices.every((d) => d.layerCount > 0));
-    assert.equal(
-      plan.workspaceBytes,
-      Math.round((2 * 0.45 + 64 * 0.008) * GiB + 512 * 5120 * 8 * 0.32),
-    );
+    // The smaller shard still needs a complete attention/FFN graph.
+    const legacy = Math.round((2 * 0.45 + 64 * 0.008) * GiB + 512 * 5120 * 8 * 0.32);
+    const first = Math.round(0.45 * GiB + ((legacy - 0.9 * GiB) * plan.devices[0].layerCount) / 64);
+    const floor = 512 * (2 * contextLength + 4 * (5120 + 3 * 25600));
+    const second = Math.max(legacy - first, Math.round(0.9 * GiB) - Math.round(0.45 * GiB) + floor);
+    assert.equal(plan.devices[0].memory.allocations.workspaceBytes, first);
+    assert.equal(plan.devices[1].memory.allocations.workspaceBytes, second);
+    assert.equal(plan.workspaceBytes, first + second);
     assert.equal(
       plan.devices.reduce((a, d) => a + d.memory.requiredBytes, 0),
       plan.requiredBytes,
@@ -186,14 +190,15 @@ test('a tied token matrix appears once on the host and once on the output device
     utilization: 0.9,
   } as const;
   const inputBytes = 128_256 * 4096 * 2;
+  const buffers = 512 * (8192 * 2 + 4096 * 4 + 24) + 4 + 128256 * 4;
   for (const margin of [-1, 0, 1]) {
-    const plan = planDenseDevices({ ...recipe, hostGiB: (inputBytes + margin) / GiB });
+    const plan = planDenseDevices({ ...recipe, hostGiB: (inputBytes + buffers + margin) / GiB });
     assert.ok(plan);
     assert.equal(plan.hostWeightsBytes, inputBytes);
     assert.equal(plan.host?.marginBytes, margin);
     assert.equal(plan.weightsBytes, 16_060_000_000);
     assert.ok(plan.marginBytes > 0);
     assert.equal(plan.status, margin < 0 ? 'oom' : 'tight');
-    assert.equal(plan.maxContext === 0, margin < 0);
+    assert.equal(plan.maxContext, margin < 0 ? 7936 : 8192);
   }
 });

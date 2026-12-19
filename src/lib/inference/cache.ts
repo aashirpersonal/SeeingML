@@ -29,6 +29,8 @@ interface CacheProfile {
 
 export type DenseArchitecture = CacheProfile & {
   readonly hiddenDim: number;
+  readonly vocabSize: number;
+  readonly intermediateSize: number;
   readonly isMoE: boolean;
   readonly tieWordEmbeddings: boolean;
 };

@@ -1,0 +1,150 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  DEFAULT_CALCULATOR_STATE,
+  MODEL_PRESETS,
+  buildContextCliffSeries,
+  calculateVramBreakdown,
+} from '../llmVramEngine';
+import { simulateRigRun } from '../rigPhysicsEngine';
+
+const model = MODEL_PRESETS.find((m) => m.id === 'llama-3.1-8b')!;
+const GiB = 2 ** 30;
+const state = {
+  ...DEFAULT_CALCULATOR_STATE,
+  modelId: model.id,
+  gpuId: 'tesla-v100-32',
+  quantId: 'q8_0',
+  gpuReserveGiB: 0.2,
+  hostRamGB: 64,
+  hostReserveGiB: 1.5,
+  contextLength: 16128,
+} as const;
+const input = (cells: number, rows: number) => 2 * cells * rows + rows * (4096 * 4 + 24) + 4;
+const output = 128256 * 4;
+
+test('fixed CLI at 16,128 cells separates one host output, graph and runtime in both tools', () => {
+  const calc = calculateVramBreakdown(state);
+  const lab = simulateRigRun(
+    {
+      gpus: [{ gpuId: state.gpuId }],
+      hostRamGB: 64,
+      cpuFamilyId: 'ryzen_7000_9000',
+      osEnv: 'linux_headless',
+      storageTier: 'nvme4',
+    },
+    model,
+    {
+      engineId: 'llamacpp',
+      quantId: 'q8_0',
+      kvPrecisionId: 'fp16',
+      contextLength: 16128,
+      batchSize: 1,
+      speculativeMode: 'off',
+      offloadMode: 'vram_only',
+    },
+  );
+  const p = calc.singleLlama!;
+  assert.deepEqual(lab.singleLlama, p);
+  assert.equal(p.host.workspaceBytes, input(16128, 512) + output);
+  const w = p.workspace;
+  assert.equal(w.hostOutputBytes, 513024);
+  assert.equal(w.projectionBytes, 529408);
+  assert.equal(w.maskBytes, 16515072);
+  assert.equal(w.devices[0].graphFloorBytes, 16515072 + 512 * 4 * (4096 + 3 * 14336));
+  assert.equal(w.devices[0].runtimeReserveBytes, 483183821);
+  assert.equal(w.devices[0].graphEstimateBytes, 280246616);
+  assert.equal(w.devices[0].totalBytes, 763430437);
+  assert.equal(p.memory.allocations.workspaceBytes, w.devices[0].totalBytes);
+  assert.equal(p.host.stagingBytes, null);
+});
+
+test('the host mask grows on a new page, including when all blocks fit on the GPU', () => {
+  for (const gpuCount of [1, 2]) {
+    const base = { ...state, contextLength: 8192, gpuCount };
+    const host = calculateVramBreakdown(base).hostMemory!;
+    const required = host.weightsBytes + input(8192, 512) + output;
+    for (const margin of [-1, 0, 1]) {
+      const setup = { ...base, hostRamGB: 16, hostReserveGiB: 16 - (required + margin) / GiB };
+      const exact = calculateVramBreakdown(setup);
+      const over = calculateVramBreakdown({ ...setup, contextLength: 8193 });
+      assert.equal(exact.hostMemory?.marginBytes, margin);
+      assert.equal(exact.status, margin < 0 ? 'oom' : 'tight');
+      assert.equal(over.hostMemory?.marginBytes, margin - 262144);
+      assert.equal(over.maxSafeContextTokens, margin < 0 ? 7936 : 8192);
+      assert.doesNotMatch(over.verdict, /regardless of context/);
+      const fix = over.smartFixes.find((x) => x.id === 'host-context');
+      assert.equal(fix?.patch.contextLength, over.maxSafeContextTokens);
+      assert.equal(calculateVramBreakdown({ ...setup, ...fix!.patch }).status, 'tight');
+    }
+  }
+});
+
+test('the causal batch cap precedes padding and graph tensors grow beyond the legacy allowance', () => {
+  for (const n of [256, 257, 511, 512, 513, 2047, 2048, 2049, 131072]) {
+    const p = calculateVramBreakdown({ ...state, contextLength: n, hostRamGB: 0 }).singleLlama!;
+    const w = p.workspace;
+    assert.equal(w.batchTokens, Math.min(n, 2048));
+    assert.equal(w.microbatchTokens, Math.min(n, 512));
+    assert.equal(w.hostInputBytes, input(Math.ceil(n / 256) * 256, Math.min(n, 512)));
+    assert.equal(p.host.status, 'unknown');
+    assert.equal(p.host.marginBytes, null);
+  }
+  const setup = { ...state, gpuCount: 2, contextLength: 131072 };
+  const calc = calculateVramBreakdown(setup);
+  const plan = calc.devicePlan!;
+  const floor = 2 * 131072 * 512 + 4 * 512 * (4096 + 3 * 14336);
+  assert.equal(plan.workspaceBytes, Math.round(0.9 * GiB) + 2 * floor);
+  assert.equal(plan.host?.workspaceBytes, input(131072, 512) + output);
+  assert.equal(plan.workspace?.devices.length, 2);
+  assert.equal(
+    plan.devices.reduce((s, d) => s + d.memory.allocations.workspaceBytes, 0),
+    plan.workspaceBytes,
+  );
+  const point = buildContextCliffSeries(setup, calc).points.find(
+    (p) => p.contextTokens === 131072,
+  )!;
+  assert.equal(point.activeTotalGB, Number((plan.requiredBytes / GiB).toFixed(2)));
+});
+
+test('a long custom context prices the per-page graph growth at a single-GPU byte boundary', () => {
+  // Deliberately extend this synthetic profile beyond the stock model limit.
+  const contextLength = 262144;
+  const cfg = {
+    ...state,
+    modelId: 'custom',
+    customModel: { ...model, maxContext: 524288 },
+    gpuId: 'rtx-a6000-48',
+    contextLength,
+  };
+  const graph = 512 * (contextLength * 2 + 4 * (4096 + 3 * 14336));
+  const needed = 7973704888 + 131072 * contextLength + Math.round(0.45 * GiB) + graph;
+  for (const margin of [-1, 0, 1]) {
+    const candidate = { ...cfg, gpuReserveGiB: 48 - (needed + margin) / GiB };
+    const b = calculateVramBreakdown(candidate);
+    const p = b.singleLlama!;
+    assert.equal(p.workspace.devices[0].graphEstimateBytes, graph);
+    assert.equal(p.memory.marginBytes, margin);
+    assert.equal(p.minimumHostLayers, margin < 0 ? 1 : 0);
+    assert.equal(p.maxContext, margin < 0 ? contextLength - 256 : contextLength);
+    assert.equal(b.status, margin < 0 ? 'oom' : 'tight');
+    const over = calculateVramBreakdown({ ...candidate, contextLength: contextLength + 1 });
+    assert.equal(over.residentMemory?.marginBytes, margin - 256 * (131072 + 2 * 512));
+  }
+});
+
+test('invalid custom output and feed-forward sizes cannot produce a fixed llama.cpp command', () => {
+  for (const field of ['intermediateSize', 'vocabSize']) {
+    const b = calculateVramBreakdown({
+      ...state,
+      modelId: 'custom',
+      customModel: { ...model, [field]: Number.MAX_SAFE_INTEGER },
+    });
+    assert.equal(b.singleLlama, null);
+    assert.match(b.unsupportedReason ?? '', /dimensions/);
+    assert.doesNotMatch(b.runCommand, /llama-cli /);
+  }
+});

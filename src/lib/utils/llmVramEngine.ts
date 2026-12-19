@@ -18,8 +18,9 @@ import {
 } from '../inference/residentMemory';
 import { fixedLlamaFlags, fixedLlamaModel } from './llamaLaunch';
 import {
-  llamaCacheIssue, llamaCacheLayout, llamaGpuLayerFlag, llamaWorkspaceBytes, planSingleLlama, type SingleLlamaPlan,
+  llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
+import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
@@ -3062,7 +3063,7 @@ function buildSmartFixes(
     const limit = breakdown.maxVramContextTokens;
     if (limit >= 256 && limit < state.contextLength) {
       considerFix('host-context', () => `Trim context to ${limit} tokens`,
-        'Reduce the cache on the host and GPU.', { contextLength: limit });
+        'Check the shorter context against both memory budgets.', { contextLength: limit });
     }
     return candidates;
   }
@@ -4257,7 +4258,7 @@ function calculateVramBreakdownInternal(
     : null;
   const rankError = isServingInference && !gpu.isUnified ? tensorIssue(model, effectiveGpuCount) : null;
   const cacheError = state.mode === 'inference' && state.runtime === 'llamacpp'
-    ? llamaCacheIssue(model, state.kvPrecisionId) : null;
+    ? llamaPlanIssue(model, state.kvPrecisionId) : null;
   const boardError = state.mode === 'inference' ? boardIssue(gpu) : null;
   const artifactError = ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
     (model.gguf && effectiveGpuCount > 1 && (gpu.isCpuOnly || gpu.isUnified || clampedOffload || effectiveGpuCount > model.layers)
@@ -4549,7 +4550,7 @@ function calculateVramBreakdownInternal(
             ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (streamed ~${formatContextLabel(maxVramContextTokens)}, ${diskBoundTag})`
             : isActiveKvStream
               ? `model native cap ${formatContextLabel(maxSafeContextTokens)} (RAM-streamed KV ~${formatContextLabel(maxVramContextTokens)})`
-              : `model native cap ${formatContextLabel(maxSafeContextTokens)} (VRAM allows ~${formatContextLabel(maxVramContextTokens)})`
+              : `model native cap ${formatContextLabel(maxSafeContextTokens)} (memory allows ~${formatContextLabel(maxVramContextTokens)})`
           : isKvStreamNvmeBound
             ? `room for ~${formatContextLabel(maxSafeContextTokens)} max context (${diskBoundTag})`
             : `room for ~${formatContextLabel(maxSafeContextTokens)} max context`;
@@ -4635,21 +4636,16 @@ function calculateVramBreakdownInternal(
     } else {
       verdict += ` GPU ${index + 1} limits this split (${need} of ${available} GiB).`;
     }
-    if (devicePlan.hostWeightsBytes) {
-      verdict += ` The input embedding needs ${round2(devicePlan.hostWeightsBytes / GIB)} GiB of host RAM.`;
-    }
   }
   if (singleLlama && !singleLlama.gpuLayers) {
     verdict = `All layers run on the CPU. The estimate requires ${round2(requiredHostRamGB)} GiB of host RAM.`;
-  } else if (singleLlama && !singleLlama.hostLayers) {
-    verdict += ` The input embedding uses ${round2(singleLlama.inputBytes / GIB)} GiB of host RAM.`;
+  } else if (devicePlan?.host || (singleLlama && !singleLlama.hostLayers)) {
+    verdict += ` The input embedding and buffers need ${round2(requiredHostRamGB)} GiB of host RAM.`;
   }
   if (hostMemory?.status === 'oom') {
     const short = round2(Math.abs(hostMemory.marginBytes!) / GIB) || '<0.01';
-    verdict = devicePlan?.hostWeightsBytes || (singleLlama && !singleLlama.hostLayers)
-      ? `Host RAM is ${short} GiB short. Fixed host allocations need ${round2(hostMemory.requiredBytes / GIB)} GiB regardless of context length.`
-      : `Host RAM is ${short} GiB short. The host allocations need ${round2(hostMemory.requiredBytes / GIB)} GiB.`;
-    if (singleLlama && singleLlama.hostLayers > 0) {
+    verdict = `Host RAM is ${short} GiB short. The host allocations need ${round2(hostMemory.requiredBytes / GIB)} GiB.`;
+    if (singleLlama || devicePlan?.host) {
       verdict += maxSafeContextTokens >= 256
         ? ` This split supports up to ${maxSafeContextTokens} tokens.`
         : ' This split needs more host memory or a smaller model.';
@@ -4866,11 +4862,13 @@ export function buildContextCliffSeries(
 
   const layerLayout = breakdown.singleLlama || breakdown.devicePlan?.kind === 'layer'
     ? llamaCacheLayout(model, state.kvPrecisionId) : null;
+  const layerCounts = breakdown.singleLlama
+    ? (breakdown.singleLlama.gpuLayers ? [breakdown.singleLlama.gpuLayers] : [])
+    : breakdown.devicePlan?.devices.map((d) => d.layerCount) ?? [];
   const points: ContextCliffPoint[] = sampleContexts.map((ctx) => {
     if (state.mode === 'inference') {
       const runtimeGB = layerLayout
-        ? breakdown.singleLlama?.gpuLayers === 0 ? 0
-          : llamaWorkspaceBytes(model, ctx, effectiveGpuCount, getInferenceEngine(state.runtime).vramRuntimeOverheadGB) / GIB
+        ? planLlamaWorkspace(model, ctx, getInferenceEngine(state.runtime).vramRuntimeOverheadGB, layerCounts).deviceBytes / GIB
         : estimateInferenceRuntimeGB(
         model,
         ctx,

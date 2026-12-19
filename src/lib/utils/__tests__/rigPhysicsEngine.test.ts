@@ -1071,7 +1071,8 @@ test('12. Dense RAM shortfalls are hard failures. Only the expert spill model ad
   assert.equal(res405.maxSafeContextTokens, 0);
   // Input + 124/126 of the repeating weights at 4.85 bpw + 124 KV blocks of 16 MiB.
   assert.equal(res405.offloadLayersUsed, 124);
-  assert.equal(res405.hostMemory?.marginBytes, -231_683_817_171);
+  const buffers = (h: number, f: number) => 512 * (2 * 4096 + 4 * (h + 3 * f)) + 128256 * 4;
+  assert.equal(res405.hostMemory?.marginBytes, -231_683_817_171 - buffers(16384, 53248));
   assert.equal(res405.nvmeExpertSpillGB, 0);
   assert.equal(res405.latencyWaterfall.ssdSpillMs, 0);
   assert.ok(res405.warnings.some((w) => /Host RAM overflow/i.test(w)));
@@ -1086,7 +1087,7 @@ test('12. Dense RAM shortfalls are hard failures. Only the expert spill model ad
   });
   assert.equal(res70.status, 'oom');
   assert.equal(res70.offloadLayersUsed, 70);
-  assert.equal(res70.hostMemory?.marginBytes, -26_846_958_331);
+  assert.equal(res70.hostMemory?.marginBytes, -26_846_958_331 - buffers(8192, 28672));
   assert.equal(res70.nvmeExpertSpillGB, 0);
   assert.equal(res70.latencyWaterfall.ssdSpillMs, 0);
 

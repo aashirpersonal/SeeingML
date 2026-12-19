@@ -18,7 +18,7 @@ import {
 } from '../inference/residentMemory';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
-import { llamaCacheIssue, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
+import { llamaPlanIssue, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { fixedLlamaFlags, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
@@ -3182,7 +3182,7 @@ export function simulateRigRun(
     (model.gguf && requestedSpecMode !== 'off' ? 'Speculative decoding requires a separate verified artifact.' : null);
   const unsupportedFormat = artifactError ?? expertModeError ?? modelIssue(engine.id, model.isMoE) ??
     formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId) ??
-    (engine.id === 'llamacpp' ? llamaCacheIssue(model, config.kvPrecisionId) : null);
+    (engine.id === 'llamacpp' ? llamaPlanIssue(model, config.kvPrecisionId) : null);
   if (unsupportedFormat) warnings.push(unsupportedFormat);
 
   // 2. Validate speculative decoding eligibility & compute head VRAM footprint BEFORE sizing hotExpertCacheGB
@@ -3952,10 +3952,8 @@ export function simulateRigRun(
   if (hostMemory?.status === 'oom' || (resolvedOffloadMode === 'vram_only' &&
       Math.round(ramStreamedKvGB * GIB) > Math.floor(topology.usableHostRamGB * GIB))) {
     hostRamOom = true;
-    warnings.push(singleLlama
-      ? 'Host RAM overflow. The input, CPU weights and local cache exceed usable memory.'
-      : devicePlan?.hostWeightsBytes
-      ? 'Host RAM cannot hold the input embedding. Reducing context will not change its size.'
+    warnings.push(singleLlama || devicePlan?.host
+      ? 'Host RAM overflow. The host weights, cache and workspace exceed usable memory.'
       : 'Host RAM cannot hold the offloaded layers and streamed cache at this context.');
   }
   const totalVramUsedGB = round2(
@@ -4591,7 +4589,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
     kind: 'ram_offload',
     badgeLabel: 'RAM Layer Offload',
     shortSummary: sim.singleLlama
-      ? `${sim.offloadLayersUsed}/${sim.model.layers} layers run on the CPU. Host weights and cache need ${ramUsedGB} GiB.`
+      ? `${sim.offloadLayersUsed}/${sim.model.layers} layers run on the CPU. Host weights, cache and workspace need ${ramUsedGB} GiB.`
       : `Offloads ${sim.offloadLayersUsed}/${sim.model.layers} layers (${round1(sim.coldExpertsGB)} GB) to ${ramGenLabel} host RAM.`,
     tableShortName,
     isCoreInVram: false,

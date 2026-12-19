@@ -19,13 +19,13 @@ import {
 } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
 import type { WeightBuckets } from './weights';
+import { llamaWeightLayout, llamaCacheLayout, llamaPlanIssue } from './llamaLayers';
 import {
-  llamaWeightLayout,
-  llamaCacheLayout,
-  llamaWorkspaceBytes,
   llamaCacheLength,
-  llamaCacheIssue,
-} from './llamaLayers';
+  llamaWorkspaceAllowance,
+  planLlamaWorkspace,
+  type LlamaWorkspace,
+} from './llamaWorkspace';
 import { usesPaddedBuffers } from './llamaAllocation';
 
 interface Device {
@@ -67,6 +67,7 @@ export interface DevicePlan {
   readonly replicatedProjectionBytes: number;
   readonly weightsBytes: number;
   readonly cacheBytes: number;
+  readonly workspace: LlamaWorkspace | null;
   readonly workspaceBytes: number;
   readonly requiredBytes: number;
   readonly usableBytes: number;
@@ -176,7 +177,7 @@ export function planDenseDevices(req: Request): DevicePlan | null {
       (engine.id !== 'llamacpp' ||
         batchSize !== 1 ||
         count > model.layers ||
-        llamaCacheIssue(model, req.precision))) ||
+        llamaPlanIssue(model, req.precision))) ||
     (tensor && tensorIssue(model, count))
   )
     return null;
@@ -202,9 +203,6 @@ export function planDenseDevices(req: Request): DevicePlan | null {
 
   const layerCache = tensor ? null : llamaCacheLayout(model, req.precision);
   const hostWeightsBytes = tensor ? 0 : input;
-  const host = layerCache
-    ? evaluateHostMemory(req.hostGiB, input / GIB, layerCache.hostTables / GIB)
-    : null;
   const kvHeads =
     model.attentionType === 'mqa'
       ? 1
@@ -237,21 +235,9 @@ export function planDenseDevices(req: Request): DevicePlan | null {
           }).allocatedBytes,
         );
 
-  // One executor base per card, plus a single scratch and layer-buffer budget
-  // shared by rank (TP) or by the number of local repeating blocks (layer).
+  // Choose a candidate with the inherited split policy. Evaluate the graph
+  // on each resulting executor before deciding whether the split fits.
   const base = engine.vramRuntimeOverheadGB * GIB;
-  const workspaceAt = (n: number) =>
-    layerCache
-      ? llamaWorkspaceBytes(model, n, count, engine.vramRuntimeOverheadGB)
-      : estimateWorkspaceBytes({
-          layers: model.layers,
-          hiddenDim: model.hiddenDim,
-          contextLength: n,
-          batchSize,
-          executors: count,
-          baseBytes: base,
-          serving: tensor,
-        });
   const counts = tensor
     ? devices.map(() => model.layers)
     : chooseLayers(
@@ -259,10 +245,41 @@ export function planDenseDevices(req: Request): DevicePlan | null {
         budgets.map((b) => b.usableBytes),
         model.layers,
         base + shared,
-        (repeating + cacheAt(contextLength) + workspaceAt(contextLength) - base * count) /
+        (repeating +
+          cacheAt(contextLength) +
+          llamaWorkspaceAllowance(model, contextLength, count, engine.vramRuntimeOverheadGB) -
+          base * count) /
           model.layers,
         output,
       );
+
+  const workspaceAt = (n: number) => {
+    const detail = layerCache
+      ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, counts)
+      : null;
+    const total =
+      detail?.deviceBytes ??
+      estimateWorkspaceBytes({
+        layers: model.layers,
+        hiddenDim: model.hiddenDim,
+        contextLength: n,
+        batchSize,
+        executors: count,
+        baseBytes: base,
+        serving: true,
+      });
+    return { detail, total };
+  };
+  const work = workspaceAt(contextLength);
+  const host =
+    layerCache && work.detail
+      ? evaluateHostMemory(
+          req.hostGiB,
+          input / GIB,
+          layerCache.hostTables / GIB,
+          work.detail.host.totalBytes / GIB,
+        )
+      : null;
 
   // Freeze placement before searching. Increasing the context cannot silently
   // move a block, drop a device or change a command.
@@ -290,23 +307,20 @@ export function planDenseDevices(req: Request): DevicePlan | null {
     return {
       slotIndex: d.slotIndex,
       layerCount: counts[i],
-      memoryAt: (cache: number, workspace: number) =>
+      memoryAt: (cache: number, work: ReturnType<typeof workspaceAt>) =>
         evaluateResidentMemory(budgets[i], {
           weightsBytes,
           cacheBytes: tensor ? equalPart(cache, count, i) : byLayer(cache) + extraCache,
-          workspaceBytes: tensor
-            ? equalPart(workspace, count, i)
-            : Math.round(base * (i + 1) + ((workspace - base * count) * last) / model.layers) -
-              Math.round(base * i + ((workspace - base * count) * first) / model.layers),
+          workspaceBytes: work.detail?.devices[i].totalBytes ?? equalPart(work.total, count, i),
         }),
     };
   });
   const baseCache = cacheAt(contextLength);
-  const workspaceBytes = workspaceAt(contextLength);
+  const workspaceBytes = work.total;
   const rows = shards.map((s) => ({
     slotIndex: s.slotIndex,
     layerCount: s.layerCount,
-    memory: s.memoryAt(baseCache, workspaceBytes),
+    memory: s.memoryAt(baseCache, work),
   }));
   const cacheBytes = rows.reduce((sum, r) => sum + r.memory.allocations.cacheBytes, 0);
   const limiting = rows.reduce((a, b) => (a.memory.marginBytes <= b.memory.marginBytes ? a : b));
@@ -321,14 +335,18 @@ export function planDenseDevices(req: Request): DevicePlan | null {
       : host?.status === 'tight' || rows.some((r) => r.memory.status === 'tight')
         ? 'tight'
         : 'fit';
-  const maxContext =
-    host?.status === 'oom'
-      ? 0
-      : largestFittingContext(2_097_152, (n) => {
-          const cache = cacheAt(n);
-          const workspace = workspaceAt(n);
-          return shards.every((s) => s.memoryAt(cache, workspace).marginBytes >= 0);
-        });
+  const maxContext = largestFittingContext(2_097_152, (n) => {
+    const candidate = workspaceAt(n);
+    if (
+      host &&
+      host.usableBytes !== null &&
+      candidate.detail &&
+      host.weightsBytes + host.cacheBytes + candidate.detail.host.totalBytes > host.usableBytes
+    )
+      return false;
+    const cache = cacheAt(n);
+    return shards.every((s) => s.memoryAt(cache, candidate).marginBytes >= 0);
+  });
   return {
     kind: tensor ? 'tensor' : 'layer',
     devices: rows,
@@ -339,6 +357,7 @@ export function planDenseDevices(req: Request): DevicePlan | null {
     replicatedProjectionBytes,
     weightsBytes,
     cacheBytes,
+    workspace: work.detail,
     workspaceBytes,
     requiredBytes: weightsBytes + cacheBytes + workspaceBytes,
     usableBytes,

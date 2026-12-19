@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import { LLAMA_BATCH, LLAMA_UBATCH } from '../inference/llamaLayers';
+import { LLAMA_BATCH, LLAMA_UBATCH } from '../inference/llamaWorkspace';
 
 // A base repository and a quantization tag do not identify a GGUF artifact.
 export function fixedLlamaModel(modelId: string, quantTag: string, filename?: string) {

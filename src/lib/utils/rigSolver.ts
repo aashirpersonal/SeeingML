@@ -731,10 +731,12 @@ function formatPlacementSummary(sim: RigSimulationResult): string {
       return `across ${sim.usedSlotIndices.length} GPUs via Tensor Parallel`;
     }
     if (sim.parallelismMode === 'pipeline_split') {
-      return `packed fastest-first across ${sim.usedSlotIndices.length} GPUs`;
+      return sim.devicePlan?.host
+        ? `across ${sim.usedSlotIndices.length} GPUs with ${sim.requiredHostRamGB} GiB of host allocations`
+        : `packed fastest-first across ${sim.usedSlotIndices.length} GPUs`;
     }
     return sim.singleLlama
-      ? `with the input embedding in host RAM (${sim.requiredHostRamGB} GiB)`
+      ? `with the input embedding and buffers in host RAM (${sim.requiredHostRamGB} GiB)`
       : '100% resident in VRAM';
   }
   if (sim.resolvedOffloadMode === 'moe_cache') {
