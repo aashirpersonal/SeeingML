@@ -275,7 +275,7 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   }
   const remainingBarPx = Math.max(0, barW - fillWidthPx);
   const freeLabel = `${vm.displayFreeGB} GB free`;
-  const oomBarLabel = `+${vm.displayOverflowGB || '<0.01'} GiB OOM`;
+  const oomBarLabel = breakdown.hostMemory?.status === 'oom' ? 'Host RAM OOM' : `+${vm.displayOverflowGB || '<0.01'} GiB OOM`;
   ctx.font = '600 13.5px "JetBrains Mono", monospace';
   const freeLabelW = ctx.measureText(freeLabel).width;
   const oomLabelW = ctx.measureText(oomBarLabel).width;
@@ -509,7 +509,7 @@ function isDefaultState(state: CalculatorState): boolean {
     state.batchSize === DEFAULT_CALCULATOR_STATE.batchSize &&
     state.mode === DEFAULT_CALCULATOR_STATE.mode &&
     state.runtime === DEFAULT_CALCULATOR_STATE.runtime &&
-    !state.gpuReserveGiB &&
+    !state.gpuReserveGiB && !state.hostReserveGiB &&
     state.gpuMemUtil === DEFAULT_CALCULATOR_STATE.gpuMemUtil &&
     state.prefixCacheShare === DEFAULT_CALCULATOR_STATE.prefixCacheShare &&
     state.gpuId === DEFAULT_CALCULATOR_STATE.gpuId &&
@@ -633,6 +633,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
         const next: CalculatorState = {
           ...prev,
           ...(deviceChanged ? { gpuReserveGiB: undefined } : {}),
+          ...(deviceChanged || patch.hostRamGB !== undefined ? { hostReserveGiB: undefined } : {}),
           ...patch,
         };
         syncUrl(next);
@@ -679,6 +680,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           gpuId: 'custom',
           customGpu: nextCustom,
           gpuReserveGiB: undefined,
+          hostReserveGiB: undefined,
           ...(resetLayers ? { offloadLayers: 0, moeOffloadLayers: 0 } : {}),
           ...(nextIsCpuOrUnified
             ? { kvStreaming: false, llamaMoeCache: false }
@@ -1088,6 +1090,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
         : 'border-[var(--color-domain-4)]/50 bg-[var(--color-domain-4)] text-white';
 
   const statusBadgeText = breakdown.unsupportedReason ? 'UNSUPPORTED' :
+    breakdown.hostMemory?.status === 'oom' ? 'HOST RAM OOM' :
+    breakdown.hostMemory?.status === 'unknown' && breakdown.hostMemory.requiredBytes > 0 && breakdown.status !== 'oom'
+      ? 'GPU FITS · HOST UNKNOWN' :
     breakdown.status === 'oom'
       ? `OOM (+${breakdown.displayOverflowGB || '<0.01'} GiB)`
       : breakdown.isMoeStreamingActive
@@ -2807,6 +2812,14 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           </div>
 
           {breakdown.residentMemory && <ResidentMemoryDetails memory={breakdown.residentMemory} />}
+          {state.hostReserveGiB && state.mode === 'inference' && (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              This setup reserves {round2(state.hostReserveGiB)} GiB of host RAM for the OS.{' '}
+              <button type="button" className="underline" onClick={() => updateState({ hostReserveGiB: undefined })}>
+                Remove host reserve
+              </button>
+            </p>
+          )}
           {state.gpuReserveGiB && state.mode === 'inference' && (
             <p className="text-xs text-[var(--color-text-muted)]">
               This setup reserves {state.gpuReserveGiB} GiB for the OS and display.{' '}
@@ -2896,7 +2909,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   )}
               </div>
 
-              {breakdown.status === 'oom' && (
+              {breakdown.status === 'oom' && breakdown.overflowGB > 0 && (
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute bottom-0 top-0 z-10 border-r-2 border-dashed border-[var(--color-domain-6)]"

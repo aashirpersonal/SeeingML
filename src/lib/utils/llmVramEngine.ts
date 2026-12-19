@@ -19,6 +19,7 @@ import { ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionT
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
+import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { formatIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
@@ -336,6 +337,7 @@ export interface CalculatorState {
   readonly runtime: RuntimeEngine;
   /** Optional single-device OS/display allowance transferred from Simulation Lab. */
   readonly gpuReserveGiB?: number;
+  readonly hostReserveGiB?: number;
   readonly gpuMemUtil: number; // 0.70 - 0.98 for vLLM / SGLang / TensorRT-LLM
   readonly prefixCacheShare: number; // 0 - 0.75 shared system/RAG prefix ratio across batch > 1
   readonly loraRank: 8 | 16 | 32 | 64;
@@ -382,6 +384,7 @@ export interface VramBreakdown {
   /** Capacity status is separate from whether this exact setup can be launched. */
   readonly unsupportedReason: string | null;
   readonly residentMemory: ResidentMemory | null;
+  readonly hostMemory: HostMemory | null;
   readonly resolvedModel: ModelPreset;
   readonly resolvedGpu: GpuPreset;
   readonly nativeQuantId: QuantId;
@@ -4204,14 +4207,25 @@ function calculateVramBreakdownInternal(
   const effectiveKvForVramGB = state.mode === 'inference' ? vramKvGB : kvCacheGB;
   const totalVramGB = residentMemory
     ? residentMemory.requiredBytes / GIB
-    : gpuWeightsGB + effectiveKvForVramGB + gradientsGB + optimizerGB + activationsAndRuntimeGB;
+    : budget && !model.isMoE && ramOffloadGB > 0
+      ? (Math.round(gpuWeightsGB * GIB) + Math.round(effectiveKvForVramGB * GIB) + Math.round(runtimeOverheadGB * GIB)) / GIB
+      : gpuWeightsGB + effectiveKvForVramGB + gradientsGB + optimizerGB + activationsAndRuntimeGB;
   const utilizationPct = (totalVramGB / cap.usableGB) * 100;
   const overflowGB = Math.max(0, totalVramGB - cap.usableGB);
   const headroomGB = Math.max(0, cap.usableGB - totalVramGB);
 
-  const status: FitStatus =
+  const fixedSplit = budget && !gpu.isUnified && !model.isMoE && !offloadedTableGB &&
+    !unsupportedReason && (clampedOffload > 0 || (state.kvStreaming && state.runtime === 'llamacpp'));
+  const hostMemory = fixedSplit
+    ? evaluateHostMemory(
+        state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null,
+        ramOffloadGB - ramStreamedKvGB,
+        ramStreamedKvGB,
+      )
+    : null;
+  const deviceStatus: FitStatus =
     residentMemory?.status ??
-    (overflowGB > 0.01
+    ((fixedSplit ? overflowGB > 0 : overflowGB > 0.01)
       ? 'oom'
       : isMoeStreamingActive
         ? hotExpertFraction < 0.08 ||
@@ -4223,6 +4237,10 @@ function calculateVramBreakdownInternal(
           ? 'tight'
           : 'fit');
 
+  const status: FitStatus =
+    hostMemory?.status === 'oom' ? 'oom'
+    : hostMemory?.status === 'tight' && deviceStatus === 'fit' ? 'tight'
+    : deviceStatus;
   const isActiveKvStream =
     state.mode === 'inference' &&
     !gpu.isCpuOnly &&
@@ -4245,7 +4263,17 @@ function calculateVramBreakdownInternal(
         ? nonExpertWeightsGB + runtimeOverheadGB + vramReserveGB + minExpertCacheFloorGB
         : nonExpertWeightsGB + runtimeOverheadGB
       : gpuWeightsGB + runtimeOverheadGB;
-  const maxVramContextTokens = isActiveKvStream
+  const maxVramContextTokens = hostMemory && budget
+    ? splitContextLimit({
+        ceiling: Math.max(1048576, model.maxContext),
+        deviceBytes: budget.usableBytes,
+        deviceWeightsGiB: gpuWeightsGB,
+        host: hostMemory,
+        residentTokens: state.kvStreaming ? STRATA_KV_RESIDENT_TOKENS : Math.max(1048576, model.maxContext),
+        cacheGiBAt: (ctx) => cacheAt(ctx).allocatedBytes / GIB,
+        workspaceGiBAt: (ctx) => estimateInferenceRuntimeGB(model, ctx, state.batchSize, 1, state.runtime, false),
+      })
+    : isActiveKvStream
     ? 1048576
     : residentMemory
       ? residentContextLimit(
@@ -4358,10 +4386,10 @@ function calculateVramBreakdownInternal(
     : Math.round(CPU_DDR_BANDWIDTH_GBS * ramSpec.bwScale);
 
   // Preserve two decimals for the resident ledger, including when the workload exceeds its budget.
-  const displayOverflowGB = residentMemory
+  const displayOverflowGB = residentMemory || hostMemory
     ? round2(overflowGB)
     : status === 'oom' ? round1(Math.max(0.1, Math.ceil(overflowGB * 10 - 1e-9) / 10)) : 0;
-  const displayTotalVramGB = residentMemory
+  const displayTotalVramGB = residentMemory || hostMemory
     ? roundedTotalVramGB
     : status === 'oom'
       ? round1(Math.max(round1(roundedTotalVramGB), cap.usableGB + displayOverflowGB))
@@ -4477,6 +4505,13 @@ function calculateVramBreakdownInternal(
     verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${displayTotalVramGB} / ${capLabel}), training ${trainableStr} params (incl. ${round1(roundedRuntimeGB)} GB ${runtimeLabel}).${cpuTrainNote}`;
   }
 
+  if (hostMemory?.status === 'oom') {
+    const short = round2(Math.abs(hostMemory.marginBytes!) / GIB) || '<0.01';
+    verdict = `Host RAM is ${short} GiB short. The offloaded layers and cache need ${round2(hostMemory.requiredBytes / GIB)} GiB. Reduce context or keep more layers on the GPU.`;
+  } else if (hostMemory?.status === 'unknown' && hostMemory.requiredBytes > 0) {
+    verdict += ' Host RAM capacity is unknown. Only the GPU budget has been checked.';
+  }
+
   const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRunCommand(
     state,
     model,
@@ -4579,6 +4614,7 @@ function calculateVramBreakdownInternal(
     activationsAndRuntimeGB: round2(activationsAndRuntimeGB),
     trainableParamsM: round2(trainableParamsM),
     residentMemory,
+    hostMemory,
     totalVramGB: roundedTotalVramGB,
     displayTotalVramGB,
     rawGpuCapacityGB: cap.rawGB,
@@ -5212,6 +5248,7 @@ export function buildSpecCardViewModel(
 
   // 4. Status pill
   const statusText = breakdown.unsupportedReason ? 'UNSUPPORTED' :
+    breakdown.hostMemory?.status === 'oom' ? 'HOST RAM OOM' :
     breakdown.status === 'oom'
       ? `OOM OVERFLOW (+${displayOverflowGB || '<0.01'} GiB)`
       : breakdown.isMoeStreamingActive
@@ -5457,6 +5494,7 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (state.customGpu.isUnified) params.set('gunified', '1');
     if (state.customGpu.isCpuOnly) params.set('gcpu', '1');
   }
+  if (state.hostReserveGiB) params.set('hreserve', String(state.hostReserveGiB));
   if (state.gpuReserveGiB) params.set('reserve', String(state.gpuReserveGiB));
   if (state.gpuCount !== 1) params.set('gpus', String(state.gpuCount));
   if (state.clusterInterconnect !== 'auto') params.set('link', state.clusterInterconnect);
@@ -5746,6 +5784,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
     Number.isFinite(moeOffloadNum) && moeOffloadNum >= 0
       ? Math.min(resolved.layers, Math.round(moeOffloadNum))
       : 0;
+  const hostReserve = Number(params.get('hreserve'));
   const validHostRam =
     Number.isFinite(hostRamNum) && hostRamNum >= 16 && hostRamNum <= 2048
       ? Math.round(hostRamNum)
@@ -5796,6 +5835,7 @@ export function parseStateFromSearch(search: string): CalculatorState {
     llamaMoeCache: params.get('lmc') === '1',
     offloadTables: params.get('otab') === '1',
     hostRamGB: validHostRam,
+    ...(hostReserve > 0 && hostReserve < validHostRam ? { hostReserveGiB: hostReserve } : {}),
     ramType: validRamType,
     storageType: validStorageType,
     kvStreaming: params.get('kvstr') === '1',
@@ -5826,6 +5866,7 @@ export function readCalculatorSetup(search: string) {
   checkNumber('batch size', params.get('batch') ?? params.get('b'), state.batchSize);
   checkNumber('context length', params.get('ctx'), state.contextLength);
   checkNumber('device reserve', params.get('reserve'), state.gpuReserveGiB ?? 0);
+  checkNumber('host reserve', params.get('hreserve'), state.hostReserveGiB ?? 0);
   checkNumber('host RAM', params.get('hram'), state.hostRamGB);
   if (state.modelId === 'custom') {
     const model = state.customModel;

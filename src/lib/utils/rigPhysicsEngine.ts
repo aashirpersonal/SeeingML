@@ -16,6 +16,7 @@ import {
   type ResidentMemory,
 } from '../inference/residentMemory';
 import { estimateCacheBytes } from '../inference/cache';
+import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { formatIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
@@ -321,6 +322,7 @@ export interface SpeculativeResult {
 
 export interface RigSimulationResult {
   readonly residentMemory: ResidentMemory | null;
+  readonly hostMemory: HostMemory | null;
   readonly topology: ResolvedRigTopology;
   readonly model: ModelPreset;
   readonly engine: InferenceEngineSpec;
@@ -3192,7 +3194,8 @@ export function simulateRigRun(
     }).allocatedBytes / GIB;
 
   // 4. Determine effective GPU pool & engine compatibility
-  const canHostRamOffloadTable = !topology.isCpuOnlyRig && !topology.isUnifiedRig;
+  const canHostRamOffloadTable =
+    !topology.isCpuOnlyRig && !topology.isUnifiedRig && requestedOffloadMode !== 'cpu_only';
   const fullRigEligibility = topology.engineEligibility[engine.id];
 
   // Check if TP is eligible on the full rig for this model + engine
@@ -3799,6 +3802,18 @@ export function simulateRigRun(
           runtimeOverheadGB,
         )
       : null;
+  const canStreamKv = canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming;
+  const fixedSplit = slot && topology.activeGpuSlots.length === 1 && !slot.isUnified &&
+    !model.isMoE && !offloadedTableGB && !mtpHeadVramGB && engineCompatible &&
+    (resolvedOffloadMode === 'layer_offload' || (resolvedOffloadMode === 'vram_only' && canStreamKv));
+  const hostMemory = fixedSplit
+    ? evaluateHostMemory(topology.usableHostRamGB, requiredHostRamGB - ramStreamedKvGB, ramStreamedKvGB)
+    : null;
+  if (hostMemory?.status === 'oom' || (resolvedOffloadMode === 'vram_only' &&
+      Math.round(ramStreamedKvGB * GIB) > Math.floor(topology.usableHostRamGB * GIB))) {
+    hostRamOom = true;
+    warnings.push('Host RAM cannot hold the offloaded layers and streamed cache at this context.');
+  }
   const totalVramUsedGB = round2(
     residentMemory
       ? residentMemory.requiredBytes / GIB
@@ -3807,16 +3822,21 @@ export function simulateRigRun(
   const usableVramPoolGB = residentMemory
     ? round2(residentMemory.budget.usableBytes / GIB)
     : resolvedOffloadMode === 'cpu_only'
-      ? topology.totalUsableVramGB
+      ? (topology.isCpuOnlyRig ? topology.totalUsableVramGB : topology.usableHostRamGB)
       : round2(
           usedSlots.reduce(
             (acc, s) => acc + getSlotEffectiveCapGB(s, engine, config.gpuMemUtil),
             0,
           ),
         );
+  const checkExact = Boolean(hostMemory) || resolvedOffloadMode === 'cpu_only';
+  const requiredBytes = Math.round(gpuWeightsGB * GIB) + Math.round(vramKvGB * GIB) +
+    Math.round(runtimeOverheadGB * GIB) + Math.round(mtpHeadVramGB * GIB);
   const marginGB = residentMemory
     ? residentMemory.marginBytes / GIB
-    : usableVramPoolGB - totalVramUsedGB;
+    : checkExact
+      ? (Math.floor(usableVramPoolGB * GIB) - requiredBytes) / GIB
+      : usableVramPoolGB - totalVramUsedGB;
   const overflowGB = round2(Math.max(0, -marginGB));
   const headroomGB = round2(Math.max(0, marginGB));
   const utilizationPct = residentMemory
@@ -3826,9 +3846,10 @@ export function simulateRigRun(
       : 100;
 
   const isMoeStreamingActive = resolvedOffloadMode === 'moe_cache' && coldExpertsGB > 0.05;
+  const overflow = checkExact ? marginGB < 0 : overflowGB > 0.02;
   const status: FitStatus =
     residentMemory?.status ??
-    (overflowGB > 0.02 || hostRamOom
+    (overflow || hostRamOom
       ? 'oom'
       : isMoeStreamingActive
         ? hotExpertFraction < 0.08 ||
@@ -3838,7 +3859,7 @@ export function simulateRigRun(
             1.5
           ? 'tight'
           : 'fit'
-        : utilizationPct >= 86
+        : utilizationPct >= 86 || hostMemory?.status === 'tight'
           ? 'tight'
           : 'fit');
 
@@ -4039,8 +4060,17 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  const canStreamKv = canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming;
-  if (status !== 'oom' || (residentMemory && !canStreamKv)) {
+  if (hostMemory) {
+    maxSafeContextTokens = splitContextLimit({
+      ceiling: model.maxContext,
+      deviceBytes: Math.floor(usableVramPoolGB * GIB),
+      deviceWeightsGiB: gpuWeightsGB,
+      host: hostMemory,
+      residentTokens: canStreamKv ? STRATA_KV_RESIDENT_TOKENS : model.maxContext,
+      cacheGiBAt: cacheAt,
+      workspaceGiBAt: (ctx) => computeRuntimeOverheadGB(model, engine, ctx, batchSize, 1, false, false),
+    });
+  } else if (status !== 'oom' || (residentMemory && !canStreamKv)) {
     const replication =
       (parallelismMode === 'tensor_parallel' &&
       model.attentionType !== 'mla' &&
@@ -4142,6 +4172,7 @@ export function simulateRigRun(
     engine,
     config,
     residentMemory,
+    hostMemory,
     status,
     engineCompatible,
     unsupportedReason,
@@ -4252,7 +4283,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
     };
   }
 
-  if (topology.isCpuOnlyRig) {
+  if (sim.resolvedOffloadMode === 'cpu_only') {
     return {
       kind: 'cpu_only',
       badgeLabel: isSparseTableInSsd ? 'CPU RAM + SSD Table' : 'Runs in CPU RAM',
@@ -4304,7 +4335,6 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
   const hasWeightOrExpertRamOffload =
     sim.resolvedOffloadMode === 'moe_cpu_offload' ||
     sim.resolvedOffloadMode === 'layer_offload' ||
-    sim.resolvedOffloadMode === 'cpu_only' ||
     sim.coldExpertsGB > 0.05 ||
     sim.offloadLayersUsed > 0 ||
     sim.ramStreamedKvGB > 0.05;

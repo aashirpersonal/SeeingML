@@ -74,6 +74,9 @@ export function buildRigCalculatorLink(
     };
   }
   const topo = sim.topology;
+  if (sim.resolvedOffloadMode === 'cpu_only' && !topo.isCpuOnlyRig) {
+    return { url: null, differences: ['A forced CPU-only run cannot be transferred as a GPU setup.'] };
+  }
   const differences: string[] = [];
   const runtime = mapEngineToCalculatorRuntime(sim.config.engineId);
   const quantId = mapLabQuantToCalculatorQuant(sim.config.quantId);
@@ -142,7 +145,11 @@ export function buildRigCalculatorLink(
     differences.push('The calculator includes cards that the Lab left idle.');
   if (sim.speculative.effectiveMode !== 'off')
     differences.push('Speculative decoding is turned off.');
-  if (topo.isUnifiedRig && standard && gpuCount === 1) {
+  const explicitRam = Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
+  const transferHost = Boolean(sim.hostMemory && explicitRam && standard && gpuCount === 1);
+  if (transferHost) {
+    differences.push('Both GPU and host memory reserves carry over. Speed estimates can change.');
+  } else if (topo.isUnifiedRig && standard && gpuCount === 1) {
     differences.push('CPU and GPU share one memory budget. The selected pool setting carries over.');
   } else if (!sim.residentMemory) {
     differences.push(
@@ -154,8 +161,6 @@ export function buildRigCalculatorLink(
     );
   }
 
-  const explicitRam =
-    Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
   if (!explicitRam && !topo.isUnifiedRig) differences.push('Host RAM is outside the calculator range and will use Auto.');
   const calcState: CalculatorState = {
     ...DEFAULT_CALCULATOR_STATE,
@@ -166,7 +171,8 @@ export function buildRigCalculatorLink(
     batchSize: sim.config.batchSize ?? 1,
     mode: 'inference',
     runtime,
-    gpuReserveGiB: sim.residentMemory?.budget.pool === 'discrete' ? slots[0].osReserveGB : undefined,
+    gpuReserveGiB: transferHost || sim.residentMemory?.budget.pool === 'discrete' ? slots[0].osReserveGB : undefined,
+    hostReserveGiB: transferHost ? topo.rawHostRamGB - topo.usableHostRamGB : undefined,
     gpuMemUtil: sim.config.gpuMemUtil ?? DEFAULT_CALCULATOR_STATE.gpuMemUtil,
     prefixCacheShare: canSharePrefix ? Math.min(prefix, 0.75) : 0,
     gpuId,

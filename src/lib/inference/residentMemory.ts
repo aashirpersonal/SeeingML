@@ -159,13 +159,19 @@ export function residentContextLimit(
   workspaceGiBAt: (tokens: number) => number,
 ): number {
   const weights = memory.allocations.weightsBytes;
+  return largestFittingContext(ceiling, (tokens) => {
+    const workspace = Math.round(workspaceGiBAt(tokens) * GIB);
+    const needed = weights + Math.round(cacheGiBAt(tokens) * GIB) + workspace;
+    return needed <= ceilingBytes(memory.budget, weights, workspace);
+  });
+}
+
+export function largestFittingContext(ceiling: number, fits: (tokens: number) => boolean) {
   let low = 0;
   let high = Math.min(Math.floor(ceiling), 2_097_152);
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    const workspace = Math.round(workspaceGiBAt(mid) * GIB);
-    const needed = weights + Math.round(cacheGiBAt(mid) * GIB) + workspace;
-    if (needed <= ceilingBytes(memory.budget, weights, workspace)) low = mid;
+    if (fits(mid)) low = mid;
     else high = mid - 1;
   }
   // Both tools require at least 256 tokens for a usable recipe.
