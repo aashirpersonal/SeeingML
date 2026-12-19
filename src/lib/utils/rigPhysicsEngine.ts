@@ -64,7 +64,6 @@ import {
   type InferenceEngineId,
   type InferenceEngineSpec,
   type KvPrecisionId,
-  type LabQuantFormat,
   type LabQuantId,
   type LabStorageTierId,
   type LabStorageTierSpec,
@@ -469,133 +468,8 @@ function isStandardQuantId(id: LabQuantId): id is QuantId {
   return STANDARD_QUANT_IDS.has(id);
 }
 
-/**
- * Computes exact per-bucket weights for any LabQuantId.
- * - Delegates all 15 canonical QuantIds directly to computeInferenceWeightBuckets in llmVramEngine.ts.
- * - Sizes extended lab formats (iq4_xs, iq3_xxs, exl3_*, mlx_*) using their exact LAB_QUANT_FORMATS bpw
- *   while preserving the same sparse-table, routed-expert, non-expert-backbone, and embed retention rules.
- */
-export function computeLabWeightBuckets(model: ModelPreset, quantId: LabQuantId): WeightBuckets {
-  if (isStandardQuantId(quantId)) {
-    return computeInferenceWeightBuckets(model, quantId);
-  }
-
-  const labQuant: LabQuantFormat = getLabQuantFormat(quantId);
-  const bpw = labQuant.bpw;
-  // Use q4_k_m partition structure from llmVramEngine for consistent parameter ratios
-  const ref = computeInferenceWeightBuckets(model, 'q4_k_m');
-  const isIqk = labQuant.quantFamily === 'iqk';
-  const isSub4IqkMoE = isIqk && model.isMoE && bpw < 4.5;
-
-  // Recover exact parameter partitions matching llmVramEngine.ts
-  const sparseParamsB = Math.min(
-    model.totalParamsB * 0.65,
-    Math.max(0, model.sparseTableParamsB ?? model.pleParamsB ?? 0),
-  );
-  const nonTableParamsB = Math.max(0.05, model.totalParamsB - sparseParamsB);
-  const estEmbedParamsB =
-    (model.vocabSize * model.hiddenDim * (model.tieWordEmbeddings ? 1 : 2)) / 1e9;
-
-  let layerParamsB: number;
-  let nonLayerParamsB: number;
-  if (model.transformerLayersParamsB && model.transformerLayersParamsB > 0) {
-    layerParamsB = Math.min(nonTableParamsB, model.transformerLayersParamsB);
-    nonLayerParamsB = Math.max(0, nonTableParamsB - layerParamsB);
-  } else if (model.nonLayerParamsB !== undefined && model.nonLayerParamsB >= 0) {
-    nonLayerParamsB = Math.min(nonTableParamsB * 0.45, model.nonLayerParamsB);
-    layerParamsB = Math.max(0, nonTableParamsB - nonLayerParamsB);
-  } else {
-    nonLayerParamsB = Math.min(nonTableParamsB * 0.45, estEmbedParamsB);
-    layerParamsB = Math.max(0, nonTableParamsB - nonLayerParamsB);
-  }
-
-  let routedParamsB = 0;
-  if (model.isMoE && layerParamsB > 0) {
-    const E = Math.max(4, model.numExperts ?? 64);
-    const k = Math.max(
-      1,
-      Math.min(
-        E - 1,
-        model.expertsPerTok ??
-          Math.max(1, Math.round(E * Math.min(0.35, model.activeParamsB / nonTableParamsB))),
-      ),
-    );
-    const maxAnalyticalRoutedShare = E >= 128 ? 0.985 : 0.965;
-    if (model.routedExpertsParamsB && model.routedExpertsParamsB > 0) {
-      routedParamsB = Math.min(layerParamsB * 0.985, model.routedExpertsParamsB);
-    } else {
-      const inactiveParamsB = Math.max(0, nonTableParamsB - model.activeParamsB);
-      routedParamsB = Math.min(
-        layerParamsB * maxAnalyticalRoutedShare,
-        Math.max(layerParamsB * 0.15, inactiveParamsB * (E / Math.max(1, E - k))),
-      );
-    }
-  }
-  const nonExpertLayerParamsB = Math.max(0, layerParamsB - routedParamsB);
-
-  // 1. Sparse Lookup Table bucket
-  let sparseTableGB = 0;
-  if (sparseParamsB > 0) {
-    const tableBpw =
-      model.pleParamsB && sparseParamsB <= 5 && isIqk ? Math.max(bpw, 6.6) : bpw;
-    sparseTableGB = (sparseParamsB * 1e9 * (tableBpw / 8)) / GIB;
-  } else if (model.offloadableTableGB && model.offloadableTableGB > 0) {
-    sparseTableGB = ref.sparseTableGB * (bpw / 4.85);
-  }
-
-  // 2. Routed MoE Experts bucket
-  const routedExpertsGB = (routedParamsB * 1e9 * (bpw / 8)) / GIB;
-
-  // 3. Always-active Non-Expert Transformer Layers bucket
-  const nonExpertLayerBpw = isSub4IqkMoE ? 4.8 : bpw;
-  const nonExpertLayerGB = (nonExpertLayerParamsB * 1e9 * (nonExpertLayerBpw / 8)) / GIB;
-
-  // 4. Non-Layer Weights bucket (embeds, lm_head, vision/audio encoders)
-  const embedParamsInNonLayer = Math.min(nonLayerParamsB, estEmbedParamsB);
-  const otherNonLayerParams = Math.max(0, nonLayerParamsB - embedParamsInNonLayer);
-  const embedFractionOfTotal = estEmbedParamsB / Math.max(0.05, model.totalParamsB);
-
-  let embedBpw = bpw;
-  let otherNonLayerBpw = bpw;
-  if (isIqk) {
-    if (embedFractionOfTotal > 0.14) {
-      embedBpw = 6.6;
-    } else if (isSub4IqkMoE) {
-      embedBpw = 4.8;
-    }
-    otherNonLayerBpw = isSub4IqkMoE ? 4.8 : bpw;
-  } else if (labQuant.quantFamily === 'exl3') {
-    // EXL3 retains lm_head / embed_tokens at ~6.0-8.0 bpw
-    embedBpw = Math.max(bpw, 6.0);
-  }
-
-  const nonLayerGB =
-    (embedParamsInNonLayer * 1e9 * (embedBpw / 8) +
-      otherNonLayerParams * 1e9 * (otherNonLayerBpw / 8)) /
-    GIB;
-
-  const transformerLayersGB = routedExpertsGB + nonExpertLayerGB;
-  const nonExpertWeightsGB = nonExpertLayerGB + nonLayerGB;
-  const totalWeightsGB = nonExpertWeightsGB + routedExpertsGB + sparseTableGB;
-  const effectiveBpw = round2((totalWeightsGB * GIB * 8) / Math.max(1, model.totalParamsB * 1e9));
-  const nonExpertActiveBpw = isSub4IqkMoE ? 4.8 : bpw;
-
-  return {
-    totalWeightsGB,
-    sparseTableGB,
-    transformerLayersGB,
-    nonLayerGB,
-    routedExpertsGB,
-    nonExpertWeightsGB,
-    routedExpertPerLayerGB: routedExpertsGB / Math.max(1, model.layers),
-    activeRoutedShare: ref.activeRoutedShare,
-    weightPerLayerGB: transformerLayersGB / Math.max(1, model.layers),
-    effectiveBpw,
-    activeBpw: bpw,
-    nonExpertActiveBpw,
-    label: labQuant.shortLabel,
-  };
-}
+// Both tools share the same parameter partition and format-specific storage rules.
+export const computeLabWeightBuckets = computeInferenceWeightBuckets;
 
 function isLabQuantGpuOnly(quantId: LabQuantId): boolean {
   if (isStandardQuantId(quantId)) return isGpuOnlyQuant(quantId);
