@@ -15,6 +15,7 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import { estimateCacheBytes } from '../inference/cache';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   CLUSTER_INTERCONNECTS,
@@ -32,7 +33,6 @@ import {
   computeFixedSsmStateGB,
   computeHardwareDecodeCalibration,
   computeInferenceWeightBuckets,
-  computeKvCacheGB,
   computeZipfianExpertHitRate,
   formatContextLabel,
   formatLlamaCppOtFlag,
@@ -3217,16 +3217,16 @@ export function simulateRigRun(
     engine.supportsPrefixCache && batchSize > 1
       ? clamp(config.prefixCacheShare ?? 0, 0, 0.85)
       : 0;
-  const rawKvGB = computeKvCacheGB(
-    model,
-    contextLength,
-    batchSize,
-    config.kvPrecisionId,
-    undefined,
-    effectivePrefixShare,
-  );
   const fixedSsmStateGB = computeFixedSsmStateGB(model, batchSize, effectivePrefixShare);
   const pagingMult = 1 + engine.kvPagingOverheadPct / 100;
+  const cacheAt = (length: number, replication = 1) =>
+    estimateCacheBytes(model, {
+      length,
+      batch: batchSize,
+      precision: config.kvPrecisionId,
+      prefixShare: effectivePrefixShare,
+      multiplier: pagingMult * replication,
+    }).allocatedBytes / GIB;
 
   // 4. Determine effective GPU pool & engine compatibility
   const canHostRamOffloadTable = !topology.isCpuOnlyRig && !topology.isUnifiedRig;
@@ -3254,7 +3254,7 @@ export function simulateRigRun(
     initialGpuCount > model.numKvHeads
       ? initialGpuCount / model.numKvHeads
       : 1;
-  const initialKvGB = rawKvGB * pagingMult * initialTpKvRep;
+  const initialKvGB = cacheAt(contextLength, initialTpKvRep);
   const isKvStreamingActive =
     canHostRamOffloadTable &&
     engine.supportsKvRamStreaming &&
@@ -3263,16 +3263,7 @@ export function simulateRigRun(
   const initialResidentKvGB = isKvStreamingActive
     ? Math.min(
         initialKvGB,
-        computeKvCacheGB(
-          model,
-          STRATA_KV_RESIDENT_TOKENS,
-          batchSize,
-          config.kvPrecisionId,
-          undefined,
-          effectivePrefixShare,
-        ) *
-          pagingMult *
-          initialTpKvRep,
+        cacheAt(STRATA_KV_RESIDENT_TOKENS, initialTpKvRep),
       )
     : initialKvGB;
   const initialRuntimeGB = computeRuntimeOverheadGB(
@@ -3420,7 +3411,7 @@ export function simulateRigRun(
 
   if (resolvedOffloadMode === 'cpu_only') {
     gpuWeightsGB = Math.max(0, buckets.totalWeightsGB - ssdOffloadedTableGB);
-    vramKvGB = rawKvGB * pagingMult;
+    vramKvGB = cacheAt(contextLength);
     kvCacheGB = vramKvGB;
     runtimeOverheadGB = computeFinalRuntimeForCount(1);
     requiredHostRamGB = gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB;
@@ -3439,17 +3430,10 @@ export function simulateRigRun(
     const singleGpuRuntimeGB = computeFinalRuntimeForCount(1);
     const singleGpuKvGB = isKvStreamingActive
       ? Math.min(
-          rawKvGB * pagingMult,
-          computeKvCacheGB(
-            model,
-            STRATA_KV_RESIDENT_TOKENS,
-            batchSize,
-            config.kvPrecisionId,
-            undefined,
-            effectivePrefixShare,
-          ) * pagingMult,
+          cacheAt(contextLength),
+          cacheAt(STRATA_KV_RESIDENT_TOKENS),
         )
-      : rawKvGB * pagingMult;
+      : cacheAt(contextLength);
     const singleGpuWorkloadGB =
       Math.max(0, buckets.totalWeightsGB - offloadedTableGB - ssdOffloadedTableGB) +
       singleGpuKvGB +
@@ -3500,19 +3484,10 @@ export function simulateRigRun(
         ? usedCount / model.numKvHeads
         : 1;
 
-    kvCacheGB = rawKvGB * pagingMult * actualTpKvRep;
+    kvCacheGB = cacheAt(contextLength, actualTpKvRep);
     if (isKvStreamingActive) {
       const residentKvGB =
-        computeKvCacheGB(
-          model,
-          STRATA_KV_RESIDENT_TOKENS,
-          batchSize,
-          config.kvPrecisionId,
-          undefined,
-          effectivePrefixShare,
-        ) *
-        pagingMult *
-        actualTpKvRep;
+        cacheAt(STRATA_KV_RESIDENT_TOKENS, actualTpKvRep);
       vramKvGB = Math.min(kvCacheGB, residentKvGB);
       ramStreamedKvGB = Math.max(0, kvCacheGB - vramKvGB);
     } else {
@@ -4103,22 +4078,13 @@ export function simulateRigRun(
   let maxSafeContextTokens = 0;
   const canStreamKv = canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming;
   if (status !== 'oom' || (residentMemory && !canStreamKv)) {
-    const kvMult =
-      pagingMult *
+    const replication =
       (parallelismMode === 'tensor_parallel' &&
       model.attentionType !== 'mla' &&
       usedSlots.length > model.numKvHeads
         ? usedSlots.length / model.numKvHeads
         : 1);
-    const kvAt = (ctx: number) =>
-      computeKvCacheGB(
-        model,
-        ctx,
-        batchSize,
-        config.kvPrecisionId,
-        undefined,
-        effectivePrefixShare,
-      ) * kvMult;
+    const kvAt = (ctx: number) => cacheAt(ctx, replication);
     if (residentMemory && !canStreamKv) {
       maxSafeContextTokens = residentContextLimit(residentMemory, model.maxContext, kvAt, (ctx) =>
         computeRuntimeOverheadGB(model, engine, ctx, batchSize, 1, topology.isUnifiedRig, false),

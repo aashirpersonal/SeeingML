@@ -15,6 +15,8 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import { ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
+export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
 import { estimateWorkspaceBytes } from '../inference/workspace';
@@ -120,7 +122,6 @@ export {
   type SpeculativeSupport,
 };
 
-export type AttentionType = 'mha' | 'gqa' | 'mqa' | 'mla';
 export type CalculatorMode = 'inference' | 'lora' | 'qlora' | 'full_ft';
 export type RuntimeEngine = 'llamacpp' | 'ollama' | 'strata' | 'vllm' | 'sglang' | 'trtllm';
 export type OptimizerType = 'adamw_fp32' | 'adamw_8bit' | 'sgd';
@@ -145,7 +146,6 @@ export type QuantId =
 export type MoeStreamingEngine = 'strata' | 'llamacpp_lru' | null;
 export type SystemRamType = 'ddr5' | 'ddr4' | 'ddr3' | 'ddr4_8ch' | 'ddr5_12ch';
 export type StorageTierId = 'nvme4' | 'nvme3' | 'sata';
-export type KvPrecisionId = 'fp16' | 'fp8' | 'q8' | 'q4';
 
 export interface RamTypeSpec {
   readonly id: SystemRamType;
@@ -770,10 +770,10 @@ export function getLabQuantFormat(id: LabQuantId): LabQuantFormat {
 }
 
 export const KV_PRECISIONS: readonly KvPrecisionFormat[] = [
-  { id: 'fp16', label: 'FP16 (Default)', shortLabel: 'FP16', bytesPerElement: 2.0 },
-  { id: 'fp8', label: 'FP8 (2x smaller)', shortLabel: 'FP8', bytesPerElement: 1.0 },
-  { id: 'q8', label: 'Q8_0 (~1.9x smaller)', shortLabel: 'Q8', bytesPerElement: 1.06 },
-  { id: 'q4', label: 'Q4_0 (~3.6x smaller)', shortLabel: 'Q4', bytesPerElement: 0.56 },
+  { id: 'fp16', label: 'FP16 (Default)', shortLabel: 'FP16', bytesPerElement: ELEMENT_BYTES.fp16 },
+  { id: 'fp8', label: 'FP8 (2x smaller)', shortLabel: 'FP8', bytesPerElement: ELEMENT_BYTES.fp8 },
+  { id: 'q8', label: 'Q8_0 (~1.9x smaller)', shortLabel: 'Q8', bytesPerElement: ELEMENT_BYTES.q8 },
+  { id: 'q4', label: 'Q4_0 (~3.6x smaller)', shortLabel: 'Q4', bytesPerElement: ELEMENT_BYTES.q4 },
 ] as const;
 
 export const RUNTIME_ENGINES: readonly {
@@ -1238,34 +1238,6 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
   };
 }
 
-export function kvElementsPerTokenPerLayer(
-  model: ModelPreset,
-  overrideAttention?: AttentionType,
-): number {
-  const attn = overrideAttention ?? model.attentionType;
-  if (attn === 'mla') {
-    return model.mlaLatentDim ?? 576;
-  }
-  if (attn === 'mha') {
-    return 2 * model.numHeads * model.headDim;
-  }
-  if (attn === 'mqa') {
-    return 2 * 1 * model.headDim;
-  }
-  const gqaKvHeads =
-    model.attentionType === 'gqa'
-      ? model.numKvHeads
-      : Math.max(2, Math.min(8, Math.round(model.numHeads / 8)));
-  return 2 * gqaKvHeads * model.headDim;
-}
-
-/**
- * Computes KV cache in GiB, accounting for:
- * - Attention compression (MHA / GQA / MQA / MLA)
- * - Hybrid SSM / Mamba-2 / Gated DeltaNet / KDA / ShortConv (fixed O(1) recurrent state on non-attention layers)
- * - Sliding Window Attention (Gemma 3/4, Llama 4, gpt-oss local layers capped at swaWindow)
- * - Prefix caching share across concurrent requests (vLLM / SGLang when batch > 1)
- */
 export function computeKvCacheGB(
   model: ModelPreset,
   contextLength: number,
@@ -1275,93 +1247,18 @@ export function computeKvCacheGB(
   prefixCacheShare = 0,
   ignoreSwa = false,
   ignoreHybrid = false,
+  multiplier = 1,
 ): number {
-  const kvFormat = getKvPrecision(kvPrecisionId);
-  const elemsPerTokLayer = kvElementsPerTokenPerLayer(model, overrideAttention);
-
-  // Prefix caching shares the common prompt prefix across batch > 1 requests
-  const effectiveBatch =
-    batchSize > 1 && prefixCacheShare > 0
-      ? 1 + (batchSize - 1) * (1 - Math.max(0, Math.min(0.85, prefixCacheShare)))
-      : batchSize;
-
-  // Explicit Global + Local SWA KV-owning layer split with optional global head_dim / kv_heads overrides
-  // (e.g. Gemma 4 E4B: 4 owned global layers @ d=512 + 20 owned SWA layers @ d=256 win=512 + 18 shared layers = 0 new KV)
-  if (
-    !ignoreSwa &&
-    !ignoreHybrid &&
-    model.kvGlobalLayers !== undefined &&
-    model.kvLocalLayers !== undefined
-  ) {
-    const globalElemsPerTok = overrideAttention
-      ? elemsPerTokLayer
-      : 2 * (model.globalKvHeads ?? model.numKvHeads) * (model.globalHeadDim ?? model.headDim);
-    const localElemsPerTok = elemsPerTokLayer;
-    const cappedLocalCtx = model.swaWindow ? Math.min(contextLength, model.swaWindow) : contextLength;
-    const globalBytes =
-      model.kvGlobalLayers * contextLength * globalElemsPerTok * kvFormat.bytesPerElement * effectiveBatch;
-    const localBytes =
-      model.kvLocalLayers * cappedLocalCtx * localElemsPerTok * kvFormat.bytesPerElement * effectiveBatch;
-    return (globalBytes + localBytes) / GIB;
-  }
-
-  // Cross-layer sparse / pooled KV cache (e.g. DeepSeek-V4.1 CSA2: 4 global sources w/ 2x pooling = 2.5 eff layers + 128-tok local SWA)
-  if (!ignoreHybrid && model.kvEffectiveLayers && model.kvEffectiveLayers > 0) {
-    const nativeElemBytes =
-      model.kvNativeBytesPerElem && kvPrecisionId === 'fp16'
-        ? model.kvNativeBytesPerElem
-        : model.kvNativeBytesPerElem
-          ? Math.min(model.kvNativeBytesPerElem, kvFormat.bytesPerElement)
-          : kvFormat.bytesPerElement;
-    const globalBytes =
-      model.kvEffectiveLayers * contextLength * elemsPerTokLayer * nativeElemBytes * effectiveBatch;
-    const sourceCount = model.attentionLayerRatio
-      ? Math.max(1, Math.round(model.layers * model.attentionLayerRatio))
-      : Math.ceil(model.kvEffectiveLayers);
-    const localReuserLayers = Math.max(0, model.layers - sourceCount);
-    const localBytes =
-      !ignoreSwa && model.swaWindow
-        ? localReuserLayers *
-          Math.min(contextLength, model.swaWindow) *
-          elemsPerTokLayer *
-          nativeElemBytes *
-          effectiveBatch
-        : 0;
-    return (globalBytes + localBytes) / GIB;
-  }
-
-  const isHybrid =
-    !ignoreHybrid &&
-    Boolean(model.attentionLayerRatio) &&
-    (model.attentionLayerRatio ?? 1) > 0 &&
-    (model.attentionLayerRatio ?? 1) < 1;
-
-  const attnLayers = isHybrid
-    ? Math.max(1, Math.round(model.layers * (model.attentionLayerRatio as number)))
-    : model.layers;
-  const recurrentLayers = Math.max(0, model.layers - attnLayers);
-
-  let totalLayerTokens = attnLayers * contextLength;
-  if (!ignoreSwa && model.swaLocalRatio && model.swaWindow && model.swaLocalRatio > 0) {
-    const localLayers = Math.round(attnLayers * model.swaLocalRatio);
-    const globalLayers = model.swaLocalRatio >= 0.99 ? 0 : Math.max(1, attnLayers - localLayers);
-    const cappedLocalCtx = Math.min(contextLength, model.swaWindow);
-    totalLayerTokens = globalLayers * contextLength + localLayers * cappedLocalCtx;
-  }
-
-  const kvBytes = totalLayerTokens * elemsPerTokLayer * kvFormat.bytesPerElement * effectiveBatch;
-  // DeepSeek Sparse Attention (DSA) also stores compressed FP8 indexer keys (e.g. 128-dim / 4x kpool = 32 B/tok/layer)
-  const dsaIndexerBytes =
-    !ignoreHybrid && model.sparseAttnTopK && model.sparseAttnIndexerPool && model.sparseAttnIndexerPool > 0
-      ? attnLayers *
-        (contextLength / model.sparseAttnIndexerPool) *
-        (model.sparseAttnIndexerDim ?? 128) *
-        1 *
-        effectiveBatch
-      : 0;
-  // Recurrent SSM / DeltaNet / KDA layers store a tiny fixed-size state (~2 MB/layer/sequence) independent of context length
-  const recurrentStateGB = recurrentLayers * 0.002 * effectiveBatch;
-  return (kvBytes + dsaIndexerBytes) / GIB + recurrentStateGB;
+  return estimateCacheBytes(model, {
+    length: contextLength,
+    batch: batchSize,
+    precision: kvPrecisionId,
+    overrideAttention,
+    prefixShare: prefixCacheShare,
+    ignoreWindow: ignoreSwa,
+    ignoreHybrid,
+    multiplier,
+  }).allocatedBytes / GIB;
 }
 
 function estimateInferenceRuntimeGB(
@@ -1405,23 +1302,9 @@ function estimateInferenceRuntimeGB(
 export function computeFixedSsmStateGB(
   model: ModelPreset,
   batchSize: number,
-  prefixCacheShare = 0,
+  _prefixCacheShare = 0,
 ): number {
-  if (model.kvGlobalLayers !== undefined && model.kvLocalLayers !== undefined) return 0;
-  if (model.kvEffectiveLayers && model.kvEffectiveLayers > 0) return 0;
-  const isHybrid =
-    Boolean(model.attentionLayerRatio) &&
-    (model.attentionLayerRatio ?? 1) > 0 &&
-    (model.attentionLayerRatio ?? 1) < 1;
-  if (!isHybrid) return 0;
-
-  const effectiveBatch =
-    batchSize > 1 && prefixCacheShare > 0
-      ? 1 + (batchSize - 1) * (1 - Math.max(0, Math.min(0.85, prefixCacheShare)))
-      : batchSize;
-  const attnLayers = Math.max(1, Math.round(model.layers * (model.attentionLayerRatio as number)));
-  const recurrentLayers = Math.max(0, model.layers - attnLayers);
-  return recurrentLayers * 0.002 * effectiveBatch;
+  return recurrentStateBytes(model, batchSize) / GIB;
 }
 
 /**
@@ -2541,7 +2424,8 @@ function solveMaxContextForCapacity(
         prefixCacheShare,
         ignoreArchOptim,
         ignoreArchOptim,
-      ) * kvMultiplier;
+        kvMultiplier,
+      );
 
     if (kvAt(hi) <= availableGB) return hi;
 
@@ -3892,6 +3776,18 @@ function calculateVramBreakdownInternal(
       : 1;
   const kvOverheadMultiplier = tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
 
+  const effectivePrefixShare =
+    state.mode === 'inference' && !gpu.isCpuOnly && (state.runtime === 'vllm' || state.runtime === 'sglang')
+      ? state.prefixCacheShare
+      : 0;
+  const cacheAt = (length: number) => estimateCacheBytes(model, {
+    length,
+    batch: state.batchSize,
+    precision: state.kvPrecisionId,
+    prefixShare: effectivePrefixShare,
+    multiplier: kvOverheadMultiplier,
+  });
+
   if (state.mode === 'inference') {
     const buckets = computeInferenceWeightBuckets(model, state.quantId);
     effectiveQuantLabel = buckets.label;
@@ -3907,19 +3803,9 @@ function calculateVramBreakdownInternal(
     activeRoutedShare = buckets.activeRoutedShare;
     weightPerLayerGB = buckets.weightPerLayerGB;
 
-    const effectivePrefixShare =
-      !gpu.isCpuOnly && (state.runtime === 'vllm' || state.runtime === 'sglang')
-        ? state.prefixCacheShare
-        : 0;
-    const rawKvGB = computeKvCacheGB(
-      model,
-      state.contextLength,
-      state.batchSize,
-      state.kvPrecisionId,
-      undefined,
-      effectivePrefixShare,
-    );
-    kvCacheGB = rawKvGB * kvOverheadMultiplier;
+    const cache = cacheAt(state.contextLength);
+    const rawKvGB = (cache.globalBytes + cache.localBytes + cache.indexBytes + cache.recurrentBytes) / GIB;
+    kvCacheGB = cache.allocatedBytes / GIB;
     vramKvGB = kvCacheGB;
 
     if (
@@ -3952,7 +3838,7 @@ function calculateVramBreakdownInternal(
       }
     }
 
-    if (model.swaLocalRatio && model.swaWindow && state.contextLength > model.swaWindow) {
+    if ((model.swaLocalRatio || model.kvLocalLayers || model.kvEffectiveLayers) && model.swaWindow && state.contextLength > model.swaWindow) {
       const noSwaKv = computeKvCacheGB(
         model,
         state.contextLength,
@@ -4023,14 +3909,7 @@ function calculateVramBreakdownInternal(
         state.contextLength > STRATA_KV_RESIDENT_TOKENS
       ) {
         const residentKvGB =
-          computeKvCacheGB(
-            model,
-            STRATA_KV_RESIDENT_TOKENS,
-            state.batchSize,
-            state.kvPrecisionId,
-            undefined,
-            effectivePrefixShare,
-          ) * kvOverheadMultiplier;
+          cacheAt(STRATA_KV_RESIDENT_TOKENS).allocatedBytes / GIB;
         vramKvGB = Math.min(kvCacheGB, residentKvGB);
         ramStreamedKvGB = Math.max(0, kvCacheGB - vramKvGB);
       }
@@ -4192,14 +4071,7 @@ function calculateVramBreakdownInternal(
         state.contextLength > STRATA_KV_RESIDENT_TOKENS
       ) {
         const residentKvGB =
-          computeKvCacheGB(
-            model,
-            STRATA_KV_RESIDENT_TOKENS,
-            state.batchSize,
-            state.kvPrecisionId,
-            undefined,
-            effectivePrefixShare,
-          ) * kvOverheadMultiplier;
+          cacheAt(STRATA_KV_RESIDENT_TOKENS).allocatedBytes / GIB;
         vramKvGB = Math.min(kvCacheGB, residentKvGB);
         ramStreamedKvGB = Math.max(0, kvCacheGB - vramKvGB);
       }
@@ -4336,13 +4208,6 @@ function calculateVramBreakdownInternal(
           ? 'tight'
           : 'fit');
 
-  const effectivePrefixShare =
-    state.mode === 'inference' &&
-    !gpu.isCpuOnly &&
-    (state.runtime === 'vllm' || state.runtime === 'sglang')
-      ? state.prefixCacheShare
-      : 0;
-
   const isActiveKvStream =
     state.mode === 'inference' &&
     !gpu.isCpuOnly &&
@@ -4372,14 +4237,7 @@ function calculateVramBreakdownInternal(
           residentMemory,
           Math.max(1048576, model.maxContext),
           (ctx) =>
-            computeKvCacheGB(
-              model,
-              ctx,
-              state.batchSize,
-              state.kvPrecisionId,
-              undefined,
-              effectivePrefixShare,
-            ) * kvOverheadMultiplier,
+            cacheAt(ctx).allocatedBytes / GIB,
           (ctx) => estimateInferenceRuntimeGB(model, ctx, state.batchSize, 1, state.runtime, Boolean(gpu.isUnified)),
         )
       : solveMaxContextForCapacity(
@@ -4398,21 +4256,13 @@ function calculateVramBreakdownInternal(
   // True marginal KV growth per 1K tokens (separates O(1) fixed recurrent SSM state from linear KV slope!)
   const fixedSsmStateGB =
     state.mode === 'inference'
-      ? computeFixedSsmStateGB(model, state.batchSize, effectivePrefixShare) * kvOverheadMultiplier
+      ? computeFixedSsmStateGB(model, state.batchSize)
       : 0;
   const kvPer1kTokensGB =
     state.mode === 'inference'
       ? Math.max(
           0,
-          computeKvCacheGB(
-            model,
-            state.contextLength + 1024,
-            state.batchSize,
-            state.kvPrecisionId,
-            undefined,
-            effectivePrefixShare,
-          ) *
-            kvOverheadMultiplier -
+          cacheAt(state.contextLength + 1024).allocatedBytes / GIB -
             kvCacheGB,
         )
       : 0;
@@ -4837,7 +4687,8 @@ export function buildContextCliffSeries(
           state.kvPrecisionId,
           undefined,
           effectivePrefixShare,
-        ) * kvOverheadMultiplier;
+          false, false, kvOverheadMultiplier,
+        );
       const mhaKv =
         computeKvCacheGB(
           model,
