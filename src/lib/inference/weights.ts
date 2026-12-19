@@ -42,6 +42,8 @@ const nominalCpuTypes = new Map<string, number>([
   ['q5_k_m', 13],
   ['q6_k', 14],
   ['iq2_s', 22],
+  ['iq3_xxs', 18],
+  ['iq4_xs', 23],
 ]);
 
 interface StorageFormat {

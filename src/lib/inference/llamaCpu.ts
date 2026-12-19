@@ -129,12 +129,13 @@ export function cpuExecutionProfile(
     // use the largest conversion in the CPU prefix *after* promotion and
     // shape fallback. The first Q3_K_M down matrix starts at Q5_K, while
     // Q5_K_M starts with a run of Q6_K before the first Q5_K.
-    const downType =
-      nominal === 11 && model.layers >= 16
-        ? 13
-        : nominal === 13 && hostLayers <= Math.floor(model.layers / 8)
-          ? 14
-          : nominal;
+    // Lab IQ estimates assume no importance matrix. IQ4_XS then starts
+    // at Q5_K, IQ3_XXS at Q4_K. A file's actual types always take priority.
+    let downType = nominal;
+    if (nominal === 11 && model.layers >= 16) downType = 13;
+    if (nominal === 13 && hostLayers <= Math.floor(model.layers / 8)) downType = 14;
+    if (nominal === 23 && model.layers >= 8) downType = 13;
+    if (nominal === 18 && model.layers >= 8) downType = 12;
     const down = nominalProjection(downType, f);
     add(hidden, h, h, false);
     add(hidden, h, f, false);

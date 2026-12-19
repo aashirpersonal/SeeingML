@@ -86,6 +86,14 @@ test('mixed BF16 key projection can be smaller on BLAS even with the retained CP
   assert.equal(lower.executionBytes, 229696);
 });
 
+test('Lab-only IQ recipes include matrix conversion for CPU layers', () => {
+  for (const id of ['iq3_xxs', 'iq4_xs'] as const) {
+    const profile = cpuExecutionProfile(llama, computeInferenceWeightBuckets(llama, id), 'fp16', 1)!;
+    assert.equal(cpuExecution(profile, 512)?.workerBytes, 8372288);
+    assert.equal(cpuExecution(profile, 512, tiled)?.workerBytes, 12567104);
+  }
+});
+
 test('Qwen2.5 72B mixed down projections follow the quantizer before width fallback', () => {
   for (const [quant, layers, size] of [
     ['q3_k_m', 1, 36],
@@ -93,6 +101,8 @@ test('Qwen2.5 72B mixed down projections follow the quantizer before width fallb
     ['q5_k_m', 10, 34],
     ['q5_k_m', 11, 36],
     ['q6_k', 80, 34],
+    ['iq3_xxs', 80, 34],
+    ['iq4_xs', 1, 36],
   ] as const) {
     const p = cpuExecutionProfile(qwen, computeInferenceWeightBuckets(qwen, quant), 'q4', layers)!;
     assert.equal(cpuExecution(p, 512)?.workerBytes, (512 * 29568 * size) / 32 + 64);
