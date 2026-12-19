@@ -23,7 +23,7 @@ export interface LlamaKvSnapshot {
 
 const positive = (n: number) => Number.isInteger(n) && n > 0 && n <= 0x7fff_ffff;
 
-function validMode(mode: LlamaKvMode) {
+export function validKvMode(mode: LlamaKvMode) {
   return (
     positive(mode.slots) &&
     mode.slots <= LLAMA_MAX_SLOTS &&
@@ -83,7 +83,7 @@ export function llamaReserveKvInputs(
   batch: { tokens: number; outputs: number },
 ) {
   if (
-    !validMode(mode) ||
+    !validKvMode(mode) ||
     !positive(batch.tokens) ||
     batch.tokens % mode.slots ||
     !positive(batch.outputs) ||
@@ -106,7 +106,7 @@ export function llamaReserveKvInputs(
  * without a sliding window. Snapshot geometry does not establish that
  * the scheduler can produce this batch or that allocations will succeed. */
 export function llamaLiveKvInputs(mode: LlamaKvMode, snapshot: LlamaKvSnapshot) {
-  if (!validMode(mode)) return null;
+  if (!validKvMode(mode)) return null;
   const { slots, unified, cellsPerStream } = mode;
   const { tokens, outputs, spans, counts } = snapshot;
   const n = tokens.length;
@@ -168,11 +168,11 @@ export function llamaLiveKvInputs(mode: LlamaKvMode, snapshot: LlamaKvSnapshot) 
   return inputs(mode, n, outputs, ids, equal, pad(used), slices, rows);
 }
 
-type KvInputs = NonNullable<ReturnType<typeof inputs>>;
+export type LlamaKvInputs = NonNullable<ReturnType<typeof inputs>>;
 
 /** Necessary reuse checks within a fixed text context with owned batches.
  * Graph identity, other inputs and CUDA capture are separate decisions. */
-export function llamaKvReuseChecks(a: KvInputs, b: KvInputs) {
+export function llamaKvReuseChecks(a: LlamaKvInputs, b: LlamaKvInputs) {
   const mask =
     a.maskType === b.maskType &&
     a.span === b.span &&

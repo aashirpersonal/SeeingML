@@ -2,6 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { uniformAttention, type DenseArchitecture } from './cache';
+import { cudaDenseUsesVector } from './llamaCudaKv';
 import type { LlamaGpu } from './llamaWorkspace';
 
 // 7b923e60, ggml-cuda/fattn.cu:845–892. This only rules out impossible
@@ -95,9 +96,7 @@ export function cudaAttentionLaunch(input: CudaAttentionInput) {
 
   const capacity = smCount * activeBlocksPerSm;
   const quantized = precision !== 'fp16';
-  const vector = quantized
-    ? rows <= (cc >= 89 ? 2 : 1)
-    : cc >= 89 && rows === 1 && !(ratio > 4 && cells >= 8192);
+  const vector = cudaDenseUsesVector(cc, quantized, ratio, cells, rows, 1);
   if (vector) {
     const tilesKV = cells / headDim;
     const blocks = vectorSplits(numHeads, tilesKV, activeBlocksPerSm, capacity);
