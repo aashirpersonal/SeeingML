@@ -39,6 +39,10 @@ interface StorageFormat {
 
 export interface WeightBuckets {
   readonly totalWeightsGB: number;
+  /** One token matrix only. Excludes any separate output head and auxiliary tensors. */
+  readonly inputEmbeddingGB: number;
+  /** Average storage density of repeating blocks for dense projection sizing. */
+  readonly blockBpw: number;
   readonly sparseTableGB: number;
   readonly transformerLayersGB: number;
   readonly nonLayerGB: number;
@@ -189,6 +193,12 @@ export function estimateWeights(
     const nonExpertWeightsGB = Math.max(0, totalWeightsGB - sparseTableGB - routedExpertsGB);
     return {
       totalWeightsGB,
+      inputEmbeddingGB:
+        nonLayerParamsB > 0
+          ? (nonLayerGB * Math.min(1, estEmbedParamsB / nonLayerParamsB)) /
+            (model.tieWordEmbeddings ? 1 : 2)
+          : 0,
+      blockBpw: layerParamsB > 0 ? (transformerLayersGB * GIB * 8) / (layerParamsB * 1e9) : 0,
       sparseTableGB,
       transformerLayersGB,
       nonLayerGB,
@@ -295,6 +305,9 @@ export function estimateWeights(
 
   return {
     totalWeightsGB,
+    inputEmbeddingGB:
+      (embedParamsInNonLayer * 1e9 * (embedBpw / 8)) / GIB / (model.tieWordEmbeddings ? 1 : 2),
+    blockBpw: nonExpertLayerBpw,
     sparseTableGB,
     transformerLayersGB,
     nonLayerGB,

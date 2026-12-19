@@ -9,12 +9,14 @@
 import {
   deviceBudget,
   runtimeBudget,
+  runtimeFractionFlag,
   unifiedBudget,
   unifiedShare,
   residentContextLimit,
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
@@ -322,6 +324,7 @@ export interface SpeculativeResult {
 }
 
 export interface RigSimulationResult {
+  readonly devicePlan: DevicePlan | null;
   readonly residentMemory: ResidentMemory | null;
   readonly hostMemory: HostMemory | null;
   readonly topology: ResolvedRigTopology;
@@ -1211,7 +1214,7 @@ function packWorkloadFastestFirst(
 
   // Filter out any GPU that received ~0 allocation (unless forced)
   const actuallyUsedSlots = allActiveSlots.filter(
-    (s) => (allocBySlot.get(s.slotIndex) ?? 0) > 0.01,
+    (s) => forceAllGpus || (allocBySlot.get(s.slotIndex) ?? 0) > 0.01,
   );
   const finalUsedSlots = actuallyUsedSlots.length > 0 ? actuallyUsedSlots : [chosenSorted[0]];
   const finalUsedSet = new Set(finalUsedSlots.map((s) => s.slotIndex));
@@ -1312,6 +1315,47 @@ function packWorkloadFastestFirst(
     tensorSplitArg,
     rawHarmonicBwGBs,
     effectiveHarmonicBwGiBs,
+  };
+}
+
+/** Preserve slot identity, including idle slots, when converting the exact
+ * rank ledger into the older Lab view and bandwidth inputs. */
+function applyDevicePlan(placement: PackedPlacement, plan: DevicePlan): PackedPlacement {
+  const units = plan.kind === 'layer' ? layerSplitUnits(plan) : plan.devices.map(() => 1);
+  const totalUnits = units.reduce((a, b) => a + b, 0);
+  let cumulative = 0;
+  let inverse = 0;
+  const allocations = placement.allocations.map(slot => {
+    const i = plan.devices.findIndex(d => d.slotIndex === slot.slotIndex);
+    if (i < 0) return slot;
+    const memory = plan.devices[i].memory;
+    const share = memory.allocations.weightsBytes / plan.weightsBytes;
+    inverse += share / Math.max(1, slot.bandwidthGBs);
+    const previous = Math.round(100 * cumulative / totalUnits);
+    cumulative += units[i];
+    return {
+      ...slot,
+      allocatedGB: round2(memory.requiredBytes / GIB),
+      usableVramGB: round2(memory.budget.usableBytes / GIB),
+      utilizationPct: round1(100 * memory.requiredBytes / memory.budget.usableBytes),
+      weightShare: share,
+      tensorSplitPct: Math.round(100 * cumulative / totalUnits) - previous,
+    };
+  });
+  const vendors = new Set(placement.usedSlots.map(slot => slot.gpu.vendor));
+  const masked = vendors.size === 1 && (vendors.has('nvidia') || vendors.has('amd'));
+  const visibleUnits = masked ? units : allocations.map(a => {
+    const i = plan.devices.findIndex(d => d.slotIndex === a.slotIndex);
+    return i < 0 ? 0 : units[i];
+  });
+  const efficiency = vendors.size > 1 ? 0.84 : vendors.has('intel') ? 0.9 : 1;
+  return {
+    ...placement,
+    allocations,
+    tensorSplitArg: plan.kind === 'layer' ? visibleUnits.join(',') : null,
+    tensorSplitPcts: allocations.map(a => a.tensorSplitPct),
+    rawHarmonicBwGBs: round1(1 / inverse),
+    effectiveHarmonicBwGiBs: round1(GB_TO_GIB * BASE_GPU_STREAM_EFFICIENCY * efficiency / inverse),
   };
 }
 
@@ -1762,6 +1806,7 @@ export function buildRigCliCommand(opts: {
   readonly excludedSlotIndices: readonly number[];
   readonly slotAllocations: readonly GpuSlotAllocation[];
   readonly tensorSplitArg: string | null;
+  readonly fixedLayerPlan?: boolean;
   readonly offloadLayersUsed: number;
   readonly moeOffloadLayersUsed: number;
   readonly offloadedTableGB: number;
@@ -2039,7 +2084,7 @@ export function buildRigCliCommand(opts: {
           : '';
     return {
       label: 'vLLM Serve Command',
-      command: `${fastSubsetComment}${visibleDevicesPrefix}vllm serve ${repo}${parallelFlag} --max-model-len ${config.contextLength} --gpu-memory-utilization ${gpuMemUtil.toFixed(2)}${qFlag}${kvFlag}${prefixFlag}${specFlag}`,
+      command: `${fastSubsetComment}${visibleDevicesPrefix}vllm serve ${repo}${parallelFlag} --max-model-len ${config.contextLength} --gpu-memory-utilization ${runtimeFractionFlag(gpuMemUtil)}${qFlag}${kvFlag}${prefixFlag}${specFlag}`,
     };
   }
 
@@ -2070,7 +2115,7 @@ export function buildRigCliCommand(opts: {
           : '';
     return {
       label: 'SGLang Launch Command',
-      command: `${fastSubsetComment}${visibleDevicesPrefix}python3 -m sglang.launch_server --model-path ${repo}${parallelFlag} --context-length ${config.contextLength} --mem-fraction-static ${gpuMemUtil.toFixed(2)}${qFlag}${kvFlag}${specFlag}`,
+      command: `${fastSubsetComment}${visibleDevicesPrefix}python3 -m sglang.launch_server --model-path ${repo}${parallelFlag} --context-length ${config.contextLength} --mem-fraction-static ${runtimeFractionFlag(gpuMemUtil)}${qFlag}${kvFlag}${specFlag}`,
     };
   }
 
@@ -2080,7 +2125,7 @@ export function buildRigCliCommand(opts: {
       speculative.effectiveMode === 'mtp' ? ' --speculative_decoding_mode mtp' : '';
     return {
       label: 'TensorRT-LLM Serve Command',
-      command: `${fastSubsetComment}${visibleDevicesPrefix}trtllm-serve ${repo} --tp_size ${usedCount} --max_seq_len ${config.contextLength} --kv_cache_free_gpu_memory_fraction ${gpuMemUtil.toFixed(2)}${specFlag}`,
+      command: `${fastSubsetComment}${visibleDevicesPrefix}trtllm-serve ${repo} --tp_size ${usedCount} --max_seq_len ${config.contextLength} --kv_cache_free_gpu_memory_fraction ${runtimeFractionFlag(gpuMemUtil)}${specFlag}`,
     };
   }
 
@@ -2127,7 +2172,9 @@ export function buildRigCliCommand(opts: {
   }
 
   // 11. llama.cpp (default universal engine)
-  const splitFlag = tensorSplitArg ? ` --tensor-split ${tensorSplitArg}` : '';
+  const splitFlag = tensorSplitArg
+    ? `${opts.fixedLayerPlan ? ' --split-mode layer --fit off' : ''} --tensor-split ${tensorSplitArg}`
+    : '';
   const mainGpuIndex = visibleDevicesPrefix ? 0 : usedSlotIndices[0];
   const mainGpuFlag =
     excludedSlotIndices.length > 0 && usedSlotIndices.length === 1
@@ -3694,7 +3741,9 @@ export function simulateRigRun(
     requestedOffloadMode === 'layer_offload',
   );
   if (placementError) warnings.push(placementError);
-  const unsupportedReason = unsupportedFormat ?? placementError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
+  const rankError = engine.isServing && !topology.isUnifiedRig ? tensorIssue(model, usedSlots.length) : null;
+  if (rankError) warnings.push(rankError);
+  const unsupportedReason = unsupportedFormat ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
       ? subsetEligibility.reasons[0] ?? 'The runtime cannot use the selected devices.'
       : null
@@ -3782,10 +3831,39 @@ export function simulateRigRun(
 
   // 8. Total VRAM & Fit Status
   const slot = usedSlots[0];
+  const fixedDense = engineCompatible && !topology.isUnifiedRig && !topology.isCpuOnlyRig &&
+    !model.isMoE && resolvedOffloadMode === 'vram_only' && !requiredHostRamGB && !ssdOffloadedTableGB &&
+    !mtpHeadVramGB && effectiveSpecMode === 'off' && !canStreamKv;
+  const devicePlan = fixedDense && usedSlots.length > 1 &&
+      (engine.id === 'llamacpp' || parallelismMode === 'tensor_parallel')
+    ? planDenseDevices({
+        model, weights: buckets, devices: usedSlots, engine, contextLength, batchSize,
+        precision: config.kvPrecisionId, prefixShare: effectivePrefixShare,
+        utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
+      })
+    : null;
+  if (devicePlan) {
+    placement = applyDevicePlan(placement, devicePlan);
+    gpuWeightsGB = devicePlan.weightsBytes / GIB;
+    kvCacheGB = vramKvGB = devicePlan.cacheBytes / GIB;
+    runtimeOverheadGB = devicePlan.workspaceBytes / GIB;
+    requiredHostRamGB = devicePlan.hostWeightsBytes / GIB;
+    if (devicePlan.hostWeightsBytes) {
+      advisories.push('The input embedding uses host memory. KV follows the layers assigned to each GPU.');
+    }
+    if (devicePlan.marginBytes < 0) {
+      const short = round2(-devicePlan.marginBytes / GIB) || '<0.01';
+      warnings.push(`GPU ${devicePlan.limitingSlot + 1} is ${short} GiB short on this split. Free space on another card cannot absorb this allocation.`);
+    }
+  } else if (fixedDense && usedSlots.length === 1 && topology.activeGpuSlots.length > 1) {
+    // Preliminary packing can discover a smaller participating set.
+    runtimeOverheadGB = computeFinalRuntimeForCount(1);
+    kvCacheGB = vramKvGB = cacheAt(contextLength);
+  }
   const residentMemory =
     slot &&
     engineCompatible &&
-    topology.activeGpuSlots.length === 1 &&
+    (topology.activeGpuSlots.length === 1 || (fixedDense && usedSlots.length === 1)) &&
     !slot.isCpuOnly &&
     (!model.isMoE || slot.isUnified) &&
     resolvedOffloadMode === 'vram_only' &&
@@ -3809,20 +3887,22 @@ export function simulateRigRun(
   const fixedSplit = slot && topology.activeGpuSlots.length === 1 && !slot.isUnified &&
     !model.isMoE && !offloadedTableGB && !mtpHeadVramGB && (engineCompatible || hypothetical) &&
     (resolvedOffloadMode === 'layer_offload' || (resolvedOffloadMode === 'vram_only' && canStreamKv));
-  const hostMemory = fixedSplit
+  const hostMemory = devicePlan ? devicePlan.host : fixedSplit
     ? evaluateHostMemory(topology.usableHostRamGB, requiredHostRamGB - ramStreamedKvGB, ramStreamedKvGB)
     : null;
   if (hostMemory?.status === 'oom' || (resolvedOffloadMode === 'vram_only' &&
       Math.round(ramStreamedKvGB * GIB) > Math.floor(topology.usableHostRamGB * GIB))) {
     hostRamOom = true;
-    warnings.push('Host RAM cannot hold the offloaded layers and streamed cache at this context.');
+    warnings.push(devicePlan?.hostWeightsBytes
+      ? 'Host RAM cannot hold the input embedding. Reducing context will not change its size.'
+      : 'Host RAM cannot hold the offloaded layers and streamed cache at this context.');
   }
   const totalVramUsedGB = round2(
     residentMemory
       ? residentMemory.requiredBytes / GIB
       : gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB,
   );
-  const usableVramPoolGB = residentMemory
+  const usableVramPoolGB = devicePlan ? round2(devicePlan.usableBytes / GIB) : residentMemory
     ? round2(residentMemory.budget.usableBytes / GIB)
     : resolvedOffloadMode === 'cpu_only'
       ? (topology.isCpuOnlyRig ? topology.totalUsableVramGB : topology.usableHostRamGB)
@@ -3835,14 +3915,14 @@ export function simulateRigRun(
   const checkExact = Boolean(hostMemory) || resolvedOffloadMode === 'cpu_only';
   const requiredBytes = Math.round(gpuWeightsGB * GIB) + Math.round(vramKvGB * GIB) +
     Math.round(runtimeOverheadGB * GIB) + Math.round(mtpHeadVramGB * GIB);
-  const marginGB = residentMemory
+  const marginGB = devicePlan ? devicePlan.marginBytes / GIB : residentMemory
     ? residentMemory.marginBytes / GIB
     : checkExact
       ? (Math.floor(usableVramPoolGB * GIB) - requiredBytes) / GIB
       : usableVramPoolGB - totalVramUsedGB;
   const overflowGB = round2(Math.max(0, -marginGB));
   const headroomGB = round2(Math.max(0, marginGB));
-  const utilizationPct = residentMemory
+  const utilizationPct = devicePlan ? round1(100 * devicePlan.maxUtilization) : residentMemory
     ? round1((100 * residentMemory.requiredBytes) / residentMemory.budget.usableBytes)
     : usableVramPoolGB > 0
       ? round1((totalVramUsedGB / usableVramPoolGB) * 100)
@@ -3851,7 +3931,7 @@ export function simulateRigRun(
   const isMoeStreamingActive = resolvedOffloadMode === 'moe_cache' && coldExpertsGB > 0.05;
   const overflow = checkExact ? marginGB < 0 : overflowGB > 0.02;
   const status: FitStatus =
-    residentMemory?.status ??
+    devicePlan?.status ?? residentMemory?.status ??
     (overflow || hostRamOom
       ? 'oom'
       : isMoeStreamingActive
@@ -3868,7 +3948,9 @@ export function simulateRigRun(
 
   // The packing pass cannot know the final workspace or free-memory limit.
   const slotAllocations = residentMemory
-    ? [{ ...placement.allocations[0], allocatedGB: totalVramUsedGB, usableVramGB: usableVramPoolGB, utilizationPct }]
+    ? placement.allocations.map(a => a.isUsed
+        ? { ...a, allocatedGB: totalVramUsedGB, usableVramGB: usableVramPoolGB, utilizationPct }
+        : a)
     : placement.allocations;
 
   // 9. Decode Speed Evaluation (Baseline OFF + Active Speculative Mode)
@@ -4063,7 +4145,9 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if (hostMemory) {
+  if (devicePlan) {
+    maxSafeContextTokens = Math.min(model.maxContext, devicePlan.maxContext);
+  } else if (hostMemory) {
     maxSafeContextTokens = splitContextLimit({
       ceiling: model.maxContext,
       deviceBytes: Math.floor(usableVramPoolGB * GIB),
@@ -4153,6 +4237,7 @@ export function simulateRigRun(
     excludedSlotIndices,
     slotAllocations,
     tensorSplitArg: placement.tensorSplitArg,
+    fixedLayerPlan: devicePlan?.kind === 'layer',
     offloadLayersUsed,
     moeOffloadLayersUsed,
     offloadedTableGB,
@@ -4174,6 +4259,7 @@ export function simulateRigRun(
     model,
     engine,
     config,
+    devicePlan,
     residentMemory,
     hostMemory,
     status,
@@ -4265,7 +4351,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
   const isSparseTableInSsd = ssdTableGB > 0.05;
   const ramUsedGB = topology.isCpuOnlyRig
     ? round2(sim.totalVramUsedGB)
-    : sim.resolvedOffloadMode === 'cpu_only'
+    : sim.resolvedOffloadMode === 'cpu_only' || sim.devicePlan?.hostWeightsBytes
       ? round2(sim.requiredHostRamGB)
       : round2(coldExpertsInRamGB + sim.ramResidentTableGB + sim.ramStreamedKvGB);
   const ssdUsedGB = round2(sim.nvmeExpertSpillGB + ssdTableGB);
@@ -4274,7 +4360,11 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
     return {
       kind: sim.engineCompatible ? 'oom' : 'unsupported',
       badgeLabel: sim.engineCompatible ? 'OOM' : 'Unsupported',
-      shortSummary: sim.unsupportedReason ?? 'Exceeds available memory.',
+      shortSummary: sim.unsupportedReason ?? (sim.hostMemory?.status === 'oom'
+        ? 'Exceeds available host RAM.'
+        : sim.devicePlan
+          ? `GPU ${sim.devicePlan.limitingSlot + 1} exceeds its memory budget on this split.`
+          : 'Exceeds available memory.'),
       tableShortName,
       isCoreInVram: false,
       isWeightOrExpertStreaming: false,
@@ -4379,8 +4469,10 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
         : '';
     return {
       kind: 'vram_resident',
-      badgeLabel: 'Fits in VRAM',
-      shortSummary: `Core weights fit 100% in VRAM${multiNote} (${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB).`,
+      badgeLabel: sim.devicePlan?.hostWeightsBytes ? 'GPU layers and host embedding' : 'Fits in VRAM',
+      shortSummary: sim.devicePlan?.hostWeightsBytes
+        ? `Layers and KV fit${multiNote}. The input embedding needs ${ramUsedGB} GiB of host RAM.`
+        : `Core weights fit 100% in VRAM${multiNote} (${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB).`,
       tableShortName,
       isCoreInVram: true,
       isWeightOrExpertStreaming: false,

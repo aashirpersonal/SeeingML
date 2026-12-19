@@ -92,13 +92,15 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
     }),
     expected: {
       status: 'tight',
-      totalVramGB: 46.53,
+      // Full layer split keeps the input token matrix on the host.
+      totalVramGB: 45.94,
       usable: 48,
-      gpuW: 39.83,
+      gpuW: 39.24,
+      ramOff: 0.59,
       kv: 5,
       rt: 1.7,
       toks: 16,
-      maxCtx: 21189,
+      maxCtx: 21248,
     },
   },
   {
@@ -113,11 +115,12 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
     }),
     expected: {
       status: 'oom',
-      totalVramGB: 633.15,
+      // All eight executors reserve their own vLLM base allocation.
+      totalVramGB: 636.55,
       usable: 576,
       gpuW: 626.64,
       kv: 2.23,
-      rt: 4.27,
+      rt: 7.67,
       toks: 143.5,
       maxCtx: 0,
     },

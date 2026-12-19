@@ -1,0 +1,199 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { planDenseDevices } from '../../inference/devicePlan';
+import { computeInferenceWeightBuckets, getInferenceEngine, MODEL_PRESETS } from '../llmVramEngine';
+import { classifyRigPlacement, simulateRigRun, type RigSpec } from '../rigPhysicsEngine';
+
+const model = MODEL_PRESETS.find((m) => m.id === 'llama-3.3-70b')!;
+const rig: RigSpec = {
+  osEnv: 'linux_headless',
+  cpuFamilyId: 'ryzen_7000_9000',
+  hostRamGB: 64,
+  storageTier: 'nvme4',
+  gpus: [{ gpuId: 'rtx-3090-24' }, { gpuId: 'rtx-3090-24' }],
+};
+
+function run(contextLength: number) {
+  return simulateRigRun(rig, model, {
+    engineId: 'llamacpp',
+    quantId: 'q4_k_m',
+    kvPrecisionId: 'fp16',
+    contextLength,
+    batchSize: 1,
+    promptTokens: 2048,
+    offloadMode: 'vram_only',
+    forceAllGpus: true,
+    speculativeMode: 'off',
+  });
+}
+
+// Independent estimate for this untied model. Q4_K_M is modeled at 4.85 bits
+// per weight. The resident tensor sizes of a particular GGUF could differ.
+const GiB = 2 ** 30;
+const allWeights = (70_550_000_000 * 485) / 800;
+const embedding = (128_256 * 8192 * 485) / 800;
+const layerWeights = (allWeights - 2 * embedding) / 80;
+const scratch = 8192 * 8192 * 8 * 0.32;
+const kvPerLayerToken = 2 * 8 * 128 * 2;
+const device = [41, 39].map((layers, slot) => ({
+  budget: 24 * GiB - Math.round((slot === 0 ? 0.2 : 0.15) * GiB),
+  weights: layers * layerWeights + (slot === 1 ? embedding : 0),
+  workspace: (0.45 + layers * 0.008) * GiB + (scratch * layers) / 80,
+  kvPerToken: layers * kvPerLayerToken,
+}));
+
+function withinByte(actual: number, expected: number) {
+  // An indivisible byte can be assigned to either device during partitioning.
+  assert.ok(
+    Number.isSafeInteger(actual) && Math.abs(actual - Math.round(expected)) <= 1,
+    `${actual} vs ${expected}`,
+  );
+}
+
+test('two 3090s partition Llama 3.3 70B by layer, with CPU input and GPU output', () => {
+  const sim = run(8192);
+  assert.equal(sim.engineCompatible, true);
+  assert.equal(sim.status, 'tight');
+  const placement = classifyRigPlacement(sim);
+  assert.equal(placement.ramUsedGB, 0.59);
+  assert.match(placement.shortSummary, /input embedding/);
+  assert.deepEqual(sim.usedSlotIndices, [0, 1]);
+  const plan = sim.devicePlan;
+  assert.ok(plan);
+  assert.deepEqual(
+    plan.devices.map((d) => d.layerCount),
+    [41, 39],
+  );
+  assert.equal(plan.hostWeightsBytes, 636_970_598);
+  let placed = plan.hostWeightsBytes;
+  for (const [slot, { memory }] of plan.devices.entries()) {
+    const expected = device[slot];
+    assert.equal(memory.budget.usableBytes, expected.budget);
+    withinByte(memory.allocations.weightsBytes, expected.weights);
+    assert.equal(memory.allocations.cacheBytes, expected.kvPerToken * 8192);
+    withinByte(memory.allocations.workspaceBytes, expected.workspace);
+    assert.equal(memory.marginBytes, expected.budget - memory.requiredBytes);
+    assert.equal(memory.status, 'tight');
+    placed += memory.allocations.weightsBytes;
+  }
+  assert.equal(placed, allWeights);
+});
+
+test('the llama.cpp command reproduces the planned layers including the output slot', () => {
+  const sim = run(8192);
+  assert.match(sim.runCommand, /--fit off\b/);
+  const split = sim.runCommand.match(/--tensor-split ([\d.]+),([\d.]+)\b/);
+  assert.ok(split);
+  const [first, second] = split.slice(1).map(Number);
+  assert.ok(first > 0 && second > 0);
+  // Upstream compares the normalized layer ordinal with the cumulative
+  // split in float32. Equality moves the layer onto the following GPU.
+  const boundary = Math.fround(first / (first + second));
+  let firstLayers = 0;
+  for (let i = 0; i < 81; i++) {
+    if (Math.fround(i / 81) < boundary) firstLayers++;
+  }
+  assert.equal(firstLayers, 41);
+  assert.deepEqual(
+    sim.devicePlan?.devices.map((d) => d.layerCount),
+    [firstLayers, 80 - firstLayers],
+  );
+});
+
+test('the first 3090 runs out on the next 256-token page with aggregate space left', () => {
+  const limits = device.map(
+    ({ budget, weights, workspace, kvPerToken }) =>
+      Math.floor((budget - weights - workspace) / (256 * kvPerToken)) * 256,
+  );
+  assert.deepEqual(limits, [19_968, 23_808]);
+  const limit = Math.min(...limits);
+  for (const tokens of [8192, limit - 1, limit, limit + 1]) {
+    const sim = run(tokens);
+    assert.equal(sim.maxSafeContextTokens, limit);
+    assert.equal(sim.status, tokens <= limit ? 'tight' : 'oom');
+    const plan = sim.devicePlan;
+    assert.ok(plan);
+    const [first, second] = plan.devices;
+    const padded = Math.ceil(tokens / 256) * 256;
+    assert.equal(first.memory.allocations.cacheBytes, padded * device[0].kvPerToken);
+    assert.equal(second.memory.allocations.cacheBytes, padded * device[1].kvPerToken);
+    assert.ok(first.memory.marginBytes + second.memory.marginBytes > 0);
+    assert.ok(second.memory.marginBytes > 0);
+    assert.equal(first.memory.marginBytes < 0, tokens > limit);
+  }
+});
+
+test('forcing an unequal pair retains both executors across the greedy placement threshold', () => {
+  const qwen = MODEL_PRESETS.find((m) => m.id === 'qwen-3-32b')!;
+  const mixed = { ...rig, gpus: [{ gpuId: 'rtx-4090-24' }, { gpuId: 'rtx-3060-12' }] };
+  let previous = 0;
+  for (const contextLength of [10240, 11264, 11776, 28672, 65536]) {
+    const result = simulateRigRun(mixed, qwen, {
+      engineId: 'llamacpp',
+      quantId: 'q4_k_m',
+      kvPrecisionId: 'fp16',
+      batchSize: 1,
+      contextLength,
+      offloadMode: 'vram_only',
+      forceAllGpus: true,
+      speculativeMode: 'off',
+    });
+    const plan = result.devicePlan;
+    assert.ok(plan);
+    assert.deepEqual(result.usedSlotIndices, [0, 1]);
+    assert.equal(
+      plan.devices.reduce((a, d) => a + d.layerCount, 0),
+      64,
+    );
+    assert.ok(plan.devices.every((d) => d.layerCount > 0));
+    assert.equal(
+      plan.workspaceBytes,
+      Math.round((2 * 0.45 + 64 * 0.008) * GiB + 8192 * 5120 * 8 * 0.32),
+    );
+    assert.equal(
+      plan.devices.reduce((a, d) => a + d.memory.requiredBytes, 0),
+      plan.requiredBytes,
+    );
+    assert.ok(plan.requiredBytes > previous);
+    previous = plan.requiredBytes;
+  }
+});
+
+test('a tied token matrix appears once on the host and once on the output device', () => {
+  const tied = {
+    ...MODEL_PRESETS.find((m) => m.id === 'llama-3.1-8b')!,
+    tieWordEmbeddings: true,
+    nonLayerParamsB: 0.65,
+  };
+  const weights = computeInferenceWeightBuckets(tied, 'fp16');
+  const recipe = {
+    model: tied,
+    weights,
+    devices: [0, 1].map((slotIndex) => ({
+      slotIndex,
+      rawVramGB: 24,
+      osReserveGB: 0,
+      bandwidthGBs: 936,
+    })),
+    engine: getInferenceEngine('llamacpp'),
+    contextLength: 8192,
+    batchSize: 1,
+    precision: 'fp16',
+    prefixShare: 0,
+    utilization: 0.9,
+  } as const;
+  const inputBytes = 128_256 * 4096 * 2;
+  for (const margin of [-1, 0, 1]) {
+    const plan = planDenseDevices({ ...recipe, hostGiB: (inputBytes + margin) / GiB });
+    assert.ok(plan);
+    assert.equal(plan.hostWeightsBytes, inputBytes);
+    assert.equal(plan.host?.marginBytes, margin);
+    assert.equal(plan.weightsBytes, 16_060_000_000);
+    assert.ok(plan.marginBytes > 0);
+    assert.equal(plan.status, margin < 0 ? 'oom' : 'tight');
+    assert.equal(plan.maxContext === 0, margin < 0);
+  }
+});

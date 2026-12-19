@@ -142,7 +142,10 @@ test('2a. Frankenstein 4090 + 3060 on ~27 GB workload uses fastest-GPU-first pac
     speculativeMode: 'off',
   });
 
-  assert.equal(res27.status, 'fit');
+  // The fast card is 94.7% full even though the two-card pool is below 86%.
+  assert.equal(res27.status, 'tight');
+  assert.equal(res27.devicePlan?.devices[0].memory.status, 'tight');
+  assert.equal(res27.devicePlan?.devices[1].memory.status, 'fit');
   assert.equal(res27.fastSubsetActive, false);
   assert.equal(res27.tpEligibleForModel, false);
   assert.equal(res27.topology.isHomogeneous, false);

@@ -16,6 +16,7 @@ import {
   STORAGE_TIERS,
   STRATA_KV_RESIDENT_TOKENS,
   SYSTEM_RAM_TYPES,
+  applyCalculatorPatch,
   buildContextCliffSeries,
   buildSpecCardViewModel,
   calculateVramBreakdown,
@@ -509,7 +510,7 @@ function isDefaultState(state: CalculatorState): boolean {
     state.batchSize === DEFAULT_CALCULATOR_STATE.batchSize &&
     state.mode === DEFAULT_CALCULATOR_STATE.mode &&
     state.runtime === DEFAULT_CALCULATOR_STATE.runtime &&
-    !state.gpuReserveGiB && !state.hostReserveGiB &&
+    !state.gpuReserveGiB && !state.gpuReservesGiB && !state.hostReserveGiB &&
     state.gpuMemUtil === DEFAULT_CALCULATOR_STATE.gpuMemUtil &&
     state.prefixCacheShare === DEFAULT_CALCULATOR_STATE.prefixCacheShare &&
     state.gpuId === DEFAULT_CALCULATOR_STATE.gpuId &&
@@ -628,14 +629,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     (patch: Partial<CalculatorState>, scenarioId: string | null = null) => {
       setActiveScenarioId(scenarioId);
       setState((prev) => {
-        const deviceChanged = (patch.gpuId !== undefined && patch.gpuId !== prev.gpuId) ||
-          (patch.gpuCount !== undefined && patch.gpuCount !== prev.gpuCount);
-        const next: CalculatorState = {
-          ...prev,
-          ...(deviceChanged ? { gpuReserveGiB: undefined } : {}),
-          ...(deviceChanged || patch.hostRamGB !== undefined ? { hostReserveGiB: undefined } : {}),
-          ...patch,
-        };
+        const next = applyCalculatorPatch(prev, patch);
         syncUrl(next);
         return next;
       });
@@ -680,6 +674,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           gpuId: 'custom',
           customGpu: nextCustom,
           gpuReserveGiB: undefined,
+          gpuReservesGiB: undefined,
           hostReserveGiB: undefined,
           ...(resetLayers ? { offloadLayers: 0, moeOffloadLayers: 0 } : {}),
           ...(nextIsCpuOrUnified
@@ -2813,6 +2808,14 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               This setup reserves {round2(state.hostReserveGiB)} GiB of host RAM for the OS.{' '}
               <button type="button" className="underline" onClick={() => updateState({ hostReserveGiB: undefined })}>
                 Remove host reserve
+              </button>
+            </p>
+          )}
+          {state.gpuReservesGiB && state.mode === 'inference' && (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              OS and display reserves in GPU order are {state.gpuReservesGiB.join(', ')} GiB.{' '}
+              <button type="button" className="underline" onClick={() => updateState({ gpuReservesGiB: undefined })}>
+                Remove GPU reserves
               </button>
             </p>
           )}

@@ -2,9 +2,11 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { HYPOTHETICAL_KV_SPLIT } from '../inference/compatibility';
 import {
   DEFAULT_CALCULATOR_STATE,
   RUNTIME_ENGINES,
+  canShareServingPrefix,
   getLabQuantFormat,
   getRamGenSpec,
   round1,
@@ -75,14 +77,28 @@ export function buildRigCalculatorLink(
   }
   const topo = sim.topology;
   if (sim.resolvedOffloadMode === 'cpu_only' && !topo.isCpuOnlyRig) {
-    return { url: null, differences: ['A forced CPU-only run cannot be transferred as a GPU setup.'] };
+    return {
+      url: null,
+      differences: ['A forced CPU-only run cannot be transferred as a GPU setup.'],
+    };
+  }
+  // The legacy token split is a diagnostic in both tools. Other invalid
+  // setups could look runnable after changing the runtime or hardware.
+  if (!sim.engineCompatible && sim.unsupportedReason !== HYPOTHETICAL_KV_SPLIT) {
+    return {
+      url: null,
+      differences: [sim.unsupportedReason ?? 'This setup cannot run on the selected hardware.'],
+    };
   }
   const differences: string[] = [];
+  if (sim.unsupportedReason) differences.push(sim.unsupportedReason);
   const runtime = mapEngineToCalculatorRuntime(sim.config.engineId);
   const quantId = mapLabQuantToCalculatorQuant(sim.config.quantId);
   const prefix = sim.config.prefixCacheShare ?? 0;
-  const canSharePrefix = runtime === 'vllm' || runtime === 'sglang';
-  if (prefix > 0 && (!canSharePrefix || prefix > 0.75)) {
+  const canSharePrefix = canShareServingPrefix(runtime);
+  const changesPrefix = prefix > 0 && (!canSharePrefix || prefix > 0.75);
+  const gpuMemUtil = sim.config.gpuMemUtil ?? DEFAULT_CALCULATOR_STATE.gpuMemUtil;
+  if (changesPrefix) {
     differences.push(
       canSharePrefix
         ? 'The calculator limits shared prefixes to 75%.'
@@ -98,7 +114,12 @@ export function buildRigCalculatorLink(
       `${getLabQuantFormat(sim.config.quantId).shortLabel} changes to ${getLabQuantFormat(quantId).shortLabel}.`,
     );
   }
-  const slots = topo.activeGpuSlots;
+  const singleSubset = Boolean(
+    sim.residentMemory && sim.usedSlotIndices.length === 1 && topo.activeGpuSlots.length > 1,
+  );
+  const slots = singleSubset
+    ? topo.activeGpuSlots.filter((s) => s.slotIndex === sim.usedSlotIndices[0])
+    : topo.activeGpuSlots;
   const standard =
     slots.length > 0 &&
     slots.every(
@@ -107,11 +128,52 @@ export function buildRigCalculatorLink(
         s.rawVramGB === s.gpu.vramGB &&
         s.bandwidthGBs === s.gpu.bandwidthGBs,
     );
+  const explicitRam =
+    Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
+  if (sim.devicePlan) {
+    if (!standard || sim.excludedSlotIndices.length) {
+      return {
+        url: null,
+        differences: [
+          'Keep this setup in the Lab. The calculator cannot preserve these individual GPU limits and device assignments.',
+        ],
+      };
+    }
+    if (sim.devicePlan.host && !explicitRam) {
+      return {
+        url: null,
+        differences: [
+          'Keep this setup in the Lab. The calculator cannot represent the host RAM budget for the input embedding.',
+        ],
+      };
+    }
+    if (sim.devicePlan.kind === 'tensor' && Math.round(gpuMemUtil * 100) / 100 !== gpuMemUtil) {
+      return {
+        url: null,
+        differences: [
+          'Keep this setup in the Lab. Calculator links round GPU utilization to whole percentages, which can change the fit.',
+        ],
+      };
+    }
+    if (runtime !== sim.config.engineId || quantId !== sim.config.quantId || changesPrefix) {
+      return {
+        url: null,
+        differences: [
+          ...differences,
+          'Keep this setup in the Lab to retain the per-device allocations.',
+        ],
+      };
+    }
+  }
   const gpuId = standard ? slots[0].gpu.id : 'custom';
   const gpuCount = standard ? slots.length : 1;
   const customGpu = {
     name: topo.isCpuOnlyRig ? topo.cpuFamily.shortLabel : 'Custom rig',
-    vramGB: topo.isCpuOnlyRig ? rig.hostRamGB : round1(topo.totalRawVramGB),
+    vramGB: topo.isCpuOnlyRig
+      ? rig.hostRamGB
+      : singleSubset
+        ? slots[0].rawVramGB
+        : round1(topo.totalRawVramGB),
     bandwidthGBs: Math.round(sim.rawHarmonicBandwidthGBs || topo.effectiveHostRamBwGBs),
     isUnified: topo.isUnifiedRig,
     isCpuOnly: topo.isCpuOnlyRig,
@@ -137,20 +199,33 @@ export function buildRigCalculatorLink(
       );
     else differences.push('Custom memory or bandwidth transfers as a generic GPU.');
   }
-  if (gpuCount > 1 && sim.tensorSplitArg)
+  if (!sim.devicePlan && gpuCount > 1 && sim.tensorSplitArg)
     differences.push('The calculator does not preserve the per-card tensor split.');
   if (runtime === 'strata')
     differences.push('Strata reserves are recalculated, so the launch flags can change.');
-  if (sim.fastSubsetActive)
+  if (singleSubset)
+    differences.push(
+      'Only the active GPU transfers. The calculator omits the device mask, OS settings and hardware links. Check the device number before launching.',
+    );
+  else if (sim.fastSubsetActive)
     differences.push('The calculator includes cards that the Lab left idle.');
   if (sim.speculative.effectiveMode !== 'off')
     differences.push('Speculative decoding is turned off.');
-  const explicitRam = Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
-  const transferHost = Boolean(sim.hostMemory && explicitRam && standard && gpuCount === 1);
-  if (transferHost) {
+  const transferHost = Boolean(
+    sim.hostMemory && explicitRam && standard && (gpuCount === 1 || sim.devicePlan),
+  );
+  if (sim.devicePlan) {
+    differences.push(
+      transferHost
+        ? 'Each GPU reserve and the host RAM reserve carry over. Link and speed estimates can change.'
+        : 'Each GPU reserve carries over. Link and speed estimates can change.',
+    );
+  } else if (transferHost) {
     differences.push('Both GPU and host memory reserves carry over. Speed estimates can change.');
   } else if (topo.isUnifiedRig && standard && gpuCount === 1) {
-    differences.push('CPU and GPU share one memory budget. The selected pool setting carries over.');
+    differences.push(
+      'CPU and GPU share one memory budget. The selected pool setting carries over.',
+    );
   } else if (!sim.residentMemory) {
     differences.push(
       'The calculator uses its own memory reserves and host assumptions. Fit and speed may change.',
@@ -161,7 +236,8 @@ export function buildRigCalculatorLink(
     );
   }
 
-  if (!explicitRam && !topo.isUnifiedRig) differences.push('Host RAM is outside the calculator range and will use Auto.');
+  if (!explicitRam && !topo.isUnifiedRig)
+    differences.push('Host RAM is outside the calculator range and will use Auto.');
   const calcState: CalculatorState = {
     ...DEFAULT_CALCULATOR_STATE,
     modelId: selectedModelId,
@@ -171,9 +247,13 @@ export function buildRigCalculatorLink(
     batchSize: sim.config.batchSize ?? 1,
     mode: 'inference',
     runtime,
-    gpuReserveGiB: transferHost || sim.residentMemory?.budget.pool === 'discrete' ? slots[0].osReserveGB : undefined,
+    gpuReserveGiB:
+      (transferHost && gpuCount === 1) || sim.residentMemory?.budget.pool === 'discrete'
+        ? slots[0].osReserveGB
+        : undefined,
+    gpuReservesGiB: sim.devicePlan ? slots.map((s) => s.osReserveGB) : undefined,
     hostReserveGiB: transferHost ? topo.rawHostRamGB - topo.usableHostRamGB : undefined,
-    gpuMemUtil: sim.config.gpuMemUtil ?? DEFAULT_CALCULATOR_STATE.gpuMemUtil,
+    gpuMemUtil,
     prefixCacheShare: canSharePrefix ? Math.min(prefix, 0.75) : 0,
     gpuId,
     customGpu,

@@ -178,9 +178,10 @@ test('Calculator transfer discloses each changed engine, format and device befor
     assert.equal(calc.quantId, 'q4_k_m');
     assert.match(differences.join(' '), expectedNote);
     if (rig.gpus.length > 1) {
-      assert.equal(calc.gpuId, 'custom');
+      assert.deepEqual(sim.usedSlotIndices, [0]);
+      assert.equal(calc.gpuId, 'rtx-4090-24');
       assert.equal(calc.gpuCount, 1);
-      assert.match(differences.join(' '), /one custom device/);
+      assert.match(differences.join(' '), /mask/i);
     }
     assert.equal(buildRigCalculatorLink(sim, rig, 'custom').url, null);
   }

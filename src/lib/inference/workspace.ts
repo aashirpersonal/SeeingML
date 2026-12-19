@@ -19,7 +19,7 @@ interface WorkspaceInputs {
 export function estimateWorkspaceBytes(input: WorkspaceInputs): number {
   const chunk = Math.min(input.contextLength, 8192);
   const batch = Math.min(input.batchSize, 16);
-  const contexts = input.baseBytes * Math.min(4, input.executors);
+  const contexts = input.baseBytes * input.executors;
   const scratch = batch * chunk * input.hiddenDim * 8 * 0.32;
   const layerBuffers = input.layers * (input.serving ? 0.012 : 0.008) * GIB;
   return Math.round(contexts + scratch + layerBuffers);

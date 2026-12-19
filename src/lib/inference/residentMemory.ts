@@ -58,6 +58,14 @@ export function unifiedShare(
   return raised ? (profile.maxUsableRatio ?? 0.88) : (profile.defaultUsableRatio ?? 0.75);
 }
 
+/** Keep familiar two-decimal flags where exact. A finer manual limit
+ * must survive command generation without changing the device ceiling. */
+export function runtimeFractionFlag(utilization: number): string {
+  const value = Math.min(0.98, Math.max(0.7, utilization));
+  const short = value.toFixed(2);
+  return Number(short) === value ? short : String(value);
+}
+
 /** The runtime flags bound different allocations. Preserve the physical ceiling in
  * all cases. Static and free-memory limits depend on the candidate workspace. */
 export function runtimeBudget(

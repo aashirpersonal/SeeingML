@@ -1,0 +1,343 @@
+// Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
+// Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
+
+import { estimateCacheBytes, kvElementsPerTokenPerLayer, type KvPrecisionId } from './cache';
+import { evaluateHostMemory, type HostMemory } from './hostMemory';
+import {
+  GIB,
+  deviceBudget,
+  runtimeBudget,
+  evaluateResidentMemory,
+  largestFittingContext,
+  type ResidentMemory,
+} from './residentMemory';
+import { estimateWorkspaceBytes } from './workspace';
+import type { WeightBuckets } from './weights';
+
+interface Device {
+  readonly slotIndex: number;
+  readonly rawVramGB: number;
+  readonly osReserveGB: number;
+  readonly bandwidthGBs: number;
+}
+
+type Architecture = Parameters<typeof estimateCacheBytes>[0] & {
+  readonly hiddenDim: number;
+  readonly isMoE: boolean;
+  readonly tieWordEmbeddings: boolean;
+};
+
+interface Request {
+  readonly model: Architecture;
+  readonly weights: WeightBuckets;
+  readonly devices: readonly Device[];
+  readonly engine: {
+    readonly id: string;
+    readonly vramRuntimeOverheadGB: number;
+    readonly kvPagingOverheadPct: number;
+  };
+  readonly contextLength: number;
+  readonly batchSize: number;
+  readonly precision: KvPrecisionId;
+  readonly prefixShare: number;
+  readonly utilization: number;
+  readonly hostGiB: number | null;
+}
+
+export interface DevicePlan {
+  readonly kind: 'layer' | 'tensor';
+  readonly devices: readonly {
+    readonly slotIndex: number;
+    readonly layerCount: number;
+    readonly memory: ResidentMemory;
+  }[];
+  readonly hostWeightsBytes: number;
+  readonly host: HostMemory | null;
+  readonly allocatedTokensPerSequence: number;
+  readonly kvReplication: number;
+  readonly replicatedProjectionBytes: number;
+  readonly weightsBytes: number;
+  readonly cacheBytes: number;
+  readonly workspaceBytes: number;
+  readonly requiredBytes: number;
+  readonly usableBytes: number;
+  readonly limitingSlot: number;
+  readonly marginBytes: number;
+  readonly maxUtilization: number;
+  readonly status: 'fit' | 'tight' | 'oom';
+  readonly maxContext: number;
+}
+
+function uniformAttention(model: Architecture) {
+  return (
+    !model.isMoE &&
+    model.attentionType !== 'mla' &&
+    !model.kvEffectiveLayers &&
+    model.kvGlobalLayers === undefined &&
+    model.kvLocalLayers === undefined &&
+    !model.swaWindow &&
+    !model.sparseAttnTopK &&
+    (model.attentionLayerRatio === undefined || model.attentionLayerRatio === 1)
+  );
+}
+
+// GQA splits complete KV heads or replicates each KV head on an equal group of ranks.
+export function tensorIssue(model: Architecture, ranks: number): string | null {
+  if (ranks < 2 || !uniformAttention(model)) return null;
+  const kv =
+    model.attentionType === 'mqa'
+      ? 1
+      : model.attentionType === 'mha'
+        ? model.numHeads
+        : model.numKvHeads;
+  if (model.numHeads % ranks !== 0 || (kv % ranks !== 0 && ranks % kv !== 0)) {
+    return `Cannot evenly distribute ${model.numHeads} attention heads and ${kv} KV heads across ${ranks} tensor ranks.`;
+  }
+  return null;
+}
+
+// Split integer totals without accumulating rounding error. Remainder bytes
+// go to the first ranks. Every prefix is monotone as its allocation grows.
+function equalPart(total: number, count: number, index: number) {
+  return Math.floor(total / count) + (index < total % count ? 1 : 0);
+}
+
+// Discrete layer placement uses one extra unit for the output projection.
+// On identical cards use the same cumulative boundaries as equal split ratios
+// in llama.cpp (upper_bound). On uneven cards prefer the faster cards, while
+// reserving a complete repeating layer for every participating device.
+function chooseLayers(
+  devices: readonly Device[],
+  caps: number[],
+  layers: number,
+  base: number,
+  perLayer: number,
+  output: number,
+): number[] {
+  const count = devices.length;
+  const fastest = Math.max(...devices.map((d) => d.bandwidthGBs));
+  if (
+    devices.every((d) => d.rawVramGB === devices[0].rawVramGB && d.bandwidthGBs >= fastest * 0.95)
+  ) {
+    return devices.map(
+      (_, i) =>
+        Math.ceil(((i + 1) * (layers + 1)) / count) -
+        Math.ceil((i * (layers + 1)) / count) -
+        Number(i === count - 1),
+    );
+  }
+  const order = devices
+    .map((_, i) => i)
+    .sort((i, j) => devices[j].bandwidthGBs - devices[i].bandwidthGBs);
+  // A forced small workload uses the existing capacity-proportional policy.
+  // Only accept it when each device can hold its layers and local buffers.
+  if (base * count + output + layers * perLayer <= caps[order[0]] * 0.95) {
+    const totalCap = caps.reduce((a, b) => a + b, 0);
+    let cumulative = 0;
+    let assigned = 0;
+    const balanced = caps.map((cap, i) => {
+      cumulative += cap;
+      const end = i === count - 1 ? layers : Math.round((cumulative * layers) / totalCap);
+      const n = end - assigned;
+      assigned = end;
+      return n;
+    });
+    if (
+      balanced.every(
+        (n, i) => n >= 1 && n * perLayer + base + (i === count - 1 ? output : 0) <= caps[i],
+      )
+    )
+      return balanced;
+  }
+  const result = devices.map(() => 1);
+  let remaining = layers - count;
+  for (const scale of [0.96, 1]) {
+    for (const i of order) {
+      const available = caps[i] * scale - base - (i === count - 1 ? output : 0);
+      const extra = Math.min(remaining, Math.max(0, Math.floor(available / perLayer) - result[i]));
+      result[i] += extra;
+      remaining -= extra;
+    }
+  }
+  // Keep every layer in the ledger even if a card overflows.
+  result[order[count - 1]] += remaining;
+  return result;
+}
+
+/** Conditional estimate for a fixed, fully GPU-executed, dense single-node recipe.
+ * Nominal sizes, workspace sharing and paging overhead are planning assumptions.
+ * Hybrid caches, expert banks, staging, draft models and host layers require
+ * different placement contracts. Never call this with a pooled device. */
+export function planDenseDevices(req: Request): DevicePlan | null {
+  const { model, weights, devices, engine, contextLength, batchSize } = req;
+  const count = devices.length;
+  const tensor = ['vllm', 'sglang', 'trtllm'].includes(engine.id);
+  if (
+    count < 2 ||
+    !uniformAttention(model) ||
+    weights.sparseTableGB ||
+    (!tensor && (engine.id !== 'llamacpp' || batchSize !== 1 || count > model.layers)) ||
+    (tensor && tensorIssue(model, count))
+  )
+    return null;
+
+  const total = Math.round(weights.totalWeightsGB * GIB);
+  const repeating = Math.round(weights.transformerLayersGB * GIB);
+  if (
+    !Number.isSafeInteger(total) ||
+    !Number.isSafeInteger(repeating) ||
+    repeating <= 0 ||
+    repeating > total
+  )
+    return null;
+  const budgets = devices.map((d) =>
+    runtimeBudget(
+      deviceBudget(d.rawVramGB, Math.min(d.osReserveGB, d.rawVramGB - 0.5), 1),
+      engine.id,
+      req.utilization,
+    ),
+  );
+
+  // llama.cpp assigns the input embedding to the CPU and output to the final
+  // GPU. For tied embeddings the two buffers need separate copies. Leave
+  // other non-block tensors on the last card, outside the input matrix.
+  const nonBlock = total - repeating;
+  const hostWeightsBytes = tensor
+    ? 0
+    : Math.min(nonBlock, Math.round(weights.inputEmbeddingGB * GIB));
+  const output = model.tieWordEmbeddings ? nonBlock : nonBlock - hostWeightsBytes;
+  const host = hostWeightsBytes ? evaluateHostMemory(req.hostGiB, hostWeightsBytes / GIB, 0) : null;
+  const kvHeads =
+    model.attentionType === 'mqa'
+      ? 1
+      : model.attentionType === 'mha'
+        ? model.numHeads
+        : model.numKvHeads;
+  const kvReplication = tensor ? Math.max(1, count / kvHeads) : 1;
+  // Each replicated head needs its K and V projections at the weight
+  // precision, independent of the cache precision. Estimate them at the
+  // dense block average when the native format mixes storage types.
+  const replicatedProjectionBytes = Math.round(
+    ((kvReplication - 1) *
+      kvElementsPerTokenPerLayer(model) *
+      model.hiddenDim *
+      model.layers *
+      weights.blockBpw) /
+      8,
+  );
+  const allocatedLength = (n: number) => (tensor ? n : Math.ceil(n / 256) * 256);
+  const cacheAt = (n: number) =>
+    Math.round(
+      estimateCacheBytes(model, {
+        length: allocatedLength(n),
+        batch: batchSize,
+        precision: req.precision,
+        prefixShare: req.prefixShare,
+        multiplier: kvReplication * (1 + engine.kvPagingOverheadPct / 100),
+      }).allocatedBytes,
+    );
+
+  // One executor base per card, plus a single scratch and layer-buffer budget
+  // shared by rank (TP) or by the number of local repeating blocks (layer).
+  const base = engine.vramRuntimeOverheadGB * GIB;
+  const workspaceAt = (n: number) =>
+    estimateWorkspaceBytes({
+      layers: model.layers,
+      hiddenDim: model.hiddenDim,
+      contextLength: n,
+      batchSize,
+      executors: count,
+      baseBytes: base,
+      serving: tensor,
+    });
+  const counts = tensor
+    ? devices.map(() => model.layers)
+    : chooseLayers(
+        devices,
+        budgets.map((b) => b.usableBytes),
+        model.layers,
+        base,
+        (repeating + cacheAt(contextLength) + workspaceAt(contextLength) - base * count) /
+          model.layers,
+        output,
+      );
+
+  // Freeze placement before searching. Increasing the context cannot silently
+  // move a block, drop a device or change a command.
+  let start = 0;
+  const shards = devices.map((d, i) => {
+    const first = start;
+    start += counts[i];
+    const last = start;
+    const byLayer = (bytes: number) =>
+      Math.round(bytes * (last / model.layers)) - Math.round(bytes * (first / model.layers));
+    const weightsBytes = tensor
+      ? equalPart(total + replicatedProjectionBytes, count, i)
+      : byLayer(repeating) + (i === count - 1 ? output : 0);
+    return {
+      slotIndex: d.slotIndex,
+      layerCount: counts[i],
+      memoryAt: (cache: number, workspace: number) =>
+        evaluateResidentMemory(budgets[i], {
+          weightsBytes,
+          cacheBytes: tensor ? equalPart(cache, count, i) : byLayer(cache),
+          workspaceBytes: tensor
+            ? equalPart(workspace, count, i)
+            : Math.round(base * (i + 1) + ((workspace - base * count) * last) / model.layers) -
+              Math.round(base * i + ((workspace - base * count) * first) / model.layers),
+        }),
+    };
+  });
+  const cacheBytes = cacheAt(contextLength);
+  const workspaceBytes = workspaceAt(contextLength);
+  const rows = shards.map((s) => ({
+    slotIndex: s.slotIndex,
+    layerCount: s.layerCount,
+    memory: s.memoryAt(cacheBytes, workspaceBytes),
+  }));
+  const limiting = rows.reduce((a, b) => (a.memory.marginBytes <= b.memory.marginBytes ? a : b));
+  const weightsBytes = rows.reduce((sum, r) => sum + r.memory.allocations.weightsBytes, 0);
+  const usableBytes = rows.reduce((sum, r) => sum + r.memory.budget.usableBytes, 0);
+  const maxUtilization = Math.max(
+    ...rows.map((r) => r.memory.requiredBytes / r.memory.budget.usableBytes),
+  );
+  const status =
+    host?.status === 'oom' || limiting.memory.marginBytes < 0
+      ? 'oom'
+      : host?.status === 'tight' || rows.some((r) => r.memory.status === 'tight')
+        ? 'tight'
+        : 'fit';
+  const maxContext =
+    host?.status === 'oom'
+      ? 0
+      : largestFittingContext(2_097_152, (n) => {
+          const cache = cacheAt(n);
+          const workspace = workspaceAt(n);
+          return shards.every((s) => s.memoryAt(cache, workspace).marginBytes >= 0);
+        });
+  return {
+    kind: tensor ? 'tensor' : 'layer',
+    devices: rows,
+    hostWeightsBytes,
+    host,
+    allocatedTokensPerSequence: allocatedLength(contextLength),
+    kvReplication,
+    replicatedProjectionBytes,
+    weightsBytes,
+    cacheBytes,
+    workspaceBytes,
+    requiredBytes: weightsBytes + cacheBytes + workspaceBytes,
+    usableBytes,
+    limitingSlot: limiting.slotIndex,
+    marginBytes: limiting.memory.marginBytes,
+    maxUtilization,
+    status,
+    maxContext,
+  };
+}
+
+// Integers summing to L + 1 avoid drifting across a layer boundary when
+// rendering percentages. A decimal percentage is only for display.
+export function layerSplitUnits(plan: DevicePlan) {
+  return plan.devices.map((d, i) => d.layerCount + Number(i === plan.devices.length - 1));
+}

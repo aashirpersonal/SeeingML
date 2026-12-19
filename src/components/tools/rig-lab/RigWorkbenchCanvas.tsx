@@ -4,6 +4,7 @@
 
 import { useId, useMemo, type KeyboardEvent } from 'react';
 import {
+  GIB,
   formatContextLabel,
   getInterconnectSpec,
   round1,
@@ -675,6 +676,18 @@ export function RigWorkbenchCanvas({
           hotCacheGB: 0,
           kvGB: 0,
           overheadGB: 0,
+        });
+        continue;
+      }
+      const exact = sim.devicePlan?.devices.find((d) => d.slotIndex === alloc.slotIndex);
+      if (exact) {
+        const { weightsBytes, cacheBytes, workspaceBytes } = exact.memory.allocations;
+        map.set(alloc.slotIndex, {
+          alloc,
+          weightsGB: round2(weightsBytes / GIB),
+          hotCacheGB: 0,
+          kvGB: round2(cacheBytes / GIB),
+          overheadGB: round2(workspaceBytes / GIB),
         });
         continue;
       }
@@ -2784,6 +2797,9 @@ export function RigWorkbenchCanvas({
                     const slot = card.slot;
                     const bd = slotBreakdownMap.get(slot.slotIndex);
                     const isUsed = !sim || Boolean(bd?.alloc.isUsed);
+                    const usableGB = setupComplete && sim?.devicePlan && bd && isUsed
+                      ? bd.alloc.usableVramGB
+                      : slot.usableVramGB;
                     const isLimiter = slot.slotIndex === slowLimiterSlotIndex;
                     const selected = isTargetMatch(selectedTarget, {
                       kind: 'gpu',
@@ -2860,7 +2876,7 @@ export function RigWorkbenchCanvas({
                             pointerEvents="none"
                           >
                             {setupComplete && sim && bd
-                              ? `${round1(bd.alloc.allocatedGB)}/${round1(slot.usableVramGB)}G`
+                              ? `${round1(bd.alloc.allocatedGB)}/${round1(usableGB)}G`
                               : `${Math.round(slot.rawVramGB)}G · ${slot.bandwidthGBs} GB/s`}
                           </text>
                           <RazorMemoryBar
@@ -2868,7 +2884,7 @@ export function RigWorkbenchCanvas({
                             y={card.y + card.h - 15}
                             w={card.w - 24}
                             h={5}
-                            usableGB={slot.usableVramGB}
+                            usableGB={usableGB}
                             weightsGB={setupComplete ? (bd?.weightsGB ?? 0) : 0}
                             hotCacheGB={setupComplete ? (bd?.hotCacheGB ?? 0) : 0}
                             kvGB={setupComplete ? (bd?.kvGB ?? 0) : 0}
@@ -2936,7 +2952,7 @@ export function RigWorkbenchCanvas({
                             pointerEvents="none"
                           >
                             {setupComplete && sim && bd
-                              ? `${round1(bd.alloc.allocatedGB)} / ${round1(slot.usableVramGB)} GB · ${slot.bandwidthGBs.toLocaleString()} GB/s`
+                              ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GB · ${slot.bandwidthGBs.toLocaleString()} GB/s`
                               : `${Math.round(slot.rawVramGB)} GB · ${slot.bandwidthGBs.toLocaleString()} GB/s`}
                           </text>
                           {showMultiBadge ? (
@@ -2977,7 +2993,7 @@ export function RigWorkbenchCanvas({
                             y={card.y + card.h - 18}
                             w={card.w - 86}
                             h={5}
-                            usableGB={slot.usableVramGB}
+                            usableGB={usableGB}
                             weightsGB={setupComplete ? (bd?.weightsGB ?? 0) : 0}
                             hotCacheGB={setupComplete ? (bd?.hotCacheGB ?? 0) : 0}
                             kvGB={setupComplete ? (bd?.kvGB ?? 0) : 0}
@@ -3101,7 +3117,7 @@ export function RigWorkbenchCanvas({
                           pointerEvents="none"
                         >
                           {setupComplete && sim && bd
-                            ? `${round1(bd.alloc.allocatedGB)} / ${round1(slot.usableVramGB)} GB VRAM`
+                            ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GB VRAM`
                             : `${Math.round(slot.rawVramGB)} GB VRAM`}
                         </text>
                         <text
@@ -3121,7 +3137,7 @@ export function RigWorkbenchCanvas({
                           y={card.y + card.h - (isSingle ? 72 : 34)}
                           w={card.w - 44}
                           h={isSingle ? 9 : 6.5}
-                          usableGB={slot.usableVramGB}
+                          usableGB={usableGB}
                           weightsGB={setupComplete ? (bd?.weightsGB ?? 0) : 0}
                           hotCacheGB={setupComplete ? (bd?.hotCacheGB ?? 0) : 0}
                           kvGB={setupComplete ? (bd?.kvGB ?? 0) : 0}
@@ -3141,7 +3157,7 @@ export function RigWorkbenchCanvas({
                             >
                               {setupComplete && sim && bd
                                 ? `${Math.round(bd.alloc.utilizationPct)}% usable VRAM allocated`
-                                : `${round1(slot.usableVramGB)} GB usable after OS`}
+                                : `${round1(usableGB)} GB usable after OS`}
                             </text>
                             {/* Compact VRAM legend (shows Hot Cache only during active MoE streaming) */}
                             {setupComplete && sim && (
