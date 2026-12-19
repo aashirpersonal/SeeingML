@@ -8,26 +8,13 @@ import { cpuExecution, type CpuDispatch, type CpuExecutionProfile } from './llam
 import { hostPromptReservation, llamaPromptGraph } from './llamaGraph';
 import { GIB } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
+import { LLAMA_UBATCH, llamaCacheLength } from './llamaContext';
+import { llamaTextOutput } from './llamaOutput';
 
-// ggml-org/llama.cpp 7b923e60af99239b876f33c192b736623ab573cf.
+export { LLAMA_BATCH, LLAMA_UBATCH, llamaCacheLength } from './llamaContext';
+export { llamaTextOutput } from './llamaOutput';
+
 // Local llama-cli, one sequence, causal text generation, -fa on, no draft.
-// src/llama-context.cpp:363-369,441-454 caps both batches before padding.
-export const LLAMA_BATCH = 2048;
-export const LLAMA_UBATCH = 512;
-export const llamaCacheLength = (n: number) => Math.ceil(n / 256) * 256;
-
-/** One causal text slot, no backend sampling. The output buffer holds
- * one FP32 logit row. Two int32 vectors persist separately even without
- * a backend sampler. Size output IDs from the logical batch before KV
- * padding. These payloads are per context, independent of graph copies.
- * llama-context.cpp:363–365,657–665,2870–2955 and llama-context.h:394,412. */
-export function llamaTextOutput(vocabSize: number, length: number) {
-  const batchTokens = Math.min(length, LLAMA_BATCH);
-  const hostOutputBytes = 4 * vocabSize;
-  const hostIdBytes = 4 * (vocabSize + batchTokens);
-  return { batchTokens, hostOutputBytes, hostIdBytes };
-}
-
 // Preserve the inherited allowance for unmodeled scratch. A live graph
 // can exceed the allowance. Never add the same graph to the allowance.
 export function llamaWorkspaceAllowance(
