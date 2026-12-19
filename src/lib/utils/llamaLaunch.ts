@@ -55,11 +55,17 @@ export function llamaModelArgs(
   };
 }
 
-// The solver prices the declared split and physical microbatch. Keep both
-// independent of runtime defaults and other visible GPUs on the machine.
-export function fixedLlamaFlags(split?: string): string {
+// ggml-org/llama.cpp 7b923e60, ggml-backend.cpp:1433–1446. A host
+// weight can be copied to CUDA during prefill even with zero GPU layers.
+// Pin host operations for fixed GPU plans (including embedding lookup).
+// At zero layers remove model GPU backends entirely, see common/arg.cpp:1153.
+export function llamaExecutionFlag(gpuLayers: number) {
+  return gpuLayers === 0 ? '--device none' : '--no-op-offload';
+}
+
+export function fixedLlamaFlags(gpuLayers: number, split?: string): string {
   const placement = split
     ? `--split-mode layer --fit off --tensor-split ${split}`
     : '--split-mode none --fit off';
-  return ` ${placement} -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH}`;
+  return ` ${placement} -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH} ${llamaExecutionFlag(gpuLayers)}`;
 }

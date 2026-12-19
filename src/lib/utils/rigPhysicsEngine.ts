@@ -18,7 +18,7 @@ import {
 } from '../inference/residentMemory';
 import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaPlanIssue, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
-import { fixedLlamaFlags, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
+import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
@@ -2179,8 +2179,8 @@ export function buildRigCliCommand(opts: {
   }
 
   // 11. llama.cpp (default universal engine)
-  const splitFlag = opts.singleLlama ? fixedLlamaFlags()
-    : opts.fixedLayerPlan && tensorSplitArg ? fixedLlamaFlags(tensorSplitArg)
+  const splitFlag = opts.singleLlama ? fixedLlamaFlags(opts.singleLlama.gpuLayers)
+    : opts.fixedLayerPlan && tensorSplitArg ? fixedLlamaFlags(model.layers, tensorSplitArg)
     : tensorSplitArg ? ` --tensor-split ${tensorSplitArg}` : '';
   const mainGpuIndex = visibleDevicesPrefix ? 0 : usedSlotIndices[0];
   const mainGpuFlag =
@@ -2199,7 +2199,7 @@ export function buildRigCliCommand(opts: {
     const dioFlag = ssdOffloadedTableGB > 0 ? ' --load-mode dio --lazy-mode on' : '';
     return {
       label: 'llama.cpp CPU-Only Command',
-      command: `${note}llama-cli ${target} -ngl 0${opts.singleLlama ? splitFlag : ' -t $(nproc)'}${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+      command: `${note}llama-cli ${target} -ngl 0${opts.singleLlama ? splitFlag : ` ${llamaExecutionFlag(0)} -t $(nproc)`}${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -3315,8 +3315,10 @@ export function simulateRigRun(
         })
       : null;
   let singleLlama = topology.activeGpuSlots.length === 1 && fullRigEligibility.eligible &&
-      (requestedOffloadMode === 'auto' || requestedOffloadMode === 'layer_offload' || requestedOffloadMode === 'vram_only')
-    ? planOne(topology.activeGpuSlots[0], requestedOffloadMode === 'vram_only' ? 0 : 'auto')
+      (requestedOffloadMode === 'auto' || requestedOffloadMode === 'layer_offload' ||
+       requestedOffloadMode === 'vram_only' || requestedOffloadMode === 'cpu_only')
+    ? planOne(topology.activeGpuSlots[0], requestedOffloadMode === 'vram_only' ? 0
+        : requestedOffloadMode === 'cpu_only' ? model.layers : 'auto')
     : null;
 
   // 5. Resolve offload mode ('auto' -> concrete physical execution mode)

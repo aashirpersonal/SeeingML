@@ -281,6 +281,8 @@ test('unequal mixed-precision blocks move with their own exact tensor storage', 
   const layer = 15_853_056;
   for (let k = 0; k < 24; k++) {
     const calc = calculateVramBreakdown({ ...base, offloadLayers: k });
+    assert.match(calc.runCommand, /--no-op-offload/);
+    assert.doesNotMatch(calc.runCommand, /--device none/);
     const transferred = k * layer + (k ? extra : 0);
     assert.equal(calc.displayOffloadedLayersGB, Math.round((transferred / GiB) * 100) / 100);
     assert.equal(calc.hostMemory?.weightsBytes, 144_643_072 + transferred);

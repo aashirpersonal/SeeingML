@@ -94,8 +94,16 @@ for (const host of [8, 64]) {
         offloadMode: 'cpu_only',
       });
       assert.deepEqual(result.usedSlotIndices, []);
-      assert.equal(result.requiredHostRamGB, 19.54);
-      assert.equal(result.usableVramPoolGB, host - 1.5);
+      // Nominal FP16 weights, 32 layers of FP16 KV, the larger fixed host
+      // allowance (including a 512-row prompt) and one row of FP32 logits.
+      const GiB = 2 ** 30;
+      const hostBytes = 16_060_000_000 + 4 * GiB +
+        Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32) + 128256 * 4;
+      assert.equal(result.hostMemory?.requiredBytes, hostBytes);
+      assert.equal(result.hostMemory?.usableBytes, (host - 1.5) * GiB);
+      assert.equal(result.totalVramUsedGB, 0);
+      assert.equal(result.requiredHostRamGB, 19.47);
+      assert.match(result.runCommand, /--device none/);
       assert.equal(result.status === 'oom', host === 8, gpuId);
     }
   });

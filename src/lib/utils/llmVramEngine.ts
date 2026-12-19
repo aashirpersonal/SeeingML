@@ -16,7 +16,7 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
-import { fixedLlamaFlags, fixedLlamaModel } from './llamaLaunch';
+import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
 import {
   llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
@@ -2673,7 +2673,7 @@ function buildRunCommand(
       : { note: '', target: `-hf ${repo}:${quantTag}` };
     return {
       label: 'llama.cpp CPU-Only Command',
-      command: `${source.note}${dioNote}llama-cli ${source.target} -ngl 0 -t $(nproc)${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
+      command: `${source.note}${dioNote}llama-cli ${source.target} -ngl 0 ${llamaExecutionFlag(0)} -t $(nproc)${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
     };
   }
 
@@ -2894,8 +2894,8 @@ function buildRunCommand(
     gpu.isAppleSilicon && state.gpuCount > 1
       ? `# Clustered across ${state.gpuCount}x ${gpu.shortName} via Exo / MLX / llama.cpp RPC (${gpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'})\n`
       : '';
-  const fixedSplitFlag = singleLlama ? fixedLlamaFlags()
-    : devicePlan?.kind === 'layer' ? fixedLlamaFlags(layerSplitUnits(devicePlan).join(',')) : '';
+  const fixedSplitFlag = singleLlama ? fixedLlamaFlags(singleLlama.gpuLayers)
+    : devicePlan?.kind === 'layer' ? fixedLlamaFlags(model.layers, layerSplitUnits(devicePlan).join(',')) : '';
   const { note, target } = fixedSplitFlag || model.gguf
     ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename)
     : { note: '', target: `-hf ${repo}:${quantTag}` };
@@ -3513,7 +3513,7 @@ function buildSmartFixes(
             considerFix(
               'cpu-only',
               (sim) => `Run on the CPU (${sim.requiredHostRamGB} GiB host RAM)`,
-              'Keep all layers and cache in host memory (-ngl 0).',
+              'Keep all layers and cache in host memory (-ngl 0 --device none).',
               { offloadLayers: model.layers, moeOffloadLayers: 0 },
             );
           } else if (targetOffload > state.offloadLayers && targetOffload < model.layers) {

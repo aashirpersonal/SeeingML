@@ -51,6 +51,7 @@ import {
   type SystemRamType,
   type VramBreakdown,
 } from '@lib/utils/llmVramEngine';
+import { llamaExecutionFlag } from '@lib/utils/llamaLaunch';
 import { ResidentMemoryDetails } from './ResidentMemoryDetails';
 import { EmbedButton } from '@components/ui/EmbedButton';
 import { InfoTip } from './InfoTip';
@@ -3305,6 +3306,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               const ssdDioPreview = activeGpu.isUnified
                 ? `--load-mode dio --lazy-mode on ${otFlag}`
                 : `--load-mode dio --lazy-mode on`;
+              const layerFlags = breakdown.singleLlama
+                ? `-ngl ${breakdown.singleLlama.gpuLayerFlag} ${llamaExecutionFlag(breakdown.singleLlama.gpuLayers)}`
+                : `-ngl ${breakdown.resolvedModel.layers - state.offloadLayers}`;
               const cliPreview = breakdown.isSsdTableActive
                 ? ssdDioPreview
                 : showMoeRow && breakdown.offloadedTableGB > 0
@@ -3312,9 +3316,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   : showMoeRow
                     ? `-ngl 999 ${moeFlag}`
                     : showLayersRow && breakdown.offloadedTableGB > 0
-                      ? `-ngl ${breakdown.singleLlama?.gpuLayerFlag ?? (breakdown.resolvedModel.layers - state.offloadLayers)} ${otFlag}`
+                      ? `${layerFlags} ${otFlag}`
                       : showLayersRow
-                        ? `-ngl ${breakdown.singleLlama?.gpuLayerFlag ?? (breakdown.resolvedModel.layers - state.offloadLayers)}`
+                        ? layerFlags
                         : otFlag;
 
               return (

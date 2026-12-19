@@ -431,3 +431,41 @@ test('a generic device link cannot silently shed backend-specific KV padding', (
   assert.equal(link.url, null);
   assert.match(link.differences.join(' '), /padding/);
 });
+
+test('the last Q4 page, automatic CPU prefix and forced CPU use the same plan after sharing', () => {
+  const card = 'rtx-4060-8';
+  const machine = { ...rig, gpus: [{ gpuId: card }] };
+  const workload = { ...config, quantId: 'q4_k_m', kvPrecisionId: 'q4' } as const;
+  for (const contextLength of [78848, 78849]) {
+    const full = calc(contextLength, { ...workload, gpuId: card });
+    assert.equal(full.maxSafeContextTokens, 78848);
+    assert.equal(full.residentMemory?.marginBytes, contextLength === 78848 ? 4158509 : -6589395);
+    for (const offloadMode of ['vram_only', 'auto', 'layer_offload', 'cpu_only'] as const) {
+      const sim = simulateRigRun(machine, llama, { ...workload, contextLength, offloadMode });
+      const blocks = offloadMode === 'cpu_only' ? 32
+        : offloadMode === 'vram_only' || contextLength === 78848 ? 0 : 1;
+      assert.equal(sim.offloadLayersUsed, blocks);
+      assert.equal(sim.status === 'oom', blocks === 0 && contextLength === 78849);
+      const nextPage = contextLength === 78849;
+      const expectedHost = blocks === 32 ? (nextPage ? 8336175812 : 8326738628)
+        : blocks === 1 ? 719986987 : nextPage ? 408483639 : 408221495;
+      assert.equal(sim.hostMemory?.requiredBytes, expectedHost);
+      const args = sim.runCommand.split('\n').at(-1)!.split(' ');
+      assert.equal(args[args.indexOf('-ngl') + 1], blocks === 0 ? '999' : blocks === 1 ? '32' : '0');
+      assert.equal(args.filter(x => x === '--no-op-offload').length, blocks === 32 ? 0 : 1);
+      assert.equal(args.includes('--device'), blocks === 32);
+      if (blocks === 32) {
+        assert.equal(args[args.indexOf('--device') + 1], 'none');
+        assert.equal(sim.totalVramUsedGB, 0);
+        assert.deepEqual(sim.usedSlotIndices, []);
+      }
+      const link = buildRigCalculatorLink(sim, machine, llama.id);
+      assert.ok(link.url, link.differences.join(' '));
+      const setup = readCalculatorSetup(new URL(link.url, 'https://seeingml.com').search);
+      assert.deepEqual(setup.unavailable, []);
+      const replay = calculateVramBreakdown(setup.state);
+      assert.deepEqual(replay.singleLlama, sim.singleLlama);
+      assert.equal(replay.runCommand, sim.runCommand);
+    }
+  }
+});
