@@ -147,6 +147,9 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
     'Invalid directory counts.',
   );
   const metadata = new Map<string, Scalar>();
+  // Consumers replaying native reads need to distinguish, for example,
+  // unsigned counts from equal-valued signed integers or floats.
+  const metadataTypes = new Map<string, number>();
   const arrayLengths = new Map<string, number>();
   let stringEntries = 0;
   for (let i = 0; i < keyCount; i++) {
@@ -156,6 +159,7 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
       'Invalid or duplicate metadata key.',
     );
     const type = u32();
+    metadataTypes.set(key, type);
     if (key === 'general.alignment') requireValid(type === 4, 'Expected uint32 alignment.');
     const tokenizerStrings = key === 'tokenizer.ggml.tokens' || key === 'tokenizer.ggml.merges';
     if (tokenizerStrings) requireValid(type === 9, 'Expected a tokenizer array.');
@@ -244,6 +248,7 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
   );
   return {
     metadata: metadata as ReadonlyMap<string, Scalar>,
+    metadataTypes: metadataTypes as ReadonlyMap<string, number>,
     arrayLengths: arrayLengths as ReadonlyMap<string, number>,
     tensors: tensors as readonly Tensor[],
     dataStart,
