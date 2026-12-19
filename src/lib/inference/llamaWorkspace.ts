@@ -4,7 +4,7 @@
 import { kvElementsPerTokenPerLayer, type DenseArchitecture, type KvPrecisionId } from './cache';
 import {
   CUDA_PROMPT_ROWS,
-  CUDA_MIN_GRAPH_BLOCKS,
+  cudaHostPromptReservation,
   cudaPromptReservation,
   type CudaPromptProfile,
 } from './llamaCudaGraph';
@@ -42,12 +42,18 @@ function executor(
   runtimeReserveBytes: number,
   allowance: number,
   graphFloorBytes: number,
+  graphReservationBytes: number | null,
   output = 0,
 ) {
-  const graphEstimateBytes = Math.max(graphFloorBytes, allowance - runtimeReserveBytes);
+  const graphEstimateBytes = Math.max(
+    graphFloorBytes,
+    graphReservationBytes ?? 0,
+    allowance - runtimeReserveBytes,
+  );
   return {
     runtimeReserveBytes,
     graphFloorBytes,
+    graphReservationBytes,
     graphEstimateBytes,
     totalBytes: runtimeReserveBytes + graphEstimateBytes + output,
   };
@@ -118,13 +124,18 @@ export function planLlamaWorkspace(
   // reserve one host logit row independent of scheduler copies.
   const hostOutputBytes = 4 * model.vocabSize;
 
-  // Small shards can end before the allocator reaches the repeated layout.
-  // Validate the entire placement, including the output-owning device.
+  // The whole placement must match the replay. A CPU prefix disables
+  // pipelining. A serial retry of a full two-card plan is a separate graph.
+  const cpuPrefix = hostLayers > 0;
   const reserveCuda =
     u === CUDA_PROMPT_ROWS &&
-    hostLayers === 0 &&
-    (count === 1 || (count === 2 && parallel)) &&
-    shards.every((s) => s.layerCount >= CUDA_MIN_GRAPH_BLOCKS && s.cuda);
+    (count === 1 || (count === 2 && (parallel || cpuPrefix))) &&
+    shards[0].layerCount > 0 &&
+    shards.every((s) => s.cuda);
+  const { maskBytes, schedulerCopies } = graph.detail;
+  const hostReservation = reserveCuda
+    ? cudaHostPromptReservation(model, maskBytes, cpuPrefix, schedulerCopies)
+    : null;
   const base = baseGiB * GIB;
   const allowance = llamaWorkspaceAllowance(model, length, count, baseGiB);
   const variable = allowance - count * base;
@@ -146,20 +157,31 @@ export function planLlamaWorkspace(
     const floor = graph.deviceFloor(blocks, firstLayer, output, kvConversionBytes);
     const graphReservationBytes =
       reserveCuda && cuda
-        ? cudaPromptReservation(model, graph.detail.maskBytes, kvConversionBytes, count, i, cuda)
+        ? cudaPromptReservation(model, {
+            blocks,
+            first: i === 0,
+            lastBlock: firstLayer + blocks === model.layers,
+            cpuPrefix,
+            copies: schedulerCopies,
+            conversion: kvConversionBytes,
+            mask: maskBytes,
+            profile: cuda,
+          })
         : null;
     return {
+      // Context charts replay these shards at other prompt widths.
       layerCount: blocks,
+      cuda,
       conversionBytesPerCell,
       kvConversionBytes,
-      graphReservationBytes,
-      ...executor(runtime, Math.max(local, runtime + (graphReservationBytes ?? 0)), floor),
+      ...executor(runtime, local, floor, graphReservationBytes),
     };
   });
   const host = executor(
     count ? 0 : Math.round(0.25 * GIB),
     count ? 0 : llamaWorkspaceAllowance(model, length, 1, 0.25),
     graph.hostFloorBytes,
+    hostReservation,
     hostOutputBytes,
   );
   return {

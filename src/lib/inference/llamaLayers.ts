@@ -209,7 +209,6 @@ export function planSingleLlama(req: SingleRequest) {
     inputBytes: w.input,
     // A generic device link cannot reproduce a backend-specific allocation.
     // The raw limit also probes 512-row batches when this request is shorter.
-    cudaGraph: cpu === 0 ? cuda : null,
     devicePaddingBytes:
       padded && gpu > 0 ? w.padding(cpu, blocks, true) + gpu * cache.paddingPerLayer : 0,
     allocatedTokens: llamaCacheLength(contextLength),

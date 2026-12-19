@@ -144,8 +144,8 @@ test('quantized KV includes one rotation pair per block and a separate host tabl
 
 test('a fixed layer split checks host cache at every candidate context', () => {
   const layers = 8;
-  // Two retained embeddings, mask, indices, residual, gate, up and GLU.
-  const workspace = 512 * (2 * 8192 + 20 + 4 * (3 * 4096 + 3 * 14336)) + 4 + 4 * 128256;
+  // Host reservation includes five hidden buffers and the aligned selector.
+  const workspace = 512 * (2 * 8192 + 36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 4 * 128256;
   const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32 + workspace;
   const patch = {
     offloadLayers: layers,
@@ -166,16 +166,16 @@ test('a fixed layer split checks host cache at every candidate context', () => {
   );
 });
 
-test('a custom one-card transfer retains host OS reserves or stays in the Lab', () => {
+test('a partial one-card transfer preserves both the CUDA profile and host reserves', () => {
   for (const hostRamGB of [16, 8]) {
-    const custom = { ...rig, gpus: [{ gpuId: 'rtx-4060-8', customBandwidthGBs: 300 }], hostRamGB };
-    const sim = simulateRigRun(custom, llama, {
+    const card = { ...rig, gpus: [{ gpuId: 'rtx-4060-8' }], hostRamGB };
+    const sim = simulateRigRun(card, llama, {
       ...config,
       contextLength: 53760,
       offloadMode: 'auto',
     });
     assert.equal(sim.status, 'oom');
-    const link = buildRigCalculatorLink(sim, custom, llama.id);
+    const link = buildRigCalculatorLink(sim, card, llama.id);
     if (hostRamGB === 8) {
       assert.equal(link.url, null);
       assert.match(link.differences.join(' '), /host RAM/);
@@ -188,9 +188,9 @@ test('a custom one-card transfer retains host OS reserves or stays in the Lab', 
     assert.equal(next.status, 'oom');
     assert.deepEqual(next.hostMemory, sim.hostMemory);
     // The fixed 23 CPU blocks consume cache plus a host mask on each new page.
-    const fixed = input + (23 * repeating) / 32 + 512 * (20 + 4 * (3 * 4096 + 3 * 14336)) + 4 + 128256 * 4;
+    const fixed = input + (23 * repeating) / 32 + 512 * (36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 128256 * 4;
     const limit = 256 * Math.floor((14.5 * GiB - fixed) / (256 * ((23 * kv) / 32 + 1024)));
-    assert.equal(limit, 45824);
+    assert.equal(limit, 45568);
     assert.equal(next.maxSafeContextTokens, limit);
   }
 });
@@ -448,7 +448,7 @@ test('the last Q4 page, automatic CPU prefix and forced CPU use the same plan af
       assert.equal(sim.status === 'oom', blocks === 0 && contextLength === 78081);
       const nextPage = contextLength === 78081;
       const expectedHost = blocks === 32 ? (nextPage ? 8307864260 : 8298427076)
-        : blocks === 1 ? 735103279 : nextPage ? 432867127 : 432604983;
+        : blocks === 1 ? 751888715 : nextPage ? 432869203 : 432607059;
       assert.equal(sim.hostMemory?.requiredBytes, expectedHost);
       const args = sim.runCommand.split('\n').at(-1)!.split(' ');
       assert.equal(args[args.indexOf('-ngl') + 1], blocks === 0 ? '999' : blocks === 1 ? '32' : '0');

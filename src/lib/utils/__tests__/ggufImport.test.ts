@@ -723,9 +723,9 @@ test('the offload verdict distinguishes layer payload from total host or shared 
   assert.equal(result.displayOffloadedLayersGB, 0.16);
   assert.equal(
     result.hostMemory?.workspaceBytes,
-    512 * (8192 * 2 + 20 + 4 * (3 * 896 + 3 * 4864)) + 4 + 151936 * 4,
+    512 * (8192 * 2 + 36 + 4 * (5 * 896 + 3 * 4864)) + 32 + 151936 * 4,
   );
-  assert.match(result.verdict, /11 CPU layers, 0.36 GiB total host RAM/);
+  assert.match(result.verdict, /11 CPU layers, 0.37 GiB total host RAM/);
   const shared = calculateVramBreakdown({ ...base, gpuId: 'mac-mini-m4-24' });
   assert.match(shared.verdict, /11 CPU layers in shared memory/);
   assert.doesNotMatch(shared.verdict, /0 GB system RAM/);

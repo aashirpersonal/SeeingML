@@ -113,7 +113,7 @@ test('Auto repairs local overflow despite an aggregate surplus and respects VRAM
   assert.ok(fixed.devicePlan!.usableBytes > fixed.devicePlan!.requiredBytes);
   const auto = simulateRigRun(rig, model, { ...base, offloadMode: 'auto' });
   assert.equal(auto.offloadLayersUsed, 1);
-  assert.equal(auto.devicePlan?.marginBytes, 465870563);
+  assert.equal(auto.devicePlan?.marginBytes, 449093347);
   assert.notEqual(auto.status, 'oom');
   assert.match(auto.runCommand, /-ngl 32 .*--tensor-split 16,16 .*--no-op-offload/);
 });

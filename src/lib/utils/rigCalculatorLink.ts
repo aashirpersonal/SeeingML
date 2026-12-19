@@ -150,7 +150,7 @@ export function buildRigCalculatorLink(
         ],
       };
     }
-    if (!standard && sim.singleLlama?.cudaGraph) {
+    if (!standard && sim.singleLlama?.workspace.devices[0]?.cuda) {
       return {
         url: null,
         differences: [
