@@ -87,7 +87,7 @@ export interface ComponentInspectorProps {
   readonly onChangeSpeculativePreference: (pref: 'auto' | 'off' | 'mtp' | 'dflash') => void;
   readonly speculativeWorkload: 'code' | 'prose';
   readonly onChangeSpeculativeWorkload: (workload: 'code' | 'prose') => void;
-  readonly vramCalcUrl: string;
+  readonly calculatorLink: import('../../../lib/utils/rigCalculatorLink').RigCalculatorLink;
   readonly onOpenModelsTab?: () => void;
 }
 
@@ -449,7 +449,7 @@ export function ComponentInspector({
   onChangeSpeculativePreference,
   speculativeWorkload,
   onChangeSpeculativeWorkload,
-  vramCalcUrl,
+  calculatorLink,
   onOpenModelsTab,
 }: ComponentInspectorProps) {
   const gpuSearchId = useId();
@@ -1621,17 +1621,19 @@ export function ComponentInspector({
 
                 {/* Deep Link to Companion VRAM Calculator */}
                 <div className="flex flex-col gap-1">
-                  <a
-                    href={vramCalcUrl}
-                    className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--color-domain-7)]/45 bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-domain-7)] no-underline transition-colors hover:border-[var(--color-domain-7)] hover:bg-[var(--color-bg-subtle)]"
-                  >
-                    <span>Open in VRAM Calculator</span>
-                    <span aria-hidden="true">→</span>
-                  </a>
-                  {activeSim.speculative.effectiveMode !== 'off' && (
-                    <p className="text-center font-mono text-[10px] text-[var(--color-text-subtle)]">
-                      Calculator displays base non-speculative speed (~{activeSim.baselineDecodeTokPerSec} tok/s)
+                  {calculatorLink.differences.map((note) => (
+                    <p key={note} className="text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+                      {note}
                     </p>
+                  ))}
+                  {calculatorLink.url && (
+                    <a
+                      href={calculatorLink.url}
+                      className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--color-domain-7)]/45 bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-domain-7)] no-underline transition-colors hover:border-[var(--color-domain-7)] hover:bg-[var(--color-bg-subtle)]"
+                    >
+                      <span>{calculatorLink.differences.length ? 'Open approximation in VRAM Calculator' : 'Open in VRAM Calculator'}</span>
+                      <span aria-hidden="true">→</span>
+                    </a>
                   )}
                 </div>
               </>

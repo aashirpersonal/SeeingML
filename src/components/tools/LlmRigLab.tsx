@@ -4,43 +4,22 @@
 
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  CLUSTER_INTERCONNECTS,
-  CPU_FAMILIES,
   DEFAULT_CALCULATOR_STATE,
-  GPU_PRESETS,
-  LAB_STORAGE_TIERS,
   MODEL_PRESETS,
-  OS_ENVIRONMENTS,
-  PCIE_HOST_LINKS,
-  RAM_GENERATIONS,
   formatContextLabel,
   getLabQuantFormat,
-  getRamGenSpec,
   resolveModel,
   round1,
-  serializeStateToQuery,
-  type CalculatorState,
   type ClusterInterconnectId,
-  type CpuFamilyId,
   type CustomModelSpec,
-  type HostLinkId,
-  type InferenceEngineId,
   type KvPrecisionId,
   type LabQuantId,
-  type LabStorageTierId,
   type ModelPreset,
-  type NumaModeId,
-  type OsEnvId,
-  type QuantId,
-  type RamGenId,
-  type RuntimeEngine,
 } from '@lib/utils/llmVramEngine';
 import {
   classifyRigPlacement,
   resolveRigTopology,
   simulateRigRun,
-  type RigCpuOverrides,
-  type RigGpuSlot,
   type RigSimulationResult,
   type RigSpec,
   type SpeculativeMode,
@@ -53,6 +32,19 @@ import type {
   RuntimeComparisonRow,
   SpeculativePreference,
 } from '@lib/utils/rigSolver';
+import { buildRigCalculatorLink } from '@lib/utils/rigCalculatorLink';
+import {
+  DEFAULT_LAB_SETUP,
+  EXAMPLE_PRESET_ID,
+  MAX_GPU_SLOTS,
+  labPresetId,
+  parseLabQuery,
+  recipeConfigKey,
+  serializeLabQuery,
+  type LabMode,
+  type LabSetup,
+  type RigCostSettings,
+} from '@lib/utils/rigLabQuery';
 import { EmbedButton } from '@components/ui/EmbedButton';
 import {
   RigWorkbenchCanvas,
@@ -62,31 +54,28 @@ import {
 import { RigSetupWizard, type SetupStep } from './rig-lab/RigSetupWizard';
 import type { InspectorTab } from './rig-lab/ComponentInspector';
 
-// Strict code splitting: inspector, assessment overlay, Mode 2, and Mode 3 stay in lazy chunks
+// Strict code splitting: inspector, Mode 2, and Mode 3 stay in lazy chunks
 const ComponentInspector = lazy(() => import('./rig-lab/ComponentInspector'));
 const Mode2CatalogRankerView = lazy(() => import('./rig-lab/Mode2CatalogRankerView'));
 const Mode3CostComparisonView = lazy(() => import('./rig-lab/Mode3CostComparisonView'));
-const RuntimeAssessmentOverlay = lazy(() => import('./rig-lab/RuntimeAssessmentOverlay'));
 
 export interface LlmRigLabProps {
   readonly embedMode?: boolean;
 }
 
-type LabMode = 'optimize' | 'rank' | 'cost';
 type RigSolverModule = typeof import('@lib/utils/rigSolver');
 
-const MAX_GPU_SLOTS = 8;
+const {
+  rig: BLANK_RIG,
+  selectedModelId: DEFAULT_MODEL_ID,
+  targetContext: DEFAULT_CONTEXT,
+  promptTokens: DEFAULT_PROMPT_TOKENS,
+  batchSize: DEFAULT_BATCH_SIZE,
+  minQualitySpeed: DEFAULT_MIN_SPEED,
+  speculativePreference: DEFAULT_SPEC_PREF,
+  speculativeWorkload: DEFAULT_SPEC_WORKLOAD,
+} = DEFAULT_LAB_SETUP;
 
-const BLANK_RIG: RigSpec = {
-  osEnv: 'linux_desktop',
-  cpuFamilyId: 'modern_standard',
-  hostRamGB: 32,
-  storageTier: 'nvme4',
-  gpus: [],
-  electricityUsdPerKwh: 0.16,
-};
-
-const EXAMPLE_PRESET_ID = 'gaming-pc-rtx4090';
 const EXAMPLE_RIG: RigSpec = {
   label: 'Gaming PC (RTX 4090 24 GB + Ryzen 7000)',
   osEnv: 'windows_wddm',
@@ -111,46 +100,14 @@ const ALL_SNAPPED: SnappedPartsState = {
   model: true,
 };
 
-const DEFAULT_MODEL_ID = MODEL_PRESETS.some((m) => m.id === 'qwen-4-35b-a3b')
-  ? 'qwen-4-35b-a3b'
-  : MODEL_PRESETS[0].id;
-const DEFAULT_CONTEXT = 16384;
-const DEFAULT_PROMPT_TOKENS = 2048;
-const DEFAULT_BATCH_SIZE = 1;
-const DEFAULT_MIN_SPEED = 15;
-const DEFAULT_SPEC_PREF: SpeculativePreference = 'auto';
-const DEFAULT_SPEC_WORKLOAD: SpeculativeWorkload = 'code';
-
 const DOCK_CONTEXT_STEPS: readonly number[] = [16384, 32768, 65536, 131072, 262144];
 const DOCK_BATCH_STEPS: readonly number[] = [1, 2, 4, 8];
-
-const LAB_HUD_STYLES = `
-@keyframes hud-live-ping {
-  0% { transform: scale(1); opacity: 0.7; }
-  75%, 100% { transform: scale(2.1); opacity: 0; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .hud-live-ring {
-    animation: hud-live-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
-  }
-}
-`;
 
 const LAB_MODES: readonly { readonly id: LabMode; readonly label: string }[] = [
   { id: 'optimize', label: 'Lab' },
   { id: 'rank', label: 'What Can I Run' },
   { id: 'cost', label: 'VPS vs. Buy' },
 ];
-
-function recipeConfigKey(sim: RigSimulationResult): string {
-  return [
-    sim.config.engineId,
-    sim.config.quantId,
-    sim.config.kvPrecisionId,
-    sim.resolvedOffloadMode,
-    sim.speculative.effectiveMode,
-  ].join('|');
-}
 
 function goalShortLabel(role: RecipeRole): string {
   switch (role) {
@@ -161,134 +118,6 @@ function goalShortLabel(role: RecipeRole): string {
     case 'max_context':
       return 'Max Context';
   }
-}
-
-function mapLabQuantToCalculatorQuant(quantId: LabQuantId): QuantId {
-  switch (quantId) {
-    case 'iq4_xs':
-    case 'exl3_4bpw':
-    case 'mlx_4bit':
-      return 'q4_k_m';
-    case 'exl3_6bpw':
-    case 'mlx_6bit':
-      return 'q6_k';
-    case 'mlx_8bit':
-      return 'q8_0';
-    case 'iq3_xxs':
-    case 'exl3_3bpw':
-      return 'q3_k_m';
-    default:
-      return quantId;
-  }
-}
-
-function mapEngineToCalculatorRuntime(engineId: InferenceEngineId): RuntimeEngine {
-  switch (engineId) {
-    case 'vllm':
-      return 'vllm';
-    case 'sglang':
-      return 'sglang';
-    case 'trtllm':
-      return 'trtllm';
-    case 'ollama':
-      return 'ollama';
-    case 'strata':
-    case 'basalt':
-      return 'strata';
-    default:
-      return 'llamacpp';
-  }
-}
-
-function buildVramCalculatorDeepLink(
-  sim: RigSimulationResult | null,
-  rig: RigSpec,
-  selectedModelId: string,
-  customModelSpec: CustomModelSpec,
-): string {
-  if (!sim) return '/tools/llm-vram-calculator/';
-  const topo = sim.topology;
-  const isSingleOrHomoGpu =
-    !topo.isCpuOnlyRig &&
-    topo.activeGpuSlots.length > 0 &&
-    topo.activeGpuSlots.every((s) => s.gpu.id === topo.activeGpuSlots[0].gpu.id);
-
-  let gpuId = 'rtx-4090-24';
-  let gpuCount = 1;
-  let customGpu = {
-    name: 'Custom Rig',
-    vramGB: Math.max(2, round1(topo.totalRawVramGB)),
-    bandwidthGBs: Math.max(15, Math.round(sim.rawHarmonicBandwidthGBs || topo.effectiveHostRamBwGBs)),
-    isUnified: topo.isUnifiedRig,
-    isCpuOnly: topo.isCpuOnlyRig,
-  };
-
-  if (topo.isCpuOnlyRig) {
-    gpuId = 'custom';
-    gpuCount = 1;
-    customGpu = {
-      name: topo.cpuFamily.shortLabel,
-      vramGB: Math.max(8, Math.round(rig.hostRamGB)),
-      bandwidthGBs: Math.max(15, Math.round(topo.effectiveHostRamBwGBs)),
-      isUnified: false,
-      isCpuOnly: true,
-    };
-  } else if (isSingleOrHomoGpu) {
-    gpuId = topo.activeGpuSlots[0].gpu.id;
-    gpuCount = topo.activeGpuSlots.length;
-  } else {
-    gpuId = 'custom';
-    gpuCount = 1;
-    const label = topo.activeGpuSlots.map((s) => s.gpu.shortName).join(' + ');
-    customGpu = {
-      name: label.slice(0, 42),
-      vramGB: Math.max(2, round1(topo.totalRawVramGB)),
-      bandwidthGBs: Math.max(15, Math.round(sim.rawHarmonicBandwidthGBs || 500)),
-      isUnified: topo.isUnifiedRig,
-      isCpuOnly: false,
-    };
-  }
-
-  const customModel: CustomModelSpec =
-    selectedModelId === 'custom'
-      ? customModelSpec
-      : DEFAULT_CALCULATOR_STATE.customModel;
-
-  const calcState: CalculatorState = {
-    ...DEFAULT_CALCULATOR_STATE,
-    modelId: selectedModelId,
-    customModel,
-    quantId: mapLabQuantToCalculatorQuant(sim.config.quantId),
-    kvPrecisionId: sim.config.kvPrecisionId,
-    contextLength: sim.config.contextLength,
-    batchSize: sim.config.batchSize ?? 1,
-    mode: 'inference',
-    runtime: mapEngineToCalculatorRuntime(sim.config.engineId),
-    gpuId,
-    customGpu,
-    gpuCount,
-    clusterInterconnect: rig.clusterInterconnect ?? 'auto',
-    unifiedOverride: Boolean(rig.unifiedOverride),
-    offloadLayers: sim.offloadLayersUsed,
-    moeOffloadLayers: sim.moeOffloadLayersUsed,
-    llamaMoeCache:
-      sim.config.engineId === 'llamacpp' && sim.resolvedOffloadMode === 'moe_cache',
-    offloadTables:
-      sim.offloadedTableGB > 0.05 ||
-      sim.ssdOffloadedTableGB > 0.05 ||
-      Boolean(sim.config.offloadTables),
-    hostRamGB: Math.round(rig.hostRamGB),
-    ramType:
-      topo.effectiveHostRamBwGBs >= 260
-        ? 'ddr5_12ch'
-        : topo.effectiveHostRamBwGBs >= 115
-          ? 'ddr4_8ch'
-          : getRamGenSpec(topo.ramGen).legacySystemRamType,
-    storageType: topo.storageSpec.legacyStorageId,
-    kvStreaming: Boolean(sim.config.kvStreaming),
-  };
-
-  return `/tools/llm-vram-calculator/?${serializeStateToQuery(calcState)}`;
 }
 
 function legacyCopy(text: string): boolean {
@@ -307,75 +136,6 @@ function legacyCopy(text: string): boolean {
     ta.remove();
     prev?.focus?.({ preventScroll: true });
   }
-}
-
-function serializeLabQuery(opts: {
-  mode: LabMode;
-  setupComplete: boolean;
-  rig: RigSpec;
-  activePresetId: string | null;
-  selectedModelId: string;
-  targetContext: number;
-  promptTokens: number;
-  batchSize: number;
-  minQualitySpeed: number;
-  speculativePreference: SpeculativePreference;
-  speculativeWorkload: SpeculativeWorkload;
-}): string {
-  const params = new URLSearchParams();
-  if (opts.mode !== 'optimize') params.set('mode', opts.mode);
-  if (!opts.setupComplete) {
-    if (opts.selectedModelId !== 'custom' && opts.selectedModelId !== DEFAULT_MODEL_ID) {
-      params.set('model', opts.selectedModelId);
-    }
-    return params.toString();
-  }
-
-  if (opts.selectedModelId !== 'custom') {
-    params.set('model', opts.selectedModelId);
-  }
-  if (opts.targetContext !== DEFAULT_CONTEXT) params.set('ctx', String(opts.targetContext));
-  if (opts.promptTokens !== DEFAULT_PROMPT_TOKENS) params.set('ptok', String(opts.promptTokens));
-  if (opts.batchSize !== DEFAULT_BATCH_SIZE) params.set('batch', String(opts.batchSize));
-  if (opts.minQualitySpeed !== DEFAULT_MIN_SPEED) params.set('ms', String(opts.minQualitySpeed));
-  if (opts.speculativePreference !== DEFAULT_SPEC_PREF) {
-    params.set('spec', opts.speculativePreference);
-  }
-  if (opts.speculativeWorkload !== DEFAULT_SPEC_WORKLOAD) {
-    params.set('wl', opts.speculativeWorkload);
-  }
-
-  const elec = opts.rig.electricityUsdPerKwh ?? 0.16;
-  if (Math.abs(elec - 0.16) > 0.001) params.set('elec', String(elec));
-
-  if (opts.activePresetId) {
-    params.set('preset', opts.activePresetId);
-  } else {
-    params.set('os', opts.rig.osEnv);
-    params.set('cpu', opts.rig.cpuFamilyId);
-    params.set('ram', String(opts.rig.hostRamGB));
-    params.set('ssd', opts.rig.storageTier);
-    const gpuStr = opts.rig.gpus
-      .map((g) => `${g.gpuId}@${g.linkType ?? 'auto'}${g.isDisplayPrimary ? '@1' : ''}`)
-      .join(',');
-    params.set('gpus', gpuStr || 'none');
-    if (opts.rig.clusterInterconnect && opts.rig.clusterInterconnect !== 'auto') {
-      params.set('ic', opts.rig.clusterInterconnect);
-    }
-    if (opts.rig.unifiedOverride) params.set('uo', '1');
-    const ov = opts.rig.cpuOverrides;
-    if (ov?.ramGen) params.set('rg', ov.ramGen);
-    if (ov?.channels !== undefined) params.set('ch', String(ov.channels));
-    if (ov?.sockets !== undefined) params.set('sk', String(ov.sockets));
-    if (ov?.numaMode) params.set('nm', ov.numaMode);
-    if (ov?.hostPcieGen !== undefined) params.set('pg', String(ov.hostPcieGen));
-    if (ov?.customRamBwGBs) params.set('rbw', String(ov.customRamBwGBs));
-    if (ov?.vcpuShareDerating !== undefined && ov.vcpuShareDerating < 0.999) {
-      params.set('vsd', String(ov.vcpuShareDerating));
-    }
-  }
-
-  return params.toString();
 }
 
 function InspectorLoadingSkeleton() {
@@ -417,7 +177,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   // Step-by-step hardware onboarding state
   const [setupComplete, setSetupComplete] = useState<boolean>(false);
-  const [isAssessing, setIsAssessing] = useState<boolean>(false);
+  const [solverFailed, setSolverFailed] = useState(false);
   const [setupStep, setSetupStep] = useState<SetupStep>(1);
   const [snapped, setSnapped] = useState<SnappedPartsState>(NONE_SNAPPED);
 
@@ -446,6 +206,12 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const [pinnedQuantId, setPinnedQuantId] = useState<LabQuantId | null>(null);
   const [pinnedKvPrecisionId, setPinnedKvPrecisionId] = useState<KvPrecisionId | null>(null);
 
+  const [costSettings, setCostSettings] = useState(DEFAULT_LAB_SETUP.costSettings);
+  const handleChangeCostSettings = useCallback((patch: Partial<RigCostSettings>) => {
+    setCostSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+  const [setupNotice, setSetupNotice] = useState('');
+  const [restoring, setRestoring] = useState(false);
   const [shareState, setShareState] = useState<'idle' | 'copied'>('idle');
   const [cliCopyState, setCliCopyState] = useState<'idle' | 'copied'>('idle');
   const [solverMod, setSolverMod] = useState<RigSolverModule | null>(null);
@@ -455,184 +221,73 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const tablistId = useId();
 
-  // Hydrate shared URLs on mount
+  const lastSearch = useRef('');
+
+  // Restore the whole setup together. Older imports must not overwrite a Back navigation.
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.location.search) return;
-    const params = new URLSearchParams(window.location.search);
-
-    const modeParam = params.get('mode');
-    if (modeParam === 'optimize' || modeParam === 'cost') {
-      setActiveMode(modeParam);
-    } else if (modeParam === 'rank' || modeParam === 'catalog') {
-      setActiveMode('rank');
+    let revision = 0;
+    lastSearch.current = window.location.search;
+    function apply(s: LabSetup) {
+      setActiveMode(s.mode);
+      setSelectedModelId(s.selectedModelId);
+      setCustomModel(DEFAULT_CALCULATOR_STATE.customModel);
+      setRig(s.rig);
+      setActivePresetId(s.activePresetId);
+      setTargetContext(s.targetContext);
+      setPromptTokens(s.promptTokens);
+      setBatchSize(s.batchSize);
+      setMinQualitySpeed(s.minQualitySpeed);
+      setSpeculativePreference(s.speculativePreference);
+      setSpeculativeWorkload(s.speculativeWorkload);
+      setSelectedRecipeRole(s.selectedRecipeRole);
+      setSelectedCandidateKey(s.selectedCandidateKey);
+      setOverrideSimulation(null);
+      setPinnedQuantId(s.pinnedQuantId);
+      setPinnedKvPrecisionId(s.pinnedKvPrecisionId);
+      setCostSettings(s.costSettings);
+      setSetupComplete(s.setupComplete);
+      setSnapped(s.setupComplete ? ALL_SNAPPED : NONE_SNAPPED);
+      setMatchedCpuChipLabel(null);
+      setSetupStep(1);
+      setEditorTarget(null);
+      setInspectorTab('overview');
+      setShareState('idle');
     }
-
-    const modelParam = params.get('model');
-    const hasModelParam = Boolean(modelParam && MODEL_PRESETS.some((m) => m.id === modelParam));
-    if (hasModelParam && modelParam) {
-      setSelectedModelId(modelParam);
-    }
-
-    const ctxNum = Number(params.get('ctx'));
-    if (Number.isFinite(ctxNum) && ctxNum >= 1024 && ctxNum <= 2097152) {
-      setTargetContext(Math.round(ctxNum));
-    }
-
-    const ptokNum = Number(params.get('ptok'));
-    if (Number.isFinite(ptokNum) && ptokNum >= 128 && ptokNum <= 131072) {
-      setPromptTokens(Math.round(ptokNum));
-    }
-
-    const batchNum = Number(params.get('batch'));
-    if (Number.isFinite(batchNum) && batchNum >= 1 && batchNum <= 64) {
-      setBatchSize(Math.round(batchNum));
-    }
-
-    const msNum = Number(params.get('ms'));
-    if (msNum === 10 || msNum === 15 || msNum === 30) {
-      setMinQualitySpeed(msNum);
-    }
-
-    const specParam = params.get('spec');
-    if (
-      specParam === 'auto' ||
-      specParam === 'off' ||
-      specParam === 'mtp' ||
-      specParam === 'dflash'
-    ) {
-      setSpeculativePreference(specParam);
-    }
-
-    const wlParam = params.get('wl');
-    if (wlParam === 'code' || wlParam === 'prose') {
-      setSpeculativeWorkload(wlParam);
-    }
-
-    const elecNum = Number(params.get('elec'));
-    const validElec =
-      Number.isFinite(elecNum) && elecNum >= 0.01 && elecNum <= 1.0 ? elecNum : 0.16;
-
-    const presetParam = params.get('preset') ?? params.get('rig');
-    if (presetParam) {
-      void import('@lib/utils/rigSolver').then((mod) => {
-        setSolverMod(mod);
-        const found = mod.RIG_ARCHETYPE_PRESETS.find((p) => p.id === presetParam);
-        if (found) {
-          setRig({ ...found.rig, electricityUsdPerKwh: validElec });
-          setActivePresetId(found.id);
-        } else {
-          setRig({ ...EXAMPLE_RIG, electricityUsdPerKwh: validElec });
-          setActivePresetId(EXAMPLE_PRESET_ID);
+    async function restore() {
+      const request = ++revision;
+      const params = new URLSearchParams(window.location.search);
+      const preset = labPresetId(params);
+      setRestoring(preset !== null);
+      setSetupNotice('');
+      try {
+        const mod = preset === null ? null : await import('@lib/utils/rigSolver');
+        if (request !== revision) return;
+        if (mod) setSolverMod(mod);
+        apply(parseLabQuery(params, mod?.RIG_ARCHETYPE_PRESETS));
+        if (preset && !params.has('preset') && !params.has('rig')) {
+          setSetupNotice('This older model link uses the example RTX 4090 PC.');
         }
-        setSnapped(ALL_SNAPPED);
-        setSetupComplete(true);
-      });
-      return;
+      } catch (error) {
+        if (request !== revision) return;
+        apply(DEFAULT_LAB_SETUP);
+        setSetupNotice(error instanceof Error && error.message.startsWith('Cannot restore')
+          ? error.message
+          : 'The shared hardware could not load. Reload to try again.');
+      } finally {
+        if (request === revision) setRestoring(false);
+      }
     }
-
-    const gpusParam = params.get('gpus');
-    const osParam = params.get('os');
-    const cpuParam = params.get('cpu');
-    const ramParam = params.get('ram');
-    const ssdParam = params.get('ssd');
-    const hasHardwareParams =
-      gpusParam !== null ||
-      osParam !== null ||
-      cpuParam !== null ||
-      ramParam !== null ||
-      ssdParam !== null;
-
-    if (hasHardwareParams) {
-      const validOs: OsEnvId =
-        osParam && OS_ENVIRONMENTS.some((o) => o.id === osParam)
-          ? (osParam as OsEnvId)
-          : EXAMPLE_RIG.osEnv;
-      const validCpu: CpuFamilyId =
-        cpuParam && CPU_FAMILIES.some((c) => c.id === cpuParam)
-          ? (cpuParam as CpuFamilyId)
-          : EXAMPLE_RIG.cpuFamilyId;
-      const ramNum = Number(ramParam);
-      const validRam =
-        Number.isFinite(ramNum) && ramNum >= 16 && ramNum <= 2048
-          ? Math.round(ramNum)
-          : EXAMPLE_RIG.hostRamGB;
-      const validSsd: LabStorageTierId =
-        ssdParam && LAB_STORAGE_TIERS.some((s) => s.id === ssdParam)
-          ? (ssdParam as LabStorageTierId)
-          : EXAMPLE_RIG.storageTier;
-
-      const parsedGpus: RigGpuSlot[] = [];
-      if (gpusParam && gpusParam !== 'none') {
-        for (const chunk of gpusParam.split(',').slice(0, MAX_GPU_SLOTS)) {
-          const [gid, linkRaw, dispRaw] = chunk.split('@');
-          if (!gid || !GPU_PRESETS.some((g) => g.id === gid)) continue;
-          const validLink =
-            linkRaw && PCIE_HOST_LINKS.some((l) => l.id === linkRaw)
-              ? (linkRaw as HostLinkId)
-              : undefined;
-          parsedGpus.push({
-            gpuId: gid,
-            ...(validLink ? { linkType: validLink } : {}),
-            ...(dispRaw === '1' ? { isDisplayPrimary: true } : {}),
-          });
-        }
-      }
-
-      const ov: Record<string, unknown> = {};
-      const rgParam = params.get('rg');
-      if (rgParam && RAM_GENERATIONS.some((r) => r.id === rgParam)) {
-        ov.ramGen = rgParam as RamGenId;
-      }
-      const chNum = Number(params.get('ch'));
-      if (Number.isFinite(chNum) && chNum >= 1 && chNum <= 16) ov.channels = Math.round(chNum);
-      const skNum = Number(params.get('sk'));
-      if (skNum === 1 || skNum === 2 || skNum === 4) ov.sockets = skNum;
-      const nmParam = params.get('nm');
-      if (nmParam === 'single' || nmParam === 'numa_aware' || nmParam === 'numa_unaware') {
-        ov.numaMode = nmParam as NumaModeId;
-      }
-      const pgNum = Number(params.get('pg'));
-      if (pgNum === 3 || pgNum === 4 || pgNum === 5) ov.hostPcieGen = pgNum;
-      const rbwNum = Number(params.get('rbw'));
-      if (Number.isFinite(rbwNum) && rbwNum >= 8 && rbwNum <= 4000) {
-        ov.customRamBwGBs = Math.round(rbwNum);
-      }
-      const vsdNum = Number(params.get('vsd'));
-      if (Number.isFinite(vsdNum) && vsdNum >= 0.1 && vsdNum <= 1.0) {
-        ov.vcpuShareDerating = Number(vsdNum.toFixed(2));
-      }
-
-      const icParam = params.get('ic');
-      const validIc: ClusterInterconnectId | undefined =
-        icParam && CLUSTER_INTERCONNECTS.some((c) => c.id === icParam)
-          ? (icParam as ClusterInterconnectId)
-          : undefined;
-
-      setRig({
-        osEnv: validOs,
-        cpuFamilyId: validCpu,
-        hostRamGB: validRam,
-        storageTier: validSsd,
-        gpus: gpusParam === 'none' ? [] : parsedGpus.length > 0 ? parsedGpus : EXAMPLE_RIG.gpus,
-        ...(validIc ? { clusterInterconnect: validIc } : {}),
-        unifiedOverride: params.get('uo') === '1',
-        electricityUsdPerKwh: validElec,
-        ...(Object.keys(ov).length > 0 ? { cpuOverrides: ov as RigCpuOverrides } : {}),
-      });
-      setActivePresetId(null);
-      setSnapped(ALL_SNAPPED);
-      setSetupComplete(true);
-      return;
+    function onBack() {
+      if (window.location.search === lastSearch.current) return;
+      lastSearch.current = window.location.search;
+      void restore();
     }
-
-    if (hasModelParam) {
-      setRig({ ...EXAMPLE_RIG, electricityUsdPerKwh: validElec });
-      setActivePresetId(EXAMPLE_PRESET_ID);
-      setSnapped(ALL_SNAPPED);
-      setSetupComplete(true);
-    } else if (Math.abs(validElec - 0.16) > 0.001) {
-      setRig((prev) => ({ ...prev, electricityUsdPerKwh: validElec }));
-    }
+    if (lastSearch.current) void restore();
+    window.addEventListener('popstate', onBack);
+    return () => {
+      revision++;
+      window.removeEventListener('popstate', onBack);
+    };
   }, []);
 
   useEffect(() => {
@@ -649,19 +304,18 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     let cancelled = false;
     void import('@lib/utils/rigSolver').then((mod) => {
       if (!cancelled) setSolverMod(mod);
+    }).catch(() => {
+      if (!cancelled) setSolverFailed(true);
     });
     return () => {
       cancelled = true;
     };
   }, [solverMod, setupStep, setupComplete]);
 
-  // Prefetch inspector & assessment overlay before Step 4 completes
+  // Prefetch the inspector while the visitor finishes setup.
   useEffect(() => {
     if (setupStep >= 3 || setupComplete) {
       void import('./rig-lab/ComponentInspector');
-      if (!setupComplete) {
-        void import('./rig-lab/RuntimeAssessmentOverlay');
-      }
     }
   }, [setupStep, setupComplete]);
 
@@ -879,17 +533,12 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const handleCompleteSetup = useCallback(() => {
     setSnapped(ALL_SNAPPED);
     setSetupComplete(true);
-    setIsAssessing(true);
     setEditorTarget(null);
     setInspectorTab('overview');
     setSelectedCandidateKey(null);
     setOverrideSimulation(null);
     setPinnedQuantId(null);
     setPinnedKvPrecisionId(null);
-  }, []);
-
-  const handleAssessmentComplete = useCallback(() => {
-    setIsAssessing(false);
   }, []);
 
   const handleQuickExample = useCallback(() => {
@@ -900,7 +549,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setTargetContext(DEFAULT_CONTEXT);
     setSnapped(ALL_SNAPPED);
     setSetupComplete(true);
-    setIsAssessing(false);
     setEditorTarget(null);
     setInspectorTab('overview');
     setSelectedCandidateKey(null);
@@ -911,8 +559,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   const handleStartOver = useCallback(() => {
     setActiveMode('optimize');
+    setSetupNotice('');
+    setCostSettings(DEFAULT_LAB_SETUP.costSettings);
     setSetupComplete(false);
-    setIsAssessing(false);
     setSetupStep(1);
     setSnapped(NONE_SNAPPED);
     setRig(BLANK_RIG);
@@ -935,7 +584,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setPinnedKvPrecisionId(null);
     if (typeof window !== 'undefined' && window.location.search) {
       try {
-        window.history.replaceState(null, '', window.location.pathname);
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+        lastSearch.current = window.location.search;
       } catch {
         // Ignore sandboxed iframe history restrictions
       }
@@ -1050,7 +700,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       setInspectorTab('overview');
       setSnapped(ALL_SNAPPED);
       setSetupComplete(true);
-      setIsAssessing(false);
       setActiveMode('optimize');
     },
     [],
@@ -1075,7 +724,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setInspectorTab('overview');
     setSnapped(ALL_SNAPPED);
     setSetupComplete(true);
-    setIsAssessing(false);
     setActiveMode('optimize');
   }, []);
 
@@ -1093,24 +741,39 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   const handleCopyShareLink = useCallback(async () => {
     if (typeof window === 'undefined') return;
-    const qs = serializeLabQuery({
-      mode: activeMode,
-      setupComplete,
-      rig,
-      activePresetId,
-      selectedModelId,
-      targetContext,
-      promptTokens,
-      batchSize,
-      minQualitySpeed,
-      speculativePreference,
-      speculativeWorkload,
-    });
-    const url = `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    let qs: string;
     try {
-      window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+      qs = serializeLabQuery({
+        mode: activeMode,
+        setupComplete,
+        rig,
+        activePresetId,
+        selectedModelId,
+        targetContext,
+        promptTokens,
+        batchSize,
+        minQualitySpeed,
+        speculativePreference,
+        speculativeWorkload,
+        selectedRecipeRole,
+        selectedCandidateKey,
+        pinnedQuantId,
+        pinnedKvPrecisionId,
+        costSettings,
+      });
+    } catch (error) {
+      setSetupNotice(error instanceof Error ? error.message : 'Unable to share this setup.');
+      return;
+    }
+    const path = window.location.pathname + '?' + qs + window.location.hash;
+    const url = window.location.origin + path;
+    try {
+      if (window.location.search !== '?' + qs) {
+        window.history.pushState(window.history.state, '', path);
+        lastSearch.current = window.location.search;
+      }
     } catch {
-      // Ignore sandboxed iframe history restrictions
+      // The link can still be copied from an embed without history access.
     }
     let ok = false;
     try {
@@ -1120,6 +783,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       ok = legacyCopy(url);
     }
     if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+    setSetupNotice(ok ? '' : 'Copy failed. Copy the setup URL from the address bar.');
     if (ok) {
       setShareState('copied');
       shareTimerRef.current = window.setTimeout(() => setShareState('idle'), 2200);
@@ -1136,6 +800,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     minQualitySpeed,
     speculativePreference,
     speculativeWorkload,
+    selectedRecipeRole,
+    selectedCandidateKey,
+    pinnedQuantId,
+    pinnedKvPrecisionId,
+    costSettings,
   ]);
 
   const handleCopyLaunchCommand = useCallback(async () => {
@@ -1170,9 +839,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const mode2And3SpecPref: 'auto' | 'off' = speculativePreference === 'off' ? 'off' : 'auto';
   const electricityUsdPerKwh = rig.electricityUsdPerKwh ?? 0.16;
 
-  const vramCalculatorUrl = useMemo(
-    () => buildVramCalculatorDeepLink(activeSim, rig, selectedModelId, customModel),
-    [activeSim, rig, selectedModelId, customModel],
+  const calculatorLink = useMemo(
+    () => buildRigCalculatorLink(activeSim, rig, selectedModelId),
+    [activeSim, rig, selectedModelId],
   );
 
   const compactRigLabel = useMemo(() => {
@@ -1229,7 +898,15 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   // Verdict pill styling for Zone 1 Top Slim Telemetry HUD
   const hudVerdictMeta = useMemo(() => {
-    if (!activeSim || !activePlacement || activeSim.status === 'oom') {
+    if (!activeSim || !activePlacement) {
+      return {
+        label: 'No recipe',
+        summary: solveResult?.cannotFitDiagnostic?.headline ?? 'No supported recipe found.',
+        pillClass: 'border-[var(--color-border)] text-[var(--color-text-muted)]',
+        dotClass: 'bg-[var(--color-text-muted)]',
+      };
+    }
+    if (activeSim.status === 'oom') {
       return {
         label: 'OOM',
         summary:
@@ -1291,6 +968,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   );
 
   const isSingleViewportCockpit = activeMode === 'optimize';
+  const missingCandidate = selectedCandidateKey && solveResult &&
+    (!baseRecipe || recipeConfigKey(baseRecipe.simulation) !== selectedCandidateKey);
+
+  if (restoring) return <p role="status" className="p-4">Loading shared hardware…</p>;
 
   return (
     <div
@@ -1308,13 +989,19 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           : 'min-h-[calc(100vh-64px)]'
       }`}
     >
-      <style>{LAB_HUD_STYLES}</style>
       {/* Widescreen Centered Container (max-w-[1520px] across all 3 modes) */}
       <div
         className={`mx-auto flex w-full max-w-[1520px] flex-1 flex-col px-3 pb-3 pt-2.5 sm:px-4 lg:px-6 ${
           isSingleViewportCockpit ? 'min-h-0' : 'pb-12'
         }`}
       >
+        {(setupNotice || missingCandidate || activeMode === 'rank') && (
+          <p role="status" className="mb-2 text-xs text-[var(--color-text-muted)]">
+            {setupNotice || (missingCandidate
+              ? 'The saved runtime is unavailable. Showing the current recommendation.'
+              : 'Setup links include hardware and workload. Filters and imported models stay local.')}
+          </p>
+        )}
         {/* ── SLIM TOP APP BAR (~40px) ── */}
         <div className="mb-2.5 flex shrink-0 flex-col gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-3">
           {/* Left: Brand Status Pill & Quick Rig Crumb */}
@@ -1322,7 +1009,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
             <div className="inline-flex min-w-0 items-center gap-2 rounded-full border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_88%,transparent)] px-3 py-1 backdrop-blur-xl">
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${
-                  !setupComplete ? 'bg-[var(--color-accent)]' : hudVerdictMeta.dotClass
+                  !activeSim ? 'bg-[var(--color-accent)]' : hudVerdictMeta.dotClass
                 }`}
                 aria-hidden="true"
               />
@@ -1355,6 +1042,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
               <button
                 type="button"
                 onClick={() => void handleCopyShareLink()}
+                title="Share setup. Estimates recalculate when reopened."
                 className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 text-[11px] font-medium text-[var(--color-text-muted)]"
               >
                 <span>{shareState === 'copied' ? 'Copied' : 'Share'}</span>
@@ -1411,9 +1099,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
             <button
               type="button"
               onClick={() => void handleCopyShareLink()}
+              title="Share setup. Estimates recalculate when reopened."
               className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border)] hover:text-[var(--color-text)]"
             >
-              <span>{shareState === 'copied' ? 'Link Copied' : 'Share'}</span>
+              <span>{shareState === 'copied' ? 'Link Copied' : 'Share setup'}</span>
             </button>
             {!embedMode && (
               <>
@@ -1502,11 +1191,18 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
             )}
 
             {/* B. ACTIVE 3-ZONE WIDESCREEN 2D COCKPIT (Fits cleanly in 1 desktop viewport!) */}
-            {setupComplete && (
+            {setupComplete && !solverMod && (
+              <p role={solverFailed ? 'alert' : 'status'} className="p-4 text-sm">
+                {solverFailed
+                  ? 'The simulation could not load. Reload this page to try again.'
+                  : 'Loading the simulation…'}
+              </p>
+            )}
+            {setupComplete && solverMod && (
               <>
                 {/* ZONE 1: HERO RESULT & LIVE SPEEDOMETER STRIP (Zero truncated prose) */}
                 <section
-                  aria-label="Live simulation telemetry"
+                  aria-label="Estimated performance and memory"
                   role="status"
                   aria-live="off"
                   className="flex shrink-0 flex-col gap-2.5 rounded-2xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-bg-elevated)_96%,transparent)] px-4 py-2.5 shadow-sm backdrop-blur-xl lg:flex-row lg:items-center lg:justify-between lg:gap-4"
@@ -1520,18 +1216,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                           className="flex items-center gap-2.5"
                         >
                           <div className="flex flex-col items-center justify-center gap-0.5">
-                            <span className="relative flex h-2.5 w-2.5 items-center justify-center">
-                              <span
-                                aria-hidden="true"
-                                className="hud-live-ring absolute inline-flex h-full w-full rounded-full bg-[var(--color-domain-4)]"
-                              />
-                              <span
-                                aria-hidden="true"
-                                className="relative inline-flex h-2 w-2 rounded-full bg-[var(--color-domain-4)]"
-                              />
-                            </span>
-                            <span className="font-mono text-[8.5px] font-bold uppercase tracking-wider text-[var(--color-domain-4)]">
-                              LIVE
+                            <span className="font-mono text-[10px] font-semibold text-[var(--color-domain-4)]">
+                              Estimated
                             </span>
                           </div>
 
@@ -1555,10 +1241,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                       <div className="flex items-center gap-2">
                         <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
                         <span className="font-mono text-xl font-extrabold leading-none text-[var(--color-domain-6)]">
-                          OOM
+                          {activeSim ? 'OOM' : 'No match'}
                         </span>
                         <span className="text-xs font-medium text-[var(--color-text-muted)]">
-                          Exceeds available memory
+                          {activeSim ? 'Exceeds available memory' : hudVerdictMeta.summary}
                         </span>
                       </div>
                     )}
@@ -1670,7 +1356,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                         activeRecipe={activeRecipe}
                         snapped={snapped}
                         setupComplete={true}
-                        isAssessing={isAssessing || solveResult === null}
+                        isAssessing={solveResult === null}
                         selectedTarget={editorTarget}
                         onSelectTarget={handleSelectCanvasTarget}
                         onQuickConnectBox={handleQuickConnectUnifiedBox}
@@ -1891,27 +1577,13 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                           setSelectedCandidateKey(null);
                           setOverrideSimulation(null);
                         }}
-                        vramCalcUrl={vramCalculatorUrl}
+                        calculatorLink={calculatorLink}
                         onOpenModelsTab={() => setActiveMode('rank')}
                       />
                     </Suspense>
                   </div>
                 </div>
               </>
-            )}
-
-            {/* Runtime Assessment Loading Overlay (immediately after Step 4 completes) */}
-            {setupComplete && isAssessing && (
-              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--color-bg)_48%,transparent)] px-3 py-8 backdrop-blur-[3px]">
-                <Suspense fallback={null}>
-                  <RuntimeAssessmentOverlay
-                    rig={rig}
-                    topology={topology}
-                    model={resolvedModel}
-                    onComplete={handleAssessmentComplete}
-                  />
-                </Suspense>
-              </div>
             )}
           </div>
         )}
@@ -1993,6 +1665,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                 electricityUsdPerKwh={electricityUsdPerKwh}
                 onChangeElectricityUsdPerKwh={handleChangeElectricity}
                 speculativePreference={mode2And3SpecPref}
+                speculativeWorkload={speculativeWorkload}
+                costSettings={costSettings}
+                onChangeCostSettings={handleChangeCostSettings}
                 onLoadRigOntoBench={handleLoadRigOntoBench}
               />
             </Suspense>

@@ -14,13 +14,13 @@ import {
   round1,
   type ModelPreset,
 } from '../../../lib/utils/llmVramEngine';
-import type { RigSpec } from '../../../lib/utils/rigPhysicsEngine';
+import type { RigSpec, SpeculativeWorkload } from '../../../lib/utils/rigPhysicsEngine';
+import type { RigCostSettings } from '@lib/utils/rigLabQuery';
 import {
-  compareVpsVsBuyNew,
+  findCostCandidates,
+  priceCostCandidates,
   type QualifyingRetailOption,
   type QualifyingVpsOption,
-  type TcoCurvePoint,
-  type VpsPricingMode,
 } from '../../../lib/utils/rigCostSolver';
 import { RigMiniSchematic } from './RigMiniSchematic';
 
@@ -33,6 +33,9 @@ export interface Mode3CostComparisonViewProps {
   readonly electricityUsdPerKwh: number;
   readonly onChangeElectricityUsdPerKwh: (val: number) => void;
   readonly speculativePreference: 'auto' | 'off';
+  readonly speculativeWorkload: SpeculativeWorkload;
+  readonly costSettings: RigCostSettings;
+  readonly onChangeCostSettings: (patch: Partial<RigCostSettings>) => void;
   readonly onLoadRigOntoBench: (nextRig: RigSpec, model: ModelPreset) => void;
 }
 
@@ -182,31 +185,7 @@ function hasPcie3Caveat(opt: QualifyingVpsOption): boolean {
 }
 
 function hasRenewalJump(opt: QualifyingVpsOption): boolean {
-  return opt.plan.renewalMonthlyUsd > opt.effectiveMonthlyUsd + 0.05;
-}
-
-/**
- * Finds the exact interpolated intersection month (0..36) where cumulative VPS spend
- * crosses cumulative Buy-New spend along the plotted TCO curve.
- */
-function findCurveCrossover(
-  curve: readonly TcoCurvePoint[],
-): { month: number; usd: number } | null {
-  if (curve.length < 2) return null;
-  for (let i = 1; i < curve.length; i++) {
-    const prev = curve[i - 1];
-    const curr = curve[i];
-    const dPrev = prev.vpsCumulativeUsd - prev.retailCumulativeUsd;
-    const dCurr = curr.vpsCumulativeUsd - curr.retailCumulativeUsd;
-    if (dPrev <= 0 && dCurr >= 0) {
-      const span = dCurr - dPrev;
-      const t = span > 0 ? Math.max(0, Math.min(1, -dPrev / span)) : 0;
-      const month = round1(prev.month + t * (curr.month - prev.month));
-      const usd = r1(prev.retailCumulativeUsd + t * (curr.retailCumulativeUsd - prev.retailCumulativeUsd));
-      return { month, usd };
-    }
-  }
-  return null;
+  return opt.billing.prepaidMonths > 0 && opt.billing.laterRate > opt.billing.firstRate;
 }
 
 export function Mode3CostComparisonView({
@@ -218,16 +197,15 @@ export function Mode3CostComparisonView({
   electricityUsdPerKwh,
   onChangeElectricityUsdPerKwh,
   speculativePreference,
+  speculativeWorkload,
+  costSettings,
+  onChangeCostSettings,
   onLoadRigOntoBench,
 }: Mode3CostComparisonViewProps) {
-  const [minTokPerSec, setMinTokPerSec] = useState<number>(15);
-  const [pricingMode, setPricingMode] = useState<VpsPricingMode>('standard');
-  const [includeElectricity, setIncludeElectricity] = useState<boolean>(true);
-  const [dutyCyclePct, setDutyCyclePct] = useState<number>(25);
-  const [amazonRegion, setAmazonRegion] = useState<AmazonRegionId>('us');
-  const [regionManuallySet, setRegionManuallySet] = useState<boolean>(false);
+  const { minTokPerSec, pricingMode, includeElectricity, dutyCyclePct, horizonMonths } = costSettings;
+  const amazonRegion = costSettings.amazonRegion ?? 'us';
   const [activeTableTab, setActiveTableTab] = useState<ComparisonTableTab>('vps');
-  const [inspectedMonth, setInspectedMonth] = useState<number>(24);
+  const [inspectedMonth, setInspectedMonth] = useState(horizonMonths);
 
   // Searchable model picker local UI state
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
@@ -247,12 +225,12 @@ export function Mode3CostComparisonView({
 
   // SSR-safe automatic region detection on client mount unless manually overridden
   useEffect(() => {
-    if (regionManuallySet) return;
+    if (costSettings.amazonRegion !== null) return;
     if (typeof navigator !== 'undefined' && navigator.language) {
       const detected = detectAmazonRegionFromLanguage(navigator.language);
-      setAmazonRegion(detected);
+      onChangeCostSettings({ amazonRegion: detected });
     }
-  }, [regionManuallySet]);
+  }, [costSettings.amazonRegion, onChangeCostSettings]);
 
   // Close searchable model dropdown on Escape or outside pointer click
   useEffect(() => {
@@ -274,8 +252,6 @@ export function Mode3CostComparisonView({
     };
   }, [pickerOpen]);
 
-  const deferredElectricity = useDeferredValue(electricityUsdPerKwh);
-  const deferredDutyCyclePct = useDeferredValue(dutyCyclePct);
   const deferredMinSpeed = useDeferredValue(minTokPerSec);
   const deferredPickerQuery = useDeferredValue(pickerQuery);
 
@@ -294,33 +270,30 @@ export function Mode3CostComparisonView({
     });
   }, [deferredPickerQuery, pickerFamily, selectedModel.id]);
 
-  const comparison = useMemo(
+  const candidates = useMemo(
     () =>
-      compareVpsVsBuyNew(selectedModel, {
+      findCostCandidates(selectedModel, {
         targetContext,
         minTokPerSec: deferredMinSpeed,
         promptTokens,
         batchSize,
-        electricityUsdPerKwh: deferredElectricity,
-        dutyCycleFraction: deferredDutyCyclePct / 100,
+        speculativePreference,
+        speculativeWorkload,
+      }),
+    [selectedModel, targetContext, deferredMinSpeed, promptTokens, batchSize, speculativePreference, speculativeWorkload],
+  );
+
+  const comparison = useMemo(
+    () =>
+      priceCostCandidates(candidates, {
+        electricityUsdPerKwh,
+        dutyCycleFraction: dutyCyclePct / 100,
         includeElectricity,
         pricingMode,
+        horizonMonths,
         amazonRegion,
-        speculativePreference,
       }),
-    [
-      selectedModel,
-      targetContext,
-      deferredMinSpeed,
-      promptTokens,
-      batchSize,
-      deferredElectricity,
-      deferredDutyCyclePct,
-      includeElectricity,
-      pricingMode,
-      amazonRegion,
-      speculativePreference,
-    ],
+    [candidates, electricityUsdPerKwh, dutyCyclePct, includeElectricity, pricingMode, horizonMonths, amazonRegion],
   );
 
   const activeRegionSpec = useMemo(
@@ -362,8 +335,6 @@ export function Mode3CostComparisonView({
       .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${xOf(pt.month)},${yOf(pt.retailCumulativeUsd)}`)
       .join(' ');
 
-    const crossover = findCurveCrossover(curve);
-
     return {
       yMax,
       yTicks,
@@ -371,11 +342,11 @@ export function Mode3CostComparisonView({
       yOf,
       vpsPath,
       retailPath,
-      crossover,
+      crossover: comparison.crossover,
     };
-  }, [comparison.tcoCurve]);
+  }, [comparison.tcoCurve, comparison.crossover]);
 
-  const kwhCents = Math.max(6, Math.min(45, Math.round(electricityUsdPerKwh * 100)));
+  const kwhCents = Math.round(electricityUsdPerKwh * 100);
   const inspectedPoint =
     comparison.tcoCurve[Math.max(0, Math.min(36, inspectedMonth))] ?? null;
 
@@ -538,7 +509,7 @@ export function Mode3CostComparisonView({
                     key={spd}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setMinTokPerSec(spd)}
+                    onClick={() => onChangeCostSettings({ minTokPerSec: spd })}
                     className={`min-h-[44px] cursor-pointer rounded-[var(--radius-md)] border px-2 py-1.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                       active
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
@@ -569,10 +540,7 @@ export function Mode3CostComparisonView({
                     key={reg.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => {
-                      setAmazonRegion(reg.id);
-                      setRegionManuallySet(true);
-                    }}
+                    onClick={() => onChangeCostSettings({ amazonRegion: reg.id })}
                     className={`min-h-[44px] cursor-pointer rounded-[var(--radius-md)] border px-2 py-1.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                       active
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
@@ -601,7 +569,7 @@ export function Mode3CostComparisonView({
               <button
                 type="button"
                 aria-pressed={pricingMode === 'standard'}
-                onClick={() => setPricingMode('standard')}
+                onClick={() => onChangeCostSettings({ pricingMode: 'standard' })}
                 className={`min-h-[40px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                   pricingMode === 'standard'
                     ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
@@ -613,7 +581,7 @@ export function Mode3CostComparisonView({
               <button
                 type="button"
                 aria-pressed={pricingMode === 'promo'}
-                onClick={() => setPricingMode('promo')}
+                onClick={() => onChangeCostSettings({ pricingMode: 'promo' })}
                 className={`min-h-[40px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                   pricingMode === 'promo'
                     ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-white'
@@ -625,9 +593,29 @@ export function Mode3CostComparisonView({
             </div>
             {pricingMode === 'promo' && (
               <p className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--color-text)]">
-                Promo warning: discounted rates require paying 12 or 24 months upfront and jump to full standard renewal rates once the promo cycle ends (reflected in the 0-36 mo TCO chart).
+                Promos require 12 or 24 months upfront, then renew at the listed rate.
+                Standard rates apply when the promo term exceeds your comparison period.
               </p>
             )}
+            <span className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+              Rank rentals and new purchases by total cost over
+            </span>
+            <div role="group" aria-label="Comparison period" className="grid grid-cols-4 gap-1.5">
+              {CHART_MONTH_PRESETS.map((months) => (
+                <button
+                  key={months}
+                  type="button"
+                  aria-pressed={horizonMonths === months}
+                  onClick={() => {
+                    onChangeCostSettings({ horizonMonths: months });
+                    setInspectedMonth(months);
+                  }}
+                  className="min-h-[40px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-1 text-xs font-semibold aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent-subtle)] aria-pressed:text-[var(--color-accent-text)]"
+                >
+                  {months} mo
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* 24/7 Electricity Controls */}
@@ -640,7 +628,7 @@ export function Mode3CostComparisonView({
                 type="button"
                 role="switch"
                 aria-checked={includeElectricity}
-                onClick={() => setIncludeElectricity((v) => !v)}
+                onClick={() => onChangeCostSettings({ includeElectricity: !includeElectricity })}
                 className={`inline-flex min-h-[30px] cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                   includeElectricity
                     ? 'border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] text-[var(--color-domain-4)]'
@@ -672,8 +660,8 @@ export function Mode3CostComparisonView({
                 <input
                   id={kwhSliderId}
                   type="range"
-                  min={6}
-                  max={45}
+                  min={1}
+                  max={100}
                   step={1}
                   disabled={!includeElectricity}
                   value={kwhCents}
@@ -681,8 +669,8 @@ export function Mode3CostComparisonView({
                   className="vdb-range mt-2 w-full"
                 />
                 <div className="mt-0.5 flex justify-between font-mono text-[10px] text-[var(--color-text-subtle)]">
-                  <span>$0.06 (cheap hydro)</span>
-                  <span>$0.45 (EU/CA peak)</span>
+                  <span>$0.01</span>
+                  <span>$1.00</span>
                 </div>
               </div>
 
@@ -703,7 +691,7 @@ export function Mode3CostComparisonView({
                   step={5}
                   disabled={!includeElectricity}
                   value={dutyCyclePct}
-                  onChange={(e) => setDutyCyclePct(Number(e.target.value))}
+                  onChange={(e) => onChangeCostSettings({ dutyCyclePct: Number(e.target.value) })}
                   className="vdb-range mt-2 w-full"
                 />
                 <div className="mt-0.5 flex justify-between font-mono text-[10px] text-[var(--color-text-subtle)]">
@@ -740,7 +728,7 @@ export function Mode3CostComparisonView({
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
-                onClick={() => setMinTokPerSec(10)}
+                onClick={() => onChangeCostSettings({ minTokPerSec: 10 })}
                 className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               >
                 Try Min Speed: 10 tok/s
@@ -752,12 +740,12 @@ export function Mode3CostComparisonView({
         <>
           {/* Outcome-First Side-by-Side Verdict Cards */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Card 1: Best Monthly 24/7 VPS */}
+            {/* Lowest-cost qualifying rental */}
             <article className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_88%,transparent)] p-4 shadow-xs backdrop-blur-xl sm:p-5">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--color-domain-5)]">
-                    Best Monthly 24/7 VPS
+                    Lowest {horizonMonths}-month rental cost
                   </span>
                   {bestVps && (
                     <span
@@ -780,11 +768,17 @@ export function Mode3CostComparisonView({
                       <h3 className="text-lg font-bold leading-snug text-[var(--color-text)]">
                         Get ~{formatTok(bestVps.winningRecipe.simulation.estimatedTokPerSec)} tok/s 24/7 for{' '}
                         <span className="font-mono text-[var(--color-domain-5)]">
-                          {formatUsd(bestVps.effectiveMonthlyUsd, 2)}/mo
+                          {formatUsd(bestVps.effectiveMonthlyUsd, 2)}/mo on average
                         </span>
                       </h3>
                       <p className="mt-1 text-xs font-semibold text-[var(--color-text-muted)]">
                         {bestVps.provider.shortName}: {bestVps.plan.planName}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                        {bestVps.prepaidUsd !== null
+                          ? `${formatUsd(bestVps.prepaidUsd, 2)} upfront for ${bestVps.billing.prepaidMonths} months. Then ${formatUsd(bestVps.plan.renewalMonthlyUsd, 2)}/mo.`
+                          : 'Standard monthly billing.'}{' '}
+                        Catalog prices from {bestVps.plan.verifiedDate}.
                       </p>
                     </div>
 
@@ -838,7 +832,7 @@ export function Mode3CostComparisonView({
                           Term &amp; Promo
                         </span>
                         <span className="font-semibold text-[var(--color-text)]">
-                          Min {bestVps.minTermMonths} mo
+                          Min {bestVps.billing.prepaidMonths || bestVps.minTermMonths} mo
                         </span>
                         <span className="block text-[10px] text-[var(--color-text-subtle)]">
                           {bestVps.promoMonthlyUsd !== null && bestVps.promoTermMonths !== null
@@ -921,12 +915,12 @@ export function Mode3CostComparisonView({
               )}
             </article>
 
-            {/* Card 2: Best New Retail Hardware to Buy */}
+            {/* Lowest-cost qualifying purchase */}
             <article className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_88%,transparent)] p-4 shadow-xs backdrop-blur-xl sm:p-5">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--color-domain-4)]">
-                    Best New Retail Hardware to Buy
+                    Lowest {horizonMonths}-month new purchase cost
                   </span>
                   {bestRetail && (
                     <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
@@ -947,7 +941,7 @@ export function Mode3CostComparisonView({
                           {bestVps
                             ? breakEvenMonths !== null
                               ? `(breaks even in ${breakEvenMonths} months)`
-                              : '(never breaks even on power alone)'
+                              : '(no break-even through month 36)'
                             : ''}
                         </span>
                       </h3>
@@ -1009,10 +1003,10 @@ export function Mode3CostComparisonView({
                       </div>
                       <div>
                         <span className="block font-sans text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-                          24-Mo / 36-Mo TCO
+                          {horizonMonths}-month total
                         </span>
                         <span className="font-semibold text-[var(--color-text)]">
-                          {formatUsd(bestRetail.tco24MonthUsd)} / {formatUsd(bestRetail.tco36MonthUsd)}
+                          {formatUsd(bestRetail.horizonCostUsd, 2)}
                         </span>
                         <span className="block text-[10px] text-[var(--color-text-subtle)]">
                           Hardware + {includeElectricity ? `${dutyCyclePct}% duty power` : '$0 power'}
@@ -1088,10 +1082,12 @@ export function Mode3CostComparisonView({
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-[var(--color-text)]">
-                    0 to 36 Month Cumulative Cost Crossover (Rent VPS vs. Buy New)
+                    New purchase vs rental over 36 months
                   </h3>
                   <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                    Hover the chart or scrub months below to compare cumulative {bestVps.provider.shortName} spend against buying {bestRetail.build.shortName} + 24/7 power.
+                    Compare {bestVps.provider.shortName} {bestVps.plan.planName} with {bestRetail.build.shortName}.{' '}
+                    The chart holds the {horizonMonths}-month choices fixed.{' '}
+                    {bestVps.prepaidUsd !== null && 'It spreads upfront rental payments across the prepaid months.'}
                   </p>
                 </div>
 
@@ -1109,7 +1105,7 @@ export function Mode3CostComparisonView({
                       className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-4)]"
                       aria-hidden="true"
                     />
-                    Buy New + Power
+                    {includeElectricity ? 'Buy new + power' : 'Buy new'}
                   </span>
                   {chartGeometry.crossover && (
                     <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--color-accent-text)]">
@@ -1117,7 +1113,7 @@ export function Mode3CostComparisonView({
                         className="h-2.5 w-2.5 rounded-full bg-[var(--color-accent)]"
                         aria-hidden="true"
                       />
-                      Break-even: {chartGeometry.crossover.month} mo
+                      Break-even: {breakEvenMonths} mo
                     </span>
                   )}
                 </div>
@@ -1251,7 +1247,7 @@ export function Mode3CostComparisonView({
                     {chartGeometry.crossover && (() => {
                       const cx = chartGeometry.xOf(chartGeometry.crossover.month);
                       const cy = chartGeometry.yOf(chartGeometry.crossover.usd);
-                      const labelText = `Break-even ${chartGeometry.crossover.month}m`;
+                      const labelText = `Break-even ${breakEvenMonths}m`;
                       const boxW = 104;
                       const boxH = 20;
                       const boxX = r1(
@@ -1357,15 +1353,15 @@ export function Mode3CostComparisonView({
                       Month {inspectedPoint.month}:
                     </span>
                     <span className="text-[var(--color-domain-5)]">
-                      VPS {formatUsd(inspectedPoint.vpsCumulativeUsd)}
+                      VPS {formatUsd(inspectedPoint.vpsCumulativeUsd, 2)}
                     </span>
                     <span className="text-[var(--color-domain-4)]">
-                      Buy New {formatUsd(inspectedPoint.retailCumulativeUsd)}
+                      Buy New {formatUsd(inspectedPoint.retailCumulativeUsd, 2)}
                     </span>
                     <span className="font-semibold text-[var(--color-text)]">
-                      {inspectedPoint.vpsCumulativeUsd >= inspectedPoint.retailCumulativeUsd
-                        ? `Buy saves ${formatUsd(inspectedPoint.vpsCumulativeUsd - inspectedPoint.retailCumulativeUsd)}`
-                        : `Rent saves ${formatUsd(inspectedPoint.retailCumulativeUsd - inspectedPoint.vpsCumulativeUsd)}`}
+                      {inspectedPoint.savingsFromBuyingUsd === 0
+                        ? 'Equal costs'
+                        : `${inspectedPoint.savingsFromBuyingUsd > 0 ? 'Buy' : 'Rent'} saves ${formatUsd(Math.abs(inspectedPoint.savingsFromBuyingUsd), 2)}`}
                     </span>
                   </div>
 
@@ -1501,7 +1497,7 @@ export function Mode3CostComparisonView({
                               Speed / TTFT
                             </th>
                             <th scope="col" className="py-2.5 px-2.5 text-right">
-                              Monthly / Renewal
+                              {horizonMonths}m avg. / Renewal
                             </th>
                             <th scope="col" className="py-2.5 pl-2.5 pr-3.5 text-right">
                               Actions
@@ -1593,7 +1589,7 @@ export function Mode3CostComparisonView({
                                 </td>
                                 <td className="py-3 px-2.5 text-right align-top font-mono tabular-nums">
                                   <div className="text-sm font-bold text-[var(--color-domain-5)]">
-                                    {formatUsd(opt.effectiveMonthlyUsd, 2)}/mo
+                                    {formatUsd(opt.effectiveMonthlyUsd, 2)}/mo avg.
                                   </div>
                                   <div className="mt-0.5 text-[10px] text-[var(--color-text-subtle)]">
                                     Renews {formatUsd(opt.plan.renewalMonthlyUsd, 2)}/mo
@@ -1666,7 +1662,7 @@ export function Mode3CostComparisonView({
                               </div>
                               <div className="shrink-0 text-right font-mono tabular-nums">
                                 <div className="text-sm font-bold text-[var(--color-domain-5)]">
-                                  {formatUsd(opt.effectiveMonthlyUsd, 2)}/mo
+                                  {formatUsd(opt.effectiveMonthlyUsd, 2)}/mo avg.
                                 </div>
                                 <div className="text-[10px] text-[var(--color-text-subtle)]">
                                   Renews {formatUsd(opt.plan.renewalMonthlyUsd, 2)}
@@ -1789,7 +1785,7 @@ export function Mode3CostComparisonView({
                             Power / mo
                           </th>
                           <th scope="col" className="py-2.5 px-2.5 text-right">
-                            24m / 36m TCO
+                            {horizonMonths}m TCO
                           </th>
                           <th scope="col" className="py-2.5 pl-2.5 pr-3.5 text-right">
                             Actions ({activeRegionSpec.label})
@@ -1815,7 +1811,7 @@ export function Mode3CostComparisonView({
                                   </span>
                                   {isBest && (
                                     <span className="rounded bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                                      Best 24m TCO
+                                      Best {horizonMonths}m TCO
                                     </span>
                                   )}
                                 </div>
@@ -1862,10 +1858,7 @@ export function Mode3CostComparisonView({
                               </td>
                               <td className="py-3 px-2.5 text-right align-top font-mono tabular-nums">
                                 <div className="font-semibold text-[var(--color-text)]">
-                                  {formatUsd(opt.tco24MonthUsd)}
-                                </div>
-                                <div className="mt-0.5 text-[10px] text-[var(--color-text-subtle)]">
-                                  36m: {formatUsd(opt.tco36MonthUsd)}
+                                  {formatUsd(opt.horizonCostUsd, 2)}
                                 </div>
                               </td>
                               <td className="py-3 pl-2.5 pr-3.5 text-right align-top">
@@ -1950,13 +1943,10 @@ export function Mode3CostComparisonView({
                             </div>
                             <div>
                               <span className="block font-sans text-[10px] uppercase text-[var(--color-text-subtle)]">
-                                24m / 36m TCO
+                                {horizonMonths}m TCO
                               </span>
                               <span className="font-bold text-[var(--color-text)]">
-                                {formatUsd(opt.tco24MonthUsd)}
-                              </span>
-                              <span className="block text-[10px] text-[var(--color-text-subtle)]">
-                                36m: {formatUsd(opt.tco36MonthUsd)}
+                                {formatUsd(opt.horizonCostUsd, 2)}
                               </span>
                             </div>
                           </div>
