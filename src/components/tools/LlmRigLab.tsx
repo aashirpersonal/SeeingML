@@ -511,10 +511,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       qualityTierLabel: solverMod
         ? solverMod.getQualityTierLabel(tunedSim.config.quantId, resolvedModel)
         : quantLabel,
-      whyItWon:
+      whyItWon: tunedSim.unsupportedReason ?? (
         tunedSim.status === 'oom'
           ? `Pinned ${quantLabel} with ${tunedSim.config.kvPrecisionId.toUpperCase()} KV overflows available memory by ${round1(tunedSim.overflowGB)} GB. Switch to a smaller quant or click Reset.`
-          : `Custom tuned ${tunedSim.engine.shortLabel} (${quantLabel}, ${tunedSim.config.kvPrecisionId.toUpperCase()} KV) running at ${tunedSim.estimatedTokPerSec} tok/s. ${placement.shortSummary}`,
+          : `Custom tuned ${tunedSim.engine.shortLabel} (${quantLabel}, ${tunedSim.config.kvPrecisionId.toUpperCase()} KV) running at ${tunedSim.estimatedTokPerSec} tok/s. ${placement.shortSummary}`),
       simulation: tunedSim,
     };
   }, [
@@ -539,9 +539,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   // Exact deterministic speedouts matching internal engine & inspector 1:1 (zero artificial jitter)
   const displayTokPerSec =
-    activeSim && activeSim.status !== 'oom' ? activeSim.estimatedTokPerSec : 0;
+    activeSim?.engineCompatible && activeSim.status !== 'oom' ? activeSim.estimatedTokPerSec : 0;
   const displayTotalTokPerSec =
-    activeSim && activeSim.status !== 'oom' ? activeSim.batchedTokPerSec : 0;
+    activeSim?.engineCompatible && activeSim.status !== 'oom' ? activeSim.batchedTokPerSec : 0;
 
   const handleChangeRig = useCallback((nextRig: RigSpec) => {
     setRig(nextRig);
@@ -930,10 +930,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   // Verdict pill styling for Zone 1 Top Slim Telemetry HUD
   const hudVerdictMeta = useMemo(() => {
-    if (!activeSim || !activePlacement) {
+    if (!activeSim || !activePlacement || !activeSim.engineCompatible) {
       return {
-        label: 'No recipe',
-        summary: solveResult?.cannotFitDiagnostic?.headline ?? 'No supported recipe found.',
+        label: activeSim?.unsupportedReason ? 'Unsupported' : 'No recipe',
+        summary: activeSim?.unsupportedReason ?? solveResult?.cannotFitDiagnostic?.headline ?? 'No supported recipe found.',
         pillClass: 'border-[var(--color-border)] text-[var(--color-text-muted)]',
         dotClass: 'bg-[var(--color-text-muted)]',
       };
@@ -1241,7 +1241,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                 >
                   {/* LEFT: Prominent Live Speedometer (+ Explicit Batch Stream & Total Readout) */}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    {activeSim && activeSim.status !== 'oom' ? (
+                    {activeSim?.engineCompatible && activeSim.status !== 'oom' ? (
                       <>
                         <div
                           title={`Simulated baseline: ${activeSim.estimatedTokPerSec} tok/s${batchSize > 1 ? ` per stream (${activeSim.batchedTokPerSec} tok/s total across ${batchSize} streams)` : ''}`}
@@ -1273,10 +1273,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                       <div className="flex items-center gap-2">
                         <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
                         <span className="font-mono text-xl font-extrabold leading-none text-[var(--color-domain-6)]">
-                          {activeSim ? 'OOM' : 'No match'}
+                          {activeSim?.unsupportedReason ? 'Unsupported' : activeSim ? 'OOM' : 'No match'}
                         </span>
                         <span className="text-xs font-medium text-[var(--color-text-muted)]">
-                          {activeSim ? 'Exceeds available memory' : hudVerdictMeta.summary}
+                          {activeSim?.engineCompatible ? 'Exceeds available memory' : hudVerdictMeta.summary}
                         </span>
                       </div>
                     )}
@@ -1284,7 +1284,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
                   {/* CENTER: Winning Recipe Spotlight Pill + Compact Status, TTFT & VRAM */}
                   <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-                    {activeSim && activeSim.status !== 'oom' && (
+                    {activeSim?.engineCompatible && activeSim.status !== 'oom' && (
                       <button
                         type="button"
                         onClick={handleOpenTuneTab}
@@ -1308,7 +1308,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                       <span className="truncate">{hudVerdictMeta.label}</span>
                     </span>
 
-                    {activeSim && activeSim.status !== 'oom' && (
+                    {activeSim?.engineCompatible && activeSim.status !== 'oom' && (
                       <div className="flex items-center gap-2.5 font-mono text-xs tabular-nums">
                         <div className="flex items-baseline gap-1">
                           <span className="text-[10px] uppercase text-[var(--color-text-subtle)]">
@@ -1340,7 +1340,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
                   {/* RIGHT: De-Emphasized Secondary Ghost Actions */}
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {activeSim && activeSim.status !== 'oom' ? (
+                    {activeSim?.engineCompatible && activeSim.status !== 'oom' ? (
                       <button
                         type="button"
                         onClick={() => void handleCopyLaunchCommand()}

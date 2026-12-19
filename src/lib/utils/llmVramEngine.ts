@@ -19,6 +19,7 @@ import { ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionT
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
+import { formatIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   MODEL_AUDIT_OVERLAY,
@@ -378,6 +379,8 @@ export interface CpuFriendlyHint {
 }
 
 export interface VramBreakdown {
+  /** Capacity status is separate from whether this exact setup can be launched. */
+  readonly unsupportedReason: string | null;
   readonly residentMemory: ResidentMemory | null;
   readonly resolvedModel: ModelPreset;
   readonly resolvedGpu: GpuPreset;
@@ -2592,7 +2595,7 @@ function buildRunCommand(
     state.kvPrecisionId !== 'fp16'
       ? ` -ctk ${kvMap[state.kvPrecisionId]} -ctv ${kvMap[state.kvPrecisionId]}`
       : '';
-  const quantTag = isGpuOnlyQuant(state.quantId) ? 'Q4_K_M' : state.quantId.toUpperCase();
+  const quantTag = state.quantId.toUpperCase();
 
   // Pure CPU + System RAM inference (single node OR distributed mini-PC CPU cluster)
   if (gpu.isCpuOnly) {
@@ -3006,7 +3009,7 @@ function buildSmartFixes(
     patch: Partial<CalculatorState>,
   ) => {
     const sim = calculateVramBreakdownInternal({ ...state, ...patch }, true);
-    if (sim.status === 'oom') return; // Never show a Make It Fit button that still OOMs!
+    if (sim.status === 'oom' || sim.unsupportedReason) return; // Never show a Make It Fit button that still OOMs!
 
     const memSavedGB = Math.max(0, breakdown.totalVramGB - sim.totalVramGB);
     const capGainGB = Math.max(0, sim.usableGpuCapacityGB - breakdown.usableGpuCapacityGB);
@@ -4176,13 +4179,25 @@ function calculateVramBreakdownInternal(
     trainableParamsM = train.trainableParamsM;
   }
 
+  const engine = getInferenceEngine(state.runtime);
+  const unsupportedReason = state.mode !== 'inference'
+    ? null
+    : !engine.supportedVendors.includes(gpu.vendor) || (engine.requiresDiscreteGpu && gpu.isUnified)
+      ? `${engine.shortLabel} has no supported configuration for this hardware.`
+      : strataUnsupportedReason ?? formatIssue(
+          engine, getLabQuantFormat(state.quantId), state.kvPrecisionId, model.nativeQuantId,
+        );
+  if (unsupportedReason) {
+    estimatedTokPerSec = null;
+    denseComparisonTokPerSec = null;
+  }
   const residentMemory =
     budget &&
     (!model.isMoE || gpu.isUnified) &&
     !ramOffloadGB &&
     !ssdOffloadedTableGB &&
     !ramStreamedKvGB &&
-    !strataUnsupportedReason
+    !unsupportedReason
       ? residentMemoryFromGiB(budget, gpuWeightsGB, vramKvGB, runtimeOverheadGB)
       : null;
   if (residentMemory) cap.usableGB = residentMemory.budget.usableBytes / GIB;
@@ -4462,7 +4477,7 @@ function calculateVramBreakdownInternal(
     verdict = `${modeLabel} ${comfort} on ${gpuLabel} (${displayTotalVramGB} / ${capLabel}), training ${trainableStr} params (incl. ${round1(roundedRuntimeGB)} GB ${runtimeLabel}).${cpuTrainNote}`;
   }
 
-  const runCmd = buildRunCommand(
+  const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRunCommand(
     state,
     model,
     displayGpu,
@@ -4497,6 +4512,7 @@ function calculateVramBreakdownInternal(
 
   return {
     resolvedModel: model,
+    unsupportedReason,
     resolvedGpu: displayGpu,
     nativeQuantId,
     effectiveQuantLabel,
@@ -4605,7 +4621,7 @@ function calculateVramBreakdownInternal(
     cloudCostPerHr,
     cpuFriendlyHint,
     smartFixes,
-    verdict,
+    verdict: unsupportedReason ?? verdict,
     runCommandLabel: runCmd.label,
     runCommand: runCmd.command,
   };
@@ -4886,6 +4902,7 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
       offloadTables: sourceIsCpuOrUnified === targetIsCpuOrUnified ? state.offloadTables : false,
     };
     const res = calculateVramBreakdownInternal(singleGpuState, true);
+    if (res.unsupportedReason) return null;
     const cluster = getGpuClusterSpec(gpu);
 
     const validCounts = getValidGpuCounts(gpu);
@@ -4986,7 +5003,7 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
       requiredHostRamGB: res.requiredHostRamGB,
       nvmeExpertSpillGB: res.nvmeExpertSpillGB,
     };
-  });
+  }).filter((row) => row !== null);
 }
 
 export interface SpecCardSegment {
@@ -5194,7 +5211,7 @@ export function buildSpecCardViewModel(
   const specMetaLine = archParts.join(' · ');
 
   // 4. Status pill
-  const statusText =
+  const statusText = breakdown.unsupportedReason ? 'UNSUPPORTED' :
     breakdown.status === 'oom'
       ? `OOM OVERFLOW (+${displayOverflowGB || '<0.01'} GiB)`
       : breakdown.isMoeStreamingActive

@@ -854,7 +854,7 @@ test('10. Prefill / TTFT is strictly monotonic with prompt length and captures S
 
 // ─── Test 11: All 11 Engines CLI Generation, LabQuants & Zero Em Dashes ──────
 
-test('11. All 11 engines generate valid runnable CLI commands, LabQuantIds size cleanly, and zero em dashes exist anywhere', () => {
+test('11. All 11 engines produce command templates for supported formats, LabQuantIds size cleanly, and zero em dashes exist anywhere', () => {
   const qwen4 = getModel('qwen-4-35b-a3b');
   const llama8B = getModel('llama-3.1-8b');
 
@@ -995,7 +995,7 @@ test('11. All 11 engines generate valid runnable CLI commands, LabQuantIds size 
     const res = simulateRigRun(sc.rig, sc.model, {
       engineId: sc.engineId,
       quantId: sc.quantId,
-      kvPrecisionId: sc.engineId === 'vllm' || sc.engineId === 'sglang' || sc.engineId === 'trtllm' ? 'fp8' : 'q4',
+      kvPrecisionId: sc.engineId === 'ktransformers' ? 'q8' : sc.engineId === 'vllm' || sc.engineId === 'sglang' || sc.engineId === 'trtllm' ? 'fp8' : 'q4',
       contextLength: 16384,
       speculativeMode: sc.model.mtpHeads > 0 ? 'mtp' : 'off',
       offloadTables: true,

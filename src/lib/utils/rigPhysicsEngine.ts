@@ -16,6 +16,7 @@ import {
   type ResidentMemory,
 } from '../inference/residentMemory';
 import { estimateCacheBytes } from '../inference/cache';
+import { formatIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   CLUSTER_INTERCONNECTS,
@@ -47,7 +48,6 @@ import {
   getModelNativeQuantId,
   getOsEnvSpec,
   hasNativeSparseAttnKernel,
-  isGpuOnlyQuant,
   round1,
   round2,
   round3,
@@ -72,7 +72,6 @@ import {
   type OsEnvId,
   type OsEnvSpec,
   type QuantFormatFamily,
-  type QuantId,
   type RamGenId,
   type WeightBuckets,
 } from './llmVramEngine';
@@ -286,6 +285,7 @@ export type RigPlacementKind =
   | 'moe_streaming'
   | 'ram_offload'
   | 'ssd_spill'
+  | 'unsupported'
   | 'oom';
 
 export interface RigPlacementClassification {
@@ -327,6 +327,7 @@ export interface RigSimulationResult {
   readonly config: RigRunConfig;
   readonly status: FitStatus;
   readonly engineCompatible: boolean;
+  readonly unsupportedReason: string | null;
   readonly parallelismMode: ParallelismMode;
   readonly resolvedOffloadMode: Exclude<OffloadMode, 'auto'>;
   readonly fastSubsetActive: boolean;
@@ -398,24 +399,6 @@ const DEFAULT_ELECTRICITY_USD_PER_KWH = 0.16;
 const HOURS_PER_MONTH = 730;
 const TP_MIN_VRAM_RATIO = 0.95;
 const TP_MIN_BW_RATIO = 0.85;
-const STANDARD_QUANT_IDS = new Set<string>([
-  'native',
-  'fp32',
-  'fp16',
-  'fp8',
-  'nvfp4',
-  'mxfp4',
-  'awq',
-  'gptq',
-  'q8_0',
-  'q6_k',
-  'q5_k_m',
-  'q4_k_m',
-  'q3_k_m',
-  'q2_k',
-  'iq2_s',
-]);
-
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -464,18 +447,8 @@ function defaultHostLinkForSlot(gpu: GpuPreset, hostPcieGen: 3 | 4 | 5): HostLin
 
 // ─── LabQuantId Weight Bucket Sizing (Single Source of Truth) ─────────────────
 
-function isStandardQuantId(id: LabQuantId): id is QuantId {
-  return STANDARD_QUANT_IDS.has(id);
-}
-
 // Both tools share the same parameter partition and format-specific storage rules.
 export const computeLabWeightBuckets = computeInferenceWeightBuckets;
-
-function isLabQuantGpuOnly(quantId: LabQuantId): boolean {
-  if (isStandardQuantId(quantId)) return isGpuOnlyQuant(quantId);
-  const fam = getLabQuantFormat(quantId).quantFamily;
-  return fam === 'exl3' || fam === 'mlx_quant';
-}
 
 // ─── Precision Intersection & Engine Eligibility ──────────────────────────────
 
@@ -1871,9 +1844,7 @@ export function buildRigCliCommand(opts: {
     config.kvPrecisionId !== 'fp16'
       ? ` -ctk ${kvLlamaMap[config.kvPrecisionId]} -ctv ${kvLlamaMap[config.kvPrecisionId]}`
       : '';
-  const quantTag = isLabQuantGpuOnly(config.quantId)
-    ? 'Q4_K_M'
-    : config.quantId.toUpperCase();
+  const quantTag = config.quantId.toUpperCase();
   const numaFlag =
     topology.sockets > 1 && topology.numaMode === 'numa_aware'
       ? ' --numa distribute'
@@ -3153,16 +3124,8 @@ export function simulateRigRun(
   const buckets = computeLabWeightBuckets(model, config.quantId);
   const labQuant = getLabQuantFormat(config.quantId);
 
-  if (!engine.supportedQuantFamilies.includes(labQuant.quantFamily) && config.quantId !== 'native') {
-    warnings.push(
-      `${engine.shortLabel} does not natively support ${labQuant.shortLabel} (${labQuant.quantFamily}) checkpoints.`,
-    );
-  }
-  if (!engine.supportedKvPrecisions.includes(config.kvPrecisionId)) {
-    warnings.push(
-      `${engine.shortLabel} does not natively support ${config.kvPrecisionId.toUpperCase()} KV cache precision.`,
-    );
-  }
+  const unsupportedFormat = formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId);
+  if (unsupportedFormat) warnings.push(unsupportedFormat);
 
   // 2. Validate speculative decoding eligibility & compute head VRAM footprint BEFORE sizing hotExpertCacheGB
   let effectiveSpecMode: SpeculativeMode = requestedSpecMode;
@@ -3724,10 +3687,12 @@ export function simulateRigRun(
   }
 
   // Check if selected engine is compatible with the actually used GPU subset
-  const engineCompatible =
-    resolvedOffloadMode === 'cpu_only'
-      ? topology.engineEligibility[engine.id].eligible
-      : subsetEligibility.eligible;
+  const unsupportedReason = unsupportedFormat ?? (
+    !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
+      ? subsetEligibility.reasons[0] ?? 'The runtime cannot use the selected devices.'
+      : null
+  );
+  const engineCompatible = !unsupportedReason;
   if (!engineCompatible) {
     for (const r of subsetEligibility.reasons) {
       if (!warnings.includes(r)) warnings.push(r);
@@ -3813,8 +3778,6 @@ export function simulateRigRun(
   const residentMemory =
     slot &&
     engineCompatible &&
-    (config.quantId === 'native' || engine.supportedQuantFamilies.includes(labQuant.quantFamily)) &&
-    engine.supportedKvPrecisions.includes(config.kvPrecisionId) &&
     topology.activeGpuSlots.length === 1 &&
     !slot.isCpuOnly &&
     (!model.isMoE || slot.isUnified) &&
@@ -4146,7 +4109,7 @@ export function simulateRigRun(
   // 12. Runnable CLI Command
   const usedSlotIndices = usedSlots.map((s) => s.slotIndex);
   const excludedSlotIndices = excludedSlots.map((s) => s.slotIndex);
-  const cli = buildRigCliCommand({
+  const cli = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRigCliCommand({
     topology,
     model,
     engine,
@@ -4181,6 +4144,7 @@ export function simulateRigRun(
     residentMemory,
     status,
     engineCompatible,
+    unsupportedReason,
     parallelismMode,
     resolvedOffloadMode,
     fastSubsetActive: placement.fastSubsetActive,
@@ -4272,11 +4236,11 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
       : round2(coldExpertsInRamGB + sim.ramResidentTableGB + sim.ramStreamedKvGB);
   const ssdUsedGB = round2(sim.nvmeExpertSpillGB + ssdTableGB);
 
-  if (sim.status === 'oom') {
+  if (!sim.engineCompatible || sim.status === 'oom') {
     return {
-      kind: 'oom',
-      badgeLabel: 'OOM',
-      shortSummary: 'Exceeds usable GPU VRAM and host system memory.',
+      kind: sim.engineCompatible ? 'oom' : 'unsupported',
+      badgeLabel: sim.engineCompatible ? 'OOM' : 'Unsupported',
+      shortSummary: sim.unsupportedReason ?? 'Exceeds available memory.',
       tableShortName,
       isCoreInVram: false,
       isWeightOrExpertStreaming: false,

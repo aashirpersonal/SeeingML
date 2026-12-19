@@ -417,6 +417,15 @@ test('Strict Simulation Lab vs VRAM Calculator parity across all hardware classe
   for (const tc of parityMatrix) {
     const lab = simulateRigRun(tc.rig, getModel(tc.modelId), tc.labCfg);
     const calc = runCalc(tc.modelId, tc.calcPatch);
+    // Strata in this catalog targets NVIDIA only. Keep the original AMD case
+    // as a compatibility regression and still compare its memory arithmetic.
+    if (tc.calcPatch.runtime === 'strata' && tc.calcPatch.gpuId === 'rx-9070-xt-16') {
+      assert.equal(lab.engineCompatible, false);
+      assert.ok(calc.unsupportedReason);
+      assert.equal(calc.estimatedTokPerSec, null);
+      assert.ok(Math.abs(lab.totalVramUsedGB - calc.totalVramGB) <= 0.35);
+      continue;
+    }
     assert.ok(calc.estimatedTokPerSec && calc.estimatedTokPerSec > 0, `${tc.name}: Calc must return positive speed`);
     const tgDeltaPct = Math.abs((lab.estimatedTokPerSec - calc.estimatedTokPerSec) / calc.estimatedTokPerSec) * 100;
     const vramDeltaGB = Math.abs(lab.totalVramUsedGB - calc.totalVramGB);
@@ -610,10 +619,12 @@ test('Multi-node connected AI Boxes & Unified Macs: VRAM pooling, real interconn
     hostRamGB: 512,
     gpus: Array.from({ length: 4 }, () => ({ gpuId: 'dgx-spark-128', linkType: 'unified_soc' as const })),
   };
+  // Compare supported formats. vLLM cannot apply the llama.cpp Q4_0 KV
+  // selection, and the llama.cpp command cannot silently substitute GGUF for NVFP4.
   const spark4VllmLab = simulateRigRun(rig4xSpark, getModel('qwen-3-235b-a22b'), {
     engineId: 'vllm',
     quantId: 'nvfp4',
-    kvPrecisionId: 'q4',
+    kvPrecisionId: 'fp8',
     contextLength: 16384,
     speculativeMode: 'off',
     forceAllGpus: true,
@@ -623,7 +634,7 @@ test('Multi-node connected AI Boxes & Unified Macs: VRAM pooling, real interconn
     gpuCount: 4,
     clusterInterconnect: 'nic_200g',
     quantId: 'nvfp4',
-    kvPrecisionId: 'q4',
+    kvPrecisionId: 'fp8',
     contextLength: 16384,
     runtime: 'vllm',
     hostRamGB: 512,
@@ -634,7 +645,7 @@ test('Multi-node connected AI Boxes & Unified Macs: VRAM pooling, real interconn
 
   const spark4LlamaLab = simulateRigRun(rig4xSpark, getModel('qwen-3-235b-a22b'), {
     engineId: 'llamacpp',
-    quantId: 'nvfp4',
+    quantId: 'q4_k_m',
     kvPrecisionId: 'q4',
     contextLength: 16384,
     speculativeMode: 'off',
@@ -644,7 +655,7 @@ test('Multi-node connected AI Boxes & Unified Macs: VRAM pooling, real interconn
     gpuId: 'dgx-spark-128',
     gpuCount: 4,
     clusterInterconnect: 'nic_200g',
-    quantId: 'nvfp4',
+    quantId: 'q4_k_m',
     kvPrecisionId: 'q4',
     contextLength: 16384,
     runtime: 'llamacpp',
@@ -1368,7 +1379,10 @@ test('Reddit Strata consumer & dual-GPU PCIe x4 audit: RTX 2060, 2080, 3060, mix
     speculativeWorkload: 'code',
   });
   assert.equal(s5070DfCode.speculative.effectiveMode, 'dflash');
-  assert.ok(s5070DfCode.runCommand.includes('--dflash2'));
+  assert.equal(s5070DfCode.engineCompatible, false);
+  assert.doesNotMatch(s5070DfCode.runCommand, /strata launch/);
+  const supportedDflash = simulateRigRun(rig5070L, qwen4, { ...s5070DfCode.config, quantId: 'q3_k_m' });
+  assert.ok(supportedDflash.runCommand.includes('--dflash2'));
   assert.ok(s5070DfCode.estimatedTokPerSec >= 80 && s5070DfCode.estimatedTokPerSec <= 135, `RTX 5070 Laptop Strata DFlash2 code expected 80-135, got ${s5070DfCode.estimatedTokPerSec}`);
 
   //    (b) SGLang FP8 + DFlash2 prose on RTX PRO 6000 (real: ~312 tok/s)

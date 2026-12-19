@@ -1081,13 +1081,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   }, [hardwareRows, matrixFilter, matrixSort, showAllHardware, state.gpuId]);
 
   const statusBadgeClasses =
-    breakdown.status === 'oom'
+    breakdown.unsupportedReason || breakdown.status === 'oom'
       ? 'border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)] text-white'
       : breakdown.status === 'tight'
         ? 'border-[var(--color-domain-5)]/50 bg-[var(--color-domain-5)] text-white'
         : 'border-[var(--color-domain-4)]/50 bg-[var(--color-domain-4)] text-white';
 
-  const statusBadgeText =
+  const statusBadgeText = breakdown.unsupportedReason ? 'UNSUPPORTED' :
     breakdown.status === 'oom'
       ? `OOM (+${breakdown.displayOverflowGB || '<0.01'} GiB)`
       : breakdown.isMoeStreamingActive

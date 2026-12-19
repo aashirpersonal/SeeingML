@@ -29,7 +29,7 @@ interface GoldenCase {
     readonly gpuW: number;
     readonly kv?: number;
     readonly rt: number;
-    readonly toks?: number;
+    readonly toks?: number | null;
     readonly maxCtx: number;
     readonly ramOff?: number;
     readonly ssdTab?: number;
@@ -139,7 +139,7 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
       gpuW: 292.24,
       kv: 0.0558,
       rt: 2.22,
-      toks: 244.7, // Updated from 242.1 after adding CSA2 sparseAttnTopK: 2048 to deepseek-v4.1-flash
+      toks: null, // Native mixed checkpoint has no matching llama.cpp command.
       maxCtx: 1048576,
       ramOff: 183.1,
     },
@@ -267,7 +267,7 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
       gpuW: 59.47,
       kv: 1.13,
       rt: 0.69,
-      toks: 37.6,
+      toks: null, // The native MXFP4 artifact cannot silently become Q4_K_M.
       maxCtx: 131072,
     },
   },
@@ -417,7 +417,11 @@ for (const tc of GOLDEN_CASES) {
       Math.abs(b.runtimeOverheadGB - tc.expected.rt) <= 0.02,
       `${tc.id}: runtimeOverheadGB ${b.runtimeOverheadGB} !== ${tc.expected.rt}`,
     );
-    if (tc.expected.toks !== undefined) {
+    if (tc.expected.toks === null) {
+      assert.ok(b.unsupportedReason);
+      assert.equal(b.estimatedTokPerSec, null);
+      assert.doesNotMatch(b.runCommand, /llama-cli|Q4_K_M/);
+    } else if (tc.expected.toks !== undefined) {
       assert.ok(
         b.estimatedTokPerSec !== null && Math.abs(b.estimatedTokPerSec - tc.expected.toks) <= 0.2,
         `${tc.id}: toks ${b.estimatedTokPerSec} !== ${tc.expected.toks}`,

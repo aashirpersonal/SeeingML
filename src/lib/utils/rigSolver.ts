@@ -10,6 +10,7 @@
 //   Presets: RIG_ARCHETYPE_PRESETS (7 one-click Lab hardware templates)
 //   (Mode 3 compareVpsVsBuyNew lives in rigCostSolver.ts to keep vpsCatalog.ts lazy-loaded.)
 
+import { formatIssue } from '../inference/compatibility';
 import {
   MODEL_PRESETS,
   computeKvCacheGB,
@@ -406,19 +407,7 @@ function isEngineQuantAllowed(
 ): boolean {
   if (quantId === 'fp32') return false;
 
-  if (quantId === 'native') {
-    if (model.nativeQuantId !== 'native') return false;
-    return (
-      engine.supportedQuantFamilies.includes('mxfp4') ||
-      engine.supportedQuantFamilies.includes('fp8') ||
-      engine.supportedQuantFamilies.includes('nvfp4')
-    );
-  }
-
-  const labQuant = getLabQuantFormat(quantId);
-  if (!engine.supportedQuantFamilies.includes(labQuant.quantFamily)) {
-    return false;
-  }
+  if (formatIssue(engine, getLabQuantFormat(quantId), undefined, model.nativeQuantId)) return false;
 
   // Avoid recommending upcasts strictly above native precision when native is already FP8/FP4
   const nativeId = getModelNativeQuantId(model);
@@ -776,7 +765,7 @@ export function buildWhyItWon(
 
   if (role === 'max_speed') {
     if (opts.qualityFloorRelaxed) {
-      return `${engineQuant}${specText} is the fastest fitting setup at ${sim.estimatedTokPerSec} tok/s (${sim.ttftSeconds}s TTFT) ${placeText}; compressed below 4-bit because larger quants overflowed.`;
+      return `${engineQuant}${specText} is the fastest fitting setup at ${sim.estimatedTokPerSec} tok/s (${sim.ttftSeconds}s TTFT) ${placeText}. It uses extra compression, which may reduce quality.`;
     }
     const precisionNote =
       sim.sparseTableGB > 0.05 && Math.abs(sim.effectiveBpw - sim.activeDecodeBpw) > 0.35
@@ -1190,13 +1179,14 @@ export function solveOptimalRecipes(
   const recipes: OptimalRecipe[] = [];
 
   // ── Role 1: max_speed ("Fastest Usable") ──
-  // Never trap "Max Speed" on an unusable <5 tok/s SSD-crawling Q4 config when a fast 3-bit/2-bit setup fits in RAM.
-  const acceptableQualityPool = feasibleSims.filter((s) => meetsSpeedQualityFloor(s));
-  const usableQualityPool = acceptableQualityPool.filter(
-    (s) => s.estimatedTokPerSec >= Math.min(minUsableTokPerSec, 5),
+  // Honor the visitor's speed target before applying the preferred precision
+  // floor. A below-target candidate must never exclude every qualifying one.
+  const onTarget = feasibleSims.filter((s) => s.estimatedTokPerSec >= minUsableTokPerSec);
+  const candidates = onTarget.length ? onTarget : feasibleSims;
+  const preferred = candidates.filter(
+    (s) => meetsSpeedQualityFloor(s) && s.estimatedTokPerSec >= Math.min(minUsableTokPerSec, 5),
   );
-  const speedFloorRelaxedQuality = usableQualityPool.length === 0;
-  const speedPool = speedFloorRelaxedQuality ? feasibleSims : usableQualityPool;
+  const speedPool = preferred.length ? preferred : candidates;
 
 function isBlackwellNativeNvfp4Candidate(
   sim: RigSimulationResult,
@@ -1260,6 +1250,7 @@ function getRankedSpeedScore(sim: RigSimulationResult, model: ModelPreset): numb
   };
 
   const maxSpeedSim = pickFastest(speedPool);
+  const speedFloorRelaxedQuality = !meetsSpeedQualityFloor(maxSpeedSim);
   usedKeys.add(getRecipeConfigKey(maxSpeedSim));
   recipes.push({
     role: 'max_speed',
@@ -1268,10 +1259,10 @@ function getRankedSpeedScore(sim: RigSimulationResult, model: ModelPreset): numb
     whyItWon: buildWhyItWon('max_speed', maxSpeedSim, {
       minUsableTokPerSec,
       qualityFloorRelaxed: speedFloorRelaxedQuality,
-      speedFloorRelaxed: false,
+      speedFloorRelaxed: !onTarget.length,
     }),
     qualityFloorRelaxed: speedFloorRelaxedQuality,
-    speedFloorRelaxed: false,
+    speedFloorRelaxed: !onTarget.length,
     simulation: maxSpeedSim,
   });
 
