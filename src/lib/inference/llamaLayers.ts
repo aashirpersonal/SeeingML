@@ -43,6 +43,8 @@ export function llamaPlanIssue(model: DenseArchitecture, precision?: KvPrecision
     return 'llama.cpp Flash Attention requires a 16-byte aligned query stride. Use a head width divisible by four.';
   }
   if (
+    // llama-context.cpp:659–664 iterates the entire vocabulary with signed int IDs.
+    model.vocabSize > 0x7fff_ffff ||
     // Keep dense row widths within the upstream 32-bit dimension range
     // and the combined graph payload exact even with four input slots.
     ![

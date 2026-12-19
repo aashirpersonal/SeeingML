@@ -16,6 +16,18 @@ export const LLAMA_BATCH = 2048;
 export const LLAMA_UBATCH = 512;
 export const llamaCacheLength = (n: number) => Math.ceil(n / 256) * 256;
 
+/** One causal text slot, no backend sampling. The output buffer holds
+ * one FP32 logit row. Two int32 vectors persist separately even without
+ * a backend sampler. Size output IDs from the logical batch before KV
+ * padding. These payloads are per context, independent of graph copies.
+ * llama-context.cpp:363–365,657–665,2870–2955 and llama-context.h:394,412. */
+export function llamaTextOutput(vocabSize: number, length: number) {
+  const batchTokens = Math.min(length, LLAMA_BATCH);
+  const hostOutputBytes = 4 * vocabSize;
+  const hostIdBytes = 4 * (vocabSize + batchTokens);
+  return { batchTokens, hostOutputBytes, hostIdBytes };
+}
+
 // Preserve the inherited allowance for unmodeled scratch. A live graph
 // can exceed the allowance. Never add the same graph to the allowance.
 export function llamaWorkspaceAllowance(
@@ -107,7 +119,7 @@ export function planLlamaWorkspace(
   cpu: CpuExecutionProfile = null,
   dispatch?: CpuDispatch,
 ) {
-  const batchTokens = Math.min(length, LLAMA_BATCH);
+  const { batchTokens, hostOutputBytes, hostIdBytes } = llamaTextOutput(model.vocabSize, length);
   const u = Math.min(batchTokens, LLAMA_UBATCH);
   const cells = llamaCacheLength(length);
   const count = shards.length;
@@ -120,10 +132,6 @@ export function planLlamaWorkspace(
   // A failed prompt reserve can retry serially. Never assume a retry fits.
   const parallel = pipelineAvailable && count > 1 && hostLayers === 0;
   const graph = llamaPromptGraph(model, cells, u, hostLayers, parallel ? 4 : 1);
-
-  // server-context.cpp:50–69,1250–1253 and llama-context.cpp:2870–2955
-  // reserve one host logit row independent of scheduler copies.
-  const hostOutputBytes = 4 * model.vocabSize;
 
   // The whole placement must match the replay. A CPU prefix disables
   // pipelining. A serial retry of a full two-card plan is a separate graph.
@@ -191,7 +199,7 @@ export function planLlamaWorkspace(
       count ? 0 : llamaWorkspaceAllowance(model, length, 1, 0.25),
       graph.hostFloorBytes,
       hostReservation,
-      hostOutputBytes,
+      hostOutputBytes + hostIdBytes,
       executionBytes ?? 0,
     ),
   };
@@ -200,6 +208,7 @@ export function planLlamaWorkspace(
     microbatchTokens: u,
     ...graph.detail,
     hostOutputBytes,
+    hostIdBytes,
     host,
     devices,
     deviceBytes: devices.reduce((total, d) => total + d.totalBytes, 0),

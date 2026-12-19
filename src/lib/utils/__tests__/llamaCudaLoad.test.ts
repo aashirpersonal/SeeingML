@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { modelFromGguf } from '../../inference/ggufModel';
 import { readGgufHeader } from '../../inference/ggufReader';
+import { projectLlamaCudaFit } from '../../inference/llamaCudaFit';
 import { compareLlamaCudaLoad, planLlamaCudaLoad } from '../../inference/llamaCudaLoad';
 import {
   llamaMappedFile,
@@ -225,10 +226,22 @@ test('compare startup with steady storage including retained alignment and integ
   }).singleLlama;
   assert.ok(plan);
   const load = planLlamaCudaLoad(file, 0, asyncUpload);
-  const expected = plan.host.requiredBytes + 16 + 4 * (2048 + 32003);
+  const projection = projectLlamaCudaFit(plan, load);
+  assert.deepEqual(projectLlamaCudaFit(plan, planLlamaCudaLoad(file, 0, mapped)), projection);
+  assert.equal(projection.host.modelBytes, 23042176);
+  assert.equal(projection.host.contextBytes, 0);
+  assert.equal(projection.excludedHostOutputBytes, 4 * (2 * 32003 + 2048));
+  assert.equal(projection.device.contextBytes, 4 * 8192 * 2 * 128 * 4);
+  assert.equal(projection.device.computeBytes, plan.workspace.devices[0].graphReservationBytes);
+  assert.throws(() =>
+    projectLlamaCudaFit({ ...plan, workspace: { ...plan.workspace, hostIdBytes: 0 } }, load),
+  );
+  assert.throws(() => projectLlamaCudaFit({ ...plan, allocatedTokens: 4096 }, load));
+  const expected = plan.host.requiredBytes + 16;
   const tight = { ...plan, host: { ...plan.host, usableBytes: expected - 1 } };
   const r = compareLlamaCudaLoad(tight, load);
   assert.equal(r.adjustedSteadyHostBytes, expected);
+  assert.equal(r.idPayloadBytes, 4 * (2048 + 32003));
   assert.equal(r.adjustedSteadyHostMarginBytes, -1);
   assert.equal(r.loaderHostBufferBytes, 23042176 + 4 * MiB);
   assert.equal(r.additionalHostBytes, expected - plan.host.requiredBytes);

@@ -98,7 +98,7 @@ for (const host of [8, 64]) {
       // allowance (including a 512-row prompt) and one row of FP32 logits.
       const GiB = 2 ** 30;
       const hostBytes = 16_060_000_000 + 4 * GiB +
-        Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32) + 128256 * 4;
+        Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32) + 4 * (128256 * 2 + 2048);
       assert.equal(result.hostMemory?.requiredBytes, hostBytes);
       assert.equal(result.hostMemory?.usableBytes, (host - 1.5) * GiB);
       assert.equal(result.totalVramUsedGB, 0);

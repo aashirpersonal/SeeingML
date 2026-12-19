@@ -6,6 +6,7 @@ import { ggmlQuantBytesPerElement, readGgufHeader } from './ggufReader';
 import { tensorPaddingBytes } from './llamaAllocation';
 import { llamaMappedFile, planCudaUpload, type CudaUploadPolicy } from './llamaCudaUpload';
 import type { SingleLlamaPlan } from './llamaLayers';
+import { llamaTextOutput } from './llamaWorkspace';
 
 interface LoadFile {
   readonly repoId: string;
@@ -26,39 +27,47 @@ interface Weight {
 }
 
 // llama-model-loader.cpp:125,465–500 uses typed reads even for numerically
-// equal scalars. Only the ordinary uniform Llama layout is covered here.
+// equal scalars. Only the ordinary uniform Llama or Qwen2 layout is covered here.
 const unsignedFields = [
-  'general.file_type',
-  'llama.block_count',
-  'llama.embedding_length',
-  'llama.feed_forward_length',
-  'llama.context_length',
-  'llama.attention.head_count',
-  'llama.attention.head_count_kv',
-  'llama.attention.key_length',
-  'llama.attention.value_length',
-  'llama.vocab_size',
-  'llama.vocab_size_out',
-  'llama.rope.dimension_count',
+  'block_count',
+  'embedding_length',
+  'embedding_length_out',
+  'expert_count',
+  'expert_used_count',
+  'expert_group_count',
+  'expert_group_used_count',
+  'nextn_predict_layers',
+  'rope.scaling.original_context_length',
+  'feed_forward_length',
+  'context_length',
+  'attention.head_count',
+  'attention.head_count_kv',
+  'attention.key_length',
+  'attention.value_length',
+  'vocab_size',
+  'vocab_size_out',
+  'rope.dimension_count',
 ];
 
-// llama.cpp 7b923e60, src/models/llama.cpp:37–72. Context creation order
+// llama.cpp 7b923e60, src/models/{llama.cpp:37–72,qwen2.cpp:22–45}. Context creation order
 // determines destination offsets even when transfer order differs.
-function blockWeights(layer: number, includeRope: boolean) {
+function blockWeights(layer: number, includeRope: boolean, qwen: boolean) {
   const prefix = 'blk.' + layer + '.';
   return [
-    ...['attn_norm', 'attn_q', 'attn_k', 'attn_v', 'attn_output', 'ffn_norm'].map(
-      (key) => prefix + key,
-    ),
+    ...['attn_norm', 'attn_q', 'attn_k', 'attn_v'].map((key) => prefix + key),
+    ...(qwen ? ['attn_q', 'attn_k', 'attn_v'].map((key) => prefix + key + '.bias') : []),
+    prefix + 'attn_output',
+    prefix + 'ffn_norm',
     ...(includeRope ? ['rope_freqs'] : []),
     ...['ffn_gate', 'ffn_down', 'ffn_up'].map((key) => prefix + key),
   ];
 }
 
-/** Fixed single-file dense Llama. One discrete NVIDIA device running at
+/** Fixed single-file dense Llama or Qwen2. One discrete NVIDIA device running at
  * least one block and the output. Ordinary supported CUDA ops, standard
  * CPU and CUDA_Host preference, no accelerators, overrides, repacking,
  * mlock, lazy weights or direct I/O. POSIX mmap assumes successful trims.
+ * Assumes a loadable tokenizer and valid remaining runtime metadata.
  * Run while the actual directory is available, outside context search. */
 export function planLlamaCudaLoad(file: LoadFile, hostLayers: number, policy: CudaUploadPolicy) {
   const { repoId, revision, filename, fileSize, headerBytes } = file;
@@ -66,19 +75,29 @@ export function planLlamaCudaLoad(file: LoadFile, hostLayers: number, policy: Cu
   const model = modelFromGguf(repoId, revision, { filename, fileSize, header });
   const { layers, gguf, vocabSize } = model;
   const { dataStart, tensors, metadata, metadataTypes } = header;
-  const scaling = metadata.get('llama.rope.scaling.type') ?? 'linear';
+  const prompt = gguf.prompt;
+  if (!prompt) throw new RangeError('Unsupported dense Llama load layout');
+  const arch = prompt.architecture;
+  const prefix = arch + '.';
+  const fields = ['general.file_type', ...unsignedFields.map((name) => prefix + name)];
+  const floats = ['attention.layer_norm_rms_epsilon', 'rope.freq_base'];
+  const scaling = metadata.get(prefix + 'rope.scaling.type') ?? 'linear';
   const maxHostBuffer = 4 * 1024 ** 3;
   if (
-    gguf.prompt?.architecture !== 'llama' ||
+    (arch !== 'llama' && arch !== 'qwen2') ||
     // llama-model.cpp:2199–2502 can construct additional tensors after upload.
     Array.from(metadataTypes.keys()).some((key) => key.startsWith('prism.hadamard.')) ||
-    unsignedFields.some((key) => metadataTypes.has(key) && metadataTypes.get(key) !== 4) ||
+    fields.some((key) => metadataTypes.has(key) && metadataTypes.get(key) !== 4) ||
+    floats.some((name) => (metadataTypes.get(prefix + name) ?? 6) !== 6) ||
+    (metadata.get(prefix + 'embedding_length_out') ?? model.hiddenDim) !== model.hiddenDim ||
+    (metadata.get(prefix + 'expert_group_used_count') ?? 0) !== 0 ||
     !vocabSize ||
-    (metadata.get('llama.vocab_size_out') ?? vocabSize) !== vocabSize ||
+    !model.numKvHeads ||
+    !model.headDim ||
     // llama-model.cpp:1740–1743,1779–1788. LongRoPE has a different tensor set.
-    header.arrayLengths.has('llama.rope.scaling.type') ||
+    header.arrayLengths.has(prefix + 'rope.scaling.type') ||
     (scaling !== 'linear' && scaling !== 'none' && scaling !== 'yarn') ||
-    (metadata.get('llama.rope.dimension_count') ?? model.headDim) !== model.headDim ||
+    (metadata.get(prefix + 'rope.dimension_count') ?? model.headDim) !== model.headDim ||
     header.alignment !== 32 ||
     !Number.isInteger(hostLayers) ||
     hostLayers < 0 ||
@@ -96,7 +115,7 @@ export function planLlamaCudaLoad(file: LoadFile, hostLayers: number, policy: Cu
   let firstByte = fileSize;
   let endByte = 0;
   function place(key: string, device: boolean) {
-    const name = key + '.weight';
+    const name = key.endsWith('.bias') ? key : key + '.weight';
     const t = byName.get(name);
     if (!t) throw new RangeError('Missing load tensor ' + name);
     const fileOffset = dataStart + t.offset;
@@ -124,7 +143,7 @@ export function planLlamaCudaLoad(file: LoadFile, hostLayers: number, policy: Cu
   for (let i = 0; i < layers; i++) {
     // One shared rotary tensor per distinct block context.
     const rope = gguf.sharedBytes > 0 && (i === 0 || i === hostLayers);
-    for (const key of blockWeights(i, rope)) place(key, i >= hostLayers);
+    for (const key of blockWeights(i, rope, arch === 'qwen2')) place(key, i >= hostLayers);
   }
   // ggml-cuda.cu:1930–1947. Each additional host allocation needs its
   // own pinning outcome. Do not project a single result across buffers.
@@ -146,6 +165,8 @@ export function planLlamaCudaLoad(file: LoadFile, hostLayers: number, policy: Cu
     revision,
     filename,
     vocabSize,
+    normScratch: prompt.normScratch,
+    fp16KvBytesPerLayerToken: 4 * model.numKvHeads * model.headDim,
     hostLayers,
     gpuLayers: layers - hostLayers,
     firstContext: mapped ? 'cpu' : 'gpu',
@@ -165,6 +186,28 @@ export function planLlamaCudaLoad(file: LoadFile, hostLayers: number, policy: Cu
   } as const;
 }
 
+export function assertLlamaCudaPlacement(
+  plan: SingleLlamaPlan,
+  load: ReturnType<typeof planLlamaCudaLoad>,
+) {
+  const { host, memory, workspace } = plan;
+  const output = llamaTextOutput(load.vocabSize, workspace.batchTokens);
+  if (
+    !workspace.devices[0]?.cuda ||
+    workspace.devices.length !== 1 ||
+    workspace.devices[0].cuda.normScratch !== load.normScratch ||
+    workspace.batchTokens !== output.batchTokens ||
+    workspace.hostOutputBytes !== output.hostOutputBytes ||
+    workspace.hostIdBytes !== output.hostIdBytes ||
+    plan.hostLayers !== load.hostLayers ||
+    plan.gpuLayers !== load.gpuLayers ||
+    plan.inputBytes !== load.cpu[0]?.payloadBytes ||
+    host.weightsBytes !== load.hostPayloadBytes ||
+    memory.allocations.weightsBytes !== load.deviceWeightBytes
+  )
+    throw new RangeError('Mismatched CUDA load and placement');
+}
+
 /** Compare explicit loader allocations with the existing steady estimate
  * from either tool for the same fixed placement. The loader releases all
  * staging before context construction. Never charge it to the graph or KV.
@@ -174,28 +217,20 @@ export function compareLlamaCudaLoad(
   plan: SingleLlamaPlan,
   load: ReturnType<typeof planLlamaCudaLoad>,
 ) {
+  assertLlamaCudaPlacement(plan, load);
   const { host, memory, workspace } = plan;
-  if (
-    !workspace.devices[0]?.cuda ||
-    workspace.hostOutputBytes !== 4 * load.vocabSize ||
-    plan.hostLayers !== load.hostLayers ||
-    plan.gpuLayers !== load.gpuLayers ||
-    plan.inputBytes !== load.cpu[0]?.payloadBytes ||
-    host.weightsBytes !== load.hostPayloadBytes ||
-    memory.allocations.weightsBytes !== load.deviceWeightBytes
-  )
-    throw new RangeError('Mismatched CUDA load and placement');
   const loader = load.mapping ? null : load.peakHostBufferBytes;
   const steady = host.requiredBytes;
-  // The historical estimate uses GGUF payload. Ordinary host destinations
+  // The common estimate uses GGUF payload. Ordinary host destinations
   // keep their individual 32-byte alignment after upload scratch is gone.
   const padding = load.mapping ? 0 : load.hostAllocationBytes - load.hostPayloadBytes;
   // Separate construction subtotals for the single-output text profile.
   // llama-context.cpp:657–665,2918–2921 creates int32 IDs in addition to
   // the logit row. Count logical payload only. No CPU worker scratch,
   // later CUDA pool, generic runtime allowance or vector spare capacity.
-  const idPayloadBytes = 4 * (workspace.batchTokens + load.vocabSize);
-  const adjustedSteadyHostBytes = steady + padding + idPayloadBytes;
+  // The steady plan already includes these vectors once.
+  const idPayloadBytes = workspace.hostIdBytes;
+  const adjustedSteadyHostBytes = steady + padding;
   const hostPeak = loader === null ? null : Math.max(loader, adjustedSteadyHostBytes);
   const hostGraph = workspace.host.graphReservationBytes;
   const deviceGraph = workspace.devices[0].graphReservationBytes;

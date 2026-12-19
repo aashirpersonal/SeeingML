@@ -212,7 +212,7 @@ test('a tied token matrix appears once on the host and once on the output device
   } as const;
   const inputBytes = 128_256 * 4096 * 2;
   const slot = 512 * (8192 * 2 + 4096 * 8 + 36) + 4;
-  const buffers = 4 * slot + 2 * 512 * 4096 * 4 + 128256 * 4;
+  const buffers = 4 * slot + 2 * 512 * 4096 * 4 + 4 * (128256 * 2 + 2048);
   for (const margin of [-1, 0, 1]) {
     const plan = planDenseDevices({ ...recipe, hostGiB: (inputBytes + buffers + margin) / GiB });
     assert.ok(plan);

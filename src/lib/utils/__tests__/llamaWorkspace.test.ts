@@ -32,7 +32,8 @@ const pipeline = (cells: number, i: number) => {
   const slots = 4 * (activation + 512 * (2 * cells + 20));
   return slots + (i === 0 ? 4 * (2 * activation + 8 * 512) + activation : 16);
 };
-const output = 128256 * 4;
+// One FP32 row, int32 vocabulary IDs and int32 logical batch IDs.
+const output = (2 * 128256 + 2048) * 4;
 
 test('fixed CLI at 16,128 cells separates one host output, graph and runtime in both tools', () => {
   const calc = calculateVramBreakdown(state);
@@ -60,6 +61,7 @@ test('fixed CLI at 16,128 cells separates one host output, graph and runtime in 
   assert.equal(p.host.workspaceBytes, hostGraph(16128, 1) + output);
   const w = p.workspace;
   assert.equal(w.hostOutputBytes, 513024);
+  assert.equal(w.hostIdBytes, 521216);
   assert.equal(w.projectionBytes, 529408);
   assert.equal(w.maskBytes, 16515072);
   assert.equal(w.devices[0].graphFloorBytes, 16515072 + 512 * (20 + 4 * (2 * 4096 + 3 * 14336)));
@@ -97,6 +99,7 @@ test('the causal batch cap precedes padding and graph tensors grow beyond the le
     const p = calculateVramBreakdown({ ...state, contextLength: n, hostRamGB: 0 }).singleLlama!;
     const w = p.workspace;
     assert.equal(w.batchTokens, Math.min(n, 2048));
+    assert.equal(w.hostIdBytes, 4 * (128256 + Math.min(n, 2048)));
     assert.equal(w.microbatchTokens, Math.min(n, 512));
     assert.equal(w.hostInputBytes, input(Math.ceil(n / 256) * 256, Math.min(n, 512)));
     assert.equal(p.host.status, 'unknown');
@@ -148,7 +151,11 @@ test('a long custom context prices the per-page graph growth at a single-GPU byt
 
 test('invalid custom output and feed-forward sizes cannot produce a fixed llama.cpp command', () => {
   for (const field of ['intermediateSize', 'vocabSize'])
-    for (const width of [2 ** 32, Number.MAX_SAFE_INTEGER]) {
+    for (const width of [
+      ...(field === 'vocabSize' ? [2 ** 31] : []),
+      2 ** 32,
+      Number.MAX_SAFE_INTEGER,
+    ]) {
       const b = calculateVramBreakdown({
         ...state,
         modelId: 'custom',

@@ -146,7 +146,7 @@ test('a fixed layer split checks host cache at every candidate context', () => {
   const layers = 8;
   // Host graph, aligned selector, output and one FP16 attention worker.
   const worker = 4 * (257 * 128 + 8192) + 64;
-  const workspace = 512 * (2 * 8192 + 36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 4 * 128256;
+  const workspace = 512 * (2 * 8192 + 36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 4 * (128256 * 2 + 2048);
   const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32 + workspace + worker;
   const patch = {
     offloadLayers: layers,
@@ -189,7 +189,7 @@ test('a partial one-card transfer preserves both the CUDA profile and host reser
     assert.equal(next.status, 'oom');
     assert.deepEqual(next.hostMemory, sim.hostMemory);
     // The fixed 23 CPU blocks consume cache plus a host mask on each new page.
-    const fixed = input + (23 * repeating) / 32 + 512 * (36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 128256 * 4 + 164416;
+    const fixed = input + (23 * repeating) / 32 + 512 * (36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 4 * (128256 * 2 + 2048) + 164416;
     const limit = 256 * Math.floor((14.5 * GiB - fixed) / (256 * ((23 * kv) / 32 + 1024)));
     assert.equal(limit, 45568);
     assert.equal(next.maxSafeContextTokens, limit);
@@ -301,7 +301,7 @@ test('Auto with no GPU blocks reports CPU placement, preserves RAM and never inv
       contextLength: 8192,
     });
     const hostBytes =
-      16_060_000_000 + 8192 * kv + Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32) + 128256 * 4;
+      16_060_000_000 + 8192 * kv + Math.round(0.506 * GiB + 512 * 4096 * 8 * 0.32) + 4 * (128256 * 2 + 2048);
     assert.equal(sim.status, hostRamGB === 16 ? 'oom' : 'fit');
     assert.equal(sim.resolvedOffloadMode, 'cpu_only');
     assert.equal(sim.parallelismMode, 'cpu_only');
@@ -450,7 +450,7 @@ test('the last Q4 page, automatic CPU prefix and forced CPU use the same plan af
       const nextPage = contextLength === 78081;
       const expectedHost = blocks === 32 ? (nextPage ? 8307864260 : 8298427076)
         : blocks === 1 ? 751888715 + 8372288 : nextPage ? 432869203 : 432607059;
-      assert.equal(sim.hostMemory?.requiredBytes, expectedHost);
+      assert.equal(sim.hostMemory?.requiredBytes, expectedHost + 4 * (128256 + 2048));
       const args = sim.runCommand.split('\n').at(-1)!.split(' ');
       assert.equal(args[args.indexOf('-ngl') + 1], blocks === 0 ? '999' : blocks === 1 ? '32' : '0');
       assert.equal(args.filter(x => x === '--no-op-offload').length, blocks === 32 ? 0 : 1);

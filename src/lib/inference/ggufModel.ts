@@ -70,6 +70,13 @@ export function modelFromGguf(
     !arrayLengths.has('general.type') && (metadata.get('general.type') ?? 'model') === 'model',
     'A complete model is required.',
   );
+  // llama-model.cpp:1638, llama-context.cpp:328–332,363. Noncausal
+  // attention does not clamp the logical batch to the requested context.
+  const causal = arch + '.attention.causal';
+  check(
+    !arrayLengths.has(causal) && (metadata.get(causal) ?? true) === true,
+    'Only causal text attention is supported.',
+  );
   const recipe = metadata.get('general.file_type');
   const format = typeof recipe === 'number' ? recipes.get(recipe) : undefined;
   check(
@@ -93,6 +100,7 @@ export function modelFromGguf(
   for (const key of [
     'attention.sliding_window',
     'expert_count',
+    'expert_group_count',
     'expert_used_count',
     'leading_dense_block_count',
     'nextn_predict_layers',
@@ -142,6 +150,7 @@ export function modelFromGguf(
   );
   check(
     integer('vocab_size', 1, 2_097_152, vocabSize) === vocabSize &&
+      integer('vocab_size_out', 1, 2_097_152, vocabSize) === vocabSize &&
       (arrayLengths.get('tokenizer.ggml.tokens') ?? vocabSize) === vocabSize,
     'Vocabulary and embedding counts disagree.',
   );

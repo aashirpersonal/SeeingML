@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { planLlamaCudaLoad } from '../../inference/llamaCudaLoad';
 import { planCpuLlama } from '../../inference/llamaLayers';
 import { cpuExecution, cpuExecutionProfile } from '../../inference/llamaCpu';
 import { modelFromGguf } from '../../inference/ggufModel';
@@ -52,11 +53,13 @@ function directory(
     context?: number;
     rope?: boolean;
     ff?: number;
+    causal?: boolean | number;
+    vocabOut?: number;
   } = {},
 ) {
   const arch = opts.arch ?? 'qwen2';
   const ff = opts.ff ?? 4864;
-  const metadata: Record<string, string | number> = {
+  const metadata: Record<string, string | number | boolean> = {
     'general.architecture': arch,
     'general.file_type': opts.recipe ?? (opts.mixedQwen ? 15 : 7),
     [arch + '.context_length']: opts.context ?? 32768,
@@ -66,6 +69,8 @@ function directory(
     [arch + '.attention.head_count']: 14,
     [arch + '.attention.head_count_kv']: opts.kv ?? 2,
   };
+  if (opts.causal !== undefined) metadata[arch + '.attention.causal'] = opts.causal;
+  if (opts.vocabOut !== undefined) metadata[arch + '.vocab_size_out'] = opts.vocabOut;
   if (opts.window) metadata[arch + '.attention.sliding_window'] = opts.window;
   const rows: [string, number[], number][] = [];
   function add(name: string, dim: number[], type = dim.length === 1 ? 0 : 8) {
@@ -128,7 +133,10 @@ function directory(
   u64(Object.keys(metadata).length);
   for (const [k, v] of Object.entries(metadata)) {
     string(k);
-    if (typeof v === 'number') {
+    if (typeof v === 'boolean') {
+      u32(7);
+      buffer[cursor++] = Number(v);
+    } else if (typeof v === 'number') {
       u32(4);
       u32(v);
     } else {
@@ -165,6 +173,30 @@ function inventory(opts: Parameters<typeof directory>[0]) {
     header: readGgufHeader(buffer, size),
   }).gguf;
 }
+
+test('causal text plans require one vocabulary for the input and logit row', () => {
+  assert.ok(inventory({ causal: true, vocabOut: 151936 }).prompt);
+  for (const causal of [false, 0, 1]) assert.throws(() => inventory({ causal }), /causal/);
+  assert.throws(() => inventory({ vocabOut: 151935 }));
+});
+
+test('Qwen2 load orders separate query, key and value biases before the attention output', () => {
+  const { buffer, size } = directory({});
+  const load = planLlamaCudaLoad(
+    { repoId: repo, revision: sha, filename: file, headerBytes: buffer, fileSize: size },
+    1,
+    { mode: 'mmap', pageBytes: 4096 },
+  );
+  assert.deepEqual(
+    load.gpu.slice(5, 10).map((t) => t.name),
+    ['v.weight', 'q.bias', 'k.bias', 'v.bias', 'output.weight'].map((s) => 'blk.1.attn_' + s),
+  );
+  assert.equal(load.duplicatePayloadBytes, load.cpu[0].payloadBytes);
+  assert.equal(
+    load.upload.payloadBytes + load.hostPayloadBytes - load.duplicatePayloadBytes,
+    inventory({}).payloadBytes,
+  );
+});
 
 test('GGUF prompt observations follow projection types, including the tied output', () => {
   const base = { architecture: 'qwen2', normScratch: true, matchedGateLayers: 24 };
@@ -756,7 +788,7 @@ test('the offload verdict distinguishes layer payload from total host or shared 
   assert.equal(result.displayOffloadedLayersGB, 0.16);
   assert.equal(
     result.hostMemory?.workspaceBytes,
-    512 * (8192 * 2 + 36 + 4 * (5 * 896 + 3 * 4864)) + 32 + 151936 * 4 + (4864 * 512 * 34) / 32 + 64,
+    512 * (8192 * 2 + 36 + 4 * (5 * 896 + 3 * 4864)) + 32 + 4 * (151936 * 2 + 2048) + (4864 * 512 * 34) / 32 + 64,
   );
   assert.match(result.verdict, /11 CPU layers, 0.37 GiB total host RAM/);
   const shared = calculateVramBreakdown({ ...base, gpuId: 'mac-mini-m4-24' });

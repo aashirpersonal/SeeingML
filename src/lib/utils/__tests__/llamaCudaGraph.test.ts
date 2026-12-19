@@ -138,7 +138,7 @@ test('Fixed offload prices the CPU prefix and serial CUDA graph separately', () 
   assert.equal(single.minimumHostLayers, 1);
   assert.equal(single.workspace.host.graphReservationBytes, 210257952);
   assert.equal(single.workspace.host.executionBytes, 8372288);
-  assert.equal(single.workspace.host.totalBytes, 210257952 + 4 * 128256 + 8372288);
+  assert.equal(single.workspace.host.totalBytes, 210257952 + 4 * (2 * 128256 + 2048) + 8372288);
   assert.equal(single.workspace.devices[0].graphReservationBytes, 451459200);
   const dual = calculateVramBreakdown({
     ...base,

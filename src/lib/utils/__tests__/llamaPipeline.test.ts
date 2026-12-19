@@ -27,7 +27,7 @@ test('a full split protects each distinct input, reuses shared inputs and charge
   assert.equal(w.schedulerCopies, 4);
   assert.equal(w.hostInputBytes, inputs);
   assert.equal(w.host.graphFloorBytes, 4 * inputs + 2 * hidden);
-  assert.equal(w.host.totalBytes, 4 * inputs + 2 * hidden + 513024);
+  assert.equal(w.host.totalBytes, 4 * inputs + 2 * hidden + 513024 + 521216);
   assert.deepEqual(
     w.devices.map((d) => d.graphFloorBytes),
     [494985216, 343973904],
@@ -158,7 +158,7 @@ test('Auto can reduce host RAM by giving the first block to the CPU', () => {
   } as const;
   const fixed = simulateRigRun(rig, long, { ...request, offloadMode: 'vram_only' });
   assert.ok(fixed.devicePlan!.marginBytes > 0);
-  assert.equal(fixed.hostMemory?.requiredBytes, 2664574992);
+  assert.equal(fixed.hostMemory?.requiredBytes, 2664574992 + 4 * (long.vocabSize + 2048));
   assert.equal(fixed.hostMemory?.status, 'oom');
   assert.equal(fixed.offloadLayersUsed, 0);
   for (const offloadMode of ['auto', 'layer_offload'] as const) {
@@ -166,7 +166,7 @@ test('Auto can reduce host RAM by giving the first block to the CPU', () => {
     assert.equal(active.status, 'fit');
     assert.equal(active.offloadLayersUsed, 1);
     assert.equal(active.devicePlan?.workspace?.schedulerCopies, 1);
-    assert.equal(active.hostMemory?.requiredBytes, 1784343528);
+    assert.equal(active.hostMemory?.requiredBytes, 1784343528 + 4 * (long.vocabSize + 2048));
     assert.equal(active.maxSafeContextTokens, request.contextLength);
     const ample = simulateRigRun({ ...rig, hostRamGB: 8 }, long, { ...request, offloadMode });
     assert.equal(ample.offloadLayersUsed, 0);

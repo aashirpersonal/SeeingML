@@ -58,7 +58,7 @@ test('BLAS workspace coexists with CPU tails below the 32-row threshold', () => 
   const p = planCpuLlama(llama, weights, 'fp16', 75000, 14.5, dispatch)!;
   assert.equal(
     p.host.workspaceBytes,
-    2 ** 28 + p.workspace.host.graphReservationBytes! + at.executionBytes + 4 * 128256,
+    2 ** 28 + p.workspace.host.graphReservationBytes! + at.executionBytes + 4 * (2 * 128256 + 2048),
   );
   assert.ok(p.maxContext < 77312);
   assert.equal(
@@ -139,7 +139,7 @@ test('CPU-only fit and command survive a Lab transfer, reload and the next KV pa
     assert.equal(sim.maxSafeContextTokens, 77312);
     assert.equal(x.runCommand, sim.runCommand);
     assert.match(x.runCommand, /-ngl 0 .*--fit off -b 2048 -ub 512 --device none/);
-    if (contextLength === 75000) assert.equal(x.hostMemory?.requiredBytes, 15248831172);
+    if (contextLength === 75000) assert.equal(x.hostMemory?.requiredBytes, 15248831172 + 4 * (128256 + 2048));
     const chart = buildContextCliffSeries(state, x);
     assert.equal(chart.activeCliffTokens, 77312);
     assert.equal(chart.gqaCliffTokens, chart.activeCliffTokens);
