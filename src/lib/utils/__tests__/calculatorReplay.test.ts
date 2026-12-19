@@ -132,3 +132,12 @@ test('out-of-range pasted model dimensions cannot be shared as a different archi
     assert.equal(calculatorShareRestriction(state), null);
   }
 });
+
+test('a fractional prefix percentage in a saved URL keeps the same cache and verdict', () => {
+  for (const pcache of ['29', '28.5', '33.33', '74.99']) {
+    const state = parseStateFromSearch(serving + '&pcache=' + pcache);
+    const restored = replay(state);
+    assert.equal(restored.prefixCacheShare, state.prefixCacheShare);
+    assert.deepEqual(calculateVramBreakdown(restored), calculateVramBreakdown(state));
+  }
+});

@@ -5488,7 +5488,7 @@ export function serializeStateToQuery(state: CalculatorState): string {
     if (!state.flashAttnChunkedCe) params.set('fce', '0');
   }
   // Runtime settings survive switching to training and back. Use integer
-  // percentage points, like pcache, so 80% never depends on display rounding.
+  // percentage points for utilization so 80% never depends on display rounding.
   if (
     state.gpuMemUtil !== DEFAULT_CALCULATOR_STATE.gpuMemUtil ||
     state.runtime === 'vllm' ||
@@ -5506,7 +5506,13 @@ export function serializeStateToQuery(state: CalculatorState): string {
   if (state.ramType && state.ramType !== 'ddr5') params.set('ramt', state.ramType);
   if (state.storageType && state.storageType !== 'nvme4') params.set('ssd', state.storageType);
   if (state.kvStreaming) params.set('kvstr', '1');
-  if (state.prefixCacheShare > 0) params.set('pcache', String(Math.round(state.prefixCacheShare * 100)));
+  if (state.prefixCacheShare > 0) {
+    // Legacy links accept fractional percentages even though the slider steps
+    // in whole points. Shorten the decimal only when it round-trips.
+    const percent = state.prefixCacheShare * 100;
+    const concise = Number(percent.toPrecision(15));
+    params.set('pcache', String(concise / 100 === state.prefixCacheShare ? concise : percent));
+  }
   if (state.batchSize !== 1) params.set('batch', String(state.batchSize));
   return params.toString();
 }

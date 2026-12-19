@@ -110,3 +110,17 @@ test('serving page allowance applies to KV only, with no extra recurrent copy', 
   const allocated = computeKvCacheGB(hybrid, 1024, 3, 'fp16', undefined, 0.5, false, false, 1.04);
   assert.equal(Math.round(allocated * GiB), Math.round(expected));
 });
+
+test('each whole prefix percentage retains exact token boundaries', () => {
+  for (let percent = 0; percent <= 85; percent++) {
+    for (const length of [3199, 3200, 3201]) {
+      const shared = Math.floor((length * percent) / 100);
+      const expected = (3 * length - 2 * shared) * 4 * localBytes;
+      assert.equal(
+        computeKvCacheGB(gqa, length, 3, 'fp16', undefined, percent / 100) * GiB,
+        expected,
+        `${percent}% at ${length} tokens`,
+      );
+    }
+  }
+});

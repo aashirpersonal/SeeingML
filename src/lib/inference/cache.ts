@@ -65,10 +65,20 @@ export function recurrentStateBytes(model: CacheProfile, batch: number): number 
   return (model.layers - attentionLayers(model)) * 0.002 * batch * GIB;
 }
 
+// Keep decimal percentages exact at whole-token boundaries. In binary
+// floating point, for example, 3200 * 0.29 is just below 928.
+function sharedPrefixTokens(length: number, share: number) {
+  const basisPoints = Math.round(share * 10_000);
+  if (basisPoints / 10_000 === share || basisPoints / 100 / 100 === share) {
+    return Math.floor((length * basisPoints) / 10_000);
+  }
+  return Math.floor(length * share);
+}
+
 // Equal-length sequences with an explicitly supplied common prefix. Once a
 // private suffix fills the local window, no shared positions remain there.
 export function cachePositions(length: number, batch: number, share: number, window?: number) {
-  const shared = batch > 1 ? Math.floor(length * Math.min(0.85, Math.max(0, share))) : 0;
+  const shared = batch > 1 ? sharedPrefixTokens(length, Math.min(0.85, Math.max(0, share))) : 0;
   const privateTokens = length - shared;
   const local = Math.min(length, window ?? length);
   return {
