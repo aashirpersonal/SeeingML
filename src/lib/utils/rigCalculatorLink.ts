@@ -77,6 +77,15 @@ export function buildRigCalculatorLink(
   const differences: string[] = [];
   const runtime = mapEngineToCalculatorRuntime(sim.config.engineId);
   const quantId = mapLabQuantToCalculatorQuant(sim.config.quantId);
+  const prefix = sim.config.prefixCacheShare ?? 0;
+  const canSharePrefix = runtime === 'vllm' || runtime === 'sglang';
+  if (prefix > 0 && (!canSharePrefix || prefix > 0.75)) {
+    differences.push(
+      canSharePrefix
+        ? 'The calculator limits shared prefixes to 75%.'
+        : 'The calculator counts independent sequences for this runtime. Cache usage can increase.',
+    );
+  }
   if (runtime !== sim.config.engineId) {
     const label = RUNTIME_ENGINES.find((r) => r.id === runtime)?.shortLabel;
     differences.push(`${sim.engine.shortLabel} changes to ${label}.`);
@@ -133,11 +142,18 @@ export function buildRigCalculatorLink(
     differences.push('The calculator includes cards that the Lab left idle.');
   if (sim.speculative.effectiveMode !== 'off')
     differences.push('Speculative decoding is turned off.');
-  differences.push(
-    'The calculator uses its own memory reserves and host assumptions. Fit and speed may change.',
-  );
+  if (!sim.residentMemory) {
+    differences.push(
+      'The calculator uses its own memory reserves and host assumptions. Fit and speed may change.',
+    );
+  } else {
+    differences.push(
+      'The GPU reserve carries over. Host and speed estimates use calculator assumptions.',
+    );
+  }
 
-  const explicitRam = Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
+  const explicitRam =
+    Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
   if (!explicitRam) differences.push('Host RAM is outside the calculator range and will use Auto.');
   const calcState: CalculatorState = {
     ...DEFAULT_CALCULATOR_STATE,
@@ -148,8 +164,9 @@ export function buildRigCalculatorLink(
     batchSize: sim.config.batchSize ?? 1,
     mode: 'inference',
     runtime,
+    gpuReserveGiB: sim.residentMemory ? slots[0].osReserveGB : undefined,
     gpuMemUtil: sim.config.gpuMemUtil ?? DEFAULT_CALCULATOR_STATE.gpuMemUtil,
-    prefixCacheShare: sim.config.prefixCacheShare ?? DEFAULT_CALCULATOR_STATE.prefixCacheShare,
+    prefixCacheShare: canSharePrefix ? Math.min(prefix, 0.75) : 0,
     gpuId,
     customGpu,
     gpuCount,

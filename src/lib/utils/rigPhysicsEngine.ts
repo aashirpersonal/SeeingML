@@ -7,6 +7,13 @@
 // Reuses every Phase 0 catalog & weight/KV/Zipfian primitive from llmVramEngine.ts as single source of truth.
 
 import {
+  deviceBudget,
+  residentContextLimit,
+  residentMemoryFromGiB,
+  type ResidentMemory,
+} from '../inference/residentMemory';
+import { estimateWorkspaceBytes } from '../inference/workspace';
+import {
   CLUSTER_INTERCONNECTS,
   GB_TO_GIB,
   GIB,
@@ -311,6 +318,7 @@ export interface SpeculativeResult {
 }
 
 export interface RigSimulationResult {
+  readonly residentMemory: ResidentMemory | null;
   readonly topology: ResolvedRigTopology;
   readonly model: ModelPreset;
   readonly engine: InferenceEngineSpec;
@@ -1154,13 +1162,17 @@ function computeRuntimeOverheadGB(
         ? 0.3
         : 0.35
       : engine.vramRuntimeOverheadGB;
-  const baseContextGB = basePerGpu * Math.min(isCpuOnly ? 1 : Math.max(1, usedGpuCount), 4);
-  const effectiveChunk = Math.min(contextLength, 8192);
-  const effectiveBatchForScratch = Math.min(batchSize, 16);
-  const computeScratchGB =
-    ((effectiveBatchForScratch * effectiveChunk * model.hiddenDim * 4 * 2) / GIB) * 0.32 +
-    model.layers * (engine.isServing ? 0.012 : 0.008);
-  return baseContextGB + computeScratchGB;
+  return (
+    estimateWorkspaceBytes({
+      layers: model.layers,
+      hiddenDim: model.hiddenDim,
+      contextLength,
+      batchSize,
+      executors: isCpuOnly ? 1 : Math.max(1, usedGpuCount),
+      baseBytes: basePerGpu * GIB,
+      serving: engine.isServing,
+    }) / GIB
+  );
 }
 
 function getSlotEffectiveCapGB(
@@ -3223,6 +3235,17 @@ function evaluateDecodeStep(opts: {
   };
 }
 
+// Shared identity for recipe selection and v1 setup links.
+export function getRecipeConfigKey(sim: RigSimulationResult): string {
+  return [
+    sim.config.engineId,
+    sim.config.quantId,
+    sim.config.kvPrecisionId,
+    sim.resolvedOffloadMode,
+    sim.speculative.effectiveMode,
+  ].join('|');
+}
+
 /**
  * Full deterministic rig simulation for any RigSpec, ModelPreset, and RigRunConfig.
  */
@@ -3924,11 +3947,40 @@ export function simulateRigRun(
   }
 
   // 8. Total VRAM & Fit Status
+  const slot = usedSlots[0];
+  const residentMemory =
+    slot &&
+    engineCompatible &&
+    (config.quantId === 'native' || engine.supportedQuantFamilies.includes(labQuant.quantFamily)) &&
+    engine.supportedKvPrecisions.includes(config.kvPrecisionId) &&
+    topology.activeGpuSlots.length === 1 &&
+    !slot.isUnified &&
+    !slot.isCpuOnly &&
+    !model.isMoE &&
+    resolvedOffloadMode === 'vram_only' &&
+    !requiredHostRamGB &&
+    !ssdOffloadedTableGB &&
+    !mtpHeadVramGB &&
+    effectiveSpecMode === 'off'
+      ? residentMemoryFromGiB(
+          deviceBudget(
+            slot.rawVramGB,
+            Math.min(slot.osReserveGB, slot.rawVramGB - 0.5),
+            engine.isServing ? clamp(config.gpuMemUtil ?? 0.9, 0.7, 0.98) : 1,
+          ),
+          gpuWeightsGB,
+          vramKvGB,
+          runtimeOverheadGB,
+        )
+      : null;
   const totalVramUsedGB = round2(
-    gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB,
+    residentMemory
+      ? residentMemory.requiredBytes / GIB
+      : gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB,
   );
-  const usableVramPoolGB =
-    resolvedOffloadMode === 'cpu_only'
+  const usableVramPoolGB = residentMemory
+    ? round2(residentMemory.budget.usableBytes / GIB)
+    : resolvedOffloadMode === 'cpu_only'
       ? topology.totalUsableVramGB
       : round2(
           usedSlots.reduce(
@@ -3936,24 +3988,33 @@ export function simulateRigRun(
             0,
           ),
         );
-  const overflowGB = round2(Math.max(0, totalVramUsedGB - usableVramPoolGB));
-  const headroomGB = round2(Math.max(0, usableVramPoolGB - totalVramUsedGB));
-  const utilizationPct =
-    usableVramPoolGB > 0 ? round1((totalVramUsedGB / usableVramPoolGB) * 100) : 100;
+  const marginGB = residentMemory
+    ? residentMemory.marginBytes / GIB
+    : usableVramPoolGB - totalVramUsedGB;
+  const overflowGB = round2(Math.max(0, -marginGB));
+  const headroomGB = round2(Math.max(0, marginGB));
+  const utilizationPct = residentMemory
+    ? round1((100 * residentMemory.requiredBytes) / residentMemory.budget.usableBytes)
+    : usableVramPoolGB > 0
+      ? round1((totalVramUsedGB / usableVramPoolGB) * 100)
+      : 100;
 
   const isMoeStreamingActive = resolvedOffloadMode === 'moe_cache' && coldExpertsGB > 0.05;
   const status: FitStatus =
-    overflowGB > 0.02 || hostRamOom
+    residentMemory?.status ??
+    (overflowGB > 0.02 || hostRamOom
       ? 'oom'
       : isMoeStreamingActive
         ? hotExpertFraction < 0.08 ||
           nvmeExpertSpillGB > 0.1 ||
-          usableVramPoolGB - (buckets.nonExpertWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB) < 1.5
+          usableVramPoolGB -
+            (buckets.nonExpertWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB) <
+            1.5
           ? 'tight'
           : 'fit'
         : utilizationPct >= 86
           ? 'tight'
-          : 'fit';
+          : 'fit');
 
   // 9. Decode Speed Evaluation (Baseline OFF + Active Speculative Mode)
   const commonDecodeOpts = {
@@ -4164,7 +4225,11 @@ export function simulateRigRun(
         undefined,
         effectivePrefixShare,
       ) * kvMult;
-    if (canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming) {
+    if (residentMemory && !config.kvStreaming) {
+      maxSafeContextTokens = residentContextLimit(residentMemory, model.maxContext, kvAt, (ctx) =>
+        computeRuntimeOverheadGB(model, engine, ctx, batchSize, 1, false, false),
+      );
+    } else if (canHostRamOffloadTable && engine.supportsKvRamStreaming && config.kvStreaming) {
       // With --kv-streaming / --kv-offload, active 32K KV stays in VRAM and older KV pages live in Host RAM.
       // Cap maxSafeContextTokens cleanly by remaining usable Host RAM (after pinned experts / layers) and model.maxContext.
       const residentKvCapGB = kvAt(STRATA_KV_RESIDENT_TOKENS);
@@ -4179,7 +4244,8 @@ export function simulateRigRun(
       } else {
         let lo = Math.min(contextLength, model.maxContext);
         let hi = model.maxContext;
-        if (kvAt(lo) > maxTotalKvBudgetGB) lo = Math.min(STRATA_KV_RESIDENT_TOKENS, model.maxContext);
+        if (kvAt(lo) > maxTotalKvBudgetGB)
+          lo = Math.min(STRATA_KV_RESIDENT_TOKENS, model.maxContext);
         for (let i = 0; i < 20; i++) {
           const mid = Math.floor((lo + hi) / 2);
           if (kvAt(mid) <= maxTotalKvBudgetGB) lo = mid;
@@ -4188,11 +4254,16 @@ export function simulateRigRun(
         maxSafeContextTokens = lo;
       }
     } else {
-      const minCacheFloorGB =
-        isMoeStreamingActive ? Math.min(buckets.routedExpertsGB * 0.15, 1.5, hotExpertCacheGB) : 0;
+      const minCacheFloorGB = isMoeStreamingActive
+        ? Math.min(buckets.routedExpertsGB * 0.15, 1.5, hotExpertCacheGB)
+        : 0;
       const fixedBaseGB =
         resolvedOffloadMode === 'moe_cache'
-          ? buckets.nonExpertWeightsGB + runtimeOverheadGB + mtpHeadVramGB + vramReserveGB + minCacheFloorGB
+          ? buckets.nonExpertWeightsGB +
+            runtimeOverheadGB +
+            mtpHeadVramGB +
+            vramReserveGB +
+            minCacheFloorGB
           : gpuWeightsGB + runtimeOverheadGB + mtpHeadVramGB;
       const availForKv = usableVramPoolGB - fixedBaseGB;
       if (availForKv > 0.02) {
@@ -4247,6 +4318,7 @@ export function simulateRigRun(
     model,
     engine,
     config,
+    residentMemory,
     status,
     engineCompatible,
     parallelismMode,

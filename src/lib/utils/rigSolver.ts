@@ -33,6 +33,7 @@ import {
   classifyRigPlacement,
   computeLabWeightBuckets,
   evaluateEngineEligibility,
+  getRecipeConfigKey,
   resolveRigTopology,
   simulateRigRun,
   type OffloadMode,
@@ -363,18 +364,7 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-/**
- * Canonical 5-tuple config identity guaranteeing zero duplicate recipes in Mode 1.
- */
-export function getRecipeConfigKey(sim: RigSimulationResult): string {
-  return [
-    sim.config.engineId,
-    sim.config.quantId,
-    sim.config.kvPrecisionId,
-    sim.resolvedOffloadMode,
-    sim.speculative.effectiveMode,
-  ].join('|');
-}
+export { getRecipeConfigKey };
 
 function getEffectiveQualityRank(quantId: LabQuantId, model: ModelPreset): number {
   const nativeId = getModelNativeQuantId(model);

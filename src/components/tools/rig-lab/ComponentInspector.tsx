@@ -47,6 +47,7 @@ import {
   type OptimalRecipe,
   type RuntimeComparisonRow,
 } from '@lib/utils/rigSolver';
+import { ResidentMemoryDetails } from '../ResidentMemoryDetails';
 import type { HfParseResult } from '@lib/utils/hfConfigParser';
 import type { InspectorTarget } from './RigWorkbenchCanvas';
 
@@ -1384,6 +1385,8 @@ export function ComponentInspector({
                       </span>
                     )}
                   </div>
+
+                  {activeSim.residentMemory && <ResidentMemoryDetails memory={activeSim.residentMemory} />}
 
                   {/* Structured 2-Column Spec Grid */}
                   <dl className="mt-2.5 grid grid-cols-2 gap-1.5">

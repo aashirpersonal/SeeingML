@@ -19,7 +19,6 @@ import {
 } from './llmVramEngine';
 import type {
   RigGpuSlot,
-  RigSimulationResult,
   RigSpec,
   SpeculativeWorkload,
 } from './rigPhysicsEngine';
@@ -91,15 +90,7 @@ export const DEFAULT_LAB_SETUP: LabSetup = {
   },
 };
 
-export function recipeConfigKey(sim: RigSimulationResult): string {
-  return [
-    sim.config.engineId,
-    sim.config.quantId,
-    sim.config.kvPrecisionId,
-    sim.resolvedOffloadMode,
-    sim.speculative.effectiveMode,
-  ].join('|');
-}
+export { getRecipeConfigKey as recipeConfigKey } from './rigPhysicsEngine';
 
 // Links carry solver inputs and a requested choice. They never carry an old verdict or command.
 export function serializeLabQuery(s: LabSetup): string {

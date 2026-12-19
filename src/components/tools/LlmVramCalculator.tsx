@@ -50,6 +50,7 @@ import {
   type SystemRamType,
   type VramBreakdown,
 } from '@lib/utils/llmVramEngine';
+import { ResidentMemoryDetails } from './ResidentMemoryDetails';
 import { EmbedButton } from '@components/ui/EmbedButton';
 import { InfoTip } from './InfoTip';
 import { GpuPicker, ModelPicker } from './SearchablePickers';
@@ -274,7 +275,7 @@ function exportSpecCardPng(state: CalculatorState, breakdown: VramBreakdown): bo
   }
   const remainingBarPx = Math.max(0, barW - fillWidthPx);
   const freeLabel = `${vm.displayFreeGB} GB free`;
-  const oomBarLabel = `+${vm.displayOverflowGB} GB OOM`;
+  const oomBarLabel = `+${vm.displayOverflowGB || '<0.01'} GiB OOM`;
   ctx.font = '600 13.5px "JetBrains Mono", monospace';
   const freeLabelW = ctx.measureText(freeLabel).width;
   const oomLabelW = ctx.measureText(oomBarLabel).width;
@@ -508,6 +509,7 @@ function isDefaultState(state: CalculatorState): boolean {
     state.batchSize === DEFAULT_CALCULATOR_STATE.batchSize &&
     state.mode === DEFAULT_CALCULATOR_STATE.mode &&
     state.runtime === DEFAULT_CALCULATOR_STATE.runtime &&
+    !state.gpuReserveGiB &&
     state.gpuMemUtil === DEFAULT_CALCULATOR_STATE.gpuMemUtil &&
     state.prefixCacheShare === DEFAULT_CALCULATOR_STATE.prefixCacheShare &&
     state.gpuId === DEFAULT_CALCULATOR_STATE.gpuId &&
@@ -626,7 +628,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     (patch: Partial<CalculatorState>, scenarioId: string | null = null) => {
       setActiveScenarioId(scenarioId);
       setState((prev) => {
-        const next: CalculatorState = { ...prev, ...patch };
+        const deviceChanged = (patch.gpuId !== undefined && patch.gpuId !== prev.gpuId) ||
+          (patch.gpuCount !== undefined && patch.gpuCount !== prev.gpuCount);
+        const next: CalculatorState = {
+          ...prev,
+          ...(deviceChanged ? { gpuReserveGiB: undefined } : {}),
+          ...patch,
+        };
         syncUrl(next);
         return next;
       });
@@ -670,6 +678,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           ...prev,
           gpuId: 'custom',
           customGpu: nextCustom,
+          gpuReserveGiB: undefined,
           ...(resetLayers ? { offloadLayers: 0, moeOffloadLayers: 0 } : {}),
           ...(nextIsCpuOrUnified
             ? { kvStreaming: false, llamaMoeCache: false }
@@ -1080,7 +1089,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
   const statusBadgeText =
     breakdown.status === 'oom'
-      ? `OOM (+${breakdown.displayOverflowGB} GB)`
+      ? `OOM (+${breakdown.displayOverflowGB || '<0.01'} GiB)`
       : breakdown.isMoeStreamingActive
         ? breakdown.nvmeExpertSpillGB > 0.1
           ? state.storageType === 'sata'
@@ -1273,7 +1282,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-1.5">
               <span className="font-mono text-sm font-bold text-[var(--color-text)]">
-                {breakdown.displayTotalVramGB} / {breakdown.usableGpuCapacityGB} GB
+                {breakdown.displayTotalVramGB} / {breakdown.usableGpuCapacityGB} GiB
               </span>
               {state.mode !== 'inference' && state.gpuCount > 1 && !breakdown.isCpuOnlySystem && (
                 <span className="font-mono text-xs text-[var(--color-text-muted)]">
@@ -2760,11 +2769,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
               <div className="mt-1 flex flex-wrap items-baseline gap-2">
                 <span className="font-mono text-3xl font-bold tracking-tight text-[var(--color-text)]">
-                  {breakdown.displayTotalVramGB} GB
+                  {breakdown.displayTotalVramGB} GiB
                 </span>
                 <span className="inline-flex items-center gap-1.5 font-mono text-sm text-[var(--color-text-muted)]">
                   <span>
-                    / {breakdown.usableGpuCapacityGB} GB{' '}
+                    / {breakdown.usableGpuCapacityGB} GiB{' '}
                     {breakdown.isCpuOnlySystem
                       ? `free (${breakdown.rawGpuCapacityGB} GB RAM)`
                       : breakdown.isUnifiedSystem
@@ -2796,6 +2805,16 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               <span>{statusBadgeText}</span>
             </span>
           </div>
+
+          {breakdown.residentMemory && <ResidentMemoryDetails memory={breakdown.residentMemory} />}
+          {state.gpuReserveGiB && state.mode === 'inference' && (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              This setup reserves {state.gpuReserveGiB} GiB for the OS and display.{' '}
+              <button type="button" className="underline" onClick={() => updateState({ gpuReserveGiB: undefined })}>
+                Remove reserve
+              </button>
+            </p>
+          )}
 
           {/* Contextual Unified / CPU System RAM Pool Toggle (ONLY when Unified or CPU RAM selected) */}
           {(breakdown.isUnifiedSystem || breakdown.isCpuOnlySystem) && (
@@ -3523,7 +3542,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   Make It Fit (1-Click Fixes)
                 </span>
                 <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                  Free {breakdown.displayOverflowGB} GB
+                  Free {breakdown.displayOverflowGB || '<0.01'} GiB
                 </span>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -3561,7 +3580,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
               <strong className="text-[var(--color-text)]">Clustered Macs ({state.gpuCount}x):</strong>{' '}
               {state.gpuCount >= 8
-                ? `Pipeline-parallel across ${state.gpuCount} nodes via ${breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? 'Thunderbolt / 10GbE'} (${breakdown.rawGpuCapacityGB} GB unified · ${breakdown.usableGpuCapacityGB} GB usable). Single-stream speed scales modestly with per-hop network latency.`
+                ? `Pipeline-parallel across ${state.gpuCount} nodes via ${breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? 'Thunderbolt / 10GbE'} (${breakdown.rawGpuCapacityGB} GB unified · ${breakdown.usableGpuCapacityGB} GiB usable). Single-stream speed scales modestly with per-hop network latency.`
                 : `Runs over ${breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'} (MLX / Exo), scaling below NVLink.`}
             </div>
           )}
