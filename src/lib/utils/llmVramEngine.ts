@@ -880,7 +880,7 @@ export const QUICK_SCENARIOS: readonly QuickScenario[] = [
     state: {
       modelId: 'llama-3.1-8b',
       quantId: 'q4_k_m',
-      kvPrecisionId: 'fp8',
+      kvPrecisionId: 'q8',
       contextLength: 8192,
       batchSize: 1,
       mode: 'inference',
