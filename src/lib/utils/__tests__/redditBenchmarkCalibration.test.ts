@@ -569,6 +569,11 @@ test('Reddit Batch 2 calibration: long-context decay, multi-GPU topology, hybrid
   const r24Ssd = simulateRigRun(rigM5, getModel('qwen-4-35b-a3b'), {
     engineId: 'mlx', quantId: 'mlx_4bit', kvPrecisionId: 'fp16', contextLength: 4096, offloadTables: true, speculativeMode: 'mtp', speculativeWorkload: 'code',
   });
+  // Keep the old timing formula as a diagnostic only. The MLX command
+  // cannot express separate SSD placement and must not be recommended.
+  assert.equal(r24Ram.engineCompatible, true);
+  assert.equal(r24Ssd.engineCompatible, false);
+  assert.match(r24Ssd.unsupportedReason ?? '', /sparse table/);
   const ssdDropPct = ((r24Ram.estimatedTokPerSec - r24Ssd.estimatedTokPerSec) / r24Ram.estimatedTokPerSec) * 100;
   assert.ok(ssdDropPct >= 9 && ssdDropPct <= 20, `#24 SSD n-gram drop expected 9-20%, got ${ssdDropPct.toFixed(1)}%`);
 });
@@ -1245,7 +1250,8 @@ test('256GB frontier MoE rig calibration: hybrid DDR4 EPYC, 2x DGX Spark MTP, M5
   assert.ok(m51m.kvCacheGB >= 0.8 && m51m.kvCacheGB <= 1.05, `1M KV expected 0.8-1.05 GB, got ${m51m.kvCacheGB}`);
   assert.ok(m51m.ttftSeconds >= 550 && m51m.ttftSeconds <= 950, `M5 Ultra 1M CSA2 TTFT expected 550-950s (real ~740s), got ${m51m.ttftSeconds}s`);
 
-  // 5. 4x AMD Radeon AI PRO R9700 (128GB) on Qwen 3.8 Flash Next (real: ~236 tok/s)
+  // 5. The reported ~236 tok/s lacks a matched artifact and placement.
+  // The previous winner silently removed 47.68 GiB without a launch option.
   const rig4xR9700: RigSpec = {
     osEnv: 'linux_headless',
     cpuFamilyId: 'amd_epyc_server',
@@ -1253,11 +1259,29 @@ test('256GB frontier MoE rig calibration: hybrid DDR4 EPYC, 2x DGX Spark MTP, M5
     storageTier: 'nvme5',
     gpus: Array.from({ length: 4 }, () => ({ gpuId: 'radeon-ai-pro-r9700-32', linkType: 'pcie5_x16' as const })),
   };
-  const r9700Solved = solveOptimalRecipes(rig4xR9700, qwen38, { targetContext: 32768, batchSize: 1 });
-  assert.ok(
-    r9700Solved.recipes[0].simulation.estimatedTokPerSec >= 200 && r9700Solved.recipes[0].simulation.estimatedTokPerSec <= 275,
-    `4x R9700 Qwen3.8-Flash-Next expected 200-275 tok/s, got ${r9700Solved.recipes[0].simulation.estimatedTokPerSec}`,
-  );
+  const workload = {
+    engineId: 'sglang', quantId: 'awq', kvPrecisionId: 'fp16', speculativeMode: 'mtp',
+    contextLength: 32768, batchSize: 1, offloadMode: 'auto',
+  } as const;
+  const resident = simulateRigRun(rig4xR9700, qwen38, workload);
+  const hypothetical = simulateRigRun(rig4xR9700, qwen38, { ...workload, offloadTables: true });
+  assert.equal(resident.engineCompatible, true);
+  assert.equal(resident.status, 'oom');
+  assert.equal(resident.offloadedTableGB, 0);
+  assert.equal(hypothetical.engineCompatible, false);
+  assert.equal(hypothetical.offloadedTableGB, 47.68);
+  assert.match(hypothetical.unsupportedReason ?? '', /sparse table/);
+  const { recipes, allCandidates } = solveOptimalRecipes(rig4xR9700, qwen38, {
+    targetContext: 32768, batchSize: 1, includeAllCandidates: true,
+  });
+  assert.ok(recipes.length);
+  assert.ok(allCandidates.every((s) => s.engineCompatible && s.status !== 'oom'));
+  assert.ok(!allCandidates.some((s) => s.engine.id === 'sglang' && s.offloadedTableGB > 0));
+  const winner = recipes[0].simulation;
+  assert.ok(winner.totalVramUsedGB <= winner.usableVramPoolGB);
+  const replay = simulateRigRun(rig4xR9700, qwen38, winner.config);
+  assert.equal(replay.estimatedTokPerSec, winner.estimatedTokPerSec);
+  assert.equal(replay.runCommand, winner.runCommand);
 });
 
 test('Reddit Strata consumer & dual-GPU PCIe x4 audit: RTX 2060, 2080, 3060, mixed-gen & 256K limits', () => {

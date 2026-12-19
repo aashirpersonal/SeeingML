@@ -20,7 +20,7 @@ export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } fr
 import { estimateWeights, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { formatIssue, HYPOTHETICAL_KV_SPLIT, unavailableCommand } from '../inference/compatibility';
+import { formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   MODEL_AUDIT_OVERLAY,
@@ -2497,7 +2497,6 @@ function buildRunCommand(
   offloadLayers: number,
   moeOffloadLayers: number,
   offloadedTableGB: number,
-  sparseTableGB: number,
   ssdOffloadedTableGB: number,
   strataMeta?: {
     readonly status: FitStatus;
@@ -2748,17 +2747,9 @@ function buildRunCommand(
             : '';
     const prefixFlag = state.prefixCacheShare > 0 ? ' --enable-prefix-caching' : '';
     const vllmBase = `vllm serve ${repo} --tensor-parallel-size ${state.gpuCount} --max-model-len ${state.contextLength} --gpu-memory-utilization ${state.gpuMemUtil.toFixed(2)}${quantFlag}${prefixFlag}${kvVllmFlag}`;
-    const vllmTableNote =
-      sparseTableGB > 0
-        ? gpu.isUnified
-          ? ssdOffloadedTableGB > 0
-            ? `\n# Note: Direct I/O SSD table streaming (--load-mode dio --lazy-mode on) for the ~${round1(ssdOffloadedTableGB)} GB sparse table requires mainline llama.cpp`
-            : `\n# Unified Memory shares GPU & RAM pool (~${round1(sparseTableGB)} GB sparse table stays in unified memory; use llama.cpp --load-mode dio --lazy-mode on for SSD streaming)`
-          : `\n# N-gram/Engram sparse tables offload to host RAM by default in vLLM (~${round1(sparseTableGB)} GB host RAM required)`
-        : '';
     return {
       label: 'vLLM Serve Command',
-      command: `${vllmBase}${vllmTableNote}`,
+      command: vllmBase,
     };
   }
 
@@ -2776,13 +2767,9 @@ function buildRunCommand(
     const kvSglangFlag =
       state.kvPrecisionId !== 'fp16' ? ' --kv-cache-dtype fp8_e5m2' : '';
     const sglangBase = `python3 -m sglang.launch_server --model-path ${repo} --tp ${state.gpuCount} --context-length ${state.contextLength} --mem-fraction-static ${state.gpuMemUtil.toFixed(2)}${quantFlag}${kvSglangFlag}`;
-    const sglangTableNote =
-      sparseTableGB > 0 && !gpu.isUnified
-        ? `\n# Sparse lookup tables offload to host RAM (~${round1(sparseTableGB)} GB host RAM required)`
-        : '';
     return {
       label: 'SGLang Launch Command',
-      command: `${sglangBase}${sglangTableNote}`,
+      command: sglangBase,
     };
   }
 
@@ -2875,16 +2862,12 @@ function buildRunCommand(
     gpu.isUnified && ssdOffloadedTableGB > 0
       ? ` --load-mode dio --lazy-mode on ${formatLlamaCppOtFlag(model.sparseTableCliPattern)}`
       : '';
-  const unifiedMmapNote =
-    gpu.isUnified && sparseTableGB > 0 && ssdOffloadedTableGB <= 0
-      ? `\n# Unified Memory shares GPU & RAM; keep --mmap enabled for NVMe-backed paging of the ~${round1(sparseTableGB)} GB sparse table`
-      : '';
   return {
     label:
       gpu.isAppleSilicon && state.gpuCount > 1
         ? `Clustered Mac CLI (${state.gpuCount}x)`
         : 'llama.cpp CLI Command',
-    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on${unifiedMmapNote}`,
+    command: `${macClusterHeader}${unifiedSsdDioHeader}llama-cli -hf ${repo}:${quantTag} -ngl ${nglFlag}${moeFlag}${otFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on`,
   };
 }
 
@@ -3865,8 +3848,7 @@ function calculateVramBreakdownInternal(
     const canHostRamOffloadTable = !gpu.isCpuOnly && !gpu.isUnified;
     if (state.runtime === 'strata') {
       if (!model.isMoE) {
-        strataUnsupportedReason =
-          'Strata accelerates sparse MoE models via dynamic hot-expert caching. On dense models, all weights stay resident in VRAM.';
+        strataUnsupportedReason = modelIssue(state.runtime, model.isMoE);
       } else if (gpu.isUnified) {
         strataUnsupportedReason =
           'Unified Memory shares GPU and System RAM in one physical pool; Strata VRAM-to-RAM expert streaming is designed for discrete GPUs.';
@@ -4181,7 +4163,10 @@ function calculateVramBreakdownInternal(
         );
   const hypothetical = state.mode === 'inference' && state.runtime === 'llamacpp' &&
     state.kvStreaming && !gpu.isUnified && !gpu.isCpuOnly;
-  const unsupportedReason = formatError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
+  const placementError = state.mode === 'inference'
+    ? placementIssue(engine, offloadedTableGB > 0 || ssdOffloadedTableGB > 0, state.offloadLayers > 0)
+    : null;
+  const unsupportedReason = formatError ?? placementError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
   if (unsupportedReason) {
     estimatedTokPerSec = null;
     denseComparisonTokPerSec = null;
@@ -4511,7 +4496,6 @@ function calculateVramBreakdownInternal(
     clampedOffload,
     clampedMoeOffload,
     offloadedTableGB,
-    sparseTableGB,
     ssdOffloadedTableGB,
     isMoeStreamingMode
       ? {

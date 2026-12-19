@@ -998,9 +998,10 @@ test('11. All 11 engines produce command templates for supported formats, LabQua
       kvPrecisionId: sc.engineId === 'ktransformers' ? 'q8' : sc.engineId === 'vllm' || sc.engineId === 'sglang' || sc.engineId === 'trtllm' ? 'fp8' : 'q4',
       contextLength: 16384,
       speculativeMode: sc.model.mtpHeads > 0 ? 'mtp' : 'off',
-      offloadTables: true,
+      offloadTables: false,
     });
 
+    assert.equal(res.engineCompatible, true, sc.engineId);
     assert.ok(
       res.runCommand.includes(sc.expectedToken),
       `Engine ${sc.engineId} CLI missing "${sc.expectedToken}": ${res.runCommand}`,

@@ -43,3 +43,31 @@ export function unavailableCommand(reason: string) {
 // device. It does not select a token boundary or a separate host paging tier.
 export const HYPOTHETICAL_KV_SPLIT =
   'This 32K GPU and host cache split is hypothetical. No matching llama.cpp launch option is verified.';
+
+// A general CPU swap or layer split does not guarantee independent placement
+// of a table. Only count a reduction for adapters that model that path.
+export function placementIssue(
+  engine: {
+    readonly shortLabel: string;
+    readonly supportsCpuLayerOffload: boolean;
+    readonly supportsTablePlacement: boolean;
+  },
+  tableOffload: boolean,
+  layerOffload: boolean,
+): string | null {
+  const target =
+    tableOffload && !engine.supportsTablePlacement
+      ? 'sparse table'
+      : layerOffload && !engine.supportsCpuLayerOffload
+        ? 'layer'
+        : null;
+  if (!target) return null;
+  return `The ${engine.shortLabel} command cannot request this ${target} placement. Keep the weights on the GPU or choose a different runtime.`;
+}
+
+export function modelIssue(engineId: string, isMoE: boolean): string | null {
+  if (engineId === 'strata' && !isMoE) {
+    return 'This Strata setup requires routed experts. Choose a runtime that supports dense models.';
+  }
+  return null;
+}

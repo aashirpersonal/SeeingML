@@ -17,7 +17,7 @@ import {
 } from '../inference/residentMemory';
 import { estimateCacheBytes } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { formatIssue, HYPOTHETICAL_KV_SPLIT, unavailableCommand } from '../inference/compatibility';
+import { formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   CLUSTER_INTERCONNECTS,
@@ -3122,7 +3122,8 @@ export function simulateRigRun(
   const buckets = computeLabWeightBuckets(model, config.quantId);
   const labQuant = getLabQuantFormat(config.quantId);
 
-  const unsupportedFormat = formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId);
+  const unsupportedFormat = modelIssue(engine.id, model.isMoE) ??
+    formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId);
   if (unsupportedFormat) warnings.push(unsupportedFormat);
 
   // 2. Validate speculative decoding eligibility & compute head VRAM footprint BEFORE sizing hotExpertCacheGB
@@ -3269,6 +3270,7 @@ export function simulateRigRun(
     } else if (
       buckets.sparseTableGB > 0 &&
       !effectiveOffloadTables &&
+      engine.supportsTablePlacement &&
       canHostRamOffloadTable &&
       fullVramNeeded - buckets.sparseTableGB <= totalRigEffectiveCapGB
     ) {
@@ -3284,7 +3286,7 @@ export function simulateRigRun(
       engine.supportsDynamicMoeCache
     ) {
       resolvedOffloadMode = 'moe_cache';
-      if (buckets.sparseTableGB > 0) effectiveOffloadTables = true;
+      if (buckets.sparseTableGB > 0 && engine.supportsTablePlacement) effectiveOffloadTables = true;
     } else if (
       model.isMoE &&
       canHostRamOffloadTable &&
@@ -3292,10 +3294,10 @@ export function simulateRigRun(
       engine.supportsMoeExpertOffload
     ) {
       resolvedOffloadMode = 'moe_cpu_offload';
-      if (buckets.sparseTableGB > 0) effectiveOffloadTables = true;
+      if (buckets.sparseTableGB > 0 && engine.supportsTablePlacement) effectiveOffloadTables = true;
     } else if (canHostRamOffloadTable && engine.supportsCpuLayerOffload) {
       resolvedOffloadMode = 'layer_offload';
-      if (buckets.sparseTableGB > 0) effectiveOffloadTables = true;
+      if (buckets.sparseTableGB > 0 && engine.supportsTablePlacement) effectiveOffloadTables = true;
     } else {
       resolvedOffloadMode = 'vram_only';
     }
@@ -3355,8 +3357,7 @@ export function simulateRigRun(
     if (
       canHostRamOffloadTable &&
       (effectiveOffloadTables ||
-        resolvedOffloadMode === 'moe_cache' ||
-        resolvedOffloadMode === 'moe_cpu_offload' ||
+        (engine.supportsTablePlacement && (resolvedOffloadMode === 'moe_cache' || resolvedOffloadMode === 'moe_cpu_offload')) ||
         engine.id === 'basalt' ||
         engine.id === 'strata')
     ) {
@@ -3687,7 +3688,13 @@ export function simulateRigRun(
   }
 
   // Check if selected engine is compatible with the actually used GPU subset
-  const unsupportedReason = unsupportedFormat ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
+  const placementError = placementIssue(
+    engine,
+    offloadedTableGB > 0 || ssdOffloadedTableGB > 0,
+    requestedOffloadMode === 'layer_offload',
+  );
+  if (placementError) warnings.push(placementError);
+  const unsupportedReason = unsupportedFormat ?? placementError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
       ? subsetEligibility.reasons[0] ?? 'The runtime cannot use the selected devices.'
       : null

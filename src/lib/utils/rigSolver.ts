@@ -10,7 +10,7 @@
 //   Presets: RIG_ARCHETYPE_PRESETS (7 one-click Lab hardware templates)
 //   (Mode 3 compareVpsVsBuyNew lives in rigCostSolver.ts to keep vpsCatalog.ts lazy-loaded.)
 
-import { formatIssue } from '../inference/compatibility';
+import { formatIssue, modelIssue } from '../inference/compatibility';
 import {
   MODEL_PRESETS,
   computeKvCacheGB,
@@ -404,10 +404,13 @@ function isEngineQuantAllowed(
   anySlotSupportsFp8: boolean,
   anySlotSupportsNvfp4: boolean,
   anySlotSupportsMxfp4: boolean,
+  purpose: 'manual' | 'search' = 'search',
 ): boolean {
-  if (quantId === 'fp32') return false;
+  if (quantId === 'fp32' || modelIssue(engine.id, model.isMoE)) return false;
+  const format = getLabQuantFormat(quantId);
+  if (purpose === 'search' && engine.manualOnlyQuantFamilies?.includes(format.quantFamily)) return false;
 
-  if (formatIssue(engine, getLabQuantFormat(quantId), undefined, model.nativeQuantId)) return false;
+  if (formatIssue(engine, format, undefined, model.nativeQuantId)) return false;
 
   // Avoid recommending upcasts strictly above native precision when native is already FP8/FP4
   const nativeId = getModelNativeQuantId(model);
@@ -445,12 +448,13 @@ function getCandidateQuantsForEngine(
   anySlotSupportsFp8: boolean,
   anySlotSupportsNvfp4: boolean,
   anySlotSupportsMxfp4: boolean,
+  purpose: 'manual' | 'search' = 'search',
 ): LabQuantId[] {
   const result: LabQuantId[] = [];
   const seen = new Set<LabQuantId>();
   const add = (q: LabQuantId) => {
     if (seen.has(q)) return;
-    if (isEngineQuantAllowed(engine, q, model, anySlotSupportsFp8, anySlotSupportsNvfp4, anySlotSupportsMxfp4)) {
+    if (isEngineQuantAllowed(engine, q, model, anySlotSupportsFp8, anySlotSupportsNvfp4, anySlotSupportsMxfp4, purpose)) {
       seen.add(q);
       result.push(q);
     }
@@ -491,7 +495,7 @@ export function getAllowedQuantsForEngineOnRig(
   const anyFp8 = topology.activeGpuSlots.some((s) => s.gpu.supportsFp8);
   const anyNvfp4 = topology.activeGpuSlots.some((s) => s.gpu.supportsNvfp4);
   const anyMxfp4 = topology.activeGpuSlots.some((s) => s.gpu.supportsMxfp4);
-  return getCandidateQuantsForEngine(engine, model, anyFp8, anyNvfp4, anyMxfp4);
+  return getCandidateQuantsForEngine(engine, model, anyFp8, anyNvfp4, anyMxfp4, 'manual');
 }
 
 export function getAllowedKvPrecisionsForEngineOnRig(
@@ -959,6 +963,7 @@ export function solveOptimalRecipes(
     for (const quantId of quants) {
       const buckets = getBuckets(quantId);
       const tableReducible =
+        engine.supportsTablePlacement &&
         buckets.sparseTableGB > 0 &&
         ((!topology.isCpuOnlyRig && !topology.isUnifiedRig) || engine.supportsSsdTableDirectIo)
           ? buckets.sparseTableGB
@@ -1024,6 +1029,7 @@ export function solveOptimalRecipes(
         buckets.totalWeightsGB + minPossibleKvGB >
           (topology.isCpuOnlyRig ? topology.usableHostRamGB : totalVramCap) * 0.96;
       const needTableOffloadOnDiscrete =
+        engine.supportsTablePlacement &&
         !topology.isUnifiedRig &&
         !topology.isCpuOnlyRig &&
         buckets.sparseTableGB > 0 &&
@@ -1695,6 +1701,7 @@ function evaluateSingleEngineCandidates(
   for (const quantId of quants) {
     const buckets = getBuckets(quantId);
     const tableReducible =
+      engine.supportsTablePlacement &&
       buckets.sparseTableGB > 0 &&
       ((!topology.isCpuOnlyRig && !topology.isUnifiedRig) || engine.supportsSsdTableDirectIo)
         ? buckets.sparseTableGB
@@ -1768,6 +1775,7 @@ function evaluateSingleEngineCandidates(
       buckets.totalWeightsGB + minPossibleKvGB >
         (topology.isCpuOnlyRig ? topology.usableHostRamGB : totalVramCap) * 0.96;
     const needTableOffloadOnDiscrete =
+      engine.supportsTablePlacement &&
       !topology.isUnifiedRig &&
       !topology.isCpuOnlyRig &&
       buckets.sparseTableGB > 0 &&
@@ -1924,13 +1932,14 @@ export function compareAllRuntimesForRig(
       }
     }
 
-    if (!isEligible) {
+    const modelError = modelIssue(engine.id, model.isMoE);
+    if (!isEligible || modelError) {
       draftRows.push({
         engine,
         catalogIndex,
         eligible: false,
         fits: false,
-        reason: formatIneligibleRuntimeReason(engine, topology),
+        reason: modelError ?? formatIneligibleRuntimeReason(engine, topology),
         bestSimulation: null,
         isRecommended: false,
       });

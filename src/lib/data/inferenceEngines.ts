@@ -62,6 +62,8 @@ export interface InferenceEngineSpec {
   readonly requiresDiscreteGpu?: boolean;
   readonly requiresX86Avx512OrAmx?: boolean;
   readonly supportedQuantFamilies: readonly QuantFormatFamily[];
+  /** Can be evaluated explicitly. Excluded from automatic search until validated. */
+  readonly manualOnlyQuantFamilies?: readonly QuantFormatFamily[];
   readonly supportedKvPrecisions: readonly ('fp16' | 'fp8' | 'q8' | 'q4')[];
   readonly kvCacheMode: KvCacheMode;
   readonly kvPagingOverheadPct: number;
@@ -73,6 +75,8 @@ export interface InferenceEngineSpec {
   readonly supportsMoeExpertOffload: boolean;
   readonly supportsDynamicMoeCache: boolean;
   readonly supportsKvRamStreaming: boolean;
+  /** The adapter models separate sparse table placement, independent of layer offload. */
+  readonly supportsTablePlacement: boolean;
   readonly supportsSsdTableDirectIo: boolean;
   readonly supportsPrefixCache: boolean;
   readonly speculative: SpeculativeSupport;
@@ -98,6 +102,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportedVendors: ['nvidia', 'amd', 'intel', 'apple', 'cpu'],
     supportedOs: ['linux_headless', 'linux_desktop', 'windows_wddm', 'macos_metal'],
     supportedQuantFamilies: ['fp16', 'gguf', 'iqk'],
+    manualOnlyQuantFamilies: ['iqk'],
     supportedKvPrecisions: ['fp16', 'q8', 'q4'],
     kvCacheMode: 'contiguous',
     kvPagingOverheadPct: 0,
@@ -109,6 +114,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: true,
     supportsDynamicMoeCache: true,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: true,
     supportsSsdTableDirectIo: true,
     supportsPrefixCache: true,
     speculative: {
@@ -149,6 +155,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: false,
     supportsDynamicMoeCache: false,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: false,
     supportsSsdTableDirectIo: false,
     supportsPrefixCache: true,
     speculative: {
@@ -187,6 +194,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: true,
     supportsDynamicMoeCache: false,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: true,
     supportsSsdTableDirectIo: true,
     supportsPrefixCache: true,
     speculative: {
@@ -226,6 +234,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: true,
     supportsDynamicMoeCache: true,
     supportsKvRamStreaming: true,
+    supportsTablePlacement: true,
     supportsSsdTableDirectIo: true,
     supportsPrefixCache: true,
     speculative: {
@@ -265,6 +274,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: true,
     supportsDynamicMoeCache: true,
     supportsKvRamStreaming: true,
+    supportsTablePlacement: true,
     supportsSsdTableDirectIo: true,
     supportsPrefixCache: true,
     speculative: {
@@ -305,6 +315,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: false,
     supportsDynamicMoeCache: false,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: false,
     supportsSsdTableDirectIo: false,
     supportsPrefixCache: true,
     speculative: {
@@ -346,6 +357,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: true,
     supportsDynamicMoeCache: true,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: false,
     supportsSsdTableDirectIo: false,
     supportsPrefixCache: true,
     speculative: {
@@ -385,6 +397,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: true,
     supportsDynamicMoeCache: false,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: false,
     supportsSsdTableDirectIo: false,
     supportsPrefixCache: true,
     speculative: {
@@ -423,6 +436,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: false,
     supportsDynamicMoeCache: false,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: false,
     supportsSsdTableDirectIo: false,
     supportsPrefixCache: true,
     speculative: {
@@ -461,6 +475,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: false,
     supportsDynamicMoeCache: false,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: false,
     supportsSsdTableDirectIo: false,
     supportsPrefixCache: true,
     speculative: {
@@ -499,6 +514,7 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
     supportsMoeExpertOffload: false,
     supportsDynamicMoeCache: false,
     supportsKvRamStreaming: false,
+    supportsTablePlacement: false,
     supportsSsdTableDirectIo: false,
     supportsPrefixCache: true,
     speculative: {

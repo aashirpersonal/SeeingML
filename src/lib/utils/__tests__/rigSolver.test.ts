@@ -307,12 +307,19 @@ test('1e. compareAllRuntimesForRig benchmarks all 11 engines across RTX 4090 (Wi
   assert.equal(byId5090.get('basalt')?.fits, true);
   assert.equal(byId5090.get('basalt')?.isRecommended, true);
   assert.equal(byId5090.get('mlx')?.eligible, false, 'MLX must be ineligible on Linux RTX 5090');
-  assert.equal(byId5090.get('vllm')?.eligible, true, 'vLLM must be eligible on Linux RTX 5090');
-  assert.equal(byId5090.get('vllm')?.fits, true);
-  assert.equal(byId5090.get('sglang')?.eligible, true);
-  assert.equal(byId5090.get('sglang')?.fits, true);
-  assert.equal(byId5090.get('trtllm')?.eligible, true);
-  assert.equal(byId5090.get('trtllm')?.fits, true);
+  // Each serving command keeps the sparse table on-device. Even the compact
+  // weights exceed one card. A second card gives a positive control.
+  const twoCards = { ...rtx5090Linux, gpus: [...rtx5090Linux.gpus, ...rtx5090Linux.gpus] };
+  const rowsTwo = compareAllRuntimesForRig(twoCards, model35b, { targetContext: 16384 });
+  for (const id of ['vllm', 'sglang', 'trtllm'] as const) {
+    assert.equal(byId5090.get(id)?.eligible, true);
+    assert.equal(byId5090.get(id)?.fits, false);
+    assert.equal(byId5090.get(id)?.bestSimulation, null);
+    const two = rowsTwo.find((row) => row.engine.id === id)!;
+    assert.equal(two.fits, true);
+    assert.equal(two.bestSimulation?.offloadedTableGB, 0);
+    assert.equal(two.bestSimulation?.usedSlotIndices.length, 2);
+  }
   assert.equal(byId5090.get('ollama')?.eligible, true);
   assert.equal(byId5090.get('ollama')?.fits, true);
   assert.ok(byId5090.get('ollama')?.badges.includes('Wrapper'));

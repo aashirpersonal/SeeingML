@@ -204,6 +204,10 @@ test('runtime vendors, operating systems, quantization and KV options have catal
         GPU_PRESETS.some((g) => g.vendor === vendor),
         e.id,
       );
+    if (e.supportsSsdTableDirectIo) assert.ok(e.supportsTablePlacement, e.id);
+    for (const family of e.manualOnlyQuantFamilies ?? []) {
+      assert.ok(e.supportedQuantFamilies.includes(family), e.id);
+    }
     for (const family of e.supportedQuantFamilies) {
       assert.ok(
         LAB_QUANT_FORMATS.some((q) => q.quantFamily === family),

@@ -136,3 +136,121 @@ test('a speed target cannot be displaced by an eligible but slower spilling form
   assert.ok(fastest.simulation.estimatedTokPerSec >= target);
   assert.equal(fastest.speedFloorRelaxed, false);
 });
+
+const sparse = MODEL_PRESETS.find((m) => m.id === 'gemma-4-e2b')!;
+function sparseRun(
+  runtime: 'vllm' | 'sglang' | 'trtllm',
+  placement: 'resident' | 'table' | 'layers' | 'auto',
+) {
+  const rig: RigSpec = {
+    ...spark,
+    gpus: [{ gpuId: placement === 'auto' ? 'rtx-4060-8' : 'h100-80' }],
+  };
+  const common = {
+    quantId: 'fp16',
+    kvPrecisionId: 'fp16',
+    contextLength: 8192,
+    batchSize: 1,
+    offloadTables: placement === 'table',
+    gpuMemUtil: 0.9,
+  } as const;
+  const calculator = calculateVramBreakdown({
+    ...DEFAULT_CALCULATOR_STATE,
+    ...common,
+    runtime,
+    gpuId: rig.gpus[0].gpuId,
+    gpuReserveGiB: 0.2,
+    modelId: sparse.id,
+    offloadLayers: placement === 'layers' ? 4 : 0,
+  });
+  const lab = simulateRigRun(rig, sparse, {
+    ...common,
+    engineId: runtime,
+    offloadMode:
+      placement === 'layers' ? 'layer_offload' : placement === 'auto' ? 'auto' : 'vram_only',
+    speculativeMode: 'off',
+  });
+  return { calculator, lab };
+}
+
+for (const runtime of ['vllm', 'sglang', 'trtllm'] as const) {
+  test(`${runtime} keeps resident tables in the same pool in its accounting and command`, () => {
+    const { calculator, lab } = sparseRun(runtime, 'resident');
+    assert.ok(calculator.sparseTableGB > 0);
+    assert.equal(calculator.offloadedTableGB, 0);
+    assert.ok(lab.residentMemory);
+    assert.deepEqual(calculator.residentMemory, lab.residentMemory);
+    assert.equal(calculator.runCommand, lab.runCommand);
+    assert.doesNotMatch(calculator.runCommand, /offload|host RAM/i);
+  });
+
+  test(`${runtime} cannot recommend a placement its command cannot request`, () => {
+    for (const placement of ['table', 'layers'] as const) {
+      const { calculator, lab } = sparseRun(runtime, placement);
+      assert.deepEqual(executableLines(calculator.runCommand), []);
+      assert.deepEqual(executableLines(lab.runCommand), []);
+      assert.equal(lab.engineCompatible, false);
+      assert.ok(calculator.unsupportedReason);
+    }
+    const { calculator, lab } = sparseRun(runtime, 'auto');
+    assert.equal(lab.offloadedTableGB, 0);
+    assert.equal(lab.status, 'oom');
+    assert.equal(calculator.status, 'oom');
+  });
+}
+
+test('dense models cannot be sent to the Strata expert-streaming adapter', () => {
+  const rig: RigSpec = { ...spark, gpus: [{ gpuId: 'rtx-4090-24' }] };
+  const { calculator, lab } = evaluate(rig, 'strata', 'q4_k_m', 'q4');
+  assert.ok(calculator.unsupportedReason);
+  assert.equal(lab.unsupportedReason, calculator.unsupportedReason);
+  assert.deepEqual(executableLines(lab.runCommand), []);
+  const solved = solveOptimalRecipes(rig, model, { includeAllCandidates: true });
+  assert.ok(!solved.allCandidates.some((s) => s.engine.id === 'strata'));
+  const row = compareAllRuntimesForRig(rig, model, {}, solved).find(
+    (r) => r.engine.id === 'strata',
+  )!;
+  assert.equal(row.eligible, false);
+  assert.equal(row.reason, calculator.unsupportedReason);
+});
+
+test('manual IQ formats do not imply calibrated llama.cpp rankings', () => {
+  const rig: RigSpec = { ...spark, gpus: [{ gpuId: 'rtx-4090-24' }] };
+  for (const quantId of ['iq4_xs', 'iq3_xxs'] as const) {
+    const sim = simulateRigRun(rig, model, {
+      engineId: 'llamacpp',
+      quantId,
+      kvPrecisionId: 'q4',
+      contextLength: 8192,
+      offloadMode: 'vram_only',
+      speculativeMode: 'off',
+    });
+    assert.equal(sim.engineCompatible, true);
+    assert.ok(sim.runCommand.includes(quantId.toUpperCase()));
+  }
+  const solved = solveOptimalRecipes(rig, model, { includeAllCandidates: true });
+  const quants = solved.allCandidates
+    .filter((s) => s.engine.id === 'llamacpp')
+    .map((s) => s.config.quantId);
+  assert.ok(quants.includes('q4_k_m'));
+  assert.ok(!quants.includes('iq4_xs') && !quants.includes('iq3_xxs'));
+});
+
+test('automatic layer offload does not also remove an unconfigured sparse table', () => {
+  const rig: RigSpec = { ...spark, gpus: [{ gpuId: 'rtx-4060-8' }] };
+  const config = {
+    engineId: 'ollama',
+    quantId: 'fp16',
+    kvPrecisionId: 'fp16',
+    contextLength: 8192,
+    offloadMode: 'auto',
+    speculativeMode: 'off',
+  } as const;
+  const auto = simulateRigRun(rig, sparse, config);
+  assert.equal(auto.resolvedOffloadMode, 'layer_offload');
+  assert.equal(auto.offloadedTableGB, 0);
+  assert.ok(auto.gpuWeightsGB >= auto.sparseTableGB);
+  const manual = simulateRigRun(rig, sparse, { ...config, offloadTables: true });
+  assert.equal(manual.engineCompatible, false);
+  assert.deepEqual(executableLines(manual.runCommand), []);
+});
