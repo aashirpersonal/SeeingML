@@ -14,9 +14,9 @@
     "preview": "astro preview",
     "check": "astro check",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/utils/__tests__/*.test.ts",
-    "validate:figures": "tsx src/scripts/validate-figures.ts",
-    "validate:client-load": "tsx src/scripts/validate-client-load.ts",
+    "test": "node --import tsx --test src/lib/utils/__tests__/*.test.ts",
+    "validate:figures": "node --import tsx src/scripts/validate-figures.ts",
+    "validate:client-load": "node --import tsx src/scripts/validate-client-load.ts",
     "validate:all": "npm run validate:figures && npm run validate:client-load",
     "generate:guides": "tsx src/scripts/guide-index.ts --write-index",
     "generate:og": "node scripts/generate-og-png.mjs"
