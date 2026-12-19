@@ -137,6 +137,8 @@ export function buildRigCalculatorLink(
     'The calculator uses its own memory reserves and host assumptions. Fit and speed may change.',
   );
 
+  const explicitRam = Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
+  if (!explicitRam) differences.push('Host RAM is outside the calculator range and will use Auto.');
   const calcState: CalculatorState = {
     ...DEFAULT_CALCULATOR_STATE,
     modelId: selectedModelId,
@@ -160,7 +162,7 @@ export function buildRigCalculatorLink(
       sim.offloadedTableGB > 0.05 ||
       sim.ssdOffloadedTableGB > 0.05 ||
       Boolean(sim.config.offloadTables),
-    hostRamGB: Math.round(rig.hostRamGB),
+    hostRamGB: explicitRam ? rig.hostRamGB : 0,
     ramType:
       topo.effectiveHostRamBwGBs >= 260
         ? 'ddr5_12ch'

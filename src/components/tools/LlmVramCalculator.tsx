@@ -19,6 +19,7 @@ import {
   buildContextCliffSeries,
   buildSpecCardViewModel,
   calculateVramBreakdown,
+  calculatorShareRestriction,
   evaluateHardwareMatrix,
   formatContextLabel,
   formatLlamaCppOtFlag,
@@ -612,7 +613,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const syncUrl = useCallback(
     (next: CalculatorState) => {
       if (typeof window !== 'undefined' && !embedMode && hasHydratedParams) {
-        const query = next.modelId === 'custom' && next.customModel.hfRepoId
+        const query = calculatorShareRestriction(next)
           ? ''
           : '?' + serializeStateToQuery(next);
         window.history.replaceState(window.history.state, '', `${window.location.pathname}${query}${window.location.hash}`);
@@ -1147,7 +1148,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   }, [breakdown.nativeQuantId, breakdown.resolvedModel.nativeQuantLabel, breakdown.resolvedModel.nativeWeightsBpw]);
 
   const validGpuCounts = getValidGpuCounts(activeGpu);
-  const localImport = state.modelId === 'custom' && state.customModel.hfRepoId;
+  const shareRestriction = calculatorShareRestriction(state);
 
   if (unavailable.length) {
     return (
@@ -1225,16 +1226,16 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
           {!embedMode && (
             <>
-              {localImport && (
+              {shareRestriction && (
                 <span className="text-xs text-[var(--color-text-muted)]">
-                  Sharing is off to keep the imported repository ID private.
+                  {shareRestriction}
                 </span>
               )}
               <div className="copy-control">
                 <button
                   type="button"
                   onClick={handleCopyShareLink}
-                  disabled={Boolean(localImport)}
+                  disabled={Boolean(shareRestriction)}
                   title="Copy inputs for recalculation with the current catalog"
                   className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                 >

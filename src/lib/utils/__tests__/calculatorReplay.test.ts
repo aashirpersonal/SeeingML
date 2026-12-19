@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateVramBreakdown,
+  calculatorShareRestriction,
   parseStateFromSearch,
   readCalculatorSetup,
   serializeStateToQuery,
@@ -91,4 +92,15 @@ test('custom names cannot imply a particular device or suppress runtime compatib
   );
   assert.equal(state.customGpu.name, 'Custom device');
   assert.equal(calculateVramBreakdown(state).runCommand, calculateVramBreakdown(replay(state)).runCommand);
+});
+
+test('out-of-range pasted model dimensions cannot be shared as a different architecture', () => {
+  for (const patch of [{ layers: 300 }, { hiddenDim: 384 }, { numHeads: 512 }]) {
+    const state = parseStateFromSearch('?model=custom&gpu=custom&gvram=128&gbw=600');
+    const imported = { ...state, customModel: { ...state.customModel, ...patch } };
+    const replay = readCalculatorSetup(serializeStateToQuery(imported));
+    assert.ok(replay.unavailable.length > 0);
+    assert.ok(calculatorShareRestriction(imported));
+    assert.equal(calculatorShareRestriction(state), null);
+  }
 });

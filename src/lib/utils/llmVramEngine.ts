@@ -6194,9 +6194,30 @@ export function readCalculatorSetup(search: string) {
   checkNumber('device count', params.get('gpus') ?? params.get('n'), state.gpuCount);
   checkNumber('batch size', params.get('batch') ?? params.get('b'), state.batchSize);
   checkNumber('context length', params.get('ctx'), state.contextLength);
+  checkNumber('host RAM', params.get('hram'), state.hostRamGB);
+  if (state.modelId === 'custom') {
+    const model = state.customModel;
+    checkNumber('parameter count', params.get('params'), model.totalParamsB);
+    checkNumber('active parameters', params.get('active'), model.activeParamsB);
+    checkNumber('layers', params.get('layers'), model.layers);
+    checkNumber('hidden width', params.get('hidden'), model.hiddenDim);
+    checkNumber('attention heads', params.get('heads'), model.numHeads);
+    checkNumber('KV heads', params.get('kvheads'), model.numKvHeads);
+    checkNumber('head width', params.get('hdim'), model.headDim);
+    check('attention type', params.get('attn'), model.attentionType);
+  }
   if (state.gpuId === 'custom') {
     checkNumber('device memory', params.get('gvram') ?? '', state.customGpu.vramGB);
     checkNumber('device bandwidth', params.get('gbw') ?? '', state.customGpu.bandwidthGBs);
   }
   return { state, unavailable };
+}
+
+export function calculatorShareRestriction(state: CalculatorState): string | null {
+  if (state.modelId !== 'custom') return null;
+  if (state.customModel.hfRepoId) return 'Sharing is off to keep the imported repository ID private.';
+  const { unavailable } = readCalculatorSetup(serializeStateToQuery(state));
+  return unavailable.length
+    ? `Sharing is off. This model exceeds the supported limits for ${unavailable.join(', ')}. Check these inputs before relying on the estimate.`
+    : null;
 }
