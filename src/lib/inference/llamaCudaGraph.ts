@@ -2,13 +2,13 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import type { DenseArchitecture, KvPrecisionId } from './cache';
+import { supportsLlamaPrompt } from './llamaGraph';
 import type { LlamaGpu } from './llamaWorkspace';
 import type { WeightBuckets } from './weights';
 
 // Tested geometry of the reservation model. This is narrower than the
 // set of valid configurations supported by the runtime.
 export const CUDA_PROMPT_ROWS = 512;
-const CUDA_MIN_GRAPH_BLOCKS = 4;
 
 /** Default CUDA graph at ggml-org/llama.cpp 7b923e60. Imports require
  * actual separate projection tensors. Catalog entries describe a nominal
@@ -26,35 +26,15 @@ export function cudaPromptProfile(
       : undefined;
   if (
     scratch === undefined ||
-    model.layers < CUDA_MIN_GRAPH_BLOCKS ||
+    !supportsLlamaPrompt(model, weights, precision) ||
     !gpu ||
     gpu.vendor !== 'nvidia' ||
     gpu.id === 'custom' ||
     !/^sm_\d+$/.test(gpu.computeCapability ?? '') ||
-    Number(gpu.computeCapability?.slice(3)) < 75 ||
-    !['fp16', 'q4', 'q8'].includes(precision)
+    Number(gpu.computeCapability?.slice(3)) < 75
   )
     return null;
 
-  // Outside the replayed geometry the lifetime floor remains useful.
-  // Wider queries, small FFNs and narrow KV can change free-list reuse.
-  const { hiddenDim: h, intermediateSize: f, headDim, numHeads, numKvHeads } = model;
-  if (
-    model.attentionType !== 'gqa' ||
-    ![64, 128].includes(headDim) ||
-    numHeads * headDim !== h ||
-    numHeads % numKvHeads !== 0 ||
-    numHeads < 2 * numKvHeads ||
-    numHeads > 16 * numKvHeads ||
-    h < 512 ||
-    h > 16384 ||
-    h % 128 !== 0 ||
-    f < 3 * h ||
-    f > 8 * h ||
-    f % 128 !== 0 ||
-    model.vocabSize > 256000
-  )
-    return null;
   return { normScratch: scratch };
 }
 
@@ -69,22 +49,6 @@ interface Shard {
   readonly conversion: number;
   readonly mask: number;
   readonly profile: NonNullable<CudaPromptProfile>;
-}
-
-// The CPU buffer rounds the four-byte selector up to 32. In serial
-// execution both lookups can coexist with the two embedding inputs.
-// A CPU prefix also holds the residual and all three wide FFN results.
-// CPU worker storage and the output logits are outside this graph.
-export function cudaHostPromptReservation(
-  model: DenseArchitecture,
-  mask: number,
-  cpuPrefix: boolean,
-  copies: 1 | 4,
-) {
-  const hidden = 4 * CUDA_PROMPT_ROWS * model.hiddenDim;
-  const inputs = mask + CUDA_PROMPT_ROWS * (4 + 8 + 8 + 4 + 4 + 8) + 32;
-  if (cpuPrefix) return inputs + 5 * hidden + 3 * 4 * CUDA_PROMPT_ROWS * model.intermediateSize;
-  return copies * (inputs + 2 * hidden) + 2 * hidden;
 }
 
 /** Replayed allocation order at 7b923e60, in bytes. Assumes 512 prompt

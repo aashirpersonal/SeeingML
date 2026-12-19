@@ -64,12 +64,14 @@ test('only supported CUDA placements receive a reservation estimate', () => {
     { modelId: 'qwen-3-32b' },
     { modelId: 'llama-3.2-3b' },
     { offloadLayers: 1, gpuId: 'tesla-v100-32' },
-    { contextLength: 511 },
   ]) {
     const x = calculateVramBreakdown({ ...base, ...overrides }).singleLlama!;
     assert.equal(x.workspace.devices[0].graphReservationBytes, null);
     assert.equal(x.workspace.host.graphReservationBytes, null);
   }
+  const short = calculateVramBreakdown({ ...base, contextLength: 511 }).singleLlama!;
+  assert.equal(short.workspace.host.graphReservationBytes, 34030624);
+  assert.equal(short.workspace.devices[0].graphReservationBytes, null);
   const three = calculateVramBreakdown({ ...base, gpuCount: 3 }).devicePlan!;
   assert.deepEqual(
     three.workspace!.devices.map((d) => d.graphReservationBytes),
@@ -135,7 +137,8 @@ test('Fixed offload prices the CPU prefix and serial CUDA graph separately', () 
   }).singleLlama!;
   assert.equal(single.minimumHostLayers, 1);
   assert.equal(single.workspace.host.graphReservationBytes, 210257952);
-  assert.equal(single.workspace.host.totalBytes, 210257952 + 4 * 128256);
+  assert.equal(single.workspace.host.executionBytes, 8372288);
+  assert.equal(single.workspace.host.totalBytes, 210257952 + 4 * 128256 + 8372288);
   assert.equal(single.workspace.devices[0].graphReservationBytes, 451459200);
   const dual = calculateVramBreakdown({
     ...base,
@@ -154,7 +157,7 @@ test('Fixed offload prices the CPU prefix and serial CUDA graph separately', () 
     [246687744, 246687872],
   );
   const cpu = calculateVramBreakdown({ ...base, offloadLayers: 32 }).singleLlama!;
-  assert.equal(cpu.workspace.host.graphReservationBytes, null);
+  assert.equal(cpu.workspace.host.graphReservationBytes, 210520096);
   assert.deepEqual(cpu.workspace.devices, []);
 });
 
@@ -209,11 +212,13 @@ test('short CUDA shards distinguish a rotation that fits the freed hidden tensor
 });
 
 test('the entire placement must match the replay including the head device', () => {
+  const short = planLlamaWorkspace(model, 511, 0.45, [shard(1), shard(0)]);
+  assert.equal(short.host.graphReservationBytes, 130311200);
+  assert.ok(short.devices.every((d) => d.graphReservationBytes === null));
   for (const w of [
     planLlamaWorkspace(model, 8192, 0.45, [shard(32), { ...shard(0), cuda: null }]),
     planLlamaWorkspace(model, 8192, 0.45, [shard(1), shard(31)], false),
     planLlamaWorkspace(model, 8192, 0.45, [shard(1), shard(1), shard(1)]),
-    planLlamaWorkspace(model, 511, 0.45, [shard(1), shard(0)]),
   ]) {
     assert.equal(w.host.graphReservationBytes, null);
     assert.ok(w.devices.every((d) => d.graphReservationBytes === null));

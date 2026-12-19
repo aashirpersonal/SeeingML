@@ -1,6 +1,12 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import {
+  cpuExecution,
+  cpuExecutionProfile,
+  type CpuDispatch,
+  type CpuExecutionProfile,
+} from './llamaCpu';
 import { cudaPromptProfile } from './llamaCudaGraph';
 import {
   ELEMENT_BYTES,
@@ -95,6 +101,68 @@ export function llamaWeightLayout(weights: WeightBuckets, tied: boolean) {
   return { total, repeating, input, shared, output: tied ? nonBlock : nonBlock - input, padding };
 }
 
+/** The CPU-only path uses the same page, rotation and host-workspace
+ * policies as zero GPU layers. Reuse it for hints and context curves. */
+export function cpuLlamaLayout(
+  model: DenseArchitecture,
+  weights: WeightBuckets,
+  precision: KvPrecisionId,
+  dispatch?: CpuDispatch,
+) {
+  if (
+    !uniformAttention(model) ||
+    weights.sparseTableGB ||
+    llamaPlanIssue(model, precision) ||
+    !Number.isSafeInteger(Math.round(weights.totalWeightsGB * GIB)) ||
+    !(weights.transformerLayersGB > 0 && weights.totalWeightsGB >= weights.transformerLayersGB)
+  )
+    return null;
+  const profile = cpuExecutionProfile(model, weights, precision, model.layers);
+  // Refuse unsupported explicit settings before any forward or inverse probe.
+  const configured = dispatch && profile ? cpuExecution(profile, 256, dispatch) : null;
+  if (dispatch && !configured) return null;
+  const cache = llamaCacheLayout(model, precision);
+  const cacheAt = (n: number) => cache.hostTables + model.layers * cache.perLayerAt(n);
+  const workAt = (n: number) => planLlamaWorkspace(model, n, 0.25, [], true, profile, dispatch);
+  // A repacked duplicate head is persistent weight storage, outside the reusable workspace.
+  const weightsBytes =
+    Math.round(weights.totalWeightsGB * GIB) + (configured?.extraWeightBytes ?? 0);
+  const requiredAt = (n: number) => weightsBytes + cacheAt(n) + workAt(n).host.totalBytes;
+  return { profile, cacheAt, workAt, weightsBytes, requiredAt };
+}
+
+export function planCpuLlama(
+  model: DenseArchitecture,
+  weights: WeightBuckets,
+  precision: KvPrecisionId,
+  contextLength: number,
+  usableGiB: number,
+  dispatch?: CpuDispatch,
+) {
+  if (
+    !Number.isFinite(usableGiB) ||
+    usableGiB <= 0 ||
+    !Number.isSafeInteger(contextLength) ||
+    contextLength < 256
+  )
+    return null;
+  const layout = cpuLlamaLayout(model, weights, precision, dispatch);
+  if (!layout) return null;
+  const workspace = layout.workAt(contextLength);
+  const host = evaluateHostMemory(
+    usableGiB,
+    layout.weightsBytes / GIB,
+    layout.cacheAt(contextLength) / GIB,
+    workspace.host.totalBytes / GIB,
+  );
+  const maxContext = largestFittingContext(
+    2_097_152,
+    (n) => layout.requiredAt(n) <= host.usableBytes!,
+  );
+  return { host, workspace, profile: layout.profile, maxContext };
+}
+export type CpuLlamaPlan = NonNullable<ReturnType<typeof planCpuLlama>>;
+
 interface SingleRequest {
   readonly model: DenseArchitecture;
   readonly weights: WeightBuckets;
@@ -139,12 +207,14 @@ export function planSingleLlama(req: SingleRequest) {
     k === blocks
       ? 0
       : w.shared + w.output + w.repeating - prefix(k) + (padded ? w.padding(k, blocks, true) : 0);
-  const workspaceAt = (k: number, n: number) =>
+  const workspaceAt = (k: number, n: number, cpuProfile: CpuExecutionProfile = null) =>
     planLlamaWorkspace(
       model,
       n,
       baseGiB,
       k === blocks ? [] : [{ layerCount: blocks - k, conversionBytesPerCell, cuda }],
+      true,
+      cpuProfile,
     );
   const gpuRequired = (k: number, n: number, work = workspaceAt(k, n)) =>
     k === blocks
@@ -167,7 +237,8 @@ export function planSingleLlama(req: SingleRequest) {
   const gpu = blocks - cpu;
   const hostWeights = gpu === 0 ? w.total : w.input + prefix(cpu) + (cpu > 0 ? w.shared : 0);
   const hostCache = (n: number) => cache.hostTables + cpu * cache.perLayerAt(n);
-  const workspace = workspaceAt(cpu, contextLength);
+  const cpuProfile = cpuExecutionProfile(model, weights, req.precision, cpu);
+  const workspace = workspaceAt(cpu, contextLength, cpuProfile);
   const host = evaluateHostMemory(
     req.hostGiB,
     hostWeights / GIB,
@@ -184,7 +255,7 @@ export function planSingleLlama(req: SingleRequest) {
     host.requiredBytes,
   );
   const maxContext = largestFittingContext(2_097_152, (n) => {
-    const work = workspaceAt(cpu, n);
+    const work = workspaceAt(cpu, n, cpuProfile);
     return (
       gpuRequired(cpu, n, work) <= budget.usableBytes &&
       (host.usableBytes === null ||

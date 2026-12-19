@@ -2,13 +2,9 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { kvElementsPerTokenPerLayer, type DenseArchitecture, type KvPrecisionId } from './cache';
-import {
-  CUDA_PROMPT_ROWS,
-  cudaHostPromptReservation,
-  cudaPromptReservation,
-  type CudaPromptProfile,
-} from './llamaCudaGraph';
-import { llamaPromptGraph } from './llamaGraph';
+import { CUDA_PROMPT_ROWS, cudaPromptReservation, type CudaPromptProfile } from './llamaCudaGraph';
+import { cpuExecution, type CpuDispatch, type CpuExecutionProfile } from './llamaCpu';
+import { hostPromptReservation, llamaPromptGraph } from './llamaGraph';
 import { GIB } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
 
@@ -44,18 +40,19 @@ function executor(
   graphFloorBytes: number,
   graphReservationBytes: number | null,
   output = 0,
+  executionBytes = 0,
 ) {
   const graphEstimateBytes = Math.max(
     graphFloorBytes,
     graphReservationBytes ?? 0,
-    allowance - runtimeReserveBytes,
+    allowance - runtimeReserveBytes - executionBytes,
   );
   return {
     runtimeReserveBytes,
     graphFloorBytes,
     graphReservationBytes,
     graphEstimateBytes,
-    totalBytes: runtimeReserveBytes + graphEstimateBytes + output,
+    totalBytes: runtimeReserveBytes + graphEstimateBytes + executionBytes + output,
   };
 }
 
@@ -105,6 +102,8 @@ export function planLlamaWorkspace(
   baseGiB: number,
   shards: readonly WorkspaceShard[],
   pipelineAvailable = true,
+  cpu: CpuExecutionProfile = null,
+  dispatch?: CpuDispatch,
 ) {
   const batchTokens = Math.min(length, LLAMA_BATCH);
   const u = Math.min(batchTokens, LLAMA_UBATCH);
@@ -127,15 +126,20 @@ export function planLlamaWorkspace(
   // The whole placement must match the replay. A CPU prefix disables
   // pipelining. A serial retry of a full two-card plan is a separate graph.
   const cpuPrefix = hostLayers > 0;
-  const reserveCuda =
-    u === CUDA_PROMPT_ROWS &&
+  const cudaLayout =
     (count === 1 || (count === 2 && (parallel || cpuPrefix))) &&
     shards[0].layerCount > 0 &&
     shards.every((s) => s.cuda);
   const { maskBytes, schedulerCopies } = graph.detail;
-  const hostReservation = reserveCuda
-    ? cudaHostPromptReservation(model, maskBytes, cpuPrefix, schedulerCopies)
+  const reserveCuda = cudaLayout && u === CUDA_PROMPT_ROWS;
+  const reserveHost = u >= 256 && (cudaLayout || (!count && cpu !== null));
+  const hostReservation = reserveHost
+    ? hostPromptReservation(model, maskBytes, u, cpuPrefix, schedulerCopies)
     : null;
+  // No CLI thread counts or CPU dispatch are guaranteed by a GPU choice.
+  // Keep execution separate from the graph and inside any larger allowance.
+  const execution = reserveHost && cpuPrefix && cpu ? cpuExecution(cpu, u, dispatch) : null;
+  const executionBytes = execution?.executionBytes ?? (cpuPrefix ? null : 0);
   const base = baseGiB * GIB;
   const allowance = llamaWorkspaceAllowance(model, length, count, baseGiB);
   const variable = allowance - count * base;
@@ -177,13 +181,18 @@ export function planLlamaWorkspace(
       ...executor(runtime, local, floor, graphReservationBytes),
     };
   });
-  const host = executor(
-    count ? 0 : Math.round(0.25 * GIB),
-    count ? 0 : llamaWorkspaceAllowance(model, length, 1, 0.25),
-    graph.hostFloorBytes,
-    hostReservation,
-    hostOutputBytes,
-  );
+  const host = {
+    execution,
+    executionBytes,
+    ...executor(
+      count ? 0 : Math.round(0.25 * GIB),
+      count ? 0 : llamaWorkspaceAllowance(model, length, 1, 0.25),
+      graph.hostFloorBytes,
+      hostReservation,
+      hostOutputBytes,
+      executionBytes ?? 0,
+    ),
+  };
   return {
     batchTokens,
     microbatchTokens: u,

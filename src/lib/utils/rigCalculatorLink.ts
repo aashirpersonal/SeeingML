@@ -76,7 +76,12 @@ export function buildRigCalculatorLink(
     };
   }
   const topo = sim.topology;
-  if (sim.resolvedOffloadMode === 'cpu_only' && !topo.isCpuOnlyRig && !sim.singleLlama && !sim.devicePlan?.host) {
+  if (
+    sim.resolvedOffloadMode === 'cpu_only' &&
+    !topo.isCpuOnlyRig &&
+    !sim.singleLlama &&
+    !sim.devicePlan?.host
+  ) {
     return {
       url: null,
       differences: ['A forced CPU-only run cannot be transferred as a GPU setup.'],
@@ -128,11 +133,13 @@ export function buildRigCalculatorLink(
         s.rawVramGB === s.gpu.vramGB &&
         s.bandwidthGBs === s.gpu.bandwidthGBs,
     );
-  const explicitRam =
-    Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
-  if (sim.devicePlan || sim.singleLlama) {
+  const hostRam = sim.cpuLlama ? topo.totalRawVramGB : rig.hostRamGB;
+  const explicitRam = Number.isInteger(hostRam) && hostRam >= 16 && hostRam <= 2048;
+  if (sim.cpuLlama || sim.devicePlan || sim.singleLlama) {
     if (sim.runCommand.includes(' --numa distribute')) {
-      differences.push('The calculator omits --numa distribute. Keep the Lab command for this multi-socket host.');
+      differences.push(
+        'The calculator omits --numa distribute. Keep the Lab command for this multi-socket host.',
+      );
     }
     if (!standard && sim.singleLlama?.devicePaddingBytes) {
       return {
@@ -158,7 +165,10 @@ export function buildRigCalculatorLink(
         ],
       };
     }
-    if (sim.devicePlan && (!standard || (sim.excludedSlotIndices.length && sim.resolvedOffloadMode !== 'cpu_only'))) {
+    if (
+      sim.devicePlan &&
+      (!standard || (sim.excludedSlotIndices.length && sim.resolvedOffloadMode !== 'cpu_only'))
+    ) {
       return {
         url: null,
         differences: [
@@ -201,11 +211,15 @@ export function buildRigCalculatorLink(
   const customGpu = {
     name: topo.isCpuOnlyRig ? topo.cpuFamily.shortLabel : 'Custom rig',
     vramGB: topo.isCpuOnlyRig
-      ? rig.hostRamGB
+      ? hostRam
       : singleSubset || sim.singleLlama
         ? slots[0].rawVramGB
         : round1(topo.totalRawVramGB),
-    bandwidthGBs: Math.round(sim.singleLlama ? slots[0].bandwidthGBs : sim.rawHarmonicBandwidthGBs || topo.effectiveHostRamBwGBs),
+    bandwidthGBs: Math.round(
+      sim.singleLlama
+        ? slots[0].bandwidthGBs
+        : sim.rawHarmonicBandwidthGBs || topo.effectiveHostRamBwGBs,
+    ),
     isUnified: topo.isUnifiedRig,
     isCpuOnly: topo.isCpuOnlyRig,
   };
@@ -248,7 +262,9 @@ export function buildRigCalculatorLink(
     (standard || sim.singleLlama) &&
     (gpuCount === 1 || sim.devicePlan),
   );
-  if (sim.devicePlan) {
+  if (sim.cpuLlama) {
+    differences.push('The CPU RAM reserve carries over. Speed estimates can change.');
+  } else if (sim.devicePlan) {
     differences.push(
       transferHost
         ? 'Each GPU reserve and the host RAM reserve carry over. Link and speed estimates can change.'
@@ -286,7 +302,11 @@ export function buildRigCalculatorLink(
         ? slots[0].osReserveGB
         : undefined,
     gpuReservesGiB: sim.devicePlan ? slots.map((s) => s.osReserveGB) : undefined,
-    hostReserveGiB: transferHost ? topo.rawHostRamGB - topo.usableHostRamGB : undefined,
+    hostReserveGiB: sim.cpuLlama
+      ? Math.round((hostRam - topo.totalUsableVramGB) * 100) / 100
+      : transferHost
+        ? topo.rawHostRamGB - topo.usableHostRamGB
+        : undefined,
     gpuMemUtil,
     prefixCacheShare: canSharePrefix ? Math.min(prefix, 0.75) : 0,
     gpuId,
@@ -301,7 +321,7 @@ export function buildRigCalculatorLink(
       sim.offloadedTableGB > 0.05 ||
       sim.ssdOffloadedTableGB > 0.05 ||
       Boolean(sim.config.offloadTables),
-    hostRamGB: explicitRam && !topo.isUnifiedRig ? rig.hostRamGB : 0,
+    hostRamGB: explicitRam && !topo.isUnifiedRig ? hostRam : 0,
     ramType:
       topo.effectiveHostRamBwGBs >= 260
         ? 'ddr5_12ch'

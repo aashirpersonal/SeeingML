@@ -1,7 +1,61 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import type { DenseArchitecture } from './cache';
+import type { DenseArchitecture, KvPrecisionId } from './cache';
+import type { WeightBuckets } from './weights';
+
+/** Geometry verified for the standard three-branch text graph at 7b923e60.
+ * Host planning is independent of GPU capability for CPU-only launches. */
+export function supportsLlamaPrompt(
+  model: DenseArchitecture,
+  weights: WeightBuckets,
+  precision: KvPrecisionId,
+) {
+  if (
+    !(weights.gguf ? weights.gguf.prompt : model.llamaGraph) ||
+    model.layers < 4 ||
+    !['fp16', 'q4', 'q8'].includes(precision)
+  )
+    return false;
+  // Outside the replayed geometry the lifetime floor remains useful.
+  // Wider queries, small FFNs and narrow KV can change free-list reuse.
+  const { hiddenDim: h, intermediateSize: f, headDim, numHeads, numKvHeads } = model;
+  if (
+    model.attentionType !== 'gqa' ||
+    ![64, 128].includes(headDim) ||
+    numHeads * headDim !== h ||
+    numHeads % numKvHeads !== 0 ||
+    numHeads < 2 * numKvHeads ||
+    numHeads > 16 * numKvHeads ||
+    h < 512 ||
+    h > 16384 ||
+    h % 128 !== 0 ||
+    f < 3 * h ||
+    f > 8 * h ||
+    f % 128 !== 0 ||
+    model.vocabSize > 256000
+  )
+    return false;
+  return true;
+}
+
+// CPU/CUDA_Host align each index tensor independently. The two lookup
+// destinations coexist with the original embedding inputs. A CPU block
+// also needs a residual and three wide FFN destinations. The 256–512
+// row prompt dominates the one-row decode within this geometry.
+export function hostPromptReservation(
+  model: DenseArchitecture,
+  mask: number,
+  rows: number,
+  cpuBlocks: boolean,
+  copies: 1 | 4,
+) {
+  const align = (n: number) => 32 * Math.ceil(n / 32);
+  const inputs = mask + 3 * (align(4 * rows) + align(8 * rows)) + 32;
+  const hidden = 4 * rows * model.hiddenDim;
+  if (cpuBlocks) return inputs + 5 * hidden + 12 * rows * model.intermediateSize;
+  return copies * (inputs + 2 * hidden) + 2 * hidden;
+}
 
 /** Simultaneous payloads for the dense, causal Llama/Qwen prompt graph at
  * ggml-org/llama.cpp 7b923e60af99239b876f33c192b736623ab573cf. Assume

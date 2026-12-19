@@ -144,9 +144,10 @@ test('quantized KV includes one rotation pair per block and a separate host tabl
 
 test('a fixed layer split checks host cache at every candidate context', () => {
   const layers = 8;
-  // Host reservation includes five hidden buffers and the aligned selector.
+  // Host graph, aligned selector, output and one FP16 attention worker.
+  const worker = 4 * (257 * 128 + 8192) + 64;
   const workspace = 512 * (2 * 8192 + 36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 4 * 128256;
-  const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32 + workspace;
+  const available = input + (layers * repeating) / 32 + (layers * 8192 * kv) / 32 + workspace + worker;
   const patch = {
     offloadLayers: layers,
     hostRamGB: 16,
@@ -188,7 +189,7 @@ test('a partial one-card transfer preserves both the CUDA profile and host reser
     assert.equal(next.status, 'oom');
     assert.deepEqual(next.hostMemory, sim.hostMemory);
     // The fixed 23 CPU blocks consume cache plus a host mask on each new page.
-    const fixed = input + (23 * repeating) / 32 + 512 * (36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 128256 * 4;
+    const fixed = input + (23 * repeating) / 32 + 512 * (36 + 4 * (5 * 4096 + 3 * 14336)) + 32 + 128256 * 4 + 164416;
     const limit = 256 * Math.floor((14.5 * GiB - fixed) / (256 * ((23 * kv) / 32 + 1024)));
     assert.equal(limit, 45568);
     assert.equal(next.maxSafeContextTokens, limit);
@@ -448,7 +449,7 @@ test('the last Q4 page, automatic CPU prefix and forced CPU use the same plan af
       assert.equal(sim.status === 'oom', blocks === 0 && contextLength === 78081);
       const nextPage = contextLength === 78081;
       const expectedHost = blocks === 32 ? (nextPage ? 8307864260 : 8298427076)
-        : blocks === 1 ? 751888715 : nextPage ? 432869203 : 432607059;
+        : blocks === 1 ? 751888715 + 8372288 : nextPage ? 432869203 : 432607059;
       assert.equal(sim.hostMemory?.requiredBytes, expectedHost);
       const args = sim.runCommand.split('\n').at(-1)!.split(' ');
       assert.equal(args[args.indexOf('-ngl') + 1], blocks === 0 ? '999' : blocks === 1 ? '32' : '0');

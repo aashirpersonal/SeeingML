@@ -18,7 +18,7 @@ import {
 } from '../inference/residentMemory';
 import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
 import {
-  llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, planSingleLlama, type SingleLlamaPlan,
+  llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, cpuLlamaLayout, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
 import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
@@ -394,6 +394,7 @@ export interface CpuFriendlyHint {
 export interface VramBreakdown {
   /** Capacity status is separate from whether this exact setup can be launched. */
   readonly unsupportedReason: string | null;
+  readonly cpuLlama: CpuLlamaPlan | null;
   readonly singleLlama: SingleLlamaPlan | null;
   readonly devicePlan: DevicePlan | null;
   readonly residentMemory: ResidentMemory | null;
@@ -2554,6 +2555,7 @@ function buildRunCommand(
   },
   devicePlan?: DevicePlan | null,
   singleLlama?: SingleLlamaPlan | null,
+  cpuLlama?: CpuLlamaPlan | null,
 ): { label: string; command: string } {
   const repo = model.hfRepoId ?? `<org/${model.id}>`;
   const ollamaTag = model.ollamaTag ?? model.id;
@@ -2638,6 +2640,13 @@ function buildRunCommand(
   const quantTag = state.quantId.toUpperCase();
 
   // Pure CPU + System RAM inference (single node OR distributed mini-PC CPU cluster)
+  if (cpuLlama) {
+    const { note, target } = fixedLlamaModel(model.id, quantTag, model.gguf?.filename);
+    return {
+      label: 'llama.cpp CPU-Only Command',
+      command: `${note}llama-cli ${target} -ngl 0${fixedLlamaFlags(0)} -c ${state.contextLength}${kvFlag} -fa on`,
+    };
+  }
   if (gpu.isCpuOnly) {
     const dioFlag = ssdOffloadedTableGB > 0 ? ' --load-mode dio --lazy-mode on' : '';
     const dioNote =
@@ -2938,13 +2947,15 @@ function computeCpuFriendlyHint(
     true,
   );
   const gpuOnlyCurrentQuant = isGpuOnlyQuant(state.quantId);
-  const currentWeightsGB = computeInferenceWeightBuckets(model, state.quantId).totalWeightsGB;
+  const currentWeights = computeInferenceWeightBuckets(model, state.quantId);
   const q4Calc = computeInferenceWeightBuckets(model, 'q4_k_m');
   const q4Bpw = q4Calc.effectiveBpw;
-  const q4WeightsGB = q4Calc.totalWeightsGB;
-
-  const currentRamGB = currentWeightsGB + kvCacheGB + cpuRuntimeGB;
-  const q4RamGB = q4WeightsGB + kvCacheGB + cpuRuntimeGB;
+  const ramAt = (weights: WeightBuckets) => {
+    const layout = state.batchSize === 1 ? cpuLlamaLayout(model, weights, state.kvPrecisionId) : null;
+    return layout ? layout.requiredAt(state.contextLength) / GIB : weights.totalWeightsGB + kvCacheGB + cpuRuntimeGB;
+  };
+  const currentRamGB = ramAt(currentWeights);
+  const q4RamGB = ramAt(q4Calc);
 
   const cpu16 = getGpuPreset('cpu-ram-16');
   const cpu32 = getGpuPreset('cpu-ram-32');
@@ -3363,7 +3374,12 @@ function buildSmartFixes(
       }
     }
 
-    if (
+    if (gpu.isCpuOnly && hostShort && breakdown.maxVramContextTokens >= 256 &&
+        breakdown.maxVramContextTokens < state.contextLength) {
+      const limit = breakdown.maxVramContextTokens;
+      considerFix('host-context', () => `Trim context to ${limit} tokens`,
+        'Keep the current model and CPU RAM budget.', { contextLength: limit });
+    } else if (
       breakdown.maxVramContextTokens >= 1024 &&
       breakdown.maxVramContextTokens < state.contextLength
     ) {
@@ -3431,7 +3447,7 @@ function buildSmartFixes(
         considerFix(
           `gpus-${nextCount}`,
           (sim) => `Use ${nextCount}x ${gpu.shortName} (${sim.usableGpuCapacityGB} GB)`,
-          gpu.isAppleSilicon
+          gpu.isCpuOnly ? 'Distribute the model across CPU nodes with RPC.' : gpu.isAppleSilicon
             ? gpu.clusterLinkLabel ?? 'RDMA / Thunderbolt cluster'
             : gpu.id === 'dgx-spark-128'
               ? 'ConnectX-7 / 200G QSFP DGX Spark cluster'
@@ -4279,6 +4295,15 @@ function calculateVramBreakdownInternal(
     denseComparisonTokPerSec = null;
   }
   const hostGiB = state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null;
+  // A Lab CPU link carries the OS reserve against that same RAM pool.
+  // Ignore a stale host field when the selected CPU capacity has changed.
+  const cpuCapacity = gpu.id === 'custom' && gpu.vramGB === state.hostRamGB &&
+      state.hostReserveGiB !== undefined && hostGiB !== null ? hostGiB : gpu.vramGB * cap.ratio;
+  const cpuLlama = state.mode === 'inference' && gpu.isCpuOnly && effectiveGpuCount === 1 &&
+    state.runtime === 'llamacpp' && state.batchSize === 1 && !unsupportedReason &&
+    !ssdOffloadedTableGB && inferenceWeights
+    ? planCpuLlama(model, inferenceWeights, state.kvPrecisionId, state.contextLength, cpuCapacity)
+    : null;
   const singleLlama = budget?.pool === 'discrete' && state.runtime === 'llamacpp' &&
     state.batchSize === 1 && !unsupportedReason && !ssdOffloadedTableGB && inferenceWeights
     ? planSingleLlama({
@@ -4300,7 +4325,15 @@ function calculateVramBreakdownInternal(
         prefixShare: effectivePrefixShare, utilization: state.gpuMemUtil, hostGiB,
       })
     : null;
-  if (singleLlama) {
+  if (cpuLlama) {
+    cap.usableGB = cpuLlama.host.usableBytes! / GIB;
+    cap.ratio = cap.usableGB / gpu.vramGB;
+    gpuWeightsGB = cpuLlama.host.weightsBytes / GIB;
+    kvCacheGB = vramKvGB = cpuLlama.host.cacheBytes / GIB;
+    runtimeOverheadGB = activationsAndRuntimeGB = cpuLlama.host.workspaceBytes / GIB;
+    requiredHostRamGB = cpuLlama.host.requiredBytes / GIB;
+    ramOffloadGB = 0;
+  } else if (singleLlama) {
     const { allocations } = singleLlama.memory;
     gpuWeightsGB = allocations.weightsBytes / GIB;
     kvCacheGB = singleLlama.blockCacheBytes / GIB;
@@ -4340,7 +4373,7 @@ function calculateVramBreakdownInternal(
 
   const fixedSplit = budget && !gpu.isUnified && !model.isMoE && !offloadedTableGB &&
     !formatError && (clampedOffload > 0 || hypothetical);
-  const hostMemory = singleLlama ? singleLlama.host : devicePlan ? devicePlan.host : fixedSplit
+  const hostMemory = cpuLlama ? cpuLlama.host : singleLlama ? singleLlama.host : devicePlan ? devicePlan.host : fixedSplit
     ? evaluateHostMemory(
         hostGiB,
         ramOffloadGB - ramStreamedKvGB,
@@ -4387,7 +4420,7 @@ function calculateVramBreakdownInternal(
         ? nonExpertWeightsGB + runtimeOverheadGB + vramReserveGB + minExpertCacheFloorGB
         : nonExpertWeightsGB + runtimeOverheadGB
       : gpuWeightsGB + runtimeOverheadGB;
-  const maxVramContextTokens = boardError || artifactError ? 0 : singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
+  const maxVramContextTokens = boardError || artifactError ? 0 : cpuLlama ? cpuLlama.maxContext : singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
     ? splitContextLimit({
         ceiling: Math.max(1048576, model.maxContext),
         deviceBytes: budget.usableBytes,
@@ -4425,7 +4458,7 @@ function calculateVramBreakdownInternal(
     state.mode === 'inference'
       ? computeFixedSsmStateGB(model, state.batchSize)
       : 0;
-  const kvPer1kTokensGB = singleLlama || devicePlan?.kind === 'layer'
+  const kvPer1kTokensGB = cpuLlama || singleLlama || devicePlan?.kind === 'layer'
     ? llamaCacheLayout(model, state.kvPrecisionId).tokenPerLayer * model.layers * 1024 / GIB
     : state.mode === 'inference'
       ? Math.max(
@@ -4482,7 +4515,7 @@ function calculateVramBreakdownInternal(
     ? gpu.shortName
     : `${effectiveGpuCount}x ${gpu.shortName}`;
   const capLabel = gpu.isCpuOnly
-    ? `${cap.usableGB} GiB usable of ${cap.rawGB} GiB system RAM`
+    ? `${round2(cap.usableGB)} GiB usable of ${cap.rawGB} GiB system RAM`
     : gpu.isUnified
       ? `${round2(cap.usableGB)} GiB usable of ${cap.rawGB} GiB unified`
       : `${round2(cap.usableGB)} GiB`;
@@ -4703,6 +4736,7 @@ function calculateVramBreakdownInternal(
       : undefined,
     devicePlan,
     singleLlama,
+    cpuLlama,
   );
   const cloudCostPerHr = gpu.cloudUsdPerHr ? round2(gpu.cloudUsdPerHr * effectiveGpuCount) : null;
   const sparseTableOffloadUnsupportedOnUnified = Boolean(gpu.isUnified) && sparseTableGB > 0;
@@ -4777,6 +4811,7 @@ function calculateVramBreakdownInternal(
     trainableParamsM: round2(trainableParamsM),
     devicePlan,
     singleLlama,
+    cpuLlama,
     residentMemory,
     hostMemory,
     totalVramGB: roundedTotalVramGB,
@@ -4858,7 +4893,7 @@ export function buildContextCliffSeries(
           ? [2048, 8192, 32768, 65536, 131072, 196608, 262144]
           : [2048, 4096, 8192, 16384, 32768, 49152, 65536, 98304, 131072];
 
-  const weightsFloorGB = breakdown.devicePlan ? breakdown.devicePlan.weightsBytes / GIB : breakdown.residentMemory
+  const weightsFloorGB = breakdown.cpuLlama ? breakdown.cpuLlama.host.weightsBytes / GIB : breakdown.devicePlan ? breakdown.devicePlan.weightsBytes / GIB : breakdown.residentMemory
     ? breakdown.residentMemory.allocations.weightsBytes / GIB
     : round2(
         state.mode === 'inference' && breakdown.isMoeStreamingMode
@@ -4877,12 +4912,17 @@ export function buildContextCliffSeries(
     (state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm');
   const kvOverheadMultiplier = breakdown.tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
 
-  const layerLayout = breakdown.singleLlama || breakdown.devicePlan?.kind === 'layer'
+  // A matching architecture comparison represents the active CPU layout,
+  // including its page rounding and rotation tables.
+  const sameCpuAttention = breakdown.cpuLlama ? model.attentionType : null;
+  const layerLayout = breakdown.cpuLlama || breakdown.singleLlama || breakdown.devicePlan?.kind === 'layer'
     ? llamaCacheLayout(model, state.kvPrecisionId) : null;
   const shards = breakdown.singleLlama?.workspace.devices ?? breakdown.devicePlan?.workspace?.devices ?? [];
   const points: ContextCliffPoint[] = sampleContexts.map((ctx) => {
     if (state.mode === 'inference') {
-      const runtimeGB = layerLayout
+      const runtimeGB = breakdown.cpuLlama
+        ? planLlamaWorkspace(model, ctx, 0.25, [], true, breakdown.cpuLlama.profile).host.totalBytes / GIB
+        : layerLayout
         ? planLlamaWorkspace(model, ctx, getInferenceEngine(state.runtime).vramRuntimeOverheadGB, shards).deviceBytes / GIB
         : estimateInferenceRuntimeGB(
         model,
@@ -4900,7 +4940,9 @@ export function buildContextCliffSeries(
         state.kvStreaming
           ? Math.min(ctx, STRATA_KV_RESIDENT_TOKENS)
           : ctx;
-      const activeKv = layerLayout
+      const activeKv = breakdown.cpuLlama && layerLayout
+        ? (layerLayout.hostTables + model.layers * layerLayout.perLayerAt(ctx)) / GIB
+        : layerLayout
         ? layerLayout.perLayerAt(ctx, usesPaddedBuffers(gpu)) * (breakdown.singleLlama?.gpuLayers ?? (model.layers - (breakdown.devicePlan?.hostLayers ?? 0))) / GIB
         : computeKvCacheGB(
           model,
@@ -4950,8 +4992,8 @@ export function buildContextCliffSeries(
         label: formatContextLabel(ctx),
         weightsFloorGB,
         activeTotalGB: round2(weightsFloorGB + runtimeGB + activeKv),
-        mhaTotalGB: round2(weightsFloorGB + runtimeGB + mhaKv),
-        gqaTotalGB: round2(weightsFloorGB + runtimeGB + gqaKv),
+        mhaTotalGB: round2(weightsFloorGB + runtimeGB + (sameCpuAttention === 'mha' ? activeKv : mhaKv)),
+        gqaTotalGB: round2(weightsFloorGB + runtimeGB + (sameCpuAttention === 'gqa' ? activeKv : gqaKv)),
         mlaTotalGB: round2(weightsFloorGB + runtimeGB + mlaKv),
       };
     }
@@ -5037,7 +5079,7 @@ export function buildContextCliffSeries(
 
   // The active curve and the verdict refer to the same evaluated setup.
   const activeCliffTokens = breakdown.maxVramContextTokens;
-  const mhaCliffTokens = solveMaxContextForCapacity(
+  const mhaCliffTokens = sameCpuAttention === 'mha' ? activeCliffTokens : solveMaxContextForCapacity(
     state,
     model,
     gpu,
@@ -5049,7 +5091,7 @@ export function buildContextCliffSeries(
     'mha',
     false,
   );
-  const gqaCliffTokens = solveMaxContextForCapacity(
+  const gqaCliffTokens = sameCpuAttention === 'gqa' ? activeCliffTokens : solveMaxContextForCapacity(
     state,
     model,
     gpu,

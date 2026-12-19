@@ -32,6 +32,18 @@ interface WeightProfile {
   readonly routedExpertsNativeGB?: number;
 }
 
+// Project activation conversion from the recipe family, never from average bpw.
+const nominalCpuTypes = new Map<string, number>([
+  ['fp16', 1],
+  ['q8_0', 8],
+  ['q2_k', 10],
+  ['q3_k_m', 11],
+  ['q4_k_m', 12],
+  ['q5_k_m', 13],
+  ['q6_k', 14],
+  ['iq2_s', 22],
+]);
+
 interface StorageFormat {
   readonly id: string;
   readonly shortLabel: string;
@@ -42,6 +54,8 @@ interface StorageFormat {
 export interface WeightBuckets {
   /** Assumed quantized norm consumers for a nominal dense GGUF recipe only. */
   readonly nominalNormScratch?: boolean;
+  /** Representative GGML projection type. An imported directory takes precedence. */
+  readonly nominalCpuType?: number;
   readonly gguf?: GgufInventory;
   readonly totalWeightsGB: number;
   /** One token matrix only. Excludes any separate output head and auxiliary tensors. */
@@ -335,6 +349,7 @@ export function estimateWeights(
   const nonExpertActiveBpw = isSub4GgufMoE ? 4.8 : quant.bpw;
 
   return {
+    nominalCpuType: nominalCpuTypes.get(quant.id),
     nominalNormScratch: isGguf ? true : quant.id === 'fp16' ? false : undefined,
     totalWeightsGB,
     inputEmbeddingGB:

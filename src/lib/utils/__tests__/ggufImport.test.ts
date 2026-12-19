@@ -3,6 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { planCpuLlama } from '../../inference/llamaLayers';
+import { cpuExecution, cpuExecutionProfile } from '../../inference/llamaCpu';
 import { modelFromGguf } from '../../inference/ggufModel';
 import { readGgufHeader } from '../../inference/ggufReader';
 import { tensorPaddingBytes, usesPaddedBuffers } from '../../inference/llamaAllocation';
@@ -715,6 +717,37 @@ test('an output-only GPU has no cache or shared rotation frequencies', async (t)
     4 * (512 * (8192 * 2 + 20 + 4 * 896) + 4) + 512 * 8 * 896);
 });
 
+test('matrix directory controls CPU conversion and conditional tied-head copies', async (t) => {
+  hub(t);
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const model = resolveModel('custom', spec);
+  const weights = computeInferenceWeightBuckets(model, 'q8_0');
+  assert.deepEqual(weights.gguf?.cpuMatrices?.blocks[0], [8, 8, 8, 8, 8, 8, 8]);
+  const dispatch = { batchThreads: 4, decodeThreads: 2, blas: true, kernel: 'neon-repack' } as const;
+  const profile = cpuExecutionProfile(model, weights, 'fp16', 24)!;
+  const packed = cpuExecution(profile, 512, dispatch)!;
+  assert.equal(packed.source, 'directory');
+  assert.equal(packed.extraWeightBytes, 144_643_072);
+  assert.equal(packed.workerBytes, (4864 * 512 * 34) / 32 + 4 * 64);
+  assert.equal(packed.blasBytes, 0);
+  const cpu = planCpuLlama(model, weights, 'fp16', 8192, 2, dispatch)!;
+  assert.equal(cpu.host.weightsBytes, weights.totalWeightsGB * GiB + 144_643_072);
+  const exact = planCpuLlama(model, weights, 'fp16', 8192, cpu.host.requiredBytes / GiB, dispatch)!;
+  assert.equal(exact.maxContext, 8192);
+  assert.equal(exact.host.marginBytes, 0);
+  assert.equal(planCpuLlama(model, weights, 'fp16', 8193,
+    cpu.host.requiredBytes / GiB, dispatch)?.host.status, 'oom');
+  const plain = cpuExecution(profile, 512, { ...dispatch, kernel: 'plain' })!;
+  assert.equal(plain.extraWeightBytes, 0);
+  assert.equal(plain.blasBytes, 4 * 896 * 4864);
+  const mixed = { ...weights, gguf: inventory({ mixedQwen: true }) };
+  assert.deepEqual(mixed.gguf.cpuMatrices?.blocks[0], [6, 6, 8, 6, 6, 6, 14]);
+  const prefix = cpuExecutionProfile(model, mixed, 'q4', 1)!;
+  const avx = cpuExecution(prefix, 512, { ...dispatch, blas: false, kernel: 'avx2-repack' })!;
+  assert.equal(avx.workerBytes, (4864 * 512 * 292) / 256 + 64 + 4 * (524288 + 64));
+  assert.equal(cpuExecution(prefix, 512, dispatch)?.extraWeightBytes, 0);
+});
+
 test('the offload verdict distinguishes layer payload from total host or shared memory', async (t) => {
   hub(t);
   const { spec } = await fetchHuggingFaceConfig(repo);
@@ -723,7 +756,7 @@ test('the offload verdict distinguishes layer payload from total host or shared 
   assert.equal(result.displayOffloadedLayersGB, 0.16);
   assert.equal(
     result.hostMemory?.workspaceBytes,
-    512 * (8192 * 2 + 36 + 4 * (5 * 896 + 3 * 4864)) + 32 + 151936 * 4,
+    512 * (8192 * 2 + 36 + 4 * (5 * 896 + 3 * 4864)) + 32 + 151936 * 4 + (4864 * 512 * 34) / 32 + 64,
   );
   assert.match(result.verdict, /11 CPU layers, 0.37 GiB total host RAM/);
   const shared = calculateVramBreakdown({ ...base, gpuId: 'mac-mini-m4-24' });

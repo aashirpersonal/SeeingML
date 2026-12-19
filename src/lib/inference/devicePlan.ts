@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { cpuExecutionProfile } from './llamaCpu';
 import { cudaPromptProfile } from './llamaCudaGraph';
 import {
   type DenseArchitecture as Architecture,
@@ -337,9 +338,12 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
           ? llamaKvConversionPerCell(model, req.precision, devices[i].gpu)
           : 0,
       }));
+  const cpuProfile = layerCache
+    ? cpuExecutionProfile(model, weights, req.precision, hostLayers)
+    : null;
   const workspaceAt = (n: number) => {
     const detail = layerCache
-      ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, placement)
+      ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, placement, true, cpuProfile)
       : null;
     const total =
       detail?.deviceBytes ??
