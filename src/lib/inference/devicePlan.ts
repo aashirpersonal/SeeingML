@@ -23,13 +23,15 @@ import { llamaWeightLayout, llamaCacheLayout, llamaPlanIssue } from './llamaLaye
 import {
   llamaCacheLength,
   llamaWorkspaceAllowance,
+  llamaKvConversionPerCell,
+  type LlamaGpu,
   planLlamaWorkspace,
   type LlamaWorkspace,
 } from './llamaWorkspace';
 import { usesPaddedBuffers } from './llamaAllocation';
 
 interface Device {
-  readonly gpu?: { readonly id: string; readonly vendor: string };
+  readonly gpu?: LlamaGpu;
   readonly slotIndex: number;
   readonly rawVramGB: number;
   readonly osReserveGB: number;
@@ -253,9 +255,19 @@ export function planDenseDevices(req: Request): DevicePlan | null {
         output,
       );
 
+  // A mixed-vendor launch uses Vulkan on the entire selected subset.
+  const padded =
+    !tensor &&
+    devices.every((d) => usesPaddedBuffers(d.gpu) && d.gpu?.vendor === devices[0].gpu?.vendor);
+  const placement = counts.map((layerCount, i) => ({
+    layerCount,
+    conversionBytesPerCell: padded
+      ? llamaKvConversionPerCell(model, req.precision, devices[i].gpu)
+      : 0,
+  }));
   const workspaceAt = (n: number) => {
     const detail = layerCache
-      ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, counts)
+      ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, placement)
       : null;
     const total =
       detail?.deviceBytes ??
@@ -283,10 +295,6 @@ export function planDenseDevices(req: Request): DevicePlan | null {
 
   // Freeze placement before searching. Increasing the context cannot silently
   // move a block, drop a device or change a command.
-  // A mixed-vendor launch uses Vulkan on the entire selected subset.
-  const padded =
-    !tensor &&
-    devices.every((d) => usesPaddedBuffers(d.gpu) && d.gpu?.vendor === devices[0].gpu?.vendor);
   let start = 0;
   const shards = devices.map((d, i) => {
     const first = start;

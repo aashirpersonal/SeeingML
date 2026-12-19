@@ -139,6 +139,14 @@ export function buildRigCalculatorLink(
         ],
       };
     }
+    if (!standard && sim.singleLlama?.workspace.devices[0]?.kvConversionBytes) {
+      return {
+        url: null,
+        differences: [
+          'Keep this setup in the Lab. A generic GPU link would lose the CUDA cache conversion budget.',
+        ],
+      };
+    }
     if (sim.devicePlan && (!standard || sim.excludedSlotIndices.length)) {
       return {
         url: null,

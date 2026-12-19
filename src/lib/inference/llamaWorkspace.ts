@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import type { DenseArchitecture } from './cache';
+import { kvElementsPerTokenPerLayer, type DenseArchitecture, type KvPrecisionId } from './cache';
 import { GIB } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
 
@@ -46,22 +46,56 @@ function executor(
   };
 }
 
+export interface LlamaGpu {
+  readonly id: string;
+  readonly vendor: string;
+  readonly computeCapability?: string;
+}
+
+// Native CUDA tensor-core prefill, ordinary equal-width K/V and no indexed
+// bias. At the CLI's 256+ prompt rows, Volta and later select MMA_F16.
+// ggml-cuda.cu:1430-1436, fattn.cu:845-854,949-999,1051-1088 and
+// fattn-common.cuh:84-114 append one FP16 copy of each non-F16 cache to
+// the attention result. CPU, other kernels and unknown devices are unpriced.
+export function llamaKvConversionPerCell(
+  model: DenseArchitecture,
+  precision: KvPrecisionId,
+  gpu?: LlamaGpu,
+) {
+  if (
+    gpu?.vendor !== 'nvidia' ||
+    gpu.id === 'custom' ||
+    !/^sm_\d+$/.test(gpu.computeCapability ?? '') ||
+    Number(gpu.computeCapability?.slice(3)) < 70 ||
+    (precision !== 'q4' && precision !== 'q8') ||
+    ![64, 96, 128, 256].includes(model.headDim)
+  )
+    return 0;
+  return 2 * kvElementsPerTokenPerLayer(model);
+}
+
+interface WorkspaceShard {
+  readonly layerCount: number;
+  readonly conversionBytesPerCell: number;
+}
+
 /** Conditional live tensor payloads in bytes. Assumes ordinary dense gated
  * Llama/Qwen blocks, FP32 activations and local attention on each executor.
  * A proxy for other dense profiles or backends. Fusion, allocator rounding,
  * staging and driver allocations preclude a process peak guarantee.
- * gpuLayers lists repeating blocks in execution order, including a possible
+ * shards lists repeating blocks in execution order, including a possible
  * output-only last GPU. An empty list means the fixed -ngl 0 fallback. */
 export function planLlamaWorkspace(
   model: DenseArchitecture,
   length: number,
   baseGiB: number,
-  gpuLayers: readonly number[],
+  shards: readonly WorkspaceShard[],
 ) {
   const { hiddenDim: h, intermediateSize: f, vocabSize: vocab } = model;
   const batchTokens = Math.min(length, LLAMA_BATCH);
   const u = Math.min(batchTokens, LLAMA_UBATCH);
-  const maskBytes = 2 * llamaCacheLength(length) * u;
+  const cells = llamaCacheLength(length);
+  const maskBytes = 2 * cells * u;
 
   // server-context.cpp:50-69,1250-1253 and common/speculative.cpp:3349-3358
   // cap prompt outputs at one for this CLI. src/llama-context.cpp:2870-2955
@@ -83,20 +117,20 @@ export function planLlamaWorkspace(
   const attentionBytes = maskBytes + 4 * u * (h + 2 * model.numHeads * model.headDim);
   const ffnRowBytes = 4 * Math.max(h + 3 * f, 2 * h + 2 * f);
   const feedForwardBytes = maskBytes + u * ffnRowBytes;
-  const floor = (blocks: number, output: boolean, finalBlock = output) =>
+  const floor = (blocks: number, output: boolean, finalBlock: boolean, conversion: number) =>
     Math.max(
-      blocks ? attentionBytes : 0,
+      blocks ? attentionBytes + conversion : 0,
       blocks > Number(finalBlock) ? feedForwardBytes : blocks ? ffnRowBytes : 0,
       output ? projectionBytes : 0,
     );
 
-  const count = gpuLayers.length;
+  const count = shards.length;
   const base = baseGiB * GIB;
   const allowance = llamaWorkspaceAllowance(model, length, count, baseGiB);
   const variable = allowance - count * base;
   let end = 0;
   let previous = 0;
-  const devices = gpuLayers.map((blocks, i) => {
+  const devices = shards.map(({ layerCount: blocks, conversionBytesPerCell }, i) => {
     // The single-card policy retains the whole scratch budget on partial
     // offload. Split plans round at cumulative boundaries to conserve bytes.
     end += blocks;
@@ -107,12 +141,19 @@ export function planLlamaWorkspace(
     const runtime = Math.round(base * (i + 1)) - Math.round(base * i);
     // An output-only last GPU leaves the final transformer block on its predecessor.
     const output = i === count - 1;
-    return executor(runtime, local, floor(blocks, output, output || end === model.layers));
+    const kvConversionBytes = blocks ? cells * conversionBytesPerCell : 0;
+    const graph = floor(blocks, output, output || end === model.layers, kvConversionBytes);
+    return {
+      layerCount: blocks,
+      conversionBytesPerCell,
+      kvConversionBytes,
+      ...executor(runtime, local, graph),
+    };
   });
   const host = executor(
     count ? 0 : Math.round(0.25 * GIB),
     count ? 0 : llamaWorkspaceAllowance(model, length, 1, 0.25),
-    Math.max(hostInputBytes, floor(model.layers - end, count === 0)),
+    Math.max(hostInputBytes, floor(model.layers - end, count === 0, count === 0, 0)),
     hostOutputBytes,
   );
   return {

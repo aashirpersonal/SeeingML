@@ -4272,7 +4272,7 @@ function calculateVramBreakdownInternal(
   const singleLlama = budget?.pool === 'discrete' && state.runtime === 'llamacpp' &&
     state.batchSize === 1 && !unsupportedReason && !ssdOffloadedTableGB && inferenceWeights
     ? planSingleLlama({
-        padded: usesPaddedBuffers(gpu),
+        gpu,
         model, weights: inferenceWeights, budget, hostGiB, contextLength: state.contextLength,
         precision: state.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, hostLayers: clampedOffload,
       })
@@ -4862,13 +4862,11 @@ export function buildContextCliffSeries(
 
   const layerLayout = breakdown.singleLlama || breakdown.devicePlan?.kind === 'layer'
     ? llamaCacheLayout(model, state.kvPrecisionId) : null;
-  const layerCounts = breakdown.singleLlama
-    ? (breakdown.singleLlama.gpuLayers ? [breakdown.singleLlama.gpuLayers] : [])
-    : breakdown.devicePlan?.devices.map((d) => d.layerCount) ?? [];
+  const shards = breakdown.singleLlama?.workspace.devices ?? breakdown.devicePlan?.workspace?.devices ?? [];
   const points: ContextCliffPoint[] = sampleContexts.map((ctx) => {
     if (state.mode === 'inference') {
       const runtimeGB = layerLayout
-        ? planLlamaWorkspace(model, ctx, getInferenceEngine(state.runtime).vramRuntimeOverheadGB, layerCounts).deviceBytes / GIB
+        ? planLlamaWorkspace(model, ctx, getInferenceEngine(state.runtime).vramRuntimeOverheadGB, shards).deviceBytes / GIB
         : estimateInferenceRuntimeGB(
         model,
         ctx,

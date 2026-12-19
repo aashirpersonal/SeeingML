@@ -8,7 +8,7 @@ import {
   type DenseArchitecture,
   uniformAttention,
 } from './cache';
-import { tensorPaddingBytes } from './llamaAllocation';
+import { tensorPaddingBytes, usesPaddedBuffers } from './llamaAllocation';
 import { evaluateHostMemory } from './hostMemory';
 import {
   GIB,
@@ -17,7 +17,13 @@ import {
   type DeviceBudget,
 } from './residentMemory';
 import type { WeightBuckets } from './weights';
-import { llamaCacheLength, planLlamaWorkspace, LLAMA_UBATCH } from './llamaWorkspace';
+import {
+  llamaCacheLength,
+  llamaKvConversionPerCell,
+  planLlamaWorkspace,
+  LLAMA_UBATCH,
+  type LlamaGpu,
+} from './llamaWorkspace';
 
 export function llamaPlanIssue(model: DenseArchitecture, precision?: KvPrecisionId) {
   if (
@@ -98,7 +104,7 @@ interface SingleRequest {
   readonly contextLength: number;
   readonly precision: KvPrecisionId;
   readonly baseGiB: number;
-  readonly padded: boolean;
+  readonly gpu: LlamaGpu;
   readonly hostLayers: number | 'auto';
 }
 
@@ -124,23 +130,26 @@ export function planSingleLlama(req: SingleRequest) {
   const w = llamaWeightLayout(weights, model.tieWordEmbeddings);
   if (!Number.isSafeInteger(w.total) || w.repeating <= 0 || w.repeating > w.total) return null;
   const cache = llamaCacheLayout(model, req.precision);
+  const padded = usesPaddedBuffers(req.gpu);
+  const conversionBytesPerCell = llamaKvConversionPerCell(model, req.precision, req.gpu);
   const blocks = model.layers;
   const prefix = (k: number) =>
     weights.gguf?.blockOffsets[k] ?? Math.round((w.repeating * k) / blocks);
   const gpuWeights = (k: number) =>
     k === blocks
       ? 0
-      : w.shared +
-        w.output +
-        w.repeating -
-        prefix(k) +
-        (req.padded ? w.padding(k, blocks, true) : 0);
+      : w.shared + w.output + w.repeating - prefix(k) + (padded ? w.padding(k, blocks, true) : 0);
   const workspaceAt = (k: number, n: number) =>
-    planLlamaWorkspace(model, n, baseGiB, k === blocks ? [] : [blocks - k]);
+    planLlamaWorkspace(
+      model,
+      n,
+      baseGiB,
+      k === blocks ? [] : [{ layerCount: blocks - k, conversionBytesPerCell }],
+    );
   const gpuRequired = (k: number, n: number, work = workspaceAt(k, n)) =>
     k === blocks
       ? 0
-      : gpuWeights(k) + (blocks - k) * cache.perLayerAt(n, req.padded) + work.deviceBytes;
+      : gpuWeights(k) + (blocks - k) * cache.perLayerAt(n, padded) + work.deviceBytes;
   // Check exact bytes instead of rounding the overflow into a layer count.
   // Each additional CPU block removes its own KV as well as its weights.
   let low = 0,
@@ -169,7 +178,7 @@ export function planSingleLlama(req: SingleRequest) {
     budget,
     {
       weightsBytes: gpuWeights(cpu),
-      cacheBytes: gpu * cache.perLayerAt(contextLength, req.padded),
+      cacheBytes: gpu * cache.perLayerAt(contextLength, padded),
       workspaceBytes: workspace.deviceBytes,
     },
     host.requiredBytes,
@@ -200,7 +209,7 @@ export function planSingleLlama(req: SingleRequest) {
     inputBytes: w.input,
     // A generic device link cannot reproduce a backend-specific allocation.
     devicePaddingBytes:
-      req.padded && gpu > 0 ? w.padding(cpu, blocks, true) + gpu * cache.paddingPerLayer : 0,
+      padded && gpu > 0 ? w.padding(cpu, blocks, true) + gpu * cache.paddingPerLayer : 0,
     allocatedTokens: llamaCacheLength(contextLength),
     blockCacheBytes: cpu * cache.perLayerAt(contextLength) + memory.allocations.cacheBytes,
     gpuLayerFlag: llamaGpuLayerFlag(blocks, cpu),

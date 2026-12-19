@@ -9,6 +9,7 @@ import {
   buildContextCliffSeries,
   calculateVramBreakdown,
 } from '../llmVramEngine';
+import { buildRigCalculatorLink } from '../rigCalculatorLink';
 import { simulateRigRun } from '../rigPhysicsEngine';
 
 const model = MODEL_PRESETS.find((m) => m.id === 'llama-3.1-8b')!;
@@ -147,4 +148,87 @@ test('invalid custom output and feed-forward sizes cannot produce a fixed llama.
     assert.match(b.unsupportedReason ?? '', /dimensions/);
     assert.doesNotMatch(b.runCommand, /llama-cli /);
   }
+});
+
+test('quantized CUDA prompt attention reserves one temporary FP16 pair per executing device', () => {
+  const contextLength = 131072;
+  const conversion = contextLength * 2 * 8 * 128 * 2;
+  const attention = 2 * contextLength * 512 + 4 * 512 * 3 * 4096;
+  for (const kvPrecisionId of ['q4', 'q8'] as const)
+    for (const gpuCount of [1, 2]) {
+      const setup = { ...state, kvPrecisionId, gpuCount, contextLength };
+      const calc = calculateVramBreakdown(setup);
+      const w = calc.singleLlama?.workspace ?? calc.devicePlan!.workspace!;
+      const total = Math.round(gpuCount * 0.45 * GiB) + gpuCount * (conversion + attention);
+      assert.equal(w.deviceBytes, total);
+      assert.equal(w.host.totalBytes, input(contextLength, 512) + output);
+      for (const device of w.devices) {
+        assert.equal(device.kvConversionBytes, 536870912);
+        assert.equal(device.graphFloorBytes, attention + conversion);
+      }
+      const curve = buildContextCliffSeries(setup, calc);
+      const bytes = calc.devicePlan?.requiredBytes ?? calc.residentMemory!.requiredBytes;
+      assert.equal(curve.points.at(-1)?.activeTotalGB, Number((bytes / GiB).toFixed(2)));
+      const fp16 = calculateVramBreakdown({ ...setup, kvPrecisionId: 'fp16' });
+      const fw = fp16.singleLlama?.workspace ?? fp16.devicePlan!.workspace!;
+      assert.ok(fw.devices.every((d) => d.kvConversionBytes === 0));
+    }
+});
+
+test('CUDA conversion is local to the attention phase and disappears on CPU fallback', () => {
+  const base = { ...state, kvPrecisionId: 'q8' as const, contextLength: 8192 };
+  const mixed = calculateVramBreakdown({ ...base, offloadLayers: 31 }).singleLlama!.workspace;
+  assert.equal(mixed.devices[0].graphFloorBytes, 8192 * 512 * 2 + 512 * 4 * 3 * 4096 + 8192 * 4096);
+  assert.equal(mixed.host.graphFloorBytes, 8192 * 512 * 2 + 512 * 4 * (4096 + 3 * 14336));
+  const cpu = calculateVramBreakdown({ ...base, offloadLayers: 32 }).singleLlama!.workspace;
+  assert.equal(cpu.deviceBytes, 0);
+  assert.equal(cpu.host.graphFloorBytes, mixed.host.graphFloorBytes);
+  for (const gpuId of ['gtx-1080-ti-11', 'rx-7900-xtx-24', 'arc-a770-16', 'custom']) {
+    const w = calculateVramBreakdown({ ...base, gpuId }).singleLlama!.workspace;
+    assert.equal(w.devices[0].kvConversionBytes, 0);
+  }
+});
+
+test('Q4 conversion changes the last safe page for an 8 GiB RTX 4060', () => {
+  const setup = {
+    ...state,
+    gpuId: 'rtx-4060-8',
+    quantId: 'q4_k_m' as const,
+    kvPrecisionId: 'q4' as const,
+  };
+  const exact = calculateVramBreakdown({ ...setup, contextLength: 78848 });
+  const over = calculateVramBreakdown({ ...setup, contextLength: 78849 });
+  assert.equal(exact.maxSafeContextTokens, 78848);
+  assert.equal(exact.status, 'tight');
+  assert.equal(over.maxSafeContextTokens, 78848);
+  assert.equal(over.status, 'oom');
+  // Per page: 32 packed Q4 K/V pairs, one FP16 mask, one FP16 conversion pair.
+  const delta = 256 * ((32 * 2 * 8 * 128 * 18) / 32 + 2 * 512 + 4 * 8 * 128);
+  assert.equal(exact.residentMemory!.marginBytes, 4158509);
+  assert.equal(over.residentMemory!.marginBytes, 4158509 - delta);
+  assert.equal(over.singleLlama?.minimumHostLayers, 1);
+});
+
+test('a generic GPU link cannot silently lose CUDA conversion memory', () => {
+  const rig = {
+    gpus: [{ gpuId: 'rtx-4060-8', customBandwidthGBs: 300 }],
+    hostRamGB: 64,
+    cpuFamilyId: 'ryzen_7000_9000',
+    osEnv: 'linux_headless',
+    storageTier: 'nvme4',
+  } as const;
+  const lab = simulateRigRun(rig, model, {
+    engineId: 'llamacpp',
+    quantId: 'q4_k_m',
+    kvPrecisionId: 'q4',
+    batchSize: 1,
+    contextLength: 78848,
+    offloadMode: 'vram_only',
+    speculativeMode: 'off',
+  });
+  assert.equal(lab.singleLlama!.devicePaddingBytes, 0);
+  assert.equal(lab.maxSafeContextTokens, 78848);
+  const link = buildRigCalculatorLink(lab, rig, model.id);
+  assert.equal(link.url, null);
+  assert.match(link.differences.join(' '), /conversion/);
 });
