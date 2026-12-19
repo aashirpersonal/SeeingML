@@ -51,6 +51,7 @@ import {
   type SystemRamType,
   type VramBreakdown,
 } from '@lib/utils/llmVramEngine';
+import { llamaGpuLayerFlag } from '@lib/inference/llamaLayers';
 import { llamaExecutionFlag } from '@lib/utils/llamaLaunch';
 import { ResidentMemoryDetails } from './ResidentMemoryDetails';
 import { EmbedButton } from '@components/ui/EmbedButton';
@@ -3300,15 +3301,17 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ? '--cpu-moe'
                   : `--n-cpu-moe ${breakdown.moeOffloadLayersUsed}`;
               const showLlamaCliChip =
-                state.mode === 'inference' &&
+                !breakdown.unsupportedReason && state.mode === 'inference' &&
                 (state.runtime === 'llamacpp' || state.runtime === 'ollama') &&
                 (breakdown.offloadedTableGB > 0 || breakdown.isSsdTableActive || showMoeRow || showLayersRow);
               const ssdDioPreview = activeGpu.isUnified
                 ? `--load-mode dio --lazy-mode on ${otFlag}`
                 : `--load-mode dio --lazy-mode on`;
-              const layerFlags = breakdown.singleLlama
-                ? `-ngl ${breakdown.singleLlama.gpuLayerFlag} ${llamaExecutionFlag(breakdown.singleLlama.gpuLayers)}`
-                : `-ngl ${breakdown.resolvedModel.layers - state.offloadLayers}`;
+              const layers = breakdown.resolvedModel.layers;
+              const hostLayers = breakdown.singleLlama?.hostLayers ?? breakdown.devicePlan?.hostLayers;
+              const layerFlags = hostLayers !== undefined
+                ? `-ngl ${llamaGpuLayerFlag(layers, hostLayers)} ${llamaExecutionFlag(layers - hostLayers)}`
+                : `-ngl ${layers - state.offloadLayers}`;
               const cliPreview = breakdown.isSsdTableActive
                 ? ssdDioPreview
                 : showMoeRow && breakdown.offloadedTableGB > 0

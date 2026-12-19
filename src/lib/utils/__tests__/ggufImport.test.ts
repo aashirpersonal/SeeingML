@@ -270,6 +270,16 @@ for (const output of [false, true]) {
       assert.equal(dual.devicePlan?.host?.weightsBytes, 144_643_072);
       assert.deepEqual(split.devicePlan, dual.devicePlan);
       assert.equal(split.runCommand, dual.runCommand);
+
+      const prefix = { ...base, gpuCount: 2, gpuReserveGiB: undefined, gpuReservesGiB: [0.2, 0.15] };
+      const partial = calculateVramBreakdown({ ...prefix, offloadLayers: 23 });
+      assert.equal(partial.hostMemory?.weightsBytes, 144_643_072 + 23 * 15_853_056);
+      assert.equal(partial.devicePlan?.devices[1].memory.allocations.cacheBytes, 0);
+      assert.match(partial.runCommand, /-ngl 2 .*--tensor-split 1,1 .*--no-op-offload/);
+      const cpu = calculateVramBreakdown({ ...prefix, offloadLayers: 24 });
+      assert.equal(cpu.hostMemory?.weightsBytes, stored);
+      assert.equal(cpu.devicePlan?.requiredBytes, 0);
+      assert.match(cpu.runCommand, /--device none/);
     },
   );
 }

@@ -16,10 +16,10 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
-import { planDenseDevices, layerSplitUnits, tensorIssue, type DevicePlan } from '../inference/devicePlan';
-import { llamaPlanIssue, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
+import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
+import { llamaGpuLayerFlag, llamaPlanIssue, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
-import { estimateCacheBytes } from '../inference/cache';
+import { estimateCacheBytes, uniformAttention } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
@@ -539,6 +539,9 @@ function evaluateSingleEngineEligibility(
     if (issue && !reasons.includes(issue)) reasons.push(issue);
   }
   const hasUnifiedOnly = activeGpuSlots.every((s) => s.isUnified);
+  if (!hasUnifiedOnly && activeGpuSlots.some(s => s.isUnified)) {
+    reasons.push('A unified memory pool and discrete GPUs cannot share this local split estimate.');
+  }
   const hasApple = activeGpuSlots.every((s) => Boolean(s.gpu.isAppleSilicon));
   const hasBlackwell = activeGpuSlots.every(
     (s) => s.gpu.arch === 'blackwell' || s.gpu.arch === 'grace_blackwell',
@@ -2180,7 +2183,7 @@ export function buildRigCliCommand(opts: {
 
   // 11. llama.cpp (default universal engine)
   const splitFlag = opts.singleLlama ? fixedLlamaFlags(opts.singleLlama.gpuLayers)
-    : opts.fixedLayerPlan && tensorSplitArg ? fixedLlamaFlags(model.layers, tensorSplitArg)
+    : opts.fixedLayerPlan ? fixedLlamaFlags(model.layers - offloadLayersUsed, tensorSplitArg ?? undefined)
     : tensorSplitArg ? ` --tensor-split ${tensorSplitArg}` : '';
   const mainGpuIndex = visibleDevicesPrefix ? 0 : usedSlotIndices[0];
   const mainGpuFlag =
@@ -2197,9 +2200,10 @@ export function buildRigCliCommand(opts: {
 
   if (resolvedOffloadMode === 'cpu_only') {
     const dioFlag = ssdOffloadedTableGB > 0 ? ' --load-mode dio --lazy-mode on' : '';
+    const cpuFlags = splitFlag || ` ${llamaExecutionFlag(0)} -t $(nproc)`;
     return {
       label: 'llama.cpp CPU-Only Command',
-      command: `${note}llama-cli ${target} -ngl 0${opts.singleLlama ? splitFlag : ` ${llamaExecutionFlag(0)} -t $(nproc)`}${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+      command: `${note}llama-cli ${target} -ngl 0${cpuFlags}${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2227,7 +2231,9 @@ export function buildRigCliCommand(opts: {
   }
 
   const gpuLayers = Math.max(0, model.layers - offloadLayersUsed);
-  const nglFlag = opts.singleLlama?.gpuLayerFlag ?? (offloadLayersUsed === 0 ? '999' : String(gpuLayers));
+  const nglFlag = opts.singleLlama?.gpuLayerFlag ?? (opts.fixedLayerPlan
+    ? llamaGpuLayerFlag(model.layers, offloadLayersUsed)
+    : offloadLayersUsed === 0 ? '999' : String(gpuLayers));
   const moeFlag =
     resolvedOffloadMode === 'moe_cpu_offload' && moeOffloadLayersUsed > 0
       ? moeOffloadLayersUsed >= model.layers
@@ -3406,6 +3412,23 @@ export function simulateRigRun(
     );
   }
 
+  // Choose a CPU prefix against individual GPU budgets before the legacy
+  // pooled overflow heuristic can place weights without their KV cache.
+  const splitRequest = topology.activeGpuSlots.length > 1 && !topology.isUnifiedRig &&
+    !topology.isCpuOnlyRig && fullRigEligibility.eligible && fullRigEligibility.fullMultiGpuSpanEligible &&
+    engine.id === 'llamacpp' && batchSize === 1 && effectiveSpecMode === 'off' &&
+    !unsupportedFormat && !canStreamKv && uniformAttention(model) && !buckets.sparseTableGB
+    ? {
+        model, weights: buckets, devices: topology.activeGpuSlots, engine, contextLength, batchSize,
+        precision: config.kvPrecisionId, prefixShare: effectivePrefixShare,
+        utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
+      }
+    : null;
+  let mixedPlan = !splitRequest ? null
+    : resolvedOffloadMode === 'cpu_only' ? planDenseDevices({ ...splitRequest, hostLayers: model.layers })
+    : resolvedOffloadMode === 'layer_offload' ? autoLlamaSplit(splitRequest, forceAllGpus)
+    : null;
+
   // 6. Memory Tiering & Packing
   let offloadedTableGB = 0;
   let ssdOffloadedTableGB = 0;
@@ -3458,23 +3481,41 @@ export function simulateRigRun(
   let kvCacheGB = initialKvGB;
   let placement: PackedPlacement;
 
-  if (resolvedOffloadMode === 'cpu_only') {
+  const cpuPlacement = (): PackedPlacement => ({
+    usedSlots: [],
+    excludedSlots: topology.activeGpuSlots,
+    fastSubsetActive: false,
+    allocations: [],
+    tensorSplitPcts: [],
+    tensorSplitArg: null,
+    rawHarmonicBwGBs: 0,
+    effectiveHarmonicBwGiBs: 0,
+  });
+  const packSplit = (plan: DevicePlan) => {
+    offloadLayersUsed = plan.hostLayers;
+    if (plan.hostLayers === model.layers) {
+      resolvedOffloadMode = 'cpu_only';
+      return cpuPlacement();
+    }
+    resolvedOffloadMode = plan.hostLayers ? 'layer_offload' : 'vram_only';
+    coldExpertsGB = (buckets.gguf?.blockOffsets[offloadLayersUsed] ??
+      Math.round(buckets.transformerLayersGB * GIB * offloadLayersUsed / model.layers)) / GIB;
+    // Preserve original slot order and membership. applyDevicePlan replaces
+    // provisional shares with checked allocations before reporting a result.
+    return packWorkloadFastestFirst(topology.activeGpuSlots, plan.requiredBytes / GIB,
+      engine, config.gpuMemUtil, true, false, topology.backendDecodeEfficiency);
+  };
+
+  if (mixedPlan) {
+    placement = packSplit(mixedPlan);
+  } else if (resolvedOffloadMode === 'cpu_only') {
     offloadLayersUsed = singleLlama?.hostLayers ?? 0;
     gpuWeightsGB = Math.max(0, buckets.totalWeightsGB - ssdOffloadedTableGB);
     vramKvGB = cacheAt(contextLength);
     kvCacheGB = vramKvGB;
     runtimeOverheadGB = computeFinalRuntimeForCount(1);
     requiredHostRamGB = gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB;
-    placement = {
-      usedSlots: [],
-      excludedSlots: topology.activeGpuSlots,
-      fastSubsetActive: false,
-      allocations: [],
-      tensorSplitPcts: [],
-      tensorSplitArg: null,
-      rawHarmonicBwGBs: 0,
-      effectiveHarmonicBwGiBs: 0,
-    };
+    placement = cpuPlacement();
   } else {
     // Check if workload fits on a single fastest GPU (for fast-subset runtime accuracy)
     const singleGpuRuntimeGB = computeFinalRuntimeForCount(1);
@@ -3763,6 +3804,18 @@ export function simulateRigRun(
     );
   }
 
+  // The preliminary pooled estimate can hide a local overflow, including
+  // a fast subset that only appeared to fit. Never relax a VRAM-only pin.
+  if (splitRequest && !mixedPlan && requestedOffloadMode === 'auto' && resolvedOffloadMode === 'vram_only') {
+    const selected = placement.usedSlots;
+    const proposed = selected.length === 1 ? planOne(selected[0], 0)
+      : planDenseDevices({ ...splitRequest, devices: selected });
+    if (proposed?.status === 'oom') {
+      mixedPlan = autoLlamaSplit(splitRequest, forceAllGpus);
+      if (mixedPlan) placement = packSplit(mixedPlan);
+    }
+  }
+
   // 7. Finalize used slots, precision intersection on used slots, parallelism mode, and advisories
   const usedSlots = placement.usedSlots;
   const excludedSlots = placement.excludedSlots;
@@ -3787,11 +3840,13 @@ export function simulateRigRun(
   if (placementError) warnings.push(placementError);
   const rankError = engine.isServing && !topology.isUnifiedRig ? tensorIssue(model, usedSlots.length) : null;
   if (rankError) warnings.push(rankError);
-  const splitIssue = model.gguf &&
+  const unitIssue = splitRequest && usedSlots.length > 1
+    ? llamaSplitIssue(model.layers - offloadLayersUsed, usedSlots.length) : null;
+  const splitIssue = unitIssue ?? (model.gguf && !mixedPlan &&
     (topology.isDistributedCpuCluster || (usedSlots.length > 1 && (topology.isUnifiedRig ||
-     resolvedOffloadMode !== 'vram_only' || usedSlots.length > model.layers)) ||
+     resolvedOffloadMode !== 'vram_only' || usedSlots.length > model.layers + 1)) ||
      (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
-    ? 'Use discrete GPUs without CPU layers for a multi-device GGUF split.' : null;
+    ? 'Use a supported discrete GPU split for this GGUF file.' : null);
   if (splitIssue) warnings.push(splitIssue);
   const unsupportedReason = unsupportedFormat ?? splitIssue ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
@@ -3884,14 +3939,14 @@ export function simulateRigRun(
   const fixedDense = engineCompatible && !topology.isUnifiedRig && !topology.isCpuOnlyRig &&
     !model.isMoE && resolvedOffloadMode === 'vram_only' && !requiredHostRamGB && !ssdOffloadedTableGB &&
     !mtpHeadVramGB && effectiveSpecMode === 'off' && !canStreamKv;
-  const devicePlan = fixedDense && usedSlots.length > 1 &&
+  const devicePlan = mixedPlan ?? (fixedDense && usedSlots.length > 1 &&
       (engine.id === 'llamacpp' || parallelismMode === 'tensor_parallel')
     ? planDenseDevices({
         model, weights: buckets, devices: usedSlots, engine, contextLength, batchSize,
         precision: config.kvPrecisionId, prefixShare: effectivePrefixShare,
         utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
       })
-    : null;
+    : null);
   if (fixedDense && usedSlots.length === 1 && topology.activeGpuSlots.length > 1) {
     singleLlama = planOne(slot, 0);
   }
@@ -3903,12 +3958,15 @@ export function simulateRigRun(
     requiredHostRamGB = singleLlama.host.requiredBytes / GIB;
     advisories.push('The input embedding uses host RAM. Each transformer layer keeps its cache on the device that runs it.');
   } else if (devicePlan) {
-    placement = applyDevicePlan(placement, devicePlan);
+    if (usedSlots.length) placement = applyDevicePlan(placement, devicePlan);
     gpuWeightsGB = devicePlan.weightsBytes / GIB;
-    kvCacheGB = vramKvGB = devicePlan.cacheBytes / GIB;
+    kvCacheGB = devicePlan.blockCacheBytes / GIB;
+    vramKvGB = devicePlan.cacheBytes / GIB;
     runtimeOverheadGB = devicePlan.workspaceBytes / GIB;
     requiredHostRamGB = (devicePlan.host?.requiredBytes ?? 0) / GIB;
-    if (devicePlan.hostWeightsBytes) {
+    if (devicePlan.hostLayers) {
+      advisories.push('The CPU runs the first layers and keeps their cache in host RAM.');
+    } else if (devicePlan.hostWeightsBytes) {
       advisories.push('The input embedding uses host memory. KV follows the layers assigned to each GPU.');
     }
     if (devicePlan.marginBytes < 0) {
@@ -4205,7 +4263,7 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if ((model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
+  if (splitIssue || (model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
     maxSafeContextTokens = 0;
   } else if (singleLlama) {
     maxSafeContextTokens = Math.min(model.maxContext, singleLlama.maxContext);
@@ -4589,7 +4647,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
   return {
     kind: 'ram_offload',
     badgeLabel: 'RAM Layer Offload',
-    shortSummary: sim.singleLlama
+    shortSummary: sim.singleLlama || sim.devicePlan?.hostLayers
       ? `${sim.offloadLayersUsed}/${sim.model.layers} layers run on the CPU. Host weights, cache and workspace need ${ramUsedGB} GiB.`
       : `Offloads ${sim.offloadLayersUsed}/${sim.model.layers} layers (${round1(sim.coldExpertsGB)} GB) to ${ramGenLabel} host RAM.`,
     tableShortName,

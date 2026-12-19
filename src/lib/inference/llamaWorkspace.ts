@@ -125,6 +125,9 @@ export function planLlamaWorkspace(
     );
 
   const count = shards.length;
+  // The host prefix runs first. A GPU before an output-only card can own
+  // the final repeating block even when only a suffix is on the GPUs.
+  const gpuBlocks = shards.reduce((sum, shard) => sum + shard.layerCount, 0);
   const base = baseGiB * GIB;
   const allowance = llamaWorkspaceAllowance(model, length, count, baseGiB);
   const variable = allowance - count * base;
@@ -135,14 +138,14 @@ export function planLlamaWorkspace(
     // offload. Split plans round at cumulative boundaries to conserve bytes.
     end += blocks;
     const cumulative =
-      i === count - 1 ? allowance : Math.round(base * (i + 1) + (variable * end) / model.layers);
+      i === count - 1 ? allowance : Math.round(base * (i + 1) + (variable * end) / gpuBlocks);
     const local = cumulative - previous;
     previous = cumulative;
     const runtime = Math.round(base * (i + 1)) - Math.round(base * i);
     // An output-only last GPU leaves the final transformer block on its predecessor.
     const output = i === count - 1;
     const kvConversionBytes = blocks ? cells * conversionBytesPerCell : 0;
-    const graph = floor(blocks, output, output || end === model.layers, kvConversionBytes);
+    const graph = floor(blocks, output, end === gpuBlocks, kvConversionBytes);
     return {
       layerCount: blocks,
       conversionBytesPerCell,

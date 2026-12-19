@@ -76,7 +76,7 @@ export function buildRigCalculatorLink(
     };
   }
   const topo = sim.topology;
-  if (sim.resolvedOffloadMode === 'cpu_only' && !topo.isCpuOnlyRig && !sim.singleLlama) {
+  if (sim.resolvedOffloadMode === 'cpu_only' && !topo.isCpuOnlyRig && !sim.singleLlama && !sim.devicePlan?.host) {
     return {
       url: null,
       differences: ['A forced CPU-only run cannot be transferred as a GPU setup.'],
@@ -131,6 +131,9 @@ export function buildRigCalculatorLink(
   const explicitRam =
     Number.isInteger(rig.hostRamGB) && rig.hostRamGB >= 16 && rig.hostRamGB <= 2048;
   if (sim.devicePlan || sim.singleLlama) {
+    if (sim.runCommand.includes(' --numa distribute')) {
+      differences.push('The calculator omits --numa distribute. Keep the Lab command for this multi-socket host.');
+    }
     if (!standard && sim.singleLlama?.devicePaddingBytes) {
       return {
         url: null,
@@ -147,7 +150,7 @@ export function buildRigCalculatorLink(
         ],
       };
     }
-    if (sim.devicePlan && (!standard || sim.excludedSlotIndices.length)) {
+    if (sim.devicePlan && (!standard || (sim.excludedSlotIndices.length && sim.resolvedOffloadMode !== 'cpu_only'))) {
       return {
         url: null,
         differences: [
@@ -298,7 +301,9 @@ export function buildRigCalculatorLink(
           ? 'ddr4_8ch'
           : getRamGenSpec(topo.ramGen).legacySystemRamType,
     storageType: topo.storageSpec.legacyStorageId,
-    kvStreaming: Boolean(sim.config.kvStreaming),
+    // A CPU-only recipe has no GPU cache. Replaying a stale manual switch
+    // would turn an executable CPU plan into a hypothetical split.
+    kvStreaming: sim.resolvedOffloadMode !== 'cpu_only' && Boolean(sim.config.kvStreaming),
   };
 
   return { url: `/tools/llm-vram-calculator/?${serializeStateToQuery(calcState)}`, differences };

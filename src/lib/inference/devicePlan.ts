@@ -53,6 +53,7 @@ interface Request {
   readonly prefixShare: number;
   readonly utilization: number;
   readonly hostGiB: number | null;
+  readonly hostLayers?: number;
 }
 
 export interface DevicePlan {
@@ -62,7 +63,10 @@ export interface DevicePlan {
     readonly layerCount: number;
     readonly memory: ResidentMemory;
   }[];
+  readonly hostLayers: number;
   readonly hostWeightsBytes: number;
+  /** Cache on all repeating blocks. Excludes shared host rotation tables. */
+  readonly blockCacheBytes: number;
   readonly host: HostMemory | null;
   readonly allocatedTokensPerSequence: number;
   readonly kvReplication: number;
@@ -114,6 +118,8 @@ function chooseLayers(
   output: number,
 ): number[] {
   const count = devices.length;
+  // Exactly one unit per card. The last card only runs the projection.
+  if (layers + 1 === count) return devices.map((_, i) => Number(i < layers));
   const fastest = Math.max(...devices.map((d) => d.bandwidthGBs));
   if (
     devices.every((d) => d.rawVramGB === devices[0].rawVramGB && d.bandwidthGBs >= fastest * 0.95)
@@ -163,23 +169,55 @@ function chooseLayers(
   return result;
 }
 
-/** Conditional estimate for a fixed, fully GPU-executed, dense single-node recipe.
- * Nominal sizes, workspace sharing and paging overhead are planning assumptions.
- * Hybrid caches, expert banks, staging, draft models and host layers require
- * different placement contracts. Never call this with a pooled device. */
+// Every selected card must take a repeating block or the output. An
+// explicitly host-only placement disables the model devices instead.
+export function llamaSplitIssue(gpuLayers: number, count: number) {
+  return gpuLayers > 0 && count > gpuLayers + 1
+    ? 'This split has fewer GPU layers and output units than selected GPUs. Use fewer cards or keep more layers on them.'
+    : null;
+}
+
+/** Fixed dense single-node recipe. The llama.cpp CPU prefix and GPU
+ * suffix are contiguous. The output belongs to the last active GPU unless
+ * the entire model is on the host. A tensor-parallel plan has no prefix. */
 export function planDenseDevices(req: Request): DevicePlan | null {
+  return evaluateSplit(req, true);
+}
+
+/** Check each proposed split in increasing CPU-prefix order. A different
+ * layer can change quantization, padding or ownership of the output, so
+ * feasibility need not be monotone. Only solve context for the chosen split. */
+export function autoLlamaSplit(req: Request, forceAll: boolean): DevicePlan | null {
+  if (req.engine.id !== 'llamacpp') return null;
+  const last = req.model.layers + 1 - req.devices.length;
+  if (last < 0 && forceAll) return null;
+  for (let k = 0; k <= last; k++) {
+    const candidate = { ...req, hostLayers: k };
+    const plan = evaluateSplit(candidate, false);
+    if (!plan) return null;
+    if (plan.marginBytes >= 0 || (forceAll && k === last)) return planDenseDevices(candidate);
+  }
+  return planDenseDevices({ ...req, hostLayers: req.model.layers });
+}
+
+function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
   const { model, weights, devices, engine, contextLength, batchSize } = req;
   const count = devices.length;
+  const hostLayers = req.hostLayers ?? 0;
+  const gpuLayers = model.layers - hostLayers;
+  const cpuOnly = gpuLayers === 0;
   const tensor = ['vllm', 'sglang', 'trtllm'].includes(engine.id);
   if (
     count < 2 ||
+    !Number.isSafeInteger(hostLayers) ||
+    hostLayers < 0 ||
+    gpuLayers < 0 ||
+    (tensor && hostLayers !== 0) ||
+    (!tensor && llamaSplitIssue(gpuLayers, count)) ||
     !uniformAttention(model) ||
     weights.sparseTableGB ||
     (!tensor &&
-      (engine.id !== 'llamacpp' ||
-        batchSize !== 1 ||
-        count > model.layers ||
-        llamaPlanIssue(model, req.precision))) ||
+      (engine.id !== 'llamacpp' || batchSize !== 1 || llamaPlanIssue(model, req.precision))) ||
     (tensor && tensorIssue(model, count))
   )
     return null;
@@ -204,7 +242,14 @@ export function planDenseDevices(req: Request): DevicePlan | null {
   );
 
   const layerCache = tensor ? null : llamaCacheLayout(model, req.precision);
-  const hostWeightsBytes = tensor ? 0 : input;
+  const prefixBytes =
+    weights.gguf?.blockOffsets[hostLayers] ?? Math.round(repeating * (hostLayers / model.layers));
+  const hostWeightsBytes = tensor
+    ? 0
+    : cpuOnly
+      ? total
+      : input + prefixBytes + (hostLayers ? shared : 0);
+  const hostCacheAt = (n: number) => (layerCache ? hostLayers * layerCache.perLayerAt(n) : 0);
   const kvHeads =
     model.attentionType === 'mqa'
       ? 1
@@ -240,31 +285,37 @@ export function planDenseDevices(req: Request): DevicePlan | null {
   // Choose a candidate with the inherited split policy. Evaluate the graph
   // on each resulting executor before deciding whether the split fits.
   const base = engine.vramRuntimeOverheadGB * GIB;
-  const counts = tensor
-    ? devices.map(() => model.layers)
-    : chooseLayers(
-        devices,
-        budgets.map((b) => b.usableBytes),
-        model.layers,
-        base + shared,
-        (repeating +
-          cacheAt(contextLength) +
-          llamaWorkspaceAllowance(model, contextLength, count, engine.vramRuntimeOverheadGB) -
-          base * count) /
-          model.layers,
-        output,
-      );
+  const counts = cpuOnly
+    ? devices.map(() => 0)
+    : tensor
+      ? devices.map(() => model.layers)
+      : chooseLayers(
+          devices,
+          budgets.map((b) => b.usableBytes),
+          gpuLayers,
+          base + shared,
+          (repeating -
+            prefixBytes +
+            cacheAt(contextLength) -
+            hostCacheAt(contextLength) +
+            llamaWorkspaceAllowance(model, contextLength, count, engine.vramRuntimeOverheadGB) -
+            base * count) /
+            gpuLayers,
+          output,
+        );
 
   // A mixed-vendor launch uses Vulkan on the entire selected subset.
   const padded =
     !tensor &&
     devices.every((d) => usesPaddedBuffers(d.gpu) && d.gpu?.vendor === devices[0].gpu?.vendor);
-  const placement = counts.map((layerCount, i) => ({
-    layerCount,
-    conversionBytesPerCell: padded
-      ? llamaKvConversionPerCell(model, req.precision, devices[i].gpu)
-      : 0,
-  }));
+  const placement = cpuOnly
+    ? []
+    : counts.map((layerCount, i) => ({
+        layerCount,
+        conversionBytesPerCell: padded
+          ? llamaKvConversionPerCell(model, req.precision, devices[i].gpu)
+          : 0,
+      }));
   const workspaceAt = (n: number) => {
     const detail = layerCache
       ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, placement)
@@ -287,15 +338,15 @@ export function planDenseDevices(req: Request): DevicePlan | null {
     layerCache && work.detail
       ? evaluateHostMemory(
           req.hostGiB,
-          input / GIB,
-          layerCache.hostTables / GIB,
+          hostWeightsBytes / GIB,
+          (layerCache.hostTables + hostCacheAt(contextLength)) / GIB,
           work.detail.host.totalBytes / GIB,
         )
       : null;
 
   // Freeze placement before searching. Increasing the context cannot silently
   // move a block, drop a device or change a command.
-  let start = 0;
+  let start = hostLayers;
   const shards = devices.map((d, i) => {
     const first = start;
     start += counts[i];
@@ -304,7 +355,7 @@ export function planDenseDevices(req: Request): DevicePlan | null {
       Math.round(bytes * (last / model.layers)) - Math.round(bytes * (first / model.layers));
     const offsets = weights.gguf?.blockOffsets;
     const blockBytes = offsets ? offsets[last] - offsets[first] : byLayer(repeating);
-    const hasOutput = i === count - 1;
+    const hasOutput = !cpuOnly && i === count - 1;
     const weightsBytes = tensor
       ? equalPart(total + replicatedProjectionBytes, count, i)
       : blockBytes +
@@ -319,7 +370,9 @@ export function planDenseDevices(req: Request): DevicePlan | null {
         evaluateResidentMemory(budgets[i], {
           weightsBytes,
           cacheBytes: tensor ? equalPart(cache, count, i) : byLayer(cache) + extraCache,
-          workspaceBytes: work.detail?.devices[i].totalBytes ?? equalPart(work.total, count, i),
+          workspaceBytes: cpuOnly
+            ? 0
+            : (work.detail?.devices[i].totalBytes ?? equalPart(work.total, count, i)),
         }),
     };
   });
@@ -343,22 +396,31 @@ export function planDenseDevices(req: Request): DevicePlan | null {
       : host?.status === 'tight' || rows.some((r) => r.memory.status === 'tight')
         ? 'tight'
         : 'fit';
-  const maxContext = largestFittingContext(2_097_152, (n) => {
-    const candidate = workspaceAt(n);
-    if (
-      host &&
-      host.usableBytes !== null &&
-      candidate.detail &&
-      host.weightsBytes + host.cacheBytes + candidate.detail.host.totalBytes > host.usableBytes
-    )
-      return false;
-    const cache = cacheAt(n);
-    return shards.every((s) => s.memoryAt(cache, candidate).marginBytes >= 0);
-  });
+  const maxContext = !solveContext
+    ? 0
+    : largestFittingContext(2_097_152, (n) => {
+        const candidate = workspaceAt(n);
+        if (
+          host &&
+          layerCache &&
+          host.usableBytes !== null &&
+          candidate.detail &&
+          hostWeightsBytes +
+            layerCache.hostTables +
+            hostCacheAt(n) +
+            candidate.detail.host.totalBytes >
+            host.usableBytes
+        )
+          return false;
+        const cache = cacheAt(n);
+        return shards.every((s) => s.memoryAt(cache, candidate).marginBytes >= 0);
+      });
   return {
     kind: tensor ? 'tensor' : 'layer',
     devices: rows,
+    hostLayers,
     hostWeightsBytes,
+    blockCacheBytes: cacheBytes + hostCacheAt(contextLength),
     host,
     allocatedTokensPerSequence: allocatedLength(contextLength),
     kvReplication,
@@ -377,8 +439,9 @@ export function planDenseDevices(req: Request): DevicePlan | null {
   };
 }
 
-// Integers summing to L + 1 avoid drifting across a layer boundary when
+// Integers summing to GPU blocks + 1 avoid drifting across a layer boundary when
 // rendering percentages. A decimal percentage is only for display.
 export function layerSplitUnits(plan: DevicePlan) {
+  if (plan.workspace?.devices.length === 0) return [];
   return plan.devices.map((d, i) => d.layerCount + Number(i === plan.devices.length - 1));
 }
