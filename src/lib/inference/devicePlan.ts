@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { cudaPromptProfile } from './llamaCudaGraph';
 import {
   type DenseArchitecture as Architecture,
   uniformAttention,
@@ -331,6 +332,7 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
     ? []
     : counts.map((layerCount, i) => ({
         layerCount,
+        cuda: padded ? cudaPromptProfile(model, weights, req.precision, devices[i].gpu) : null,
         conversionBytesPerCell: padded
           ? llamaKvConversionPerCell(model, req.precision, devices[i].gpu)
           : 0,

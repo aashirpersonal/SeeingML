@@ -2,6 +2,12 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { kvElementsPerTokenPerLayer, type DenseArchitecture, type KvPrecisionId } from './cache';
+import {
+  CUDA_PROMPT_ROWS,
+  CUDA_MIN_GRAPH_BLOCKS,
+  cudaPromptReservation,
+  type CudaPromptProfile,
+} from './llamaCudaGraph';
 import { llamaPromptGraph } from './llamaGraph';
 import { GIB } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
@@ -78,6 +84,7 @@ export function llamaKvConversionPerCell(
 interface WorkspaceShard {
   readonly layerCount: number;
   readonly conversionBytesPerCell: number;
+  readonly cuda?: CudaPromptProfile;
 }
 
 /** Conditional live tensor payloads in bytes. Assumes ordinary dense gated
@@ -110,12 +117,20 @@ export function planLlamaWorkspace(
   // server-context.cpp:50–69,1250–1253 and llama-context.cpp:2870–2955
   // reserve one host logit row independent of scheduler copies.
   const hostOutputBytes = 4 * model.vocabSize;
+
+  // Small shards can end before the allocator reaches the repeated layout.
+  // Validate the entire placement, including the output-owning device.
+  const reserveCuda =
+    u === CUDA_PROMPT_ROWS &&
+    hostLayers === 0 &&
+    (count === 1 || (count === 2 && parallel)) &&
+    shards.every((s) => s.layerCount >= CUDA_MIN_GRAPH_BLOCKS && s.cuda);
   const base = baseGiB * GIB;
   const allowance = llamaWorkspaceAllowance(model, length, count, baseGiB);
   const variable = allowance - count * base;
   let end = 0;
   let previous = 0;
-  const devices = shards.map(({ layerCount: blocks, conversionBytesPerCell }, i) => {
+  const devices = shards.map(({ layerCount: blocks, conversionBytesPerCell, cuda }, i) => {
     // The single-card policy retains the whole scratch budget on partial
     // offload. Split plans round at cumulative boundaries to conserve bytes.
     const firstLayer = hostLayers + end;
@@ -129,11 +144,16 @@ export function planLlamaWorkspace(
     const output = i === count - 1;
     const kvConversionBytes = blocks ? cells * conversionBytesPerCell : 0;
     const floor = graph.deviceFloor(blocks, firstLayer, output, kvConversionBytes);
+    const graphReservationBytes =
+      reserveCuda && cuda
+        ? cudaPromptReservation(model, graph.detail.maskBytes, kvConversionBytes, count, i, cuda)
+        : null;
     return {
       layerCount: blocks,
       conversionBytesPerCell,
       kvConversionBytes,
-      ...executor(runtime, local, floor),
+      graphReservationBytes,
+      ...executor(runtime, Math.max(local, runtime + (graphReservationBytes ?? 0)), floor),
     };
   });
   const host = executor(

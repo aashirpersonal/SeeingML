@@ -28,6 +28,7 @@ interface CacheProfile {
 }
 
 export type DenseArchitecture = CacheProfile & {
+  readonly llamaGraph?: 'llama' | 'qwen2' | 'qwen3';
   readonly hiddenDim: number;
   readonly vocabSize: number;
   readonly intermediateSize: number;

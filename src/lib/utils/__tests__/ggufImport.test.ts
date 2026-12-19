@@ -3,6 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { modelFromGguf } from '../../inference/ggufModel';
+import { readGgufHeader } from '../../inference/ggufReader';
 import { tensorPaddingBytes, usesPaddedBuffers } from '../../inference/llamaAllocation';
 import { fetchHuggingFaceConfig } from '../hfConfigParser';
 import {
@@ -38,6 +40,8 @@ function directory(
     layers?: number;
     uneven?: boolean;
     mixedQwen?: boolean;
+    types?: Record<string, number>;
+    fusedQkv?: boolean;
     omit?: string;
     arch?: string;
     kv?: number;
@@ -75,7 +79,8 @@ function directory(
           ? 8
           : 6;
     }
-    if (name !== opts.omit) rows.push([name, dim, type]);
+    if (opts.recipe === 1 && dim.length === 2) type = 1;
+    if (name !== opts.omit) rows.push([name, dim, opts.types?.[name] ?? type]);
   }
   add('token_embd.weight', [896, 151936]);
   add('output_norm.weight', [896]);
@@ -85,14 +90,18 @@ function directory(
     const b = 'blk.' + i + '.';
     add(b + 'attn_norm.weight', [896]);
     add(b + 'ffn_norm.weight', [896]);
-    for (const [letter, width] of [
-      ['q', 896],
-      ['k', 128],
-      ['v', 128],
-    ] as const) {
-      add(b + 'attn_' + letter + '.weight', [896, width]);
-      if (arch === 'qwen2') add(b + 'attn_' + letter + '.bias', [width]);
-      if (arch === 'qwen3' && letter !== 'v') add(b + 'attn_' + letter + '_norm.weight', [64]);
+    if (opts.fusedQkv) {
+      add(b + 'attn_qkv.weight', [896, 1152]);
+    } else {
+      for (const [letter, width] of [
+        ['q', 896],
+        ['k', 128],
+        ['v', 128],
+      ] as const) {
+        add(b + 'attn_' + letter + '.weight', [896, width]);
+        if (arch === 'qwen2') add(b + 'attn_' + letter + '.bias', [width]);
+        if (arch === 'qwen3' && letter !== 'v') add(b + 'attn_' + letter + '_norm.weight', [64]);
+      }
     }
     add(b + 'attn_output.weight', [896, 896]);
     add(b + 'ffn_gate.weight', [896, ff], opts.uneven && i === 0 ? 1 : 8);
@@ -145,6 +154,47 @@ function directory(
   }
   return { buffer, size: Math.ceil(cursor / 32) * 32 + offset };
 }
+
+function inventory(opts: Parameters<typeof directory>[0]) {
+  const { buffer, size } = directory(opts);
+  return modelFromGguf(repo, sha, {
+    filename: file,
+    fileSize: size,
+    header: readGgufHeader(buffer, size),
+  }).gguf;
+}
+
+test('GGUF prompt observations follow projection types, including the tied output', () => {
+  const base = { architecture: 'qwen2', normScratch: true, matchedGateLayers: 24 };
+  assert.deepEqual(inventory({}).prompt, base);
+  assert.deepEqual(inventory({ mixedQwen: true }).prompt, { ...base, matchedGateLayers: 0 });
+  assert.deepEqual(inventory({ types: { 'blk.7.ffn_up.weight': 6 } }).prompt, {
+    ...base,
+    matchedGateLayers: 23,
+  });
+  assert.equal(inventory({ ff: 4896 }).prompt?.matchedGateLayers, 0);
+  assert.deepEqual(inventory({ arch: 'qwen3', recipe: 1 }).prompt, {
+    architecture: 'qwen3',
+    normScratch: false,
+    matchedGateLayers: 0,
+  });
+  const types = { 'token_embd.weight': 1 };
+  assert.equal(inventory({ types }).prompt, undefined);
+  assert.deepEqual(inventory({ types, output: true }).prompt, base);
+});
+
+test('mixed projections and alternative graph layouts remain importable without a prompt profile', () => {
+  const cases: Parameters<typeof directory>[0][] = [
+    { uneven: true },
+    { types: { 'blk.21.attn_k.weight': 1 } },
+    { types: { 'blk.0.attn_q.bias': 1 } },
+    { types: { 'blk.9.ffn_norm.weight': 1 } },
+    { arch: 'qwen3', types: { 'blk.0.attn_k_norm.weight': 1 } },
+    { omit: 'blk.0.attn_q.bias' },
+    { arch: 'llama', fusedQkv: true },
+  ];
+  for (const opts of cases) assert.equal(inventory(opts).prompt, undefined);
+});
 
 function hub(
   t: TestContext,
@@ -246,6 +296,10 @@ for (const output of [false, true]) {
       assert.equal(calc.runCommand, lab.runCommand);
       assert.match(lab.runCommand, /-m "path\/to\/quants\/test Q8_0\.gguf"/);
       assert.deepEqual(calc.singleLlama, lab.singleLlama);
+      // Qwen2, FP16 cache. The 4,096-cell native reservation grows by
+      // one FP16 mask page per additional block of 256 cells.
+      assert.equal(calc.singleLlama?.workspace.devices[0].graphReservationBytes,
+        41_433_216 + 4096 * 512 * 2);
       assert.equal(calc.hostMemory?.weightsBytes, 144_643_072);
       assert.equal(calc.residentMemory?.allocations.weightsBytes, 525_120_000 + 46_336);
       assert.equal(calc.residentMemory?.allocations.cacheBytes, 8192 * 24 * 2 * 2 * 64 * 2);

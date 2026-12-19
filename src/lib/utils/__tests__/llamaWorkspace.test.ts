@@ -215,16 +215,16 @@ test('Q4 conversion changes the last safe page for an 8 GiB RTX 4060', () => {
     quantId: 'q4_k_m' as const,
     kvPrecisionId: 'q4' as const,
   };
-  const exact = calculateVramBreakdown({ ...setup, contextLength: 78592 });
-  const over = calculateVramBreakdown({ ...setup, contextLength: 78593 });
-  assert.equal(exact.maxSafeContextTokens, 78592);
+  const exact = calculateVramBreakdown({ ...setup, contextLength: 78080 });
+  const over = calculateVramBreakdown({ ...setup, contextLength: 78081 });
+  assert.equal(exact.maxSafeContextTokens, 78080);
   assert.equal(exact.status, 'tight');
-  assert.equal(over.maxSafeContextTokens, 78592);
+  assert.equal(over.maxSafeContextTokens, 78080);
   assert.equal(over.status, 'oom');
   // Per page: 32 packed Q4 K/V pairs, one FP16 mask, one FP16 conversion pair.
   const delta = 256 * ((32 * 2 * 8 * 128 * 18) / 32 + 2 * 512 + 4 * 8 * 128);
-  assert.equal(exact.residentMemory!.marginBytes, 6517805);
-  assert.equal(over.residentMemory!.marginBytes, 6517805 - delta);
+  assert.equal(exact.residentMemory!.marginBytes, 2833325);
+  assert.equal(over.residentMemory!.marginBytes, 2833325 - delta);
   assert.equal(over.singleLlama?.minimumHostLayers, 1);
 });
 
@@ -241,12 +241,12 @@ test('a generic GPU link cannot silently lose CUDA conversion memory', () => {
     quantId: 'q4_k_m',
     kvPrecisionId: 'q4',
     batchSize: 1,
-    contextLength: 78592,
+    contextLength: 78080,
     offloadMode: 'vram_only',
     speculativeMode: 'off',
   });
   assert.equal(lab.singleLlama!.devicePaddingBytes, 0);
-  assert.equal(lab.maxSafeContextTokens, 78592);
+  assert.equal(lab.maxSafeContextTokens, 78080);
   const link = buildRigCalculatorLink(lab, rig, model.id);
   assert.equal(link.url, null);
   assert.match(link.differences.join(' '), /conversion/);

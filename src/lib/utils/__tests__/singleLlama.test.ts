@@ -436,19 +436,19 @@ test('the last Q4 page, automatic CPU prefix and forced CPU use the same plan af
   const card = 'rtx-4060-8';
   const machine = { ...rig, gpus: [{ gpuId: card }] };
   const workload = { ...config, quantId: 'q4_k_m', kvPrecisionId: 'q4' } as const;
-  for (const contextLength of [78592, 78593]) {
+  for (const contextLength of [78080, 78081]) {
     const full = calc(contextLength, { ...workload, gpuId: card });
-    assert.equal(full.maxSafeContextTokens, 78592);
-    assert.equal(full.residentMemory?.marginBytes, contextLength === 78592 ? 6517805 : -4230099);
+    assert.equal(full.maxSafeContextTokens, 78080);
+    assert.equal(full.residentMemory?.marginBytes, contextLength === 78080 ? 2833325 : -7914579);
     for (const offloadMode of ['vram_only', 'auto', 'layer_offload', 'cpu_only'] as const) {
       const sim = simulateRigRun(machine, llama, { ...workload, contextLength, offloadMode });
       const blocks = offloadMode === 'cpu_only' ? 32
-        : offloadMode === 'vram_only' || contextLength === 78592 ? 0 : 1;
+        : offloadMode === 'vram_only' || contextLength === 78080 ? 0 : 1;
       assert.equal(sim.offloadLayersUsed, blocks);
-      assert.equal(sim.status === 'oom', blocks === 0 && contextLength === 78593);
-      const nextPage = contextLength === 78593;
-      const expectedHost = blocks === 32 ? (nextPage ? 8326738628 : 8317301444)
-        : blocks === 1 ? 736217391 : nextPage ? 433391415 : 433129271;
+      assert.equal(sim.status === 'oom', blocks === 0 && contextLength === 78081);
+      const nextPage = contextLength === 78081;
+      const expectedHost = blocks === 32 ? (nextPage ? 8307864260 : 8298427076)
+        : blocks === 1 ? 735103279 : nextPage ? 432867127 : 432604983;
       assert.equal(sim.hostMemory?.requiredBytes, expectedHost);
       const args = sim.runCommand.split('\n').at(-1)!.split(' ');
       assert.equal(args[args.indexOf('-ngl') + 1], blocks === 0 ? '999' : blocks === 1 ? '32' : '0');

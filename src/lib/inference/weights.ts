@@ -40,6 +40,8 @@ interface StorageFormat {
 }
 
 export interface WeightBuckets {
+  /** Assumed quantized norm consumers for a nominal dense GGUF recipe only. */
+  readonly nominalNormScratch?: boolean;
   readonly gguf?: GgufInventory;
   readonly totalWeightsGB: number;
   /** One token matrix only. Excludes any separate output head and auxiliary tensors. */
@@ -333,6 +335,7 @@ export function estimateWeights(
   const nonExpertActiveBpw = isSub4GgufMoE ? 4.8 : quant.bpw;
 
   return {
+    nominalNormScratch: isGguf ? true : quant.id === 'fp16' ? false : undefined,
     totalWeightsGB,
     inputEmbeddingGB:
       (embedParamsInNonLayer * 1e9 * (embedBpw / 8)) / GIB / (model.tieWordEmbeddings ? 1 : 2),

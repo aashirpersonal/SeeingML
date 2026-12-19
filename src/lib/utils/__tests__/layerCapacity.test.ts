@@ -43,11 +43,12 @@ const device = [41, 39].map((layers, slot) => ({
   weights: layers * layerWeights + (slot === 1 ? embedding : 0),
   legacy: (0.45 + layers * 0.008) * GiB + (scratch * layers) / 80,
   // Four input slots per GPU. The first keeps two mixed-branch inputs
-  // and the DUP. The final GPU alone receives the output selector.
+  // and the DUP. Three hidden widths precede the wide FFN destinations.
+  // The final GPU alone receives four 128-byte aligned selectors.
   fixed:
     0.45 * GiB +
-    512 * (4 * (8192 + 3 * 28672) + 4 * (20 + 4 * 8192)) +
-    (slot === 0 ? 512 * (9 * 4 * 8192 + 4 * 8) : 16),
+    512 * (4 * (3 * 8192 + 3 * 28672) + 4 * (20 + 4 * 8192)) +
+    (slot === 0 ? 512 * (9 * 4 * 8192 + 4 * 8) : 512),
   maskPerToken: 4 * 512 * 2,
   kvPerToken: layers * kvPerLayerToken,
 }));
@@ -123,7 +124,7 @@ test('the first 3090 runs out on the next 256-token page with aggregate space le
         ) / 256,
       ) * 256,
   );
-  assert.deepEqual(limits, [19_712, 24_320]);
+  assert.deepEqual(limits, [19_456, 24_064]);
   const limit = Math.min(...limits);
   for (const tokens of [8192, limit - 1, limit, limit + 1]) {
     const sim = run(tokens);

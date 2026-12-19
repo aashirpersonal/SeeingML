@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { cudaPromptProfile } from './llamaCudaGraph';
 import {
   ELEMENT_BYTES,
   kvElementsPerTokenPerLayer,
@@ -130,6 +131,7 @@ export function planSingleLlama(req: SingleRequest) {
   const cache = llamaCacheLayout(model, req.precision);
   const padded = usesPaddedBuffers(req.gpu);
   const conversionBytesPerCell = llamaKvConversionPerCell(model, req.precision, req.gpu);
+  const cuda = cudaPromptProfile(model, weights, req.precision, req.gpu);
   const blocks = model.layers;
   const prefix = (k: number) =>
     weights.gguf?.blockOffsets[k] ?? Math.round((w.repeating * k) / blocks);
@@ -142,7 +144,7 @@ export function planSingleLlama(req: SingleRequest) {
       model,
       n,
       baseGiB,
-      k === blocks ? [] : [{ layerCount: blocks - k, conversionBytesPerCell }],
+      k === blocks ? [] : [{ layerCount: blocks - k, conversionBytesPerCell, cuda }],
     );
   const gpuRequired = (k: number, n: number, work = workspaceAt(k, n)) =>
     k === blocks
@@ -206,6 +208,8 @@ export function planSingleLlama(req: SingleRequest) {
     gpuLayers: gpu,
     inputBytes: w.input,
     // A generic device link cannot reproduce a backend-specific allocation.
+    // The raw limit also probes 512-row batches when this request is shorter.
+    cudaGraph: cpu === 0 ? cuda : null,
     devicePaddingBytes:
       padded && gpu > 0 ? w.padding(cpu, blocks, true) + gpu * cache.paddingPerLayer : 0,
     allocatedTokens: llamaCacheLength(contextLength),

@@ -2,6 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { tensorPaddingBytes } from './llamaAllocation';
+import { ggufPrompt, type GgufPrompt } from './ggufPrompt';
 import { ggmlQuantBytesPerElement, type readGgufHeader } from './ggufReader';
 import type { CustomModelSpec, QuantId } from '../utils/llmVramEngine';
 
@@ -13,6 +14,7 @@ export interface GgufInventory {
   readonly revision: string;
   readonly filename: string;
   readonly quantId: QuantId;
+  readonly prompt?: GgufPrompt;
   readonly fileSize: number;
   readonly dataStart: number;
   readonly payloadBytes: number;
@@ -113,6 +115,7 @@ export function modelFromGguf(
     kv = numKvHeads * headDim;
 
   const remaining = new Map(tensors.map((t) => [t.name, t]));
+  const prompt = ggufPrompt(remaining, arch, layers, intermediateSize);
   let parameters = 0;
   let padding = 0;
   function take(name: string, dimensions: number[], optional = false) {
@@ -208,6 +211,7 @@ export function modelFromGguf(
     tensorCount: tensors.length,
     payloadBytes,
     quantId,
+    ...(prompt && { prompt }),
     inputBytes,
     sharedBytes,
     blockOffsets,

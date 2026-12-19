@@ -95,12 +95,12 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
     expected: {
       status: 'tight',
       // Full layer split includes the host embedding and four scheduler slots.
-      totalVramGB: 45.9,
+      totalVramGB: 45.95,
       usable: 48,
       gpuW: 39.24,
       ramOff: 0.81,
       kv: 5,
-      rt: 1.66,
+      rt: 1.71,
       toks: 16,
       maxCtx: 20736,
     },

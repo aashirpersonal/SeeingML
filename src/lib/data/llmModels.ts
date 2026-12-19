@@ -27,6 +27,8 @@ export interface ModelPreset {
   readonly name: string;
   readonly shortName: string;
   readonly family: string;
+  /** Explicit dense decoder graph for the CUDA reservation estimate. */
+  readonly llamaGraph?: 'llama' | 'qwen2' | 'qwen3';
   readonly aliases?: string;
   readonly hfRepoId?: string;
   readonly gguf?: import('../inference/ggufModel').GgufInventory;
@@ -108,6 +110,7 @@ export interface ModelPreset {
 
 // Compact helper to keep 130+ model definitions readable, strictly typed, and error-free
 interface CompactModelInput {
+  llamaGraph?: ModelPreset['llamaGraph'];
   id: string;
   name: string;
   shortName?: string;
@@ -278,6 +281,7 @@ function m(x: CompactModelInput): ModelPreset {
     name: x.name,
     shortName: x.shortName ?? x.name.replace(/\s*\([^)]*\)$/, ''),
     family: x.family,
+    llamaGraph: x.llamaGraph,
     aliases: x.aliases,
     hfRepoId: x.hf,
     ollamaTag: x.ollama,
@@ -349,6 +353,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
   // ===========================================================================
   m({
     id: 'llama-3.1-8b',
+    llamaGraph: 'llama',
     name: 'Llama 3.1 8B',
     family: 'Meta Llama',
     aliases: 'DeepHermes 3 Llama-3.1 8B Preview',
@@ -411,6 +416,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
   }),
   m({
     id: 'llama-3.3-70b',
+    llamaGraph: 'llama',
     name: 'Llama 3.3 70B',
     family: 'Meta Llama',
     aliases: 'Llama 3.3 Instruct 70B Hermes 4 Llama-3.1 70B',
@@ -427,6 +433,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
   }),
   m({
     id: 'llama-3.1-405b',
+    llamaGraph: 'llama',
     name: 'Llama 3.1 405B',
     family: 'Meta Llama',
     aliases: 'Llama 3.1 Instruct 405B Hermes 4 Llama-3.1 405B Reasoning',
@@ -663,6 +670,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
   }),
   m({
     id: 'qwen-3-8b',
+    llamaGraph: 'qwen3',
     name: 'Qwen 3 8B',
     family: 'Alibaba Qwen',
     hf: 'Qwen/Qwen3-8B',
@@ -831,6 +839,7 @@ export const MODEL_PRESETS: readonly ModelPreset[] = [
   }),
   m({
     id: 'qwen-2.5-72b',
+    llamaGraph: 'qwen2',
     name: 'Qwen 2.5 72B',
     shortName: 'Qwen 2.5 72B',
     family: 'Alibaba Qwen',

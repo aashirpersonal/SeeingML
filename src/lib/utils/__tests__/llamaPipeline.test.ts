@@ -79,9 +79,11 @@ test('two 3090s agree on the last page, the old cutoff and the first feasible CP
     storageTier: 'nvme4',
   } as const;
   for (const [contextLength, margin] of [
-    [19712, 2467065],
-    [19713, -41573127],
-    [20480, -129653511],
+    [19456, 12952825],
+    [19457, -31087367],
+    [19712, -31087367],
+    [19713, -75127559],
+    [20480, -163207943],
   ]) {
     for (const offloadMode of ['auto', 'vram_only'] as const) {
       const sim = simulateRigRun(rig, model, {
@@ -99,7 +101,7 @@ test('two 3090s agree on the last page, the old cutoff and the first feasible CP
       assert.equal(sim.devicePlan?.workspace?.schedulerCopies, partial ? 1 : 4);
       if (!partial) {
         assert.equal(sim.devicePlan?.marginBytes, margin);
-        assert.equal(sim.maxSafeContextTokens, 19712);
+        assert.equal(sim.maxSafeContextTokens, 19456);
       }
       assert.equal(sim.status, !partial && margin < 0 ? 'oom' : 'tight');
       const link = buildRigCalculatorLink(sim, rig, model.id);

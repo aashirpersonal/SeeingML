@@ -150,6 +150,14 @@ export function buildRigCalculatorLink(
         ],
       };
     }
+    if (!standard && sim.singleLlama?.cudaGraph) {
+      return {
+        url: null,
+        differences: [
+          'Keep this setup in the Lab. A generic GPU link would lose the CUDA graph reservation used to calculate the context limit.',
+        ],
+      };
+    }
     if (sim.devicePlan && (!standard || (sim.excludedSlotIndices.length && sim.resolvedOffloadMode !== 'cpu_only'))) {
       return {
         url: null,
