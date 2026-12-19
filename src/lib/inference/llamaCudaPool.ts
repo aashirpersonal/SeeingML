@@ -81,7 +81,7 @@ type Failure = 'oom' | 'virtual-oom' | 'virtual-cap' | 'order';
  * bytes count against capacity. An omitted capacity models no pressure. */
 export function replayCudaPool(
   policy: CudaPoolPolicy,
-  events: readonly CudaPoolEvent[],
+  events: Iterable<CudaPoolEvent>,
   capacityBytes = Number.MAX_SAFE_INTEGER,
   observe?: (step: CudaPoolStep) => void,
 ) {
@@ -110,7 +110,11 @@ export function replayCudaPool(
     invalidations,
     openAllocations,
   });
-  for (const [index, event] of events.entries()) {
+  // A graph replay can suppress later requests. Consume lazily so a
+  // cache flush is observable before the next graph is selected.
+  let nextIndex = 0;
+  for (const event of events) {
+    const index = nextIndex++;
     if (checked(event.stream) >= 8) throw new RangeError('Invalid CUDA stream');
     const owner = checked(event.owner ?? 0);
     const key = owner + '/' + event.stream;

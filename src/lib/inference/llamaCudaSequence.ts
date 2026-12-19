@@ -9,9 +9,9 @@ import { cudaLaunchEvents } from './llamaCudaExecution';
 import { cudaQuantProjection, type CudaQuantInput, type CudaQuantLaunch } from './llamaCudaMatrix';
 import type { CudaPoolEvent } from './llamaCudaPool';
 import { supportsLlamaPrompt } from './llamaGraph';
-import { LLAMA_BATCH, LLAMA_UBATCH, llamaCacheLength } from './llamaWorkspace';
+import { llamaCudaSchedule, type CudaCliStartup } from './llamaCudaSchedule';
 
-type Model = DenseArchitecture & {
+export type CudaSequenceModel = DenseArchitecture & {
   readonly gguf?: Pick<GgufInventory, 'prompt' | 'cpuMatrices'>;
   readonly maxContext: number;
 };
@@ -64,7 +64,18 @@ interface Phase {
  * replay, adapters or speculation. Use a fixed placement with one reserved
  * output. Graph storage (including KV conversions) never enters this trace.
  * This is neither a complete device peak nor a maximum-context predicate. */
-export function traceLlamaCudaSequence(model: Model, request: CudaSequenceRequest) {
+export function traceLlamaCudaSequence(model: CudaSequenceModel, request: CudaSequenceRequest) {
+  const { phases, launches, events } = expandLlamaCudaCalls(model, request);
+  return { phases, launches, events };
+}
+
+/** Expand potential host work before CUDA graph replay. Occupancy is
+ * checked across all calls on the device, including startup and replay. */
+export function expandLlamaCudaCalls(
+  model: CudaSequenceModel,
+  request: CudaSequenceRequest,
+  cli?: CudaCliStartup,
+) {
   const { gguf, headDim, numHeads, numKvHeads, hiddenDim: h, intermediateSize: f } = model;
   const matrices = gguf?.cpuMatrices;
   const { device, promptTokens, contextLength, precision, outputSelection, activeBlocksPerSm } =
@@ -84,21 +95,18 @@ export function traceLlamaCudaSequence(model: Model, request: CudaSequenceReques
   )
     throw new RangeError('Expected a dense quantized Llama GGUF and native CUDA target');
 
-  const chunks = Math.ceil(promptTokens / LLAMA_UBATCH);
+  const calls = llamaCudaSchedule(
+    promptTokens,
+    contextLength,
+    model.maxContext,
+    outputSelection,
+    cli,
+  );
   if (
-    !Number.isSafeInteger(promptTokens) ||
-    promptTokens < 1 ||
-    promptTokens > LLAMA_BATCH ||
-    !Number.isSafeInteger(contextLength) ||
-    !Number.isSafeInteger(model.maxContext) ||
-    contextLength > model.maxContext ||
-    contextLength < LLAMA_UBATCH ||
-    contextLength <= promptTokens ||
-    !['last', 'per-chunk'].includes(outputSelection) ||
     typeof request.normScratch !== 'boolean' ||
     typeof request.gateEligible !== 'boolean' ||
     !Array.isArray(activeBlocksPerSm) ||
-    activeBlocksPerSm.length !== chunks + 1
+    activeBlocksPerSm.length !== calls.length
   )
     throw new RangeError('Invalid CUDA sequence or missing phase evidence');
 
@@ -112,15 +120,9 @@ export function traceLlamaCudaSequence(model: Model, request: CudaSequenceReques
   }
 
   const occupancy = new Map<string, number>();
-  let consumed = 0;
-  for (let phase = 0; phase <= chunks; phase++) {
+  for (const [phase, { rows, cells, outputs }] of calls.entries()) {
     const firstLaunch = launches.length;
     const firstEvent = events.length;
-    const rows = phase === chunks ? 1 : Math.min(LLAMA_UBATCH, promptTokens - consumed);
-    consumed += rows;
-    // llama-kv-cache.cpp:1316–1331. Only the live prefix is visible.
-    const cells = llamaCacheLength(consumed);
-    const outputs = outputSelection === 'per-chunk' || consumed >= promptTokens ? 1 : 0;
     const attention = cudaAttentionLaunch({
       cc: device.cc,
       smCount: device.smCount,
@@ -220,5 +222,5 @@ export function traceLlamaCudaSequence(model: Model, request: CudaSequenceReques
       eventCount: events.length - firstEvent,
     });
   }
-  return { phases, launches, events };
+  return { calls, phases, launches, events };
 }
