@@ -2,7 +2,18 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
-import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  type ReactNode,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   DEFAULT_CALCULATOR_STATE,
   MODEL_PRESETS,
@@ -58,6 +69,26 @@ import type { InspectorTab } from './rig-lab/ComponentInspector';
 const ComponentInspector = lazy(() => import('./rig-lab/ComponentInspector'));
 const Mode2CatalogRankerView = lazy(() => import('./rig-lab/Mode2CatalogRankerView'));
 const Mode3CostComparisonView = lazy(() => import('./rig-lab/Mode3CostComparisonView'));
+
+// Keep navigation and setup usable when a lazy view is unavailable.
+class LabPanel extends Component<{ children: ReactNode; fallback: ReactNode }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <p role="alert" className="p-4 text-sm">
+          This panel could not load. Reload to try again.
+        </p>
+      );
+    }
+    return <Suspense fallback={this.props.fallback}>{this.props.children}</Suspense>;
+  }
+}
 
 export interface LlmRigLabProps {
   readonly embedMode?: boolean;
@@ -315,7 +346,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   // Prefetch the inspector while the visitor finishes setup.
   useEffect(() => {
     if (setupStep >= 3 || setupComplete) {
-      void import('./rig-lab/ComponentInspector');
+      // Prefetch is optional. If it fails the panel boundary handles the actual load.
+      void import('./rig-lab/ComponentInspector').catch(() => undefined);
     }
   }, [setupStep, setupComplete]);
 
@@ -1518,7 +1550,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
                   {/* ZONE 3: Permanent Docked Right Inspector Rail (~36% width, internally scrollable) */}
                   <div className="flex min-h-[420px] flex-col lg:min-h-0">
-                    <Suspense fallback={<InspectorLoadingSkeleton />}>
+                    <LabPanel fallback={<InspectorLoadingSkeleton />}>
                       <ComponentInspector
                         activeTab={inspectorTab}
                         onChangeTab={(tab) => {
@@ -1580,7 +1612,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                         calculatorLink={calculatorLink}
                         onOpenModelsTab={() => setActiveMode('rank')}
                       />
-                    </Suspense>
+                    </LabPanel>
                   </div>
                 </div>
               </>
@@ -1628,7 +1660,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                 </div>
               </div>
             ) : (
-              <Suspense fallback={<ModeLoadingSkeleton label="Model Compatibility" />}>
+              <LabPanel fallback={<ModeLoadingSkeleton label="Model Compatibility" />}>
                 <Mode2CatalogRankerView
                   rig={rig}
                   topology={topology}
@@ -1640,7 +1672,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                   onSelectModelForMode1={handleSelectModelForMode1}
                   onEditRigOnWorkbench={() => setActiveMode('optimize')}
                 />
-              </Suspense>
+              </LabPanel>
             )}
           </div>
         )}
@@ -1655,7 +1687,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
             aria-labelledby={`${tablistId}-tab-cost`}
             className="w-full flex-1 pt-2"
           >
-            <Suspense fallback={<ModeLoadingSkeleton label="VPS vs. Buy Planner" />}>
+            <LabPanel fallback={<ModeLoadingSkeleton label="VPS vs. Buy Planner" />}>
               <Mode3CostComparisonView
                 selectedModel={resolvedModel}
                 onSelectModel={handleSelectModelById}
@@ -1670,7 +1702,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                 onChangeCostSettings={handleChangeCostSettings}
                 onLoadRigOntoBench={handleLoadRigOntoBench}
               />
-            </Suspense>
+            </LabPanel>
           </div>
         )}
       </div>

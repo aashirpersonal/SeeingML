@@ -206,6 +206,8 @@ export function Mode3CostComparisonView({
   const amazonRegion = costSettings.amazonRegion ?? 'us';
   const [activeTableTab, setActiveTableTab] = useState<ComparisonTableTab>('vps');
   const [inspectedMonth, setInspectedMonth] = useState(horizonMonths);
+  // Back/Forward can restore another decision horizon without remounting this view.
+  useEffect(() => setInspectedMonth(horizonMonths), [horizonMonths]);
 
   // Searchable model picker local UI state
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
@@ -608,7 +610,6 @@ export function Mode3CostComparisonView({
                   aria-pressed={horizonMonths === months}
                   onClick={() => {
                     onChangeCostSettings({ horizonMonths: months });
-                    setInspectedMonth(months);
                   }}
                   className="min-h-[40px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-1 text-xs font-semibold aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent-subtle)] aria-pressed:text-[var(--color-accent-text)]"
                 >
