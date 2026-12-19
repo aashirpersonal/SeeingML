@@ -31,6 +31,8 @@ export interface CudaAttentionInput {
   /** Native NVIDIA target, e.g. 86 for SM 8.6. */
   readonly cc: number;
   readonly smCount: number;
+  /** Opt-in per-block limit, when checking a concrete device profile. */
+  readonly sharedMemoryBytes?: number;
   /** Occupancy of the selected kernel at its actual dynamic shared-memory size. */
   readonly activeBlocksPerSm: number;
   readonly headDim: 64 | 128;
@@ -76,6 +78,8 @@ export function cudaAttentionLaunch(input: CudaAttentionInput) {
       (n) => Number.isInteger(n) && n > 0,
     ) ||
     smCount > 1024 ||
+    (input.sharedMemoryBytes !== undefined &&
+      (!Number.isSafeInteger(input.sharedMemoryBytes) || input.sharedMemoryBytes < 48 * 1024)) ||
     activeBlocksPerSm > 32 ||
     numHeads > 512 ||
     ratio < 2 ||
@@ -117,6 +121,17 @@ export function cudaAttentionLaunch(input: CudaAttentionInput) {
     Math.max(8, 2 ** Math.ceil(Math.log2(rows * ncols2))),
   );
   const ncols1 = ncols / ncols2;
+  // fattn-mma-f16.cuh:403–405,2093–2122. Within this profile only
+  // the 8-column, D128, two-stage kernel can exceed the 48 KiB floor.
+  // K and V share two stages, plus ncols1 rows of the padded half2 mask.
+  if (
+    input.sharedMemoryBytes !== undefined &&
+    cc >= 80 &&
+    headDim === 128 &&
+    ncols === 8 &&
+    input.sharedMemoryBytes < 65536 + 272 * ncols1
+  )
+    throw new RangeError('Insufficient per-block shared memory for CUDA attention');
   const nbatchFA = ncols === 8 ? 128 : 64;
   const tilesKV = Math.ceil(cells / nbatchFA);
   const tilesDst = Math.ceil(rows / ncols1) * Math.ceil(ratio / ncols2) * numKvHeads;

@@ -3,6 +3,35 @@
 
 import { ggmlQuantBytesPerElement } from './ggufReader';
 
+export const GGUF_PROJECTIONS = [
+  'attn_q',
+  'attn_k',
+  'attn_v',
+  'attn_output',
+  'ffn_gate',
+  'ffn_up',
+  'ffn_down',
+] as const;
+
+// ggml-org/llama.cpp 7b923e60. These are GGML tensor types in directory lookup
+// order, distinct from the GGUF file recipe. Keep no tensor names or data.
+export interface GgufMatrices {
+  readonly blocks: readonly (readonly number[])[];
+  readonly output: number;
+}
+
+export function ggufMatrixTypes(
+  tensors: ReadonlyMap<string, { readonly type: number }>,
+  layers: number,
+): GgufMatrices {
+  return {
+    blocks: Array.from({ length: layers }, (_, i) =>
+      GGUF_PROJECTIONS.map((name) => tensors.get('blk.' + i + '.' + name + '.weight')?.type ?? -1),
+    ),
+    output: (tensors.get('output.weight') ?? tensors.get('token_embd.weight'))?.type ?? -1,
+  };
+}
+
 export interface GgufPrompt {
   readonly architecture: 'llama' | 'qwen2' | 'qwen3';
   /** Matrix types qualify for conversion scratch subject to width and backend checks. */

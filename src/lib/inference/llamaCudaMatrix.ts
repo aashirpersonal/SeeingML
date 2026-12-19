@@ -144,6 +144,19 @@ function efficient(tiles: number, smCount: number) {
 /** mm.cu:467–511 dispatches few-row MMQ ahead of MMVQ and regular MMQ.
  * Excludes graph reservations, allocator rounding, cuBLAS and driver memory. */
 export function cudaQuantLaunch(input: CudaQuantInput): CudaQuantLaunch {
+  return launch(input, false);
+}
+
+/** A converted norm may be available before we know which kernel wins.
+ * Only a vector kernel can consume it. Keep observed hits strict above. */
+export function cudaQuantProjection(input: Omit<CudaQuantInput, 'scratchHit'>, normReady: boolean) {
+  if (typeof normReady !== 'boolean' || (normReady && (input.inputWidth > 16384 || input.rows > 8)))
+    throw new RangeError('Invalid CUDA norm scratch availability');
+  const result = launch({ ...input, scratchHit: false }, normReady);
+  return { ...result, scratchHit: normReady && result.path === 'mmvq' };
+}
+
+function launch(input: CudaQuantInput, normReady: boolean): CudaQuantLaunch {
   const block = validate(input);
   const { inputWidth, outputWidth, rows, ggmlType, smCount, scratchHit, gateEligible } = input;
   const groups = fewGroups(input);
@@ -174,7 +187,7 @@ export function cudaQuantLaunch(input: CudaQuantInput): CudaQuantLaunch {
       path: 'mmvq',
       fusion: gateEligible && rows === 1,
       J: 0,
-      buffers: scratchHit ? [] : [payload],
+      buffers: scratchHit || normReady ? [] : [payload],
     };
   }
 

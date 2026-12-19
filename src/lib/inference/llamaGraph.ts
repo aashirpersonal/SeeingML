@@ -2,13 +2,13 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import type { DenseArchitecture, KvPrecisionId } from './cache';
-import type { WeightBuckets } from './weights';
+import type { GgufInventory } from './ggufModel';
 
 /** Geometry verified for the standard three-branch text graph at 7b923e60.
  * Host planning is independent of GPU capability for CPU-only launches. */
 export function supportsLlamaPrompt(
   model: DenseArchitecture,
-  weights: WeightBuckets,
+  weights: { readonly gguf?: Pick<GgufInventory, 'prompt'> },
   precision: KvPrecisionId,
 ) {
   if (

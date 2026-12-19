@@ -5,26 +5,6 @@ import type { DenseArchitecture, KvPrecisionId } from './cache';
 import { supportsLlamaPrompt } from './llamaGraph';
 import type { WeightBuckets } from './weights';
 
-// ggml-org/llama.cpp 7b923e60. These are GGML tensor types in projection
-// order, distinct from the GGUF file recipe. Keep no tensor names or data.
-export interface CpuMatrices {
-  readonly blocks: readonly (readonly number[])[];
-  readonly output: number;
-}
-
-export function cpuMatrixTypes(
-  tensors: ReadonlyMap<string, { readonly type: number }>,
-  layers: number,
-): CpuMatrices {
-  const names = ['attn_q', 'attn_k', 'attn_v', 'attn_output', 'ffn_gate', 'ffn_up', 'ffn_down'];
-  return {
-    blocks: Array.from({ length: layers }, (_, i) =>
-      names.map((name) => tensors.get('blk.' + i + '.' + name + '.weight')?.type ?? -1),
-    ),
-    output: (tensors.get('output.weight') ?? tensors.get('token_embd.weight'))?.type ?? -1,
-  };
-}
-
 interface Matrix {
   type: number;
   input: number;

@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import { cpuMatrixTypes, type CpuMatrices } from './llamaCpu';
 import { tensorPaddingBytes } from './llamaAllocation';
-import { ggufPrompt, type GgufPrompt } from './ggufPrompt';
+import { ggufMatrixTypes, ggufPrompt, type GgufMatrices, type GgufPrompt } from './ggufPrompt';
 import { ggmlQuantBytesPerElement, type readGgufHeader } from './ggufReader';
 import type { CustomModelSpec, QuantId } from '../utils/llmVramEngine';
 
@@ -16,7 +15,8 @@ export interface GgufInventory {
   readonly filename: string;
   readonly quantId: QuantId;
   readonly prompt?: GgufPrompt;
-  readonly cpuMatrices?: CpuMatrices;
+  /** Shared by CPU and CUDA dispatch. Keep the existing inventory key. */
+  readonly cpuMatrices?: GgufMatrices;
   readonly fileSize: number;
   readonly dataStart: number;
   readonly payloadBytes: number;
@@ -118,7 +118,7 @@ export function modelFromGguf(
 
   const remaining = new Map(tensors.map((t) => [t.name, t]));
   const prompt = ggufPrompt(remaining, arch, layers, intermediateSize);
-  const cpuMatrices = prompt ? cpuMatrixTypes(remaining, layers) : undefined;
+  const cpuMatrices = prompt ? ggufMatrixTypes(remaining, layers) : undefined;
   let parameters = 0;
   let padding = 0;
   function take(name: string, dimensions: number[], optional = false) {
