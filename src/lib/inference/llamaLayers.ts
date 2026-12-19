@@ -127,7 +127,7 @@ export function cpuLlamaLayout(
   const profile = cpuExecutionProfile(model, weights, precision, model.layers);
   // Refuse unsupported explicit settings before any forward or inverse probe.
   const configured = dispatch && profile ? cpuExecution(profile, 256, dispatch) : null;
-  if (dispatch && !configured) return null;
+  if (dispatch !== undefined && !configured) return null;
   const cache = llamaCacheLayout(model, precision);
   const cacheAt = (n: number) => cache.hostTables + model.layers * cache.perLayerAt(n);
   const workAt = (n: number) => planLlamaWorkspace(model, n, 0.25, [], true, profile, dispatch);

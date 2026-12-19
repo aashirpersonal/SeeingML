@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cpuExecution, cpuExecutionProfile, type CpuDispatch } from '../../inference/llamaCpu';
+import { repacksCpuMatrix } from '../../inference/llamaCpuKernel';
 import { planCpuLlama } from '../../inference/llamaLayers';
 import { classifyRigPlacement, simulateRigRun, type RigSpec } from '../rigPhysicsEngine';
 import { buildRigCalculatorLink } from '../rigCalculatorLink';
@@ -183,4 +184,52 @@ test('a CPU preset uses its own memory pool even when the host field is stale', 
     ).url,
     null,
   );
+});
+
+test('CPU repack eligibility follows the selected binary and output divisibility', () => {
+  for (const [kernel, type, output, expected] of [
+    ['avx2-repack', 10, 8, false],
+    ['avx512-repack', 10, 8, true],
+    ['avx512-repack', 10, 4, false],
+    ['avx2-repack', 12, 8, true],
+    ['avx2-repack', 8, 8, false],
+    ['neon-basic', 8, 4, true],
+    ['neon-basic', 12, 8, false],
+    ['neon-i8mm', 12, 8, true],
+    ['neon-i8mm', 20, 4, false],
+    ['neon-repack', 20, 4, true],
+    ['neon-repack', 20, 5, false],
+    ['neon-repack', 13, 4, false],
+    ['neon-repack', 14, 8, true],
+  ] as const) {
+    assert.equal(
+      repacksCpuMatrix(type, output, kernel),
+      expected,
+      [kernel, type, output].join('/'),
+    );
+  }
+});
+
+test('x86 tiled work can survive disabled repacking and vanishes for a packed matrix', () => {
+  const profile = {
+    ...prefix,
+    source: 'directory' as const,
+    matrices: [{ type: 10, input: 256, output: 8, gathered: false }],
+    tiedOutput: 10,
+    tiedBytes: 84 * 8,
+    vocab: 8,
+  };
+  const avx2 = { ...plain, batchThreads: 3, decodeThreads: 3, kernel: 'avx2-repack' } as const;
+  const packed = cpuExecution(profile, 1, { ...avx2, kernel: 'avx512-repack' })!;
+  assert.equal(packed.matrixBytes, 292);
+  assert.equal(packed.extraWeightBytes, 672);
+  const unpacked = cpuExecution(profile, 1, avx2)!;
+  assert.equal(unpacked.workerBytes, 1573440);
+  assert.equal(unpacked.extraWeightBytes, 0);
+  assert.equal(cpuExecution(profile, 1, { ...avx2, tiled: false })?.matrixBytes, 320);
+  const q4 = { ...profile, matrices: [{ ...profile.matrices[0], type: 12 }], tiedOutput: null };
+  assert.equal(cpuExecution(q4, 1, { ...avx2, kernel: 'avx-tiled' })?.workerBytes, 1573440);
+  assert.equal(cpuExecution(q4, 1, avx2)?.matrixBytes, 292);
+  assert.equal(cpuExecution(q4, 1, { ...plain, tiled: false }), null);
+  assert.equal(cpuExecution(q4, 1, null as unknown as CpuDispatch), null);
 });

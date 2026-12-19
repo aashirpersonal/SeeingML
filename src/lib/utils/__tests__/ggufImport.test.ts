@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { planLlamaCudaLoad } from '../../inference/llamaCudaLoad';
+import { readLlamaDirectory } from '../../inference/llamaDirectory';
+import { planLlamaWeightStorage } from '../../inference/llamaWeightStorage';
 import { planCpuLlama } from '../../inference/llamaLayers';
 import { cpuExecution, cpuExecutionProfile } from '../../inference/llamaCpu';
 import { modelFromGguf } from '../../inference/ggufModel';
@@ -54,6 +56,7 @@ function directory(
     rope?: boolean;
     ff?: number;
     causal?: boolean | number;
+    vocab?: number;
     vocabOut?: number;
   } = {},
 ) {
@@ -89,9 +92,9 @@ function directory(
     if (opts.recipe === 1 && dim.length === 2) type = 1;
     if (name !== opts.omit) rows.push([name, dim, opts.types?.[name] ?? type]);
   }
-  add('token_embd.weight', [896, 151936]);
+  add('token_embd.weight', [896, opts.vocab ?? 151936]);
   add('output_norm.weight', [896]);
-  if (opts.output) add('output.weight', [896, 151936]);
+  if (opts.output) add('output.weight', [896, opts.vocab ?? 151936]);
   if (opts.rope) add('rope_freqs.weight', [32]);
   for (let i = 0; i < (opts.layers ?? 24); i++) {
     const b = 'blk.' + i + '.';
@@ -159,6 +162,7 @@ function directory(
       8: 34 / 32,
       12: 144 / 256,
       14: 210 / 256,
+      20: 18 / 32,
     };
     offset += Math.ceil((elements * bytes[type]) / 32) * 32;
   }
@@ -812,4 +816,137 @@ test('mixed-vendor Vulkan splits exclude CUDA padding in either device order', a
     assert.equal(lab.devicePlan!.weightsBytes, 525_120_000);
     assert.equal(lab.devicePlan!.cacheBytes, 54_263_808);
   }
+});
+
+function storageFile(opts: Parameters<typeof directory>[0] = {}) {
+  const { buffer, size } = directory(opts);
+  return { repoId: repo, revision: sha, filename: file, headerBytes: buffer, fileSize: size };
+}
+
+const cpuWeights = {
+  devices: 'none',
+  gpuLayers: 0,
+  noHost: false,
+  repack: true,
+  kernel: 'neon-repack',
+  mode: 'mmap',
+} as const;
+
+test('CPU repacking replaces ordinary matrices and duplicates only the tied Q8_0 head', () => {
+  const dir = readLlamaDirectory(storageFile());
+  const mapped = planLlamaWeightStorage(dir, cpuWeights);
+  assert.equal(dir.payloadBytes, 525120000);
+  assert.equal(mapped.hostBytes, 669763072);
+  assert.equal(mapped.duplicatePayloadBytes, 144643072);
+  assert.equal(mapped.repackBytes, 524833792);
+  assert.equal(mapped.repackReadBytes, 0);
+  assert.equal(mapped.deviceBytes, 0);
+  assert.deepEqual(
+    mapped.tensors.filter((t) => t.name === 'token_embd.weight').map((t) => t.buffer),
+    ['CPU_Mapped', 'CPU_REPACK'],
+  );
+  const buffered = planLlamaWeightStorage(dir, { ...cpuWeights, mode: 'buffered' });
+  assert.equal(buffered.hostBytes, mapped.hostBytes);
+  assert.equal(buffered.repackReadBytes, 144643072);
+  assert.equal(buffered.mappedRanges.length, 0);
+  const projected = planLlamaWeightStorage(dir, { ...cpuWeights, mode: 'projection' });
+  assert.equal(projected.fitHostWeightBytes, 144929280);
+  assert.equal(projected.repackReadBytes, 0);
+  const untied = readLlamaDirectory(storageFile({ output: true }));
+  assert.equal(planLlamaWeightStorage(untied, cpuWeights).duplicatePayloadBytes, 0);
+});
+
+test('CUDA host preference survives zero GPU layers and a failed host pin', () => {
+  const dir = readLlamaDirectory(storageFile());
+  const cuda = { ...cpuWeights, devices: 'cuda' } as const;
+  for (const options of [
+    { ...cpuWeights, repack: false },
+    { ...cpuWeights, kernel: 'avx2-repack' as const },
+    cuda,
+    { ...cuda, mode: 'buffered' as const, host: 'pageable' as const },
+    { ...cuda, mode: 'buffered' as const, host: 'pinned' as const },
+  ]) {
+    const plan = planLlamaWeightStorage(dir, options);
+    assert.equal(plan.duplicatePayloadBytes, 0);
+    assert.equal(plan.repackBytes, 0);
+    assert.equal(plan.hostBytes, dir.payloadBytes);
+    assert.equal(plan.tensors[0].uses, 2);
+  }
+  assert.equal(
+    planLlamaWeightStorage(dir, { ...cuda, kernel: 'avx512-repack' }).kernel,
+    'avx-tiled',
+  );
+  const bypass = planLlamaWeightStorage(dir, { ...cuda, noHost: true });
+  assert.equal(bypass.duplicatePayloadBytes, 144643072);
+  assert.equal(bypass.repackBytes, 524833792);
+});
+
+test('the output and shared rotary factors cross device boundaries independently', () => {
+  const dir = readLlamaDirectory(storageFile({ arch: 'llama', rope: true }));
+  const policy = { ...cpuWeights, devices: 'cuda', gpuLayers: 1 } as const;
+  const head = planLlamaWeightStorage(dir, policy);
+  assert.equal(head.hostPayloadBytes, dir.payloadBytes - 896 * 4);
+  assert.equal(head.duplicatePayloadBytes, 144643072);
+  assert.equal(head.devicePayloadBytes, 144643072 + 896 * 4);
+  const split = planLlamaWeightStorage(dir, { ...policy, gpuLayers: 3 });
+  assert.equal(split.duplicatePayloadBytes, 144643072 + 128);
+  assert.deepEqual(
+    split.tensors.filter((t) => t.name === 'rope_freqs.weight').map((t) => t.uses),
+    [22, 2],
+  );
+  assert.throws(
+    () => inventory({ arch: 'llama', rope: true, types: { 'rope_freqs.weight': 1 } }),
+    /F32/,
+  );
+});
+
+test('IQ4_NL lookup and output can fall back to CPU in separate contexts', () => {
+  const source = storageFile({ types: { 'token_embd.weight': 20 } });
+  const dir = readLlamaDirectory(source);
+  const cuda = { ...cpuWeights, devices: 'cuda', repack: false } as const;
+  assert.equal(planLlamaWeightStorage(dir, cuda).duplicatePayloadBytes, 0);
+  const buffered = planLlamaWeightStorage(dir, { ...cuda, mode: 'buffered', host: 'pageable' });
+  const copies = buffered.tensors.filter((t) => t.name === 'token_embd.weight');
+  assert.equal(buffered.duplicatePayloadBytes, 76575744);
+  assert.deepEqual(
+    copies.map((t) => t.context),
+    ['CPU', 'CUDA_Host'],
+  );
+  assert.deepEqual(
+    copies.map((t) => t.buffer),
+    ['CPU', 'CPU'],
+  );
+  assert.equal(
+    planLlamaWeightStorage(dir, { ...cuda, mode: 'projection' }).duplicatePayloadBytes,
+    76575744,
+  );
+  assert.throws(
+    () =>
+      planLlamaCudaLoad(source, 1, { mode: 'none', host: 'pageable', setup: 'pinning-disabled' }),
+    /lookup buffer/,
+  );
+});
+
+test('only a buffered CUDA host destination accepts an explicit pinning outcome', () => {
+  const dir = readLlamaDirectory(storageFile());
+  for (const policy of [
+    { ...cpuWeights, gpuLayers: 1 },
+    { ...cpuWeights, devices: 'cuda' as const, gpuLayers: 26 },
+    { ...cpuWeights, devices: 'cuda' as const, mode: 'buffered' as const },
+    { ...cpuWeights, host: 'pinned' as const },
+    { ...cpuWeights, gpuLayers: 0.5 },
+  ])
+    assert.throws(() => planLlamaWeightStorage(dir, policy), RangeError);
+});
+
+test('the 4 GiB host split threshold preserves a single larger tensor', () => {
+  const source = storageFile({ recipe: 1, vocab: 1200000, types: { 'token_embd.weight': 0 } });
+  const policy = { mode: 'none', host: 'pageable', setup: 'pinning-disabled' } as const;
+  const embeddingBytes = 1200000 * 896 * 4;
+  assert.ok(embeddingBytes > 2 ** 32);
+  assert.equal(planLlamaCudaLoad(source, 0, policy).hostAllocationBytes, embeddingBytes);
+  assert.throws(() => planLlamaCudaLoad(source, 1, policy), /Multiple host buffers/);
+  const mapped = planLlamaCudaLoad(source, 1, { mode: 'mmap', pageBytes: 4096 });
+  assert.equal(mapped.hostAllocationBytes, 0);
+  assert.equal(mapped.duplicatePayloadBytes, embeddingBytes);
 });

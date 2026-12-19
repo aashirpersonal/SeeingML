@@ -2,6 +2,13 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import type { DenseArchitecture, KvPrecisionId } from './cache';
+import {
+  type CpuKernel,
+  isCpuKernel,
+  repacksCpuMatrix,
+  usesCpuRepack,
+  usesCpuTiles,
+} from './llamaCpuKernel';
 import { supportsLlamaPrompt } from './llamaGraph';
 import type { WeightBuckets } from './weights';
 
@@ -15,8 +22,9 @@ interface Matrix {
 export interface CpuDispatch {
   readonly batchThreads: number;
   readonly decodeThreads: number;
-  /** AVX2 includes tiled fallback. NEON assumes dot product or i8mm. */
-  readonly kernel: 'plain' | 'avx-tiled' | 'avx2-repack' | 'neon-repack';
+  readonly kernel: CpuKernel;
+  /** AVX2 and AVX512 builds can independently disable GGML_CPU_TILED_MM. */
+  readonly tiled?: boolean;
   readonly blas: boolean;
 }
 
@@ -49,15 +57,6 @@ function nominalProjection(type: number, width: number) {
     default:
       return 20; // IQ4_NL
   }
-}
-
-// repack.cpp:4929–5164. GET_ROWS uses the ordinary input table. A tied
-// MUL_MAT head in a different buffer context requires its own copy.
-function repacks(type: number, output: number, kernel: CpuDispatch['kernel']) {
-  if (kernel === 'avx2-repack') return [2, 12, 20].includes(type) && output % 8 === 0;
-  if (kernel !== 'neon-repack') return false;
-  if ([2, 8, 20].includes(type)) return output % 4 === 0;
-  return [12, 13, 14].includes(type) && output % 8 === 0;
 }
 
 /** Build once per placement. A single CPU workspace is reused across
@@ -141,7 +140,8 @@ export type CpuExecutionProfile = ReturnType<typeof cpuExecutionProfile>;
  * prompt widths up to the microbatch limit and one-token generation.
  * The CPU and BLAS backends each retain their largest work buffer.
  * Unknown dispatch gives a conditional minimum for these paths, using
- * one worker and the unrounded activation payload. No AMX or KleidiAI. */
+ * one worker and the unrounded activation payload. Its component minima
+ * may come from different kernels. No AMX or KleidiAI. */
 export function cpuExecution(
   profile: NonNullable<CpuExecutionProfile>,
   rows: number,
@@ -149,15 +149,18 @@ export function cpuExecution(
 ) {
   if (!Number.isInteger(rows) || rows < 1 || rows > 512) return null;
   if (
-    dispatch &&
-    (typeof dispatch.blas !== 'boolean' ||
-      !['plain', 'avx-tiled', 'avx2-repack', 'neon-repack'].includes(dispatch.kernel) ||
+    dispatch !== undefined &&
+    (!dispatch ||
+      typeof dispatch.blas !== 'boolean' ||
+      !isCpuKernel(dispatch.kernel) ||
+      (dispatch.tiled !== undefined &&
+        (typeof dispatch.tiled !== 'boolean' ||
+          (dispatch.kernel !== 'avx2-repack' && dispatch.kernel !== 'avx512-repack'))) ||
       ![dispatch.batchThreads, dispatch.decodeThreads].every(
         (t) => Number.isInteger(t) && t > 0 && t <= 512,
       ) ||
       profile.source === 'attention-only' ||
-      (profile.source === 'nominal' &&
-        (dispatch.kernel === 'avx2-repack' || dispatch.kernel === 'neon-repack')))
+      (profile.source === 'nominal' && usesCpuRepack(dispatch.kernel)))
   )
     return null;
   const base = executionAt(profile, rows, dispatch);
@@ -179,7 +182,7 @@ export function cpuExecution(
   }
   const tied = profile.tiedOutput;
   const extraWeightBytes =
-    dispatch && tied !== null && repacks(tied, profile.vocab, dispatch.kernel)
+    dispatch && tied !== null && repacksCpuMatrix(tied, profile.vocab, dispatch.kernel)
       ? profile.tiedBytes
       : 0;
   return {
@@ -210,10 +213,10 @@ function executionAt(
   for (const m of profile.matrices) {
     const bytes = activationBytes(m.type, m.input);
     if (bytes === null) return null;
-    const packed = repacks(m.type, m.output, kernel);
+    const packed = repacksCpuMatrix(m.type, m.output, kernel);
     // tiled.cpp:597–663. Reserve a slot even for a one-row operation.
     const tiled =
-      !packed && kTypes.has(m.type) && (kernel === 'avx-tiled' || kernel === 'avx2-repack');
+      !packed && kTypes.has(m.type) && usesCpuTiles(kernel) && dispatch?.tiled !== false;
     const price = (n: number, t: number) => {
       // ggml-blas.cpp:50–65,413–441. Packed weights are not host buffers.
       if (dispatch?.blas && !packed && Math.min(n, m.input, m.output) >= 32) {

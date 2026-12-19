@@ -165,6 +165,10 @@ export function modelFromGguf(
   padding = 0;
   // The same RoPE tensor can be referenced by each layer. It needs one
   // payload per distinct layer device, independently of the output head.
+  // llama-model-loader.cpp:1089–1100 constructs a RoPE probe with
+  // this weight as the factor tensor. ggml.c:4386–4389 requires F32.
+  const factors = remaining.get('rope_freqs.weight');
+  check(!factors || factors.type === 0, 'RoPE frequencies must use F32 storage.');
   const sharedBytes =
     arch === 'llama'
       ? take('rope_freqs.weight', [integer('rope.dimension_count', 1, headDim, headDim) / 2], true)
