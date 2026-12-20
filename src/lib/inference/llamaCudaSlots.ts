@@ -31,6 +31,16 @@ export interface LlamaSlotExecutionRequest extends Pick<
   readonly calls: readonly LlamaSlotCall[];
   readonly indexed: boolean;
   readonly quantPair: boolean;
+  /** LLAMA_GRAPH_REUSE_DISABLE affects the active host result separately from CUDA capture. */
+  readonly frameworkReuse?: boolean;
+  /** One integer timestamp per reserve and executed microbatch. All
+   * graph lookups within a stage share that instant. Supply preceding
+   * split-only probes in order, or co-time them with the first reserve.
+   * Omit the clock only for a conditional trace without eviction. */
+  readonly clock?: {
+    readonly stagesUs: readonly number[];
+    readonly probesUs?: readonly number[];
+  };
   /** Supply occupancy for each executed kernel, including startup. */
   readonly activeBlocksPerSm: (shape: Readonly<LlamaKvInputs>, step: number) => number;
 }
@@ -105,7 +115,7 @@ function prepare(model: CudaSequenceModel, request: LlamaSlotExecutionRequest) {
  * one native NVIDIA backend, all layers and logits on stream zero.
  * Requires verified gate fusion eligibility and norm scratch, Flash
  * Attention and the selected binding conditions at equal layouts.
- * No graph reordering, expiry, auxiliary streams or external invalidation.
+ * No graph reordering, auxiliary streams or external invalidation.
  * Budget covers only device graph backing and this pool.
  * Excludes weights, KV, output staging, CUDA graphs and driver overhead.
  * Conditional on the submitted batches. Never a fit or search predicate. */
@@ -128,7 +138,27 @@ export function replayLlamaCudaSlots(
   const { profile, stages, trace, failedCall } = prepare(model, request);
   const { numHeads, numKvHeads } = model;
   const enabled = request.graphs !== 'disabled' && policy.mode !== 'debug';
-  const capture = llamaSlotCapture(enabled);
+  const capture = llamaSlotCapture(enabled, request.frameworkReuse);
+  const clock = request.clock
+    ? { stagesUs: [...request.clock.stagesUs], probesUs: [...(request.clock.probesUs ?? [])] }
+    : undefined;
+  if (clock) {
+    if (clock.stagesUs.length !== stages.length)
+      throw new RangeError('Expected one CUDA time per stage');
+    let last = 0;
+    for (const times of [clock.probesUs, clock.stagesUs]) {
+      for (const time of times) {
+        if (
+          !Number.isSafeInteger(time) ||
+          time < last ||
+          time > Number.MAX_SAFE_INTEGER - 10_000_000
+        )
+          throw new RangeError('Invalid CUDA graph clock');
+        last = time;
+      }
+    }
+    for (const time of clock.probesUs) capture.reserve(time);
+  }
   const phases: CompletedStage[] = [];
   let graphBytes = 0,
     poolBytes = 0,
@@ -140,6 +170,8 @@ export function replayLlamaCudaSlots(
     let bindings = '';
     for (const [i, stage] of stages.entries()) {
       const { shape, phase } = stage;
+      const timeUs = clock?.stagesUs[i];
+      if (phase === 'reserve' && timeUs !== undefined) capture.reserve(timeUs);
       const { retainedBytes, replanned, logitOffset } = trace.steps[i];
       // ggml-alloc.c releases the old backing before replacement. A graph
       // allocation failure does not invoke the CUDA pool's retry mechanism.
@@ -148,18 +180,21 @@ export function replayLlamaCudaSlots(
         graphFailure = true;
         return;
       }
-      if (request.graphs === 'relocate-on-growth' && retainedBytes[0] > graphBytes)
-        capture.invalidate();
       graphBytes = retainedBytes[0];
       peakBytes = Math.max(peakBytes, graphBytes + poolBytes);
-      if (enabled && replanned) bindings = llamaCudaBindings(profile, trace.graphs[i].inputs);
+      if (enabled && replanned) {
+        // A new address changes the binding without deleting a graph
+        // key or resetting its age. Backing can only grow in this trace.
+        const base = request.graphs === 'relocate-on-growth' ? graphBytes : 0;
+        bindings = base + ':' + llamaCudaBindings(profile, trace.graphs[i].inputs);
+      }
       if (logitOffset === null) throw new RangeError('Missing graph output offset');
       const start = eventCount;
       invalidated = false;
       const { execution, reuse } =
         phase === 'reserve'
           ? { execution: 'reserve' as const, reuse: false }
-          : capture.select(shape, bindings);
+          : capture.select(shape, bindings, timeUs);
       if (execution !== 'reserve') {
         const activeBlocksPerSm = request.activeBlocksPerSm(
           { ...shape, ids: [...shape.ids], maskShape: [...shape.maskShape] },

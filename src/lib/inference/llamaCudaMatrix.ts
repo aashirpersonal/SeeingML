@@ -45,6 +45,13 @@ const types256 = new Set([10, 11, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23]);
 const architectures = new Set([75, 80, 86, 87, 89, 90, 100, 110, 120, 121]);
 const maxInt = 2 ** 31 - 1;
 
+export function cudaProjectionBlock(type: number) {
+  return types32.has(type) ? 32 : types256.has(type) ? 256 : 0;
+}
+export function cudaProjectionTarget(cc: number) {
+  return architectures.has(cc);
+}
+
 function validate(x: CudaQuantInput) {
   const { inputWidth, outputWidth, rows, ggmlType, cc, compiled, smCount, sharedMemoryBytes } = x;
   if (!architectures.has(cc) || !architectures.has(compiled) || compiled > cc)
@@ -63,7 +70,7 @@ function validate(x: CudaQuantInput) {
     typeof x.gateEligible !== 'boolean'
   )
     throw new RangeError('Invalid CUDA projection dimensions, device limits or launch flags');
-  const block = types32.has(ggmlType) ? 32 : types256.has(ggmlType) ? 256 : 0;
+  const block = cudaProjectionBlock(ggmlType);
   if (!block || inputWidth % block !== 0)
     throw new RangeError('Unsupported GGML matrix type or partial quantization block');
   return block;

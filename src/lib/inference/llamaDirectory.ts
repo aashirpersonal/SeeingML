@@ -53,12 +53,12 @@ function blockWeights(layer: number, includeRope: boolean, qwen: boolean) {
 
 /** Transient directory for load diagnostics. This validates the tensor
  * layout only. A working tokenizer and runtime metadata are prerequisites. */
-export function readLlamaDirectory(file: LlamaLoadFile) {
+export function readLlamaLayout(file: LlamaLoadFile) {
   const { repoId, revision, filename, fileSize, headerBytes } = file;
   const header = readGgufHeader(headerBytes, fileSize);
   const model = modelFromGguf(repoId, revision, { filename, fileSize, header });
-  const { layers, gguf, vocabSize } = model;
-  const { dataStart, tensors, metadata, metadataTypes } = header;
+  const { gguf, vocabSize } = model;
+  const { metadata, metadataTypes } = header;
   const prompt = gguf.prompt;
   if (!prompt) throw new RangeError('Unsupported dense Llama load layout');
   const arch = prompt.architecture;
@@ -84,6 +84,14 @@ export function readLlamaDirectory(file: LlamaLoadFile) {
     header.alignment !== 32
   )
     throw new RangeError('Unsupported dense Llama load layout');
+  return { model, header, prompt, vocabSize };
+}
+
+export function readLlamaDirectory(file: LlamaLoadFile) {
+  const { repoId, revision, filename, fileSize } = file;
+  const { model, header, prompt, vocabSize } = readLlamaLayout(file);
+  const { layers, gguf } = model;
+  const { dataStart, tensors } = header;
   const byName = new Map(tensors.map((t) => [t.name, t]));
   // ggml-cuda.cu:3703–3739. IQ4_NL blocks hold 32 values but the
   // CUDA embedding lookup iterates over 256-value superblocks.
