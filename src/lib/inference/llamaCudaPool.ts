@@ -78,14 +78,16 @@ type Failure = 'oom' | 'virtual-oom' | 'virtual-cap' | 'order';
 
 /** Replay in launch order, from cold pools. Capacity is already net of
  * weights, KV, graph and other fixed residency. Only mapped/allocated
- * bytes count against capacity. An omitted capacity models no pressure. */
+ * bytes count against capacity. A dynamic limit is sampled once per event
+ * after a caller has checked changes in external allocations against
+ * current pool residency. An omitted capacity models no pressure. */
 export function replayCudaPool(
   policy: CudaPoolPolicy,
   events: Iterable<CudaPoolEvent>,
-  capacityBytes = Number.MAX_SAFE_INTEGER,
+  capacityBytes: number | (() => number) = Number.MAX_SAFE_INTEGER,
   observe?: (step: CudaPoolStep) => void,
 ) {
-  checked(capacityBytes);
+  if (typeof capacityBytes !== 'function') checked(capacityBytes);
   if (policy.mode === 'vmm') {
     if (!checked(policy.granularityBytes)) throw new RangeError('Missing VMM granularity');
     if (policy.virtualLimitBytes !== undefined) checked(policy.virtualLimitBytes);
@@ -133,7 +135,10 @@ export function replayCudaPool(
     let actualBytes = 0,
       flushed = false,
       invalidated = false;
-    const available = () => capacityBytes - poolBytes - directBytes;
+    const limit = typeof capacityBytes === 'function' ? checked(capacityBytes()) : capacityBytes;
+    if (limit < poolBytes + directBytes)
+      throw new RangeError('CUDA budget below current residency');
+    const available = () => limit - poolBytes - directBytes;
     const fail = (status: Failure, missingBytes: number | null = null) => ({
       ...summary(),
       status,

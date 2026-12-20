@@ -33,7 +33,7 @@ export interface CudaSequenceRequest {
 }
 
 type Projection = (typeof GGUF_PROJECTIONS)[number] | 'output';
-interface Launch {
+export interface CudaPhaseLaunch {
   readonly phase: number;
   readonly layer: number | null;
   readonly role: Projection | 'attention';
@@ -76,25 +76,10 @@ export function expandLlamaCudaCalls(
   request: CudaSequenceRequest,
   cli?: CudaCliStartup,
 ) {
-  const { gguf, headDim, numHeads, numKvHeads, hiddenDim: h, intermediateSize: f } = model;
-  const matrices = gguf?.cpuMatrices;
+  const { numHeads, numKvHeads } = model;
   const { device, promptTokens, contextLength, precision, outputSelection, activeBlocksPerSm } =
     request;
-  if (
-    !matrices ||
-    gguf?.prompt?.architecture !== 'llama' ||
-    gguf.prompt.normScratch !== true ||
-    !uniformAttention(model) ||
-    !supportsLlamaPrompt(model, { gguf }, precision) ||
-    (headDim !== 64 && headDim !== 128) ||
-    !Array.isArray(matrices.blocks) ||
-    matrices.blocks.length !== model.layers ||
-    model.layers > 256 ||
-    !device ||
-    device.compiled !== device.cc
-  )
-    throw new RangeError('Expected a dense quantized Llama GGUF and native CUDA target');
-
+  const { dispatch, headDim } = llamaCudaDispatch(model, request);
   const calls = llamaCudaSchedule(
     promptTokens,
     contextLength,
@@ -102,24 +87,17 @@ export function expandLlamaCudaCalls(
     outputSelection,
     cli,
   );
-  if (
-    typeof request.normScratch !== 'boolean' ||
-    typeof request.gateEligible !== 'boolean' ||
-    !Array.isArray(activeBlocksPerSm) ||
-    activeBlocksPerSm.length !== calls.length
-  )
+  if (!Array.isArray(activeBlocksPerSm) || activeBlocksPerSm.length !== calls.length)
     throw new RangeError('Invalid CUDA sequence or missing phase evidence');
 
   const phases: Phase[] = [];
-  const launches: Launch[] = [];
+  const launches: CudaPhaseLaunch[] = [];
   const events: CudaPoolEvent[] = [];
-  const kv = numKvHeads * headDim;
-  function emit(launch: Launch) {
+  function emit(launch: CudaPhaseLaunch) {
     launches.push(launch);
     events.push(...cudaLaunchEvents(launch, { stream: 0 }));
   }
 
-  const occupancy = new Map<string, number>();
   for (const [phase, { rows, cells, outputs }] of calls.entries()) {
     const firstLaunch = launches.length;
     const firstEvent = events.length;
@@ -136,13 +114,66 @@ export function expandLlamaCudaCalls(
       precision,
     });
 
+    dispatch(phase, rows, outputs, attention, activeBlocksPerSm[phase], emit);
+    phases.push({
+      rows,
+      cells,
+      outputs,
+      firstLaunch,
+      launchCount: launches.length - firstLaunch,
+      firstEvent,
+      eventCount: events.length - firstEvent,
+    });
+  }
+  return { calls, phases, launches, events };
+}
+
+/** Projection order for one fixed device and model. The caller selects
+ * attention for the resolved KV geometry and supplies its occupancy.
+ * Only execute this visitor on host dispatches, including capture. */
+export function llamaCudaDispatch(
+  model: CudaSequenceModel,
+  request: Pick<CudaSequenceRequest, 'device' | 'precision' | 'normScratch' | 'gateEligible'>,
+) {
+  const { gguf, headDim, numKvHeads, hiddenDim: h, intermediateSize: f } = model;
+  const matrices = gguf?.cpuMatrices;
+  const { device, precision } = request;
+  if (
+    !matrices ||
+    gguf?.prompt?.architecture !== 'llama' ||
+    gguf.prompt.normScratch !== true ||
+    !uniformAttention(model) ||
+    !supportsLlamaPrompt(model, { gguf }, precision) ||
+    (headDim !== 64 && headDim !== 128) ||
+    !Array.isArray(matrices.blocks) ||
+    matrices.blocks.length !== model.layers ||
+    model.layers > 256 ||
+    !device ||
+    device.compiled !== device.cc
+  )
+    throw new RangeError('Expected a dense quantized Llama GGUF and native CUDA target');
+
+  if (typeof request.normScratch !== 'boolean' || typeof request.gateEligible !== 'boolean')
+    throw new RangeError('Invalid CUDA launch evidence');
+  const kv = numKvHeads * headDim;
+  const occupancy = new Map<string, number>();
+  const dispatch = (
+    phase: number,
+    rows: number,
+    outputs: number,
+    attention: ReturnType<typeof cudaAttentionLaunch>,
+    activeBlocksPerSm: number,
+    emit: (launch: CudaPhaseLaunch) => void,
+  ) => {
+    if (!Number.isInteger(outputs) || outputs < 0 || outputs > rows)
+      throw new RangeError('Invalid CUDA output row count');
     // fattn-common.cuh:945–947. The device and precision are fixed here.
     // The same kernel tile has the same threads and dynamic shared memory,
     // even when the number of tiles or the live KV span differs.
     const tile = [attention.kernel, attention.ncols1, attention.ncols2].join('/');
-    if (occupancy.has(tile) && occupancy.get(tile) !== activeBlocksPerSm[phase])
+    if (occupancy.has(tile) && occupancy.get(tile) !== activeBlocksPerSm)
       throw new RangeError('Inconsistent occupancy for the same CUDA attention kernel');
-    occupancy.set(tile, activeBlocksPerSm[phase]);
+    occupancy.set(tile, activeBlocksPerSm);
 
     function project(
       layer: number | null,
@@ -212,15 +243,6 @@ export function expandLlamaCudaCalls(
       project(layer, 'ffn_down', down, count, h);
     }
     if (outputs) project(null, 'output', matrices.output, outputs, model.vocabSize);
-    phases.push({
-      rows,
-      cells,
-      outputs,
-      firstLaunch,
-      launchCount: launches.length - firstLaunch,
-      firstEvent,
-      eventCount: events.length - firstEvent,
-    });
-  }
-  return { calls, phases, launches, events };
+  };
+  return { dispatch, headDim } as const;
 }

@@ -24,6 +24,18 @@ export interface CudaCall {
   readonly startupTokens: readonly ('bos' | 'eos' | 'zero')[];
 }
 
+/** common.cpp:1517–1558. The synthetic decoder input bypasses tokenization. */
+export function llamaWarmupTokens(warmup: CudaCliStartup['warmup']): CudaCall['startupTokens'] {
+  if (warmup === 'disabled') return [];
+  if (typeof warmup?.bos !== 'boolean' || typeof warmup?.eos !== 'boolean')
+    throw new RangeError('Missing CUDA warmup token evidence');
+  const ids: ('bos' | 'eos' | 'zero')[] = [];
+  if (warmup.bos) ids.push('bos');
+  if (warmup.eos) ids.push('eos');
+  if (!ids.length) ids.push('zero');
+  return ids;
+}
+
 // ggml-org/llama.cpp 7b923e60. One contiguous causal text sequence, no
 // recurrent rollback, prompt hits, shifts or speculation. Omit cli for the
 // cold API control. Within a logical prompt only its last row needs logits.
@@ -73,16 +85,8 @@ export function llamaCudaSchedule(
         startupTokens: tokens,
       });
     }
-    const { warmup } = cli;
-    if (warmup !== 'disabled') {
-      if (typeof warmup?.bos !== 'boolean' || typeof warmup?.eos !== 'boolean')
-        throw new RangeError('Missing CUDA warmup token evidence');
-      const ids: ('bos' | 'eos' | 'zero')[] = [];
-      if (warmup.bos) ids.push('bos');
-      if (warmup.eos) ids.push('eos');
-      if (!ids.length) ids.push('zero');
-      startup('warmup', ids);
-    }
+    const ids = llamaWarmupTokens(cli.warmup);
+    if (ids.length) startup('warmup', ids);
     // tools/server/server-context.cpp:1521 also runs this with --no-warmup.
     startup('probe', ['zero', 'zero']);
   }

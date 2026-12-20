@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { cudaCaptureState } from './llamaCudaCapture';
 import {
   replayCudaPool,
   type CudaPoolEvent,
@@ -34,25 +35,6 @@ interface CompletedCall extends CudaCall {
   readonly invalidated: boolean;
 }
 
-// llama-context.cpp:3188–3190 keeps distinct results for zero and positive
-// outputs. ggml-cuda.cu:2499–2550,2910–2976 keys the graph by its first node.
-// A changed signature restarts warmup. Capture itself visits host allocators.
-function graphExecution(enabled: boolean) {
-  const previous = new Map<number, { rows: number; cells: number; captured: boolean }>();
-  function select({ rows, cells, outputs }: CudaCall): Execution {
-    if (!enabled) return 'direct';
-    const last = previous.get(outputs);
-    if (!last || last.rows !== rows || last.cells !== cells) {
-      previous.set(outputs, { rows, cells, captured: false });
-      return 'direct';
-    }
-    if (last.captured) return 'replay';
-    last.captured = true;
-    return 'capture';
-  }
-  return { select, invalidate: () => previous.clear() };
-}
-
 /** ggml-org/llama.cpp 7b923e60. Successful single-slot CLI initialization
  * with a fresh projection/attention pool, then one uncached text request.
  * Same dense device and dispatch assumptions as traceLlamaCudaSequence.
@@ -70,7 +52,7 @@ export function replayLlamaCudaCli(
   if (!['disabled', 'stable-bindings'].includes(graphs))
     throw new RangeError('Missing CUDA graph execution conditions');
   const plan = expandLlamaCudaCalls(model, sequence, { warmup, decodeSteps });
-  const graph = graphExecution(graphs === 'stable-bindings' && policy.mode !== 'debug');
+  const graph = cudaCaptureState(graphs === 'stable-bindings' && policy.mode !== 'debug');
   const phases: CompletedCall[] = [];
   const launches: typeof plan.launches = [];
   const events: CudaPoolEvent[] = [];
@@ -79,7 +61,7 @@ export function replayLlamaCudaCli(
 
   function* requests() {
     for (const [index, call] of plan.calls.entries()) {
-      const execution = graph.select(call);
+      const execution = graph.select(call.outputs, [call.rows, call.cells].join('/'));
       const firstEvent = events.length;
       const firstLaunch = launches.length;
       invalidated = false;

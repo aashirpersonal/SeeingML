@@ -32,7 +32,7 @@ export function occupiedCells(stream: LlamaKvStream, capacity: number) {
 /** llama-kv-cache.cpp:1038–1145,1236–1241 at 7b923e60. Non-contiguous
  * find_slot scans free cells from the current head with one wrap. Visit
  * whole free ranges at once, without allocating an array per context cell. */
-export function placeKvCells(stream: LlamaKvStream, capacity: number, tokens: number) {
+export function planKvWrites(stream: LlamaKvStream, capacity: number, tokens: number) {
   const used = occupiedCells(stream, capacity);
   if (used === null || !Number.isInteger(tokens) || tokens <= 0 || tokens > capacity - used)
     return null;
@@ -66,5 +66,15 @@ export function placeKvCells(stream: LlamaKvStream, capacity: number, tokens: nu
     if (prev && prev[1] === range[0]) occupied[occupied.length - 1] = [prev[0], range[1]];
     else occupied.push(range);
   }
-  return { stream: { head: nextHead, occupied }, first: added[0][0], last: nextHead - 1 };
+  return {
+    ranges: added,
+    stream: { head: nextHead, occupied },
+    first: added[0][0],
+    last: nextHead - 1,
+  };
+}
+
+export function placeKvCells(stream: LlamaKvStream, capacity: number, tokens: number) {
+  const plan = planKvWrites(stream, capacity, tokens);
+  return plan && { stream: plan.stream, first: plan.first, last: plan.last };
 }

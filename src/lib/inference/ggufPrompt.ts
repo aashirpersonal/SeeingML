@@ -42,6 +42,14 @@ export interface GgufPrompt {
 
 // llama.cpp 7b923e60 ggml-cuda/mm.cuh:41–49, restricted to supported GGUF types.
 const gateTypes = new Set([8, 12, 13, 14, 23]); // Q8_0, Q4_K, Q5_K, Q6_K, IQ4_XS
+export function ggufGatePair(
+  gate: number | undefined,
+  up: number | undefined,
+  intermediateSize: number,
+) {
+  return gate !== undefined && gate === up && gateTypes.has(gate) && intermediateSize % 128 === 0;
+}
+
 const isQuantized = (type: number) => ggmlQuantBytesPerElement(type) > 0;
 
 /** Inspect projection storage while the directory is available. The importer
@@ -75,13 +83,7 @@ export function ggufPrompt(
       const t = type(p + '.weight');
       if (t === undefined || isQuantized(t) !== normScratch) return;
     }
-    const gate = type('ffn_gate.weight');
-    if (
-      gate !== undefined &&
-      gate === type('ffn_up.weight') &&
-      gateTypes.has(gate) &&
-      intermediateSize % 128 === 0
-    )
+    if (ggufGatePair(type('ffn_gate.weight'), type('ffn_up.weight'), intermediateSize))
       matchedGateLayers++;
   }
   return { architecture, normScratch, matchedGateLayers };

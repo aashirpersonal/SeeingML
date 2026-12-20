@@ -2,7 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { type LlamaContext } from './llamaContext';
-import { occupiedCells, placeKvCells, type LlamaKvStream } from './llamaKvPlacement';
+import { occupiedCells, planKvWrites, type LlamaKvStream } from './llamaKvPlacement';
 import { llamaLiveKvInputs, validKvMode, type LlamaKvMode } from './llamaKvRows';
 
 export interface LlamaBatchToken {
@@ -166,7 +166,7 @@ export function llamaAppendBatch(
     const active = single ? [0] : [...new Set(ids.map((row) => row[0]))];
     const writes = [];
     for (const id of active) {
-      const placed = placeKvCells(streams[id], cellsPerStream, ids.length / active.length);
+      const placed = planKvWrites(streams[id], cellsPerStream, ids.length / active.length);
       if (!placed) return noSlot();
       writes.push({ id, ...placed });
     }
@@ -186,7 +186,7 @@ export function llamaAppendBatch(
     const outputs = indices.filter((i) => tokens[i].output);
     const inputs = llamaLiveKvInputs(mode, { tokens: ids, outputs: outputs.length, spans, counts });
     if (!inputs) return invalid;
-    const placements = writes.map(({ id, first, last }) => ({ id, first, last }));
+    const placements = writes.map(({ id, first, last, ranges }) => ({ id, first, last, ranges }));
     batches.push({
       indices,
       outputs,
@@ -195,5 +195,6 @@ export function llamaAppendBatch(
       exceedsMicrobatch: indices.length > microbatchTokens,
     });
   }
-  return { status: 'ok' as const, batches, state: { streams, counts }, outputCount };
+  const preparedHeads = initial.map((stream, id) => restore.get(id) ?? stream.head);
+  return { status: 'ok' as const, batches, state: { streams, counts }, preparedHeads, outputCount };
 }

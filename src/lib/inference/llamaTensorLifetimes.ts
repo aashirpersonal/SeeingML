@@ -251,6 +251,37 @@ export function llamaGraphReservation(profile: LlamaGraphProfile, shape: Shape) 
   }
 }
 
+/** Reconstruct the CUDA pointers of the last allocation plan. At fixed
+ * topology and backing, an allocation's size can change without moving
+ * any binding. Conversely even identical logit offsets can hide a changed
+ * intermediate or conversion scratch address. Only needed on replans. */
+export function llamaCudaBindings(
+  profile: LlamaGraphProfile,
+  layout: NonNullable<ReturnType<typeof llamaGraphReservation>>['inputs'],
+) {
+  if (!profile.cuda) throw new RangeError('Expected CUDA layout');
+  const { tokens, maskBytes, indexBytes, outputs, attentionBytes } = layout;
+  const offsets: number[] = [];
+  const arena = ggmlArena(128);
+  const allocate = arena.allocate;
+  arena.allocate = (bytes) => {
+    const block = allocate(bytes);
+    offsets.push(block.offset);
+    return block;
+  };
+  const inputs = graphInputs(
+    arena,
+    tokens,
+    profile.model.hiddenDim,
+    maskBytes,
+    indexBytes,
+    outputs,
+    'device',
+  );
+  decoder(arena, inputs, profile, tokens, outputs, attentionBytes);
+  return offsets.join(',');
+}
+
 /** Fixed context and placement. A reused layout keeps the last planned
  * logit offset, even when a fresh graph would require a larger arena. */
 export function traceLlamaReservations(
