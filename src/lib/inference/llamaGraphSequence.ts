@@ -7,7 +7,11 @@ import type { LlamaKvInputs } from './llamaKvRows';
 type Dimensions = Pick<
   LlamaKvInputs,
   'tokens' | 'outputs' | 'maskType' | 'maskBytes' | 'indexBytes'
->;
+> & {
+  /** Raw allocation of a single FA result, including any conversion
+   * extension. Supply it on every phase when conversion is possible. */
+  readonly attentionBytes?: number;
+};
 
 export interface LlamaGraphPhase {
   readonly kind: 'reserve' | 'live';
@@ -18,23 +22,25 @@ export interface LlamaGraphPhase {
 }
 
 // ggml-alloc.c:1074–1148 tests owned tensors individually. For fixed
-// F16 dense graph topology, variable inputs and activations scale with
-// tokens, selected outputs, mask bytes or row-list bytes. Compare with
+// dense graph topology, variable inputs and activations scale with
+// tokens, selected outputs, mask bytes or row-list bytes. FA conversion
+// can change independently of all four. Compare with
 // the last placement plan, not with an elementwise peak across plans.
 function fitsLayout(plan: Dimensions, next: Dimensions) {
   return (
     next.tokens <= plan.tokens &&
     next.outputs <= plan.outputs &&
     next.maskBytes <= plan.maskBytes &&
-    next.indexBytes <= plan.indexBytes
+    next.indexBytes <= plan.indexBytes &&
+    (next.attentionBytes ?? 0) <= (plan.attentionBytes ?? 0)
   );
 }
 
 /** Conditional host scheduler replay, pinned 7b923e60. Use one stable
- * dense Llama/Qwen graph family, F16 KV, Flash Attention, fixed placement,
+ * dense Llama/Qwen graph family, fixed KV type, Flash Attention, fixed placement,
  * one copy, private buffers. Live phases describe actual graph rebuilds.
  * Isolated sizes are supplied evidence, not inferred from tensor sums.
- * No KV conversion, CUDA graph capture or process peak is modeled here. */
+ * CUDA graph capture and process peaks are outside the scheduler. */
 export function traceLlamaGraphBuffers(
   phases: readonly LlamaGraphPhase[],
   budgets?: readonly number[],
@@ -59,6 +65,9 @@ export function traceLlamaGraphBuffers(
       ![tokens, outputs, maskBytes, indexBytes, ...isolatedBytes].every(
         (n) => Number.isSafeInteger(n) && n >= 0,
       ) ||
+      (inputs.attentionBytes !== undefined &&
+        (!Number.isSafeInteger(inputs.attentionBytes) || inputs.attentionBytes <= 0)) ||
+      (plan && (plan.attentionBytes === undefined) !== (inputs.attentionBytes === undefined)) ||
       !tokens ||
       outputs > tokens ||
       !maskBytes ||

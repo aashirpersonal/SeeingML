@@ -2,7 +2,8 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { uniformAttention, type DenseArchitecture } from './cache';
-import { cudaDenseUsesVector } from './llamaCudaKv';
+import { cudaKvAttention } from './llamaCudaKv';
+import type { LlamaKvInputs } from './llamaKvRows';
 import type { LlamaGpu } from './llamaWorkspace';
 
 // 7b923e60, ggml-cuda/fattn.cu:845–892. This only rules out impossible
@@ -52,6 +53,7 @@ function vectorSplits(tiles: number, limit: number, active: number, capacity: nu
     bestWaves = 0,
     blocks = Math.min(active, limit);
   for (let p = blocks; p <= limit; p++) {
+    if (100 * tiles * p > 0x7fff_ffff) throw new RangeError('CUDA vector wave score overflow');
     const waves = Math.ceil((tiles * p) / capacity);
     if (best >= 95 && waves > bestWaves) break;
     const score = Math.floor((100 * tiles * p) / (waves * capacity));
@@ -70,47 +72,89 @@ function vectorSplits(tiles: number, limit: number, active: number, capacity: nu
  * describes one launch. Only buffers go to the pool, in allocation order.
  * graphKvBytes is already part of graph storage. */
 export function cudaAttentionLaunch(input: CudaAttentionInput) {
-  const { cc, smCount, activeBlocksPerSm, headDim, numHeads, numKvHeads, rows, cells, precision } =
+  const { rows, cells } = input;
+  if (rows > 512 || cells < rows) throw new RangeError('Unsupported CUDA attention launch');
+  const shape = {
+    tokens: rows,
+    rows: 0,
+    span: cells,
+    maskType: 'f16' as const,
+    maskShape: [cells, rows, 1, 1] as const,
+  };
+  return cudaKvAttentionLaunch({ ...input, quantPair: true }, shape);
+}
+
+type KvLaunch = Omit<CudaAttentionInput, 'rows' | 'cells'> & {
+  /** Whether the quantized K/V pair was compiled for the vector kernel. */
+  readonly quantPair: boolean;
+};
+type KvShape = Pick<LlamaKvInputs, 'tokens' | 'span' | 'rows' | 'maskShape' | 'maskType'>;
+
+/** One NVIDIA launch compiled for the device's own SM, aligned F16
+ * causal mask with exactly one row per query. Shape describes a live
+ * microbatch. Pool requests overlap, in order, and release in reverse.
+ * Conversion is part of the FA graph allocation and stays out of buffers. */
+export function cudaKvAttentionLaunch(input: KvLaunch, shape: KvShape) {
+  const { cc, smCount, activeBlocksPerSm, headDim, numHeads, numKvHeads, precision, quantPair } =
     input;
+  const {
+    maskShape: [cells, rows, , groups],
+    tokens,
+    span,
+  } = shape;
   const ratio = numHeads / numKvHeads;
+  const attention = cudaKvAttention(
+    input,
+    precision,
+    { cc, compiled: cc, flash: true, quantPair },
+    span,
+    shape,
+  );
   if (
-    ![75, 80, 86, 87, 89, 90, 100, 110, 120, 121].includes(cc) ||
-    ![smCount, activeBlocksPerSm, numHeads, numKvHeads, rows, cells, ratio].every(
-      (n) => Number.isInteger(n) && n > 0,
-    ) ||
+    !attention ||
+    cc < 75 ||
+    !Number.isInteger(smCount) ||
+    smCount < 1 ||
     smCount > 1024 ||
+    !Number.isInteger(activeBlocksPerSm) ||
+    activeBlocksPerSm < 1 ||
+    activeBlocksPerSm > 32 ||
     (input.sharedMemoryBytes !== undefined &&
       (!Number.isSafeInteger(input.sharedMemoryBytes) || input.sharedMemoryBytes < 48 * 1024)) ||
-    activeBlocksPerSm > 32 ||
-    numHeads > 512 ||
-    ratio < 2 ||
-    ratio > 16 ||
-    (headDim !== 64 && headDim !== 128) ||
-    rows > 512 ||
-    cells < rows ||
-    cells > 2097152 ||
-    cells % 256 !== 0 ||
-    !['fp16', 'q4', 'q8'].includes(precision)
+    tokens > 2048 ||
+    rows > cells ||
+    span > 2097152 ||
+    (shape.rows > 0 && tokens > span)
   )
     throw new RangeError('Unsupported CUDA attention launch');
 
   const capacity = smCount * activeBlocksPerSm;
-  const quantized = precision !== 'fp16';
-  const vector = cudaDenseUsesVector(cc, quantized, ratio, cells, rows, 1);
-  if (vector) {
+  const graphKvBytes = attention.conversionBytes;
+  // fattn-common.cuh:915–932. A partial final query tile leaves
+  // too few complete mask rows for the scan kernel.
+  function maskScan(columns: number) {
+    return (rows >= 1024 || groups > 1 || shape.rows > 0) && rows % columns === 0
+      ? [4 * groups * (rows / columns)]
+      : [];
+  }
+  if (attention.kernel === 'vec') {
     const tilesKV = cells / headDim;
-    const blocks = vectorSplits(numHeads, tilesKV, activeBlocksPerSm, capacity);
-    const count = blocks * numHeads * rows;
+    const tilesDst = numHeads * groups;
+    if (tilesDst > 65535) throw new RangeError('CUDA vector launch exceeds grid.z');
+    const blocks = vectorSplits(tilesDst, tilesKV, activeBlocksPerSm, capacity);
+    const count = blocks * tilesDst * rows;
+    const buffers = maskScan(rows);
+    if (blocks > 1) buffers.push(4 * count * headDim, 8 * count);
     return {
       kernel: 'vec' as const,
       ncols1: rows,
       ncols2: 1,
       nbatchFA: headDim,
-      tilesDst: numHeads,
+      tilesDst,
       tilesKV,
       blocks,
-      graphKvBytes: 0,
-      buffers: blocks === 1 ? [] : [4 * count * headDim, 8 * count],
+      graphKvBytes,
+      buffers,
     };
   }
 
@@ -133,17 +177,23 @@ export function cudaAttentionLaunch(input: CudaAttentionInput) {
     throw new RangeError('Insufficient per-block shared memory for CUDA attention');
   const nbatchFA = ncols === 8 ? 128 : 64;
   const tilesKV = Math.ceil(cells / nbatchFA);
-  const tilesDst = Math.ceil(rows / ncols1) * Math.ceil(ratio / ncols2) * numKvHeads;
+  const tilesDst = Math.ceil(rows / ncols1) * Math.ceil(ratio / ncols2) * numKvHeads * groups;
+  if (tilesKV * tilesDst > 0x7fff_ffff || tilesDst * 100 > 0x7fff_ffff)
+    throw new RangeError('CUDA attention tile count overflow');
+  const buffers = maskScan(ncols1);
   const waves = Math.ceil(tilesDst / capacity);
   let blocks = tilesDst;
-  if (cc >= 89 || Math.floor((100 * tilesDst) / (capacity * waves)) < 75) {
+  // GB10 with async KV preload and a scanned mask prefers whole tiles
+  // at 75% efficiency or higher (fattn-common.cuh:956–971).
+  const preferWhole = cc === 121 && buffers.length > 0;
+  if ((cc >= 89 && !preferWhole) || Math.floor((100 * tilesDst) / (capacity * waves)) < 75) {
     const raw = Math.min(capacity, tilesKV * tilesDst);
     const rounded = raw - (raw % tilesDst);
     const loss = Math.floor((100 * (raw - rounded)) / raw);
     blocks = loss <= 5 ? rounded : raw;
   }
   // More blocks than tiles can still require a uniform split reduction.
-  const fixup = tilesDst % blocks !== 0;
+  if (tilesDst % blocks !== 0) buffers.push(8 * blocks * ncols * (2 + headDim / 2));
   return {
     kernel: 'mma' as const,
     ncols1,
@@ -152,7 +202,7 @@ export function cudaAttentionLaunch(input: CudaAttentionInput) {
     tilesDst,
     tilesKV,
     blocks,
-    graphKvBytes: quantized ? 4 * headDim * numKvHeads * cells : 0,
-    buffers: fixup ? [8 * blocks * ncols * (2 + headDim / 2)] : [],
+    graphKvBytes,
+    buffers,
   };
 }
