@@ -14,6 +14,7 @@ import {
   cudaDispatchOptions,
   cudaGraphsEnabled,
   cudaHostOptions,
+  cudaOperationThreshold,
   cudaHostTarget,
   cudaPoolMode,
   llamaExecutionFlags,
@@ -278,6 +279,11 @@ function resolveProfile(
   const profile = resolveDevice(evidence);
   if (profile.status !== 'resolved') return profile;
   const { env, build, graphs, device, policy } = profile;
+  // GET_ROWS has batch zero. A nonpositive threshold permits an
+  // eligible embedding lookup to leave the CPU even under full layer
+  // offload. The fixed graph requires an unambiguous host lookup.
+  if (runtime?.opOffload !== false && cudaOperationThreshold(env) <= 0)
+    return runtime?.opOffload === true ? outside('embedding-offload') : absent('operation-offload');
   if (hostLayers && graphs !== 'disabled') return outside('mixed-graphs');
   const precision = attention.key;
   const deviceAttention = hostLayers < model.layers;

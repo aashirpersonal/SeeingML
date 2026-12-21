@@ -564,3 +564,23 @@ test('the AVX tiling switch remains independent of repack suppression', () => {
     assert.equal(result.dispatch.kernel, tiled ? 'avx-tiled' : 'plain');
   }
 });
+
+test('a fixed host lookup needs consistent evidence when GET_ROWS can migrate', () => {
+  const {
+    resolve,
+    evidence: { runtime },
+  } = setup();
+  for (const value of ['', 'none', '-2', '0']) {
+    const environment = { GGML_OP_OFFLOAD_MIN_BATCH: value };
+    assert.equal(resolve({ environment }).status, 'unknown');
+    assert.equal(
+      resolve({ environment, runtime: { ...runtime, opOffload: true } }).status,
+      'outside-profile',
+    );
+    assert.equal(
+      resolve({ environment, runtime: { ...runtime, opOffload: false } }).status,
+      'resolved',
+    );
+  }
+  assert.equal(resolve({ environment: { GGML_OP_OFFLOAD_MIN_BATCH: '1' } }).status, 'resolved');
+});

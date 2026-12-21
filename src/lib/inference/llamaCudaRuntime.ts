@@ -5,6 +5,7 @@
 // initialization. A missing field in a complete snapshot means unset.
 // An unavailable snapshot must be handled separately by the caller.
 export interface CudaEnvironment {
+  readonly GGML_OP_OFFLOAD_MIN_BATCH?: string;
   readonly GGML_CUDA_POOL_DEBUG?: string;
   readonly GGML_CUDA_ENABLE_UNIFIED_MEMORY?: string;
   readonly GGML_CUDA_NO_PINNED?: string;
@@ -28,6 +29,13 @@ function numeric(value: string | undefined) {
   const n = Number(prefix?.[1] ?? 0);
   if (n < -2147483648 || n > 2147483647) throw new RangeError('CUDA setting exceeds int range');
   return n;
+}
+
+// ggml-cuda.cu:215–218,4108–4126. Read once at backend initialization.
+// Even an empty value overrides the default and can move GET_ROWS.
+export function cudaOperationThreshold(env: CudaEnvironment) {
+  const value = env.GGML_OP_OFFLOAD_MIN_BATCH;
+  return value === undefined ? 32 : numeric(value);
 }
 
 // common-arch.cuh:5–42. This is a host dispatch bound. Even with a
