@@ -3,7 +3,12 @@
 
 import { cudaLaunchEvents } from './llamaCudaExecution';
 import { replayCudaPool, type CudaPoolPolicy } from './llamaCudaPool';
-import { cudaDispatchOptions, cudaPoolMode, type CudaEnvironment } from './llamaCudaRuntime';
+import {
+  cudaDispatchOptions,
+  cudaGraphsEnabled,
+  cudaPoolMode,
+  type CudaEnvironment,
+} from './llamaCudaRuntime';
 import { cudaProjectionTarget } from './llamaCudaMatrix';
 import type { CpuDispatch } from './llamaCpu';
 import { type CpuKernel, usesCpuTiles } from './llamaCpuKernel';
@@ -12,6 +17,7 @@ import {
   type Placement,
   traceLlamaOperations,
 } from './llamaOperationGraph';
+import { cudaOperationSplits } from './llamaOperationSplits';
 import { operationWork, operationCpuWork } from './llamaOperationWork';
 import { operationCudaWork, type OperationDevice } from './llamaOperationCuda';
 
@@ -33,6 +39,7 @@ export function planOperationExecution(
   kernel: CpuKernel,
   shapes: readonly LlamaOperationShape[],
   settings: OperationExecutionSettings,
+  capture = false,
 ) {
   const samples = settings?.activeBlocksPerSm;
   if (!Array.isArray(shapes) || !shapes.length || !settings || !Array.isArray(samples)) return null;
@@ -45,7 +52,7 @@ export function planOperationExecution(
     first = phases[0];
   if (
     !first.reserve ||
-    graphs !== false ||
+    graphs !== capture ||
     forceCublas !== false ||
     cpu.blas !== false ||
     ![cpu.batchThreads, cpu.decodeThreads].every((n) => Number.isInteger(n) && n > 0 && n <= 512) ||
@@ -74,6 +81,7 @@ export function planOperationExecution(
   try {
     if (!cudaDispatchOptions(env, graphs, forceCublas).eligible || cudaPoolMode(env) === 'debug')
       return null;
+    if (capture && !cudaGraphsEnabled(true, device.cc, env)) return null;
     const occupancy = new Map<string, number>();
     function forecast(i: number, worker: number) {
       const shape = phases[i];
@@ -91,7 +99,7 @@ export function planOperationExecution(
       const work = operationWork(plan, shape, operations);
       const host = operationCpuWork(plan, shape, work, cpu, worker);
       const cuda = operationCudaWork(plan, shape, work, device, active[i], occupancy);
-      return { cpu: host, ...cuda };
+      return { cpu: host, ...cuda, ...(capture ? { heads: cudaOperationSplits(operations) } : {}) };
     }
     return { device, phases, pool, poolCapacityBytes, forecast };
   } catch (error) {

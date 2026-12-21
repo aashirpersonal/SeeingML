@@ -9,7 +9,10 @@ type Execution = 'direct' | 'capture' | 'replay';
 // capture visits the host allocator, replay reuses the captured work.
 // Each first-node pointer has its own state, including warmup.
 export function cudaCaptureState(enabled: boolean) {
-  const keys = new Map<number, { used: number; signature?: string; captured: boolean }>();
+  const keys = new Map<
+    number,
+    { used: number; signature?: string; captured: boolean; uid: number }
+  >();
   let lastUse = 0,
     nextSweep = 0;
   // ggml-cuda.cu:899–925. Ten seconds of inactivity postpones
@@ -25,15 +28,26 @@ export function cudaCaptureState(enabled: boolean) {
       nextSweep = timeUs + 5_000_000;
       for (const [k, v] of keys) if (k !== key && timeUs - v.used >= expiry) keys.delete(k);
     }
-    const entry = keys.get(key) ?? { used: timeUs, captured: false };
+    const entry = keys.get(key) ?? { used: timeUs, captured: false, uid: 0 };
     entry.used = timeUs;
     keys.set(key, entry);
     return entry;
   }
-  function select(key: number, signature: string, timeUs?: number, compatible = true): Execution {
+  function select(
+    key: number,
+    signature: string,
+    timeUs?: number,
+    compatible = true,
+    uid = 0,
+  ): Execution {
+    if (!Number.isSafeInteger(uid) || uid < 0) throw new RangeError('Invalid CUDA graph UID');
     const entry = visit(key, timeUs);
-    if (!enabled || !compatible) return 'direct';
-    if (entry.signature !== signature) {
+    // ggml-cuda.cu:2505,2926. A matched nonzero UID bypasses both
+    // checks and leaves the last compared node properties untouched.
+    const sameGraph = uid !== 0 && entry.uid === uid;
+    if (!enabled || (!sameGraph && !compatible)) return 'direct';
+    entry.uid = uid;
+    if (!sameGraph && entry.signature !== signature) {
       entry.signature = signature;
       entry.captured = false;
       return 'direct';

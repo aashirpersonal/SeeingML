@@ -2,14 +2,19 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { llamaContext } from './llamaContext';
-import { cudaLaunchEvents } from './llamaCudaExecution';
 import { replayCudaPool } from './llamaCudaPool';
-import { cudaHostOptions, type CudaEnvironment } from './llamaCudaRuntime';
+import { cudaHostOptions, llamaExecutionFlags, type CudaEnvironment } from './llamaCudaRuntime';
 import type { CudaUploadPolicy } from './llamaCudaUpload';
 import type { LlamaDirectory } from './llamaDirectory';
 import { llamaSplitCache, planLlamaSplitLoad } from './llamaMixedStorage';
 import { planOperationExecution, type OperationExecutionSettings } from './llamaOperationExecution';
 import type { LlamaOperationShape, Placement } from './llamaOperationGraph';
+import {
+  operationCapture,
+  operationSubmissions,
+  type OperationCaptureEvidence,
+  type OperationCaptureStep,
+} from './llamaOperationCapture';
 import { operationLedger } from './llamaOperationLedger';
 import { replayOperationArenas } from './llamaOperationReplay';
 import { llamaOutputBuffers } from './llamaOutput';
@@ -23,6 +28,8 @@ export interface OperationResidencySettings extends Omit<
   readonly contextTokens: number;
   readonly batch?: number;
   readonly upload: CudaUploadPolicy;
+  /** Required exactly when graphs is true. Graph optimization is off. */
+  readonly capture?: OperationCaptureEvidence;
   readonly deviceBudgetBytes?: number;
   /** Excludes file mappings, allocator metadata and other process memory. */
   readonly hostBudgetBytes?: number;
@@ -32,11 +39,12 @@ type Storage = Pick<LlamaWeightPolicy, 'gpuLayers' | 'kernel' | 'noHost' | 'repa
 
 /** 7b923e60. One stream and slot, normal PP/TG/PP reserves then
  * supplied microbatches with at most one output per logical call.
- * Assumes successful probe admission and direct execution. Each step
+ * Assumes successful probe admission and stable model bindings. Each step
  * closes after its work, including final context setup on the third
- * reserve. Load and KV are aggregate budget checks, not a prediction
- * of individual tensor allocation failures. No driver, RSS or process
- * peak estimate. Conditional traces cannot establish maximum context. */
+ * reserve. Load and KV use aggregate budget checks. A step's launches
+ * include only host dispatches. CUDA replay still executes stored work.
+ * Omits graph executable storage, driver overhead, RSS and process peaks.
+ * Conditional traces cannot establish maximum context. */
 export function replayOperationResidency(
   plan: Placement,
   env: CudaEnvironment,
@@ -46,7 +54,14 @@ export function replayOperationResidency(
   settings: OperationResidencySettings,
 ) {
   if (!settings || typeof settings !== 'object' || 'poolCapacityBytes' in settings) return null;
-  const { upload: input, contextTokens, batch, hostBudgetBytes, deviceBudgetBytes } = settings;
+  const {
+    upload: input,
+    contextTokens,
+    batch,
+    hostBudgetBytes,
+    deviceBudgetBytes,
+    capture: evidence,
+  } = settings;
   if (!input || contextTokens === undefined) return null;
   const upload = { ...input };
   if (upload.mode === 'none' && upload.setup && typeof upload.setup === 'object') {
@@ -62,7 +77,15 @@ export function replayOperationResidency(
     )
       return null;
     const load = planLlamaSplitLoad(directory, storage.gpuLayers, { ...storage, upload });
-    const execution = planOperationExecution(plan, env, load.weights.kernel, shapes, settings);
+    if (evidence !== undefined && !evidence) return null;
+    const execution = planOperationExecution(
+      plan,
+      env,
+      load.weights.kernel,
+      shapes,
+      settings,
+      evidence !== undefined,
+    );
     if (!execution) return null;
     const { phases, device, forecast, pool } = execution;
     const first = phases[0];
@@ -102,6 +125,9 @@ export function replayOperationResidency(
     const hostBaseBytes =
       load.allocatedHostBytes + cache.hostBytes + output.hostOutputBytes + output.hostIdBytes;
     if (!Number.isSafeInteger(deviceBaseBytes + hostBaseBytes)) return null;
+    const capture = evidence
+      ? operationCapture(evidence, phases.length, llamaExecutionFlags(env).reuse)
+      : null;
     const ledger = operationLedger(hostBudgetBytes, deviceBudgetBytes);
     const { charge, replace } = ledger;
     const batchIds = 4 * output.batchTokens;
@@ -119,6 +145,7 @@ export function replayOperationResidency(
       charge('device', 'kv', cache.deviceBytes);
     const graphs = arenas.steps;
     const steps: (ReturnType<typeof forecast> & {
+      capture?: OperationCaptureStep;
       arena: (typeof graphs)[number];
       state: ReturnType<typeof ledger.snapshot>;
       poolPeakBytes: number;
@@ -140,27 +167,37 @@ export function replayOperationResidency(
             return;
         }
         if (i === 2 && !charge('host', 'vocabulary', vocabularyBytes, i)) return;
+        // A failed graph or output allocation ends the trace before any
+        // occupancy is needed. There is no intervening pool/cache access.
         const stage = forecast(i, worker);
+        const schedule = capture?.begin(i, phases[i], stage.heads ?? []);
         counterfactual ||= stage.occupancyConflict;
-        // CPU workers and device allocations can alternate many times
-        // within a single microbatch. Stop at the first failed split.
-        let cursor = 0;
-        const { launches, cpu } = stage;
+        const { cpu, heads, launches } = stage;
+        const { issued, before } = operationSubmissions(launches, heads, schedule);
         for (const task of cpu.splits) {
-          while (cursor < launches.length && launches[cursor].split < task.split)
-            yield* cudaLaunchEvents(launches[cursor++], { stream: 0 });
+          yield* before(task.split);
           if (task.after > worker && !replace('workerBytes', task.after, i)) return;
           worker = task.after;
         }
-        while (cursor < launches.length) yield* cudaLaunchEvents(launches[cursor++], { stream: 0 });
-        steps.push({ ...stage, arena, state: ledger.snapshot(), poolPeakBytes });
+        yield* before(Infinity);
+        steps.push({
+          cpu,
+          occupancyConflict: stage.occupancyConflict,
+          launches: issued,
+          ...(schedule ? { capture: schedule.outcome } : {}),
+          arena,
+          state: ledger.snapshot(),
+          poolPeakBytes,
+        });
       }
     }
     const result = replayCudaPool(pool, events(), ledger.poolCapacity, (event) => {
       poolPeakBytes = event.devicePeakBytes;
       ledger.observePool(event.deviceBytes);
+      if (event.invalidated) capture?.invalidate();
     });
     if (result.status !== 'ok') {
+      if (capture?.capturing()) return null;
       // A failed retry may already have released cached allocations.
       ledger.observePool(result.retainedBytes);
       ledger.poolFailure(steps.length, result.missingBytes);

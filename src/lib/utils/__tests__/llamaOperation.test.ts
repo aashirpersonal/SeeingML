@@ -4,6 +4,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ggmlLifetimes, type ArenaValue } from '../../inference/ggmlLifetimes';
+import { cudaCaptureState } from '../../inference/llamaCudaCapture';
+import {
+  selectOperationCapture,
+  operationCapture,
+  type OperationCaptureEvidence,
+} from '../../inference/llamaOperationCapture';
+import { cudaOperationSplits } from '../../inference/llamaOperationSplits';
 import { cudaOperationThreshold } from '../../inference/llamaCudaRuntime';
 import { scheduleLlamaOperations, type OperationNode } from '../../inference/llamaOperationCopies';
 import { llamaCacheCopy, type LlamaOperationShape } from '../../inference/llamaOperationGraph';
@@ -946,4 +953,191 @@ test('input snapshots keep the validated upload and unpadded context stable', ()
   assert.equal(r.output.batchTokens, 2040);
   assert.equal(r.load.cuda!.ringBytes, 2 * 1024 * 1024);
   assert.deepEqual([mode, ctx, slots], [1, 1, 1]);
+});
+
+function captureCase(rebuild = false, tokens = 64) {
+  const p = prepare({ env: rebuild ? { LLAMA_GRAPH_REUSE_DISABLE: '1' } : {} });
+  const row = { ...live, tokens };
+  const shapes = [...timeline().slice(0, 3), row, row, row, row];
+  const stages = shapes.map((s, i) => {
+    const heads = cudaOperationSplits(p.trace(s).operations);
+    return heads.map(({ split }) => ({
+      split,
+      key: 2 ** 34 + (s.reserve ? 1000 : 0) + split,
+      property: s.reserve ? null : 1,
+      optimizeUs: !rebuild && i > 3 ? null : 10 * i,
+      computeUs: s.reserve ? null : 10 * i + 1,
+    }));
+  });
+  const capture = { probes: [{ key: 2 ** 35, timeUs: 0 }], stages };
+  const opts = { ...residency, graphs: true, capture };
+  const run = () => p.residency(shapes, opts);
+  return { run, p, shapes, opts, stages };
+}
+
+test('a stable split still issues its host launches during capture and skips them on replay', () => {
+  const { run, p, shapes } = captureCase();
+  const r = run()!;
+  const baseline = p.residency(shapes, residency)!;
+  assert.deepEqual(r.state, baseline.state);
+  assert.deepEqual(r.pool, baseline.pool);
+  const [a, b, c] = r.steps.slice(3);
+  assert.deepEqual(
+    r.steps.map((s) => s.capture!.reused),
+    [false, false, false, false, true, true, true],
+  );
+  assert.ok(a.capture!.splits.length > 1);
+  assert.ok(a.capture!.splits.some((s) => s.plannedLaunches === 0));
+  assert.ok(a.capture!.splits.every((s) => s.execution === 'direct'));
+  assert.ok(b.capture!.splits.every((s) => s.execution === 'capture'));
+  assert.ok(c.capture!.splits.every((s) => s.execution === 'replay'));
+  assert.ok(a.launches.length > 0);
+  assert.deepEqual(a.launches, b.launches);
+  assert.equal(c.launches.length, 0);
+  assert.equal(c.state.poolBytes, b.state.poolBytes);
+  assert.ok(c.state.poolBytes > 0);
+});
+
+test('CUDA replay retains the CPU work plan and worker for each submitted microbatch', () => {
+  const { run } = captureCase(false, 2);
+  const [direct, capture, replay] = run()!.steps.slice(3);
+  assert.ok(direct.state.workerBytes > 0);
+  assert.equal(replay.launches.length, 0);
+  assert.ok(replay.capture!.splits.every((s) => s.execution === 'replay'));
+  assert.equal(replay.state.workerBytes, direct.state.workerBytes);
+  assert.deepEqual(replay.cpu, capture.cpu);
+});
+
+test('forced host rebuild can replay unchanged splits and recapture one rebound projection', () => {
+  const { stages, run } = captureCase(true);
+  const first = run()!.steps[3];
+  const slot = first.capture!.splits.findIndex((s) => s.plannedLaunches > 0);
+  for (const i of [5, 6]) stages[i][slot].property = 2;
+  const r = run()!;
+  const prior = r.steps[4].capture!;
+  const changed = r.steps[5].capture!;
+  assert.equal(changed.reused, false);
+  assert.notEqual(changed.splits[slot].uid, prior.splits[slot].uid);
+  assert.equal(changed.splits[slot].execution, 'direct');
+  assert.ok(changed.splits.some((s) => s.execution === 'replay'));
+  assert.equal(r.steps[6].capture!.splits[slot].execution, 'capture');
+  assert.deepEqual(
+    r.steps[5].launches,
+    first.launches.filter((l) => l.split === changed.splits[slot].split),
+  );
+});
+
+test('the same nonzero UID skips comparison without replacing prior CUDA properties', () => {
+  const c = cudaCaptureState(true);
+  assert.equal(c.select(8, 'a', 0, true, 9), 'direct');
+  assert.equal(c.select(8, 'b', 1, false, 9), 'capture');
+  assert.equal(c.select(8, 'a', 2, true, 10), 'replay');
+  assert.equal(c.select(8, 'b', 3, true, 0), 'direct');
+  assert.equal(c.select(8, 'a', 4, true, 0), 'direct');
+  assert.throws(() => c.select(8, 'a', 5, true, 1.5), RangeError);
+});
+
+test('expiry can occur on the final lookup of another split during capture', () => {
+  function after(t: number) {
+    const c = cudaCaptureState(true);
+    c.select(2, '2', 0);
+    c.select(2, '2', 0);
+    c.select(1, '1', 5000000);
+    assert.equal(selectOperationCapture(c, 1, 1, 0, [9999999, 9999999, 9999999, t]), 'capture');
+    return c.select(2, '2', 10000001);
+  }
+  assert.equal(after(9999999), 'replay');
+  assert.equal(after(10000000), 'direct');
+});
+
+test('reject mismatched lookup counts, nonmonotone clocks and incomplete probe evidence', () => {
+  const { p, opts, shapes, stages } = captureCase();
+  function withClock(
+    computeUs: readonly [number, number, number] | readonly [number, number, number, number],
+  ) {
+    const rows = stages.map((s, i) => (i === 3 ? [{ ...s[0], computeUs }, ...s.slice(1)] : s));
+    return p.residency(shapes, { ...opts, capture: { ...opts.capture, stages: rows } });
+  }
+  assert.ok(withClock([31, 31, 31]));
+  assert.equal(withClock([31, 31, 31, 31]), null);
+  assert.equal(withClock([31, 30, 31]), null);
+  opts.capture.probes[0].timeUs = 20;
+  assert.equal(p.residency(shapes, opts), null);
+});
+
+test('split evidence must cover the optimizer including every zero-launch split', () => {
+  for (const change of [
+    (s: ReturnType<typeof captureCase>['stages']) => s[0].pop(),
+    (s: ReturnType<typeof captureCase>['stages']) => s[3].reverse(),
+    (s: ReturnType<typeof captureCase>['stages']) => (s[3][1].key = s[3][0].key),
+    (s: ReturnType<typeof captureCase>['stages']) => (s[3][0].key = s[0][0].key),
+    (s: ReturnType<typeof captureCase>['stages']) => s[4][0].key++,
+    (s: ReturnType<typeof captureCase>['stages']) => (s[4][0].property = 7),
+    (s: ReturnType<typeof captureCase>['stages']) => (s[4][0].optimizeUs = 40),
+    (s: ReturnType<typeof captureCase>['stages']) => (s[3][0].computeUs = 29),
+  ]) {
+    const { stages, run } = captureCase();
+    change(stages);
+    assert.equal(run(), null);
+  }
+});
+
+test('a matching label cannot hide a changed CUDA launch on a host rebuild', () => {
+  const { run, shapes } = captureCase(true);
+  shapes[6] = { ...shapes[6], tokens: 63 };
+  assert.equal(run(), null);
+});
+
+test('graph flags and explicit binding evidence must agree', () => {
+  const { opts, p, shapes } = captureCase();
+  assert.equal(p.residency(shapes, { ...opts, graphs: false }), null);
+  assert.equal(p.residency(shapes, { ...opts, capture: undefined }), null);
+  assert.equal(prepare({ env: { GGML_CUDA_DISABLE_GRAPHS: '0' } }).residency(shapes, opts), null);
+  assert.equal(prepare({ env: { GGML_CUDA_GRAPH_OPT: '1' } }).residency(shapes, opts), null);
+  assert.equal(p.execute(shapes, opts), null);
+});
+
+test('invalidation drops all warmed keys and a mid-capture invalidation is unsupported', () => {
+  const heads = [
+    { split: 1, device: true, role: 'q', layer: 0 },
+    { split: 2, device: true, role: 'k', layer: 0 },
+  ];
+  const stages = [0, 1, 2].map((i) =>
+    heads.map(({ split }) => ({
+      split,
+      key: split,
+      property: 1,
+      optimizeUs: i === 0 ? 0 : null,
+      computeUs: i,
+    })),
+  );
+  const c = operationCapture({ probes: [], stages } satisfies OperationCaptureEvidence, 3, true);
+  const first = c.begin(0, live, heads);
+  first.enter(0, []);
+  first.enter(1, []);
+  c.invalidate();
+  assert.equal(first.outcome.splits[1].invalidated, true);
+  const second = c.begin(1, live, heads);
+  assert.equal(second.enter(0, []), 'direct');
+  assert.equal(second.enter(1, []), 'direct');
+  assert.equal(c.begin(2, live, heads).enter(0, []), 'capture');
+  assert.throws(() => c.invalidate(), RangeError);
+});
+
+test('an earlier graph failure requires no occupancy from an unreachable kernel', () => {
+  const p = prepare({ gpuLayers: 2 });
+  const seq = timeline(384, 8960);
+  const opts = { ...residency, contextTokens: 8960 };
+  const base = p.residency(seq, opts)!.deviceBaseBytes;
+  const r = p.residency(seq, {
+    ...opts,
+    activeBlocksPerSm: [null, null, null, 1, 1, 1, null],
+    deviceBudgetBytes: base + 136484352,
+  });
+  assert.deepEqual(r?.failure, {
+    side: 'device',
+    component: 'graph',
+    stage: 6,
+    missingBytes: 1048576,
+  });
 });
