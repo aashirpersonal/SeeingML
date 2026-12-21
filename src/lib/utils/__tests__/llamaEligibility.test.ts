@@ -353,12 +353,55 @@ test('an unresolved workload yields no peak, while budget exhaustion stays a sim
   assert.equal(result.trace.eventCount, 0);
 });
 
+test('an impossible CUDA tile cannot turn a fitting prefill into a simulated OOM', () => {
+  const { artifact, evidence, work } = setup();
+  const profile: LlamaCudaEvidence = {
+    ...evidence,
+    context: { frontend: 'cli', fit: 'off', context: 8192 },
+    attention: { flash: 'auto', key: 'fp16', value: 'fp16', flashProbe: 'match' },
+    build: { ...evidence.build, noVmm: true },
+  };
+  const tokens = Array.from({ length: 512 }, (_, i) => ({ slot: 0, output: i === 511 }));
+  const run = (wide: number, budget = 150_000_000) =>
+    evaluateLlamaCudaSlots(
+      artifact,
+      profile,
+      {
+        ...work,
+        calls: [{ tokens }, ...work.calls],
+        occupancy: (shape) => (shape.tokens === 512 ? wide : 1),
+      },
+      budget,
+    );
+  const edge = run(2);
+  assert.equal(edge.status, 'replayed');
+  assert.equal(edge.trace.status, 'ok');
+  assert.equal(edge.trace.peakBytes, 141_414_016);
+  assert.deepEqual(run(3), { status: 'outside-profile', reason: 'occupancy-conflict' });
+  const early = run(3, 1);
+  assert.equal(early.status, 'replayed');
+  assert.equal(early.trace.status, 'graph-oom');
+});
+
+test('indexed warmup and single-query vector decode use their own CUDA limits', () => {
+  const { artifact, evidence, work } = setup();
+  const run = (startup: number, decode: number) =>
+    evaluateLlamaCudaSlots(artifact, evidence, {
+      ...work,
+      occupancy: (shape) => (shape.tokens === 1 ? decode : startup),
+    });
+  const conflict = { status: 'outside-profile', reason: 'occupancy-conflict' };
+  assert.deepEqual(run(2, 2), conflict);
+  assert.deepEqual(run(1, 13), conflict);
+  assert.equal(run(1, 12).status, 'replayed');
+});
+
 test('framework reuse and CUDA replay can be controlled independently', () => {
   const { artifact, evidence, work } = setup();
   const run = evaluateLlamaCudaSlots(
     artifact,
     { ...evidence, environment: { LLAMA_GRAPH_REUSE_DISABLE: '1' } },
-    work,
+    { ...work, occupancy: () => 1 },
   );
   assert.equal(run.status, 'replayed');
   assert.ok(run.trace.phases.every((p) => !p.reused));
@@ -366,7 +409,7 @@ test('framework reuse and CUDA replay can be controlled independently', () => {
   const direct = evaluateLlamaCudaSlots(
     artifact,
     { ...evidence, environment: { GGML_CUDA_DISABLE_GRAPHS: '0' } },
-    { ...work, clock: undefined },
+    { ...work, clock: undefined, occupancy: () => 1 },
   );
   assert.equal(direct.status, 'replayed');
   assert.ok(direct.trace.phases.some((p) => p.reused));
@@ -382,7 +425,7 @@ test('occupancy callbacks cannot change the recorded context or future visit tim
     occupancy: () => {
       evidence.context.context = 0;
       stagesUs.fill(-1);
-      return 2;
+      return 1;
     },
   });
   assert.equal(result.status, 'replayed');
@@ -452,6 +495,15 @@ test('mixed replay requires proven block-local KV, attention and fixed placement
   assert.equal(run({}, { gpuLayers: 0 }).status, 'outside-profile');
   assert.equal(run({}, { gpuLayers: 5 }).status, 'outside-profile');
   assert.equal(run({}, {}, { occupancy: undefined }).status, 'unknown');
+});
+
+test('mixed placement checks occupancy only for attention that remains on the GPU', () => {
+  const { run } = mixedSetup();
+  assert.deepEqual(run({}, {}, { occupancy: () => 13 }), {
+    status: 'outside-profile',
+    reason: 'occupancy-conflict',
+  });
+  assert.equal(run({}, {}, { occupancy: () => 12 }).status, 'replayed');
 });
 
 test('head-only CUDA needs neither device attention occupancy nor device KV', () => {

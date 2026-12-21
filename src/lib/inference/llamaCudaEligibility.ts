@@ -378,6 +378,7 @@ export function replayResolvedLlamaSlots(
       policy,
       budgetBytes,
     );
+    if (trace.counterfactual) return outside('occupancy-conflict');
     return { status: 'replayed' as const, trace, profile };
   } catch (error) {
     if (error === missing) return absent('occupancy');

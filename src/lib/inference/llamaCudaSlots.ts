@@ -6,6 +6,7 @@ import { llamaContext, type LlamaContextRequest } from './llamaContext';
 import { cudaKvAttentionLaunch } from './llamaCudaAttention';
 import { llamaSlotCapture } from './llamaCudaCapture';
 import { cudaLaunchEvents } from './llamaCudaExecution';
+import { cudaD128BlockLimit } from './llamaCudaOccupancy';
 import { replayCudaPool, type CudaPoolPolicy } from './llamaCudaPool';
 import {
   llamaCudaDispatch,
@@ -125,7 +126,9 @@ function prepare(model: CudaSequenceModel, request: LlamaSlotExecutionRequest) {
  * No graph reordering, auxiliary streams or external invalidation.
  * Budget covers only device graph backing and this pool.
  * Excludes weights, KV, output staging, CUDA graphs and driver overhead.
- * Conditional on the submitted batches. Never a fit or search predicate. */
+ * Conditional on the submitted batches. Never a fit or search predicate.
+ * As in operation replay, preserve synthetic allocator controls but mark
+ * traces that violate a known attention occupancy limit. */
 export function replayLlamaCudaSlots(
   model: CudaSequenceModel,
   request: LlamaSlotExecutionRequest,
@@ -181,6 +184,7 @@ export function replayLlamaCudaSlots(
     peakBytes = 0,
     eventCount = 0;
   let invalidated = false,
+    counterfactual = false,
     graphFailure = false;
   function* requests() {
     let bindings = '';
@@ -236,6 +240,10 @@ export function replayLlamaCudaSlots(
               );
         if (attention?.graphKvBytes !== trace.graphs[i].attention?.conversionBytes)
           throw new RangeError('Inconsistent KV conversion storage');
+        if (attention && headDim === 128 && activeBlocksPerSm !== undefined) {
+          const limit = cudaD128BlockLimit(device.cc, attention);
+          counterfactual ||= limit !== null && activeBlocksPerSm > limit;
+        }
         const launches: CudaPhaseLaunch[] = [];
         dispatch(i, shape.tokens, shape.outputs, attention, activeBlocksPerSm, (l) => {
           if (execution !== 'replay') launches.push(l);
@@ -286,6 +294,7 @@ export function replayLlamaCudaSlots(
         : 'no-slot';
   return {
     evidence: 'conditional' as const,
+    counterfactual,
     status,
     phases,
     graphBytes,

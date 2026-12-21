@@ -58,6 +58,17 @@ const req: LlamaSlotExecutionRequest = {
 const mode = { indexed: true, valueWidth: 1024 };
 const ctx = llamaContext({ ...req.context, trainingContext: model.maxContext })!;
 
+test('slot allocator controls retain impossible occupancy as an explicit counterfactual', () => {
+  // Indexed two-token attention uses the narrow D128 MMA tile on SM89.
+  const control = replay(model, req, legacy);
+  const valid = replay(model, { ...req, activeBlocksPerSm: () => 1 }, legacy);
+  assert.equal(control.counterfactual, true);
+  assert.equal(valid.counterfactual, false);
+  assert.equal(control.status, 'ok');
+  assert.equal(control.pool.retainedBytes, valid.pool.retainedBytes);
+  assert.equal(replay(model, req, legacy, 1).counterfactual, false);
+});
+
 test('slot startup runs only slot zero, clears KV and keeps graph backing and the pool', () => {
   const result = replay(model, { ...req, calls: [call([1, 1], [1])] }, legacy);
   assert.equal(result.status, 'ok');
