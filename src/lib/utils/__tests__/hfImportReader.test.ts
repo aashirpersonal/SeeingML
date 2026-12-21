@@ -274,3 +274,86 @@ test('partial responses describing two different file sizes discard the inventor
   const result = await fetchHuggingFaceConfig(repo);
   assert.match(result.estimateNotice ?? '', /config.json only/i);
 });
+
+for (const status of [403, 500]) {
+  test('config 404 with Hub ' + status + ' cannot establish an empty repository', async (t) => {
+    const requests = t.mock.method(
+      globalThis,
+      'fetch',
+      async (url: string) =>
+        new Response(null, { status: url.includes('/api/models/') ? status : 404 }),
+    );
+    await assert.rejects(fetchHuggingFaceConfig(repo), status === 403 ? /gated/i : /verify/i);
+    assert.equal(requests.mock.callCount(), 2);
+  });
+}
+
+for (const [metadataMs, firstMs, expiry] of [
+  [8_000, 7_000, 24_000],
+  [1_000, 2_000, 15_000],
+]) {
+  test('a stalled second GGUF response stops at ' + expiry + ' ms', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const bytes = Buffer.alloc(128 * 1024);
+    bytes.write('GGUF');
+    bytes.writeUInt32LE(3, 4);
+    bytes.writeBigUInt64LE(1n, 8);
+    bytes.writeBigUInt64LE(1n, 16);
+    bytes.writeBigUInt64LE(1n, 24);
+    bytes.write('x', 32);
+    bytes.writeUInt32LE(9, 33);
+    bytes.writeBigUInt64LE(BigInt(bytes.length), 41);
+    const sha = 'b'.repeat(40);
+    const file = 'test.gguf';
+    const stalled = probe([Uint8Array.of(1)], 206, {}, true);
+    const responses = [
+      Response.json({ sha, siblings: [{ rfilename: file, size: 1_000_000 }] }),
+      new Response(bytes, { status: 206 }),
+      stalled.response,
+    ];
+    const signals: AbortSignal[] = [];
+    let reading!: () => void;
+    const secondRange = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    const fetch = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+      signals.push(init.signal!);
+      if (signals.length === 3) reading();
+      const response = responses.shift()!;
+      if (responses.length) t.mock.timers.tick(responses.length === 2 ? metadataMs : firstMs);
+      return response;
+    });
+    const task = assert.rejects(
+      fetchHuggingFaceConfig('https://huggingface.co/' + repo + '/blob/' + sha + '/' + file),
+      /header read timed out/i,
+    );
+    await Promise.race([task, secondRange]);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(fetch.mock.callCount(), 3);
+    assert.equal(signals[0], signals[1]);
+    assert.equal(signals[1], signals[2]);
+    assert.equal(stalled.observed.pulls, 2);
+    t.mock.timers.tick(expiry - metadataMs - firstMs - 1);
+    assert.equal(signals[2].aborted, false);
+    t.mock.timers.tick(1);
+    await task;
+    assert.ok(stalled.observed.cancelled);
+  });
+}
+
+test('a changed safetensors total also stops before the first header byte', async (t) => {
+  const stalled = probe([header], 206, {
+    'Content-Range': 'bytes 8-' + (7 + header.length) + '/2000002000',
+  });
+  mockRepo(t, (request) =>
+    request === 'bytes=0-7'
+      ? new Response(prefix(), {
+          status: 206,
+          headers: { 'Content-Range': 'bytes 0-7/2000001000' },
+        })
+      : stalled.response,
+  );
+  const result = await fetchHuggingFaceConfig(repo);
+  assert.deepEqual(stalled.observed, { pulls: 0, cancelled: true });
+  assert.match(result.detectedNotes[0], /config.json only/i);
+});

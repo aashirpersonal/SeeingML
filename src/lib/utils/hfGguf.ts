@@ -2,7 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { GGUF_HEADER_LIMIT, IncompleteGgufHeader, readGgufHeader } from '../inference/ggufReader';
-import { fetchRange } from './hfImportReader';
+import { fetchRange, RangeSizeMismatch } from './hfImportReader';
 
 const FIRST_RANGE = 128 * 1024;
 const ggufFile = /\.gguf$/i;
@@ -123,6 +123,7 @@ export async function fetchHfGguf(
   siblings: readonly Record<string, unknown>[],
   filename: string | undefined,
   signal: AbortSignal,
+  beginRange?: () => void,
 ) {
   signal.throwIfAborted();
   const file = selectFile(siblings, filename);
@@ -137,20 +138,23 @@ export async function fetchHfGguf(
   let prefix = new Uint8Array(0);
   let end = Math.min(FIRST_RANGE, limit);
   for (;;) {
-    const { bytes, total } = await fetchRange(
+    // Start only after pinning the file or validating the whole prior
+    // response and proving that more directory bytes are required.
+    beginRange?.();
+    const { bytes } = await fetchRange(
       url,
       signal,
       prefix.length,
       end - prefix.length,
+      file.fileSize,
     ).catch((cause: unknown) => {
       signal.throwIfAborted();
+      if (cause instanceof RangeSizeMismatch) throw cause;
       throw new Error(
         'Could not verify a GGUF byte range. Check public file access or paste the matching config.json for an architecture estimate.',
         { cause },
       );
     });
-    if (total !== undefined && total !== file.fileSize)
-      throw new Error('The GGUF range size disagrees with the pinned file metadata.');
     const next = new Uint8Array(end);
     next.set(prefix);
     next.set(bytes, prefix.length);
@@ -159,9 +163,11 @@ export async function fetchHfGguf(
       return { ...file, header: readGgufHeader(prefix, file.fileSize) };
     } catch (error) {
       if (!(error instanceof IncompleteGgufHeader)) throw error;
-      if (end === limit || error.requiredBytes > limit)
+      if (end === limit || error.minimumBytes > limit)
         throw new Error('GGUF header is truncated or exceeds the browser import limit.');
       end = Math.min(limit, Math.max(end * 2, error.requiredBytes));
+      // Skip only growth steps already known to end inside this array.
+      while (end < error.minimumBytes) end = Math.min(limit, end * 2);
     }
   }
 }

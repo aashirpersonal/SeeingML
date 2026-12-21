@@ -2,22 +2,35 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
-// Keep the deadline active until all reads finish, including chunked responses.
+// Cover response bodies, including stalled streams. Progress can refresh the
+// shorter stall timer, but cannot extend the end-to-end deadline.
 export async function withDeadline<T>(
-  ms: number,
-  task: (signal: AbortSignal) => Promise<T>,
+  totalMs: number,
+  task: (signal: AbortSignal, progress: () => void) => Promise<T>,
+  stallMs = totalMs,
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
+  const abort = () => controller.abort();
+  const deadline = setTimeout(abort, totalMs);
+  let stall: ReturnType<typeof setTimeout> | undefined;
+  const progress = () => {
+    if (stallMs >= totalMs || controller.signal.aborted) return;
+    clearTimeout(stall);
+    stall = setTimeout(abort, stallMs);
+  };
   try {
-    return await task(controller.signal);
+    progress();
+    return await task(controller.signal, progress);
   } finally {
-    clearTimeout(timer);
-    controller.abort(); // Also stop sibling reads if a shard failed.
+    clearTimeout(stall);
+    clearTimeout(deadline);
+    abort(); // Also stop sibling reads if a shard failed.
   }
 }
 
-function validateRange(headers: Headers, start: number, size: number) {
+export class RangeSizeMismatch extends Error {}
+
+function validateRange(headers: Headers, start: number, size: number, expectedTotal?: number) {
   // Content-Range may be hidden by CORS. Always check the actual bytes below.
   const length = headers.get('Content-Length');
   if (length !== null && (!/^\d+$/.test(length) || Number(length) !== size)) {
@@ -35,10 +48,20 @@ function validateRange(headers: Headers, start: number, size: number) {
   ) {
     throw new Error('Incorrect partial response range');
   }
-  return match[3] === '*' ? undefined : Number(match[3]);
+  const total = match[3] === '*' ? undefined : Number(match[3]);
+  if (expectedTotal !== undefined && total !== undefined && total !== expectedTotal) {
+    throw new RangeSizeMismatch('The range size disagrees with the pinned file metadata.');
+  }
+  return total;
 }
 
-async function readBody(response: Response, signal: AbortSignal, limit: number, start?: number) {
+async function readBody(
+  response: Response,
+  signal: AbortSignal,
+  limit: number,
+  start?: number,
+  expectedTotal?: number,
+) {
   if (!response.body) throw new Error('Missing import body');
   const reader = response.body.getReader();
   // Do not await cancellation. A broken underlying stream may never acknowledge it.
@@ -51,7 +74,7 @@ async function readBody(response: Response, signal: AbortSignal, limit: number, 
     let total: number | undefined;
     if (start !== undefined) {
       if (response.status !== 206) throw new Error('Server ignored the byte range');
-      total = validateRange(response.headers, start, limit);
+      total = validateRange(response.headers, start, limit, expectedTotal);
     }
 
     // Grow only for ordinary JSON. A range has an exact, pre-validated size.
@@ -82,14 +105,20 @@ async function readBody(response: Response, signal: AbortSignal, limit: number, 
   }
 }
 
-export async function fetchRange(url: string, signal: AbortSignal, start: number, size: number) {
+export async function fetchRange(
+  url: string,
+  signal: AbortSignal,
+  start: number,
+  size: number,
+  expectedTotal?: number,
+) {
   signal.throwIfAborted();
   const response = await fetch(url, {
     mode: 'cors',
     headers: { Range: `bytes=${start}-${start + size - 1}` },
     signal,
   });
-  return readBody(response, signal, size, start);
+  return readBody(response, signal, size, start, expectedTotal);
 }
 
 export function decodeObject(bytes: Uint8Array): Record<string, unknown> {

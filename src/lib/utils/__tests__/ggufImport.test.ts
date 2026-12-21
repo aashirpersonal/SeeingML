@@ -950,3 +950,139 @@ test('the 4 GiB host split threshold preserves a single larger tensor', () => {
   assert.equal(mapped.hostAllocationBytes, 0);
   assert.equal(mapped.duplicatePayloadBytes, embeddingBytes);
 });
+
+// Hold the Hub JSON body after its first byte. The response status alone
+// cannot pin a revision or the exact size of a weight file.
+function delayedHub(t: TestContext, mainStatus = 404, pinnedStatus = mainStatus) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { buffer, size } = directory({});
+  const urls: string[] = [];
+  const main = 'https://huggingface.co/' + repo + '/raw/main/config.json';
+  const pinned = main.replace('/main/', '/' + sha + '/');
+  const config = { num_hidden_layers: 16, hidden_size: 2048, num_attention_heads: 16 };
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  let cancelled = false;
+  let ready!: () => void;
+  const started = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      body = c;
+      c.enqueue(Buffer.from('{'));
+    },
+    pull() {
+      ready();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    urls.push(url);
+    if (url.includes('/api/models/')) return new Response(stream);
+    if (url === main || url === pinned) {
+      const status = url === main ? mainStatus : pinnedStatus;
+      return status === 200 ? Response.json(config) : new Response(null, { status });
+    }
+    assert.equal(url, 'https://huggingface.co/' + repo + '/resolve/' + sha + '/' + encodeURI(file));
+    return new Response(buffer, { status: 206 });
+  });
+  return {
+    urls,
+    main,
+    pinned,
+    started,
+    cancelled: () => cancelled,
+    complete(revision: unknown = sha) {
+      const json = { sha: revision, siblings: [{ rfilename: file, size }] };
+      body.enqueue(Buffer.from(JSON.stringify(json).slice(1)));
+      body.close();
+    },
+  };
+}
+
+for (const path of [
+  'blob/main/' + encodeURI(file),
+  'resolve/' + sha + '/' + encodeURI(file),
+  'tree/release',
+  'raw/release/config.json',
+]) {
+  test('mandatory Hub identity can outlive optional metadata for ' + path, async (t) => {
+    const lookup = delayedHub(t);
+    const task = fetchHuggingFaceConfig('https://huggingface.co/' + repo + '/' + path);
+    void task.catch(() => {});
+    await lookup.started;
+    t.mock.timers.tick(3_600);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(lookup.cancelled(), false);
+    assert.equal(lookup.urls.length, 1);
+    lookup.complete();
+    assert.equal((await task).spec.gguf?.revision, sha);
+    assert.ok(!lookup.urls.includes(lookup.main));
+  });
+}
+
+test('a slow Hub lookup rejoins a missing main config and confirms the pinned 404', async (t) => {
+  const lookup = delayedHub(t);
+  const task = fetchHuggingFaceConfig(repo);
+  void task.catch(() => {});
+  await lookup.started;
+  t.mock.timers.tick(3_000);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(lookup.urls[1], lookup.main);
+  assert.equal(lookup.cancelled(), false);
+  lookup.complete();
+  const parsed = await task;
+  assert.equal(parsed.spec.gguf?.revision, sha);
+  assert.equal(lookup.urls[2], lookup.pinned);
+  assert.equal(lookup.urls.length, 4);
+});
+
+test('a stalled required Hub body is cancelled without a main fallback', async (t) => {
+  const lookup = delayedHub(t);
+  const task = assert.rejects(fetchHuggingFaceConfig(direct), /timed out/i);
+  await lookup.started;
+  t.mock.timers.tick(12_000);
+  await task;
+  assert.ok(lookup.cancelled());
+  assert.equal(lookup.urls.length, 1);
+});
+
+test('a gated main config cancels the delayed Hub lookup and cannot select a file', async (t) => {
+  const lookup = delayedHub(t, 403);
+  const task = assert.rejects(fetchHuggingFaceConfig(repo), /private|gated/i);
+  await lookup.started;
+  t.mock.timers.tick(3_000);
+  await task;
+  assert.ok(lookup.cancelled());
+  assert.deepEqual(lookup.urls.slice(1), [lookup.main]);
+});
+
+for (const status of [200, 403]) {
+  test(
+    'a pinned config returning ' + status + ' after a main 404 prevents weight reads',
+    async (t) => {
+      const lookup = delayedHub(t, 404, status);
+      const task = fetchHuggingFaceConfig(repo);
+      await lookup.started;
+      t.mock.timers.tick(3_000);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      lookup.complete();
+      if (status === 200) assert.equal((await task).spec.gguf, undefined);
+      else await assert.rejects(task, /gated/i);
+      assert.deepEqual(lookup.urls.slice(1), [lookup.main, lookup.pinned]);
+    },
+  );
+}
+
+test('a late malformed revision cannot trigger a second main lookup', async (t) => {
+  const lookup = delayedHub(t);
+  const task = assert.rejects(fetchHuggingFaceConfig(repo), /verify/i);
+  await lookup.started;
+  t.mock.timers.tick(3_000);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  lookup.complete([sha]);
+  await task;
+  assert.deepEqual(lookup.urls.slice(1), [lookup.main]);
+});

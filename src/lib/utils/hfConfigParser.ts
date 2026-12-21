@@ -9,6 +9,7 @@
 // Jamba, LFM2/3, Kimi Linear), and exact safetensors total parameter counts from the HF Hub API.
 
 import { decodeObject, fetchImportJson, fetchRange, withDeadline } from './hfImportReader';
+import { resolveHfSource } from './hfImportSource';
 import {
   round1,
   round2,
@@ -2087,10 +2088,7 @@ async function fetchAllSafetensorsHeaders(
     if (shards.reduce((sum, shard) => sum + shard.size, 0) > 2_500_000) return undefined;
 
     const headers = await runBatched(shards, 4, async ({ url, size, total }) => {
-      const body = await fetchRange(url, signal, 8, size);
-      if (total !== undefined && body.total !== undefined && body.total !== total) {
-        throw new Error('Shard size changed during import');
-      }
+      const body = await fetchRange(url, signal, 8, size, total);
       return decodeObject(body.bytes);
     });
     const merged: Record<string, SafetensorsTensorMeta> = Object.create(null);
@@ -2117,37 +2115,35 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
   if (!checked.ok) {
     throw new Error(checked.error);
   }
-  return withDeadline(12_000, (signal) => loadConfig(checked.repoId, repoInput, signal));
+  // Ordinary imports get 12 seconds. Only verified GGUF progress can
+  // use the remaining time, up to 24 seconds including source resolution.
+  return withDeadline(
+    24_000,
+    (signal, beginRange) => loadConfig(checked.repoId, repoInput, signal, beginRange),
+    12_000,
+  );
 }
 
-async function loadConfig(repoId: string, input: string, signal: AbortSignal): Promise<HfParseResult> {
+async function loadConfig(
+  repoId: string,
+  input: string,
+  signal: AbortSignal,
+  beginRange: () => void,
+): Promise<HfParseResult> {
   const { parseHfLink, fetchHfGguf, missingArchitecture } = await import('./hfGguf');
   const selection = parseHfLink(input, repoId);
-  const ref = selection?.revision;
-  const path = ref && ref !== 'main' ? '/revision/' + encodeURIComponent(ref) : '';
-  const apiUrl = `https://huggingface.co/api/models/${repoId}${path}?blobs=true`;
-  const lookup = await withDeadline(3_000, async (lookupSignal) =>
-    fetchImportJson(apiUrl, lookupSignal, 4_000_000),
-  ).catch(() => undefined);
-  const apiJson = lookup?.data;
-  const revision = typeof apiJson?.sha === 'string' && /^[a-f0-9]{40}$/i.test(apiJson.sha)
-    ? apiJson.sha : 'main';
-  if (ref && ref !== 'main' && revision === 'main')
-    throw new Error('The selected Hugging Face revision could not be verified. Check access and the revision name.');
-  if (ref && /^[a-f0-9]{40}$/i.test(ref) && revision.toLowerCase() !== ref.toLowerCase())
-    throw new Error('The Hugging Face revision differs from the selected file link.');
+  const { apiJson, revision, rawUrl, response } = await resolveHfSource(repoId, selection, signal);
   const siblings = Array.isArray(apiJson?.siblings)
     ? apiJson.siblings.filter((file): file is Record<string, unknown> => Boolean(asObj(file)))
     : [];
 
   async function importGguf(): Promise<HfParseResult> {
-    if (!apiJson) {
-      if (lookup?.status === 401 || lookup?.status === 403)
-        throw new Error('The repository is private or gated. Paste its matching config.json to estimate the architecture.');
-      throw new Error('Could not verify the Hugging Face repository and revision. Check the link or paste the matching config.json.');
-    }
     const { modelFromGguf } = await import('../inference/ggufModel');
-    const file = await fetchHfGguf(repoId, revision, siblings, selection?.filename, signal);
+    const file = await fetchHfGguf(repoId, revision, siblings, selection?.filename, signal, beginRange)
+      .catch((error: unknown) => {
+        if (signal.aborted) throw new Error('The GGUF header read timed out. Retry the import.');
+        throw error;
+      });
     const spec = modelFromGguf(repoId, revision, file);
     const { filename, quantId, tensorCount } = spec.gguf;
     return {
@@ -2163,11 +2159,7 @@ async function loadConfig(repoId: string, input: string, signal: AbortSignal): P
     };
   }
   // A pasted file identifies a specific artifact even in a mixed repository.
-  if (selection?.filename) return importGguf();
-  const rawUrl = `https://huggingface.co/${repoId}/raw/${revision}/`;
-  const response = await fetchImportJson(rawUrl + 'config.json', signal, 2_000_000).catch(() => {
-    throw new Error('Could not read config.json from Hugging Face. Paste config.json below to import manually.');
-  });
+  if (!response) return importGguf();
   if (response.status === 401 || response.status === 403) {
     if (apiJson) {
       throw new Error(

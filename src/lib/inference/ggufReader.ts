@@ -6,7 +6,10 @@
 export const GGUF_HEADER_LIMIT = 8 * 1024 * 1024;
 
 export class IncompleteGgufHeader extends Error {
-  constructor(readonly requiredBytes: number) {
+  constructor(
+    readonly requiredBytes: number,
+    readonly minimumBytes = requiredBytes,
+  ) {
     super('Read more of the GGUF header.');
     this.name = 'IncompleteGgufHeader';
   }
@@ -172,7 +175,16 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
       if (item === 8) {
         stringEntries += count;
         requireValid(stringEntries <= 1_000_000, 'Too many tokenizer entries.');
-        for (let j = 0; j < count; j++) string(1024 * 1024, true);
+        let j = 0;
+        try {
+          for (; j < count; j++) string(1024 * 1024, true);
+        } catch (error) {
+          if (!(error instanceof IncompleteGgufHeader)) throw error;
+          // Even empty strings have a uint64 length. The current entry's
+          // length or payload is already included in requiredBytes.
+          const remaining = count - j - 1;
+          throw new IncompleteGgufHeader(error.requiredBytes, error.requiredBytes + 8 * remaining);
+        }
       } else {
         const width = widths[item];
         requireValid(

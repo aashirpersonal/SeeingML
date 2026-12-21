@@ -296,3 +296,115 @@ test('a malformed first prefix is terminal, even for files much larger than the 
   );
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+// Every string has a uint64 length, including an empty string. Deliberately
+// split either the length word or its payload across the first boundary.
+function strings(count: number, start: number) {
+  const end = start + 8 * count + 10;
+  const directory = Buffer.alloc(2 ** 20);
+  directory.write('GGUF');
+  directory.writeUInt32LE(3, 4);
+  directory.writeBigUInt64LE(1n, 8);
+  directory.writeBigUInt64LE(2n, 16);
+  directory.writeBigUInt64LE(1n, 24);
+  directory.write('a', 32);
+  directory.writeUInt32LE(9, 33);
+  directory.writeBigUInt64LE(BigInt(start - 74), 41);
+  const key = start - 25;
+  directory.writeBigUInt64LE(1n, key);
+  directory.write('b', key + 8);
+  directory.writeUInt32LE(9, key + 9);
+  directory.writeUInt32LE(8, key + 13);
+  directory.writeBigUInt64LE(BigInt(count), key + 17);
+  directory.writeBigUInt64LE(10n, start);
+  if (end + 33 <= directory.length) {
+    directory.writeBigUInt64LE(1n, end);
+    directory.write('w', end + 8);
+    directory.writeUInt32LE(1, end + 9);
+    directory.writeBigUInt64LE(2n ** 22n, end + 13);
+  }
+  return { directory, fileSize: Math.ceil((end + 33) / 32) * 32 + 2 ** 24 };
+}
+
+for (const split of [2, 10]) {
+  test('string arrays skip impossible prefixes at a split of ' + split + ' bytes', async (t) => {
+    const { directory, fileSize } = strings(60_000, first - split);
+    const requests: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+      const range = new Headers(init.headers).get('Range')!;
+      requests.push(range);
+      const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(range)!;
+      return new Response(directory.subarray(Number(a), Number(b) + 1), { status: 206 });
+    });
+    const result = await fetchHfGguf(
+      repo,
+      sha,
+      [{ rfilename: filename, size: fileSize }],
+      filename,
+      new AbortController().signal,
+    );
+    assert.equal(result.header.arrayLengths.get('b'), 60_000);
+    assert.deepEqual(requests, ['bytes=0-131071', 'bytes=131072-1048575']);
+  });
+}
+
+test('a known minimum larger than the cap needs no further range', async (t) => {
+  const { directory, fileSize } = strings(1_000_000, first - 10);
+  // The first length is visible, its value would need another half MiB.
+  directory.writeBigUInt64LE(524_288n, first - 10);
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(directory.subarray(0, first), { status: 206 }),
+  );
+  await assert.rejects(
+    fetchHfGguf(
+      repo,
+      sha,
+      [{ rfilename: filename, size: fileSize }],
+      filename,
+      new AbortController().signal,
+    ),
+    /limit/i,
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('a conflicting exposed file total cancels the range before reading', async (t) => {
+  const { fileSize } = fixture();
+  let pulls = 0;
+  let cancelled = false;
+  const body = new ReadableStream(
+    {
+      pull(c) {
+        pulls++;
+        c.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response(body, {
+        status: 206,
+        headers: { 'Content-Range': 'bytes 0-131071/' + (fileSize + 1) },
+      }),
+  );
+  await assert.rejects(
+    fetchHfGguf(
+      repo,
+      sha,
+      [{ rfilename: filename, size: fileSize }],
+      filename,
+      new AbortController().signal,
+    ),
+    /disagrees/i,
+  );
+  assert.equal(pulls, 0);
+  assert.ok(cancelled);
+});
