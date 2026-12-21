@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ggmlLifetimes, type ArenaValue } from '../../inference/ggmlLifetimes';
 import { cudaOperationThreshold } from '../../inference/llamaCudaRuntime';
 import { scheduleLlamaOperations, type OperationNode } from '../../inference/llamaOperationCopies';
 import { llamaCacheCopy, type LlamaOperationShape } from '../../inference/llamaOperationGraph';
@@ -265,4 +266,226 @@ test('presence of the rows override disables indexed layouts even when set to ze
   const p = prepare({ env: { LLAMA_KV_ROWS_DISABLE: '0' } });
   assert.equal(p.probe(probe).rows, undefined);
   assert.throws(() => p.trace({ ...shape, rows: 256 }), RangeError);
+});
+
+const build = { cc: 89, compiled: 89, flash: true, quantPair: true };
+const reserve = { ...shape, reserve: true, precision: 'fp16' as const, span: 2048 };
+
+test('last readers can transfer ownership while outputs and other readers block reuse', () => {
+  const a = { device: false, bytes: 33 };
+  const b = { ...a },
+    c = { ...a };
+  const claim = (value: ArenaValue) =>
+    ggmlLifetimes<ArenaValue>([
+      { result: value, reads: [] },
+      { result: b, reads: [value], reuse: value },
+      { result: c, reads: [b], reuse: b },
+    ]);
+  assert.equal(claim(a).host, 64);
+  assert.equal(claim({ ...a, output: true }).host, 128);
+  const shared = ggmlLifetimes([
+    { result: a, reads: [] },
+    { result: b, reads: [a], reuse: a },
+    { result: c, reads: [a, b], reuse: a },
+  ]);
+  assert.equal(shared.host, 128);
+  assert.equal(shared.live.get(c)?.offset, 0);
+  assert.throws(() => ggmlLifetimes([{ result: b, reads: [a] }]), RangeError);
+});
+
+test('an earlier source dependency releases a slot before the next destination', () => {
+  const a = { device: true, bytes: 129 },
+    b = { ...a, bytes: 128 },
+    c = { ...a };
+  const r = ggmlLifetimes([
+    { result: a, reads: [] },
+    { result: b, reads: [] },
+    { reads: [a] },
+    { result: c, reads: [] },
+  ]);
+  assert.equal(r.device, 384);
+  assert.equal(r.live.get(c)?.offset, 0);
+  assert.equal(r.host, 0);
+});
+
+test('replacing an explicit plan shrinks its limits while retaining both backing buffers', () => {
+  const large = { ...reserve, tokens: 16 };
+  const small = { ...reserve, tokens: 2 };
+  const live = { ...reserve, tokens: 4, reserve: false };
+  const result = prepare().arenas([large, live, small, live], build);
+  assert.ok(result);
+  const steps = result.steps;
+  assert.deepEqual(
+    steps.map((s) => s.replanned),
+    [true, false, true, true],
+  );
+  assert.equal(steps[1].logitOffset, steps[0].logitOffset);
+  assert.deepEqual(steps[3].retainedBytes, steps[0].retainedBytes);
+  assert.deepEqual(steps[3].events, []);
+});
+
+test('an ownership change invalidates smaller shapes and can send all attention back to CPU', () => {
+  const r = prepare({ gpuLayers: 1 }).arenas(
+    [
+      { ...reserve, tokens: 32 },
+      { ...reserve, tokens: 31, reserve: false },
+    ],
+    build,
+  );
+  assert.ok(r);
+  assert.equal(r.steps[0].attention?.kernel, 'mma');
+  assert.equal(r.steps[1].attention, null);
+  assert.ok(r.steps[1].replanned);
+});
+
+test('a moved KV view alone can require a new plan with fewer tokens and a smaller mask', () => {
+  const a = { ...reserve, tokens: 127, outputs: 127, span: 512 };
+  const b = { ...a, reserve: false, tokens: 33, outputs: 2, span: 768 };
+  const run = (opOffload: boolean) => prepare({ opOffload }).arenas([a, b], build)?.steps[1];
+  assert.equal(run(true)?.replanned, true);
+  assert.equal(run(false)?.replanned, false);
+});
+
+test('GPU suffix scratch spans adjacent layers and coexists through the output projection', () => {
+  let live = 0,
+    peak = 0,
+    created = 0,
+    atHead = -1;
+  const run = prepare().arenas([reserve], build, undefined, (_, e) => {
+    if (e.value.role.startsWith('scratch.')) {
+      assert.equal(e.bytes, 36864);
+      if (e.kind === 'alloc') {
+        created++;
+        live++;
+      } else live--;
+      peak = Math.max(peak, live);
+    }
+    if (e.value.role === 'head') atHead = live;
+  });
+  assert.ok(run);
+  assert.deepEqual([created, peak, atHead, live], [7, 2, 2, 0]);
+});
+
+test('rotated K and V convert only the active span including on strided streams', () => {
+  const a = { ...shape, reserve: true, groups: 3, streams: 3, tokens: 9 };
+  const r = prepare().arenas([a], build);
+  assert.equal(r?.steps[0].attention?.conversionBytes, 4 * 1024 * 3 * 256);
+  assert.equal(r?.steps[0].attention?.launch, 'strided');
+  assert.ok(r!.steps[0].isolatedBytes[0] >= prepare().trace(a).deviceCopyPeakBytes);
+});
+
+test('allocation failure preserves earlier successful growth and clears the failed side', () => {
+  const a = { ...reserve, tokens: 2 },
+    b = { ...reserve, tokens: 128, reserve: false };
+  const p = prepare(),
+    shapes = [a, b, a];
+  const normal = p.arenas(shapes, build)!;
+  const [device, host] = normal.steps[1].retainedBytes;
+  assert.ok(device > normal.steps[0].retainedBytes[0] && host > normal.steps[0].retainedBytes[1]);
+  const hostFail = p.arenas(shapes, build, [device, host - 1])!;
+  assert.equal(hostFail.failedBuffer, 1);
+  assert.equal(hostFail.steps.length, 2);
+  assert.deepEqual(hostFail.steps[1].retainedBytes, [device, 0]);
+  assert.equal(hostFail.steps[1].logitOffset, null);
+  const gpuFail = p.arenas(shapes, build, [device - 1, host])!;
+  assert.equal(gpuFail.failedBuffer, 0);
+  assert.deepEqual(gpuFail.steps[1].retainedBytes, [0, normal.steps[0].retainedBytes[1]]);
+  assert.deepEqual(p.arenas(shapes, build, [device, host]), normal);
+});
+
+test('a zero-row head keeps the native zero-size logit offset', () => {
+  const zero = { ...reserve, reserve: false, tokens: 32, outputs: 0 };
+  let measured = -1;
+  const r = prepare().arenas([reserve, zero], build, undefined, (i, e) => {
+    if (i === 1 && e.value.role === 'head') {
+      measured = e.offset;
+      assert.equal(e.bytes, 0);
+    }
+  });
+  assert.ok(measured >= 0);
+  assert.equal(r?.steps[1].logitOffset, measured);
+});
+
+test('observer changes cannot affect tensor ownership or upcoming requests', () => {
+  const p = prepare(),
+    live = { ...reserve, tokens: 4, reserve: false };
+  const expected = p.arenas([reserve, live], build);
+  const actual = p.arenas([reserve, live], build, undefined, (_, e) => {
+    Object.assign(e.value, { output: true, bytes: 32 });
+    live.tokens = 512;
+  });
+  assert.deepEqual(actual, expected);
+});
+
+test('unknown graph families, pressure limits and optimization flags fail closed', () => {
+  const p = prepare();
+  assert.equal(p.arenas([shape], build), null);
+  assert.equal(p.arenas([reserve, { ...reserve, capacity: 4096 }], build), null);
+  assert.equal(p.arenas([reserve, { ...shape, precision: 'fp16', rows: 256 }], build), null);
+  assert.equal(
+    p.arenas(
+      [
+        { ...reserve, rows: 256 },
+        { ...reserve, rows: 256, groups: 2, tokens: 2 },
+      ],
+      build,
+    ),
+    null,
+  );
+  assert.equal(p.arenas([reserve], build, [1, undefined!]), null);
+  assert.equal(p.arenas([reserve], { ...build, compiled: 80 }), null);
+  assert.equal(p.arenas([{ ...shape, reserve: true }], { ...build, quantPair: false }), null);
+  for (const env of [
+    { GGML_CUDA_CONVERT_SCRATCH: '0' },
+    { GGML_CUDA_GRAPH_OPT: '1' },
+    { GGML_CUDA_DISABLE_FUSION: '1' },
+  ])
+    assert.equal(prepare({ env }).arenas([reserve], build), null);
+});
+
+test('earlier best-fit choices can grow backing when active KV span shrinks', () => {
+  const prompt = { ...reserve, tokens: 256, span: 1024, capacity: 1024 };
+  const last = { ...prompt, reserve: false, outputs: 0 };
+  const p = prepare({ gpuLayers: 2 });
+  const r = p.arenas(
+    [
+      prompt,
+      { ...prompt, tokens: 1 },
+      prompt,
+      { ...prompt, tokens: 2, span: 256, reserve: false },
+      last,
+      { ...last, span: 256 },
+    ],
+    build,
+  );
+  assert.ok(r);
+  const full = r.steps[4],
+    partial = r.steps[5];
+  assert.equal(partial.replanned, false);
+  assert.ok(partial.isolatedBytes[0] > full.isolatedBytes[0]);
+  assert.deepEqual(partial.retainedBytes, full.retainedBytes);
+  const smaller = p.arenas(
+    [
+      prompt,
+      { ...prompt, tokens: 1 },
+      prompt,
+      { ...prompt, tokens: 2, span: 256, reserve: false },
+      { ...last, span: 256 },
+    ],
+    build,
+  );
+  assert.equal(smaller?.steps[4].retainedBytes[0], partial.isolatedBytes[0]);
+  assert.ok(partial.isolatedBytes[0] > partial.retainedBytes[0]);
+});
+
+test('a range error in the observer is visible to its caller', () => {
+  const error = new RangeError('bad observation');
+  const p = prepare();
+  assert.throws(
+    () =>
+      p.arenas([reserve], build, undefined, () => {
+        throw error;
+      }),
+    (e) => e === error,
+  );
 });

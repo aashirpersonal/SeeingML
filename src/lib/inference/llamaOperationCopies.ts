@@ -52,7 +52,11 @@ function peakCopies(copies: Crossing[], device: boolean, splits: number) {
   return peak;
 }
 
-export function scheduleLlamaOperations(nodes: readonly OperationNode[], reserve: boolean) {
+export function scheduleLlamaOperations(
+  nodes: readonly OperationNode[],
+  reserve: boolean,
+  onCopy?: (source: OperationTensor) => void,
+) {
   const placement = new Map<OperationTensor, boolean>();
   // A free run expands onto CUDA from either edge. A CPU anchor
   // stops expansion even when the preceding op was on CUDA.
@@ -114,6 +118,7 @@ export function scheduleLlamaOperations(nodes: readonly OperationNode[], reserve
           required: false,
           active: false,
         };
+        onCopy?.(t);
         copies.push(copy);
         cache.set(t, copy);
       }

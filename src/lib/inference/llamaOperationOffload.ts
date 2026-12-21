@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { replayOperationArenas } from './llamaOperationReplay';
+import type { LlamaArenaEvent } from './llamaOperationArena';
+import type { CudaKvBuild } from './llamaCudaKv';
 import { inspectLlamaCudaLayout } from './llamaCudaArtifact';
 import type { LlamaLoadFile } from './llamaDirectory';
 import { probeLlamaOperations, type LlamaOperationProbe } from './llamaOperationProbe';
@@ -85,6 +88,12 @@ export function prepareLlamaOffload(file: LlamaLoadFile, settings: LlamaOperatio
       status: 'candidate' as const,
       hostLayers,
       probe: (request: LlamaOperationProbe) => probeLlamaOperations(plan, { ...request }),
+      arenas: (
+        shapes: readonly LlamaOperationShape[],
+        build: CudaKvBuild,
+        budgets?: readonly number[],
+        observer?: (index: number, event: LlamaArenaEvent) => void,
+      ) => replayOperationArenas(plan, environment, shapes, build, budgets, observer),
       trace: (shape: LlamaOperationShape) => traceLlamaOperations(plan, { ...shape }),
     };
   } catch (error) {

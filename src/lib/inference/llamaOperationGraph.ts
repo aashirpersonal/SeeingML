@@ -91,11 +91,15 @@ export function llamaCacheCopy(shape: LlamaOperationShape, head: number, kv: num
 // Dense Llama text graph at 7b923e60. Preserve view identities and
 // operation order, omitting non-crossing edges into resident storage.
 export function traceLlamaOperations(plan: Placement, shape: LlamaOperationShape) {
+  return scheduleLlamaOperations(llamaOperationNodes(plan, shape).nodes, shape.reserve);
+}
+
+export function llamaOperationNodes(plan: Placement, shape: LlamaOperationShape) {
   const { model, hostLayers, threshold, rotation } = plan;
   const { layers, hiddenDim: h, intermediateSize: f, headDim: d, numKvHeads } = model;
   const kv = d * numKvHeads;
   const cache = llamaCacheCopy(shape, d, kv);
-  const { tokens: n, outputs, span, groups, rows, precision, reserve } = shape;
+  const { tokens: n, outputs, span, groups, rows, precision } = shape;
   if (rows && plan.rowsDisabled) throw new RangeError('Indexed attention disabled');
   const rotated = precision !== 'fp16';
   if (rotated && !rotation) throw new RangeError('Unsupported unrotated quantized cache');
@@ -122,10 +126,15 @@ export function traceLlamaOperations(plan: Placement, shape: LlamaOperationShape
   const hidden = 4 * h * n;
   // Text lookup remains on CPU for a positive threshold. The inactive
   // branch can acquire GPU layout slots through backward expansion.
-  let x = op('embedding', hidden, [], false);
-  const alt = op('alternate', hidden, [], false, false);
-  const duplicate = op('duplicate', hidden, [input('mixed', hidden)], undefined, false);
-  op('mix', hidden, [alt, input('location', 8 * n), duplicate], undefined, false);
+  const token = input('token', 4 * n),
+    ids = input('ids', 4 * n);
+  const raw = input('raw', hidden),
+    location = input('location', 8 * n),
+    mixed = input('mixed', hidden);
+  let x = op('embedding', hidden, [token], false);
+  const alt = op('alternate', hidden, [ids], false, false);
+  const duplicate = op('duplicate', hidden, [mixed], undefined, false);
+  op('mix', hidden, [alt, location, duplicate], undefined, false);
   const pos = input('pos', 4 * n),
     ki = input('ki', 8 * n),
     vi = input('vi', 8 * n);
@@ -210,5 +219,10 @@ export function traceLlamaOperations(plan: Placement, shape: LlamaOperationShape
   }
   const rms = op('outNormRms', x.bytes, [x]);
   op('head', 4 * model.vocabSize * outputs, [op('outNormMul', x.bytes, [rms], true)], true);
-  return scheduleLlamaOperations(nodes, reserve);
+  // Leaf order follows graph traversal. The location list precedes
+  // the DUP source, even though DUP executes before SET_ROWS.
+  return {
+    nodes,
+    leaves: [token, ids, raw, location, mixed, pos, ki, vi, mask, ...indices, selector],
+  };
 }
