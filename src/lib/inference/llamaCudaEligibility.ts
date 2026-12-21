@@ -96,7 +96,12 @@ type Artifact = ReturnType<typeof inspectLlamaCudaArtifact>;
 const absent = (reason: string) => ({ status: 'unknown' as const, reason });
 const outside = (reason: string) => ({ status: 'outside-profile' as const, reason });
 
-function resolveDevice({ device, build, environment: env, bindings }: LlamaCudaEvidence) {
+// Placement and graph-binding evidence are specific to each scheduler.
+export function resolveLlamaCudaDevice({
+  device,
+  build,
+  environment: env,
+}: Pick<LlamaCudaEvidence, 'device' | 'build' | 'environment'>) {
   if (!device?.vendor) return absent('vendor');
   if (device.vendor !== 'nvidia') return outside('vendor');
   if (!build?.revision) return absent('revision');
@@ -141,13 +146,10 @@ function resolveDevice({ device, build, environment: env, bindings }: LlamaCudaE
   if (dispatch.optimize) return outside('graph-optimization');
   if (!dispatch.scratch) return outside('conversion-scratch');
   if (cudaHostOptions(env).noPinned) return outside('host-buffer');
-  if (enabled && bindings !== 'stable-bindings' && bindings !== 'relocate-on-growth')
-    return absent('graph-bindings');
-  const graphs = enabled && bindings ? bindings : ('disabled' as const);
   return {
     status: 'resolved' as const,
     policy,
-    graphs,
+    enabled,
     device: { cc, smCount, sharedMemoryBytes, compiled },
     build,
     env,
@@ -276,9 +278,13 @@ function resolveProfile(
     return outside('mixed-context');
   const placement = checkPlacement(artifact, hostLayers, runtime);
   if (placement) return placement;
-  const profile = resolveDevice(evidence);
+  const profile = resolveLlamaCudaDevice(evidence);
   if (profile.status !== 'resolved') return profile;
-  const { env, build, graphs, device, policy } = profile;
+  const { env, build, enabled, device, policy } = profile;
+  const { bindings } = evidence;
+  if (enabled && bindings !== 'stable-bindings' && bindings !== 'relocate-on-growth')
+    return absent('graph-bindings');
+  const graphs = enabled && bindings ? bindings : ('disabled' as const);
   // GET_ROWS has batch zero. A nonpositive threshold permits an
   // eligible embedding lookup to leave the CPU even under full layer
   // offload. The fixed graph requires an unambiguous host lookup.

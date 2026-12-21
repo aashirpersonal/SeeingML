@@ -1,6 +1,12 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { LLAMA_CUDA_REVISION } from '../../inference/llamaCudaEligibility';
+import { llamaCompletionLimit, llamaOperationBatches } from '../../inference/llamaOperationBatches';
+import {
+  resolveLlamaOperationRuntime,
+  type LlamaOperationEvidence,
+} from '../../inference/llamaOperationRuntime';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ggmlLifetimes, type ArenaValue } from '../../inference/ggmlLifetimes';
@@ -1140,4 +1146,342 @@ test('an earlier graph failure requires no occupancy from an unreachable kernel'
     stage: 6,
     missingBytes: 1048576,
   });
+});
+
+function runtimeEvidence(gpuLayers = 4) {
+  const { repoId, revision, filename, fileSize } = file();
+  return {
+    storage: { gpuLayers, kernel: 'plain', noHost: false, repack: false },
+    context: { frontend: 'cli', fit: 'off', context: 513 },
+    attention: { flash: 'auto', key: 'fp16', value: 'fp16' },
+    build: {
+      revision: LLAMA_CUDA_REVISION,
+      targets: [89],
+      nativeImage: true,
+      graphs: false,
+      forceCublas: false,
+      noVmm: false,
+      flash: true,
+      vectorPairs: { fp16: true, q4: true, q8: true },
+    },
+    device: { vendor: 'nvidia', cc: 89, smCount: 128, sharedMemoryBytes: 101376, vmm: false },
+    runtime: {
+      loaded: { repoId, revision, filename, fileSize },
+      standardDecoder: true,
+      split: 'layer',
+      physicalDevices: 1,
+      cudaBackends: 1,
+      streams: 1,
+      hostLookup: true,
+      deviceLayers: gpuLayers - 1,
+      deviceHead: true,
+      localKv: true,
+      opOffload: true,
+      rotation: true,
+    },
+    environment: {},
+  } as const satisfies LlamaOperationEvidence;
+}
+function runtime(evidence: LlamaOperationEvidence = runtimeEvidence()) {
+  const r = resolveLlamaOperationRuntime(file(), evidence);
+  assert.equal(r.status, 'resolved', JSON.stringify(r));
+  return r;
+}
+const prompt = { kind: 'cli', promptTokens: 760, decodeSteps: 4 } as const;
+const both = { bos: true, eos: true };
+const direct = { cpu: execution.cpu, upload: residency.upload };
+
+test('automatic operation placement binds post-fit layers, CPU lookup and the loaded file', () => {
+  const e = runtimeEvidence();
+  const { loaded } = e.runtime;
+  for (const [patch, reason] of [
+    [{ loaded: { ...loaded, fileSize: loaded.fileSize + 1 } }, 'artifact-mismatch'],
+    [{ deviceLayers: 4 }, 'deviceLayers'],
+    [{ localKv: false }, 'localKv'],
+    [{ hostLookup: false }, 'hostLookup'],
+    [{ opOffload: false }, 'opOffload'],
+    [{ cudaBackends: 2 }, 'cudaBackends'],
+    [{ split: 'row' }, 'split-mode'],
+  ] as const) {
+    const r = resolveLlamaOperationRuntime(file(), { ...e, runtime: { ...e.runtime, ...patch } });
+    assert.ok(r.status !== 'resolved');
+    assert.equal(r.reason, reason);
+  }
+  assert.equal(runtime(runtimeEvidence(1)).probe.dense?.deviceLayers, 0);
+  assert.equal(runtime(runtimeEvidence(5)).probe.dense?.deviceLayers, 4);
+});
+
+test('automatic dense probing can disable attention without invalidating forced FA', () => {
+  const e = { ...runtimeEvidence(), environment: { GGML_OP_OFFLOAD_MIN_BATCH: '1' } };
+  const r = resolveLlamaOperationRuntime(file(), e);
+  assert.equal(r.status, 'outside-profile');
+  assert.equal(r.reason, 'flash-disabled');
+  const forced = runtime({ ...e, attention: { ...e.attention, flash: 'on' } });
+  assert.equal(forced.probes, 3);
+  assert.equal(forced.probe.dense, undefined);
+  const packed = runtime({
+    ...e,
+    storage: { ...e.storage, kernel: 'avx2-repack', noHost: true, repack: true },
+  });
+  assert.equal(packed.probe.dense?.mismatches, 0);
+  assert.equal(packed.probes, 4);
+});
+
+test('probe failure, conflicting observations and unobserved build flags stay distinct', () => {
+  const e = runtimeEvidence();
+  for (const [flashProbe, status] of [
+    ['match', 'resolved'],
+    ['failure', 'probe-failed'],
+    ['empty', 'unknown'],
+    ['mismatch', 'unknown'],
+  ] as const) {
+    const r = resolveLlamaOperationRuntime(file(), {
+      ...e,
+      attention: { ...e.attention, flashProbe },
+    });
+    assert.equal(r.status, status);
+  }
+  assert.equal(
+    resolveLlamaOperationRuntime(file(), { ...e, build: { ...e.build, flash: undefined } }).status,
+    'unknown',
+  );
+  assert.equal(
+    resolveLlamaOperationRuntime(file(), {
+      ...e,
+      attention: { ...e.attention, rowsProbe: 'match' },
+    }).status,
+    'unknown',
+  );
+});
+
+test('quantized AUTO skips the FA probe and requires the matched pair and rotation', () => {
+  const e = {
+    ...runtimeEvidence(1),
+    attention: { flash: 'auto', key: 'q8', value: 'q8' } as const,
+  };
+  assert.equal(runtime(e).probes, 3);
+  assert.equal(
+    resolveLlamaOperationRuntime(file(), { ...e, attention: { ...e.attention, flash: 'off' } })
+      .status,
+    'incompatible',
+  );
+  assert.equal(
+    resolveLlamaOperationRuntime(file(), {
+      ...e,
+      build: { ...e.build, vectorPairs: { fp16: true } },
+    }).status,
+    'unknown',
+  );
+  assert.equal(
+    resolveLlamaOperationRuntime(file(), { ...e, environment: { LLAMA_ATTN_ROT_DISABLE: '1' } })
+      .status,
+    'outside-profile',
+  );
+});
+
+test('direct dispatch requires disabled graph capture, a supported pool and conversion scratch', () => {
+  const f = runtimeEvidence();
+  const e = { ...f, build: { ...f.build, graphs: true } };
+  assert.equal(resolveLlamaOperationRuntime(file(), e).status, 'outside-profile');
+  assert.equal(
+    runtime({ ...e, environment: { GGML_CUDA_DISABLE_GRAPHS: '0' } }).pool.mode,
+    'legacy',
+  );
+  for (const environment of [
+    { GGML_CUDA_POOL_DEBUG: '1' },
+    { GGML_CUDA_GRAPH_OPT: '1' },
+    { GGML_CUDA_ENABLE_UNIFIED_MEMORY: '1' },
+    { GGML_CUDA_CONVERT_SCRATCH: '0' },
+  ]) {
+    assert.equal(
+      resolveLlamaOperationRuntime(file(), { ...f, environment }).status,
+      'outside-profile',
+    );
+  }
+  assert.equal(
+    resolveLlamaOperationRuntime(file(), { ...f, device: { ...f.device, vmm: true } }).status,
+    'unknown',
+  );
+});
+
+test('a CLI completion needs a sampling cell and cannot silently drop decodes', () => {
+  assert.deepEqual(llamaCompletionLimit(768, 768, 0), { status: 'reject', executed: 0 });
+  assert.deepEqual(llamaCompletionLimit(768, 766, 3), { status: 'stopped', executed: 1 });
+  assert.deepEqual(llamaCompletionLimit(768, 766, 1), { status: 'ok', executed: 1 });
+  const r = runtime();
+  for (const n of [764, 768, 0, -1, 2.5])
+    assert.equal(
+      r.plan({ warmup: both, request: { ...prompt, promptTokens: n } }).status,
+      'outside-profile',
+    );
+  assert.throws(
+    () =>
+      llamaOperationBatches({ ...r.context, batchTokens: 0 }, 'fp16', 1024, {
+        warmup: both,
+        request: prompt,
+      }),
+    RangeError,
+  );
+});
+
+test('the unpadded prompt batch leaves a short zero-output tail and preserves the KV span', () => {
+  const p = runtime().plan({ warmup: both, request: prompt });
+  assert.equal(p.status, 'planned');
+  assert.deepEqual(
+    p.stages.slice(3, 5).map((s) => s.startupTokens),
+    [
+      ['bos', 'eos'],
+      ['zero', 'zero'],
+    ],
+  );
+  assert.deepEqual(
+    p.stages.slice(5, 9).map((s) => [s.call, s.shape.tokens, s.shape.span, s.outputs]),
+    [
+      [0, 512, 512, []],
+      [0, 1, 768, []],
+      [1, 247, 768, [246]],
+      [2, 1, 768, [0]],
+    ],
+  );
+  assert.equal(p.used, 764);
+  const result = p.replay({
+    ...direct,
+    activeBlocksPerSm: p.deviceAttentionLayers.map((n) => (n ? 1 : null)),
+  });
+  assert.equal(result.status, 'replayed');
+  assert.equal(result.trace.output.hostIdBytes, 4 * (4096 + 513));
+  assert.equal(result.trace.steps.length, p.stages.length);
+  assert.equal(result.evidence, 'conditional');
+});
+
+test('one-row microbatches split the startup tokens before each clear', () => {
+  const f = runtimeEvidence();
+  const r = runtime({ ...f, context: { ...f.context, microbatch: 1 } });
+  const p = r.plan({ warmup: both, request: { ...prompt, promptTokens: 1, decodeSteps: 0 } });
+  assert.equal(p.status, 'planned');
+  assert.deepEqual(
+    p.stages.slice(3).map((s) => [s.phase, s.startupTokens, s.outputs]),
+    [
+      ['warmup', ['bos'], []],
+      ['warmup', ['eos'], [1]],
+      ['probe', ['zero'], []],
+      ['probe', ['zero'], [1]],
+      ['live', [], [0]],
+    ],
+  );
+  assert.equal(p.used, 1);
+});
+
+test('a head-only offload can require CUDA occupancy for prefill but skip it on decode', () => {
+  const p = runtime(runtimeEvidence(1)).plan({ warmup: 'disabled', request: prompt });
+  assert.equal(p.status, 'planned');
+  assert.deepEqual(p.deviceAttentionLayers, [0, 0, 0, 0, 4, 0, 4, 0, 0, 0, 0]);
+  const empty = p.stages.map(() => null);
+  assert.equal(p.replay({ ...direct, activeBlocksPerSm: empty }).status, 'unknown');
+  const r = p.replay({
+    ...direct,
+    activeBlocksPerSm: p.deviceAttentionLayers.map((n) => (n ? 1 : null)),
+  });
+  assert.equal(r.status, 'replayed');
+  assert.equal(r.trace.steps[5].launches.length, 0);
+  assert.ok(r.trace.steps[4].state.poolBytes > 0);
+  assert.equal(r.trace.steps[5].state.poolBytes, r.trace.steps[4].state.poolBytes);
+});
+
+test('the mandatory two-token probe survives disabled warmup and can force a later replan', () => {
+  const f = runtimeEvidence(2);
+  const r = runtime({
+    ...f,
+    context: { ...f.context, context: 257, batch: 1024, microbatch: 127 },
+    environment: { GGML_OP_OFFLOAD_MIN_BATCH: '33' },
+  });
+  const p = r.plan({
+    warmup: 'disabled',
+    request: { kind: 'cli', promptTokens: 509, decodeSteps: 2 },
+  });
+  assert.equal(p.status, 'planned');
+  assert.equal(p.stages[3].phase, 'probe');
+  assert.deepEqual(p.stages[3].startupTokens, ['zero', 'zero']);
+  assert.equal(p.stages[4].shape.outputs, 0);
+  const result = p.replay({ ...direct, activeBlocksPerSm: p.stages.map(() => 1) });
+  assert.equal(result.status, 'replayed');
+  const steps = result.trace.steps;
+  assert.ok(steps[3].state.poolBytes > 0);
+  assert.equal(steps[4].arena.replanned, true);
+  assert.equal(steps[5].arena.replanned, false);
+  assert.equal(steps[4].state.deviceGraphBytes, steps.at(-1)!.state.deviceGraphBytes);
+});
+
+function submission(n: number, output = n - 1, clear = false) {
+  return {
+    remove: clear ? [0] : [],
+    tokens: Array.from({ length: n }, (_, i) => ({ slot: 0, output: output === i })),
+  };
+}
+test('a later microbatch failing preparation suppresses the entire logical call', () => {
+  const f = runtimeEvidence();
+  const r = runtime({ ...f, context: { ...f.context, context: 512, batch: 512, microbatch: 128 } });
+  const calls = [submission(300), submission(256)];
+  const p = r.plan({ warmup: both, request: { kind: 'submissions', calls } });
+  assert.equal(p.status, 'planned');
+  assert.equal(p.failedCall, 1);
+  assert.equal(p.used, 300);
+  assert.equal(p.stages.at(-1)!.call, 0);
+  const activeBlocksPerSm = p.stages.map(() => 1);
+  const run = p.replay({ ...direct, activeBlocksPerSm });
+  assert.equal(run.status, 'replayed');
+  assert.equal(run.failedCall, 1);
+  const early = p.replay({
+    ...direct,
+    activeBlocksPerSm: p.stages.map(() => null),
+    deviceBudgetBytes: 0,
+  });
+  assert.equal(early.status, 'replayed');
+  assert.equal(early.trace.failure?.component, 'weights');
+  assert.equal(early.used, null);
+  assert.equal(early.failedCall, null);
+});
+
+test('whole removal starts a fresh span while the VMM pool remains allocated', () => {
+  const f = runtimeEvidence();
+  const r = runtime({ ...f, device: { ...f.device, vmm: true, granularityBytes: 2097152 } });
+  const p = r.plan({
+    warmup: 'disabled',
+    request: { kind: 'submissions', calls: [submission(512), submission(2, 0, true)] },
+  });
+  assert.equal(p.status, 'planned');
+  assert.equal(p.used, 2);
+  assert.deepEqual(
+    p.stages.slice(-2).map((s) => s.shape.span),
+    [512, 256],
+  );
+  assert.deepEqual(p.stages.at(-1)?.outputs, [0]);
+  const run = p.replay({ ...direct, activeBlocksPerSm: p.stages.map(() => 1) });
+  assert.equal(run.status, 'replayed');
+  const steps = run.trace.steps;
+  assert.ok(steps.at(-2)!.state.poolBytes > 0);
+  assert.ok(steps.at(-1)!.state.poolBytes >= steps.at(-2)!.state.poolBytes);
+});
+
+test('mutating the original tokens or inspecting the plan cannot change the replay', () => {
+  const r = runtime();
+  const call = submission(33);
+  const p = r.plan({ warmup: 'disabled', request: { kind: 'submissions', calls: [call] } });
+  assert.equal(p.status, 'planned');
+  call.tokens.length = 0;
+  for (const v of [
+    r.context.prefill,
+    r.context.decode,
+    p.stages,
+    p.stages[4],
+    p.stages[4].shape,
+    p.stages[4].outputs,
+    p.deviceAttentionLayers,
+  ])
+    assert.ok(Object.isFrozen(v));
+  assert.equal(p.stages[4].shape.tokens, 33);
+  const opts = { ...direct, activeBlocksPerSm: p.stages.map(() => 1) };
+  const changed = { ...opts, graphs: false };
+  assert.equal(p.replay(changed).status, 'outside-profile');
+  assert.equal(p.replay(opts).status, 'replayed');
 });

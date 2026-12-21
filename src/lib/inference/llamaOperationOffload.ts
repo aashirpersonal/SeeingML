@@ -91,6 +91,8 @@ export function prepareLlamaOffload(file: LlamaLoadFile, settings: LlamaOperatio
 
     return {
       status: 'candidate' as const,
+      artifact: layout.artifact,
+      rotation,
       hostLayers,
       probe: (request: LlamaOperationProbe) => probeLlamaOperations(plan, { ...request }),
       execute: (shapes: readonly LlamaOperationShape[], options: OperationExecutionSettings) =>
