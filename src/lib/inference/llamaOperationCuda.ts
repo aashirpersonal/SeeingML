@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { cudaD128BlockLimit } from './llamaCudaOccupancy';
 import { cudaAttentionLaunch } from './llamaCudaAttention';
 import { cudaQuantProjection, type CudaQuantInput, type CudaQuantLaunch } from './llamaCudaMatrix';
 import { isRotation, type OperationWork } from './llamaOperationWork';
@@ -60,15 +61,8 @@ export function operationCudaWork(
         if (occupancy.has(tile) && occupancy.get(tile) !== active)
           throw new RangeError('Inconsistent tile occupancy');
         occupancy.set(tile, active);
-        // NVIDIA Ada tuning guide 1.4.2.2. A 100 KiB SM reserves
-        // 1 KiB per block. This is a necessary bound only. Preserve
-        // counterfactual occupancy inputs for host-only controls.
-        if (device.cc === 89) {
-          // D128, fattn-mma-f16.cuh:74–77,2093–2122. Wider tiles
-          // halve the stage footprint. Vector blocks use four warps.
-          const dynamic = ncols1 * ncols2 === 8 ? 65536 + 272 * ncols1 : 32768 + 144 * ncols1;
-          occupancyConflict = kernel === 'mma' ? (dynamic + 1024) * active > 102400 : active > 12;
-        }
+        const limit = cudaD128BlockLimit(device.cc, attention);
+        occupancyConflict = limit !== null && active > limit;
       }
       launches.push({ ...base, path: attention.kernel, buffers: attention.buffers });
     } else if (matrix) {

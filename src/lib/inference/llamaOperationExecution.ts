@@ -112,7 +112,7 @@ export function planOperationExecution(
  * weights. Prospective reservation plans do no work. Only completed
  * steps are returned. A failed stage can have partially executed its
  * splits. No resident model, graph or driver memory is included.
- * counterfactual marks known conflicts with Ada attention resource
+ * counterfactual marks known conflicts with SM86/89 attention resource
  * limits, including a failed stage. A false flag does not establish
  * occupancy or successful hardware execution. */
 export function executeLlamaOperations(

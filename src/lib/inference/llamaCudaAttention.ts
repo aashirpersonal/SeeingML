@@ -2,6 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { uniformAttention, type DenseArchitecture } from './cache';
+import { cudaD128MmaSharedBytes } from './llamaCudaOccupancy';
 import { cudaKvAttention } from './llamaCudaKv';
 import type { LlamaKvInputs } from './llamaKvRows';
 import type { LlamaGpu } from './llamaWorkspace';
@@ -172,7 +173,7 @@ export function cudaKvAttentionLaunch(input: KvLaunch, shape: KvShape) {
     cc >= 80 &&
     headDim === 128 &&
     ncols === 8 &&
-    input.sharedMemoryBytes < 65536 + 272 * ncols1
+    input.sharedMemoryBytes < cudaD128MmaSharedBytes(ncols1, ncols2)
   )
     throw new RangeError('Insufficient per-block shared memory for CUDA attention');
   const nbatchFA = ncols === 8 ? 128 : 64;
