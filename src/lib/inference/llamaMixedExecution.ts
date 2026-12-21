@@ -94,22 +94,23 @@ export function evaluateLlamaMixedOffload(
     const { trace } = run;
     if (trace.status !== 'ok') return { status: 'stopped', reason: trace.status, trace } as const;
 
-    // The one-slot output allocation and ID vectors exist before PP/TG
-    // reservation. The CPU work buffer starts at zero, grows on execution,
-    // and survives KV clears, shorter prompt tails and decode.
+    // llama-context.cpp. Batch indices and logits precede scheduler
+    // setup. Full vocabulary IDs arrive after PP/TG/PP. The CPU work
+    // buffer survives KV clears, shorter prompt tails and decode.
     const hostBase =
       allocatedHostBytes + cache.hostBytes + output.hostOutputBytes + output.hostIdBytes;
     const deviceBase = weights.deviceBytes + cache.deviceBytes;
     let retainedWorkerBytes = 0;
-    let contextHostBytes = hostBase;
-    const stages = trace.phases.map((p) => {
+    let contextHostBytes = 0;
+    const stages = trace.phases.map((p, index) => {
       const reserve = p.phase === 'reserve';
       const { tokens, outputs } = p.shape;
       const copies = llamaSplitCopies(model, gpuLayers, p.shape, reserve);
       const cpuStage = reserve ? null : llamaCpuStage(prefix, tokens, outputs, dispatch);
       if (!reserve && !cpuStage) throw new RangeError('Unsupported CPU split');
       retainedWorkerBytes = Math.max(retainedWorkerBytes, cpuStage?.workerBytes ?? 0);
-      const hostBufferBytes = hostBase + p.hostBytes + retainedWorkerBytes;
+      const pendingIds = index < 2 ? 4 * model.vocabSize : 0;
+      const hostBufferBytes = hostBase - pendingIds + p.hostBytes + retainedWorkerBytes;
       contextHostBytes = Math.max(contextHostBytes, hostBufferBytes);
       return {
         phase: p.phase,

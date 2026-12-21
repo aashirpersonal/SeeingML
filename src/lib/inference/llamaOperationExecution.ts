@@ -27,14 +27,7 @@ export interface OperationExecutionSettings {
   readonly poolCapacityBytes?: number;
 }
 
-/** One stream, dense single slot, direct launches, ordinary contiguous
- * weights. Prospective reservation plans do no work. Only completed
- * steps are returned. A failed stage can have partially executed its
- * splits. No resident model, graph or driver memory is included.
- * counterfactual marks known conflicts with Ada attention resource
- * limits, including a failed stage. A false flag does not establish
- * occupancy or successful hardware execution. */
-export function executeLlamaOperations(
+export function planOperationExecution(
   plan: Placement,
   env: CudaEnvironment,
   kernel: CpuKernel,
@@ -82,7 +75,7 @@ export function executeLlamaOperations(
     if (!cudaDispatchOptions(env, graphs, forceCublas).eligible || cudaPoolMode(env) === 'debug')
       return null;
     const occupancy = new Map<string, number>();
-    function forecast(i: number) {
+    function forecast(i: number, worker: number) {
       const shape = phases[i];
       if (
         shape.capacity !== first.capacity ||
@@ -100,6 +93,31 @@ export function executeLlamaOperations(
       const cuda = operationCudaWork(plan, shape, work, device, active[i], occupancy);
       return { cpu: host, ...cuda };
     }
+    return { device, phases, pool, poolCapacityBytes, forecast };
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+/** One stream, dense single slot, direct launches, ordinary contiguous
+ * weights. Prospective reservation plans do no work. Only completed
+ * steps are returned. A failed stage can have partially executed its
+ * splits. No resident model, graph or driver memory is included.
+ * counterfactual marks known conflicts with Ada attention resource
+ * limits, including a failed stage. A false flag does not establish
+ * occupancy or successful hardware execution. */
+export function executeLlamaOperations(
+  plan: Placement,
+  env: CudaEnvironment,
+  kernel: CpuKernel,
+  shapes: readonly LlamaOperationShape[],
+  settings: OperationExecutionSettings,
+) {
+  const prepared = planOperationExecution(plan, env, kernel, shapes, settings);
+  if (!prepared) return null;
+  const { phases, pool, poolCapacityBytes, forecast } = prepared;
+  try {
     let counterfactual = false;
     let worker = 0,
       poolPeakBytes = 0,
@@ -110,7 +128,7 @@ export function executeLlamaOperations(
     })[] = [];
     function* events() {
       for (let i = 0; i < phases.length; i++) {
-        const stage = forecast(i);
+        const stage = forecast(i, worker);
         counterfactual ||= stage.occupancyConflict;
         for (const launch of stage.launches) yield* cudaLaunchEvents(launch, { stream: 0 });
         worker = stage.cpu.retainedBytes;

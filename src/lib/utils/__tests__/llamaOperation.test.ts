@@ -689,3 +689,261 @@ test('phase occupancy evidence is read once before dispatch', () => {
   assert.equal(r?.pool.status, 'ok');
   assert.equal(reads, 1);
 });
+
+function timeline(tokens = 64, capacity = 2048) {
+  const pp = { ...reserve, tokens, capacity, span: capacity };
+  const probe = { ...live, capacity, tokens: 2 };
+  return [
+    pp,
+    { ...pp, tokens: 1 },
+    pp,
+    probe,
+    probe,
+    { ...probe, tokens, outputs: 0, span: Math.ceil(tokens / 256) * 256 },
+    { ...probe, tokens, span: Math.ceil((2 * tokens) / 256) * 256 },
+  ];
+}
+const residency = {
+  ...execution,
+  contextTokens: 2048,
+  activeBlocksPerSm: [null, null, null, 1, 1, 1, 1],
+  upload: { mode: 'mmap' as const, pageBytes: 4096 },
+};
+
+test('one-slot output IDs use the unpadded batch and finish after the third reserve', () => {
+  const r = prepare().residency(timeline(), { ...residency, contextTokens: 2001 })!;
+  assert.equal(r.output.hostIdBytes, 4 * (4096 + 2001));
+  assert.equal(r.output.hostOutputBytes, 4 * 4096);
+  assert.equal(r.context.totalCells, 2048);
+  assert.equal(r.hostBaseBytes, r.cache.hostBytes + 4 * (8192 + 2001));
+  assert.ok(r.load.aliasesBytes > 0);
+  for (const [i, { state: s }] of r.steps.entries()) {
+    assert.equal(
+      s.hostBytes,
+      r.hostBaseBytes + s.hostGraphBytes + s.workerBytes - (i < 2 ? 4 * 4096 : 0),
+    );
+    assert.equal(s.deviceBytes, r.deviceBaseBytes + s.deviceGraphBytes + s.poolBytes);
+  }
+  assert.equal(r.steps[2].state.workerBytes, 0);
+  assert.equal(r.steps[2].state.poolBytes, 0);
+  assert.equal(r.failure, null);
+  assert.equal(r.steps.at(-1)!.state.workerBytes, 493248);
+  assert.ok(!('maxContext' in r));
+});
+
+test('a host limit can fail on the vocabulary after both graph buffers succeeded', () => {
+  const p = prepare();
+  const steady = p.residency(timeline(), residency)!.steps[2].state;
+  const r = p.residency(timeline(), { ...residency, hostBudgetBytes: steady.hostBytes - 1 })!;
+  assert.deepEqual(r.failure, { side: 'host', component: 'vocabulary', stage: 2, missingBytes: 1 });
+  assert.equal(r.steps.length, 2);
+  assert.equal(r.state.hostBytes, steady.hostBytes - 16384);
+  assert.equal(r.state.deviceGraphBytes, steady.deviceGraphBytes);
+  assert.equal(r.state.poolBytes, 0);
+});
+
+test('buffered loader staging is released before KV and graph allocation', () => {
+  const opts = {
+    ...residency,
+    upload: { mode: 'none', host: 'pinned', setup: 'no-events' } as const,
+  };
+  const p = prepare();
+  const r = p.residency(timeline(), opts)!;
+  assert.equal(r.load.aliasesBytes, 0);
+  assert.equal(r.load.stagingBytes, 48168960);
+  assert.equal(r.state.hostPeakBytes, r.load.peakHostBufferBytes);
+  assert.ok(r.state.hostBytes < r.state.hostPeakBytes);
+  assert.equal(
+    p.residency(timeline(), { ...opts, hostBudgetBytes: r.state.hostPeakBytes })!.failure,
+    null,
+  );
+  const early = p.residency(timeline(), { ...opts, hostBudgetBytes: r.state.hostPeakBytes - 1 })!;
+  assert.deepEqual(early.failure, {
+    side: 'host',
+    component: 'staging',
+    stage: null,
+    missingBytes: 1,
+  });
+  assert.equal(early.steps.length, 0);
+});
+
+test('device storage checks distinguish weight and KV budgets from graph failure', () => {
+  const p = prepare();
+  const r = p.residency(timeline(), residency)!;
+  for (const [bytes, component] of [
+    [r.load.weights.deviceBytes, 'weights'],
+    [r.deviceBaseBytes, 'kv'],
+    [r.steps[0].state.deviceBytes, 'graph'],
+  ] as const) {
+    const short = p.residency(timeline(), { ...residency, deviceBudgetBytes: bytes - 1 })!;
+    assert.deepEqual(short.failure, {
+      side: 'device',
+      component,
+      stage: component === 'graph' ? 0 : null,
+      missingBytes: 1,
+    });
+    assert.equal(short.state.hostGraphBytes, 0);
+    assert.equal(short.steps.length, 0);
+  }
+});
+
+test('failed host graph preserves the earlier device allocation and stops before CPU work', () => {
+  const p = prepare();
+  const first = p.residency(timeline(), residency)!.steps[0].state;
+  const r = p.residency(timeline(), { ...residency, hostBudgetBytes: first.hostBytes - 1 })!;
+  assert.deepEqual(r.failure, { side: 'host', component: 'graph', stage: 0, missingBytes: 1 });
+  assert.equal(r.state.hostGraphBytes, 0);
+  assert.equal(r.state.deviceGraphBytes, first.deviceGraphBytes);
+  assert.equal(r.state.workerBytes, 0);
+});
+
+test('a failed CPU worker halts before the next CUDA split', () => {
+  const p = prepare();
+  const probe = p.residency(timeline(), residency)!.steps[3].state;
+  const r = p.residency(timeline(), { ...residency, hostBudgetBytes: probe.hostBytes - 1 })!;
+  assert.deepEqual(r.failure, { side: 'host', component: 'worker', stage: 3, missingBytes: 1 });
+  assert.equal(r.state.workerBytes, 0);
+  assert.equal(r.state.poolBytes, 0);
+  assert.equal(r.steps.length, 3);
+});
+
+test('pool availability decreases when the scheduler grows a graph with a warm cache', () => {
+  const p = prepare();
+  const r = p.residency(timeline(), residency)!;
+  const before = r.steps[4].state;
+  const next = r.steps[5].state;
+  assert.ok(next.deviceGraphBytes > before.deviceGraphBytes);
+  const limit = r.deviceBaseBytes + before.poolBytes + next.deviceGraphBytes;
+  const short = p.residency(timeline(), { ...residency, deviceBudgetBytes: limit - 1 })!;
+  assert.deepEqual(short.failure, {
+    side: 'device',
+    component: 'graph',
+    stage: 5,
+    missingBytes: 1,
+  });
+  assert.equal(short.state.deviceGraphBytes, 0);
+  assert.equal(short.state.poolBytes, before.poolBytes);
+  assert.equal(short.state.devicePeakBytes, before.devicePeakBytes);
+  assert.equal(short.pool.flushes, 0);
+  const tight = p.residency(timeline(), { ...residency, deviceBudgetBytes: limit })!;
+  assert.equal(tight.failure?.component, 'pool');
+  assert.equal(tight.state.deviceGraphBytes, next.deviceGraphBytes);
+  assert.equal(tight.pool.flushes, 1);
+  assert.equal(tight.state.poolBytes, tight.pool.retainedBytes);
+});
+
+test('one extra byte can skip a legacy flush and prevent a later graph from fitting', () => {
+  const p = prepare({ gpuLayers: 2 });
+  const seq = timeline(384, 8960);
+  const opts = { ...residency, contextTokens: 8960 };
+  const base = p.residency(seq, opts)!.deviceBaseBytes;
+  const run = (n: number) => p.residency(seq, { ...opts, deviceBudgetBytes: base + n })!;
+  const low = run(136484351),
+    gap = run(136484352);
+  assert.equal(low.failure, null);
+  assert.equal(low.pool.flushes, 1);
+  assert.equal(low.state.poolBytes, 17616384);
+  assert.deepEqual(gap.failure, {
+    side: 'device',
+    component: 'graph',
+    stage: 6,
+    missingBytes: 1048576,
+  });
+  assert.equal(gap.pool.flushes, 0);
+  assert.equal(gap.state.poolBytes, 19565056);
+  assert.equal(gap.state.deviceGraphBytes, 0);
+  assert.equal(run(137532927).failure?.missingBytes, 1);
+  assert.equal(run(137532928).failure, null);
+});
+
+test('VMM virtual reservation and mapped pool memory have separate failure modes', () => {
+  const p = prepare();
+  const pool = { mode: 'vmm' as const, granularityBytes: 2097152 };
+  const r = p.residency(timeline(), { ...residency, pool })!;
+  const s = r.steps[3].state;
+  assert.equal(s.poolBytes, 2097152);
+  assert.ok(r.pool.addressBytes > r.state.poolBytes);
+  const physical = p.residency(timeline(), {
+    ...residency,
+    pool,
+    deviceBudgetBytes: s.deviceBytes - 1,
+  })!;
+  assert.deepEqual(physical.failure, {
+    side: 'device',
+    component: 'pool',
+    stage: 3,
+    missingBytes: 1,
+  });
+  assert.equal(physical.state.poolBytes, 0);
+  const virtual = p.residency(timeline(), {
+    ...residency,
+    pool: { ...pool, virtualLimitBytes: 1 },
+  })!;
+  assert.equal(virtual.pool.status, 'virtual-oom');
+  assert.equal(virtual.failure?.missingBytes, null);
+});
+
+test('combined traces require a matching single-slot setup and one-output calls', () => {
+  const p = prepare();
+  const phases = timeline();
+  for (const [i, change] of [
+    [0, { span: 256 }],
+    [1, { tokens: 2 }],
+    [2, { tokens: 32 }],
+    [3, { reserve: true }],
+    [4, { outputs: 2 }],
+    [5, { tokens: 65 }],
+    [6, { streams: 2 }],
+  ] as const) {
+    assert.equal(
+      p.residency(
+        phases.map((s, k) => (i === k ? { ...s, ...change } : s)),
+        residency,
+      ),
+      null,
+    );
+  }
+  for (const change of [
+    { contextTokens: 1024 },
+    { batch: 63 },
+    { hostBudgetBytes: -1 },
+    { deviceBudgetBytes: 1.5 },
+    { poolCapacityBytes: 0 },
+    { graphs: true },
+    { forceCublas: true },
+  ]) {
+    assert.equal(p.residency(phases, { ...residency, ...change }), null);
+  }
+  assert.equal(prepare({ env: { GGML_CUDA_NO_PINNED: '1' } }).residency(phases, residency), null);
+});
+
+test('input snapshots keep the validated upload and unpadded context stable', () => {
+  let mode = 0,
+    ctx = 0,
+    slots = 0;
+  const r = prepare().residency(timeline(), {
+    ...residency,
+    get contextTokens() {
+      ctx++;
+      return 2040;
+    },
+    upload: {
+      get mode() {
+        mode++;
+        return 'none' as const;
+      },
+      host: 'pageable',
+      setup: {
+        get slots() {
+          slots++;
+          return ['pinned', 'pageable'] as const;
+        },
+        backend: false,
+        events: 1,
+      },
+    },
+  })!;
+  assert.equal(r.output.batchTokens, 2040);
+  assert.equal(r.load.cuda!.ringBytes, 2 * 1024 * 1024);
+  assert.deepEqual([mode, ctx, slots], [1, 1, 1]);
+});

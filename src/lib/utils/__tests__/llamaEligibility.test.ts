@@ -492,6 +492,8 @@ test('one CPU block retains prompt workspace through decode and separates aliase
   assert.ok(
     result.stages.slice(0, 3).every((s) => s.copies.transferBytes === 0 && s.cpuStage === null),
   );
+  const setupBytes = result.stages.slice(0, 3).map((s) => s.hostBufferBytes - s.hostGraphBytes);
+  assert.deepEqual(setupBytes, [setupBytes[0], setupBytes[0], setupBytes[0] + 4 * 4096]);
   const [full, tail, decode] = result.stages.slice(5);
   assert.equal(full.copies.logitReadBytes, 0);
   assert.equal(full.copies.transferBytes, 2 * 4 * 4096 * 512 + 20 * 512 + 2 * 512 * 512);

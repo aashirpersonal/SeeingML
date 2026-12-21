@@ -15,6 +15,10 @@ import {
 } from './llamaCudaRuntime';
 import { traceLlamaOperations, type LlamaOperationShape } from './llamaOperationGraph';
 import { executeLlamaOperations, type OperationExecutionSettings } from './llamaOperationExecution';
+import {
+  replayOperationResidency,
+  type OperationResidencySettings,
+} from './llamaOperationResidency';
 import { planLlamaWeightStorage, type LlamaWeightPolicy } from './llamaWeightStorage';
 
 export interface LlamaOperationSettings extends Pick<
@@ -26,7 +30,7 @@ export interface LlamaOperationSettings extends Pick<
 }
 
 /** Conditional split diagnostic at 7b923e60. One selected discrete CUDA
- * backend, mmap, local KV writes, enabled model
+ * backend, local KV writes, enabled model
  * rotations and three-branch text. Probe admission and submitted
  * shapes are separate. A trace assumes FA and all modeled operations
  * are supported on both backends. Its copy peak excludes outputs,
@@ -91,6 +95,15 @@ export function prepareLlamaOffload(file: LlamaLoadFile, settings: LlamaOperatio
       probe: (request: LlamaOperationProbe) => probeLlamaOperations(plan, { ...request }),
       execute: (shapes: readonly LlamaOperationShape[], options: OperationExecutionSettings) =>
         executeLlamaOperations(plan, environment, effectiveKernel, shapes, options),
+      residency: (shapes: readonly LlamaOperationShape[], options: OperationResidencySettings) =>
+        replayOperationResidency(
+          plan,
+          environment,
+          directory,
+          { gpuLayers, noHost, kernel, repack },
+          shapes,
+          options,
+        ),
       arenas: (
         shapes: readonly LlamaOperationShape[],
         build: CudaKvBuild,
