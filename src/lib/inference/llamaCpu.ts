@@ -31,13 +31,35 @@ export interface CpuDispatch {
 // ggml-cpu.c type_traits_cpu. A dequantizing matmul converts its F32
 // input to the dot-product companion format. F16 uses F32 directly.
 const kTypes = new Set([10, 11, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 29]);
-function activationBytes(type: number, width: number) {
+export function cpuActivationBytes(type: number, width: number) {
   if (kTypes.has(type)) return width % 256 === 0 ? (width * 292) / 256 : null;
   if (type === 0 || type === 1) return 0;
   if (type === 30) return width * 2;
   if (type === 3 || type === 7) return (width * 36) / 32;
   if ([2, 6, 8, 20].includes(type)) return (width * 34) / 32;
   return null;
+}
+
+export function cpuAttentionPerThread(d: number, numHeads: number) {
+  return 4 * Math.max(257 * d + 8192, numHeads * (d + 2) + 3 * d);
+}
+
+/** One non-BLAS CPU matrix plan before per-thread padding. Empty
+ * tiled nodes still reserve one task (ggml-cpu.c:2449–2457). */
+export function cpuProjectionWorkspace(
+  type: number,
+  bytesPerRow: number,
+  rows: number,
+  threads: number,
+  packed: boolean,
+  tiled: boolean,
+  aligned = true,
+) {
+  const raw = rows * bytesPerRow;
+  const conversion = packed || !aligned ? raw : 64 * Math.ceil(raw / 64);
+  return (
+    conversion + (tiled && !packed && kTypes.has(type) ? 64 + 524288 * (rows ? threads : 1) : 0)
+  );
 }
 
 // llama-quant.cpp:460–510,820–821. A 256-element recipe cannot be used
@@ -131,7 +153,7 @@ export function cpuExecutionProfile(
   return {
     source: observed ? 'directory' : matrices.size ? 'nominal' : 'attention-only',
     matrices: [...matrices.values()],
-    attentionPerThread: 4 * Math.max(257 * d + 8192, numHeads * (d + 2) + 3 * d),
+    attentionPerThread: cpuAttentionPerThread(d, numHeads),
     tiedOutput: hostHead && model.tieWordEmbeddings && observed ? observed.output : null,
     tiedBytes: weights.gguf?.inputBytes ?? 0,
     vocab: model.vocabSize,
@@ -250,27 +272,22 @@ function executionAt(
     matrixBytes = 0,
     blasBytes = 0;
   for (const m of profile.matrices) {
-    const bytes = activationBytes(m.type, m.input);
+    const bytes = cpuActivationBytes(m.type, m.input);
     if (bytes === null) return null;
     const packed = repacksCpuMatrix(m.type, m.output, kernel);
     // tiled.cpp:597–663. Reserve a slot even for a one-row operation.
-    const tiled =
-      !packed && kTypes.has(m.type) && usesCpuTiles(kernel) && dispatch?.tiled !== false;
+    const tiled = usesCpuTiles(kernel) && dispatch?.tiled !== false;
     const price = (n: number, t: number) => {
       // ggml-blas.cpp:50–65,413–441. Packed weights are not host buffers.
       if (dispatch?.blas && !packed && Math.min(n, m.input, m.output) >= 32) {
         if (m.type !== 0) blasBytes = Math.max(blasBytes, 4 * m.input * m.output);
         return;
       }
-      const raw = n * bytes;
-      const conversion = packed || !dispatch ? raw : 64 * Math.ceil(raw / 64);
-      // ggml-cpu.c:2449–2457,3079–3088. An empty tiled node
-      // still reserves one task, plus the normal planner padding.
-      const op = conversion + (tiled ? 64 + 524288 * (n ? t : 1) : 0);
+      const op = cpuProjectionWorkspace(m.type, bytes, n, t, packed, tiled, !!dispatch);
       matrixBytes = Math.max(matrixBytes, op);
       if (op > 0 && op + 64 * t > workerBytes) {
         workerBytes = op + 64 * t;
-        checkBlas = !dispatch && n >= 32 && raw > 4 * m.input * m.output;
+        checkBlas = !dispatch && n >= 32 && n * bytes > 4 * m.input * m.output;
       }
     };
     if (stageOutputs !== undefined) {

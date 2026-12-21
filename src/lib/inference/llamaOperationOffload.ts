@@ -14,6 +14,7 @@ import {
   type CudaEnvironment,
 } from './llamaCudaRuntime';
 import { traceLlamaOperations, type LlamaOperationShape } from './llamaOperationGraph';
+import { executeLlamaOperations, type OperationExecutionSettings } from './llamaOperationExecution';
 import { planLlamaWeightStorage, type LlamaWeightPolicy } from './llamaWeightStorage';
 
 export interface LlamaOperationSettings extends Pick<
@@ -66,7 +67,7 @@ export function prepareLlamaOffload(file: LlamaLoadFile, settings: LlamaOperatio
     const threshold = opOffload ? cudaOperationThreshold(environment) : Infinity;
     if (threshold <= 0) return outside('embedding-offload');
     const { rotation } = llamaExecutionFlags(environment);
-    const { tensors } = planLlamaWeightStorage(directory, {
+    const { tensors, kernel: effectiveKernel } = planLlamaWeightStorage(directory, {
       devices: 'cuda',
       gpuLayers,
       noHost,
@@ -88,6 +89,8 @@ export function prepareLlamaOffload(file: LlamaLoadFile, settings: LlamaOperatio
       status: 'candidate' as const,
       hostLayers,
       probe: (request: LlamaOperationProbe) => probeLlamaOperations(plan, { ...request }),
+      execute: (shapes: readonly LlamaOperationShape[], options: OperationExecutionSettings) =>
+        executeLlamaOperations(plan, environment, effectiveKernel, shapes, options),
       arenas: (
         shapes: readonly LlamaOperationShape[],
         build: CudaKvBuild,

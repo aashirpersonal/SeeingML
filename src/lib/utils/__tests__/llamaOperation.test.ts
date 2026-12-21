@@ -489,3 +489,203 @@ test('a range error in the observer is visible to its caller', () => {
     (e) => e === error,
   );
 });
+
+const execution = {
+  device: { ...build, smCount: 128, sharedMemoryBytes: 101376 },
+  graphs: false,
+  forceCublas: false,
+  pool: { mode: 'legacy' as const },
+  activeBlocksPerSm: [null, 1],
+  cpu: { batchThreads: 3, decodeThreads: 5, blas: false },
+};
+const live = { ...reserve, reserve: false, span: 256 };
+
+test('reservation sizes CPU work without executing it or retaining a pool', () => {
+  const r = prepare({ gpuLayers: 1 }).execute([{ ...reserve, tokens: 31 }, live], {
+    ...execution,
+    activeBlocksPerSm: [null, null],
+  })!;
+  const [first, last] = r.steps;
+  assert.ok(first.cpu.plannedBytes > 0);
+  assert.deepEqual(
+    [first.cpu.workerBytes, first.cpu.retainedBytes, first.poolPeakBytes, first.launches.length],
+    [0, 0, 0, 0],
+  );
+  assert.equal(last.cpu.threads, 5);
+  assert.equal(last.cpu.attentionBytes, 5 * (164352 + 64));
+  assert.equal(last.cpu.retainedBytes, last.cpu.attentionBytes);
+  assert.deepEqual(
+    last.launches.map((t) => [t.role, t.scratchHit]),
+    [['head', true]],
+  );
+  assert.equal(r.pool.peakBytes, 0);
+});
+
+test('gathered CPU work survives migration at the inclusive token threshold', () => {
+  const p = prepare({ gpuLayers: 1 });
+  const a = { ...live, tokens: 32 };
+  const r = p.execute([reserve, a, { ...a, outputs: 0 }], {
+    ...execution,
+    activeBlocksPerSm: [null, 1, 1],
+  })!;
+  assert.equal(r.steps[1].cpu.threads, 3);
+  assert.equal(r.steps[1].cpu.workerBytes, 16384 + 3 * 64);
+  assert.equal(r.steps[2].cpu.workerBytes, 0);
+  assert.equal(r.steps[2].cpu.retainedBytes, 16576);
+  assert.equal(r.steps[2].launches.length, 3 * 8 + 5);
+  assert.equal(r.steps[2].launches.at(-1)?.role, 'o');
+});
+
+test('CPU splits can grow twice and keep the largest allocation through later submissions', () => {
+  const p = prepare({ gpuLayers: 1, kernel: 'neon-repack', noHost: true, repack: true });
+  const a = { ...shape, tokens: 2 };
+  const run = p.execute([{ ...shape, reserve: true }, a, a], {
+    ...execution,
+    cpu: { ...execution.cpu, batchThreads: 7 },
+    activeBlocksPerSm: [null, 1, 1],
+  })!;
+  const first = run.steps[1].cpu,
+    second = run.steps[2].cpu;
+  assert.deepEqual(
+    first.splits.filter((t) => t.before < t.after).map((t) => t.after),
+    [9792, 33152],
+  );
+  assert.equal(first.retainedBytes, 33152);
+  assert.ok(second.splits.every((t) => t.before === 33152 && t.after === 33152));
+});
+
+test('RoPE can dominate when rotation migrates attention independently', () => {
+  const p = prepare({ gpuLayers: 4, env: { GGML_OP_OFFLOAD_MIN_BATCH: '9' } });
+  const a = { ...shape, precision: 'q8' as const };
+  const r = p.execute([{ ...a, reserve: true }, a], {
+    ...execution,
+    cpu: { ...execution.cpu, decodeThreads: 33 },
+  })!;
+  const { cpu, launches } = r.steps[1];
+  assert.deepEqual(
+    [cpu.workerBytes, cpu.ropeBytes, cpu.matrixBytes, cpu.attentionBytes],
+    [19008, 19008, 18496, 0],
+  );
+  assert.deepEqual(
+    launches.filter((t) => t.layer === 0).map((t) => t.role),
+    ['rotQ', 'rotV', 'fa', 'invV'],
+  );
+});
+
+test('AVX2 repacking leaves an empty tiled Q6_K projection with one task', () => {
+  const p = prepare({ ...packed, gpuLayers: 1, env: { GGML_OP_OFFLOAD_MIN_BATCH: '1' } });
+  const a = { ...live, tokens: 32, outputs: 0 };
+  const r = p.execute([reserve, a], {
+    ...execution,
+    cpu: { ...execution.cpu, batchThreads: 1, tiled: true },
+  })!;
+  const { cpu } = r.steps[1];
+  assert.equal(cpu.workerBytes, 524288 + 64 + 64);
+  assert.deepEqual(
+    cpu.splits.filter((t) => t.after > t.before).map((t) => t.after),
+    // All down weights here are Q6_K. Nonempty rows migrate,
+    // while an empty final operation remains in the CPU plan.
+    [149568, 164416, 524416],
+  );
+});
+
+test('foreign gate and up launch separately while a resident pair can fuse', () => {
+  const p = prepare({ env: { GGML_OP_OFFLOAD_MIN_BATCH: '1' } });
+  const r = p.execute([reserve, live], execution)!;
+  const { launches } = r.steps[1];
+  const gate = launches.find((t) => t.layer === 0 && t.role === 'gate')!;
+  const up = launches.find((t) => t.layer === 0 && t.role === 'up')!;
+  assert.notEqual(gate.split, up.split);
+  assert.ok(!gate.scratchHit && !gate.fusion && !up.scratchHit);
+  const suffix = launches.filter((t) => t.layer === 1);
+  assert.ok(suffix.find((t) => t.role === 'gate' && t.fusion && t.scratchHit));
+  assert.ok(!suffix.some((t) => t.role === 'up'));
+  assert.equal(launches.at(-1)?.layer, 4);
+});
+
+test('the same attention tile cannot take two different occupancy values', () => {
+  const p = prepare();
+  assert.equal(
+    p.execute([reserve, live, live], { ...execution, activeBlocksPerSm: [null, 1, 2] }),
+    null,
+  );
+  assert.equal(p.execute([reserve, live], { ...execution, activeBlocksPerSm: [null, null] }), null);
+});
+
+test('counterfactual Ada residency stays distinguishable in direct host controls', () => {
+  const p = prepare();
+  const run = (tokens: number, n: number) =>
+    p.execute(
+      [
+        { ...reserve, capacity: 4096 },
+        { ...live, tokens, span: 4096, capacity: 4096 },
+      ],
+      { ...execution, activeBlocksPerSm: [null, n] },
+    )!;
+  const one = run(2, 1),
+    two = run(2, 2);
+  assert.equal(one.counterfactual, false);
+  assert.ok(two.counterfactual && two.steps[1].occupancyConflict);
+  assert.deepEqual(
+    [one, two].map((r) => r.steps[1].launches.find((t) => t.role === 'fa')?.buffers),
+    [[540672], [1081344]],
+  );
+  assert.equal(run(16, 2).counterfactual, false);
+  assert.equal(run(16, 3).counterfactual, true);
+  assert.equal(run(1, 13).counterfactual, true);
+});
+
+test('VMM retains the mapping across reserves and stops before an unaffordable stage', () => {
+  const p = prepare();
+  const opts = {
+    ...execution,
+    pool: { mode: 'vmm' as const, granularityBytes: 2097152 },
+    activeBlocksPerSm: [null, 1, null],
+  };
+  const rows = [reserve, live, reserve];
+  const r = p.execute(rows, opts)!;
+  assert.deepEqual(
+    r.steps.map((s) => s.poolRetainedBytes),
+    [0, 2097152, 2097152],
+  );
+  const failed = p.execute(rows, { ...opts, poolCapacityBytes: 2097151 })!;
+  assert.equal(failed.pool.status, 'oom');
+  assert.equal(failed.pool.missingBytes, 1);
+  assert.equal(failed.failedStage, 1);
+  assert.equal(failed.steps.length, 1);
+});
+
+test('execution requires a supported direct path and explicit device and CPU settings', () => {
+  const p = prepare();
+  const stages = [reserve, live];
+  for (const opts of [
+    { graphs: true },
+    { forceCublas: true },
+    { cpu: { ...execution.cpu, blas: true } },
+    { poolCapacityBytes: -1 },
+    { poolCapacityBytes: NaN },
+    { pool: { mode: 'debug' as const } },
+    { activeBlocksPerSm: Array(2) },
+  ])
+    assert.equal(p.execute(stages, { ...execution, ...opts }), null);
+  assert.equal(prepare(packed).execute(stages, execution), null);
+  assert.equal(prepare({ env: { GGML_CUDA_POOL_DEBUG: '1' } }).execute(stages, execution), null);
+  assert.equal(
+    p.execute([{ ...reserve, rows: 256 }], { ...execution, activeBlocksPerSm: [null] }),
+    null,
+  );
+  assert.equal(p.execute([live, live], execution), null);
+});
+
+test('phase occupancy evidence is read once before dispatch', () => {
+  let reads = 0;
+  const r = prepare().execute([reserve, live], {
+    ...execution,
+    get activeBlocksPerSm() {
+      assert.equal(++reads, 1);
+      return [null, 1];
+    },
+  });
+  assert.equal(r?.pool.status, 'ok');
+  assert.equal(reads, 1);
+});
