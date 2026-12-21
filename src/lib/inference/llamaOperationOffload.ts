@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { projectOperationBindings, type OperationBindingPolicy } from './llamaOperationBindings';
 import { replayOperationArenas } from './llamaOperationReplay';
 import type { LlamaArenaEvent } from './llamaOperationArena';
 import type { CudaKvBuild } from './llamaCudaKv';
@@ -106,6 +107,11 @@ export function prepareLlamaOffload(file: LlamaLoadFile, settings: LlamaOperatio
           shapes,
           options,
         ),
+      bindings: (
+        shapes: readonly LlamaOperationShape[],
+        build: CudaKvBuild,
+        policy: OperationBindingPolicy,
+      ) => projectOperationBindings(plan, environment, shapes, build, policy),
       arenas: (
         shapes: readonly LlamaOperationShape[],
         build: CudaKvBuild,

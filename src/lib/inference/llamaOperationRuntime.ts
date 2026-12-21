@@ -4,6 +4,11 @@
 import { llamaContext } from './llamaContext';
 import { resolveLlamaCudaDevice, type LlamaCudaEvidence } from './llamaCudaEligibility';
 import type { LlamaLoadFile } from './llamaDirectory';
+import {
+  operationBindingTimes,
+  type OperationGraphClock,
+  type OperationBindingPolicy,
+} from './llamaOperationBindings';
 import { llamaOperationBatches, type LlamaOperationWorkload } from './llamaOperationBatches';
 import { prepareLlamaOffload, type LlamaOperationSettings } from './llamaOperationOffload';
 import type { OperationResidencySettings } from './llamaOperationResidency';
@@ -12,6 +17,10 @@ export interface LlamaOperationEvidence extends Omit<LlamaCudaEvidence, 'binding
   /** Post-fit layer count includes the CUDA output head. The local KV
    * claim covers cache storage and writes, never attention execution. */
   readonly storage: Omit<LlamaOperationSettings, 'env' | 'opOffload'>;
+  /** Required only for graph replay. Assumes three stable metadata arenas,
+   * unchanged builder and view layout, fixed copy and scratch order and
+   * stable weights and KV. Unsupported identities need observed bindings. */
+  readonly bindings?: OperationBindingPolicy;
   readonly runtime?: Omit<
     NonNullable<LlamaCudaEvidence['runtime']>,
     'localAttention' | 'deviceAttention' | 'deviceKv'
@@ -21,7 +30,7 @@ export interface LlamaOperationEvidence extends Omit<LlamaCudaEvidence, 'binding
 type Replay = Pick<
   OperationResidencySettings,
   'upload' | 'cpu' | 'activeBlocksPerSm' | 'deviceBudgetBytes' | 'hostBudgetBytes'
->;
+> & { readonly clock?: 'no-expiry' | OperationGraphClock };
 type Candidate = Extract<ReturnType<typeof prepareLlamaOffload>, { status: 'candidate' }>;
 const absent = (reason: string) => ({ status: 'unknown' as const, reason });
 const outside = (reason: string) => ({ status: 'outside-profile' as const, reason });
@@ -55,7 +64,7 @@ function placement(
 }
 
 /** 7b923e60. One standard CLI slot with successful startup probes,
- * ordinary dense attention on CPU and CUDA, and direct dispatch.
+ * ordinary dense attention on CPU and CUDA, no graph optimization.
  * Independent probe observations, when available, must agree. A resolved
  * configuration is conditional on the supplied load and build evidence.
  * Neither its schedule nor its memory totals are fit/search predicates. */
@@ -91,6 +100,7 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
   if (candidate.status !== 'candidate') return candidate;
   const {
     residency,
+    bindings: project,
     trace: assign,
     artifact: { model },
   } = candidate;
@@ -128,7 +138,10 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
     return outside('device-settings');
   const gpu = resolveLlamaCudaDevice({ build, device: limits, environment: env });
   if (gpu.status !== 'resolved') return gpu;
-  if (gpu.enabled) return outside('operation-graphs');
+  const policy = source.bindings;
+  if (gpu.enabled && policy !== 'stable-bindings' && policy !== 'relocate-on-growth')
+    return outside('operation-graphs');
+  if (!gpu.enabled && policy !== undefined) return outside('unexpected-bindings');
   if (gpu.policy.mode === 'debug') return outside('debug-pool');
   for (const flag of [build.flash, pairs.fp16, pairs[key]]) {
     if (flag === undefined) return absent('attention-build');
@@ -161,6 +174,7 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
   const { numKvHeads, headDim } = model;
   const device = { ...gpu.device, flash: true, quantPair: true };
   const pool = Object.freeze(gpu.policy);
+  const probes = 3 + Number(fa.faChecked);
   function plan(work: LlamaOperationWorkload) {
     try {
       const { stages, used, failedCall } = llamaOperationBatches(
@@ -184,6 +198,8 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
           return n;
         }),
       );
+      const graphBindings = policy === undefined ? undefined : project(shapes, device, policy);
+      if (graphBindings === null) return outside('graph-layout');
       function replay(options: Replay) {
         if (
           !options ||
@@ -193,7 +209,15 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
           'poolCapacityBytes' in options
         )
           return outside('execution-settings');
-        const { cpu, upload, activeBlocksPerSm, deviceBudgetBytes, hostBudgetBytes } = options;
+        const { cpu, upload, activeBlocksPerSm, deviceBudgetBytes, hostBudgetBytes, clock } =
+          options;
+        if (!graphBindings && clock !== undefined) return outside('unexpected-clock');
+        if (graphBindings && clock === undefined) return absent('graph-timing');
+        const capture =
+          graphBindings && clock !== undefined
+            ? operationBindingTimes(graphBindings, probes, clock)
+            : undefined;
+        if (capture === null) return absent('graph-timing');
         if (!cpu || !upload || !activeBlocksPerSm) return absent('execution-settings');
         const trace = residency(shapes, {
           device,
@@ -205,7 +229,8 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
           hostBudgetBytes,
           contextTokens: context.requested,
           batch: context.batchTokens,
-          graphs: false,
+          graphs: graphBindings !== undefined,
+          capture,
           forceCublas: false,
         });
         if (!trace) return absent('execution');
@@ -223,6 +248,7 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
         status: 'planned' as const,
         stages,
         deviceAttentionLayers,
+        graphBindings,
         used,
         failedCall,
         replay,
@@ -236,7 +262,7 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
     status: 'resolved' as const,
     context,
     probe,
-    probes: 3 + Number(fa.faChecked),
+    probes,
     pool,
     plan,
   };

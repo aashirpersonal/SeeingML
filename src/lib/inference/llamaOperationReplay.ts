@@ -39,6 +39,9 @@ export function replayOperationArenas(
   build: CudaKvBuild,
   budgets?: readonly number[],
   observer?: (index: number, event: LlamaArenaEvent) => void,
+  // Internal consumer can commit or discard this stage's isolated offsets
+  // immediately. Avoid retaining a map of every tensor for every stage.
+  placed?: (shape: LlamaOperationShape, replanned: boolean, deviceBytes: number) => void,
 ) {
   if (
     !Array.isArray(shapes) ||
@@ -104,6 +107,7 @@ export function replayOperationArenas(
           logitOffset: offset,
           events: [],
         });
+        placed?.(shape, false, retained[0]);
         continue;
       }
       const requests = graph.isolatedBytes.map((bytes, k) => ({
@@ -127,6 +131,7 @@ export function replayOperationArenas(
         events,
       });
       if (failedBuffer !== null) return { steps, failedBuffer };
+      placed?.(shape, true, retained[0]);
     }
     return { steps, failedBuffer: null };
   } catch (error) {
