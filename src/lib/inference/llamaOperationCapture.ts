@@ -7,7 +7,13 @@ import type { operationCudaWork } from './llamaOperationCuda';
 import type { LlamaOperationShape } from './llamaOperationGraph';
 import { operationSplitSchedule } from './llamaOperationSplits';
 
-type Clock = number | readonly [number, number, number] | readonly [number, number, number, number];
+export type OperationComputeTime =
+  | number
+  | readonly [number, number, number]
+  | readonly [number, number, number, number]
+  /** Prospective clock for simulation. The fourth lookup occurs only on
+   * capture or replay. No knowledge of the chosen path is required. */
+  | { readonly potentialUs: readonly [number, number, number, number] };
 interface Binding {
   readonly split: number;
   /** Equality label for the first tensor object, independent of its data pointer. */
@@ -19,7 +25,7 @@ interface Binding {
   readonly optimizeUs: number | null;
   /** A single time co-times the lookups within this compute. Supply
    * three times for direct, four for capture/replay, null for reserves. */
-  readonly computeUs: Clock | null;
+  readonly computeUs: OperationComputeTime | null;
 }
 
 export interface OperationCaptureEvidence {
@@ -58,20 +64,29 @@ export function selectOperationCapture(
   key: number,
   property: number,
   uid: number,
-  clock: Clock,
+  clock: OperationComputeTime,
 ) {
   label(key);
   label(property);
-  if (Array.isArray(clock) && clock.length !== 3 && clock.length !== 4)
+  if (typeof clock === 'number') return cache.select(key, String(property), clock, true, uid);
+  if (!clock || typeof clock !== 'object') throw new RangeError('Missing CUDA clock');
+  const potential = 'potentialUs' in clock;
+  if (potential && Array.isArray(clock)) throw new RangeError('Ambiguous CUDA clock');
+  const input = potential ? clock.potentialUs : clock;
+  if (!Array.isArray(input) || (input.length !== 4 && (potential || input.length !== 3)))
     throw new RangeError('Invalid CUDA lookup count');
-  const times = Array.isArray(clock) ? Array.from(clock) : [clock];
-  for (const t of times) label(t);
-  const execution = cache.select(key, String(property), times[0], true, uid);
-  if (Array.isArray(clock)) {
-    if (times.length !== (execution === 'direct' ? 3 : 4))
-      throw new RangeError('Inconsistent CUDA lookup count');
-    for (let i = 1; i < times.length; i++) cache.touch(key, times[i]);
+  const n = input.length;
+  const times = Array.from({ length: n }, (_, i) => input[i]);
+  if (input.length !== n) throw new RangeError('Unstable CUDA clock');
+  for (const [i, t] of times.entries()) {
+    label(t);
+    if (!Number.isSafeInteger(t + 10_000_000) || (i && times[i - 1] > t))
+      throw new RangeError('Invalid CUDA clock');
   }
+  const execution = cache.select(key, String(property), times[0], true, uid);
+  const count = execution === 'direct' ? 3 : 4;
+  if (!potential && times.length !== count) throw new RangeError('Inconsistent CUDA lookup count');
+  for (let i = 1; i < count; i++) cache.touch(key, times[i]);
   return execution;
 }
 

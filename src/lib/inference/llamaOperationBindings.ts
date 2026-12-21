@@ -4,7 +4,14 @@
 import type { CudaKvBuild } from './llamaCudaKv';
 import { llamaExecutionFlags, type CudaEnvironment } from './llamaCudaRuntime';
 import type { LlamaArenaEvent } from './llamaOperationArena';
-import type { OperationCaptureEvidence } from './llamaOperationCapture';
+import {
+  operationWorkspace,
+  type OperationBindingPolicy,
+  type WorkspaceIdentity,
+  type OperationWorkspaceGrowth,
+} from './llamaOperationWorkspace';
+export type { OperationBindingPolicy, OperationWorkspaceGrowth } from './llamaOperationWorkspace';
+export { operationBindingTimes, type OperationGraphClock } from './llamaOperationClock';
 import { scheduleLlamaOperations, type OperationTensor } from './llamaOperationCopies';
 import {
   llamaOperationNodes,
@@ -13,17 +20,6 @@ import {
 } from './llamaOperationGraph';
 import { replayOperationArenas } from './llamaOperationReplay';
 import { cudaOperationSplits, operationSplitSchedule } from './llamaOperationSplits';
-
-/** Applies to both CUDA workspace base and buffer handle. Metadata arenas
- * and resident weights, rotations and KV keep their respective identities. */
-export type OperationBindingPolicy = 'stable-bindings' | 'relocate-on-growth';
-
-export interface OperationGraphClock {
-  /** One instant per setup check, then one per reservation or microbatch.
-   * All lookups within a stage are co-timed. */
-  readonly probesUs: readonly number[];
-  readonly stagesUs: readonly number[];
-}
 
 function addresses() {
   const local = new Map<string, number>();
@@ -57,8 +53,9 @@ function describe(
   plan: Placement,
   shape: LlamaOperationShape,
   active: Addresses,
-  generation: number,
+  { handle, baseBytes, region }: WorkspaceIdentity,
 ) {
+  const address = (offset: number) => (region ? region + '.' + offset : baseBytes + offset);
   const { nodes } = llamaOperationNodes(plan, shape);
   const imports = new Map<OperationTensor, number>();
   const { operations, copies } = scheduleLlamaOperations(nodes, shape.reserve, (t) =>
@@ -77,24 +74,29 @@ function describe(
     for (const [i, { device, split, layer, role }] of operations.entries()) {
       if (!device) continue;
       const node = nodes[i];
-      const fields = signatures.get(split) ?? [generation];
+      const fields = signatures.get(split) ?? [];
       signatures.set(split, fields);
-      fields.push('n', i, node.bytes, active.address(node));
+      const dest = active.address(node);
+      fields.push('n', i, node.bytes);
+      if (dest === '-') fields.push('-');
+      else fields.push(handle, address(dest));
       for (const input of node.inputs) {
         // A scheduler copy has its own metadata slot even when the
         // allocator happens to give it the same address as a prior copy.
         const offset = offsets.get(input);
-        if (offset !== undefined) fields.push('copy', imports.get(input)!, offset, input.bytes);
+        if (offset !== undefined)
+          fields.push('copy', imports.get(input)!, address(offset), input.bytes);
         else {
           const base = input.owner ?? input;
-          fields.push('src', active.address(base), input.bytes);
+          const src = active.address(base);
+          fields.push('src', src === '-' ? '-' : address(src), input.bytes);
         }
       }
       // Conversion scratch is attached via extra, outside the source
       // array. Its metadata follows the copy descriptors. Compare only
       // inside a fixed arena with invariant producer order per split.
       const scratch = active.local.get(layer + '.scratch.' + role);
-      if (scratch !== undefined) fields.push('scratch', copies.length, scratch);
+      if (scratch !== undefined) fields.push('scratch', copies.length, address(scratch));
     }
   }
   return { heads, signatures };
@@ -121,14 +123,16 @@ export function projectOperationBindings(
   shapes: readonly LlamaOperationShape[],
   build: CudaKvBuild,
   policy: OperationBindingPolicy,
+  growth?: readonly OperationWorkspaceGrowth[],
 ): readonly OperationBindingStage[] | null {
-  if (policy !== 'stable-bindings' && policy !== 'relocate-on-growth') return null;
+  if (!Array.isArray(shapes)) return null;
+  const workspace = operationWorkspace(policy, shapes.length, growth);
+  if (!workspace) return null;
+  const { place } = workspace;
   const keys = new Map<string, { id: number; classes: Map<string, number> }>();
   const stages: OperationBindingStage[] = [];
   let isolated = addresses(),
-    active = isolated,
-    previousBytes = 0,
-    generation = 0;
+    active = isolated;
   try {
     const schedule = operationSplitSchedule(llamaExecutionFlags(env).reuse);
     function placed(shape: LlamaOperationShape, replanned: boolean, deviceBytes: number) {
@@ -136,9 +140,8 @@ export function projectOperationBindings(
         throw new RangeError('Unsupported CUDA bindings');
       if (replanned) active = isolated;
       isolated = addresses();
-      if (deviceBytes > previousBytes && policy === 'relocate-on-growth') generation++;
-      previousBytes = deviceBytes;
-      const { heads, signatures } = describe(plan, shape, active, generation);
+      const identity = place(stages.length, deviceBytes);
+      const { heads, signatures } = describe(plan, shape, active, identity);
       const { reused, splits } = schedule(shape, heads);
       const arena = shape.reserve ? 2 : shape.outputs;
       const entries = splits.map((head) => {
@@ -164,57 +167,11 @@ export function projectOperationBindings(
       (_, e) => isolated.record(e),
       placed,
     );
-    return result && result.failedBuffer === null ? Object.freeze(stages) : null;
+    return result && result.failedBuffer === null && workspace.complete()
+      ? Object.freeze(stages)
+      : null;
   } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;
   }
-}
-
-/** Split-only setup touches the reserve arena without computing. With
- * coincident lookups its first touch is enough to update the sweep clock.
- * Live keys belong to separate arenas. */
-export function operationBindingTimes(
-  stages: readonly OperationBindingStage[],
-  probeCount: number,
-  clock: 'no-expiry' | OperationGraphClock,
-): OperationCaptureEvidence | null {
-  if (probeCount !== 3 && probeCount !== 4) return null;
-  const source =
-    clock === 'no-expiry'
-      ? { probesUs: Array<number>(probeCount).fill(0), stagesUs: stages.map(() => 0) }
-      : clock;
-  const { probesUs, stagesUs } = source ?? {};
-  if (
-    !Array.isArray(probesUs) ||
-    !Array.isArray(stagesUs) ||
-    probesUs.length !== probeCount ||
-    stagesUs.length !== stages.length
-  )
-    return null;
-  // An index getter may extend or truncate either caller-owned list.
-  // Read a bounded snapshot once and reject changed lengths.
-  const prefix = Array.from({ length: probeCount }, (_, i) => probesUs[i]);
-  const times = Array.from({ length: stages.length }, (_, i) => stagesUs[i]);
-  if (probesUs.length !== prefix.length || stagesUs.length !== times.length) return null;
-  let last = 0;
-  for (const time of [...prefix, ...times]) {
-    if (!Number.isSafeInteger(time) || !Number.isSafeInteger(time + 10000000) || time < last)
-      return null;
-    last = time;
-  }
-  const key = stages[0]?.splits[0]?.key;
-  if (key === undefined) return null;
-  return {
-    probes: prefix.map((timeUs) => ({ key, timeUs })),
-    stages: stages.map(({ reused, splits }, i) =>
-      splits.map(({ split, key, property }) => ({
-        split,
-        key,
-        property,
-        optimizeUs: reused ? null : times[i],
-        computeUs: property === null ? null : times[i],
-      })),
-    ),
-  };
 }

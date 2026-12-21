@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { operationBindingPolicy, type OperationWorkspaceGrowth } from './llamaOperationWorkspace';
 import { llamaContext } from './llamaContext';
 import { resolveLlamaCudaDevice, type LlamaCudaEvidence } from './llamaCudaEligibility';
 import type { LlamaLoadFile } from './llamaDirectory';
@@ -139,8 +140,7 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
   const gpu = resolveLlamaCudaDevice({ build, device: limits, environment: env });
   if (gpu.status !== 'resolved') return gpu;
   const policy = source.bindings;
-  if (gpu.enabled && policy !== 'stable-bindings' && policy !== 'relocate-on-growth')
-    return outside('operation-graphs');
+  if (gpu.enabled && !operationBindingPolicy(policy)) return outside('operation-graphs');
   if (!gpu.enabled && policy !== undefined) return outside('unexpected-bindings');
   if (gpu.policy.mode === 'debug') return outside('debug-pool');
   for (const flag of [build.flash, pairs.fp16, pairs[key]]) {
@@ -175,7 +175,9 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
   const device = { ...gpu.device, flash: true, quantPair: true };
   const pool = Object.freeze(gpu.policy);
   const probes = 3 + Number(fa.faChecked);
-  function plan(work: LlamaOperationWorkload) {
+  function plan(work: LlamaOperationWorkload, growth?: readonly OperationWorkspaceGrowth[]) {
+    if (policy === 'observed-bindings' && growth === undefined) return absent('graph-growth');
+    if (policy !== 'observed-bindings' && growth !== undefined) return outside('unexpected-growth');
     try {
       const { stages, used, failedCall } = llamaOperationBatches(
         context,
@@ -198,8 +200,10 @@ function resolve(file: LlamaLoadFile, source: LlamaOperationEvidence) {
           return n;
         }),
       );
-      const graphBindings = policy === undefined ? undefined : project(shapes, device, policy);
-      if (graphBindings === null) return outside('graph-layout');
+      const graphBindings =
+        policy === undefined ? undefined : project(shapes, device, policy, growth);
+      if (graphBindings === null)
+        return policy === 'observed-bindings' ? absent('graph-growth') : outside('graph-layout');
       function replay(options: Replay) {
         if (
           !options ||
