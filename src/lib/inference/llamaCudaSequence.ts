@@ -134,11 +134,15 @@ export function expandLlamaCudaCalls(
 export function llamaCudaDispatch(
   model: CudaSequenceModel,
   request: Pick<CudaSequenceRequest, 'device' | 'precision' | 'normScratch' | 'gateEligible'>,
+  hostLayers = 0,
 ) {
   const { gguf, headDim, numKvHeads, hiddenDim: h, intermediateSize: f } = model;
   const matrices = gguf?.cpuMatrices;
   const { device, precision } = request;
   if (
+    !Number.isInteger(hostLayers) ||
+    hostLayers < 0 ||
+    hostLayers > model.layers ||
     !matrices ||
     gguf?.prompt?.architecture !== 'llama' ||
     gguf.prompt.normScratch !== true ||
@@ -161,8 +165,8 @@ export function llamaCudaDispatch(
     phase: number,
     rows: number,
     outputs: number,
-    attention: ReturnType<typeof cudaAttentionLaunch>,
-    activeBlocksPerSm: number,
+    attention: ReturnType<typeof cudaAttentionLaunch> | null,
+    activeBlocksPerSm: number | undefined,
     emit: (launch: CudaPhaseLaunch) => void,
   ) => {
     if (!Number.isInteger(outputs) || outputs < 0 || outputs > rows)
@@ -170,10 +174,15 @@ export function llamaCudaDispatch(
     // fattn-common.cuh:945–947. The device and precision are fixed here.
     // The same kernel tile has the same threads and dynamic shared memory,
     // even when the number of tiles or the live KV span differs.
-    const tile = [attention.kernel, attention.ncols1, attention.ncols2].join('/');
-    if (occupancy.has(tile) && occupancy.get(tile) !== activeBlocksPerSm)
-      throw new RangeError('Inconsistent occupancy for the same CUDA attention kernel');
-    occupancy.set(tile, activeBlocksPerSm);
+    // A device owning just the output runs no attention kernel.
+    if (hostLayers < model.layers) {
+      if (!attention || activeBlocksPerSm === undefined)
+        throw new RangeError('Missing device attention');
+      const tile = [attention.kernel, attention.ncols1, attention.ncols2].join('/');
+      if (occupancy.has(tile) && occupancy.get(tile) !== activeBlocksPerSm)
+        throw new RangeError('Inconsistent occupancy for the same CUDA attention kernel');
+      occupancy.set(tile, activeBlocksPerSm);
+    }
 
     function project(
       layer: number | null,
@@ -212,7 +221,9 @@ export function llamaCudaDispatch(
       return fusion;
     }
 
-    for (let layer = 0; layer < model.layers; layer++) {
+    // Keep absolute indices. K-family mixtures can change with layer.
+    for (let layer = hostLayers; layer < model.layers; layer++) {
+      if (!attention) throw new RangeError('Missing device attention');
       const block = matrices.blocks[layer];
       if (!Array.isArray(block) || block.length !== GGUF_PROJECTIONS.length)
         throw new RangeError('Incomplete GGUF projection directory');

@@ -6,7 +6,7 @@ import { GGUF_PROJECTIONS, ggufGatePair } from './ggufPrompt';
 import { IncompleteGgufHeader } from './ggufReader';
 import { cudaProjectionBlock } from './llamaCudaMatrix';
 import type { CudaSequenceModel } from './llamaCudaSequence';
-import { readLlamaLayout, type LlamaLoadFile } from './llamaDirectory';
+import { llamaDirectoryFromLayout, readLlamaLayout, type LlamaLoadFile } from './llamaDirectory';
 import { supportsLlamaPrompt } from './llamaGraph';
 
 export type LlamaArtifactId = Pick<LlamaLoadFile, 'repoId' | 'revision' | 'filename' | 'fileSize'>;
@@ -114,6 +114,13 @@ export function isInspectedLlamaArtifact(value: unknown) {
  * effective runtime overrides. Keep the result separate from public
  * GGUF import, which also supports other backends and graph families. */
 export function inspectLlamaCudaArtifact(file: LlamaLoadFile) {
+  const result = inspectLlamaCudaLayout(file);
+  return result.status === 'candidate' ? result.artifact : result;
+}
+
+// Keep the load inventory local to the caller. A compact inspected
+// artifact does not retain the tensor directory or raw header.
+export function inspectLlamaCudaLayout(file: LlamaLoadFile) {
   const { repoId, revision, filename, fileSize } = file;
   const identity = { repoId, revision, filename, fileSize };
   if (!repoId || !/^[0-9a-f]{40}$/i.test(revision) || !filename)
@@ -150,5 +157,9 @@ export function inspectLlamaCudaArtifact(file: LlamaLoadFile) {
   };
   const issue = llamaCudaModelIssue(model);
   if (issue) return { status: 'outside-profile', reason: issue } as const;
-  return new InspectedArtifact(identity, model);
+  return {
+    status: 'candidate',
+    artifact: new InspectedArtifact(identity, model),
+    directory: llamaDirectoryFromLayout(identity, layout),
+  } as const;
 }

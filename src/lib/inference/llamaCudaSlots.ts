@@ -29,6 +29,9 @@ export interface LlamaSlotExecutionRequest extends Pick<
   readonly graphs: CudaCliRequest['graphs'] | 'relocate-on-growth';
   readonly context: Omit<LlamaContextRequest, 'trainingContext'>;
   readonly calls: readonly LlamaSlotCall[];
+  /** A resolved CPU prefix requires local KV, direct dispatch and no
+   * opportunistic op offload. The output head always runs on CUDA. */
+  readonly hostLayers?: number;
   readonly indexed: boolean;
   readonly quantPair: boolean;
   /** LLAMA_GRAPH_REUSE_DISABLE affects the active host result separately from CUDA capture. */
@@ -67,6 +70,9 @@ interface CompletedStage extends Stage {
 
 function prepare(model: CudaSequenceModel, request: LlamaSlotExecutionRequest) {
   const { device, precision, quantPair, calls, warmup, indexed, graphs } = request;
+  const { hostLayers = 0 } = request;
+  if (hostLayers && graphs !== 'disabled')
+    throw new RangeError('Unverified mixed CUDA graph bindings');
   const context = llamaContext({ ...request.context, trainingContext: model.maxContext });
   if (
     !context ||
@@ -100,6 +106,7 @@ function prepare(model: CudaSequenceModel, request: LlamaSlotExecutionRequest) {
   const profile: LlamaGraphProfile = {
     model: { ...model, llamaGraph: 'llama' },
     precision,
+    hostLayers,
     cellsPerStream: context.cellsPerStream,
     cuda: { ...device, flash: true, quantPair, retainGateInput: true },
   };
@@ -112,7 +119,7 @@ function prepare(model: CudaSequenceModel, request: LlamaSlotExecutionRequest) {
 }
 
 /** 7b923e60. One dense Llama GGUF, three input branches, CPU lookup,
- * one native NVIDIA backend, all layers and logits on stream zero.
+ * one native NVIDIA backend, device blocks and logits on stream zero.
  * Requires verified gate fusion eligibility and norm scratch, Flash
  * Attention and the selected binding conditions at equal layouts.
  * No graph reordering, auxiliary streams or external invalidation.
@@ -128,13 +135,22 @@ export function replayLlamaCudaSlots(
 ) {
   if (!Number.isSafeInteger(budgetBytes) || budgetBytes < 0)
     throw new RangeError('Invalid graph and pool budget');
+  // The occupancy observer can run arbitrary code. Snapshot the
+  // resolved placement, device limits and policy once per replay.
+  const snapshot = { ...request };
+  request = { ...snapshot, device: { ...snapshot.device } };
+  policy = { ...policy };
   const { device, precision, quantPair } = request;
-  const { dispatch, headDim } = llamaCudaDispatch(model, {
-    device,
-    precision,
-    normScratch: true,
-    gateEligible: true,
-  });
+  const { dispatch, headDim } = llamaCudaDispatch(
+    model,
+    {
+      device,
+      precision,
+      normScratch: true,
+      gateEligible: true,
+    },
+    request.hostLayers,
+  );
   const { profile, stages, trace, failedCall } = prepare(model, request);
   const { numHeads, numKvHeads } = model;
   const enabled = request.graphs !== 'disabled' && policy.mode !== 'debug';
@@ -196,15 +212,29 @@ export function replayLlamaCudaSlots(
           ? { execution: 'reserve' as const, reuse: false }
           : capture.select(shape, bindings, timeUs);
       if (execution !== 'reserve') {
-        const activeBlocksPerSm = request.activeBlocksPerSm(
-          { ...shape, ids: [...shape.ids], maskShape: [...shape.maskShape] },
-          i,
-        );
-        const attention = cudaKvAttentionLaunch(
-          { ...device, precision, quantPair, headDim, numHeads, numKvHeads, activeBlocksPerSm },
-          shape,
-        );
-        if (attention.graphKvBytes !== trace.graphs[i].attention?.conversionBytes)
+        const activeBlocksPerSm =
+          profile.hostLayers === model.layers
+            ? undefined
+            : request.activeBlocksPerSm(
+                { ...shape, ids: [...shape.ids], maskShape: [...shape.maskShape] },
+                i,
+              );
+        const attention =
+          activeBlocksPerSm === undefined
+            ? null
+            : cudaKvAttentionLaunch(
+                {
+                  ...device,
+                  precision,
+                  quantPair,
+                  headDim,
+                  numHeads,
+                  numKvHeads,
+                  activeBlocksPerSm,
+                },
+                shape,
+              );
+        if (attention?.graphKvBytes !== trace.graphs[i].attention?.conversionBytes)
           throw new RangeError('Inconsistent KV conversion storage');
         const launches: CudaPhaseLaunch[] = [];
         dispatch(i, shape.tokens, shape.outputs, attention, activeBlocksPerSm, (l) => {

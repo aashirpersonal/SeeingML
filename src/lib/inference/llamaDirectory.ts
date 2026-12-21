@@ -88,8 +88,14 @@ export function readLlamaLayout(file: LlamaLoadFile) {
 }
 
 export function readLlamaDirectory(file: LlamaLoadFile) {
+  return llamaDirectoryFromLayout(file, readLlamaLayout(file));
+}
+
+export function llamaDirectoryFromLayout(
+  file: Omit<LlamaLoadFile, 'headerBytes'>,
+  { model, header, prompt, vocabSize }: ReturnType<typeof readLlamaLayout>,
+) {
   const { repoId, revision, filename, fileSize } = file;
-  const { model, header, prompt, vocabSize } = readLlamaLayout(file);
   const { layers, gguf } = model;
   const { dataStart, tensors } = header;
   const byName = new Map(tensors.map((t) => [t.name, t]));

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { llamaLayerSplit } from './llamaCudaSplit';
 import { type CpuKernel, isCpuKernel, repacksCpuMatrix, usesCpuTiles } from './llamaCpuKernel';
 import { type LlamaDirectory, llamaWeightUses } from './llamaDirectory';
 
@@ -76,15 +77,10 @@ function mappedRanges(tensors: readonly StoredTensor[]) {
  * line. Mapped bytes are logical ranges, not physical residency. */
 export function planLlamaWeightStorage(dir: LlamaDirectory, policy: LlamaWeightPolicy) {
   const { gpuLayers, devices, mode } = policy;
-  if (
-    !Number.isInteger(gpuLayers) ||
-    gpuLayers < 0 ||
-    gpuLayers > dir.layers + 1 ||
-    (devices === 'none' && gpuLayers !== 0)
-  )
+  if (devices === 'none' && gpuLayers !== 0)
     throw new RangeError('Invalid resolved GPU layer count');
   const { ordinary, kernel } = cpuDestination(policy);
-  const hostLayers = dir.layers - Math.max(0, gpuLayers - 1);
+  const { hostLayers, gpuHead } = llamaLayerSplit(dir.layers, gpuLayers);
   const tensors: StoredTensor[] = [];
   let hostPayloadBytes = 0,
     devicePayloadBytes = 0,
@@ -92,7 +88,7 @@ export function planLlamaWeightStorage(dir: LlamaDirectory, policy: LlamaWeightP
     deviceBytes = 0;
   let repackBytes = 0,
     repackReadBytes = 0;
-  for (const t of llamaWeightUses(dir, hostLayers, gpuLayers > 0)) {
+  for (const t of llamaWeightUses(dir, hostLayers, gpuHead)) {
     const { name, role, device, rows, type, payloadBytes, fileOffset, uses } = t;
     const packed = !device && role !== 'input' && rows > 1 && repacksCpuMatrix(type, rows, kernel);
     const lookupFallback = role === 'input' && ordinary === 'CUDA_Host' && !dir.cudaLookup;

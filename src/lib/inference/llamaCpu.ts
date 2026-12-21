@@ -64,20 +64,23 @@ function nominalProjection(type: number, width: number) {
  * only need one entry. The last FFN runs after the one-row gather. */
 export function cpuExecutionProfile(
   model: DenseArchitecture,
-  weights: WeightBuckets,
+  weights: Pick<WeightBuckets, 'gguf' | 'nominalCpuType'>,
   precision: KvPrecisionId,
   hostLayers: number,
+  hostHead = hostLayers === model.layers,
 ) {
   if (
     !Number.isInteger(hostLayers) ||
     hostLayers < 1 ||
     hostLayers > model.layers ||
+    typeof hostHead !== 'boolean' ||
+    (hostHead && hostLayers !== model.layers) ||
     !supportsLlamaPrompt(model, weights, precision)
   )
     return null;
   const { hiddenDim: h, intermediateSize: f, headDim: d, numHeads } = model;
   const k = model.numKvHeads * d;
-  const only = hostLayers === model.layers;
+  const finalBlock = hostLayers === model.layers;
   const observed = weights.gguf?.cpuMatrices;
   const nominal = weights.nominalCpuType;
   const matrices = new Map<string, Matrix>();
@@ -99,7 +102,7 @@ export function cpuExecutionProfile(
         add(type, j === 6 ? f : h, widths[j], i === model.layers - 1 && j >= 4),
       );
     }
-    if (only) add(observed.output, h, model.vocabSize, true);
+    if (hostHead) add(observed.output, h, model.vocabSize, true);
   } else if (nominal !== undefined) {
     // Nominal K recipes model K-block projections. Mixed files can use
     // other types. Explicit repacking requires the real matrix directory.
@@ -119,35 +122,29 @@ export function cpuExecutionProfile(
     add(hidden, h, h, false);
     add(hidden, h, f, false);
     add(down, f, h, false);
-    if (only) {
+    if (finalBlock) {
       add(hidden, h, f, true);
       add(down, f, h, true);
-      add(hidden, h, model.vocabSize, true);
     }
+    if (hostHead) add(hidden, h, model.vocabSize, true);
   }
   return {
     source: observed ? 'directory' : matrices.size ? 'nominal' : 'attention-only',
     matrices: [...matrices.values()],
     attentionPerThread: 4 * Math.max(257 * d + 8192, numHeads * (d + 2) + 3 * d),
-    tiedOutput: only && model.tieWordEmbeddings && observed ? observed.output : null,
+    tiedOutput: hostHead && model.tieWordEmbeddings && observed ? observed.output : null,
     tiedBytes: weights.gguf?.inputBytes ?? 0,
     vocab: model.vocabSize,
   } as const;
 }
 export type CpuExecutionProfile = ReturnType<typeof cpuExecutionProfile>;
 
-/** ggml-cpu.c:3008–3255, ggml-cpu.cpp:166–184. At capacity, consider all
- * prompt widths up to the microbatch limit and one-token generation.
- * The CPU and BLAS backends each retain their largest work buffer.
- * Unknown dispatch gives a conditional minimum for these paths, using
- * one worker and the unrounded activation payload. Its component minima
- * may come from different kernels. No AMX or KleidiAI. */
-export function cpuExecution(
+function validCpuDispatch(
   profile: NonNullable<CpuExecutionProfile>,
   rows: number,
   dispatch?: CpuDispatch,
 ) {
-  if (!Number.isInteger(rows) || rows < 1 || rows > 512) return null;
+  if (!Number.isInteger(rows) || rows < 1 || rows > 512) return false;
   if (
     dispatch !== undefined &&
     (!dispatch ||
@@ -162,7 +159,22 @@ export function cpuExecution(
       profile.source === 'attention-only' ||
       (profile.source === 'nominal' && usesCpuRepack(dispatch.kernel)))
   )
-    return null;
+    return false;
+  return true;
+}
+
+/** ggml-cpu.c:3008–3255, ggml-cpu.cpp:166–184. At capacity, consider all
+ * prompt widths up to the microbatch limit and one-token generation.
+ * The CPU and BLAS backends each retain their largest work buffer.
+ * Unknown dispatch gives a conditional minimum for these paths, using
+ * one worker and the unrounded activation payload. Its component minima
+ * may come from different kernels. No AMX or KleidiAI. */
+export function cpuExecution(
+  profile: NonNullable<CpuExecutionProfile>,
+  rows: number,
+  dispatch?: CpuDispatch,
+) {
+  if (!validCpuDispatch(profile, rows, dispatch)) return null;
   const base = executionAt(profile, rows, dispatch);
   if (!base) return null;
   let best = base;
@@ -197,10 +209,37 @@ export function cpuExecution(
   } as const;
 }
 
+/** Actual CPU split for a single nonempty text microbatch. Unlike
+ * capacity planning, only this stage's thread count and gathered rows
+ * contribute. Retention across stages is accounted for by the caller.
+ * No BLAS, auxiliary backends or opportunistic GPU execution. */
+export function llamaCpuStage(
+  profile: NonNullable<CpuExecutionProfile>,
+  rows: number,
+  outputs: number,
+  dispatch: CpuDispatch,
+) {
+  if (
+    !Number.isInteger(outputs) ||
+    outputs < 0 ||
+    outputs > rows ||
+    dispatch?.blas !== false ||
+    profile.source !== 'directory' ||
+    !validCpuDispatch(profile, rows, dispatch)
+  )
+    return null;
+  const threads = rows > 1 ? dispatch.batchThreads : dispatch.decodeThreads;
+  const cost = executionAt(profile, rows, { ...dispatch, decodeThreads: threads }, outputs);
+  if (!cost) return null;
+  const { workerBytes, attentionBytes, matrixBytes } = cost;
+  return { threads, workerBytes, attentionBytes, matrixBytes };
+}
+
 function executionAt(
   profile: NonNullable<CpuExecutionProfile>,
   rows: number,
   dispatch?: CpuDispatch,
+  stageOutputs?: number,
 ) {
   const kernel = dispatch?.kernel ?? 'plain';
   let checkBlas = false;
@@ -225,13 +264,20 @@ function executionAt(
       }
       const raw = n * bytes;
       const conversion = packed || !dispatch ? raw : 64 * Math.ceil(raw / 64);
-      const op = conversion + (tiled ? 64 + 524288 * t : 0);
+      // ggml-cpu.c:2449–2457,3079–3088. An empty tiled node
+      // still reserves one task, plus the normal planner padding.
+      const op = conversion + (tiled ? 64 + 524288 * (n ? t : 1) : 0);
       matrixBytes = Math.max(matrixBytes, op);
       if (op > 0 && op + 64 * t > workerBytes) {
         workerBytes = op + 64 * t;
         checkBlas = !dispatch && n >= 32 && raw > 4 * m.input * m.output;
       }
     };
+    if (stageOutputs !== undefined) {
+      const count = m.gathered ? stageOutputs : rows;
+      price(count, batch);
+      continue;
+    }
     price(m.gathered ? 1 : rows, batch);
     // Below the BLAS threshold a prompt tail can run on CPU with more
     // threads than generation. Both backends retain their work buffers.

@@ -3,6 +3,10 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import {
+  evaluateLlamaMixedOffload,
+  type LlamaMixedSettings,
+} from '../../inference/llamaMixedExecution';
 import { inspectLlamaCudaArtifact } from '../../inference/llamaCudaArtifact';
 import { cudaCaptureState } from '../../inference/llamaCudaCapture';
 import {
@@ -384,4 +388,179 @@ test('occupancy callbacks cannot change the recorded context or future visit tim
   assert.equal(result.status, 'replayed');
   assert.equal(result.profile.request.context.context, 4096);
   assert.equal(result.trace.status, 'ok');
+});
+
+function mixedSetup(gpuLayers = 4) {
+  const { evidence, work } = setup();
+  const runtime = {
+    ...evidence.runtime,
+    deviceLayers: gpuLayers - 1,
+    deviceKv: undefined,
+    deviceAttention: undefined,
+    localKv: true,
+    localAttention: true,
+    opOffload: false,
+  };
+  const mixed = {
+    ...evidence,
+    context: { frontend: 'cli', fit: 'off', context: 4096 },
+    build: { ...evidence.build, graphs: false },
+    runtime,
+  } satisfies LlamaCudaEvidence;
+  const settings = {
+    gpuLayers,
+    loader: {
+      noHost: false,
+      repack: true,
+      kernel: 'neon-repack',
+      upload: { mode: 'mmap', pageBytes: 4096 },
+    },
+    cpu: { batchThreads: 4, decodeThreads: 2, blas: false },
+  } satisfies LlamaMixedSettings;
+  const run = (
+    changes: Partial<LlamaCudaEvidence> = {},
+    config: Partial<LlamaMixedSettings> = {},
+    tasks: Partial<LlamaCudaWorkload> = {},
+  ) =>
+    evaluateLlamaMixedOffload(
+      fixture(),
+      { ...mixed, ...changes },
+      { ...settings, ...config },
+      { ...work, ...tasks },
+    );
+  return { run, mixed, settings, runtime };
+}
+
+test('mixed replay requires proven block-local KV, attention and fixed placement', () => {
+  const { run, runtime, mixed } = mixedSetup();
+  assert.equal(run({ runtime: { ...runtime, opOffload: undefined } }).status, 'unknown');
+  for (const change of [
+    { opOffload: true },
+    { deviceLayers: 4 },
+    { deviceHead: false },
+    { localKv: false },
+    { localAttention: false },
+    { deviceAttention: true },
+  ]) {
+    assert.equal(run({ runtime: { ...runtime, ...change } }).status, 'outside-profile');
+  }
+  assert.equal(run({ build: { ...mixed.build, graphs: true } }).status, 'outside-profile');
+  assert.equal(
+    run({ context: { frontend: 'server', fit: 'off', parallel: 2 } }).status,
+    'outside-profile',
+  );
+  assert.equal(run({}, { gpuLayers: 0 }).status, 'outside-profile');
+  assert.equal(run({}, { gpuLayers: 5 }).status, 'outside-profile');
+  assert.equal(run({}, {}, { occupancy: undefined }).status, 'unknown');
+});
+
+test('head-only CUDA needs neither device attention occupancy nor device KV', () => {
+  const { run, mixed } = mixedSetup(1);
+  const result = run(
+    { build: { ...mixed.build, flash: false, vectorPairs: undefined } },
+    {},
+    { occupancy: undefined },
+  );
+  assert.equal(result.status, 'replayed');
+  assert.equal(result.load.weights.hostLayers, 4);
+  assert.equal(result.cache.deviceBytes, 0);
+  assert.equal(result.eventCount, 0);
+  assert.ok(result.stages.every((s) => s.copies.entries.length === 2));
+  assert.equal(result.stages[3].copies.transferBytes, 2 * 4 * 4096);
+  assert.equal(result.stages[3].copies.logitReadBytes, 4 * 4096);
+  assert.ok(result.load.weights.duplicatePayloadBytes > 0);
+});
+
+test('one CPU block retains prompt workspace through decode and separates aliases', () => {
+  const { run } = mixedSetup();
+  const prompt = Array.from({ length: 515 }, (_, i) => ({ slot: 0, output: i === 514 }));
+  const result = run(
+    {},
+    {},
+    { calls: [{ tokens: prompt }, { tokens: [{ slot: 0, output: true }] }] },
+  );
+  assert.equal(result.status, 'replayed');
+  assert.equal(result.dispatch.kernel, 'plain');
+  assert.equal(result.load.allocatedHostBytes, 0);
+  assert.equal(result.load.aliasesBytes, result.load.weights.hostBytes);
+  assert.equal(result.cache.hostRotation, 81920);
+  assert.equal(result.cache.deviceRotation, 3 * 81920);
+  assert.deepEqual(
+    result.stages.map((s) => s.tokens),
+    [512, 1, 512, 2, 2, 512, 3, 1],
+  );
+  assert.ok(
+    result.stages.slice(0, 3).every((s) => s.copies.transferBytes === 0 && s.cpuStage === null),
+  );
+  const [full, tail, decode] = result.stages.slice(5);
+  assert.equal(full.copies.logitReadBytes, 0);
+  assert.equal(full.copies.transferBytes, 2 * 4 * 4096 * 512 + 20 * 512 + 2 * 512 * 512);
+  assert.equal(full.retainedWorkerBytes, (512 * 14336 * 34) / 32 + 4 * 64);
+  assert.equal(decode.retainedWorkerBytes, full.retainedWorkerBytes);
+  assert.equal(tail.cpuStage?.threads, 4);
+  assert.equal(decode.cpuStage?.threads, 2);
+  assert.equal(
+    result.hostPeakBufferBytes,
+    Math.max(...result.stages.map((s) => s.hostBufferBytes)),
+  );
+  assert.equal(
+    result.devicePeakBytes,
+    Math.max(...result.stages.map((s) => s.deviceRetainedBytes)),
+  );
+  assert.ok(!('maxContext' in result));
+});
+
+test('repack input and CUDA staging belong to separate loader contexts', () => {
+  const { run, settings } = mixedSetup();
+  const loader = {
+    ...settings.loader,
+    noHost: true,
+    upload: { mode: 'none', host: 'pinned', setup: 'no-events' },
+  } as const;
+  const result = run({}, { loader });
+  assert.equal(result.status, 'replayed');
+  const { weights, cuda, stagingBytes, aliasesBytes, peakHostBufferBytes } = result.load;
+  assert.ok(cuda && cuda.peakStagingBytes > 0 && weights.repackReadBytes > 0);
+  assert.equal(result.dispatch.kernel, 'neon-repack');
+  assert.equal(aliasesBytes, 0);
+  assert.equal(stagingBytes, Math.max(weights.repackReadBytes, cuda.peakStagingBytes));
+  assert.equal(peakHostBufferBytes, weights.hostBytes + stagingBytes);
+  assert.equal(result.hostPeakBufferBytes, Math.max(peakHostBufferBytes, result.contextHostBytes));
+});
+
+test('mixed evidence is snapshotted before callbacks and mutable getters', () => {
+  const { run, mixed, settings } = mixedSetup();
+  let count = 0;
+  const context = {
+    ...mixed.context,
+    get microbatch() {
+      return count++ ? 1024 : 128;
+    },
+  };
+  const cpu = { ...settings.cpu };
+  const result = run(
+    { context },
+    { cpu },
+    {
+      occupancy: () => {
+        cpu.decodeThreads = 8;
+        return 2;
+      },
+    },
+  );
+  assert.equal(result.status, 'replayed');
+  assert.equal(result.profile.request.context.microbatch, 128);
+  assert.equal(result.stages[0].tokens, 128);
+  assert.equal(result.stages.at(-1)?.cpuStage?.threads, 2);
+});
+
+test('the AVX tiling switch remains independent of repack suppression', () => {
+  const { run, settings } = mixedSetup();
+  const loader = { ...settings.loader, kernel: 'avx2-repack' } as const;
+  assert.equal(run({}, { loader }).status, 'unknown');
+  for (const tiled of [true, false]) {
+    const result = run({}, { loader, cpu: { ...settings.cpu, tiled } });
+    assert.equal(result.status, 'replayed');
+    assert.equal(result.dispatch.kernel, tiled ? 'avx-tiled' : 'plain');
+  }
 });

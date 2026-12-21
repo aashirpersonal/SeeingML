@@ -3,6 +3,8 @@
 
 import { uniformAttention, type DenseArchitecture } from './cache';
 import { ggmlArena } from './ggmlArena';
+import { cudaProjectionTarget } from './llamaCudaMatrix';
+import { llamaSplitCopies } from './llamaCudaSplit';
 import { cudaKvAttention, type CudaKvBuild } from './llamaCudaKv';
 import { supportsLlamaPrompt } from './llamaGraph';
 import { traceLlamaGraphBuffers } from './llamaGraphSequence';
@@ -12,7 +14,10 @@ export interface LlamaGraphProfile {
   readonly model: DenseArchitecture;
   readonly precision: 'fp16' | 'q4' | 'q8';
   readonly cellsPerStream: number;
-  /** All decoder layers and the language head on this device, or CPU only.
+  /** With CUDA, the first hostLayers blocks run on CPU. Zero is full
+   * device execution. A CPU-only profile leaves this field unset. */
+  readonly hostLayers?: number;
+  /** Language head and remaining decoder layers on this device, or CPU only.
    * Set retention from the actual gate/up weights and fusion configuration. */
   readonly cuda: (CudaKvBuild & { readonly retainGateInput: boolean }) | null;
 }
@@ -72,6 +77,9 @@ function decoder(
   n: number,
   outputs: number,
   attentionBytes: number,
+  first = 0,
+  end = profile.model.layers,
+  prefix = false,
 ) {
   const { model, precision, cuda } = profile;
   const { hiddenDim: h, headDim, numKvHeads, intermediateSize, layers, vocabSize } = model;
@@ -92,7 +100,7 @@ function decoder(
     release(input);
     return product;
   }
-  for (let layer = 0; layer < layers; layer++) {
+  for (let layer = first; layer < end; layer++) {
     const last = layer === layers - 1;
     const scratch = normScratch();
     const norm = allocate(hidden);
@@ -150,10 +158,56 @@ function decoder(
     release(glu);
     release(sum);
   }
+  // At a host boundary the down output and the residual are both
+  // copied, then added by the receiving device. No host logits.
+  if (prefix) return null;
   // Final RMS and MUL reuse the residual. Both the embedding and logits
   // are graph outputs. The last two scratch lifetimes include the head.
   normScratch();
   return allocate(4 * vocabSize * outputs).offset;
+}
+
+// The scheduler inserts all incoming copies before executing the
+// receiving split. ADD aliases its first input, releasing the second.
+function deviceSuffix(
+  arena: Arena,
+  profile: LlamaGraphProfile,
+  shape: Shape,
+  attentionBytes: number,
+) {
+  const { model, hostLayers = 0 } = profile;
+  const {
+    tokens,
+    outputs,
+    maskShape: [width, , , groups],
+    rows,
+  } = shape;
+  const { entries } = llamaSplitCopies(
+    model,
+    model.layers - hostLayers + 1,
+    { tokens, outputs, maskBytes: 2 * width * tokens, indexBytes: 4 * rows * groups },
+    true,
+  );
+  const [residual, branch, positions, keys, values, mask, ...selection] = entries.map((e) =>
+    arena.allocate(e.bytes),
+  );
+  arena.release(branch);
+  if (hostLayers === model.layers) {
+    // Head only. One conversion scratch allocation, even with no outputs.
+    arena.allocate(9 * 512 * Math.ceil(model.hiddenDim / 512));
+    return arena.allocate(4 * model.vocabSize * outputs).offset;
+  }
+  const list = rows ? selection[0] : null;
+  const selector = selection[rows ? 1 : 0];
+  return decoder(
+    arena,
+    { residual, positions, keys, values, mask, list, selector },
+    profile,
+    tokens,
+    outputs,
+    attentionBytes,
+    hostLayers,
+  );
 }
 
 /** Conditional isolated GGML reservation at 7b923e60. Three-branch text
@@ -163,7 +217,7 @@ function decoder(
  * Quantized caches use both default rotations. Excludes resident tensors,
  * output staging and execution pools. No inference of backend support. */
 export function llamaGraphReservation(profile: LlamaGraphProfile, shape: Shape) {
-  const { model, precision, cellsPerStream, cuda } = profile;
+  const { model, precision, cellsPerStream, cuda, hostLayers = 0 } = profile;
   const {
     tokens: n,
     outputs,
@@ -174,6 +228,15 @@ export function llamaGraphReservation(profile: LlamaGraphProfile, shape: Shape) 
   const maskBytes = 2 * n * width;
   const indexBytes = 4 * rows * groups;
   if (
+    !Number.isInteger(hostLayers) ||
+    hostLayers < 0 ||
+    hostLayers > model.layers ||
+    (hostLayers > 0 &&
+      (!cuda ||
+        model.llamaGraph !== 'llama' ||
+        !cudaProjectionTarget(cuda.cc) ||
+        cuda.compiled !== cuda.cc ||
+        cuda.cc < 80)) ||
     !uniformAttention(model) ||
     (model.llamaGraph !== 'llama' && model.llamaGraph !== 'qwen2') ||
     !supportsLlamaPrompt(model, {}, precision) ||
@@ -206,8 +269,11 @@ export function llamaGraphReservation(profile: LlamaGraphProfile, shape: Shape) 
     (cuda !== null && (cuda?.compiled < 75 || typeof cuda?.retainGateInput !== 'boolean'))
   )
     return null;
-  const attention = cuda ? cudaKvAttention(model, precision, cuda, cellsPerStream, shape) : null;
-  if (cuda && !attention) return null;
+  const hasDeviceAttention = cuda && hostLayers < model.layers;
+  const attention = hasDeviceAttention
+    ? cudaKvAttention(model, precision, cuda, cellsPerStream, shape)
+    : null;
+  if (hasDeviceAttention && !attention) return null;
   const attentionBytes = attention?.allocationBytes ?? 4 * n * model.hiddenDim;
   // Check actual arena offsets as they are assigned. Even individually
   // exact byte counts can overflow when a large mask and logits coexist.
@@ -222,19 +288,35 @@ export function llamaGraphReservation(profile: LlamaGraphProfile, shape: Shape) 
         maskBytes,
         indexBytes,
         outputs,
-        a === device ? 'device' : device ? 'host' : 'cpu',
+        a === device ? 'device' : device && !hostLayers ? 'host' : 'cpu',
       );
     const hostInputs = input(host);
+    if (hostLayers)
+      decoder(
+        host,
+        hostInputs,
+        { ...profile, cuda: null },
+        n,
+        outputs,
+        4 * n * model.hiddenDim,
+        0,
+        hostLayers,
+        true,
+      );
     // ggml-cuda.cu limits the CUDA_Host chunk to 4 GiB.
     if (device && host.peakBytes > 2 ** 32) return null;
-    const isolatedLogitOffset = decoder(
-      device ?? host,
-      device ? input(device) : hostInputs,
-      profile,
-      n,
-      outputs,
-      attentionBytes,
-    );
+    const isolatedLogitOffset =
+      device && hostLayers
+        ? deviceSuffix(device, profile, shape, attentionBytes)
+        : decoder(
+            device ?? host,
+            device ? input(device) : hostInputs,
+            profile,
+            n,
+            outputs,
+            attentionBytes,
+          );
+    if (isolatedLogitOffset === null) return null;
     const isolatedBytes = device ? [device.peakBytes, host.peakBytes] : [host.peakBytes];
     const inputs = {
       tokens: n,
@@ -259,7 +341,7 @@ export function llamaCudaBindings(
   profile: LlamaGraphProfile,
   layout: NonNullable<ReturnType<typeof llamaGraphReservation>>['inputs'],
 ) {
-  if (!profile.cuda) throw new RangeError('Expected CUDA layout');
+  if (!profile.cuda || profile.hostLayers) throw new RangeError('Expected full CUDA layout');
   const { tokens, maskBytes, indexBytes, outputs, attentionBytes } = layout;
   const offsets: number[] = [];
   const arena = ggmlArena(128);

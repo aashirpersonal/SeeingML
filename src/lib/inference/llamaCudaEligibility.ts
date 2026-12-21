@@ -7,6 +7,7 @@ import {
   isInspectedLlamaArtifact,
   type LlamaArtifactId,
 } from './llamaCudaArtifact';
+import { llamaLayerSplit } from './llamaCudaSplit';
 import { cudaProjectionTarget } from './llamaCudaMatrix';
 import type { CudaPoolPolicy } from './llamaCudaPool';
 import {
@@ -64,7 +65,13 @@ interface Runtime {
   readonly cudaBackends?: number;
   readonly streams?: number;
   readonly hostLookup?: boolean;
+  /** Actual number of device transformer blocks, excluding the head. */
   readonly deviceLayers?: number;
+  /** Partial offload requires local KV and attention on every block,
+   * including the CPU prefix, with opportunistic migration disabled. */
+  readonly localKv?: boolean;
+  readonly localAttention?: boolean;
+  readonly opOffload?: boolean;
   readonly deviceHead?: boolean;
   readonly deviceKv?: boolean;
   /** Confirm final FA placement even when forced and thus not probed. */
@@ -146,7 +153,11 @@ function resolveDevice({ device, build, environment: env, bindings }: LlamaCudaE
   };
 }
 
-function checkPlacement(artifact: Extract<Artifact, { status: 'candidate' }>, runtime?: Runtime) {
+function checkPlacement(
+  artifact: Extract<Artifact, { status: 'candidate' }>,
+  hostLayers: number,
+  runtime?: Runtime,
+) {
   const id = runtime?.loaded;
   if (!id) return absent('loaded-artifact');
   for (const key of ['repoId', 'revision', 'filename', 'fileSize'] as const) {
@@ -154,19 +165,22 @@ function checkPlacement(artifact: Extract<Artifact, { status: 'candidate' }>, ru
   }
   if (!runtime.split) return absent('split-mode');
   if (runtime.split !== 'none' && runtime.split !== 'layer') return outside('split-mode');
-  for (const key of [
-    'standardDecoder',
-    'hostLookup',
-    'deviceHead',
-    'deviceKv',
-    'deviceAttention',
-  ] as const) {
+  if (hostLayers) {
+    if (runtime.opOffload === undefined) return absent('operation-offload');
+    if (runtime.opOffload !== false) return outside('operation-offload');
+    if (runtime.deviceKv || runtime.deviceAttention) return outside('placement-conflict');
+  }
+  const local = hostLayers
+    ? (['localKv', 'localAttention'] as const)
+    : (['deviceKv', 'deviceAttention'] as const);
+  for (const key of ['standardDecoder', 'hostLookup', 'deviceHead', ...local] as const) {
     if (runtime[key] === undefined) return absent(key);
     if (runtime[key] !== true) return outside(key);
   }
   for (const key of ['physicalDevices', 'cudaBackends', 'streams', 'deviceLayers'] as const) {
     if (runtime[key] === undefined) return absent(key);
-    if (runtime[key] !== (key === 'deviceLayers' ? artifact.model.layers : 1)) return outside(key);
+    if (runtime[key] !== (key === 'deviceLayers' ? artifact.model.layers - hostLayers : 1))
+      return outside(key);
   }
   return null;
 }
@@ -175,10 +189,32 @@ function checkPlacement(artifact: Extract<Artifact, { status: 'candidate' }>, ru
  * decision says nothing about available memory, speed, or other paths
  * that llama.cpp may choose for an excluded setup. */
 export function resolveLlamaCudaProfile(artifact: Artifact, evidence: LlamaCudaEvidence) {
+  return checkedProfile(artifact, evidence, 0);
+}
+
+/** Select the partial profile explicitly. Existing full-device
+ * callers never inherit an unverified placement. */
+export function resolveLlamaMixedProfile(
+  artifact: Artifact,
+  evidence: LlamaCudaEvidence,
+  gpuLayers: number,
+) {
+  if (artifact.status !== 'candidate') return artifact;
+  if (!isInspectedLlamaArtifact(artifact)) return absent('artifact-mismatch');
+  if (!Number.isInteger(gpuLayers) || gpuLayers < 1 || gpuLayers > artifact.model.layers)
+    return outside('partial-layer-count');
+  return checkedProfile(
+    artifact,
+    evidence,
+    llamaLayerSplit(artifact.model.layers, gpuLayers).hostLayers,
+  );
+}
+
+function checkedProfile(artifact: Artifact, evidence: LlamaCudaEvidence, hostLayers: number) {
   if (artifact.status !== 'candidate') return artifact;
   if (!isInspectedLlamaArtifact(artifact)) return absent('artifact-mismatch');
   try {
-    return resolveProfile(artifact, evidence);
+    return resolveProfile(artifact, evidence, hostLayers);
   } catch (error) {
     if (error instanceof RangeError)
       return { status: 'unknown' as const, reason: 'invalid-evidence', detail: error.message };
@@ -189,9 +225,28 @@ export function resolveLlamaCudaProfile(artifact: Artifact, evidence: LlamaCudaE
 function resolveProfile(
   artifact: Extract<Artifact, { status: 'candidate' }>,
   evidence: LlamaCudaEvidence,
+  hostLayers: number,
 ) {
   const { model } = artifact;
-  const { context, attention, runtime } = evidence;
+  // Read each effective setting once. The resolved request must use
+  // the same context and probe flags that passed these checks.
+  const source = { ...evidence };
+  if (!source.context || !source.attention) return absent('context-settings');
+  const context = { ...source.context };
+  const attention = { ...source.attention };
+  const runtime = source.runtime ? { ...source.runtime } : undefined;
+  const buildSettings = source.build ? { ...source.build } : undefined;
+  if (buildSettings?.vectorPairs) buildSettings.vectorPairs = { ...buildSettings.vectorPairs };
+  evidence = {
+    ...source,
+    context,
+    attention,
+    runtime,
+    build: buildSettings,
+    device: source.device ? { ...source.device } : undefined,
+    environment: source.environment ? { ...source.environment } : undefined,
+  };
+
   const resolved = llamaContext({ ...context, trainingContext: model.maxContext });
   if (!resolved || resolved.batchTokens < 2) return outside('context');
   if (runtime?.split === 'tensor') return outside('split-mode');
@@ -216,17 +271,23 @@ function resolveProfile(
   if (fa.empty) return absent('empty-probe');
   if (!fa.flash) return outside('flash-disabled');
   if (attention.key !== attention.value) return outside('mixed-cache');
-  const placement = checkPlacement(artifact, runtime);
+  if (hostLayers && (resolved.slots !== 1 || resolved.microbatchTokens > 512 || fa.indexed))
+    return outside('mixed-context');
+  const placement = checkPlacement(artifact, hostLayers, runtime);
   if (placement) return placement;
   const profile = resolveDevice(evidence);
   if (profile.status !== 'resolved') return profile;
   const { env, build, graphs, device, policy } = profile;
-  if (build.flash === false) return outside('attention-build');
-  if (build.flash === undefined || build.vectorPairs?.fp16 === undefined)
-    return absent('attention-build');
-  if (!build.vectorPairs.fp16) return outside('attention-build');
+  if (hostLayers && graphs !== 'disabled') return outside('mixed-graphs');
   const precision = attention.key;
-  const quantPair = build.vectorPairs[precision];
+  const deviceAttention = hostLayers < model.layers;
+  const quantPair = deviceAttention ? build.vectorPairs?.[precision] : false;
+  if (deviceAttention) {
+    if (build.flash === false || build.vectorPairs?.fp16 === false)
+      return outside('attention-build');
+    if (build.flash === undefined || build.vectorPairs?.fp16 === undefined)
+      return absent('attention-build');
+  }
   if (typeof quantPair !== 'boolean') return absent('vector-pair');
   const quantized = precision !== 'fp16';
   if (quantized && runtime?.rotation === undefined) return absent('model-rotation');
@@ -243,7 +304,8 @@ function resolveProfile(
   // ordinary dense context. They allocate no decoder backing.
   const probes = 3 + Number(fa.faChecked) + Number(fa.rowChecked);
   const request = {
-    context: { ...context },
+    context,
+    hostLayers,
     precision,
     device,
     graphs,
@@ -272,9 +334,17 @@ export function evaluateLlamaCudaSlots(
 ) {
   const profile = resolveLlamaCudaProfile(artifact, evidence);
   if (profile.status !== 'resolved') return profile;
+  return replayResolvedLlamaSlots(profile, work, budgetBytes);
+}
+
+export function replayResolvedLlamaSlots(
+  profile: Extract<ReturnType<typeof resolveLlamaCudaProfile>, { status: 'resolved' }>,
+  work: LlamaCudaWorkload,
+  budgetBytes?: number,
+) {
   const { request, policy, model } = profile;
   const { occupancy, calls, warmup } = work;
-  if (!occupancy) return absent('occupancy');
+  if (!occupancy && request.hostLayers !== model.layers) return absent('occupancy');
   if (request.graphs !== 'disabled' && work.clock === undefined) return absent('graph-timing');
   const clock = work.clock === 'no-expiry' ? undefined : work.clock;
   if (clock?.probesUs && clock.probesUs.length !== profile.probes) return absent('probe-times');
@@ -288,7 +358,7 @@ export function evaluateLlamaCudaSlots(
         warmup,
         clock,
         activeBlocksPerSm: (s, i) => {
-          const blocks = occupancy(s, i);
+          const blocks = occupancy?.(s, i);
           if (blocks === undefined) throw missing;
           return blocks;
         },
