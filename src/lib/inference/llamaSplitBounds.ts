@@ -34,6 +34,11 @@ export function llamaPrefixBounds(
   )
     return null;
   const cache = llamaCacheLayout(model, precision);
+  // Keep the operation order of the one-card planner at half-byte ties.
+  const prefixBytes = (k: number) =>
+    budgets.length === 1 && !weights.gguf
+      ? Math.round((repeating * k) / model.layers)
+      : prefix(model.layers, k);
   const available = budgets.reduce((sum, b) => sum + b.usableBytes, 0);
   return (length: number) => {
     const perBlock = cache.perLayerAt(length);
@@ -49,16 +54,15 @@ export function llamaPrefixBounds(
       // Host workspace can decrease when the first CPU block disables
       // pipelining. Only these monotone terms can end the prefix scan.
       hostOverflow: (k: number) =>
-        input + prefix(model.layers, k) + (k ? shared : 0) + cache.hostTables + k * perBlock >
-        hostBytes,
-      gpuOverflow: (k: number) =>
+        input + prefixBytes(k) + (k ? shared : 0) + cache.hostTables + k * perBlock > hostBytes,
+      gpuOverflow: (k: number, usableBytes = available) =>
         repeating -
-          prefix(model.layers, k) +
+          prefixBytes(k) +
           output +
           shared +
           allowance +
           (model.layers - k) * (perBlock + cache.paddingPerLayer) >
-        available,
+        usableBytes,
     };
   };
 }

@@ -25,6 +25,7 @@ import {
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
 import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
+import { searchLlamaGpuGroups } from '../inference/llamaGpuGroups';
 import { planDenseDevices, planPreloadDevices, maximizeLlamaSplit, layerSplitUnits, llamaBackendIssue, llamaSplitIssue, tensorIssue, type DevicePlan, type PreloadPlacement } from '../inference/devicePlan';
 import { uniformAttention, ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
@@ -4980,6 +4981,31 @@ function splitDevices(slots: SplitSetup['slots'], nominal: boolean) {
     devices.push({ slotIndex: devices.length, gpu, rawVramGB: gpu.vramGB, osReserveGB, bandwidthGBs });
   }
   return devices;
+}
+
+/** Nominal subset search uses the same catalog, geometry and budget checks
+ * as ordered placement. Slot ordinals refer to the original, unmasked rig. */
+export function planGpuSubset(
+  model: ModelPreset, setup: Omit<SplitSetup, 'contextLength'>, allowCpu: boolean,
+  forceAll: boolean, contextLength?: number,
+) {
+  const { slots, hostRamGB, usableHostGiB, quantId, kvPrecisionId } = setup;
+  const unsupported = { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  if (slots.length < 2 || llamaBackendIssue(slots.length) ||
+      model.layers > 256 || model.hiddenDim < 512 ||
+      !Number.isSafeInteger(model.layers) || model.layers < 1 ||
+      !Number.isFinite(hostRamGB) || hostRamGB <= 0 || usableHostGiB === null ||
+      usableHostGiB < 0 || usableHostGiB > hostRamGB || !Number.isSafeInteger(Math.floor(usableHostGiB * GIB)) ||
+      !validPreloadModel(model, { ...setup, hostLayers: 0, contextLength: contextLength ?? 256 }))
+    return unsupported;
+  const devices = splitDevices(slots, true);
+  if (!devices) return unsupported;
+  const ceilingTokens = Math.min(2_097_152, model.maxContext);
+  const result = searchLlamaGpuGroups({
+    model, devices, engine: getInferenceEngine('llamacpp'), precision: kvPrecisionId,
+    hostGiB: usableHostGiB, weights: computeInferenceWeightBuckets(model, quantId), forceAll, allowCpu,
+  }, ceilingTokens, contextLength);
+  return result ? { ...result, ceilingTokens } : unsupported;
 }
 
 /** A separate optimization over every selected device. The current prompt

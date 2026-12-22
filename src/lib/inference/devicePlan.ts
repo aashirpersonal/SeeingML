@@ -204,6 +204,12 @@ export function planDenseDevices(req: Request): DevicePlan | null {
   return evaluateSplit(req, true);
 }
 
+/** A feasibility probe must not compute or publish a command-specific inverse. */
+export function fitsLlamaSplit(req: Request) {
+  const plan = evaluateSplit({ ...req, repairLayerSplit: true }, false);
+  return !!plan && plan.status !== 'oom';
+}
+
 /** Check each proposed split in increasing CPU-prefix order. A different
  * layer can change quantization, padding or ownership of the output, so
  * feasibility need not be monotone. Only solve context for the chosen split. */

@@ -38,6 +38,7 @@ import {
   getRecipeConfigKey,
   resolveRigTopology,
   simulateRigRun,
+  supportsOrderedCudaRig,
   type OffloadMode,
   type ResolvedGpuSlot,
   type ResolvedRigTopology,
@@ -658,6 +659,8 @@ function isResidentFit(sim: RigSimulationResult): boolean {
   if (sim.resolvedOffloadMode === 'cpu_only') {
     return false;
   }
+  // Even a small repeating block on the host changes the execution mode.
+  if (sim.model.gguf && sim.offloadLayersUsed > 0) return false;
   const ram = getRamOffloadGB(sim);
   return ram <= 0.05 && ssd <= 0.05;
 }
@@ -725,7 +728,7 @@ function formatPlacementSummary(sim: RigSimulationResult): string {
   }
   if (sim.resolvedOffloadMode === 'vram_only') {
     if (sim.fastSubsetActive && sim.usedSlotIndices.length === 1) {
-      return `pinned to fastest GPU (slot ${sim.usedSlotIndices[0]})`;
+      return `pinned to GPU (slot ${sim.usedSlotIndices[0]})`;
     }
     if (sim.parallelismMode === 'tensor_parallel') {
       return `across ${sim.usedSlotIndices.length} GPUs via Tensor Parallel`;
@@ -807,10 +810,12 @@ export function buildWhyItWon(
 }
 
 // Use the same placement in search, ranking and the fallback diagnostic.
-// The fixed GGUF path has no multi-device CPU spill model yet.
+// Fixed files can use a CPU prefix on a supported discrete CUDA rig.
+// Keep other multi-device backends on their existing resident policy.
 function initialOffloadMode(topology: ResolvedRigTopology, model: ModelPreset): OffloadMode {
   if (topology.isCpuOnlyRig) return 'cpu_only';
-  if (topology.isUnifiedRig || (model.gguf && topology.activeGpuSlots.length > 1))
+  if (topology.isUnifiedRig) return 'vram_only';
+  if (model.gguf && topology.activeGpuSlots.length > 1 && !supportsOrderedCudaRig(topology))
     return 'vram_only';
   return 'auto';
 }
@@ -1170,6 +1175,7 @@ export function solveOptimalRecipes(
               if (
                 sim &&
                 kvPrecisionId === highestKv &&
+                (!model.gguf || isResidentFit(sim)) &&
                 sim.maxSafeContextTokens >= model.maxContext &&
                 sim.kvCacheGB < sim.totalWeightsGB * 0.1
               ) {
@@ -1591,7 +1597,7 @@ function formatFittingRuntimeReason(
     if (sim.fastSubsetActive && sim.usedSlotIndices.length === 1) {
       const slotName =
         sim.slotAllocations.find((a) => a.slotIndex === sim.usedSlotIndices[0])?.gpuName ??
-        'fastest GPU';
+        'the selected GPU';
       return sim.singleLlama
         ? `GPU layers on ${slotName} with ${sim.requiredHostRamGB} GiB in host RAM`
         : `Fits 100% on ${slotName} with ${quant} kernels${wrapperNote}`;
@@ -2443,7 +2449,9 @@ export function rankModelsForRig(
     const effPrompt = Math.min(promptTokens, effContext);
 
     // Quick O(1) lower-bound footprint prune before any full simulation
-    const minWeightsEstGB = (model.totalParamsB * 2.9) / 8.59; // ~IQ2_S lower bound in GiB
+    const minWeightsEstGB = model.gguf
+      ? model.gguf.payloadBytes / GIB
+      : (model.totalParamsB * 2.9) / 8.59; // ~IQ2_S lower bound in GiB
     const maxReachableMemoryGB = topology.isCpuOnlyRig
       ? usableRam + (model.sparseTableParamsB || model.pleParamsB || model.offloadableTableGB ? (model.offloadableTableGB ?? ((model.sparseTableParamsB ?? model.pleParamsB ?? 0) * 0.5)) : 0)
       : topology.isUnifiedRig

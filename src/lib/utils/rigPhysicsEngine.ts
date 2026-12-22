@@ -60,6 +60,7 @@ import {
   planPreloadCapacity,
   planPreloadSplit,
   planSplitLimit,
+  planGpuSubset,
   round1,
   round2,
   round3,
@@ -1335,6 +1336,32 @@ function packWorkloadFastestFirst(
   };
 }
 
+/** Preserve the selected ordinals and leave excluded slots at zero. A
+ * multi-card plan gets its exact shares and rates in applyDevicePlan. */
+function selectedCudaPlacement(
+  slots: readonly ResolvedGpuSlot[], indices: readonly number[],
+): PackedPlacement {
+  const usedSlots = slots.filter(s => indices.includes(s.slotIndex));
+  const excludedSlots = slots.filter(s => !indices.includes(s.slotIndex));
+  const single = usedSlots.length === 1;
+  const allocations = slots.map(s => {
+    const isUsed = indices.includes(s.slotIndex);
+    const weightShare = Number(single && isUsed);
+    return {
+      slotIndex: s.slotIndex, gpuId: s.gpu.id, gpuName: s.gpu.shortName, allocatedGB: 0,
+      usableVramGB: s.usableVramGB, utilizationPct: 0, weightShare, tensorSplitPct: weightShare * 100,
+      bandwidthGBs: s.bandwidthGBs, effectiveLinkBwGBs: s.effectiveLinkBwGBs, isUsed,
+    };
+  });
+  const bandwidth = single ? usedSlots[0].bandwidthGBs : 0;
+  return {
+    usedSlots, excludedSlots, fastSubsetActive: excludedSlots.length > 0, allocations,
+    tensorSplitPcts: allocations.map(s => s.tensorSplitPct), tensorSplitArg: null,
+    rawHarmonicBwGBs: round1(bandwidth),
+    effectiveHarmonicBwGiBs: round1(bandwidth * GB_TO_GIB * BASE_GPU_STREAM_EFFICIENCY),
+  };
+}
+
 /** Preserve slot identity, including idle slots, when converting the exact
  * rank ledger into the older Lab view and bandwidth inputs. */
 function applyDevicePlan(placement: PackedPlacement, plan: DevicePlan): PackedPlacement {
@@ -1914,7 +1941,7 @@ export function buildRigCliCommand(opts: {
       : '';
   const fastSubsetComment =
     excludedSlotIndices.length > 0
-      ? `# Fast-subset mode: pinned to GPU ${usedSlotIndices.join(',')} to avoid slower GPU slowdown\n`
+      ? `# Fast-subset mode: pinned to GPU ${usedSlotIndices.join(',')} in original slot order\n`
       : '';
 
   // 1. Basalt (Blackwell Strata-derived C++ engine)
@@ -3155,19 +3182,28 @@ export function getRecipeConfigKey(sim: RigSimulationResult): string {
   ].join('|');
 }
 
-function orderedSplitRig(rig: RigSpec, config: RigRunConfig) {
+/** Shared hardware gate for ordered nominal plans and file-backed Lab search. */
+export function supportsOrderedCudaRig(topology: ResolvedRigTopology) {
+  const { rig, activeGpuSlots, osSpec, engineEligibility } = topology;
+  const eligibility = engineEligibility.llamacpp;
+  return activeGpuSlots.length >= 2 && activeGpuSlots.length <= 15 &&
+    activeGpuSlots.length === rig.gpus.length &&
+    topology.backendMode === 'cuda' && eligibility.eligible && eligibility.fullMultiGpuSpanEligible &&
+    osSpec.id === rig.osEnv && rig.osEnv !== 'macos_metal' &&
+    Number.isFinite(rig.hostRamGB) && rig.hostRamGB >= 4 &&
+    activeGpuSlots.every(({ gpu }, i) => gpu.id !== 'custom' && gpu.id === rig.gpus[i].gpuId &&
+      rig.gpus[i].customVramGB === undefined);
+}
+
+function orderedSplitRig(rig: RigSpec, config: RigRunConfig, resolved?: ResolvedRigTopology) {
   const mode = config.offloadMode ?? 'auto';
   if (rig.gpus.length < 2 || rig.gpus.length > 15 ||
       Array.from(rig.gpus).some((slot) => !slot || slot.customVramGB !== undefined) ||
       config.engineId !== 'llamacpp' || (config.batchSize ?? 1) !== 1 || config.kvStreaming ||
       (config.speculativeMode ?? 'off') !== 'off' ||
       !['auto', 'vram_only', 'layer_offload', 'cpu_only'].includes(mode)) return null;
-  const topology = resolveRigTopology(rig);
-  const eligibility = topology.engineEligibility.llamacpp;
-  if (topology.osSpec.id !== rig.osEnv || rig.osEnv === 'macos_metal' ||
-      topology.backendMode !== 'cuda' || !eligibility.eligible || !eligibility.fullMultiGpuSpanEligible ||
-      topology.activeGpuSlots.length !== rig.gpus.length ||
-      !Number.isFinite(rig.hostRamGB) || rig.hostRamGB < 4) return null;
+  const topology = resolved ?? resolveRigTopology(rig);
+  if (!supportsOrderedCudaRig(topology)) return null;
   return {
     slots: rig.gpus.map(({gpuId}, i) => ({
       gpuId, bandwidthGBs: topology.slots[i].bandwidthGBs, osReserveGB: topology.slots[i].osReserveGB,
@@ -3191,6 +3227,25 @@ export function simulateSplitLimit(
       (config.offloadMode === 'vram_only' && hostLayers !== 0))
     return { status: 'unavailable', reason: 'unsupported-profile' } as const;
   return planSplitLimit(model, setup, hostLayers, request);
+}
+
+function gpuSubset(
+  rig: RigSpec, model: ModelPreset, config: RigRunConfig, topology?: ResolvedRigTopology,
+  contextLength?: number,
+) {
+  const setup = orderedSplitRig(rig, config, topology);
+  if (!setup || config.offloadMode === 'cpu_only' ||
+      rig.gpus.some(({ customBandwidthGBs: bw }) =>
+        bw !== undefined && (!Number.isFinite(bw) || bw <= 0)))
+    return { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  return planGpuSubset(model, setup, config.offloadMode !== 'vram_only', !!config.forceAllGpus, contextLength);
+}
+
+/** Best nominal length over eligible nonempty ordered GPU groups. Unlike
+ * simulateSplitLimit, idle slots are allowed unless forceAllGpus is set.
+ * Re-simulate this length to obtain the selected launch and its fixed limit. */
+export function simulateGpuSubsetLimit(rig: RigSpec, model: ModelPreset, config: RigRunConfig) {
+  return gpuSubset(rig, model, config);
 }
 
 /** Resolve nominal topology for compatibility only. Never sort the cards by speed
@@ -3514,10 +3569,27 @@ export function simulateRigRun(
         utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
       }
     : null;
-  let mixedPlan = !splitRequest ? null
-    : resolvedOffloadMode === 'cpu_only' ? planDenseDevices({ ...splitRequest, hostLayers: model.layers })
-    : resolvedOffloadMode === 'layer_offload' ? autoLlamaSplit(splitRequest, forceAllGpus)
+  const selection = splitRequest && !forceAllGpus && requestedOffloadMode !== 'cpu_only'
+    ? gpuSubset(rig, model, { ...config, batchSize, speculativeMode: effectiveSpecMode }, topology, contextLength)
     : null;
+  const chosen = selection?.status === 'planned' ? selection : null;
+  // An exhausted GPU search says nothing about the whole-host command.
+  // Try it explicitly before falling back to a failed GPU diagnosis.
+  const hostFallback = selection?.status === 'infeasible' && splitRequest &&
+      requestedOffloadMode !== 'vram_only'
+    ? planDenseDevices({ ...splitRequest, hostLayers: model.layers }) : null;
+  let mixedPlan: DevicePlan | null = null;
+  if (chosen) {
+    if ('devices' in chosen.plan) mixedPlan = chosen.plan;
+    else singleLlama = chosen.plan;
+  } else if (hostFallback && hostFallback.status !== 'oom') {
+    mixedPlan = hostFallback;
+  } else if (splitRequest) {
+    if (resolvedOffloadMode === 'cpu_only')
+      mixedPlan = planDenseDevices({ ...splitRequest, hostLayers: model.layers });
+    else if (resolvedOffloadMode === 'layer_offload')
+      mixedPlan = autoLlamaSplit(splitRequest, forceAllGpus);
+  }
 
   // 6. Memory Tiering & Packing
   let offloadedTableGB = 0;
@@ -3596,7 +3668,16 @@ export function simulateRigRun(
       engine, config.gpuMemUtil, true, false, topology.backendDecodeEfficiency);
   };
 
-  if (mixedPlan) {
+  if (chosen) {
+    const plan = chosen.plan;
+    offloadLayersUsed = plan.hostLayers;
+    resolvedOffloadMode = plan.hostLayers ? 'layer_offload' : 'vram_only';
+    coldExpertsGB = 'gpuLayers' in plan
+      ? (plan.host.weightsBytes - plan.inputBytes) / GIB
+      : (buckets.gguf?.blockOffsets[plan.hostLayers] ??
+          Math.round(buckets.transformerLayersGB * GIB * plan.hostLayers / model.layers)) / GIB;
+    placement = selectedCudaPlacement(topology.activeGpuSlots, chosen.slotIndices);
+  } else if (mixedPlan) {
     placement = packSplit(mixedPlan);
   } else if (resolvedOffloadMode === 'cpu_only') {
     offloadLayersUsed = singleLlama?.hostLayers ?? 0;
@@ -3896,7 +3977,7 @@ export function simulateRigRun(
 
   // The preliminary pooled estimate can hide a local overflow, including
   // a fast subset that only appeared to fit. Never relax a VRAM-only pin.
-  if (splitRequest && !mixedPlan && requestedOffloadMode === 'auto' && resolvedOffloadMode === 'vram_only') {
+  if (splitRequest && !chosen && !mixedPlan && requestedOffloadMode === 'auto' && resolvedOffloadMode === 'vram_only') {
     const selected = placement.usedSlots;
     const proposed = selected.length === 1 ? planOne(selected[0], 0)
       : planDenseDevices({ ...splitRequest, devices: selected });
@@ -3917,8 +3998,14 @@ export function simulateRigRun(
     const usedNames = usedSlots.map((s) => s.gpu.shortName).join(' + ');
     const excludedNames = excludedSlots.map((s) => s.gpu.shortName).join(', ');
     advisories.push(
-      `Fast-subset dominance: workload (${round1(gpuWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB)} GB) fits on ${usedNames} alone. Adding slower ${excludedNames} hurts decode throughput via bandwidth dilution and pipeline hops; set forceAllGpus to override.`,
+      chosen
+        ? `Fast-subset mode uses ${usedNames} and leaves ${excludedNames} idle. The plan minimizes CPU layers, then GPU count. Bandwidth breaks ties. Using fewer GPUs can leave less headroom. Actual speed depends on the workload and links.`
+        : `Fast-subset mode selects ${usedNames} and leaves ${excludedNames} idle. Compare with all GPUs to estimate the effect on speed.`,
     );
+  }
+
+  if (chosen && excludedSlots.length) {
+    advisories.push('The launch assumes the rig matches the original CUDA device order. Check the visibility mask before running it.');
   }
 
   // Check if selected engine is compatible with the actually used GPU subset
@@ -3955,7 +4042,7 @@ export function simulateRigRun(
       if (attentionIssue) break;
     }
   }
-  const splitIssue = unitIssue ?? attentionIssue ?? (model.gguf && !mixedPlan &&
+  const splitIssue = unitIssue ?? attentionIssue ?? (model.gguf && !mixedPlan && !singleLlama &&
     (topology.isDistributedCpuCluster || (usedSlots.length > 1 && (topology.isUnifiedRig ||
      resolvedOffloadMode !== 'vram_only' || usedSlots.length > model.layers + 1)) ||
      (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
@@ -4037,6 +4124,10 @@ export function simulateRigRun(
   const primaryHostDmaBwGBs = round2(Math.min(topology.effectiveHostRamBwGBs, maxUsedLinkBw));
   const peerLink = computeInterGpuPeerLink(usedSlots, rig.clusterInterconnect);
 
+  if (chosen && peerLink.isNvlink && (!rig.clusterInterconnect || rig.clusterInterconnect === 'auto')) {
+    advisories.push('The speed estimate assumes an NVLink connection between the selected GPUs. Verify the installed link.');
+  }
+
   // External eGPU spill warning
   if (
     usedSlots.some((s) => s.isExternalEgpu) &&
@@ -4055,7 +4146,7 @@ export function simulateRigRun(
     if (engine.id === 'llamacpp') devicePlan = layerPlan;
     else if (parallelismMode === 'tensor_parallel') devicePlan = planUsedDevices();
   }
-  if (fixedDense && usedSlots.length === 1 && topology.activeGpuSlots.length > 1) {
+  if (!singleLlama && fixedDense && usedSlots.length === 1 && topology.activeGpuSlots.length > 1) {
     singleLlama = planOne(slot, 0);
   }
   const cpuLlama = topology.isCpuOnlyRig && rig.gpus.length <= 1 && engineCompatible &&
