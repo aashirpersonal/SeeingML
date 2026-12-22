@@ -3061,6 +3061,23 @@ function buildSmartFixes(
     return true;
   };
 
+  // A different cut can fit even when this command's own limit is zero.
+  // Keep the CPU prefix and all settings except length, then replay the
+  // exact patch through the ordinary planner before offering it.
+  function considerSplitTrim(hostOnly: boolean) {
+    if (!breakdown.fixedLayerPlan || state.hostRamGB <= 0 || state.contextLength <= 256 ||
+        state.offloadLayers >= model.layers) return false;
+    const limit = calculateSplitLimit(state);
+    if (limit.status !== 'planned' || limit.maxContextTokens >= state.contextLength) return false;
+    const tokens = limit.maxContextTokens;
+    return considerFix(
+      hostOnly ? 'host-context' : `ctx-${tokens}`,
+      () => `Trim context to ${tokens} tokens`,
+      'Keeps the same CPU layers and checks the new split against each GPU and host RAM.',
+      { contextLength: tokens },
+    );
+  }
+
   if (hostShort && breakdown.overflowGB <= 0) {
     const target = breakdown.minimumHostLayers;
     if (target !== undefined && target < state.offloadLayers) {
@@ -3072,7 +3089,7 @@ function buildSmartFixes(
       );
     }
     const limit = breakdown.maxVramContextTokens;
-    if (limit >= 256 && limit < state.contextLength) {
+    if (!considerSplitTrim(true) && limit >= 256 && limit < state.contextLength) {
       considerFix('host-context', () => `Trim context to ${limit} tokens`,
         'Check the shorter context against both memory budgets.', { contextLength: limit });
     }
@@ -3376,7 +3393,7 @@ function buildSmartFixes(
       const limit = breakdown.maxVramContextTokens;
       considerFix('host-context', () => `Trim context to ${limit} tokens`,
         'Keep the current model and CPU RAM budget.', { contextLength: limit });
-    } else if (
+    } else if (!considerSplitTrim(false) &&
       breakdown.maxVramContextTokens >= 1024 &&
       breakdown.maxVramContextTokens < state.contextLength
     ) {

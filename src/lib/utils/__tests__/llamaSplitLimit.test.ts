@@ -7,9 +7,12 @@ import { GIB } from '../../inference/residentMemory';
 import {
   DEFAULT_CALCULATOR_STATE,
   MODEL_PRESETS,
+  applyCalculatorPatch,
   calculatePreloadSplit,
   calculateSplitLimit,
   calculateVramBreakdown,
+  readCalculatorSetup,
+  serializeStateToQuery,
 } from '../llmVramEngine';
 import { simulateRigRun, simulateSplitLimit } from '../rigPhysicsEngine';
 
@@ -90,6 +93,80 @@ const small = {
   gpuId: 'rtx-4090-24',
   gpuReservesGiB: [0, 0],
 };
+
+test('a context trim can change the GPU split while preserving CPU layers and shared setup', () => {
+  for (const [offloadLayers, limit, tokens, split] of [
+    [0, 19456, 20480, '40,41'],
+    [4, 27904, 28416, '38,39'],
+  ] as const) {
+    const over = { ...state, offloadLayers, contextLength: tokens + 1 };
+    const current = calculateVramBreakdown(over);
+    assert.equal(current.status, 'oom');
+    assert.equal(current.maxSafeContextTokens, limit);
+    const trims = current.smartFixes.filter((f) => f.patch.contextLength !== undefined);
+    assert.equal(trims.length, 1);
+    const [fix] = trims;
+    assert.equal(fix.id, `ctx-${tokens}`);
+    assert.deepEqual(fix.patch, { contextLength: tokens });
+    const next = applyCalculatorPatch(over, fix.patch);
+    assert.deepEqual(next, { ...over, contextLength: tokens });
+    const replay = calculateVramBreakdown(next);
+    assert.notEqual(replay.status, 'oom');
+    assert.equal(replay.devicePlan?.hostLayers, offloadLayers);
+    assert.ok(replay.runCommand.includes(`--tensor-split ${split} `));
+    const restored = readCalculatorSetup(serializeStateToQuery(next));
+    assert.equal(restored.state.contextLength, tokens);
+    assert.equal(calculateVramBreakdown(restored.state).runCommand, replay.runCommand);
+  }
+});
+
+test('a failing split with no feasible length can recover below the first preset', () => {
+  const over = {
+    ...small,
+    hostRamGB: 16,
+    hostReserveGiB: 0,
+    contextLength: 632,
+    gpuReservesGiB: [2650130024, 3233272531].map((bytes) => 24 - bytes / GIB),
+  };
+  const current = calculateVramBreakdown(over);
+  assert.equal(current.maxSafeContextTokens, 0);
+  const fix = current.smartFixes.find((f) => f.id === 'ctx-375');
+  assert.ok(fix);
+  assert.deepEqual(fix.patch, { contextLength: 375 });
+  const replay = calculateVramBreakdown(applyCalculatorPatch(over, fix.patch));
+  assert.match(replay.runCommand, /--tensor-split 15,18\b/);
+  assert.deepEqual(
+    replay.devicePlan?.devices.map((d) => d.memory.marginBytes),
+    [0, 0],
+  );
+  assert.equal(calculateVramBreakdown({ ...over, contextLength: 376 }).status, 'oom');
+});
+
+test('a host-only shortage keeps the exact token boundary and the host fix ID', () => {
+  const over = {
+    ...small,
+    hostRamGB: 16,
+    hostReserveGiB: 16 - 408718655 / GIB,
+    contextLength: 1124,
+  };
+  const current = calculateVramBreakdown(over);
+  assert.equal(current.devicePlan?.host?.marginBytes, -4);
+  const fix = current.smartFixes.find((f) => f.id === 'host-context');
+  assert.ok(fix);
+  assert.deepEqual(fix.patch, { contextLength: 1123 });
+  const replay = calculateVramBreakdown(applyCalculatorPatch(over, fix.patch));
+  assert.equal(replay.devicePlan?.host?.marginBytes, 0);
+  assert.notEqual(replay.status, 'oom');
+});
+
+test('unknown host capacity keeps the existing stepped trim', () => {
+  const over = { ...state, contextLength: 20481, hostRamGB: 0, hostReserveGiB: undefined };
+  const trims = calculateVramBreakdown(over).smartFixes.filter((f) => f.patch.contextLength);
+  assert.deepEqual(
+    trims.map((f) => f.patch),
+    [{ contextLength: 16384 }],
+  );
+});
 
 test('the last host byte can fall between KV pages or on the prompt width transition', () => {
   for (const [tokens, bytes] of [
