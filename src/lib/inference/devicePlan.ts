@@ -66,6 +66,16 @@ interface Request {
 }
 
 export interface DevicePlan {
+  /** Nominal per-tensor recipe. Physical peaks and staging remain unmeasured. */
+  readonly moe?: {
+    readonly expertWidth: number;
+    readonly storedExpertBytes: number;
+    readonly activeExpertBytes: number;
+    readonly outputBytes: number;
+    readonly payloadBytes: number;
+    readonly paddingBytes: number;
+    readonly graphFloorBytes: readonly number[];
+  };
   readonly kind: 'layer' | 'tensor';
   readonly devices: readonly {
     readonly slotIndex: number;

@@ -152,6 +152,12 @@ export function buildRigCalculatorLink(
         'The calculator omits --numa distribute. Keep the Lab command for this multi-socket host.',
       );
     }
+    if (sim.devicePlan?.moe && selectedModelId !== sim.model.id) {
+      return {
+        url: null,
+        differences: ['Keep the selected MoE model to preserve its layer assignments.'],
+      };
+    }
     if (!standard && sim.singleLlama?.devicePaddingBytes) {
       return {
         url: null,

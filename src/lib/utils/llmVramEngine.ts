@@ -13,16 +13,18 @@ import {
   runtimeFractionFlag,
   GIB,
   residentContextLimit,
+  largestFittingContext,
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
 import { resolvePreloadGroup, resolvePreloadMemory, type PreloadGroupRequest, type PreloadRequest } from '../inference/preloadMemory';
 import { llamaRequestLength } from '../inference/llamaContext';
-import { fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
+import { moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
 import {
   llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, cpuLlamaLayout, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
+import { planResidentMoe, residentMoeProfile } from '../inference/llamaMoe';
 import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { searchLlamaGpuGroups } from '../inference/llamaGpuGroups';
@@ -3021,6 +3023,7 @@ function buildSmartFixes(
     overflowGB: number;
     minimumHostLayers?: number;
     fixedLayerPlan?: boolean;
+    fixedMoePlan?: boolean;
     host: HostMemory | null;
     maxVramContextTokens: number;
   },
@@ -3054,7 +3057,9 @@ function buildSmartFixes(
       id,
       label: labelBuilder(sim, memSavedGB, capGainGB),
       savingsGB: round1(Math.max(memSavedGB, capGainGB, totalReliefGB)),
-      detail,
+      detail: sim.devicePlan?.moe && sim.hostMemory?.status === 'unknown'
+        ? 'Checks GPU budgets only. Confirm host RAM for the input embedding and buffers.'
+        : detail,
       patch,
       fitsNow: true,
       reliefRatio: 1,
@@ -3066,6 +3071,22 @@ function buildSmartFixes(
   // Keep the CPU prefix and all settings except length, then replay the
   // exact patch through the ordinary planner before offering it.
   function considerSplitTrim(hostOnly: boolean) {
+    // Any legal fixed split can become feasible as the context shrinks.
+    // Their union is monotone. Preserve the displayed command's own limit
+    // and probe the ordinary evaluator to find a replayable alternative.
+    if (breakdown.fixedMoePlan) {
+      const tokens = largestFittingContext(state.contextLength - 1, (length) => {
+        const run = calculateVramBreakdownInternal({ ...state, contextLength: Math.max(256, length) }, true);
+        return !!run.devicePlan?.moe && !run.unsupportedReason && run.status !== 'oom';
+      });
+      if (tokens < 256 || tokens >= state.contextLength) return false;
+      return considerFix(
+        hostOnly ? 'host-context' : `ctx-${tokens}`,
+        () => `Trim context to ${tokens} tokens`,
+        'Keeps experts on GPU and checks the new split against each GPU and host RAM.',
+        { contextLength: tokens },
+      );
+    }
     if (!breakdown.fixedLayerPlan || state.hostRamGB <= 0 || state.contextLength <= 256 ||
         state.offloadLayers >= model.layers) return false;
     const limit = calculateSplitLimit(state);
@@ -3300,6 +3321,8 @@ function buildSmartFixes(
     }
 
     for (const qId of candidateQuants) {
+      // A pooled estimate for a different format cannot validate this split.
+      if (breakdown.fixedMoePlan && !residentMoeProfile(model, qId, state.kvPrecisionId)) continue;
       const sim = calculateVramBreakdownInternal({ ...state, quantId: qId }, true);
       if (!sim.unsupportedReason && sim.status !== 'oom' && sim.totalVramGB < breakdown.totalVramGB - 0.2) {
         const labelText =
@@ -3735,6 +3758,17 @@ function buildSmartFixes(
   }
 
   return candidates.slice(0, 6).map(({ fitsNow: _f, reliefRatio: _r, ...action }) => action);
+}
+
+function calculatorMoeProfile(state: CalculatorState, model: ModelPreset, gpu: GpuPreset) {
+  // offloadTables alone moves nothing on these two models. Keep checking
+  // resident memory when a stale table toggle survives switching models.
+  return state.mode === 'inference' && state.runtime === 'llamacpp' && state.batchSize === 1 &&
+    state.gpuCount > 1 && gpu.vendor === 'nvidia' && gpu.id !== 'custom' &&
+    !gpu.isUnified && !gpu.isCpuOnly && !state.kvStreaming && !state.llamaMoeCache &&
+    !(state.offloadLayers > 0) && !(state.moeOffloadLayers > 0)
+    ? residentMoeProfile(model, state.quantId, state.kvPrecisionId)
+    : null;
 }
 
 function calculateVramBreakdownInternal(
@@ -4307,7 +4341,26 @@ function calculateVramBreakdownInternal(
     : localLlamaSplit ? llamaBackendIssue(effectiveGpuCount) : null;
   const attentionError = state.mode === 'inference' && state.runtime === 'llamacpp' &&
     !gpu.isCpuOnly && clampedOffload < model.layers ? llamaCudaAttentionIssue(model, gpu) : null;
-  const artifactError = splitError ?? ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
+  const hostGiB = state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null;
+  const devices = () => Array.from({ length: effectiveGpuCount }, (_, slotIndex) => ({
+    slotIndex, gpu, rawVramGB: gpu.vramGB, bandwidthGBs: gpu.bandwidthGBs,
+    osReserveGB: reserves?.[slotIndex] ?? 0,
+  }));
+  const moeProfile = !splitError && !boardError && !formatError && !placementError && !attentionError
+    ? calculatorMoeProfile(state, model, gpu) : null;
+  const moePlan = moeProfile && state.contextLength <= moeProfile.ceiling &&
+    Number.isInteger(effectiveGpuCount) && state.gpuId === gpu.id && !state.gpuReserveGiB &&
+    state.hostRamGB >= 0 && (state.hostReserveGiB ?? 0) >= 0 && (state.hostReserveGiB ?? 0) <= state.hostRamGB &&
+    (!reserves || reserves.length === effectiveGpuCount)
+    ? planResidentMoe({
+        model, quantId: state.quantId, precision: state.kvPrecisionId, engine,
+        devices: devices(), contextLength: state.contextLength, hostGiB, repairLayerSplit: true,
+      })
+    : null;
+  const moeIssue = !moeProfile || moePlan ? null : state.contextLength > moeProfile.ceiling
+    ? `This MoE profile supports up to ${moeProfile.ceiling.toLocaleString('en-US')} tokens without context extension.`
+    : 'Cannot check this fixed MoE split. Verify each GPU and the memory reserves.';
+  const artifactError = splitError ?? moeIssue ?? ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
     (model.gguf && effectiveGpuCount > 1 && !denseSplit
       ? 'Use a supported discrete GPU split for this GGUF file.' : null) ?? cacheError ?? attentionError;
   const unsupportedReason = artifactError ?? boardError ?? formatError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
@@ -4315,7 +4368,6 @@ function calculateVramBreakdownInternal(
     estimatedTokPerSec = null;
     denseComparisonTokPerSec = null;
   }
-  const hostGiB = state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null;
   // A Lab CPU link carries the OS reserve against that same RAM pool.
   // Ignore a stale host field when the selected CPU capacity has changed.
   const cpuCapacity = gpu.id === 'custom' && gpu.vramGB === state.hostRamGB &&
@@ -4333,19 +4385,16 @@ function calculateVramBreakdownInternal(
         precision: state.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, hostLayers: clampedOffload,
       })
     : null;
-  const devicePlan = state.mode === 'inference' && effectiveGpuCount > 1 && effectiveGpuCount <= 128 &&
+  const devicePlan = moePlan ?? (state.mode === 'inference' && effectiveGpuCount > 1 && effectiveGpuCount <= 128 &&
     !gpu.isUnified && !gpu.isCpuOnly && !model.isMoE && (!ramOffloadGB || denseSplit) && !ssdOffloadedTableGB &&
     !unsupportedReason && inferenceWeights
     ? planDenseDevices({
         model, weights: inferenceWeights, engine, hostLayers: clampedOffload, repairLayerSplit: true,
-        devices: Array.from({ length: effectiveGpuCount }, (_, slotIndex) => ({
-          slotIndex, gpu, rawVramGB: gpu.vramGB, bandwidthGBs: gpu.bandwidthGBs,
-          osReserveGB: state.gpuReservesGiB?.[slotIndex] ?? 0,
-        })),
+        devices: devices(),
         contextLength: state.contextLength, batchSize: state.batchSize, precision: state.kvPrecisionId,
         prefixShare: effectivePrefixShare, utilization: state.gpuMemUtil, hostGiB,
       })
-    : null;
+    : null);
   if (cpuLlama) {
     cap.usableGB = cpuLlama.host.usableBytes! / GIB;
     cap.ratio = cap.usableGB / gpu.vramGB;
@@ -4363,6 +4412,16 @@ function calculateVramBreakdownInternal(
     requiredHostRamGB = ramOffloadGB = singleLlama.host.requiredBytes / GIB;
     if (!singleLlama.gpuLayers) estimatedTokPerSec = denseComparisonTokPerSec = null;
   } else if (devicePlan) {
+    if (devicePlan.moe) {
+      const { payloadBytes, outputBytes, storedExpertBytes } = devicePlan.moe;
+      totalWeightsGB = payloadBytes / GIB;
+      nonLayerGB = (devicePlan.hostWeightsBytes + outputBytes) / GIB;
+      transformerLayersGB = totalWeightsGB - nonLayerGB;
+      weightPerLayerGB = transformerLayersGB / model.layers;
+      hotExpertCacheGB = routedExpertsGB = storedExpertBytes / GIB;
+      routedExpertPerLayerGB = routedExpertsGB / model.layers;
+      nonExpertWeightsGB = totalWeightsGB - routedExpertsGB;
+    }
     cap.usableGB = devicePlan.usableBytes / GIB;
     gpuWeightsGB = devicePlan.weightsBytes / GIB;
     kvCacheGB = devicePlan.blockCacheBytes / GIB;
@@ -4419,6 +4478,7 @@ function calculateVramBreakdownInternal(
     hostMemory?.status === 'oom' ? 'oom'
     : hostMemory?.status === 'tight' && deviceStatus === 'fit' ? 'tight'
     : deviceStatus;
+  if (devicePlan?.moe && status === 'oom') estimatedTokPerSec = denseComparisonTokPerSec = null;
   const isActiveKvStream =
     state.mode === 'inference' &&
     !gpu.isCpuOnly &&
@@ -4519,7 +4579,8 @@ function calculateVramBreakdownInternal(
           usableGpuCapacityGB: cap.usableGB,
           overflowGB,
           minimumHostLayers: singleLlama?.minimumHostLayers,
-          fixedLayerPlan: devicePlan?.kind === 'layer',
+          fixedLayerPlan: devicePlan?.kind === 'layer' && !devicePlan.moe,
+          fixedMoePlan: Boolean(devicePlan?.moe),
           host: hostMemory,
           maxVramContextTokens,
         },
@@ -4602,7 +4663,9 @@ function calculateVramBreakdownInternal(
     const shortfall = displayOverflowGB || '<0.01';
     verdict = `Exceeds ${gpuLabel} by ${shortfall} GiB (${displayTotalVramGB} GiB needed vs ${capLabel}). Pick a Make It Fit option below.`;
   } else if (state.mode === 'inference') {
-    const comfort = status === 'tight' ? 'Fits tightly' : 'Fits comfortably';
+    const comfort = devicePlan?.moe && hostMemory?.status === 'unknown'
+      ? 'GPU memory fits'
+      : status === 'tight' ? 'Fits tightly' : 'Fits comfortably';
     const isKvStreamNvmeBound =
       (state.runtime === 'strata' || state.runtime === 'llamacpp') &&
       state.kvStreaming &&
@@ -4724,10 +4787,14 @@ function calculateVramBreakdownInternal(
     verdict += ' Host RAM capacity is unknown. Only the GPU budget has been checked.';
   }
 
+  if (devicePlan?.moe)
+    verdict += ' This estimate assumes a matching local GGUF file and all routed experts in GPU memory. Actual peak GPU memory can differ.';
   if (artifactError) verdict = artifactError;
   else if (model.gguf && unsupportedReason) verdict = unsupportedReason;
   else if (boardError) verdict = boardError;
-  const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRunCommand(
+  const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason)
+    : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
+    : buildRunCommand(
     state,
     model,
     displayGpu,
@@ -5160,15 +5227,30 @@ export function buildContextCliffSeries(
     (state.runtime === 'vllm' || state.runtime === 'sglang' || state.runtime === 'trtllm');
   const kvOverheadMultiplier = breakdown.tpKvReplicationFactor * (isServingInference ? 1.04 : 1.0);
 
-  // A matching architecture comparison represents the active CPU layout,
-  // including its page rounding and rotation tables.
-  const sameCpuAttention = breakdown.cpuLlama ? model.attentionType : null;
+  // Match the active layout, including page rounding and rotation tables.
+  const moePlan = breakdown.devicePlan?.moe ? breakdown.devicePlan : null;
+  const matchingAttention = breakdown.cpuLlama || moePlan ? model.attentionType : null;
+  const moeProfile = moePlan && calculatorMoeProfile(state, model, gpu);
+  // The chart extends beyond the native profile. Beyond that limit show
+  // hypothetical KV growth with workspace frozen at the last supported size.
+  const workspaceSamples = new Map<number, number>();
+  function moeWorkspaceAt(contextLength: number) {
+    const cached = workspaceSamples.get(contextLength);
+    if (cached !== undefined) return cached;
+    const sample = calculateVramBreakdownInternal({ ...state, contextLength }, true);
+    const workspace = sample.devicePlan
+      ? sample.devicePlan.workspaceBytes / GIB : sample.runtimeOverheadGB;
+    workspaceSamples.set(contextLength, workspace);
+    return workspace;
+  }
   const layerLayout = breakdown.cpuLlama || breakdown.singleLlama || breakdown.devicePlan?.kind === 'layer'
     ? llamaCacheLayout(model, state.kvPrecisionId) : null;
   const shards = breakdown.singleLlama?.workspace.devices ?? breakdown.devicePlan?.workspace?.devices ?? [];
   const points: ContextCliffPoint[] = sampleContexts.map((ctx) => {
     if (state.mode === 'inference') {
-      const runtimeGB = breakdown.cpuLlama
+      const runtimeGB = moeProfile
+        ? moeWorkspaceAt(Math.min(ctx, moeProfile.ceiling))
+        : breakdown.cpuLlama
         ? planLlamaWorkspace(model, ctx, 0.25, [], true, breakdown.cpuLlama.profile).host.totalBytes / GIB
         : layerLayout
         ? planLlamaWorkspace(model, ctx, getInferenceEngine(state.runtime).vramRuntimeOverheadGB, shards).deviceBytes / GIB
@@ -5240,8 +5322,8 @@ export function buildContextCliffSeries(
         label: formatContextLabel(ctx),
         weightsFloorGB,
         activeTotalGB: round2(weightsFloorGB + runtimeGB + activeKv),
-        mhaTotalGB: round2(weightsFloorGB + runtimeGB + (sameCpuAttention === 'mha' ? activeKv : mhaKv)),
-        gqaTotalGB: round2(weightsFloorGB + runtimeGB + (sameCpuAttention === 'gqa' ? activeKv : gqaKv)),
+        mhaTotalGB: round2(weightsFloorGB + runtimeGB + (matchingAttention === 'mha' ? activeKv : mhaKv)),
+        gqaTotalGB: round2(weightsFloorGB + runtimeGB + (matchingAttention === 'gqa' ? activeKv : gqaKv)),
         mlaTotalGB: round2(weightsFloorGB + runtimeGB + mlaKv),
       };
     }
@@ -5327,7 +5409,7 @@ export function buildContextCliffSeries(
 
   // The active curve and the verdict refer to the same evaluated setup.
   const activeCliffTokens = breakdown.maxVramContextTokens;
-  const mhaCliffTokens = sameCpuAttention === 'mha' ? activeCliffTokens : solveMaxContextForCapacity(
+  const mhaCliffTokens = matchingAttention === 'mha' ? activeCliffTokens : solveMaxContextForCapacity(
     state,
     model,
     gpu,
@@ -5339,7 +5421,7 @@ export function buildContextCliffSeries(
     'mha',
     false,
   );
-  const gqaCliffTokens = sameCpuAttention === 'gqa' ? activeCliffTokens : solveMaxContextForCapacity(
+  const gqaCliffTokens = matchingAttention === 'gqa' ? activeCliffTokens : solveMaxContextForCapacity(
     state,
     model,
     gpu,
@@ -5486,7 +5568,7 @@ export function evaluateHardwareMatrix(state: CalculatorState): readonly Hardwar
       isMoeStreamingActive: res.isMoeStreamingActive,
       hotExpertFraction: res.hotExpertFraction,
       coldExpertsGB: res.coldExpertsGB,
-      requiredHostRamGB: res.requiredHostRamGB,
+      requiredHostRamGB: fittedClusterRes?.devicePlan?.moe ? fittedClusterRes.requiredHostRamGB : res.requiredHostRamGB,
       nvmeExpertSpillGB: res.nvmeExpertSpillGB,
     };
   }).filter((row) => row !== null);
@@ -5699,10 +5781,12 @@ export function buildSpecCardViewModel(
   const specMetaLine = archParts.join(' · ');
 
   // 4. Status pill
+  const uncheckedMoeHost = breakdown.devicePlan?.moe && breakdown.hostMemory?.status === 'unknown';
   const statusText = breakdown.unsupportedReason ? 'UNSUPPORTED' :
     breakdown.hostMemory?.status === 'oom' ? 'HOST RAM OOM' :
     breakdown.status === 'oom'
       ? `OOM OVERFLOW (+${displayOverflowGB || '<0.01'} GiB)`
+      : uncheckedMoeHost ? 'GPU FIT · CHECK HOST RAM'
       : breakdown.isMoeStreamingActive
         ? breakdown.nvmeExpertSpillGB > 0.1
           ? breakdown.storageType === 'sata'
@@ -5788,7 +5872,7 @@ export function buildSpecCardViewModel(
 
   const kpis = [
     {
-      label: state.mode === 'inference' ? 'MAX SAFE CONTEXT' : 'MAX SEQ LENGTH',
+      label: uncheckedMoeHost ? 'GPU CONTEXT LIMIT' : state.mode === 'inference' ? 'MAX SAFE CONTEXT' : 'MAX SEQ LENGTH',
       value:
         breakdown.maxSafeContextTokens >= 1048576
           ? isKvStreamNvmeBound
@@ -5796,7 +5880,7 @@ export function buildSpecCardViewModel(
             : '1M+ tokens'
           : breakdown.maxSafeContextTokens > 0
             ? `~${formatContextLabel(breakdown.maxSafeContextTokens)} tokens`
-            : 'Weights exceed VRAM',
+            : breakdown.devicePlan?.moe ? 'No fitting context' : 'Weights exceed VRAM',
       sublabel: breakdown.isContextArchCapped
         ? isKvStreamNvmeBound
           ? `Model cap (1M+ ${cardDiskBoundTag})`
@@ -5813,7 +5897,7 @@ export function buildSpecCardViewModel(
       label: state.mode === 'inference' ? 'EST. DECODE SPEED' : 'TRAINABLE PARAMS',
       value:
         state.mode === 'inference'
-          ? `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
+          ? breakdown.devicePlan?.moe && breakdown.status === 'oom' ? 'Unavailable' : `~${breakdown.estimatedTokPerSec ?? 0} tok/s`
           : breakdown.trainableParamsM >= 1000
             ? `${round2(breakdown.trainableParamsM / 1000)}B params`
             : `${breakdown.trainableParamsM}M params`,
@@ -6354,7 +6438,16 @@ export function readCalculatorSetup(search: string) {
 }
 
 export function calculatorShareRestriction(state: CalculatorState): string | null {
-  if (state.modelId !== 'custom') return null;
+  if (state.modelId !== 'custom') {
+    // An OOM is shareable as a diagnostic only if the same budgets replay.
+    if (state.gpuCount <= 1 || !calculatorMoeProfile(
+      state, resolveModel(state.modelId, state.customModel), getGpuPreset(state.gpuId, state.customGpu),
+    )) return null;
+    const { unavailable } = readCalculatorSetup(serializeStateToQuery(state));
+    return unavailable.length
+      ? `Sharing is off. This link cannot preserve ${unavailable.join(', ')} for the MoE split.`
+      : null;
+  }
   if (state.customModel.hfRepoId || state.customModel.localOnly || state.customModel.gguf)
     return 'Sharing is off to keep the imported repository ID private.';
   const { unavailable } = readCalculatorSetup(serializeStateToQuery(state));

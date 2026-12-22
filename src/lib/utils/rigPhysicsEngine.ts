@@ -21,8 +21,9 @@ import type { PreloadPlacement } from '../inference/devicePlan';
 import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaGpuLayerFlag, llamaPlanIssue, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
+import { planResidentMoe, residentMoeProfile } from '../inference/llamaMoe';
 import { llamaRequestLength } from '../inference/llamaContext';
-import { fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
+import { moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes, uniformAttention } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
@@ -4042,7 +4043,30 @@ export function simulateRigRun(
       if (attentionIssue) break;
     }
   }
-  const splitIssue = unitIssue ?? attentionIssue ?? (model.gguf && !mixedPlan && !singleLlama &&
+  // A zero-block offload proposal still emits a fully resident launch.
+  // True expert offload and ClassLRU have different ownership contracts.
+  const moeProfile = model.isMoE && engine.id === 'llamacpp' && batchSize === 1 &&
+    effectiveSpecMode === 'off' && usedSlots.length > 1 && supportsOrderedCudaRig(topology) &&
+    !unsupportedFormat && !config.kvStreaming && !offloadLayersUsed && !moeOffloadLayersUsed &&
+    !coldExpertsGB && !requiredHostRamGB && !offloadedTableGB && !ssdOffloadedTableGB &&
+    resolvedOffloadMode !== 'cpu_only' && resolvedOffloadMode !== 'moe_cache'
+    ? residentMoeProfile(model, config.quantId, config.kvPrecisionId) : null;
+  const moePlan = moeProfile && placement.tensorSplitArg ? planResidentMoe({
+    model, engine, precision: config.kvPrecisionId, quantId: config.quantId, devices: usedSlots,
+    contextLength, hostGiB: topology.usableHostRamGB,
+    // Match the Calculator's canonical split on identical cards. The
+    // percentage packer may fill just the first GPU on an otherwise tied rig.
+    ratios: usedSlots.every(s => s.gpu.id === usedSlots[0].gpu.id &&
+      s.bandwidthGBs === usedSlots[0].bandwidthGBs)
+      ? undefined : placement.tensorSplitArg.split(',').map(Number),
+    repairLayerSplit: true,
+  }) : null;
+  const moeIssue = moeProfile && !moePlan
+    ? contextLength > moeProfile.ceiling
+      ? `This MoE profile supports up to ${moeProfile.ceiling.toLocaleString('en-US')} tokens without context extension.`
+      : 'Unable to verify the resident MoE layer split.'
+    : null;
+  const splitIssue = unitIssue ?? attentionIssue ?? moeIssue ?? (model.gguf && !mixedPlan && !singleLlama &&
     (topology.isDistributedCpuCluster || (usedSlots.length > 1 && (topology.isUnifiedRig ||
      resolvedOffloadMode !== 'vram_only' || usedSlots.length > model.layers + 1)) ||
      (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
@@ -4141,7 +4165,7 @@ export function simulateRigRun(
   // 8. Total VRAM & Fit Status
   const slot = usedSlots[0];
   const fixedDense = engineCompatible && denseCandidate;
-  let devicePlan = mixedPlan;
+  let devicePlan = mixedPlan ?? (engineCompatible ? moePlan : null);
   if (!devicePlan && fixedDense && usedSlots.length > 1) {
     if (engine.id === 'llamacpp') devicePlan = layerPlan;
     else if (parallelismMode === 'tensor_parallel') devicePlan = planUsedDevices();
@@ -4173,6 +4197,12 @@ export function simulateRigRun(
     vramKvGB = devicePlan.cacheBytes / GIB;
     runtimeOverheadGB = devicePlan.workspaceBytes / GIB;
     requiredHostRamGB = (devicePlan.host?.requiredBytes ?? 0) / GIB;
+    if (devicePlan.moe) {
+      resolvedOffloadMode = 'vram_only';
+      hotExpertCacheGB = devicePlan.moe.storedExpertBytes / GIB;
+      if (devicePlan.status === 'oom') warnings.push('Timing estimates assume a successful load. This placement exceeds the available memory.');
+      advisories.push('Estimated from the default llama.cpp tensor formats. All experts stay on their layer’s GPU. Check the matching GGUF and runtime memory before relying on this split.');
+    }
     if (devicePlan.hostLayers) {
       advisories.push('The CPU runs the first layers and keeps their cache in host RAM.');
     } else if (devicePlan.hostWeightsBytes) {
@@ -4565,7 +4595,9 @@ export function simulateRigRun(
   // llama.cpp interprets -c 0 as the model's training context.
   const launchConfig = cpuLlama || singleLlama || devicePlan?.kind === 'layer'
     ? { ...config, contextLength, batchSize } : config;
-  const cli = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRigCliCommand({
+  const cli = unsupportedReason ? unavailableCommand(unsupportedReason)
+    : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
+    : buildRigCliCommand({
     topology,
     model,
     engine,
@@ -4624,10 +4656,11 @@ export function simulateRigRun(
     effectiveQuantLabel: buckets.label,
     effectiveBpw: buckets.effectiveBpw,
     activeDecodeBpw: buckets.activeBpw,
-    totalWeightsGB: round2(buckets.totalWeightsGB),
+    totalWeightsGB: round2(devicePlan?.moe ? devicePlan.moe.payloadBytes / GIB : buckets.totalWeightsGB),
     gpuWeightsGB: round2(gpuWeightsGB),
-    nonExpertWeightsGB: round2(buckets.nonExpertWeightsGB),
-    routedExpertsGB: round2(buckets.routedExpertsGB),
+    nonExpertWeightsGB: round2(devicePlan?.moe
+      ? (devicePlan.moe.payloadBytes - devicePlan.moe.storedExpertBytes) / GIB : buckets.nonExpertWeightsGB),
+    routedExpertsGB: round2(devicePlan?.moe ? hotExpertCacheGB : buckets.routedExpertsGB),
     sparseTableGB: round2(buckets.sparseTableGB),
     offloadedTableGB: round2(offloadedTableGB),
     ssdOffloadedTableGB: round2(ssdOffloadedTableGB),

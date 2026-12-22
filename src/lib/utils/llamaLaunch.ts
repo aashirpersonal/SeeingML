@@ -11,6 +11,12 @@ const llamaCacheTypes: Record<KvPrecisionId, string> = {
   q4: 'q4_0',
 };
 
+// Keep an out-of-memory result distinct from a backend incompatibility.
+export const moeMemoryFailure = {
+  label: 'Insufficient memory for this split',
+  command: '# This MoE placement exceeds its memory budget.',
+} as const;
+
 export function llamaCacheFlags(precision: KvPrecisionId, fixed: boolean) {
   if (!fixed && precision === 'fp16') return '';
   const type = llamaCacheTypes[precision];
