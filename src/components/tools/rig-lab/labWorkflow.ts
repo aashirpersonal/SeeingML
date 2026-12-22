@@ -23,7 +23,7 @@ export const goals = {
   best_quality: 'Quality',
   max_context: 'Max context',
 };
-export const memoryLabels = { device: 'Device only', ram: 'Allow RAM', ssd: 'Allow SSD' };
+export const memoryLabels = { device: 'GPU only', ram: 'GPU + RAM', ssd: 'GPU + RAM + SSD' };
 
 export function capacityOnly(rig: RigSpec) {
   return rig.gpus.some(

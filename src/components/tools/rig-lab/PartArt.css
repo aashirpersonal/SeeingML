@@ -1,0 +1,77 @@
+/* Dashed silhouettes are sockets. Inside, trace the hardware at lower contrast. */
+.part-art {
+  --part-wire: color-mix(in srgb, var(--desk-accent) 68%, var(--desk-ink));
+  --part-edge: color-mix(in srgb, var(--part-wire) 62%, transparent);
+  --part-line: color-mix(in srgb, var(--part-wire) 43%, transparent);
+  --part-fins: color-mix(in srgb, var(--part-wire) 32%, transparent);
+  --part-rim: color-mix(in srgb, var(--part-wire) 24%, transparent);
+  --part-face: color-mix(in srgb, var(--desk-accent) 12%, transparent);
+  --part-dark: color-mix(in srgb, var(--desk-bg) 70%, transparent);
+  --part-substrate: color-mix(in srgb, var(--desk-accent) 9%, transparent);
+  --part-hub: var(--part-face);
+  --part-light: var(--part-edge);
+  --part-gold: var(--part-line);
+  --part-die: var(--part-substrate);
+  --part-glint: var(--part-edge);
+  --part-facet: var(--part-rim);
+  width: 100%;
+  display: block;
+  pointer-events: none;
+}
+.part-art .part-contour {
+  stroke: color-mix(in srgb, var(--part-wire) 87%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.part-art[data-installed='true'] {
+  --part-edge: #a6a6b9;
+  --part-line: #858599;
+  --part-fins: #626179;
+  --part-dark: #181822;
+  --part-substrate: #323342;
+  --part-hub: #252438;
+  --part-light: #c2afff;
+  --part-gold: #edbe78;
+  --part-die: #63558e;
+  --part-glint: #c9b8ff;
+  --part-facet: #9381d4;
+  filter: drop-shadow(0 4px 4px rgb(14 11 26 / 22%));
+}
+.part-art[data-installed='true'] .part-contour {
+  stroke: var(--part-edge);
+  stroke-width: 1;
+  stroke-dasharray: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .part-art[data-installed='true'] .part-rotor {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: part-rotor-start 740ms cubic-bezier(0.12, 0.58, 0.26, 1);
+  }
+  .part-art[data-installed='true'] .part-contour {
+    animation: part-contact 480ms ease-out;
+  }
+}
+@keyframes part-rotor-start {
+  from {
+    transform: rotate(-130deg);
+  }
+  to {
+    transform: rotate(0);
+  }
+}
+@keyframes part-contact {
+  from {
+    stroke: var(--desk-accent);
+    stroke-width: 2.5;
+  }
+}
+@media (forced-colors: active) {
+  .part-art .part-contour,
+  .part-art[data-installed='true'] .part-contour {
+    fill: Canvas;
+    stroke: ButtonText;
+  }
+}

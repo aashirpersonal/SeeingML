@@ -207,19 +207,21 @@ export function WorkloadFields({
         </p>
       )}
       <Choices
-        label="Where can the model run?"
-        items={mainMemory ? { device: 'Memory only', ssd: 'Allow SSD' } : memoryLabels}
+        label="Memory the model can use"
+        items={mainMemory ? { device: 'Main memory', ssd: 'Main memory + SSD' } : memoryLabels}
         value={mainMemory && memory === 'ram' ? 'device' : memory}
         select={(memoryPreference) => change({ ...value, memoryPreference })}
       />
       <p className="tw-note">
         {memory === 'ssd'
-          ? 'Include models that spill to storage. SSD access can slow generation considerably.'
+          ? mainMemory
+            ? 'Use system or unified memory first. Reading the rest from SSD can be much slower.'
+            : 'Use GPU memory first, then RAM and finally SSD if needed. Reading from SSD can slow generation considerably.'
           : mainMemory
-            ? 'Keep the model in system or unified memory.'
+            ? 'Keep the model in system or unified memory without using storage.'
             : memory === 'device'
-              ? 'Keep the model on the GPU, or in main memory on a Mac or CPU-only system.'
-              : 'Use system RAM when GPU memory runs out. This can slow generation.'}
+              ? 'Only show setups that keep the model in GPU memory. CPU-only and unified systems use main memory.'
+              : 'The model can use system RAM as well as GPU memory. This can be slower than keeping everything on the GPU.'}
       </p>
     </div>
   );
@@ -276,8 +278,10 @@ export function WorkloadSummary({
       <span>
         {!cost &&
           (manualRuntime ? manualRuntime + ' selected' : goals[value.selectedRecipeRole]) + ' · '}
-        {mainMemory && value.memoryPreference !== 'ssd'
-          ? 'Memory only'
+        {mainMemory
+          ? value.memoryPreference === 'ssd'
+            ? 'Main memory + SSD'
+            : 'Main memory'
           : memoryLabels[value.memoryPreference]}
       </span>
     </span>

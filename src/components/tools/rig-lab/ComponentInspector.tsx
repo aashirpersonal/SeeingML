@@ -2,13 +2,14 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { DeskIcon } from './DeskIcon';
 import { capacityOnly, slotName } from './labWorkflow';
 import { reassignSlots, selectCpuFamily, gpuVariants } from './rigSetupHardware';
 import type { LabMemoryPreference } from '@lib/utils/labMemory';
 import { platformDeviceIssue } from '@lib/utils/rigPlatform';
 import { memoryMargin } from './tuneFormats';
-import { OperatingSystemControls, TunePanel, TuneSummary } from './TunePanel';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { TunePanel, TuneSummary } from './TunePanel';
+import { useEffect, useId, useLayoutEffect, useMemo, useState } from 'react';
 import { LabImportButton, importFormatNote } from './LabImportButton';
 import {
   CLUSTER_INTERCONNECTS,
@@ -393,7 +394,7 @@ function getEditorHeaderMeta(
     }
     case 'cpu':
       return {
-        title: 'Edit CPU & OS',
+        title: 'Edit CPU',
         subtitle: `${topology.cpuFamily.shortLabel} · ${topology.osSpec.shortLabel}`,
       };
     case 'ram':
@@ -441,6 +442,16 @@ export function ComponentInspector(props: ComponentInspectorProps) {
     onOpenModelsTab,
   } = props;
   const tabPrefix = useId();
+  useLayoutEffect(() => {
+    const results = document
+      .getElementById(tabPrefix + activeTab)
+      ?.closest<HTMLElement>('.ds-result');
+    if (!results) return;
+    const summaryHeight = results.querySelector<HTMLElement>('.ds-result-main')?.offsetHeight ?? 0;
+    // Keep the speed visible when there's room, and expose controls on short sheets.
+    results.scrollTop =
+      activeTab !== 'overview' && results.clientHeight - summaryHeight < 280 ? summaryHeight : 0;
+  }, [activeTab, tabPrefix]);
   const gpuSearchId = useId();
   const gpuCustomVramId = useId();
   const cpuSearchId = useId();
@@ -624,30 +635,24 @@ export function ComponentInspector(props: ComponentInspectorProps) {
     };
   }, [activeSim, showSpeed]);
 
-  // Runtimes split for Tab 2 & Top-2 Runner-Ups for Tab 1 (Best Setup)
-  const { fittingRuntimeRows, unavailableRuntimeRows, maxRuntimeTokPerSec, runnerUpRows } =
-    useMemo(() => {
-      const fitting: RuntimeComparisonRow[] = [];
-      const unavailable: RuntimeComparisonRow[] = [];
-      for (const row of runtimeComparisonRows) {
-        if (row.fits && row.bestSimulation) fitting.push(row);
-        else unavailable.push(row);
-      }
-      const maxTok =
-        fitting.length > 0
-          ? Math.max(...fitting.map((r) => r.bestSimulation?.estimatedTokPerSec ?? 1), 1)
-          : 1;
-      const runnerUps = fitting
-        .map((row, idx) => ({ row, rank: idx + 1 }))
-        .filter(({ row }) => row.engine.id !== activeSim?.engine.id)
-        .slice(0, 2);
-      return {
-        fittingRuntimeRows: fitting,
-        unavailableRuntimeRows: unavailable,
-        maxRuntimeTokPerSec: maxTok,
-        runnerUpRows: runnerUps,
-      };
-    }, [runtimeComparisonRows, activeSim?.engine.id]);
+  // The compact comparison uses the same estimates and presets as Serving engines.
+  const { fittingRuntimeRows, unavailableRuntimeRows, maxRuntimeTokPerSec } = useMemo(() => {
+    const fitting: RuntimeComparisonRow[] = [];
+    const unavailable: RuntimeComparisonRow[] = [];
+    for (const row of runtimeComparisonRows) {
+      if (row.fits && row.bestSimulation) fitting.push(row);
+      else unavailable.push(row);
+    }
+    const maxTok =
+      fitting.length > 0
+        ? Math.max(...fitting.map((r) => r.bestSimulation?.estimatedTokPerSec ?? 1), 1)
+        : 1;
+    return {
+      fittingRuntimeRows: fitting,
+      unavailableRuntimeRows: unavailable,
+      maxRuntimeTokPerSec: maxTok,
+    };
+  }, [runtimeComparisonRows]);
 
   const isCurrentRecipe = (sim: RigSimulationResult) =>
     Boolean(
@@ -1289,7 +1294,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                 { id: 'overview' as const, label: 'Overview' },
                 {
                   id: 'runtimes' as const,
-                  label: `Runtimes (${runtimeComparisonRows.length || 11})`,
+                  label: 'Serving engines',
                 },
                 { id: 'tune' as const, label: 'Tune' },
               ] as const
@@ -1334,97 +1339,84 @@ export function ComponentInspector(props: ComponentInspectorProps) {
           <div className="flex flex-col gap-2.5">
             {activeRecipe && activeSim && placement ? (
               <>
-                {/* 1. Recommended Configuration Card (Structured Spec Grid + Single Explanation Line) */}
-                <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                        placement.isCoreInVram
-                          ? 'bg-[var(--color-tip-subtle)] text-[var(--rt-success)]'
-                          : placement.hasWeightOrExpertSsdSpill
-                            ? 'bg-[color-mix(in_srgb,var(--color-domain-6)_15%,transparent)] text-[var(--rt-danger)]'
-                            : 'bg-[var(--color-warning-subtle)] text-[var(--rt-warning)]'
-                      }`}
-                    >
-                      {placement.badgeLabel}
-                    </span>
-                    {pinnedQuantId || pinnedKvPrecisionId ? (
-                      <button
-                        type="button"
-                        onClick={onRestoreAuto}
-                        className="cursor-pointer rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)] transition-colors hover:brightness-110"
-                      >
-                        Restore Auto
+                {showSpeed && fittingRuntimeRows.length > 0 && (
+                  <section className="ds-engines">
+                    <div>
+                      <strong>Speed by engine</strong>
+                      <button type="button" className="ds-text" onClick={compareRuntimes}>
+                        Compare all {runtimeComparisonRows.length}{' '}
+                        <DeskIcon name="arrow" size={13} />
                       </button>
-                    ) : (
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        {showSpeed
-                          ? activeRecipe.title
-                          : capacity
-                            ? 'Capacity estimate'
-                            : 'Architecture estimate'}
-                      </span>
-                    )}
-                  </div>
-
+                    </div>
+                    {fittingRuntimeRows.slice(0, 3).map(({ bestSimulation, engine }) => {
+                      const preset = bestSimulation!;
+                      const active = isCurrentRecipe(preset);
+                      const label = [
+                        preset.effectiveQuantLabel,
+                        preset.config.kvPrecisionId.toUpperCase() + ' KV',
+                        preset.speculative.effectiveMode === 'off' ? '' : preset.speculative.label,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+                      return (
+                        <button
+                          key={engine.id}
+                          type="button"
+                          className="ds-engine"
+                          aria-label={
+                            engine.shortLabel +
+                            ', ' +
+                            label +
+                            ', ' +
+                            preset.estimatedTokPerSec +
+                            ' tokens per second' +
+                            (batchSize > 1 ? ' per user' : '') +
+                            (active ? ', current setup' : ', apply preset')
+                          }
+                          title={
+                            active ? 'Current setup' : 'Apply ' + engine.shortLabel + ' · ' + label
+                          }
+                          data-current={active}
+                          onClick={() => {
+                            if (!active) onSelectRuntimeSimulation(preset);
+                          }}
+                        >
+                          <strong>
+                            {engine.shortLabel}
+                            {active && <DeskIcon name="check" size={13} />}
+                          </strong>
+                          <span className="ds-engine-track" aria-hidden="true">
+                            <i
+                              style={{
+                                width:
+                                  (100 * preset.estimatedTokPerSec) / maxRuntimeTokPerSec + '%',
+                              }}
+                            />
+                          </span>
+                          <b>
+                            {preset.estimatedTokPerSec.toFixed(1)} <small>tok/s</small>
+                          </b>
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </section>
+                )}
+                <div className="ds-placement">
+                  <strong>Model placement</strong>
+                  <span>{formatStructuredPlacement(activeSim, placement, topology)}</span>
                   {activeSim.residentMemory && (
                     <ResidentMemoryDetails
                       memory={activeSim.residentMemory}
                       host={activeSim.hostMemory}
                     />
                   )}
-
-                  {/* Structured 2-Column Spec Grid */}
-                  <dl className="mt-2.5 grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1.5">
-                      <dt className="font-mono text-[9.5px] uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        Engine
-                      </dt>
-                      <dd className="truncate text-xs font-bold text-[var(--color-text)]">
-                        {activeSim.engine.shortLabel}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1.5">
-                      <dt className="font-mono text-[9.5px] uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        Quant
-                      </dt>
-                      <dd className="truncate font-mono text-xs font-bold text-[var(--color-accent-text)]">
-                        {activeSim.effectiveQuantLabel}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1.5">
-                      <dt className="font-mono text-[9.5px] uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        KV Cache
-                      </dt>
-                      <dd className="truncate font-mono text-xs font-semibold text-[var(--color-text)]">
-                        {activeSim.config.kvPrecisionId.toUpperCase()} ·{' '}
-                        {formatCompactGb(activeSim.kvCacheGB)}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1.5">
-                      <dt className="font-mono text-[9.5px] uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        Speculative
-                      </dt>
-                      <dd className="truncate font-mono text-xs font-semibold text-[var(--color-text)]">
-                        {activeSim.speculative.effectiveMode !== 'off'
-                          ? activeSim.speculative.label
-                              .replace(/\(code\)/i, '(Code)')
-                              .replace(/\(prose\)/i, '(Prose)')
-                          : 'Off'}
-                      </dd>
-                    </div>
-                    <div className="col-span-2 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1.5">
-                      <dt className="font-mono text-[9.5px] uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        Placement
-                      </dt>
-                      <dd className="font-mono text-[11px] font-semibold text-[var(--color-text)]">
-                        {formatStructuredPlacement(activeSim, placement, topology)}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {/* Single Non-Repetitive Explanation Line */}
-                  <p className="mt-2.5 text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
+                  {(pinnedQuantId || pinnedKvPrecisionId) && (
+                    <button type="button" className="ds-text" onClick={onRestoreAuto}>
+                      Restore Auto
+                    </button>
+                  )}
+                  <p>
                     {showSpeed
                       ? activeRecipe.whyItWon
                       : capacity
@@ -1432,75 +1424,6 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                         : importFormatNote(activeSim)}
                   </p>
                 </div>
-
-                {/* 2. Runner-Up Engines Preview (Top 2 Alternatives, Clickable Live Switch) */}
-                {showSpeed && runnerUpRows.length > 0 && (
-                  <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-[var(--color-text)]">
-                        Runner-Up Engines
-                      </span>
-                      <button
-                        type="button"
-                        onClick={compareRuntimes}
-                        className="cursor-pointer font-mono text-[10.5px] font-semibold text-[var(--color-accent-text)] transition-colors hover:underline"
-                      >
-                        Compare all {runtimeComparisonRows.length || 11} →
-                      </button>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      {runnerUpRows.map(({ row, rank }) => {
-                        const rSim = row.bestSimulation!;
-                        const pct = Math.max(
-                          8,
-                          Math.min(
-                            100,
-                            Math.round((rSim.estimatedTokPerSec / maxRuntimeTokPerSec) * 100),
-                          ),
-                        );
-                        return (
-                          <button
-                            key={row.engine.id}
-                            type="button"
-                            onClick={() => onSelectRuntimeSimulation(rSim)}
-                            className="group flex w-full cursor-pointer flex-col gap-1 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-2 text-left transition-all hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)] focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <span className="shrink-0 font-mono text-[10px] font-bold text-[var(--color-text-subtle)]">
-                                  {rank}.
-                                </span>
-                                <span className="truncate text-xs font-semibold text-[var(--color-text)] group-hover:text-[var(--color-accent-text)]">
-                                  {row.engine.shortLabel}
-                                </span>
-                                <span className="truncate font-mono text-[10px] text-[var(--color-text-subtle)]">
-                                  {rSim.effectiveQuantLabel} ·{' '}
-                                  {rSim.config.kvPrecisionId.toUpperCase()}
-                                </span>
-                              </div>
-                              <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
-                                {rSim.estimatedTokPerSec}{' '}
-                                <span className="text-[10px] font-medium text-[var(--color-text-muted)]">
-                                  {batchSize > 1 ? 'tok/s/str' : 'tok/s'}
-                                </span>
-                              </span>
-                            </div>
-                            <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--color-bg)]">
-                              <div
-                                className="h-full rounded-full transition-all"
-                                style={{
-                                  width: `${pct}%`,
-                                  backgroundColor: 'var(--color-domain-4)',
-                                }}
-                              />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
                 {/* 3. Prefill / KV / Power Telemetry Strip */}
                 <div
                   className={showSpeed ? 'grid grid-cols-3 gap-1.5' : 'grid grid-cols-2 gap-1.5'}
@@ -1653,7 +1576,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                     onClick={onOpenModelsTab}
                     className="mt-1 inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--tw-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--tw-control)] hover:underline"
                   >
-                    <span>See Models That Fit</span>
+                    <span>Models that fit</span>
                     <span aria-hidden="true">→</span>
                   </button>
                 )}
@@ -1668,8 +1591,8 @@ export function ComponentInspector(props: ComponentInspectorProps) {
             <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
               <span>
                 {showSpeed
-                  ? 'Choose a runtime to apply its weight and cache settings.'
-                  : 'Compare estimated memory for each runtime and format.'}
+                  ? 'Choose an engine to apply its model format and cache settings.'
+                  : 'Compare estimated memory for each serving engine and format.'}
               </span>
               <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--rt-success)]">
                 {fittingRuntimeRows.length} fit
@@ -1684,8 +1607,8 @@ export function ComponentInspector(props: ComponentInspectorProps) {
             )}
             {fittingRuntimeRows.length === 0 ? (
               <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 text-center text-xs text-[var(--color-text-muted)]">
-                No runtime fits this model at the current context length. Try lowering context in
-                Tune or adding GPU/RAM.
+                No serving engine fits this model at the current context length. Try lowering
+                context in Tune or adding GPU/RAM.
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -1745,7 +1668,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                           <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
                             {rSim.estimatedTokPerSec}{' '}
                             <span className="text-[10px] font-medium text-[var(--color-text-muted)]">
-                              {batchSize > 1 ? 'tok/s/str' : 'tok/s'}
+                              {batchSize > 1 ? 'tok/s/user' : 'tok/s'}
                             </span>
                           </span>
                         ) : (
@@ -2229,11 +2152,9 @@ export function ComponentInspector(props: ComponentInspectorProps) {
         {editorTarget?.kind === 'cable' && renderCableEditor(editorTarget.slotIndex)}
         {editorTarget?.kind === 'cluster_link' && renderClusterLinkEditor()}
 
-        {/* 3. EDIT CPU & OS */}
+        {/* 3. EDIT CPU */}
         {editorTarget?.kind === 'cpu' && (
           <div className="flex flex-col gap-3.5">
-            <OperatingSystemControls rig={rig} onChangeRig={onChangeRig} />
-
             {topology.isUnifiedRig && rig.osEnv === 'macos_metal' && (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
                 <span className="text-[11px] text-[var(--color-text-muted)]">

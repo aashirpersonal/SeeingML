@@ -764,7 +764,7 @@ export function Mode2CatalogRankerView({
                 <tr>
                   <th scope="col">#</th>
                   <th scope="col">Model</th>
-                  <th scope="col">Runtime &amp; format</th>
+                  <th scope="col">Serving engine &amp; format</th>
                   {!capacityOnly && <th scope="col">Speed / first token</th>}
                   <th scope="col">Memory</th>
                   <th scope="col">Tested / max context</th>

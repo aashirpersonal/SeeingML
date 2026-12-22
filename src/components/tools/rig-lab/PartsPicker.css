@@ -1,0 +1,363 @@
+.pp-root {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  color: var(--desk-ink);
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  padding: 12px 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.pp-root :is(button, input, select, summary) {
+  font-size: inherit;
+  color: inherit;
+  line-height: inherit;
+  accent-color: var(--desk-accent);
+}
+
+.pp-root :is(button, summary, select) {
+  cursor: pointer;
+}
+
+.pp-root button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.pp-root button:enabled {
+  transition: background-color 120ms;
+}
+
+.pp-root :is(button, summary, select, input):focus-visible {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 1px;
+}
+
+.pp-root :is(.pp-installed, .pp-item, .pp-search, .pp-inline, .pp-field, .pp-custom label),
+.pp-root .pp-settings summary {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.pp-root .pp-platforms {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.pp-platforms button {
+  display: grid;
+  place-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 2px 7px;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--desk-field);
+  color: var(--desk-muted);
+  border: 1px solid var(--desk-line);
+  border-radius: 10px;
+}
+
+.pp-platforms button[aria-pressed='true'] {
+  color: var(--desk-accent);
+  background: var(--desk-picked);
+  border-color: color-mix(in srgb, var(--desk-accent) 65%, var(--desk-picked));
+}
+
+.pp-platforms .pp-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(52px, 100%);
+}
+
+.pp-root .pp-warning {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  background: color-mix(in srgb, var(--desk-warning) 9%, transparent);
+  color: var(--desk-warning);
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.pp-root :is(.pp-search, .pp-custom label, .pp-field input:not([type='checkbox']), select) {
+  color: var(--desk-ink);
+  border: 1px solid var(--desk-line);
+  background: var(--desk-field);
+  border-radius: 8px;
+  padding: 0 8px;
+  min-width: 0;
+  min-height: 31px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.pp-root .pp-filters {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -5px -2px 6px;
+  padding: 7px 2px;
+  display: grid;
+  gap: 8px;
+  background: var(--desk-panel);
+  border-bottom: 1px solid var(--desk-line);
+}
+
+.pp-root .pp-search,
+.pp-root .pp-custom label {
+  color: var(--desk-muted);
+  padding-inline: 10px;
+}
+
+.pp-root :is(.pp-search, .pp-custom label):focus-within {
+  border-color: var(--desk-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--desk-accent) 20%, transparent);
+}
+
+.pp-root :is(.pp-search, .pp-custom label) input {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  height: 34px;
+  padding: 0;
+  font-size: 13px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--desk-ink);
+  outline: none;
+}
+
+.pp-root input::placeholder {
+  color: var(--desk-muted);
+}
+
+.pp-inline select,
+.pp-custom label {
+  flex: 1;
+}
+
+.pp-root .pp-field {
+  font-size: 12px;
+  color: var(--desk-muted);
+  justify-content: space-between;
+  margin-block: 8px;
+}
+
+.pp-field > :is(input:not([type='checkbox']), select) {
+  width: 52%;
+}
+
+.pp-root .pp-list {
+  margin: 0 -8px;
+}
+
+.pp-root .pp-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 8px;
+  gap: 10px;
+  border-radius: 8px;
+  scroll-margin-top: 100px;
+}
+
+.pp-root :is(.pp-item, .pp-size)[aria-current='true'] {
+  background: color-mix(in srgb, var(--desk-accent) 11%, transparent);
+  color: var(--desk-accent);
+}
+
+.pp-art {
+  width: 45px;
+  height: 29px;
+  flex-shrink: 0;
+}
+
+.pp-art .part-art {
+  height: 100%;
+  filter: none;
+}
+
+.pp-art .part-art[data-installed='true'] :is(.part-contour, .part-rotor) {
+  animation: none;
+}
+
+.pp-info {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--desk-muted);
+  overflow-wrap: anywhere;
+}
+
+.pp-info > strong {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--desk-ink);
+}
+
+.pp-number {
+  white-space: nowrap;
+  font-family: var(--desk-mono);
+  font-size: 12px;
+}
+
+.pp-number small {
+  display: block;
+  font-size: 12px;
+  text-align: right;
+  color: var(--desk-muted);
+}
+
+.pp-root :is(.pp-more, .pp-apply, .pp-remove, .pp-empty button) {
+  font-size: 12px;
+  color: var(--desk-accent);
+  font-weight: 550;
+  border-radius: 8px;
+  min-height: 32px;
+}
+
+.pp-root .pp-settings summary svg:last-child {
+  margin-left: auto;
+  width: 15px;
+}
+
+.pp-root .pp-installed {
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--desk-line);
+}
+
+.pp-root .pp-remove {
+  color: var(--desk-bad);
+  background: color-mix(in srgb, var(--desk-bad) 12%, transparent);
+  padding-inline: 10px;
+}
+
+.pp-root .pp-settings {
+  margin-block: 6px 12px;
+}
+
+.pp-root .pp-settings summary {
+  list-style: none;
+  font-size: 12px;
+  font-weight: 550;
+  min-height: 30px;
+  color: var(--desk-muted);
+}
+
+.pp-root .pp-settings summary::-webkit-details-marker {
+  display: none;
+}
+
+.pp-settings[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.pp-root .pp-settings > div {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--desk-line);
+}
+
+.pp-root .pp-apply {
+  padding: 0 14px;
+  background: color-mix(in srgb, var(--desk-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--desk-accent) 24%, transparent);
+  min-height: 36px;
+}
+
+.pp-root .pp-settings .pp-apply,
+.pp-root .pp-more {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.pp-root .pp-sizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 12px 14px;
+  gap: 6px;
+}
+
+.pp-root .pp-size {
+  font-size: 12px;
+  min-height: 35px;
+  border: 1px solid var(--desk-line);
+  border-radius: 8px;
+}
+
+.pp-root :is(.pp-note, .pp-error, .pp-empty) {
+  margin-block: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--desk-muted);
+}
+
+.pp-root .pp-error {
+  color: var(--color-error, var(--desk-ink));
+}
+
+.pp-root .pp-empty {
+  padding-block: 16px;
+  text-align: center;
+}
+
+.pp-root .pp-empty button {
+  display: block;
+  margin: auto;
+}
+
+@media (hover: hover) {
+  .pp-root :is(.pp-item, .pp-size, .pp-more, .pp-platforms button[aria-pressed='false']):hover {
+    background: var(--desk-hover);
+    color: var(--desk-ink);
+  }
+
+  .pp-root .pp-apply:enabled:hover {
+    background: color-mix(in srgb, var(--desk-accent) 20%, transparent);
+  }
+
+  .pp-root .pp-settings summary:hover {
+    color: var(--desk-ink);
+  }
+
+  .pp-root .pp-remove:hover {
+    background: color-mix(in srgb, var(--desk-bad) 20%, transparent);
+  }
+}
+
+@media (pointer: coarse) {
+  .pp-root :is(.pp-apply, .pp-size, .pp-more, .pp-remove, .pp-settings summary, select) {
+    min-height: 40px;
+  }
+
+  .pp-root :is(.pp-search input, .pp-custom label input, .pp-field input) {
+    font-size: 16px;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pp-platforms .pp-art {
+    transition: transform 150ms ease;
+  }
+
+  .pp-platforms button:hover .pp-art {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-root button:enabled {
+    transition: none;
+  }
+}

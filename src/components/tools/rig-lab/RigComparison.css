@@ -112,12 +112,20 @@
   margin: 5px 0 7px;
 }
 .tw-catalog-row-actions {
-  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.tw-catalog-row-actions details {
+  min-width: 0;
+}
+.tw-catalog-row-actions details[open] {
+  flex-basis: 100%;
 }
 .tw-catalog-row-actions button {
-  position: absolute;
-  top: 0;
-  right: 0;
+  margin-inline-start: auto;
   min-height: 44px;
   color: var(--tw-accent);
 }

@@ -4,8 +4,7 @@
   --rt-danger: color-mix(in srgb, var(--color-domain-6) 52%, var(--tw-ink));
 }
 .rt-tune,
-.rt-current-runtime,
-.rt-os {
+.rt-current-runtime {
   min-width: 0;
   font-size: 0.8rem;
   line-height: 1.45;
@@ -48,17 +47,14 @@
 .rt-summary[data-tone='oom'] > strong {
   color: var(--rt-danger);
 }
-.rt-tune :where(fieldset, details, label),
-.rt-os {
+.rt-tune :where(fieldset, details, label) {
   min-inline-size: 0;
 }
-.rt-tune legend,
-.rt-os legend {
+.rt-tune legend {
   font-size: 0.875rem;
   font-weight: 620;
 }
-.rt-tune p,
-.rt-os p {
+.rt-tune p {
   color: var(--tw-dim);
   margin: 4px 0 8px;
 }
@@ -79,8 +75,7 @@
   gap: 4px;
 }
 .rt-format,
-.rt-cache button,
-.rt-os button {
+.rt-cache button {
   border: 1px solid var(--tw-line);
   border-radius: 8px;
   background: var(--tw-control);
@@ -88,15 +83,13 @@
   text-align: left;
 }
 .rt-format[aria-pressed='true'],
-.rt-cache [aria-pressed='true'],
-.rt-os [aria-pressed='true'] {
+.rt-cache [aria-pressed='true'] {
   color: var(--tw-accent);
   border-color: var(--tw-accent);
   background: var(--color-accent-subtle);
 }
 .rt-format:hover,
-.rt-cache button:hover,
-.rt-os button:enabled:hover {
+.rt-cache button:hover {
   border-color: var(--tw-accent);
 }
 .rt-pair strong {
@@ -109,22 +102,15 @@
 .rt-format[data-tone='oom'] > .rt-pair:first-child span {
   color: var(--rt-danger);
 }
-.rt-cache,
-.rt-os > div {
+.rt-cache {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-block: 6px;
 }
-.rt-cache button,
-.rt-os button {
+.rt-cache button {
   flex: 1 0 auto;
   text-align: center;
-}
-.rt-os button {
-  flex-basis: 45%;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 .rt-fields {
   display: grid;

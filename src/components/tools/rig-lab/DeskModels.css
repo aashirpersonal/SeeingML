@@ -1,0 +1,214 @@
+.desk-models {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  color: var(--desk-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.desk-models .dm-controls {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--desk-line);
+}
+
+.desk-models .dm-line,
+.desk-models .dm-current,
+.desk-models .dm-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.desk-models .dm-search,
+.desk-models .dm-family select {
+  border-radius: 8px;
+  border: 1px solid var(--desk-line);
+  color: var(--desk-muted);
+  background: var(--desk-field);
+}
+
+.desk-models .dm-search {
+  padding: 0 10px;
+}
+
+.desk-models .dm-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  background: transparent;
+  color: var(--desk-ink);
+  font-size: 13px;
+  border: none;
+  outline: none;
+  padding: 0;
+}
+
+.desk-models .dm-search:focus-within {
+  border-color: var(--desk-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--desk-accent) 20%, transparent);
+}
+
+.desk-models .dm-search input::placeholder {
+  color: var(--desk-muted);
+}
+
+.desk-models .dm-family {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+
+.desk-models .dm-family select {
+  appearance: none;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 25px 0 8px;
+  text-overflow: ellipsis;
+  color: var(--desk-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.desk-models .dm-family svg {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  width: 14px;
+  color: var(--desk-muted);
+}
+
+.desk-models .dm-action {
+  color: var(--desk-accent);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 30px;
+  text-underline-offset: 3px;
+}
+
+.desk-models .dm-action:hover {
+  text-decoration: underline;
+}
+
+.desk-models .dm-current {
+  color: var(--desk-accent);
+}
+
+.desk-models .dm-current > bdi {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--desk-ink);
+  font-weight: 550;
+}
+
+.desk-models .dm-count {
+  color: var(--desk-muted);
+  font-size: 12px;
+  padding: 10px 14px 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-models .dm-list {
+  min-height: 110px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 8px;
+  scrollbar-width: thin;
+}
+
+.desk-models .dm-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+  padding: 9px 8px;
+  gap: 10px;
+  color: var(--desk-muted);
+  cursor: pointer;
+  outline-offset: -2px;
+  transition: background-color 110ms;
+}
+
+.desk-models .dm-row > span > bdi {
+  display: block;
+  color: var(--desk-ink);
+  font-weight: 550;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.desk-models .dm-row small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  display: block;
+  margin-top: 2px;
+}
+
+.desk-models .dm-source {
+  overflow-wrap: anywhere;
+}
+
+.desk-models .dm-row > svg:last-child {
+  color: var(--desk-accent);
+  opacity: 0;
+}
+
+.desk-models .dm-row:is(:hover, :focus-visible) {
+  background: var(--desk-hover);
+}
+
+.desk-models .dm-row[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--desk-accent) 12%, transparent);
+}
+
+.desk-models .dm-row:is(:hover, :focus-visible, [aria-pressed='true']) > svg {
+  color: var(--desk-accent);
+  opacity: 1;
+}
+
+.desk-models .dm-empty {
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--desk-muted);
+}
+
+.desk-models .dm-empty strong {
+  font-weight: 550;
+  color: var(--desk-ink);
+}
+
+.desk-models .dm-empty .dm-action {
+  display: flex;
+  margin: 4px auto 0;
+}
+
+@media (pointer: coarse) {
+  .desk-models .dm-family select,
+  .desk-models .dm-action,
+  .desk-models .dm-search input {
+    min-height: 44px;
+  }
+  .desk-models .dm-search input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-models .dm-row {
+    transition: none;
+  }
+}

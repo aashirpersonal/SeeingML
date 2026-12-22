@@ -4,13 +4,7 @@
 import { capacityOnly } from './labWorkflow';
 import { allowsLabMemory, labMemoryTier } from '@lib/utils/labMemory';
 import { useId, useMemo, useState } from 'react';
-import {
-  OS_ENVIRONMENTS,
-  formatContextLabel,
-  getLabQuantFormat,
-  round1,
-  round2,
-} from '@lib/utils/llmVramEngine';
+import { formatContextLabel, getLabQuantFormat, round1, round2 } from '@lib/utils/llmVramEngine';
 import { classifyRigPlacement, type RigSimulationResult } from '@lib/utils/rigPhysicsEngine';
 import { rigPlatformIssue } from '@lib/utils/rigPlatform';
 import type { ComponentInspectorProps } from './ComponentInspector';
@@ -102,39 +96,6 @@ export function TuneSummary({
         </div>
       )}
     </div>
-  );
-}
-
-export function OperatingSystemControls({
-  rig,
-  onChangeRig,
-}: Pick<ComponentInspectorProps, 'rig' | 'onChangeRig'>) {
-  const issueId = useId();
-  const choices = OS_ENVIRONMENTS.map((os) => ({
-    ...os,
-    reason: rigPlatformIssue({ ...rig, osEnv: os.id }),
-  }));
-  const reasons = [...new Set(choices.map((os) => os.reason).filter(Boolean))];
-  return (
-    <fieldset className="rt-os">
-      <legend>Operating system</legend>
-      <div>
-        {choices.map((os) => (
-          <button
-            key={os.id}
-            type="button"
-            aria-pressed={rig.osEnv === os.id}
-            disabled={!!os.reason}
-            aria-describedby={os.reason ? issueId : undefined}
-            title={os.reason ?? undefined}
-            onClick={() => onChangeRig({ ...rig, osEnv: os.id })}
-          >
-            {os.shortLabel}
-          </button>
-        ))}
-      </div>
-      {reasons.length > 0 && <p id={issueId}>{reasons.join(' ')}</p>}
-    </fieldset>
   );
 }
 
@@ -381,7 +342,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
                   </button>
                 )}
                 <button type="button" className="rt-link" onClick={props.onCompareRuntimes}>
-                  Compare runtimes
+                  Compare serving engines
                 </button>
               </details>
             )}
@@ -514,8 +475,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
         </div>
       </details>
       <details>
-        <summary>System and electricity</summary>
-        <OperatingSystemControls rig={rig} onChangeRig={props.onChangeRig} />
+        <summary>Electricity cost</summary>
         <label className="rt-rate">
           Electricity rate (USD/kWh)
           <input

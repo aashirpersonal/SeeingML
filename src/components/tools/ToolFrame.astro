@@ -2,22 +2,22 @@
 interface Props { tool: 'calc' | 'lab' }
 const lab = Astro.props.tool === 'lab';
 ---
-<div class="tool-frame">
-  <header class="tool-title">
+<div class:list={["tool-frame", {"lab-frame":lab}]}>
+  {!lab && <header class="tool-title">
     <div>
-      <h1>{lab ? 'LLM Simulation Lab' : 'LLM VRAM Calculator'}</h1>
-      <p>{lab ? 'Find models for your computer, test a specific model or compare renting and buying.' : 'Choose a model and hardware to check memory, speed and context limits.'}</p>
+      <h1>LLM VRAM Calculator</h1>
+      <p>Choose a model and hardware to check memory, speed and context limits.</p>
     </div>
-    <a href={lab ? '/tools/llm-vram-calculator/' : '/tools/llm-rig-lab/'}>
-      {lab ? 'New calculation' : 'Simulation Lab'}
+    <a href="/tools/llm-rig-lab/">
+      Simulation Lab
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
         <path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </a>
-  </header>
+  </header>}
   <slot />
   <details class="tool-reference" id={lab ? 'lab-reference' : 'calculator-reference'}>
-    <summary>{lab ? 'How the simulation works' : 'How to read the estimates'}</summary>
+    <summary>{lab ? 'How the simulation works' : 'How to read the estimates'}{lab && <span>Close</span>}</summary>
     <slot name="reference" />
   </details>
 </div>
@@ -30,6 +30,20 @@ const lab = Astro.props.tool === 'lab';
       if (node instanceof HTMLDetailsElement) node.open = true;
     }
     target.scrollIntoView();
+  }
+  const labGuide = document.querySelector<HTMLDetailsElement>('#lab-reference');
+  if (labGuide) {
+    const stage = labGuide.parentElement?.querySelector<HTMLElement>('astro-island');
+    labGuide.addEventListener('toggle', () => {
+      if (stage) stage.inert = labGuide.open;
+      if (!labGuide.open) document.querySelector<HTMLButtonElement>('.ds-bar-tools [aria-label="Lab guide and tools"]')?.focus();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && labGuide.open) {
+        event.preventDefault();
+        labGuide.open = false;
+      }
+    });
   }
   revealReference();
   window.addEventListener('astro:page-load', revealReference);

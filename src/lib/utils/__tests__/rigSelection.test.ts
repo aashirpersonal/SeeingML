@@ -59,6 +59,10 @@ test('editing users or electricity retains EXL3 and suggests a faster runtime se
     assert.equal(manual.config.batchSize, 2);
     assert.equal(manual.config.quantId, 'exl3_6bpw');
     assert.equal(manual.topology.rig.electricityUsdPerKwh, electricityUsdPerKwh);
+    const presets = rows.filter((row) => row.engine.id === manual.engine.id);
+    assert.equal(fasterAlternative(manual, presets), null);
+    assert.equal(fasterAlternative(manual, presets, true)?.engine.id, manual.engine.id);
+    assert.equal(fasterAlternative(manual, solve(1, 8192, rig).rows, true), null);
     const other = fasterAlternative(manual, rows)!;
     assert.notEqual(other.engine.id, ex.engine.id);
     assert(other.estimatedTokPerSec > manual.estimatedTokPerSec);

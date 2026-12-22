@@ -4,14 +4,33 @@
 
 import { emptyImports, updateImports } from './rig-lab/labImports';
 import { ModelPicker } from './SearchablePickers';
+import { EditHardware, EditWorkload } from './rig-lab/LabSetup';
+import { capacityOnly, contextName, type Workload } from './rig-lab/labWorkflow';
+import { ResultMetrics } from './rig-lab/ResultMetrics';
+import { DeskBoard } from './rig-lab/DeskBoard';
+import { DeskModels } from './rig-lab/DeskModels';
+import { DeskIcon, type DeskGlyph } from './rig-lab/DeskIcon';
 import {
-  EditHardware,
-  EditWorkload,
-  HardwareSummary,
-  WorkloadFields,
-  WorkloadSummary,
-} from './rig-lab/LabSetup';
-import { capacityOnly, hardwareName, slotName, type Workload } from './rig-lab/labWorkflow';
+  Examples,
+  HardwareList,
+  SystemPicker,
+  TrialComparison,
+  type Trial,
+} from './rig-lab/DeskExtras';
+import { PartsPicker } from './rig-lab/PartsPicker';
+import {
+  defaultRig,
+  emptySlots,
+  fullSlots,
+  partLabels,
+  missingParts,
+  withInstalled,
+  withoutPart,
+  type SlotKind,
+  type SlotFlags,
+} from './rig-lab/deskState';
+import { useDeskHistory } from './rig-lab/useDeskHistory';
+import './rig-lab/Desktop.css';
 import { allowsLabMemory, labMemoryTier, type LabMemoryPreference } from '@lib/utils/labMemory';
 import { ToolIcon } from './ToolControls';
 import './tool-workspace.css';
@@ -21,6 +40,9 @@ import { manualRuntime, fasterAlternative, restoreManualConfig } from '@lib/util
 import { rigPlatformIssue } from '@lib/utils/rigPlatform';
 import {
   Component,
+  cloneElement,
+  type ReactElement,
+  useLayoutEffect,
   type ReactNode,
   Suspense,
   lazy,
@@ -39,8 +61,6 @@ import {
   formatContextLabel,
   getLabQuantFormat,
   resolveModel,
-  round1,
-  type ClusterInterconnectId,
   type CustomModelSpec,
   type KvPrecisionId,
   type LabQuantId,
@@ -64,8 +84,6 @@ import type {
 import { buildRigCalculatorLink } from '@lib/utils/rigCalculatorLink';
 import {
   DEFAULT_LAB_SETUP,
-  EXAMPLE_PRESET_ID,
-  MAX_GPU_SLOTS,
   labPresetId,
   parseLabQuery,
   recipeConfigKey,
@@ -76,12 +94,7 @@ import {
   type RigCostSettings,
 } from '@lib/utils/rigLabQuery';
 import { EmbedButton } from '@components/ui/EmbedButton';
-import {
-  RigWorkbenchCanvas,
-  type InspectorTarget,
-  type SnappedPartsState,
-} from './rig-lab/RigWorkbenchCanvas';
-import { RigSetupWizard, type SetupStep } from './rig-lab/RigSetupWizard';
+import type { InspectorTarget } from './rig-lab/RigWorkbenchCanvas';
 import type { InspectorTab } from './rig-lab/ComponentInspector';
 
 // Strict code splitting: inspector, Mode 2, and Mode 3 stay in lazy chunks
@@ -123,7 +136,6 @@ export interface LlmRigLabProps {
 type RigSolverModule = typeof import('@lib/utils/rigSolver');
 
 const {
-  rig: BLANK_RIG,
   selectedModelId: DEFAULT_MODEL_ID,
   targetContext: DEFAULT_CONTEXT,
   promptTokens: DEFAULT_PROMPT_TOKENS,
@@ -133,30 +145,6 @@ const {
   speculativeWorkload: DEFAULT_SPEC_WORKLOAD,
 } = DEFAULT_LAB_SETUP;
 
-const EXAMPLE_RIG: RigSpec = {
-  label: 'Gaming PC (RTX 4090 24 GB + Ryzen 7000)',
-  osEnv: 'windows_wddm',
-  cpuFamilyId: 'ryzen_7000_9000',
-  hostRamGB: 64,
-  storageTier: 'nvme4',
-  gpus: [{ gpuId: 'rtx-4090-24', linkType: 'pcie4_x16', isDisplayPrimary: true }],
-  electricityUsdPerKwh: 0.16,
-};
-
-const NONE_SNAPPED: SnappedPartsState = {
-  cpu: false,
-  gpus: false,
-  ramAndStorage: false,
-  model: false,
-};
-
-const ALL_SNAPPED: SnappedPartsState = {
-  cpu: true,
-  gpus: true,
-  ramAndStorage: true,
-  model: true,
-};
-
 function canLaunch(sim: RigSimulationResult) {
   return (
     sim.engineCompatible &&
@@ -165,38 +153,29 @@ function canLaunch(sim: RigSimulationResult) {
   );
 }
 
-interface TuningSnapshot {
-  key: string | null;
-  config: RigRunConfig | null;
-  quant: LabQuantId | null;
-  kv: KvPrecisionId | null;
-  goal: LabSetup['selectedRecipeRole'];
-  context: number;
-  prompt: number;
-  users: number;
-  preference: SpeculativePreference;
-  workload: SpeculativeWorkload;
-  useCase: LabUseCase;
-  memoryPreference: LabMemoryPreference;
-}
-
-const LAB_MODES: readonly { readonly id: LabMode; readonly label: string }[] = [
-  { id: 'rank', label: 'Find models' },
-  { id: 'optimize', label: 'Test a model' },
-  { id: 'cost', label: 'Rent vs. buy' },
+const LAB_MODES: readonly { id: LabMode; label: string; icon: DeskGlyph }[] = [
+  { id: 'optimize', label: 'Build', icon: 'build' },
+  { id: 'rank', label: 'Models that fit', icon: 'search' },
+  { id: 'cost', label: 'Rent vs. buy', icon: 'cost' },
 ];
-
-function goalShortLabel(role: RecipeRole): string {
-  switch (role) {
-    case 'max_speed':
-      return 'Fastest';
-    case 'best_quality':
-      return 'Best Quality';
-    case 'max_context':
-      return 'Max Context';
-  }
-}
-
+const panels = {
+  hardware: 'Hardware',
+  os: 'Operating system',
+  compute: 'Choose compute',
+  models: 'Models',
+  examples: 'Example rigs',
+  compare: 'Compare runs',
+  help: 'Lab guide',
+  results: 'Simulation',
+  ...partLabels,
+};
+type Panel = keyof typeof panels;
+const tools: readonly { id: Panel; icon: DeskGlyph; label: string }[] = [
+  { id: 'hardware', icon: 'chip', label: 'Hardware' },
+  { id: 'models', icon: 'layers', label: 'Models' },
+  { id: 'examples', icon: 'cube', label: 'Examples' },
+  { id: 'compare', icon: 'compare', label: 'Compare' },
+];
 function legacyCopy(text: string): boolean {
   const prev = document.activeElement as HTMLElement | null;
   const ta = document.createElement('textarea');
@@ -250,32 +229,26 @@ function ModeLoadingSkeleton({ label }: { readonly label: string }) {
 }
 
 export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
-  const [activeMode, setActiveMode] = useState<LabMode>('rank');
+  const [activeMode, setActiveMode] = useState<LabMode>('optimize');
   const [useCase, setUseCase] = useState<LabUseCase>('general');
   const [memoryPreference, setMemoryPreference] = useState<LabMemoryPreference>('ram');
   const [edit, setEdit] = useState<'hardware' | 'workload' | null>(null);
-  const [review, setReview] = useState(false);
+
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [partIndex, setPartIndex] = useState(0);
+  const [slots, setSlots] = useState<SlotFlags>(emptySlots);
+  const [baseline, setBaseline] = useState<Trial | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [motionPaused, setMotionPaused] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [sheetHeight, setSheetHeight] = useState(63);
+  const missing = missingParts(slots, memoryPreference);
+  const setupComplete = missing.length === 0;
+  const [solverFailed, setSolverFailed] = useState(false);
   const [rankVisited, setRankVisited] = useState(false);
   const [imports, dispatchImport] = useReducer(updateImports, emptyImports);
   const [modelChosen, setModelChosen] = useState(false);
-  const workloadRef = useRef<HTMLFormElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 899px)');
-    const update = () => setCompact(mq.matches);
-    update();
-    mq.addEventListener?.('change', update);
-    return () => mq.removeEventListener?.('change', update);
-  }, []);
-
-  // Step-by-step hardware onboarding state
-  const [setupComplete, setSetupComplete] = useState<boolean>(false);
-  const [solverFailed, setSolverFailed] = useState(false);
-  const [setupStep, setSetupStep] = useState<SetupStep>(1);
-  const [snapped, setSnapped] = useState<SnappedPartsState>(NONE_SNAPPED);
-
-  const [rig, setRig] = useState<RigSpec>(BLANK_RIG);
+  const [rig, setRig] = useState<RigSpec>(defaultRig);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [matchedCpuChipLabel, setMatchedCpuChipLabel] = useState<string | null>(null);
   const [selectedModelId, setSelectedModelId] = useState<string>(DEFAULT_MODEL_ID);
@@ -297,7 +270,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const [priority, setSelectedRecipeRole] = useState<LabSetup['selectedRecipeRole']>('balanced');
   const [selectedCandidateKey, setSelectedCandidateKey] = useState<string | null>(null);
   const [manualConfig, setManualConfig] = useState<RigRunConfig | null>(null);
-  const [previousSetup, setPreviousSetup] = useState<TuningSnapshot | null>(null);
   const [pinnedQuantId, setPinnedQuantId] = useState<LabQuantId | null>(null);
   const [pinnedKvPrecisionId, setPinnedKvPrecisionId] = useState<KvPrecisionId | null>(null);
 
@@ -312,39 +284,16 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const [solverMod, setSolverMod] = useState<RigSolverModule | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const cliCopyTimerRef = useRef<number | null>(null);
-  const inspectorRef = useRef<HTMLDivElement>(null);
+  const inspectorRef = useRef<HTMLElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
   const [previewCommand, setPreviewCommand] = useState(false);
-  const resultRef = useRef<HTMLElement>(null);
-  const revealInspector = useCallback(() => {
-    window.requestAnimationFrame(() => {
-      const panel = inspectorRef.current;
-      if (!panel) return;
-      panel.focus({ preventScroll: true });
-      if (window.matchMedia('(max-width: 979px)').matches) {
-        panel.scrollIntoView({ block: 'start' });
-        return;
-      }
-      // Keep the estimate and inspector tabs together when opening Tune from the dock.
-      panel.scrollTop = 0;
-      const result = resultRef.current;
-      if (
-        result &&
-        (result.getBoundingClientRect().top < 56 ||
-          panel.getBoundingClientRect().bottom > window.innerHeight)
-      ) {
-        result.scrollIntoView({ block: 'start' });
-      }
-    });
-  }, []);
-  const [zoom, setZoom] = useState(false);
+
   const revealSummary = useCallback(() => {
-    window.requestAnimationFrame(() => {
-      const panel = summaryRef.current;
-      panel?.focus({ preventScroll: true });
-      // Keep navigation and edit controls visible when results replace a long setup.
-      (rootRef.current ?? panel)?.scrollIntoView({ block: 'start' });
-    });
+    setPanel(null);
+    setExpanded(false);
+    setCollapsed(false);
   }, []);
+  const panelTrigger = useRef<HTMLElement | null>(null);
   const [wizardVersion, setWizardVersion] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -357,13 +306,17 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     let revision = 0;
     lastSearch.current = window.location.search;
     function apply(s: LabSetup) {
-      setPreviousSetup(null);
+      setBaseline(null);
       setActiveMode(s.mode);
       setRankVisited(false);
-      setModelChosen(s.setupComplete || s.mode === 'cost');
+      setCollapsed(false);
+      setModelChosen(
+        (s.mode === 'cost' || s.setupComplete) &&
+          new URLSearchParams(window.location.search).get('emptyModel') !== '1',
+      );
       setWizardVersion((v) => v + 1);
       setEdit(null);
-      setReview(false);
+      setPanel(null);
       setUseCase(s.useCase);
       setMemoryPreference(s.memoryPreference);
       setSelectedModelId(s.selectedModelId);
@@ -383,10 +336,19 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       setPinnedQuantId(s.pinnedQuantId);
       setPinnedKvPrecisionId(s.pinnedKvPrecisionId);
       setCostSettings(s.costSettings);
-      setSetupComplete(s.setupComplete);
-      setSnapped(s.setupComplete ? ALL_SNAPPED : NONE_SNAPPED);
+
+      setSlots(
+        s.setupComplete
+          ? {
+              ...fullSlots,
+              storage:
+                s.memoryPreference === 'ssd' ||
+                new URLSearchParams(window.location.search).get('emptyDrive') !== '1',
+            }
+          : emptySlots,
+      );
       setMatchedCpuChipLabel(null);
-      setSetupStep(1);
+
       setEditorTarget(null);
       setInspectorTab('overview');
       setShareState('idle');
@@ -406,7 +368,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           !params.has('mode') && !params.has('model') && !state.setupComplete
             ? {
                 ...state,
-                mode: 'rank',
+                mode: 'optimize',
                 memoryPreference: params.has('memory') ? state.memoryPreference : 'ram',
               }
             : state,
@@ -416,7 +378,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         }
       } catch (error) {
         if (request !== revision) return;
-        apply({ ...DEFAULT_LAB_SETUP, mode: 'rank', memoryPreference: 'ram' });
+        apply({ ...DEFAULT_LAB_SETUP, mode: 'optimize', memoryPreference: 'ram' });
         setSetupNotice(
           error instanceof Error && error.message.startsWith('Cannot restore')
             ? error.message
@@ -446,10 +408,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     };
   }, []);
 
-  // Load rigSolver chunk dynamically on demand (prefetch once user enters Step 2+ or finishes setup)
+  // The grid remains usable while the solver loads.
   useEffect(() => {
     if (solverMod) return;
-    if (setupStep < 2 && !snapped.cpu && !setupComplete) return;
+
     let cancelled = false;
     void import('@lib/utils/rigSolver')
       .then((mod) => {
@@ -461,15 +423,15 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     return () => {
       cancelled = true;
     };
-  }, [solverMod, setupStep, snapped.cpu, setupComplete]);
+  }, [solverMod]);
 
   // Prefetch the inspector while the visitor finishes setup.
   useEffect(() => {
-    if (setupStep >= 3 || setupComplete) {
+    if (setupComplete) {
       // Prefetch is optional. If it fails the panel boundary handles the actual load.
       void import('./rig-lab/ComponentInspector').catch(() => undefined);
     }
-  }, [setupStep, setupComplete]);
+  }, [setupComplete]);
 
   const topology = useMemo(() => resolveRigTopology(rig), [rig]);
   const resolvedModel = useMemo(
@@ -487,6 +449,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         : priority;
   const workloadConflict =
     activeMode !== 'rank' &&
+    (modelChosen || activeMode === 'cost') &&
     (targetContext > resolvedModel.maxContext || (!!resolvedModel.gguf && batchSize > 1));
   const approvedContext = Math.min(targetContext, resolvedModel.maxContext);
   const approvedBatch = resolvedModel.gguf ? 1 : batchSize;
@@ -672,8 +635,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   // Exact deterministic speedouts matching internal engine & inspector 1:1 (zero artificial jitter)
   const displayTokPerSec =
     activeSim?.engineCompatible && activeSim.status !== 'oom' ? activeSim.estimatedTokPerSec : 0;
-  const displayTotalTokPerSec =
-    activeSim?.engineCompatible && activeSim.status !== 'oom' ? activeSim.batchedTokPerSec : 0;
 
   const handleChangeRig = useCallback(
     (nextRig: RigSpec) => {
@@ -685,7 +646,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         }
       }
       setSetupNotice('');
-      setPreviousSetup(null);
+
       setRig(nextRig.label ? { ...nextRig, label: undefined } : nextRig);
       setActivePresetId(null);
       setEditorTarget((prev) => {
@@ -702,45 +663,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     [setupComplete],
   );
 
-  const handleCompleteSetup = () => {
-    if (activeMode === 'optimize') setModelChosen(true);
-    setReview(false);
-    setPromptTokens((prev) => Math.min(prev, targetContext));
-    revealSummary();
-    setSnapped(ALL_SNAPPED);
-    setSetupComplete(true);
-    setEditorTarget(null);
-    setInspectorTab('overview');
-    setSelectedCandidateKey(null);
-    setManualConfig(null);
-    setPinnedQuantId(null);
-    setPinnedKvPrecisionId(null);
-  };
-
-  const handleQuickExample = useCallback(() => {
-    setRig(EXAMPLE_RIG);
-    setReview(false);
-    setModelChosen(true);
-    setPreviousSetup(null);
-    revealSummary();
-    setActivePresetId(EXAMPLE_PRESET_ID);
-    setPromptTokens((prev) => Math.min(prev, targetContext));
-    setMatchedCpuChipLabel(null);
-
-    setSnapped(ALL_SNAPPED);
-    setSetupComplete(true);
-    setEditorTarget(null);
-    setInspectorTab('overview');
-    setSelectedCandidateKey(null);
-    setManualConfig(null);
-    setPinnedQuantId(null);
-    setPinnedKvPrecisionId(null);
-  }, [revealSummary, targetContext]);
-
   const handleStartOver = useCallback(() => {
-    setPreviousSetup(null);
-    setActiveMode('rank');
-    setReview(false);
+    setActiveMode('optimize');
+    setPanel(null);
+    setBaseline(null);
     setEdit(null);
     setRankVisited(false);
     setModelChosen(false);
@@ -748,13 +674,13 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setMemoryPreference('ram');
     setSetupNotice('');
     setCostSettings(DEFAULT_LAB_SETUP.costSettings);
-    setSetupComplete(false);
+
     setWizardVersion((v) => v + 1);
-    setZoom(false);
+
     setPreviewCommand(false);
-    setSetupStep(1);
-    setSnapped(NONE_SNAPPED);
-    setRig(BLANK_RIG);
+
+    setSlots(emptySlots);
+    setRig(defaultRig);
     setActivePresetId(null);
     setMatchedCpuChipLabel(null);
     setSelectedModelId(DEFAULT_MODEL_ID);
@@ -787,52 +713,10 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     }
   }, []);
 
-  // Strict 1:1 Click-Target Mapping from 2D Canvas
-  const handleSelectCanvasTarget = useCallback(
-    (target: InspectorTarget) => {
-      setEditorTarget(target);
-      if (target) revealInspector();
-    },
-    [revealInspector],
-  );
-
-  // Instant + Connect Box / Mac action directly from the 2D unified canvas
-  const handleQuickConnectUnifiedBox = useCallback(() => {
-    const first = topology.activeGpuSlots[0];
-    if (!first || !first.isUnified || rig.gpus.length >= MAX_GPU_SLOTS) return;
-    const nextQty = rig.gpus.length + 1;
-    const defaultLink: ClusterInterconnectId =
-      first.gpu.defaultInterconnect ?? (first.gpu.isAppleSilicon ? 'tb5_120g' : 'nic_200g');
-    const nextRig: RigSpec = {
-      ...rig,
-      hostRamGB: first.gpu.vramGB * nextQty,
-      clusterInterconnect:
-        rig.clusterInterconnect && rig.clusterInterconnect !== 'auto'
-          ? rig.clusterInterconnect
-          : defaultLink,
-      gpus: Array.from({ length: nextQty }, (_, idx) => ({
-        gpuId: first.gpu.id,
-        linkType: 'unified_soc' as const,
-        isDisplayPrimary: idx === 0,
-      })),
-    };
-    setRig(nextRig);
-    setActivePresetId(null);
-    setPreviousSetup(null);
-    setEditorTarget({ kind: 'gpu', slotIndex: 0 });
-  }, [rig, topology.activeGpuSlots]);
-
-  // Quick-Control Dock Quant & KV pill ALWAYS opens the Tune tab (NEVER Replace Model!)
-  const handleOpenTuneTab = useCallback(() => {
-    setEditorTarget(null);
-    setInspectorTab('tune');
-    revealInspector();
-  }, [revealInspector]);
-
   const handleSelectModelById = useCallback((modelId: string) => {
     const found = MODEL_PRESETS.find((m) => m.id === modelId);
     if (!found) return;
-    setPreviousSetup(null);
+
     setSelectedModelId(found.id);
     setModelChosen(true);
     setSetupNotice('');
@@ -846,65 +730,32 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     // Keep the requested workload and manual runtime. Surface incompatible combinations.
   }, []);
 
-  const handleImportCustomModel = useCallback((spec: CustomModelSpec) => {
-    // The solver restricts the file to its runtime and quant. Clear manual
-    // overrides from the old model before selecting a new recipe.
-    if (spec.gguf) setSpeculativePreference('off');
-    setSetupNotice('');
-    setPreviousSetup(null);
-    dispatchImport({ kind: 'add', spec });
-    setCustomModel(spec);
-    setSelectedModelId('custom');
-    setModelChosen(true);
-    setPreviewCommand(false);
-    setSelectedCandidateKey(null);
-    setManualConfig(null);
-    setPinnedQuantId(null);
-    setPinnedKvPrecisionId(null);
-  }, []);
+  const handleImportCustomModel = useCallback(
+    (spec: CustomModelSpec, detectedNotes?: readonly string[]) => {
+      // The solver restricts the file to its runtime and quant. Clear manual
+      // overrides from the old model before selecting a new recipe.
+      if (spec.gguf) setSpeculativePreference('off');
+      setSetupNotice('');
 
-  function rememberTuning() {
-    setPreviousSetup({
-      key: selectedCandidateKey,
-      config: manualConfig,
-      quant: pinnedQuantId,
-      kv: pinnedKvPrecisionId,
-      goal: priority,
-      context: targetContext,
-      prompt: promptTokens,
-      users: batchSize,
-      preference: speculativePreference,
-      workload: speculativeWorkload,
-      useCase,
-      memoryPreference,
-    });
-  }
-
-  function undoTuning() {
-    if (!previousSetup) return;
-    setSelectedCandidateKey(previousSetup.key);
-    setManualConfig(previousSetup.config);
-    setPinnedQuantId(previousSetup.quant);
-    setPinnedKvPrecisionId(previousSetup.kv);
-    setSelectedRecipeRole(previousSetup.goal);
-    setTargetContext(previousSetup.context);
-    setPromptTokens(previousSetup.prompt);
-    setBatchSize(previousSetup.users);
-    setSpeculativePreference(previousSetup.preference);
-    setSpeculativeWorkload(previousSetup.workload);
-    setUseCase(previousSetup.useCase);
-    setMemoryPreference(previousSetup.memoryPreference);
-    setPreviousSetup(null);
-  }
+      dispatchImport({ kind: 'add', spec, detectedNotes });
+      setCustomModel(spec);
+      setSelectedModelId('custom');
+      setModelChosen(true);
+      setPreviewCommand(false);
+      setSelectedCandidateKey(null);
+      setManualConfig(null);
+      setPinnedQuantId(null);
+      setPinnedKvPrecisionId(null);
+    },
+    [],
+  );
 
   function restoreFormats() {
-    rememberTuning();
     setPinnedQuantId(null);
     setPinnedKvPrecisionId(null);
   }
 
   function restoreAuto(goal: RecipeRole = 'max_speed') {
-    rememberTuning();
     setSelectedCandidateKey(null);
     setManualConfig(null);
     setSelectedRecipeRole(goal);
@@ -913,7 +764,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   }
 
   function handleSelectRuntimeSimulation(sim: RigSimulationResult) {
-    rememberTuning();
+    if (resultsRef.current) resultsRef.current.scrollTop = 0;
     setSelectedCandidateKey(recipeConfigKey(sim));
     setManualConfig(sim.config);
     setPinnedQuantId(null);
@@ -921,7 +772,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   }
 
   function keepCurrentEngine() {
-    rememberTuning();
     if (!selectedCandidateKey && baseRecipe) {
       setSelectedCandidateKey(recipeConfigKey(baseRecipe.simulation));
       setManualConfig(baseRecipe.simulation.config);
@@ -955,12 +805,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         setSelectedCandidateKey(recipeConfigKey(simulation));
         setManualConfig(config);
       }
-      setPreviousSetup(null);
+
       setPreviewCommand(false);
       setEditorTarget(null);
       setInspectorTab('overview');
-      setSnapped(ALL_SNAPPED);
-      setSetupComplete(true);
+
       setActiveMode('optimize');
       revealSummary();
     },
@@ -969,6 +818,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   const handleLoadRigOntoBench = useCallback(
     (nextRig: RigSpec, model: ModelPreset, simulation: RigSimulationResult) => {
+      setSlots(fullSlots);
       setRig((prev) => ({
         ...nextRig,
         electricityUsdPerKwh: prev.electricityUsdPerKwh ?? nextRig.electricityUsdPerKwh ?? 0.16,
@@ -989,13 +839,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   }, []);
 
   function handleChangeTargetContext(ctx: number) {
-    rememberTuning();
     setTargetContext(ctx);
     setPromptTokens((prev) => Math.min(prev, ctx));
   }
 
   function handleChangeUsers(users: number) {
-    rememberTuning();
     setBatchSize(users);
   }
 
@@ -1028,6 +876,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       setSetupNotice(error instanceof Error ? error.message : 'Unable to share this setup.');
       return;
     }
+    if (setupComplete && !slots.storage) qs += '&emptyDrive=1';
+    if (!modelChosen && activeMode !== 'optimize') qs += '&emptyModel=1';
     const path = window.location.pathname + '?' + qs + window.location.hash;
     const url = window.location.origin + path;
     try {
@@ -1072,6 +922,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     pinnedQuantId,
     pinnedKvPrecisionId,
     costSettings,
+    slots.storage,
+    modelChosen,
   ]);
 
   const handleCopyLaunchCommand = useCallback(async () => {
@@ -1101,7 +953,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     else if (e.key === 'End') nextIdx = LAB_MODES.length - 1;
     if (nextIdx !== null) {
       e.preventDefault();
-      setActiveMode(LAB_MODES[nextIdx].id);
+      switchView(LAB_MODES[nextIdx].id);
       tabRefs.current[nextIdx]?.focus();
     }
   };
@@ -1114,68 +966,13 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     [activeSim, rig, selectedModelId],
   );
 
-  const compactRigLabel = hardwareName(topology);
-
-  const dotGridStyle = {
-    backgroundColor: 'var(--color-bg)',
-    backgroundImage:
-      'radial-gradient(circle, color-mix(in srgb, var(--color-text-subtle) 18%, transparent) 1px, transparent 1px)',
-    backgroundSize: '24px 24px',
-    backgroundPosition: '12px 12px',
-  } as const;
-
-  const effectiveDockContexts = contextOptions(resolvedModel.maxContext, targetContext);
-
-  const activeSpecModeForDock: 'off' | 'prose' | 'code' =
-    speculativePreference === 'off' ? 'off' : speculativeWorkload;
-
-  const handleDockSpecToggle = (mode: 'off' | 'prose' | 'code') => {
-    rememberTuning();
-    if (mode === 'off') {
-      setSpeculativePreference('off');
-    } else {
-      if (speculativePreference === 'off') setSpeculativePreference('auto');
-      setSpeculativeWorkload(mode);
-    }
-  };
-
-  const activeSetupPillText = useMemo(() => {
-    if (!activeSim) return '';
-    const parts = [
-      activeSim.engine.shortLabel,
-      activeSim.effectiveQuantLabel,
-      `${activeSim.config.kvPrecisionId.toUpperCase()} KV`,
-    ];
-    if (activeSim.speculative.effectiveMode !== 'off') {
-      const specTag =
-        activeSim.speculative.effectiveMode === 'dflash'
-          ? activeSim.engine.speculative.supportsDflash2
-            ? 'DFlash2'
-            : 'DFlash'
-          : 'MTP';
-      parts.push(specTag);
-    }
-    return parts.join(' · ');
-  }, [activeSim]);
-
   useEffect(() => {
     setCliCopyState('idle');
   }, [activeSim?.runCommand]);
-  const isCustomOrAlternateSetup = Boolean(
-    selectedCandidateKey ||
-    pinnedQuantId ||
-    pinnedKvPrecisionId ||
-    selectedRecipeRole !== 'max_speed',
-  );
-
   const missingCandidate = !!selectedCandidateKey && !!solveResult && !manual;
   const faster =
-    !capacity &&
-    !blockedPlacement &&
-    selectedCandidateKey &&
-    activeSim &&
-    (selectedModelId !== 'custom' || resolvedModel.gguf)
-      ? fasterAlternative(activeSim, runtimeComparisonRows)
+    !memoryOnly && !blockedPlacement && activeSim
+      ? fasterAlternative(activeSim, runtimeComparisonRows, true)
       : null;
 
   const recoveryPlan = useMemo(() => {
@@ -1253,19 +1050,12 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
 
   const gguf = activeMode === 'optimize' && resolvedModel.gguf;
 
-  if (restoring)
-    return (
-      <p role="status" className="p-4">
-        Loading shared hardware…
-      </p>
-    );
-
   const fits =
     !blockedPlacement && activeSim && activeSim.engineCompatible && activeSim.status !== 'oom';
   const needsArtifact = memoryOnly;
   const canRun =
     !blockedPlacement && !needsArtifact && !platformIssue && activeSim && canLaunch(activeSim);
-  const incomplete = !setupComplete && activeMode !== 'cost';
+
   const statusText =
     blockedPlacement ??
     platformIssue ??
@@ -1280,63 +1070,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     : activeSim.status === 'tight' || activePlacement?.hasWeightOrExpertSsdSpill
       ? 'tight'
       : 'fit';
-  const canSpeculate =
-    !gguf &&
-    activeSim !== null &&
-    ((resolvedModel.mtpHeads > 0 && activeSim.engine.speculative.supportsMtp) ||
-      (resolvedModel.supportsDflash &&
-        activeSim.engine.speculative.supportsDflash &&
-        !(activeSim.engine.id === 'llamacpp' && topology.osSpec.id === 'macos_metal')));
-  const diagramZoom = (
-    <button
-      type="button"
-      className="tw-zoom"
-      aria-pressed={zoom}
-      onClick={() => setZoom((value) => !value)}
-    >
-      <ToolIcon name="zoom" />
-      <span className={setupComplete ? 'rl-full-zoom' : undefined}>
-        {zoom ? 'Fit diagram to screen' : 'Enlarge diagram'}
-      </span>
-      {setupComplete && (
-        <span className="rl-small-zoom">{zoom ? 'Hide diagram' : 'Show hardware diagram'}</span>
-      )}
-    </button>
-  );
-  const panelMode = incomplete ? activeMode : 'optimize';
   const isLocal = selectedModelId === 'custom';
-  const deviceTargets: { name: string; value: string; target: NonNullable<InspectorTarget> }[] = [
-    ...topology.activeGpuSlots.map((slot) => ({
-      name: topology.isUnifiedRig
-        ? 'System' + (topology.activeGpuSlots.length > 1 ? ' ' + (slot.slotIndex + 1) : '')
-        : 'GPU' + (topology.activeGpuSlots.length > 1 ? ' ' + (slot.slotIndex + 1) : ''),
-      value: slotName(slot),
-      target: { kind: 'gpu' as const, slotIndex: slot.slotIndex },
-    })),
-    ...(topology.isUnifiedRig
-      ? []
-      : [
-          {
-            name: 'CPU',
-            value: matchedCpuChipLabel ?? topology.cpuFamily.shortLabel,
-            target: { kind: 'cpu' as const },
-          },
-        ]),
-    {
-      name: topology.isUnifiedRig ? 'Unified memory' : 'RAM',
-      value: rig.hostRamGB + ' GiB',
-      target: { kind: 'ram' },
-    },
-    ...(memoryPreference === 'ssd'
-      ? [
-          {
-            name: 'Storage',
-            value: topology.storageSpec.shortLabel,
-            target: { kind: 'storage' as const },
-          },
-        ]
-      : []),
-  ];
   const workload: Workload = {
     useCase,
     targetContext,
@@ -1346,11 +1080,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   };
   const cost = activeMode === 'cost';
   const test = activeMode === 'optimize';
-  const mainMemory = !cost && snapped.gpus && (topology.isCpuOnlyRig || topology.isUnifiedRig);
+  const mainMemory = !cost && slots.gpu && (topology.isCpuOnlyRig || topology.isUnifiedRig);
   const workloadOptions = {
     rank: activeMode === 'rank',
     maxContext:
-      cost || (test && !choosingModel) ? Math.min(resolvedModel.maxContext, 2097152) : undefined,
+      cost || (test && modelChosen) ? Math.min(resolvedModel.maxContext, 2097152) : undefined,
     file: (cost || test) && !!resolvedModel.gguf,
     capacity: capacity && !cost,
     architectureOnly: test && memoryOnly && !capacity,
@@ -1376,7 +1110,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     }
     setMemoryPreference(next.memoryPreference);
     setTargetContext(next.targetContext);
-    if (setupComplete || cost) setPromptTokens((prev) => Math.min(prev, next.targetContext));
+    setPromptTokens((prev) => Math.min(prev, next.targetContext));
     setBatchSize(next.batchSize);
   }
   const modelPicker = (
@@ -1388,137 +1122,583 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         handleSelectModelById(m.id);
         if (setupComplete) revealSummary();
       }}
-      onImportHfModel={handleImportCustomModel}
+      onImportHfModel={(spec) => handleImportCustomModel(spec)}
     />
   );
-  const action = test ? 'Test model' : 'Find models';
-  const openWorkload = () => setEdit('workload');
-  const showCatalog = () => {
-    setActiveMode('rank');
-    revealSummary();
+  const [resetting, setResetting] = useState(false);
+  const closePanel = () => {
+    setPanel(null);
+    setExpanded(false);
+    setEditorTarget(null);
+    const from = panelTrigger.current;
+    if (from?.isConnected) from.focus({ preventScroll: true });
   };
-  return (
-    <div className="tw-workspace tw-lab" ref={rootRef}>
-      <div className="tw-toolbar">
-        <div role="tablist" aria-label="LLM Simulation Lab Views" className="tw-segments">
-          {LAB_MODES.map((m, idx) => {
-            const selected = activeMode === m.id;
-            return (
-              <button
-                key={m.id}
-                ref={(el) => {
-                  tabRefs.current[idx] = el;
-                }}
-                id={`${tablistId}-tab-${m.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`${tablistId}-panel-${m.id}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveMode(m.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              >
-                {m.label}
+  const showResults = test && setupComplete && modelChosen;
+  const page = panel ?? (showResults && !collapsed ? 'results' : null);
+  const part =
+    panel === 'compute'
+      ? 'gpu'
+      : panel && Object.hasOwn(partLabels, panel)
+        ? (panel as SlotKind)
+        : null;
+  const ranked = activeMode === 'rank' && setupComplete;
+  const openWorkload = () => setEdit('workload');
+  function openPanel(next: Panel) {
+    if (panel === next && !Object.hasOwn(partLabels, next)) {
+      closePanel();
+      return;
+    }
+    panelTrigger.current = document.activeElement as HTMLElement | null;
+    setPanel(next);
+    setSetupNotice('');
+    setExpanded(false);
+    if (next === 'results') setCollapsed(false);
+  }
+  function chooseCompute() {
+    setPartIndex(0);
+    openPanel('compute');
+  }
+  function pick(part: SlotKind, index = 0) {
+    if (part === 'gpu' && (!slots.gpu || topology.isCpuOnlyRig)) return chooseCompute();
+    setPartIndex(index);
+    openPanel(topology.isUnifiedRig && part !== 'storage' ? 'unified' : part);
+  }
+  function chooseOS(osEnv: RigSpec['osEnv']) {
+    const next = { ...rig, osEnv };
+    if (rigPlatformIssue(next)) return;
+    if (!slots.os || slots.autoOS) setSlots({ ...slots, os: true, autoOS: false });
+    if (osEnv !== rig.osEnv) handleChangeRig(next);
+    setCollapsed(false);
+    closePanel();
+  }
+  function switchView(mode: LabMode) {
+    setActiveMode(mode);
+    setPanel(null);
+    setExpanded(false);
+    setCollapsed(false);
+    setSetupNotice('');
+    setEditorTarget(null);
+  }
+  function showCatalog() {
+    switchView('rank');
+  }
+  function showTune() {
+    if (!modelChosen) return openPanel('models');
+    if (!setupComplete) return openPanel('hardware');
+    setInspectorTab('tune');
+    setEditorTarget(null);
+    setCollapsed(false);
+    setPanel(null);
+    setExpanded(true);
+  }
+  function install(next: RigSpec, label?: string | null) {
+    if (!part) return;
+    const installed = withInstalled(slots, part, next, rig);
+    const issue = rigPlatformIssue(installed.rig);
+    if (issue) {
+      setSetupNotice(issue);
+      return;
+    }
+    setSlots(installed.slots);
+    handleChangeRig(installed.rig);
+    if (label !== undefined) setMatchedCpuChipLabel(label);
+    setCollapsed(false);
+    closePanel();
+  }
+  function removePart() {
+    if (!part) return;
+    const next = withoutPart(rig, slots, part, partIndex, topology.hostPcieGen);
+    handleChangeRig(next.rig);
+    setSlots(next.slots);
+    if (part === 'cpu' || part === 'unified') setMatchedCpuChipLabel(null);
+    closePanel();
+  }
+  function chooseExample(p: NonNullable<typeof solverMod>['RIG_ARCHETYPE_PRESETS'][number]) {
+    setRig({ ...p.rig, electricityUsdPerKwh });
+    setSlots(fullSlots);
+    setActivePresetId(p.id);
+    setMatchedCpuChipLabel(null);
+    if (!modelChosen) handleSelectModelById('llama-3.1-8b');
+    setPanel(null);
+    setCollapsed(false);
+    setInspectorTab('overview');
+    setEditorTarget(null);
+    setSetupNotice('');
+  }
+  function chooseModel(id: string) {
+    setInspectorTab('overview');
+    const local = imports.records.find((r) => r.id === id);
+    if (local) handleImportCustomModel(local.customSpec, local.detectedNotes);
+    else handleSelectModelById(id);
+    switchView('optimize');
+  }
+  function deselect() {
+    setModelChosen(false);
+    setSelectedModelId(DEFAULT_MODEL_ID);
+    setSelectedCandidateKey(null);
+    setManualConfig(null);
+    setPinnedQuantId(null);
+    setPinnedKvPrecisionId(null);
+    setPanel(null);
+  }
+  const currentImport = imports.records.find((r) => r.customSpec === customModel);
+  const { undo, redo, canUndo, canRedo } = useDeskHistory(
+    {
+      rig,
+      slots,
+      modelChosen,
+      selectedModelId,
+      customModel,
+      activePresetId,
+      matchedCpuChipLabel,
+      targetContext,
+      promptTokens,
+      batchSize,
+      minQualitySpeed,
+      speculativePreference,
+      speculativeWorkload,
+      priority,
+      selectedCandidateKey,
+      manualConfig,
+      pinnedQuantId,
+      pinnedKvPrecisionId,
+      memoryPreference,
+      useCase,
+      costSettings,
+    },
+    (s) => {
+      setRig(s.rig);
+      setSlots(s.slots);
+      setModelChosen(s.modelChosen);
+      setSelectedModelId(s.selectedModelId);
+      setCustomModel(s.customModel);
+      setActivePresetId(s.activePresetId);
+      setMatchedCpuChipLabel(s.matchedCpuChipLabel);
+      setTargetContext(s.targetContext);
+      setPromptTokens(s.promptTokens);
+      setBatchSize(s.batchSize);
+      setMinQualitySpeed(s.minQualitySpeed);
+      setSpeculativePreference(s.speculativePreference);
+      setSpeculativeWorkload(s.speculativeWorkload);
+      setSelectedRecipeRole(s.priority);
+      setSelectedCandidateKey(s.selectedCandidateKey);
+      setManualConfig(s.manualConfig);
+      setPinnedQuantId(s.pinnedQuantId);
+      setPinnedKvPrecisionId(s.pinnedKvPrecisionId);
+      setMemoryPreference(s.memoryPreference);
+      setUseCase(s.useCase);
+      setCostSettings(s.costSettings);
+      setPanel(null);
+      setEditorTarget(null);
+      setSetupNotice('');
+      setPreviewCommand(false);
+      if (cost && !s.modelChosen) setActiveMode('optimize');
+    },
+    wizardVersion,
+  );
+  useEffect(() => {
+    const keyboard = (event: KeyboardEvent) => {
+      if (edit || document.querySelector('dialog[open]') || event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        if (resetting) setResetting(false);
+        else if (panel) closePanel();
+        else if (!test) switchView('optimize');
+        else setCollapsed(true);
+        return;
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input,select,textarea,[contenteditable]')
+      )
+        return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      }
+    };
+    window.addEventListener('keydown', keyboard);
+    return () => window.removeEventListener('keydown', keyboard);
+  });
+  useEffect(() => {
+    if (!panel) return;
+    const el = inspectorRef.current;
+    if (el && !el.contains(document.activeElement))
+      (el.querySelector<HTMLElement>('input[type=search],input[placeholder]') ?? el).focus({
+        preventScroll: true,
+      });
+  }, [panel, partIndex]);
+  const busy = restoring || !solverMod;
+  const haveParts = Object.values(slots).some(Boolean);
+  const nextPart = missing[0] ?? null;
+  const goNext = () => {
+    if (nextPart === 'os') openPanel('os');
+    else if (nextPart) pick(nextPart);
+  };
+  const isReady = !!(activeSim && !blockedPlacement && activeSim.engineCompatible);
+  const canShare =
+    !restoring &&
+    (setupComplete || cost) &&
+    !isLocal &&
+    !platformIssue &&
+    !choosingModel &&
+    !workloadConflict;
+  const shareHint = isLocal
+    ? 'Imported models stay local'
+    : !canShare
+      ? 'Finish the setup to share it'
+      : 'Copy a link to this setup';
+  const hint = nextPart
+    ? {
+        gpu: 'Choose compute',
+        os: 'Choose your OS',
+        cpu: 'Add your CPU',
+        ram: 'Add system RAM',
+        storage: 'Add storage for SSD use',
+      }[nextPart]
+    : '';
+  const stepCount = memoryPreference === 'ssd' ? 5 : 4;
+  const info =
+    setupNotice ||
+    (restoring
+      ? 'Loading shared hardware…'
+      : solverFailed
+        ? 'The simulation could not load. Reload this page to try again.'
+        : missingCandidate
+          ? 'Requested serving engine unavailable. Showing the current recommendation.'
+          : '');
+  const lastTab = tablistId + '-tab-' + activeMode;
+  const viewId = tablistId + '-panel-' + activeMode;
+  const onResize = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    setSheetHeight(Math.min(86, Math.max(32, 100 - (e.clientY / window.innerHeight) * 100)));
+  };
+  const drawerTitle =
+    page === 'unified'
+      ? topology.activeGpuSlots[0]?.gpu.isAppleSilicon
+        ? 'Mac'
+        : 'AI box'
+      : page === 'gpu' && rig.gpus.length > 1
+        ? 'GPU ' + (partIndex + 1)
+        : page
+          ? panels[page]
+          : '';
+  const readyLabel = busy
+    ? 'Loading simulation…'
+    : workloadConflict
+      ? 'Check context'
+      : fits
+        ? activePlacement?.badgeLabel
+        : platformIssue
+          ? 'Unsupported'
+          : 'Doesn’t fit';
+  const conflict = workloadConflict && (
+    <div className="ds-stack ds-warning" role="status">
+      <strong>Check the workload for {resolvedModel.shortName}</strong>
+      <span>
+        {targetContext > approvedContext
+          ? 'This model supports up to ' + approvedContext.toLocaleString('en-US') + ' tokens. '
+          : ''}
+        {batchSize > approvedBatch ? 'GGUF estimates support one user.' : ''}
+      </span>
+      <button
+        className="ds-primary"
+        onClick={() =>
+          changeWorkload({ ...workload, targetContext: approvedContext, batchSize: approvedBatch })
+        }
+      >
+        Use {contextName(approvedContext)} · {approvedBatch}{' '}
+        {approvedBatch === 1 ? 'user' : 'users'}
+      </button>
+      <button className="ds-link" onClick={openWorkload}>
+        Edit workload
+      </button>
+    </div>
+  );
+  const inspector = (
+    <div className="tw-inspector ds-inspect">
+      <LabPanel fallback={<InspectorLoadingSkeleton />}>
+        <ComponentInspector
+          activeTab={inspectorTab}
+          onChangeTab={(tab) => {
+            setEditorTarget(null);
+            setInspectorTab(tab);
+          }}
+          editorTarget={editorTarget}
+          onCloseEditor={() => setEditorTarget(null)}
+          onSelectEditorTarget={(next) => setEditorTarget(next)}
+          rig={rig}
+          topology={topology}
+          onChangeRig={handleChangeRig}
+          matchedCpuChipLabel={matchedCpuChipLabel}
+          onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
+          model={resolvedModel}
+          modelId={selectedModelId}
+          onSelectModelId={handleSelectModelById}
+          onImportCustomModel={(spec) => handleImportCustomModel(spec)}
+          solveResult={solveResult}
+          activeRecipe={displayedRecipe}
+          memoryPreference={memoryPreference}
+          runtimeComparisonRows={runtimeComparisonRows}
+          onSelectRuntimeSimulation={handleSelectRuntimeSimulation}
+          pinnedQuantId={pinnedQuantId}
+          onChangePinnedQuantId={(value) => {
+            keepCurrentEngine();
+            setPinnedQuantId(value);
+          }}
+          pinnedKvPrecisionId={pinnedKvPrecisionId}
+          onChangePinnedKvPrecisionId={(value) => {
+            keepCurrentEngine();
+            setPinnedKvPrecisionId(value);
+          }}
+          targetContext={targetContext}
+          onChangeTargetContext={handleChangeTargetContext}
+          promptTokens={promptTokens}
+          onChangePromptTokens={(val) => {
+            setPromptTokens(val);
+          }}
+          batchSize={batchSize}
+          onChangeBatchSize={handleChangeUsers}
+          minUsableTokPerSec={minQualitySpeed}
+          onChangeMinUsableTokPerSec={setMinQualitySpeed}
+          speculativePreference={speculativePreference}
+          onChangeSpeculativePreference={(val) => {
+            setSpeculativePreference(val);
+          }}
+          speculativeWorkload={speculativeWorkload}
+          onChangeSpeculativeWorkload={(val) => {
+            setSpeculativeWorkload(val);
+          }}
+          autoSim={baseRecipe?.simulation ?? null}
+          onChangeElectricity={handleChangeElectricity}
+          onRestoreAuto={restoreFormats}
+          workloadRecovery={workloadRecovery}
+          onOpenModelsTab={showCatalog}
+        />
+      </LabPanel>
+    </div>
+  );
+  const result = showResults && (
+    <section
+      ref={resultsRef}
+      className="ds-result ds-scroll"
+      data-view={inspectorTab}
+      aria-label="Estimated performance and memory"
+      data-tone={tone}
+      data-tool-result={
+        busy || workloadConflict
+          ? undefined
+          : fits
+            ? activeSim.status
+            : activeSim?.engineCompatible
+              ? 'oom'
+              : 'unsupported'
+      }
+    >
+      {busy ? (
+        <p role="status" className="ds-tip">
+          {solverFailed ? 'Simulation unavailable' : 'Loading the simulation…'}
+        </p>
+      ) : workloadConflict ? (
+        conflict
+      ) : (
+        <>
+          <div className="ds-result-main">
+            <div className="ds-line">
+              <button className="ds-model-title" onClick={() => openPanel('models')}>
+                {resolvedModel.shortName}
               </button>
-            );
-          })}
-        </div>
-
-        <div className="tw-actions">
-          {(setupComplete || snapped.cpu || setupStep > 1 || activeMode === 'cost' || isLocal) && (
-            <button type="button" onClick={handleStartOver} className="tw-action">
-              <ToolIcon name="reset" />
-              Reset
-            </button>
-          )}
-          {!embedMode && (
-            <EmbedButton
-              embedId="llm-rig-lab"
-              title="LLM Simulation Lab: 2D Hardware Workbench, Optimizer & Cost Planner"
-              canonicalUrl="https://seeingml.com/tools/llm-rig-lab/"
-              compactHeight={700}
-              standardHeight={840}
-              tallHeight={1020}
-            />
-          )}
-          {!incomplete && (
-            <button
-              type="button"
-              data-tool-action="share"
-              disabled={isLocal || !!platformIssue || choosingModel || workloadConflict}
-              aria-describedby={isLocal ? tablistId + '-local' : undefined}
-              onClick={() => void handleCopyShareLink()}
-              className="tw-action tw-bordered"
-              title={isLocal ? 'Imported models stay local' : 'Copy a link to this setup'}
-            >
-              <ToolIcon name={shareState === 'copied' ? 'check' : 'share'} />
-              {shareState === 'copied' ? 'Copied' : 'Share setup'}
-            </button>
-          )}
-        </div>
-      </div>
-      {isLocal && !incomplete && (
-        <p className="tw-note" id={tablistId + '-local'}>
-          Imported models stay on this device. Select a catalog model to share a setup.
-        </p>
-      )}
-      {(setupNotice || missingCandidate || gguf || (activeMode === 'rank' && setupComplete)) && (
-        <p role="status" className="mb-2 break-words text-xs text-[var(--color-text-muted)]">
-          {setupNotice ||
-            (missingCandidate ? (
-              'The saved runtime is unavailable. Showing the current recommendation.'
-            ) : gguf ? (
-              <>
-                GGUF weights from <bdi>{gguf.filename}</bdi> · revision {gguf.revision.slice(0, 8)}.
-                Runtime memory is estimated.
-              </>
-            ) : (
-              'Shared links omit filters and imports.'
-            ))}
-        </p>
-      )}
-
-      {!incomplete && (
-        <div
-          className="tw-surface lw-summary"
-          ref={summaryRef}
-          tabIndex={-1}
-          aria-label="Simulation settings"
-          role="group"
-        >
-          {!cost && (
-            <button
-              type="button"
-              aria-label="Edit hardware"
-              onClick={() => setEdit('hardware')}
-              aria-haspopup="dialog"
-            >
-              <ToolIcon name="chip" />
-              <HardwareSummary
-                topology={topology}
-                chip={matchedCpuChipLabel}
-                ssd={memoryPreference === 'ssd'}
+              <span className="ds-fit">
+                {fits && <DeskIcon name="check" size={13} />}
+                {readyLabel}
+              </span>
+            </div>
+            {fits ? (
+              <ResultMetrics
+                sim={activeSim}
+                memoryOnly={memoryOnly}
+                capacity={capacity}
+                faster={faster}
+                select={handleSelectRuntimeSimulation}
+                tune={showTune}
+                manual={!!manual}
               />
-              <span>Edit hardware</span>
+            ) : (
+              <p className="ds-warning" role="status">
+                {statusText}
+              </p>
+            )}
+            {isLocal && (
+              <p className="ds-note">
+                {gguf ? 'GGUF · ' + gguf.filename + ' · ' : ''}Imported models stay local. Sharing
+                is off.
+              </p>
+            )}
+            <div className="ds-actions">
+              {canRun && activeSim ? (
+                <>
+                  <button
+                    className="ds-primary"
+                    data-tool-action="copy"
+                    onClick={handleCopyLaunchCommand}
+                  >
+                    <ToolIcon name={cliCopyState === 'copied' ? 'check' : 'copy'} />
+                    {cliCopyState === 'copied' ? 'Copied' : 'Copy command'}
+                  </button>
+                  <button
+                    className="ds-link"
+                    aria-label="Show launch command"
+                    title="Show launch command"
+                    aria-expanded={previewCommand}
+                    onClick={() => setPreviewCommand((v) => !v)}
+                  >
+                    <ToolIcon name="terminal" />
+                  </button>
+                </>
+              ) : blockedPlacement ? (
+                <button className="ds-primary" onClick={() => restoreAuto(selectedRecipeRole)}>
+                  Restore Auto
+                </button>
+              ) : workloadRecovery ? (
+                <button className="ds-primary" onClick={workloadRecovery.apply}>
+                  {workloadRecovery.label}
+                </button>
+              ) : (
+                <button className="ds-link" onClick={showCatalog}>
+                  Models that fit <DeskIcon name="arrow" size={15} />
+                </button>
+              )}
+              {selectedCandidateKey && (
+                <button className="ds-text" onClick={() => restoreAuto(selectedRecipeRole)}>
+                  Auto
+                </button>
+              )}
+            </div>
+            {previewCommand && canRun && activeSim && (
+              <pre tabIndex={0}>
+                <code>{activeSim.runCommand}</code>
+              </pre>
+            )}
+            <div className="rl-summary-tools">
+              {selectedCandidateKey && activeSim ? (
+                <span className="rl-manual">{activeSim.engine.shortLabel} selected</span>
+              ) : (
+                <span>
+                  {formatContextLabel(Math.min(targetContext, resolvedModel.maxContext))}{' '}
+                  {batchSize > 1 ? 'per user' : 'context'} · {batchSize}{' '}
+                  {batchSize > 1 ? 'users' : 'user'}
+                </span>
+              )}
+              {!blockedPlacement && !capacity && calculatorLink.url && (
+                <div className="rl-check">
+                  {calculatorLink.differences.length > 0 ? (
+                    <details>
+                      <summary>
+                        Check in Calculator <span>with changes</span>
+                        <ToolIcon name="down" />
+                      </summary>
+                      <ul>
+                        {calculatorLink.differences.map((note) => (
+                          <li key={note}>{note}</li>
+                        ))}
+                      </ul>
+                      <a href={calculatorLink.url}>
+                        Open adjusted setup <ToolIcon name="arrow" />
+                      </a>
+                    </details>
+                  ) : (
+                    <a href={calculatorLink.url}>
+                      Check in Calculator <ToolIcon name="arrow" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+          {inspector}
+        </>
+      )}
+    </section>
+  );
+  return (
+    <div className="tw-workspace tw-lab lab-desktop" ref={rootRef} data-embed={embedMode}>
+      <div className="ds-bar">
+        <div className="ds-brand">
+          <a href="/" target={embedMode ? '_blank' : undefined} aria-label="SeeingML home">
+            <svg width="31" height="28" viewBox="0 0 44 36" aria-hidden="true" fill="currentColor">
+              <path d="M2 19C6 10 12 4 22 4c5 0 9 2 12 5C22 4 14 19 2 19Zm40-2c-4 9-10 15-20 15-5 0-9-2-12-5 12 5 20-10 32-10Z" />
+              <circle cx="22" cy="18" r="8.8" stroke="var(--desk-panel)" strokeWidth="2.4" />
+              <circle cx="22" cy="18" r="4.1" fill="var(--desk-panel)" />
+              <circle cx="25" cy="15" r="1.95" fill="#ffb45f" />
+              <circle cx="37.6" cy="12" r="2.15" />
+              <circle cx="6.4" cy="24" r="2.15" />
+            </svg>
+            <span>
+              Seeing<span>ML</span>
+            </span>
+          </a>
+          <h1>Simulation Lab</h1>
+        </div>
+        <nav role="tablist" aria-label="LLM Simulation Lab Views" className="ds-modes">
+          {LAB_MODES.map((m, idx) => (
+            <button
+              key={m.id}
+              ref={(el) => {
+                tabRefs.current[idx] = el;
+              }}
+              id={tablistId + '-tab-' + m.id}
+              role="tab"
+              aria-controls={tablistId + '-panel-' + m.id}
+              aria-selected={activeMode === m.id}
+              tabIndex={activeMode === m.id ? 0 : -1}
+              onClick={() => switchView(m.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
+            >
+              <DeskIcon name={m.icon} size={15} />
+              {m.label}
+            </button>
+          ))}
+        </nav>
+        <div className="ds-bar-tools">
+          <button aria-label="Undo" title="Undo (⌘/Ctrl Z)" disabled={!canUndo} onClick={undo}>
+            <DeskIcon name="undo" />
+          </button>
+          <button aria-label="Redo" title="Redo (⇧ ⌘/Ctrl Z)" disabled={!canRedo} onClick={redo}>
+            <DeskIcon name="redo" />
+          </button>
+          <i />
+          {!embedMode && (
+            <button
+              className="ds-theme"
+              aria-label="Switch theme"
+              title="Switch theme"
+              onClick={() => document.getElementById('theme-mode')?.click()}
+            >
+              <DeskIcon name="sun" />
+              <DeskIcon name="moon" />
             </button>
           )}
           <button
-            type="button"
-            aria-label="Edit workload"
-            onClick={openWorkload}
-            aria-haspopup="dialog"
+            aria-label="Lab guide and tools"
+            title="Lab guide and tools"
+            onClick={() => openPanel('help')}
+            aria-pressed={panel === 'help'}
           >
-            <ToolIcon name="settings" />
-            <WorkloadSummary
-              manualRuntime={workloadOptions.manualRuntime}
-              value={workload}
-              mainMemory={mainMemory}
-              cost={cost}
-            />
-            <span>Edit workload</span>
+            <DeskIcon name="help" />
+          </button>
+          <button
+            className="ds-share"
+            data-tool-action="share"
+            aria-label={shareState === 'copied' ? 'Copied' : 'Share setup'}
+            title={shareHint}
+            onClick={handleCopyShareLink}
+            disabled={!canShare}
+          >
+            <ToolIcon name={shareState === 'copied' ? 'check' : 'share'} />
+            <span>{shareState === 'copied' ? 'Copied' : 'Share'}</span>
           </button>
         </div>
-      )}
+      </div>
       {edit === 'hardware' && (
         <EditHardware
           initial={rig}
@@ -1527,6 +1707,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           close={() => setEdit(null)}
           apply={(next, label) => {
             handleChangeRig(next);
+            setSlots(fullSlots);
             setMatchedCpuChipLabel(label);
             setEditorTarget(null);
             setEdit(null);
@@ -1545,658 +1726,583 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           }}
           close={() => setEdit(null)}
           apply={(next) => {
-            rememberTuning();
             changeWorkload(next);
             setEdit(null);
             revealSummary();
           }}
         />
       )}
-      {!incomplete && workloadConflict && !choosingModel && (
-        <div className="tw-surface lw-choose lw-content" role="status">
-          <h2>Check the workload for {resolvedModel.shortName}</h2>
-          <p className="tw-note">
-            {targetContext > approvedContext &&
-              'This model supports up to ' +
-                approvedContext.toLocaleString('en-US') +
-                ' tokens per user. '}
-            {batchSize > approvedBatch && 'GGUF file estimates support one user.'}
-          </p>
-          {modelPicker}
+
+      <div
+        className="ds-space"
+        data-drawer={!!page}
+        data-mode={activeMode}
+        role="tabpanel"
+        id={viewId}
+        aria-labelledby={lastTab}
+      >
+        <div className="ds-stage" hidden={cost}>
+          {showResults ? (
+            <div className="ds-signal desk-float" data-tone={tone}>
+              <button
+                type="button"
+                className="ds-live"
+                aria-label="Show simulation results"
+                onClick={() => {
+                  setCollapsed(false);
+                  setPanel(null);
+                  setExpanded(false);
+                  setInspectorTab('overview');
+                  if (resultsRef.current) resultsRef.current.scrollTop = 0;
+                }}
+              >
+                <DeskIcon name="pulse" size={21} />
+                <span role="status">
+                  <strong>
+                    {fits && !needsArtifact
+                      ? displayTokPerSec.toFixed(1) + ' tok/s' + (batchSize > 1 ? ' per user' : '')
+                      : readyLabel}
+                  </strong>
+                  <small>
+                    {fits && !needsArtifact
+                      ? activeSim.engine.shortLabel + ' · estimated'
+                      : needsArtifact
+                        ? 'Memory estimate'
+                        : 'Simulation results'}
+                  </small>
+                </span>
+                {page !== 'results' && <DeskIcon name="panel" size={16} />}
+              </button>
+              {fits && !needsArtifact && (
+                <button
+                  className="ds-motion"
+                  onClick={() => setMotionPaused((v) => !v)}
+                  title={motionPaused ? 'Play data flow' : 'Pause data flow'}
+                  aria-label={motionPaused ? 'Play data flow' : 'Pause data flow'}
+                >
+                  <DeskIcon name={motionPaused ? 'play' : 'pause'} size={15} />
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="ds-status" role="status">
+              {nextPart ? (
+                <button className="ds-next" type="button" onClick={goNext}>
+                  <span className="ds-steps" aria-hidden="true">
+                    {Array.from({ length: stepCount }, (_, i) => (
+                      <i
+                        key={i}
+                        data-done={i < stepCount - missing.length}
+                        data-next={i === stepCount - missing.length}
+                      />
+                    ))}
+                  </span>
+                  <span>
+                    <small>{test ? 'Build your rig' : 'Finish your rig to see matches'}</small>
+                    <strong>
+                      {hint} <DeskIcon name="arrow" size={13} />
+                    </strong>
+                  </span>
+                </button>
+              ) : ranked ? (
+                <span className="ds-prompt">Matching models for this rig</span>
+              ) : (
+                <span className="ds-prompt">
+                  <DeskIcon name="check" size={16} /> Rig ready{' '}
+                  <span>· Load a model or see what fits</span>
+                </span>
+              )}
+            </div>
+          )}
+          <button className="ds-example-link" onClick={() => openPanel('examples')}>
+            <DeskIcon name="cube" size={16} />
+            Example rigs
+            <DeskIcon name="down" size={13} />
+          </button>
+          <DeskBoard
+            key={wizardVersion}
+            topology={topology}
+            slots={slots}
+            chip={matchedCpuChipLabel}
+            sim={isReady ? activeSim : null}
+            selected={part}
+            selectedIndex={partIndex}
+            osSelected={slots.os}
+            nextPart={nextPart}
+            storageRequired={memoryPreference === 'ssd'}
+            running={Boolean(fits && !needsArtifact && !motionPaused)}
+            onOpenOS={() => openPanel('os')}
+            select={pick}
+            baseline={baseline?.sim.totalVramUsedGB}
+          />
+          <div className="ds-rail desk-float" aria-label="Workspace tools" role="group">
+            {tools.map((tool) => (
+              <button
+                key={tool.id}
+                onClick={() => openPanel(tool.id)}
+                aria-pressed={panel === tool.id}
+                title={tool.label}
+                aria-label={tool.label}
+              >
+                <DeskIcon name={tool.icon} size={19} />
+                <span>{tool.label}</span>
+              </button>
+            ))}
+            <i />
+            <button
+              onClick={() => setResetting(true)}
+              disabled={!haveParts && !modelChosen && !canUndo}
+              className="ds-danger"
+              title="Reset workspace"
+              aria-label="Reset"
+            >
+              <DeskIcon name="trash" />
+              <span>Reset</span>
+            </button>
+          </div>
+          <div className="ds-dock desk-float" data-choose={choosingModel}>
+            <button
+              className="ds-load"
+              data-model={modelChosen}
+              onClick={() => openPanel('models')}
+              title={modelChosen ? resolvedModel.shortName : 'Load model'}
+            >
+              <DeskIcon name="layers" size={18} />
+              <span>{modelChosen ? resolvedModel.shortName : 'Load model'}</span>
+              <DeskIcon name={modelChosen ? 'down' : 'plus'} size={15} />
+            </button>
+            {choosingModel && (
+              <button
+                className="ds-discover"
+                onClick={showCatalog}
+                title="Rank models that fit this rig and workload"
+              >
+                <DeskIcon name="search" size={16} /> Models that fit
+              </button>
+            )}
+            <label className="ds-unit">
+              <span>Context</span>
+              <strong>
+                {contextName(targetContext)}
+                <DeskIcon name="down" size={12} />
+              </strong>
+              <select
+                aria-label="Context length"
+                value={targetContext}
+                onChange={(e) =>
+                  e.target.value === 'custom'
+                    ? openWorkload()
+                    : handleChangeTargetContext(Number(e.target.value))
+                }
+              >
+                {[
+                  ...new Set([
+                    ...contextOptions(
+                      modelChosen && test ? resolvedModel.maxContext : 131072,
+                      targetContext,
+                    ),
+                    targetContext,
+                  ]),
+                ]
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      {contextName(n)}
+                    </option>
+                  ))}
+                <option value="custom">Custom…</option>
+              </select>
+            </label>
+            <label className="ds-unit">
+              <span>Users</span>
+              <strong>
+                {batchSize}
+                <DeskIcon name="down" size={12} />
+              </strong>
+              <select
+                aria-label="Concurrent users"
+                value={batchSize}
+                onChange={(e) =>
+                  e.target.value === 'custom'
+                    ? openWorkload()
+                    : handleChangeUsers(Number(e.target.value))
+                }
+              >
+                {userOptions(batchSize, !!gguf).map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+                <option value="custom">Custom…</option>
+              </select>
+            </label>
+            <button
+              className="ds-settings"
+              title="Edit workload"
+              aria-label="Edit workload"
+              onClick={openWorkload}
+            >
+              <DeskIcon name="tune" />
+            </button>
+            {test && showResults && (
+              <button className="ds-tune" onClick={showTune}>
+                Tune
+              </button>
+            )}
+          </div>
+        </div>
+        {(ranked || rankVisited) && setupComplete && (
+          <section hidden={!ranked} className="ds-ranks" key={wizardVersion}>
+            <div className="ds-pane-head">
+              <strong>Models that fit</strong>
+              <button aria-label="Edit hardware" onClick={() => setEdit('hardware')}>
+                <DeskIcon name="chip" size={16} />
+                Hardware
+              </button>
+              <button onClick={openWorkload}>
+                <DeskIcon name="tune" size={16} />
+                Workload
+              </button>
+              <button
+                className="ds-x"
+                onClick={() => switchView('optimize')}
+                aria-label="Back to build"
+              >
+                <DeskIcon name="close" />
+              </button>
+            </div>
+            <div className="ds-ranks-body ds-scroll">
+              <CatalogCache visible={ranked}>
+                <LabPanel fallback={<ModeLoadingSkeleton label="model compatibility" />}>
+                  <Mode2CatalogRankerView
+                    imports={imports}
+                    onImportChange={dispatchImport}
+                    rig={rig}
+                    topology={topology}
+                    targetContext={targetContext}
+                    promptTokens={promptTokens}
+                    batchSize={batchSize}
+                    speculativePreference={mode2And3SpecPref}
+                    speculativeWorkload={speculativeWorkload}
+                    useCase={useCase}
+                    memoryPreference={memoryPreference}
+                    goal={capacity ? selectedRecipeRole : priority}
+                    capacityOnly={capacity}
+                    onEditWorkload={openWorkload}
+                    onSelectModelForMode1={handleSelectModelForMode1}
+                  />
+                </LabPanel>
+              </CatalogCache>
+            </div>
+          </section>
+        )}
+        {cost && (
+          <div className="ds-cost ds-scroll">
+            <div className="ds-cost-inner">
+              <div className="ds-cost-title">
+                <h2>Rent vs. buy</h2>
+                <button className="ds-link" aria-label="Edit workload" onClick={openWorkload}>
+                  <DeskIcon name="tune" size={16} />
+                  {contextName(targetContext)} · {batchSize} {batchSize === 1 ? 'user' : 'users'} ·
+                  Edit workload
+                </button>
+              </div>
+              {conflict}
+              <LabPanel fallback={<ModeLoadingSkeleton label="cost comparison" />}>
+                {workloadConflict ? null : isLocal && !resolvedModel.gguf ? (
+                  <div className="tw-surface lw-choose lw-content">
+                    <h2>Choose a model with speed estimates</h2>
+                    <p className="tw-note">
+                      An architecture import can estimate memory. Rent vs. buy needs a catalog model
+                      or specific GGUF file to check your speed requirement.
+                    </p>
+                    {modelPicker}
+                  </div>
+                ) : (
+                  <Mode3CostComparisonView
+                    memoryPreference={memoryPreference}
+                    selectedModel={resolvedModel}
+                    onSelectModel={handleSelectModelById}
+                    targetContext={targetContext}
+                    promptTokens={promptTokens}
+                    batchSize={batchSize}
+                    electricityUsdPerKwh={electricityUsdPerKwh}
+                    onChangeElectricityUsdPerKwh={handleChangeElectricity}
+                    speculativePreference={mode2And3SpecPref}
+                    speculativeWorkload={speculativeWorkload}
+                    costSettings={costSettings}
+                    onChangeCostSettings={handleChangeCostSettings}
+                    onLoadRigOntoBench={handleLoadRigOntoBench}
+                  />
+                )}
+              </LabPanel>
+            </div>
+          </div>
+        )}
+        {page && (
           <button
             type="button"
-            className="tw-primary"
+            aria-label="Dismiss inspector"
+            tabIndex={-1}
+            className="ds-mask"
             onClick={() => {
-              rememberTuning();
-              changeWorkload({
-                ...workload,
-                targetContext: approvedContext,
-                batchSize: approvedBatch,
-              });
-              revealSummary();
+              if (page === 'results') setCollapsed(true);
+              closePanel();
             }}
-          >
-            Use {approvedContext.toLocaleString('en-US')} tokens · {approvedBatch}{' '}
-            {approvedBatch === 1 ? 'user' : 'users'}
-          </button>
-        </div>
-      )}
-      {(activeMode === 'optimize' || incomplete) && (
-        <div
-          role="tabpanel"
-          id={tablistId + '-panel-' + panelMode}
-          aria-labelledby={tablistId + '-tab-' + panelMode}
-        >
-          {incomplete && (
-            <div className="tw-surface lw-start">
-              {incomplete && workloadConflict && (
-                <div className="lw-limit">
-                  <span>
-                    Choose a smaller context or fewer users for {resolvedModel.shortName}.
-                  </span>
-                  <button
-                    className="tw-action tw-bordered"
-                    type="button"
-                    onClick={() =>
-                      changeWorkload({
-                        ...workload,
-                        targetContext: approvedContext,
-                        batchSize: approvedBatch,
-                      })
-                    }
-                  >
-                    Use {approvedContext.toLocaleString('en-US')} tokens · {approvedBatch}{' '}
-                    {approvedBatch === 1 ? 'user' : 'users'}
-                  </button>
-                </div>
-              )}
-              {test && compact && <div className="lw-mobile-model">{modelPicker}</div>}
-              <div className="lw-hardware" hidden={review && compact}>
-                <RigSetupWizard
-                  key={wizardVersion}
-                  hardwareOnly
-                  allowSsd={memoryPreference === 'ssd'}
-                  continueLabel={compact ? 'Review workload' : action}
-                  step={setupStep}
-                  onStepChange={setSetupStep}
-                  rig={rig}
-                  onChangeRig={handleChangeRig}
-                  snapped={snapped}
-                  onChangeSnapped={setSnapped}
-                  matchedCpuChipLabel={matchedCpuChipLabel}
-                  onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
-                  onComplete={() => {
-                    if (!compact) {
-                      workloadRef.current?.requestSubmit();
-                      return;
-                    }
-                    setReview(true);
-                    window.requestAnimationFrame(() =>
-                      workloadRef.current?.closest('.lw-start')?.scrollIntoView({ block: 'start' }),
-                    );
-                  }}
-                  onQuickExample={handleQuickExample}
-                />
-              </div>
-              <div className="lw-content">
-                {test && !compact && modelPicker}
-                <form
-                  ref={workloadRef}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!workloadConflict && (!compact || review)) handleCompleteSetup();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && e.target instanceof HTMLInputElement)
-                      e.preventDefault();
-                  }}
-                >
-                  {snapped.cpu && (
-                    <div className="lw-preview">
-                      <ToolIcon name="chip" />
-                      <HardwareSummary
-                        topology={topology}
-                        chip={matchedCpuChipLabel}
-                        ssd={memoryPreference === 'ssd'}
-                        snapped={snapped}
-                      />
-                      {compact && review && (
-                        <button
-                          type="button"
-                          className="tw-action"
-                          onClick={() => setReview(false)}
-                        >
-                          Edit hardware
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <div className="tw-between">
-                    <h2>Your workload</h2>
-                    <span className="tw-note">Use the defaults or customize</span>
-                  </div>
-                  <WorkloadFields {...workloadOptions} value={workload} change={changeWorkload} />
-                  {review && compact && (
-                    <button type="submit" className="tw-primary">
-                      {action} <ToolIcon name="arrow" />
-                    </button>
-                  )}
-                </form>
-              </div>
-            </div>
-          )}
-          {choosingModel && (
-            <div className="tw-surface lw-choose lw-content">
-              <h2>Which model do you want to test?</h2>
-              {modelPicker}
-              <div className="tw-between">
-                <button type="button" className="tw-action" onClick={showCatalog}>
-                  Find models for this computer
-                </button>
-                <button
-                  type="button"
-                  className="tw-primary"
-                  onClick={() => {
-                    setModelChosen(true);
-                    revealSummary();
-                  }}
-                >
-                  Test model <ToolIcon name="arrow" />
-                </button>
-              </div>
-            </div>
-          )}
-          {setupComplete && !solverMod && (
-            <p role={solverFailed ? 'alert' : 'status'} className="p-4 text-sm">
-              {solverFailed
-                ? 'The simulation could not load. Reload this page to try again.'
-                : 'Loading the simulation…'}
-            </p>
-          )}
-          {setupComplete && !choosingModel && !workloadConflict && solverMod && (
-            <>
-              <section
-                ref={resultRef}
-                tabIndex={-1}
-                aria-label="Estimated performance and memory"
-                data-tone={tone}
-                data-tool-result={
-                  fits ? activeSim.status : activeSim?.engineCompatible ? 'oom' : 'unsupported'
-                }
-                className="tw-rig-result tw-surface"
+          />
+        )}
+        <SlidingPanel key={wizardVersion}>
+          {page ? (
+            <aside
+              key={page}
+              className="ds-pane"
+              aria-label={drawerTitle}
+              tabIndex={-1}
+              ref={inspectorRef}
+              data-panel={page}
+              data-overlay={ranked || cost}
+              style={
+                { '--sheet-size': (expanded ? 86 : sheetHeight) + 'dvh' } as React.CSSProperties
+              }
+            >
+              <button
+                className="ds-grip"
+                aria-label="Resize inspector"
+                onPointerDown={(e) => {
+                  setExpanded(false);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={onResize}
+                onClick={(e) => {
+                  if (e.detail === 0) setExpanded((v) => !v);
+                }}
               >
-                <div className="tw-setup-info">
-                  <button
-                    type="button"
-                    className="tw-model"
-                    onClick={() => handleSelectCanvasTarget({ kind: 'model' })}
-                  >
-                    {resolvedModel.shortName} <span>Change</span>
+                <i />
+              </button>
+              <div className="ds-pane-head">
+                <strong>{drawerTitle}</strong>
+                {page === 'results' && (
+                  <button onClick={() => openPanel('compare')}>
+                    <DeskIcon name="compare" size={15} /> Compare
                   </button>
-                  {fits ? (
-                    <button
-                      type="button"
-                      onClick={handleOpenTuneTab}
-                      className="tw-recipe"
-                      title="Tune weight format, KV cache and speculative decoding"
-                    >
-                      <ToolIcon name="settings" />
-                      {activeSetupPillText}
-                    </button>
-                  ) : (
-                    <p className="tw-note" role="status">
-                      {statusText}
-                    </p>
-                  )}
-                </div>
-                {fits && (
-                  <>
-                    <dl className="tw-rig-metrics" role="status">
-                      {needsArtifact ? (
-                        <>
-                          <div>
-                            <dt>Max context</dt>
-                            <dd>{formatContextLabel(activeSim.maxSafeContextTokens)}</dd>
-                          </div>
-                          <div>
-                            <dt>Users</dt>
-                            <dd>{batchSize}</dd>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div>
-                            <dt>{batchSize > 1 ? 'Est. per user' : 'Est. speed'}</dt>
-                            <dd>
-                              {displayTokPerSec.toFixed(1)} <small>tok/s</small>
-                            </dd>
-                            {batchSize > 1 && (
-                              <dd className="tw-all-users">
-                                {round1(displayTotalTokPerSec)} tok/s total
-                              </dd>
-                            )}
-                          </div>
-                          <div>
-                            <dt>First token</dt>
-                            <dd>
-                              {activeSim.ttftSeconds} <small>s</small>
-                            </dd>
-                          </div>
-                        </>
-                      )}
-                      <div>
-                        <dt>
-                          {topology.isUnifiedRig
-                            ? 'Unified'
-                            : topology.isCpuOnlyRig
-                              ? 'RAM'
-                              : 'VRAM'}{' '}
-                          used
-                        </dt>
-                        <dd>
-                          {round1(activeSim.totalVramUsedGB)}
-                          <small> / {round1(activeSim.usableVramPoolGB)} GiB</small>
-                        </dd>
-                      </div>
-                    </dl>
-                  </>
                 )}
-                <div className="tw-run">
-                  {canRun ? (
-                    <>
-                      <button
-                        type="button"
-                        className="tw-primary"
-                        data-tool-action="copy"
-                        onClick={() => void handleCopyLaunchCommand()}
-                      >
-                        <ToolIcon name={cliCopyState === 'copied' ? 'check' : 'copy'} />
-                        {cliCopyState === 'copied' ? 'Copied' : 'Copy command'}
-                      </button>
-                      <button
-                        className="tw-action tw-bordered"
-                        type="button"
-                        onClick={() => setPreviewCommand((v) => !v)}
-                        aria-label="Show launch command"
-                        title="Show launch command"
-                        aria-expanded={previewCommand}
-                      >
-                        <ToolIcon name="terminal" />
-                      </button>
-                    </>
-                  ) : platformIssue ? (
-                    <button
-                      type="button"
-                      className="tw-primary"
-                      onClick={() => handleSelectCanvasTarget({ kind: 'cpu' })}
-                    >
-                      Edit system
-                    </button>
-                  ) : blockedPlacement ? (
-                    <button
-                      type="button"
-                      className="tw-primary"
-                      onClick={() => restoreAuto(selectedRecipeRole)}
-                    >
-                      Restore Auto
-                    </button>
-                  ) : workloadRecovery ? (
-                    <button type="button" className="tw-primary" onClick={workloadRecovery.apply}>
-                      {workloadRecovery.label}
-                    </button>
-                  ) : fits && needsArtifact ? (
-                    <p className="tw-note">
-                      {capacity
-                        ? 'Memory estimate only. This GPU capacity has no matching speed profile.'
-                        : 'Architecture estimate only'}
-                    </p>
-                  ) : (
-                    <button type="button" onClick={showCatalog} className="tw-primary">
-                      Find models <ToolIcon name="arrow" />
-                    </button>
-                  )}
-                </div>
-                <div className="rl-summary-tools">
-                  {selectedCandidateKey && activeSim ? (
-                    <span className="rl-manual">{activeSim.engine.shortLabel} selected</span>
-                  ) : (
-                    <span>
-                      {formatContextLabel(Math.min(targetContext, resolvedModel.maxContext))}{' '}
-                      {batchSize > 1 ? 'per user' : 'context'} · {batchSize}{' '}
-                      {batchSize > 1 ? 'users' : 'user'}
-                    </span>
-                  )}
-                  {faster && (
-                    <span className="rl-alternative">
-                      <span>
-                        Faster estimate · <b>{faster.engine.shortLabel}</b> ·{' '}
-                        {faster.effectiveQuantLabel} · {faster.config.kvPrecisionId.toUpperCase()}{' '}
-                        KV · {faster.estimatedTokPerSec.toFixed(1)} tok/s
-                        {batchSize > 1 ? ' per user' : ''}
-                      </span>
-                      <button type="button" onClick={() => handleSelectRuntimeSimulation(faster)}>
-                        Switch to {faster.engine.shortLabel}
-                      </button>
-                    </span>
-                  )}
-                  {previousSetup && (
-                    <button type="button" onClick={undoTuning} title="Undo the last tuning change">
-                      <ToolIcon name="reset" />
-                      Undo
-                    </button>
-                  )}
-                  {!blockedPlacement && !capacity && calculatorLink.url && (
-                    <div className="rl-check">
-                      {calculatorLink.differences.length > 0 ? (
-                        <details>
-                          <summary>
-                            Check in Calculator <span>with changes</span>
-                            <ToolIcon name="down" />
-                          </summary>
-                          <ul>
-                            {calculatorLink.differences.map((note) => (
-                              <li key={note}>{note}</li>
-                            ))}
-                          </ul>
-                          <a href={calculatorLink.url}>
-                            Open adjusted setup <ToolIcon name="arrow" />
-                          </a>
-                        </details>
-                      ) : (
-                        <a href={calculatorLink.url}>
-                          Check in Calculator <ToolIcon name="arrow" />
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </section>
-              {canRun && previewCommand && (
-                <pre className="tw-cli" tabIndex={0}>
-                  <code>{activeSim.runCommand}</code>
-                </pre>
+                <button
+                  className="ds-x"
+                  aria-label="Close inspector"
+                  onClick={() => {
+                    if (page === 'results') setCollapsed(true);
+                    closePanel();
+                  }}
+                >
+                  <DeskIcon name="close" />
+                </button>
+              </div>
+              {part && (
+                <PartsPicker
+                  part={part}
+                  index={partIndex}
+                  rig={rig}
+                  chipLabel={matchedCpuChipLabel}
+                  chooseCompute={page === 'compute'}
+                  computeInstalled={slots.gpu}
+                  ramInstalled={slots.ram}
+                  installed={
+                    page !== 'compute' &&
+                    (part === 'unified'
+                      ? topology.isUnifiedRig
+                      : part === 'gpu'
+                        ? slots.gpu && (partIndex < rig.gpus.length || topology.isCpuOnlyRig)
+                        : slots[part])
+                  }
+                  cpuInstalled={slots.cpu}
+                  onInstall={install}
+                  onRemove={removePart}
+                />
               )}
-              <div className="tw-bench">
-                <div className="tw-surface tw-machine">
-                  <div className="tw-between tw-machine-top">
-                    <h2>
-                      <ToolIcon name="chip" />
-                      {compactRigLabel}
-                    </h2>
-                    {fits && activePlacement && (
-                      <span
-                        className="tw-status"
-                        data-tone={tone}
-                        title={activePlacement.shortSummary}
-                      >
-                        <ToolIcon name={tone === 'fit' ? 'check' : 'warn'} />
-                        {activePlacement.badgeLabel}
-                      </span>
-                    )}
-                  </div>
-                  <div className="tw-diagram" data-zoom={zoom} style={dotGridStyle}>
-                    <RigWorkbenchCanvas
-                      rig={rig}
-                      topology={topology}
-                      model={resolvedModel}
-                      activeRecipe={displayedRecipe}
-                      snapped={snapped}
-                      setupComplete={true}
-                      isAssessing={solveResult === null}
-                      selectedTarget={editorTarget}
-                      onSelectTarget={handleSelectCanvasTarget}
-                      onQuickConnectBox={handleQuickConnectUnifiedBox}
-                      matchedCpuChipLabel={matchedCpuChipLabel}
+              {page === 'os' && (
+                <SystemPicker topology={topology} slots={slots} choose={chooseOS} />
+              )}
+              {page === 'hardware' && (
+                <HardwareList
+                  topology={topology}
+                  chip={matchedCpuChipLabel}
+                  slots={slots}
+                  select={pick}
+                  changeCompute={chooseCompute}
+                  openOS={() => openPanel('os')}
+                  advanced={setupComplete ? () => setEdit('hardware') : undefined}
+                />
+              )}
+              {page === 'examples' &&
+                (solverMod ? (
+                  <Examples
+                    presets={solverMod.RIG_ARCHETYPE_PRESETS}
+                    model={modelChosen ? resolvedModel.shortName : 'Llama 3.1 8B'}
+                    load={chooseExample}
+                  />
+                ) : (
+                  <p className="ds-tip">
+                    {solverFailed ? 'Reload the Lab to try again.' : 'Loading examples…'}
+                  </p>
+                ))}
+              {page === 'models' && (
+                <DeskModels
+                  selectedModelId={
+                    modelChosen ? (isLocal ? (currentImport?.id ?? null) : selectedModelId) : null
+                  }
+                  imported={imports.records.map((r) => r.model)}
+                  onClear={deselect}
+                  onSelect={chooseModel}
+                  onImport={(spec, notes) => {
+                    setInspectorTab('overview');
+                    handleImportCustomModel(spec, notes);
+                    switchView('optimize');
+                  }}
+                />
+              )}
+              {page === 'results' && result}
+              {page === 'compare' && (
+                <TrialComparison
+                  current={isReady && activeSim ? { sim: activeSim, memoryOnly } : null}
+                  base={baseline}
+                  save={setBaseline}
+                />
+              )}
+              {page === 'help' && (
+                <div className="ds-scroll ds-stack">
+                  <h2>Build a rig</h2>
+                  <p>
+                    Start with Choose compute. Pick a GPU, a Mac, an AI box or CPU only. Follow the
+                    highlighted slots to finish your rig. Select the monitor to change the operating
+                    system or use Hardware to change the compute type.
+                  </p>
+                  <p>
+                    Load a specific model or use Models that fit to compare compatible options.
+                    Storage is optional unless you allow SSD use. All performance figures are
+                    estimates.
+                  </p>
+                  <p>
+                    Drag the grid to pan. Use the zoom controls to fit the rig. Press Escape to
+                    dismiss a panel.
+                  </p>
+                  <button className="ds-link" onClick={() => openPanel('examples')}>
+                    Example rigs <DeskIcon name="arrow" />
+                  </button>
+                  {!embedMode && (
+                    <button
+                      className="ds-link"
+                      onClick={() => {
+                        closePanel();
+                        const ref = document.querySelector<HTMLDetailsElement>('#lab-reference');
+                        if (ref) {
+                          ref.open = true;
+                          ref.querySelector('summary')?.focus();
+                        }
+                      }}
+                    >
+                      How the simulation works <DeskIcon name="arrow" />
+                    </button>
+                  )}
+                  <a
+                    className="ds-link"
+                    href="/tools/llm-vram-calculator/"
+                    target={embedMode ? '_blank' : undefined}
+                  >
+                    VRAM Calculator <DeskIcon name="arrow" />
+                  </a>
+                  <a className="ds-link" href="/tools/" target={embedMode ? '_blank' : undefined}>
+                    All SeeingML tools <DeskIcon name="arrow" />
+                  </a>
+                  {!embedMode && (
+                    <EmbedButton
+                      embedId="llm-rig-lab"
+                      title="LLM Simulation Lab"
+                      canonicalUrl="https://seeingml.com/tools/llm-rig-lab/"
+                      compactHeight={700}
+                      standardHeight={840}
+                      tallHeight={1020}
                     />
-                  </div>
-                  <div className="rl-components" role="group" aria-label="Edit components">
-                    {deviceTargets.map(({ name, value, target }) => (
-                      <button
-                        type="button"
-                        key={name}
-                        onClick={() => handleSelectCanvasTarget(target)}
-                      >
-                        <span>{name}</span>
-                        <strong>{value}</strong>
-                      </button>
-                    ))}
-                  </div>
-                  {diagramZoom}
-                  <div className="tw-dock">
-                    {!!solveResult?.recipes.length && (
-                      <div className="tw-between">
-                        <span>{isCustomOrAlternateSetup ? 'Re-optimize' : 'Optimize for'}</span>
-                        {solveResult && solveResult.recipes.length > 0 && (
-                          <div
-                            role="group"
-                            aria-label="Optimization presets"
-                            className="tw-segments"
-                          >
-                            {solveResult.recipes
-                              .filter((recipe) => !needsArtifact || recipe.role !== 'max_speed')
-                              .map((recipe) => {
-                                const isActive =
-                                  !selectedCandidateKey &&
-                                  !pinnedQuantId &&
-                                  !pinnedKvPrecisionId &&
-                                  activeRecipe?.role === recipe.role;
-                                return (
-                                  <button
-                                    key={recipe.role}
-                                    type="button"
-                                    aria-pressed={isActive}
-                                    onClick={() => {
-                                      restoreAuto(recipe.role);
-                                    }}
-                                  >
-                                    {goalShortLabel(recipe.role)}
-                                  </button>
-                                );
-                              })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <div className="tw-fields" data-simple={!canSpeculate}>
-                      <label>
-                        {batchSize > 1 ? 'Context per user' : 'Context'}
-                        <select
-                          value={Math.min(targetContext, resolvedModel.maxContext)}
-                          onChange={(e) => handleChangeTargetContext(Number(e.target.value))}
-                        >
-                          {effectiveDockContexts.map((n) => (
-                            <option key={n} value={n}>
-                              {formatContextLabel(n)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Users
-                        <select
-                          value={batchSize}
-                          disabled={Boolean(gguf) && batchSize === 1}
-                          onChange={(e) => handleChangeUsers(Number(e.target.value))}
-                        >
-                          {userOptions(batchSize, !!gguf).map((n) => (
-                            <option value={n} key={n} disabled={!!gguf && n > 1}>
-                              {n}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {canSpeculate && (
-                        <label>
-                          Speculation
-                          <select
-                            value={activeSpecModeForDock}
-                            onChange={(e) =>
-                              handleDockSpecToggle(e.target.value as typeof activeSpecModeForDock)
-                            }
-                          >
-                            <option value="off">Off</option>
-                            <option value="prose">Auto · prose</option>
-                            <option value="code">Auto · code</option>
-                          </select>
-                        </label>
-                      )}
-                      <button
-                        type="button"
-                        className="tw-action tw-bordered"
-                        aria-pressed={!editorTarget && inspectorTab === 'tune'}
-                        onClick={handleOpenTuneTab}
-                      >
-                        <ToolIcon name="settings" />
-                        Tune
-                      </button>
-                    </div>
-                  </div>
+                  )}
+                  <button className="ds-link ds-danger" onClick={() => setResetting(true)}>
+                    Reset workspace
+                  </button>
                 </div>
-                <div className="tw-inspector" tabIndex={-1} ref={inspectorRef}>
-                  <LabPanel fallback={<InspectorLoadingSkeleton />}>
-                    <ComponentInspector
-                      activeTab={inspectorTab}
-                      onChangeTab={(tab) => {
-                        setEditorTarget(null);
-                        setInspectorTab(tab);
-                      }}
-                      editorTarget={editorTarget}
-                      onCloseEditor={() => setEditorTarget(null)}
-                      onSelectEditorTarget={(next) => setEditorTarget(next)}
-                      rig={rig}
-                      topology={topology}
-                      onChangeRig={handleChangeRig}
-                      matchedCpuChipLabel={matchedCpuChipLabel}
-                      onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
-                      model={resolvedModel}
-                      modelId={selectedModelId}
-                      onSelectModelId={handleSelectModelById}
-                      onImportCustomModel={handleImportCustomModel}
-                      solveResult={solveResult}
-                      activeRecipe={displayedRecipe}
-                      memoryPreference={memoryPreference}
-                      runtimeComparisonRows={runtimeComparisonRows}
-                      onSelectRuntimeSimulation={handleSelectRuntimeSimulation}
-                      pinnedQuantId={pinnedQuantId}
-                      onChangePinnedQuantId={(value) => {
-                        keepCurrentEngine();
-                        setPinnedQuantId(value);
-                      }}
-                      pinnedKvPrecisionId={pinnedKvPrecisionId}
-                      onChangePinnedKvPrecisionId={(value) => {
-                        keepCurrentEngine();
-                        setPinnedKvPrecisionId(value);
-                      }}
-                      targetContext={targetContext}
-                      onChangeTargetContext={handleChangeTargetContext}
-                      promptTokens={promptTokens}
-                      onChangePromptTokens={(val) => {
-                        rememberTuning();
-                        setPromptTokens(val);
-                      }}
-                      batchSize={batchSize}
-                      onChangeBatchSize={handleChangeUsers}
-                      minUsableTokPerSec={minQualitySpeed}
-                      onChangeMinUsableTokPerSec={setMinQualitySpeed}
-                      speculativePreference={speculativePreference}
-                      onChangeSpeculativePreference={(val) => {
-                        rememberTuning();
-                        setSpeculativePreference(val);
-                      }}
-                      speculativeWorkload={speculativeWorkload}
-                      onChangeSpeculativeWorkload={(val) => {
-                        rememberTuning();
-                        setSpeculativeWorkload(val);
-                      }}
-                      autoSim={baseRecipe?.simulation ?? null}
-                      onChangeElectricity={handleChangeElectricity}
-                      onRestoreAuto={restoreFormats}
-                      workloadRecovery={workloadRecovery}
-                      onOpenModelsTab={showCatalog}
-                    />
-                  </LabPanel>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {(activeMode === 'rank' || rankVisited) && setupComplete && (
-        <div
-          key={wizardVersion}
-          hidden={activeMode !== 'rank'}
-          id={`${tablistId}-panel-rank`}
-          role="tabpanel"
-          aria-labelledby={`${tablistId}-tab-rank`}
-          className="flex w-full flex-1 flex-col pt-2"
-        >
-          <CatalogCache visible={activeMode === 'rank'}>
-            <LabPanel fallback={<ModeLoadingSkeleton label="Model Compatibility" />}>
-              <Mode2CatalogRankerView
-                imports={imports}
-                onImportChange={dispatchImport}
-                rig={rig}
-                topology={topology}
-                targetContext={targetContext}
-                promptTokens={promptTokens}
-                batchSize={batchSize}
-                speculativePreference={mode2And3SpecPref}
-                speculativeWorkload={speculativeWorkload}
-                useCase={useCase}
-                memoryPreference={memoryPreference}
-                goal={capacity ? selectedRecipeRole : priority}
-                capacityOnly={capacity}
-                onEditWorkload={openWorkload}
-                onSelectModelForMode1={handleSelectModelForMode1}
-              />
-            </LabPanel>
-          </CatalogCache>
-        </div>
-      )}
-
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      {/* MODE 3: VPS VS. BUY (Full 1520px Widescreen)                       */}
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      {activeMode === 'cost' && (
-        <div
-          id={`${tablistId}-panel-cost`}
-          role="tabpanel"
-          aria-labelledby={`${tablistId}-tab-cost`}
-          className="w-full flex-1 pt-2"
-        >
-          <LabPanel fallback={<ModeLoadingSkeleton label="VPS vs. Buy Planner" />}>
-            {workloadConflict ? null : isLocal && !resolvedModel.gguf ? (
-              <div className="tw-surface lw-choose lw-content">
-                <h2>Choose a model with speed estimates</h2>
-                <p className="tw-note">
-                  An architecture import can estimate memory. Rent vs. buy needs a catalog model or
-                  specific GGUF file to check your speed requirement.
-                </p>
-                {modelPicker}
-              </div>
-            ) : (
-              <Mode3CostComparisonView
-                memoryPreference={memoryPreference}
-                selectedModel={resolvedModel}
-                onSelectModel={handleSelectModelById}
-                targetContext={targetContext}
-                promptTokens={promptTokens}
-                batchSize={batchSize}
-                electricityUsdPerKwh={electricityUsdPerKwh}
-                onChangeElectricityUsdPerKwh={handleChangeElectricity}
-                speculativePreference={mode2And3SpecPref}
-                speculativeWorkload={speculativeWorkload}
-                costSettings={costSettings}
-                onChangeCostSettings={handleChangeCostSettings}
-                onLoadRigOntoBench={handleLoadRigOntoBench}
-              />
+              )}
+            </aside>
+          ) : null}
+        </SlidingPanel>
+        {info && (
+          <div className="ds-info desk-float" role="status">
+            {info}
+            {setupNotice && (
+              <button aria-label="Dismiss message" onClick={() => setSetupNotice('')}>
+                <DeskIcon name="close" size={15} />
+              </button>
             )}
-          </LabPanel>
-        </div>
-      )}
+          </div>
+        )}
+        {resetting && (
+          <ResetPrompt
+            cancel={() => setResetting(false)}
+            reset={() => {
+              setResetting(false);
+              setCollapsed(false);
+              handleStartOver();
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }
 
+// Keep the closing panel inert and outside the layout while the grid refits.
+type InspectorPane = ReactElement<React.HTMLAttributes<HTMLElement>>;
+
+function SlidingPanel({ children }: { children: InspectorPane | null }) {
+  const [previous, setPrevious] = useState<InspectorPane | null>(null);
+  useLayoutEffect(() => {
+    if (children) {
+      setPrevious(children);
+      return;
+    }
+    if (!previous) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPrevious(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setPrevious(null), 180);
+    return () => window.clearTimeout(timer);
+  }, [children, previous]);
+  return (
+    children ??
+    (previous &&
+      cloneElement(previous, {
+        inert: true,
+        'aria-hidden': true,
+        className: 'ds-pane ds-depart',
+      }))
+  );
+}
+
+function ResetPrompt({ cancel, reset }: { cancel: () => void; reset: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog className="ds-reset" ref={ref} onCancel={cancel} aria-labelledby="ds-reset-title">
+      <h2 id="ds-reset-title">Reset this workspace?</h2>
+      <p>This clears the rig, imported models, baseline and edit history.</p>
+      <div className="ds-actions">
+        <button className="ds-link" onClick={cancel}>
+          Cancel
+        </button>
+        <button className="ds-primary ds-danger" onClick={reset}>
+          Reset workspace
+        </button>
+      </div>
+    </dialog>
+  );
+}
 export default LlmRigLab;

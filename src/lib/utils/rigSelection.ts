@@ -100,6 +100,7 @@ export function manualRuntime(
 export function fasterAlternative(
   active: RigSimulationResult,
   rows: readonly RuntimeComparisonRow[],
+  includeSameEngine = false,
 ): RigSimulationResult | null {
   if (!active.engineCompatible || active.status === 'oom') return null;
   let best: RigSimulationResult | null = null;
@@ -109,7 +110,7 @@ export function fasterAlternative(
       !row.fits ||
       !sim?.engineCompatible ||
       sim.status === 'oom' ||
-      sim.engine.id === active.engine.id
+      (!includeSameEngine && sim.engine.id === active.engine.id)
     )
       continue;
     if (
