@@ -9,6 +9,7 @@ import {
   needsRamCheck,
   type CalculatorFix,
 } from '@lib/utils/calculatorAlternatives';
+import { calculatorMemorySplit } from '@lib/utils/calculatorPlacement';
 import { GIB } from '@lib/inference/residentMemory';
 import { round2, type CalculatorState, type VramBreakdown } from '@lib/utils/llmVramEngine';
 import { ToolIcon } from './ToolControls';
@@ -156,21 +157,22 @@ export function CalculatorComparison({ state, current, pool, apply }: OptionsPro
   );
 }
 
-export function CalculatorRecovery({ state, current, apply }: OptionsProps) {
+export function CalculatorRecovery({ id, state, current, apply }: OptionsProps & { id: string }) {
   const { local, hardware } = useMemo(() => calculatorFitOptions(state, current), [state, current]);
   const compresses = ({ next, estimate }: CalculatorFix) =>
     state.mode === 'inference' &&
     (estimate.effectiveBpw < current.effectiveBpw ||
       (estimate.kvCacheGB < current.kvCacheGB && next.kvPrecisionId !== state.kvPrecisionId));
   const offloads = ({ next }: CalculatorFix) => next.offloadLayers > state.offloadLayers;
-  const sharedWarning = local.length > 1 && local.every((fix) => compresses(fix) && offloads(fix));
+  const [first, ...more] = local.length ? local : hardware;
+  const otherHardware = local.length ? hardware : [];
+  const remaining = more.length + otherHardware.length;
   function option(fix: CalculatorFix) {
     const { estimate, label, next } = fix;
     const speed = calculatorSpeed(next, estimate);
     const lowerPrecision = compresses(fix);
     const offload = offloads(fix);
-    const hostGiB = round2(estimate.requiredHostRamGB - estimate.nvmeExpertSpillGB);
-    const ssdGiB = round2(estimate.nvmeExpertSpillGB + estimate.nvmeTableGB);
+    const { ramGiB, ssdGiB, spillGiB, unknownRam } = calculatorMemorySplit(next, estimate);
     const memory = estimate.isCpuOnlySystem
       ? 'system RAM'
       : estimate.isUnifiedSystem
@@ -181,7 +183,6 @@ export function CalculatorRecovery({ state, current, apply }: OptionsProps) {
         <div>
           <strong>{label}</strong>
           <p>
-            {estimate.status === 'tight' && 'Tight · '}
             {estimate.totalVramGB} / {estimate.usableGpuCapacityGB} GiB {memory} ·{' '}
             {marginLabel(estimate)}
             {speed !== null && (
@@ -191,25 +192,25 @@ export function CalculatorRecovery({ state, current, apply }: OptionsProps) {
               </>
             )}
           </p>
-          {!estimate.isCpuOnlySystem && (hostGiB > 0 || ssdGiB > 0) && (
+          {(ramGiB > 0 || ssdGiB > 0) && (
             <p>
-              {hostGiB > 0 && hostGiB + ' GiB system RAM'}
-              {hostGiB > 0 &&
-                (!next.hostRamGB || needsRamCheck(estimate)) &&
-                ' · Check available RAM'}
-              {ssdGiB > 0 && (hostGiB > 0 ? ' · ' : '') + ssdGiB + ' GiB on SSD'}
+              {ramGiB > 0 && ramGiB + ' GiB system RAM'}
+              {unknownRam && ' · Check available RAM'}
+              {ssdGiB > 0 && (ramGiB > 0 ? ' · ' : '') + ssdGiB + ' GiB on SSD'}
             </p>
           )}
-          {(lowerPrecision || offload) && !(sharedWarning && local.includes(fix)) && (
+          {(lowerPrecision || offload || spillGiB > 0) && (
             <p className="calc-cost">
               {lowerPrecision && 'Lower precision can reduce quality. '}
-              {offload && 'CPU offload can slow generation.'}
+              {spillGiB > 0
+                ? 'SSD reads can slow generation considerably.'
+                : offload && 'CPU offload can slow generation.'}
             </p>
           )}
         </div>
         <button
           type="button"
-          className="tw-action tw-bordered"
+          className={fix === first ? 'tw-primary' : 'tw-action tw-bordered'}
           aria-label={'Apply ' + label}
           onClick={() => apply(fix.patch, label)}
         >
@@ -219,22 +220,32 @@ export function CalculatorRecovery({ state, current, apply }: OptionsProps) {
     );
   }
   return (
-    <section className="calc-recovery" aria-label="Make it fit">
-      <h3>Make it fit on this hardware</h3>
-      {sharedWarning && (
+    <section id={id} tabIndex={-1} className="calc-recovery" aria-label="Make it fit">
+      <h3>
+        <ToolIcon name="settings" />
+        Make it fit
+        {first && <span>{local.length ? 'On this hardware' : 'Hardware change'}</span>}
+      </h3>
+      {first ? (
+        option(first)
+      ) : (
         <p className="tw-note">
-          Lower precision can reduce quality. Running layers on the CPU can slow generation.
+          No tested setting fits this model. Try a smaller model or more memory.
         </p>
       )}
-      {local.length ? (
-        local.map(option)
-      ) : (
-        <p className="tw-note">None of the tested changes fit in the available memory.</p>
-      )}
-      {hardware.length > 0 && (
+      {remaining > 0 && (
         <details>
-          <summary>Compare different hardware ({hardware.length})</summary>
-          {hardware.map(option)}
+          <summary>
+            <span>
+              {!more.length
+                ? 'Compare other hardware (' + remaining + ')'
+                : 'Compare ' + remaining + ' more ' + (remaining === 1 ? 'option' : 'options')}
+            </span>
+            <ToolIcon name="down" />
+          </summary>
+          {more.map(option)}
+          {more.length > 0 && otherHardware.length > 0 && <h4>Requires different hardware</h4>}
+          {otherHardware.map(option)}
         </details>
       )}
     </section>

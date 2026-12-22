@@ -14,14 +14,11 @@ import {
   BATCH_OPTIONS,
   CLUSTER_INTERCONNECTS,
   DEFAULT_CALCULATOR_STATE,
-  HOST_RAM_OPTIONS,
   GPU_PRESETS,
   KV_PRECISIONS,
   QUICK_SCENARIOS,
   RUNTIME_ENGINES,
-  STORAGE_TIERS,
   STRATA_KV_RESIDENT_TOKENS,
-  SYSTEM_RAM_TYPES,
   buildContextCliffSeries,
   buildSpecCardViewModel,
   calculateVramBreakdown,
@@ -29,10 +26,7 @@ import {
   calculatorShareRestriction,
   evaluateHardwareMatrix,
   formatContextLabel,
-  formatLlamaCppOtFlag,
   getQuantFormat,
-  getRamTypeSpec,
-  getStorageTierSpec,
   getValidGpuCounts,
   isGpuOnlyQuant,
   isSingleNodeCpuOnly,
@@ -53,13 +47,15 @@ import {
   type QuantId,
   type RuntimeEngine,
   type ShardingStrategy,
-  type StorageTierId,
-  type SystemRamType,
   type VramBreakdown,
 } from '@lib/utils/llmVramEngine';
-import { llamaGpuLayerFlag } from '@lib/inference/llamaLayers';
-import { llamaExecutionFlag } from '@lib/utils/llamaLaunch';
-import { ResidentMemoryDetails } from './ResidentMemoryDetails';
+import { calculatorPlacement } from '@lib/utils/calculatorPlacement';
+import { CalculatorReceipt } from './CalculatorReceipt';
+import {
+  CalculatorMemorySettings,
+  CalculatorHostMemory,
+  focusCalculatorSection,
+} from './CalculatorMemory';
 import { EmbedButton } from '@components/ui/EmbedButton';
 import { InfoTip } from './InfoTip';
 import { sourceFormatNote } from './HfImportDialog';
@@ -580,7 +576,6 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const offloadSliderId = useId();
   const moeOffloadSliderId = useId();
   const hostRamSelectId = useId();
-  const cardHostRamSelectId = useId();
   const memUtilSliderId = useId();
   const prefixSliderId = useId();
   const customParamsId = useId();
@@ -693,6 +688,9 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     if (!adjustment) return;
     setState(adjustment.previous);
     syncUrl(adjustment.previous);
+    requestAnimationFrame(() =>
+      focusCalculatorSection(document.getElementById(recoveryId) ? recoveryId : resultId),
+    );
     setActiveScenarioId(null);
     setAdjustment(null);
     setResetSignal((n) => n + 1);
@@ -821,19 +819,6 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       if (state.kvStreaming && (state.runtime === 'strata' || state.runtime === 'llamacpp')) {
         parts.push(state.runtime === 'llamacpp' ? 'KV Offload' : 'KV Stream');
       }
-      if (
-        state.hostRamGB > 0 &&
-        (state.runtime === 'strata' ||
-          (state.runtime === 'llamacpp' && (state.llamaMoeCache || breakdown.hostMemory)))
-      ) {
-        parts.push(`${state.hostRamGB}G RAM`);
-      }
-      if (breakdown.showRamTypeSelector && state.ramType !== 'ddr5') {
-        parts.push(state.ramType.toUpperCase());
-      }
-      if (breakdown.showStorageTierSelector && state.storageType !== 'nvme4') {
-        parts.push(getStorageTierSpec(state.storageType).shortLabel);
-      }
       if (state.prefixCacheShare > 0)
         parts.push(`Prefix ${Math.round(state.prefixCacheShare * 100)}%`);
     } else {
@@ -864,12 +849,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       if (state.batchSize > 1) parts.push(`Batch ${state.batchSize}`);
     }
     return parts;
-  }, [
-    state,
-    activeGpu.isAppleSilicon,
-    breakdown.showRamTypeSelector,
-    breakdown.showStorageTierSelector,
-  ]);
+  }, [state, activeGpu.isAppleSilicon]);
 
   const handleCopyText = useCallback(
     async (
@@ -935,18 +915,19 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
     const denom = Math.max(0.01, breakdown.totalVramGB);
     if (state.mode === 'inference') {
       if (breakdown.isMoeStreamingActive) {
+        const core = Math.max(0, breakdown.gpuWeightsGB - breakdown.hotExpertCacheGB);
         return [
           {
             id: 'weights',
-            label: 'Backbone',
-            gb: breakdown.nonExpertWeightsGB,
-            pctOfTank: (breakdown.nonExpertWeightsGB / tankMaxGB) * 100,
-            pctOfTotal: (breakdown.nonExpertWeightsGB / denom) * 100,
+            label: 'Core weights',
+            gb: core,
+            pctOfTank: (core / tankMaxGB) * 100,
+            pctOfTotal: (core / denom) * 100,
             color: 'var(--color-accent)',
           },
           {
             id: 'hot_cache',
-            label: 'Hot Experts',
+            label: 'Expert cache',
             gb: breakdown.hotExpertCacheGB,
             pctOfTank: (breakdown.hotExpertCacheGB / tankMaxGB) * 100,
             pctOfTotal: (breakdown.hotExpertCacheGB / denom) * 100,
@@ -1208,7 +1189,10 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const resultId = useId();
   const commandId = useId();
   const host = breakdown.hostMemory;
-  const missingHost = needsRamCheck(breakdown);
+  const recoveryId = useId();
+  const placement = useMemo(() => calculatorPlacement(state, breakdown), [state, breakdown]);
+  const missingHost = needsRamCheck(breakdown) || placement.unknownRam;
+  const spilling = placement.spillGiB > 0;
   const unsupported = Boolean(breakdown.unsupportedReason);
   const failed = breakdown.status === 'oom';
   const compatibleSetup = useMemo(() => {
@@ -1241,20 +1225,22 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       .split('\n')
       .some((line) => line.trim() && !line.trimStart().startsWith('#'));
   const result = unsupported ? 'unsupported' : breakdown.status;
-  const tone = unsupported || failed ? 'oom' : missingHost ? 'tight' : result;
+  const tone = unsupported || failed ? 'oom' : missingHost || spilling ? 'tight' : result;
   const fit = unsupported
     ? 'Unsupported setup'
     : host?.status === 'oom'
       ? 'Host RAM too small'
       : failed
         ? 'Doesn’t fit'
-        : missingHost
-          ? 'GPU fits · Check RAM'
-          : breakdown.status === 'tight'
-            ? 'Tight fit'
-            : breakdown.isMoeStreamingActive
-              ? 'Fits with streaming'
-              : 'Fits';
+        : spilling
+          ? 'Fits with SSD'
+          : missingHost
+            ? 'GPU fits · Check RAM'
+            : breakdown.status === 'tight'
+              ? 'Tight fit'
+              : breakdown.isMoeStreamingActive
+                ? 'Fits with streaming'
+                : 'Fits';
   const limit = breakdown.devicePlan;
   const pool = breakdown.isCpuOnlySystem
     ? 'System RAM'
@@ -1290,12 +1276,20 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const offloadUnit = 'GiB';
   const ramOffload =
     breakdown.displayRamOffloadGB || (ggufPlacement?.host.requiredBytes ? '<0.01' : 0);
-  const layerOffload =
-    breakdown.displayOffloadedLayersGB || (ggufPlacement?.hostLayers ? '<0.01' : 0);
   const layerWeightLabel = breakdown.resolvedModel.gguf
     ? `avg ${breakdown.weightPerLayerGB || '<0.001'} GiB per layer`
     : `${round2(breakdown.weightPerLayerGB)} GiB/L`;
 
+  const recovery = failed && !unsupported;
+  const showPlacement = !failed && (breakdown.isMoeStreamingActive || placement.ssdGiB > 0);
+  const memoryProps = {
+    state,
+    current: breakdown,
+    placement,
+    ramId: hostRamSelectId,
+    update: updateState,
+  };
+  const shortage = (round2(margin) || '<0.01') + ' GiB short';
   if (unavailable.length) {
     return (
       <div role="alert" className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
@@ -1405,19 +1399,17 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
         className="tw-glance"
         type="button"
         data-tone={tone}
-        onClick={() => {
-          const target = document.getElementById(resultId);
-          target?.focus({ preventScroll: true });
-          target?.scrollIntoView({ block: 'start' });
-        }}
+        onClick={() => focusCalculatorSection(recovery ? recoveryId : resultId)}
       >
-        <span>{fit}</span>
+        <span>{recovery ? shortage : fit}</span>
         {!unsupported && (
           <span>
-            {breakdown.displayTotalVramGB} / {breakdown.usableGpuCapacityGB} GiB
+            {recovery
+              ? 'Make it fit'
+              : breakdown.totalVramGB + ' / ' + breakdown.usableGpuCapacityGB + ' GiB'}
           </span>
         )}
-        <ToolIcon name="down" />
+        <ToolIcon name={recovery ? 'settings' : 'down'} />
       </button>
       <div className="tw-surface tw-calc">
         <section className="tw-inputs" aria-label="Model and hardware settings">
@@ -1821,54 +1813,6 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               }}
             />
 
-            {/* Contextual System RAM Generation Selector (ONLY when System RAM is actively in decode path) */}
-            {breakdown.showRamTypeSelector && (
-              <div className="mt-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-2 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                    <span className="font-medium text-[var(--color-text)]">System RAM</span>
-                    <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                      ~{breakdown.effectiveHostRamBwGBs} GB/s
-                    </span>
-                    <InfoTip
-                      label="System RAM Generation"
-                      body="Effective host memory bandwidth: consumer 2-ch DDR5 (~55-85 GB/s), DDR4 (~34-42 GB/s), DDR3 (~18-23 GB/s), or multi-channel server 8-ch DDR4 (~150-190 GB/s) and 12-ch DDR5 (~320-420 GB/s). Shown only when System RAM actively streams weights or experts during decode."
-                    />
-                  </div>
-                  <div
-                    className="flex flex-wrap gap-1"
-                    role="group"
-                    aria-label="System RAM generation"
-                  >
-                    {SYSTEM_RAM_TYPES.map((rt) => {
-                      const active = state.ramType === rt.id;
-                      return (
-                        <button
-                          key={rt.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => updateState({ ramType: rt.id as SystemRamType })}
-                          className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 font-mono text-[11px] font-semibold transition-colors ${
-                            active
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
-                              : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                          }`}
-                        >
-                          {rt.shortLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                {state.ramType === 'ddr3' && (
-                  <p className="mt-1.5 text-[11px] leading-snug text-[var(--color-domain-5)]">
-                    Older DDR3 CPUs lack AVX-512 (and use PCIe Gen3), reducing compute and
-                    prompt-processing throughput.
-                  </p>
-                )}
-              </div>
-            )}
-
             {/* Contextual Cluster Interconnect Selector (ONLY when multi-node mini-PC / Unified AI Box / Mac / Custom cluster is active) */}
             {!isSingleNodeCpuOnly(activeGpu) &&
               state.gpuCount > 1 &&
@@ -2001,6 +1945,19 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               </div>
             )}
           </div>
+          {recovery && (
+            <CalculatorRecovery
+              id={recoveryId}
+              state={state}
+              current={breakdown}
+              pool={pool}
+              apply={(patch, label) => {
+                updateState(patch, null, label);
+                requestAnimationFrame(() => focusCalculatorSection(resultId));
+              }}
+            />
+          )}
+          {!unsupported && <CalculatorMemorySettings {...memoryProps} />}
           {state.mode === 'inference' ? (
             <div>
               <div className="tw-fields">
@@ -2276,6 +2233,106 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               <div className="mt-3 flex flex-col gap-3.5 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3.5">
                 {state.mode === 'inference' ? (
                   <>
+                    {!!state.hostReserveGiB && state.mode === 'inference' && (
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        This setup reserves {round2(state.hostReserveGiB)} GiB of host RAM for the
+                        OS.{' '}
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() => updateState({ hostReserveGiB: undefined })}
+                        >
+                          Remove host reserve
+                        </button>
+                      </p>
+                    )}
+                    {state.gpuReservesGiB && state.mode === 'inference' && (
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        OS and display reserves in GPU order are {state.gpuReservesGiB.join(', ')}{' '}
+                        GiB.{' '}
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() => updateState({ gpuReservesGiB: undefined })}
+                        >
+                          Remove GPU reserves
+                        </button>
+                      </p>
+                    )}
+                    {!!state.gpuReserveGiB && state.mode === 'inference' && (
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        This setup reserves {state.gpuReserveGiB} GiB for the OS and display.{' '}
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() => updateState({ gpuReserveGiB: undefined })}
+                        >
+                          Remove reserve
+                        </button>
+                      </p>
+                    )}
+                    {breakdown.cpuFriendlyHint && (
+                      <div className="tw-note">
+                        <p>
+                          CPU alternative ·{' '}
+                          {breakdown.cpuFriendlyHint.fitsAtCurrentQuant
+                            ? breakdown.cpuFriendlyHint.currentRamGB + ' GiB RAM with these weights'
+                            : breakdown.cpuFriendlyHint.q4RamGB + ' GiB RAM with Q4_K_M'}
+                        </p>
+                        <button
+                          className="tw-action tw-bordered"
+                          type="button"
+                          onClick={() => {
+                            const hint = breakdown.cpuFriendlyHint!;
+                            updateState(
+                              {
+                                gpuId: hint.targetCpuId,
+                                gpuCount: 1,
+                                offloadLayers: 0,
+                                offloadTables: false,
+                                runtime: 'llamacpp',
+                                ...(hint.fitsAtCurrentQuant ? {} : { quantId: 'q4_k_m' }),
+                              },
+                              null,
+                              hint.targetCpuShortName,
+                            );
+                          }}
+                        >
+                          Test on {breakdown.cpuFriendlyHint.targetCpuShortName}
+                        </button>
+                        {breakdown.cpuFriendlyHint.suggestQuantSwitch && (
+                          <button
+                            className="tw-action tw-bordered"
+                            type="button"
+                            onClick={() => updateState({ quantId: 'q4_k_m' })}
+                          >
+                            Try Q4_K_M ({breakdown.cpuFriendlyHint.q4RamGB} GiB)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {breakdown.isMoeExpertOffloadActive &&
+                      choices.runtimeIds.includes('strata') && (
+                        <button
+                          className="tw-action tw-bordered"
+                          type="button"
+                          onClick={() =>
+                            updateState(
+                              {
+                                runtime: 'strata',
+                                llamaMoeCache: false,
+                                offloadLayers: 0,
+                                moeOffloadLayers: 0,
+                                offloadTables: breakdown.sparseTableGB > 0,
+                              },
+                              null,
+                              'Stream experts with Strata',
+                            )
+                          }
+                        >
+                          Try Strata streaming
+                        </button>
+                      )}
                     {/* Engine-Specific Controls */}
                     {activeGpu.isUnified && state.runtime !== 'strata' ? (
                       <p className="tw-note">
@@ -2290,35 +2347,6 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     ) : state.runtime === 'strata' ? (
                       breakdown.isMoeStreamingMode ? (
                         <div className="flex flex-col gap-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-1.5">
-                              <label
-                                htmlFor={hostRamSelectId}
-                                className="font-medium text-[var(--color-text-muted)]"
-                              >
-                                Host System RAM (Warm Tier)
-                              </label>
-                              <InfoTip
-                                label="Strata Host RAM Pool"
-                                body="Strata pins routed experts in DDR5 System RAM and caches the hottest ones in leftover GPU VRAM. Select your machine's RAM to check whether cold experts fit in RAM or spill to NVMe SSD."
-                              />
-                            </div>
-                            <select
-                              id={hostRamSelectId}
-                              value={state.hostRamGB}
-                              onChange={(e) => updateState({ hostRamGB: Number(e.target.value) })}
-                              className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                            >
-                              {HOST_RAM_OPTIONS.map((ram) => (
-                                <option key={ram} value={ram}>
-                                  {ram === 0
-                                    ? `Auto (~${round1(breakdown.requiredHostRamGB)} GB needed)`
-                                    : `${ram} GB RAM`}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
                           <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-2 text-xs">
                             <div className="min-w-0">
                               <span className="font-semibold text-[var(--color-text)]">
@@ -2413,36 +2441,6 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
 
                               {state.llamaMoeCache ? (
                                 <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 py-2 text-xs">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <label
-                                        htmlFor={hostRamSelectId}
-                                        className="font-medium text-[var(--color-text-muted)]"
-                                      >
-                                        Host System RAM (mmap Pool)
-                                      </label>
-                                      <InfoTip
-                                        label="llama.cpp mmap Host RAM Pool"
-                                        body="With --load-mode mmap --lazy-mode on (PAGE_READONLY), 16 GB RAM provides ~13.5 GB usable OS page cache, keeping ~11-12 GB IQ2_S/Q2_K experts resident in RAM while lazily paging O(1) lookup tables from NVMe."
-                                      />
-                                    </div>
-                                    <select
-                                      id={hostRamSelectId}
-                                      value={state.hostRamGB}
-                                      onChange={(e) =>
-                                        updateState({ hostRamGB: Number(e.target.value) })
-                                      }
-                                      className="min-h-[28px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                                    >
-                                      {HOST_RAM_OPTIONS.map((ram) => (
-                                        <option key={ram} value={ram}>
-                                          {ram === 0
-                                            ? `Auto (~${round1(breakdown.requiredHostRamGB)} GB needed)`
-                                            : `${ram} GB RAM`}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
                                   <p className="font-mono text-[11px] text-[var(--color-text-muted)]">
                                     Auto-tuned:{' '}
                                     <span className="text-[var(--color-accent-text)]">
@@ -2832,7 +2830,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               <span className="sr-only">
                 {unsupported
                   ? breakdown.unsupportedReason
-                  : breakdown.displayTotalVramGB + ' of ' + breakdown.usableGpuCapacityGB + ' GiB'}
+                  : breakdown.totalVramGB + ' of ' + breakdown.usableGpuCapacityGB + ' GiB'}
               </span>
             </span>
           </div>
@@ -2872,12 +2870,23 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   <span>
                     Estimated {pool} {state.gpuCount > 1 ? 'across all devices' : 'needed'}
                   </span>
-                  <span>
-                    {limit ? 'Peak device' : 'Used'} · {breakdown.utilizationPct}%
-                  </span>
+                  {failed ? (
+                    <span className="calc-short">
+                      {host?.status === 'oom'
+                        ? 'RAM · '
+                        : limit
+                          ? 'GPU ' + (limit.limitingSlot + 1) + ' · '
+                          : ''}
+                      {shortage}
+                    </span>
+                  ) : (
+                    <span>
+                      {limit ? 'Peak device' : 'Used'} · {breakdown.utilizationPct}%
+                    </span>
+                  )}
                 </div>
                 <div className="tw-total">
-                  <strong>{breakdown.displayTotalVramGB}</strong>
+                  <strong>{breakdown.totalVramGB}</strong>
                   <span>/ {breakdown.usableGpuCapacityGB} GiB usable</span>
                   <InfoTip
                     label="Binary GiB & Usable Pool"
@@ -2910,6 +2919,13 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                       </div>
                     ))}
                 </dl>
+                <CalculatorReceipt
+                  state={state}
+                  current={breakdown}
+                  pool={pool}
+                  layers={memoryLayers}
+                  placement={placement}
+                />
               </div>
               {limit && limit.hostLayers !== breakdown.resolvedModel.layers && (
                 <div className="tw-devices">
@@ -2937,114 +2953,80 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ))}
                 </div>
               )}
-              <dl className="tw-metrics">
-                <div>
-                  <dt>
+              {showPlacement && <CalculatorHostMemory {...memoryProps} resultId={resultId} />}
+              {failed ? (
+                <div className="calc-issue">
+                  <p className="tw-note">
                     {host?.status === 'oom'
-                      ? 'Host RAM short'
-                      : failed
-                        ? 'Memory short'
-                        : limit
-                          ? 'Limiting GPU free'
-                          : 'Memory free'}
-                  </dt>
-                  <dd>
-                    {round2(margin) || (failed ? '<0.01' : 0)} <small>GiB</small>
-                  </dd>
+                      ? 'The CPU needs more system RAM for this setup.'
+                      : limit
+                        ? 'Each GPU needs enough space for its share of the model.'
+                        : breakdown.gpuWeightsGB > breakdown.usableGpuCapacityGB
+                          ? 'The weights alone exceed available memory. Shortening the context won’t be enough.'
+                          : state.mode === 'inference'
+                            ? 'The weights, cache and runtime need more memory than is available.'
+                            : 'Training this model needs more memory than is available.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="tw-action tw-bordered"
+                    onClick={() => focusCalculatorSection(recoveryId)}
+                  >
+                    <ToolIcon name="arrow" /> Make it fit
+                  </button>
                 </div>
-                <div>
-                  <dt>
-                    {state.mode !== 'inference'
-                      ? 'Max sequence'
-                      : multiUser
-                        ? 'Max per user'
-                        : 'Max context'}
-                  </dt>
-                  <dd title={breakdown.maxSafeContextTokens.toLocaleString('en-US') + ' tokens'}>
-                    {breakdown.maxSafeContextTokens
-                      ? formatContextLabel(breakdown.maxSafeContextTokens)
-                      : 'N/A'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>
-                    {state.mode === 'inference'
-                      ? multiUser
-                        ? 'Speed per user'
-                        : 'Est. speed'
-                      : 'Trainable'}
-                  </dt>
-                  <dd>
-                    {state.mode === 'inference' ? (
-                      failed || speed === null ? (
-                        'N/A'
-                      ) : (
-                        <>
+              ) : (
+                <dl className="tw-metrics">
+                  <div>
+                    <dt>{limit ? 'Limiting GPU free' : 'Memory free'}</dt>
+                    <dd>
+                      {round2(margin)} <small>GiB</small>
+                    </dd>
+                  </div>
+                  {breakdown.maxSafeContextTokens > 0 && (
+                    <div>
+                      <dt>
+                        {state.mode !== 'inference'
+                          ? 'Max sequence'
+                          : multiUser
+                            ? 'Max per user'
+                            : 'Max context'}
+                      </dt>
+                      <dd
+                        title={breakdown.maxSafeContextTokens.toLocaleString('en-US') + ' tokens'}
+                      >
+                        {formatContextLabel(breakdown.maxSafeContextTokens)}
+                      </dd>
+                    </div>
+                  )}
+                  {state.mode !== 'inference' ? (
+                    <div>
+                      <dt>Trainable</dt>
+                      <dd>
+                        {breakdown.trainableParamsM >= 1000
+                          ? round2(breakdown.trainableParamsM / 1000) + 'B'
+                          : breakdown.trainableParamsM + 'M'}
+                      </dd>
+                    </div>
+                  ) : (
+                    speed !== null && (
+                      <div>
+                        <dt>{multiUser ? 'Speed per user' : 'Est. speed'}</dt>
+                        <dd>
                           {speed} <small>tok/s</small>
-                        </>
-                      )
-                    ) : breakdown.trainableParamsM >= 1000 ? (
-                      round2(breakdown.trainableParamsM / 1000) + 'B'
-                    ) : (
-                      breakdown.trainableParamsM + 'M'
-                    )}
-                  </dd>
-                </div>
-              </dl>
+                        </dd>
+                      </div>
+                    )
+                  )}
+                </dl>
+              )}
               {multiUser && !failed && speed !== null && breakdown.batchedTokPerSec !== null && (
                 <p className="tw-note">
                   Estimated total across {state.batchSize} users · {breakdown.batchedTokPerSec}{' '}
                   tok/s
                 </p>
               )}
-              {host && host.requiredBytes > 0 && (
-                <div className="tw-host">
-                  <div>
-                    <strong>{missingHost ? 'Check system RAM' : 'System RAM'}</strong>
-                    <p>
-                      {round2(host.requiredBytes / GIB) || '<0.01'} GiB required
-                      {host.usableBytes !== null
-                        ? ' / ' + round2(host.usableBytes / GIB) + ' GiB usable'
-                        : ' · Capacity unknown'}
-                    </p>
-                  </div>
-                  {(breakdown.singleLlama || breakdown.devicePlan?.host) && (
-                    <label className="flex items-center justify-between gap-2 text-xs">
-                      <span className="sr-only">Host system RAM</span>
-                      <select
-                        value={state.hostRamGB}
-                        onChange={(e) => updateState({ hostRamGB: Number(e.target.value) })}
-                        className="min-h-[28px] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 font-mono"
-                      >
-                        {!HOST_RAM_OPTIONS.includes(state.hostRamGB) && (
-                          <option value={state.hostRamGB}>{state.hostRamGB} GiB</option>
-                        )}
-                        {HOST_RAM_OPTIONS.map((ram) => (
-                          <option key={ram} value={ram}>
-                            {ram ? `${ram} GiB` : 'Set RAM'}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-              )}
-              {failed && (limit || host?.status === 'oom') && (
-                <p className="tw-note">{breakdown.verdict}</p>
-              )}
-              {failed && (
-                <CalculatorRecovery
-                  state={state}
-                  current={breakdown}
-                  pool={pool}
-                  apply={(patch, label) => {
-                    updateState(patch, null, label);
-                    const target = document.getElementById(resultId);
-                    target?.focus({ preventScroll: true });
-                    target?.scrollIntoView({ block: 'start' });
-                  }}
-                />
-              )}
+              {!showPlacement && <CalculatorHostMemory {...memoryProps} resultId={resultId} />}
               {/* Contextual Unified / CPU System RAM Pool Toggle (ONLY when Unified or CPU RAM selected) */}
               {(breakdown.isUnifiedSystem || breakdown.isCpuOnlySystem) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
@@ -3085,18 +3067,11 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 </div>
               )}
 
-              {breakdown.isMoeStreamingActive && (
-                <p className="tw-note">
-                  {Math.round(breakdown.expertCacheHitRate * 100)}% estimated cache hit rate
-                  {breakdown.nvmeExpertSpillGB > 0.1 &&
-                    ' · ' + round2(breakdown.nvmeExpertSpillGB) + ' GiB spills to storage'}
-                </p>
-              )}
               {!failed && needsArtifact && (
                 <p className="tw-note">
-                  This estimate uses model architecture.{' '}
-                  {state.mode === 'inference' &&
-                    'Import a specific GGUF file for a launch command.'}
+                  {state.mode === 'inference'
+                    ? 'This estimate uses the model configuration. Speed and launch commands require a compatible model file.'
+                    : 'This estimate uses the imported model architecture.'}
                 </p>
               )}
               {!failed && unverifiedDevice && (
@@ -3141,1001 +3116,6 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   </div>
                 </div>
               )}
-              <details className="tw-details">
-                <summary>Memory breakdown and assumptions</summary>
-                <div className="tw-detail-body">
-                  {!failed && !needsArtifact && !unverifiedDevice && (
-                    <p className="tw-note">{breakdown.verdict}</p>
-                  )}
-                  {breakdown.cloudCostPerHr !== null && (
-                    <p className="tw-note">
-                      Estimated rental cost · ${breakdown.cloudCostPerHr.toFixed(2)} / hour
-                    </p>
-                  )}
-                  {breakdown.residentMemory && (
-                    <ResidentMemoryDetails
-                      memory={breakdown.residentMemory}
-                      host={breakdown.hostMemory}
-                    />
-                  )}
-                  {state.hostReserveGiB && state.mode === 'inference' && (
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      This setup reserves {round2(state.hostReserveGiB)} GiB of host RAM for the OS.{' '}
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => updateState({ hostReserveGiB: undefined })}
-                      >
-                        Remove host reserve
-                      </button>
-                    </p>
-                  )}
-                  {state.gpuReservesGiB && state.mode === 'inference' && (
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      OS and display reserves in GPU order are {state.gpuReservesGiB.join(', ')}{' '}
-                      GiB.{' '}
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => updateState({ gpuReservesGiB: undefined })}
-                      >
-                        Remove GPU reserves
-                      </button>
-                    </p>
-                  )}
-                  {state.gpuReserveGiB && state.mode === 'inference' && (
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      This setup reserves {state.gpuReserveGiB} GiB for the OS and display.{' '}
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => updateState({ gpuReserveGiB: undefined })}
-                      >
-                        Remove reserve
-                      </button>
-                    </p>
-                  )}
-
-                  <div>
-                    {' '}
-                    {/* Contextual QLoRA Unquantized Embeddings Breakdown (ONLY in QLoRA) */}
-                    {state.mode === 'qlora' && breakdown.unquantizedEmbedGB >= 0.3 && (
-                      <p className="mt-2 font-mono text-[11px] text-[var(--color-text-muted)]">
-                        Base Weights include {round1(breakdown.unquantizedEmbedGB)} GB unquantized
-                        BF16{' '}
-                        {breakdown.resolvedModel.pleParamsB && !state.offloadTables
-                          ? `word + Per-Layer Embeddings (${breakdown.resolvedModel.pleParamsB}B PLE) + norms`
-                          : 'embeddings/lm_head + norms'}{' '}
-                        {activeGpu.isAppleSilicon
-                          ? '(MLX 4-bit group quantization; embeddings/norms remain BF16).'
-                          : '(bitsandbytes NF4 quantizes transformer linear layers only).'}
-                      </p>
-                    )}
-                    {/* Strata Unsupported Note (Dense / Unified / CPU when user manually picks Strata) */}
-                    {state.mode === 'inference' && breakdown.strataUnsupportedReason && (
-                      <p className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-                        <strong className="text-[var(--color-text)]">Strata MoE Streaming:</strong>{' '}
-                        {breakdown.strataUnsupportedReason}
-                      </p>
-                    )}
-                    {/* Unified Multi-Tier MoE Expert Streaming (Strata OR llama.cpp ClassLRU) OR Host RAM Offload Card */}
-                    {(() => {
-                      // 1. 3-Tier Dynamic MoE Cache Card (GPU Hot Cache -> System RAM -> NVMe)
-                      if (state.mode === 'inference' && breakdown.isMoeStreamingMode) {
-                        const isLlamaLru = breakdown.moeStreamingEngine === 'llamacpp_lru';
-                        const displaySparseTableGB = round1(breakdown.sparseTableGB);
-                        const tableMeta =
-                          breakdown.resolvedModel.offloadableTableLabel ?? 'Sparse lookup table';
-                        const hitPct = Math.round(breakdown.expertCacheHitRate * 100);
-                        const vramSharePct = Math.round(breakdown.hotExpertFraction * 100);
-                        const cliPreview = isLlamaLru
-                          ? `--moe-cache-mib ${breakdown.llamaMoeCacheMib} --moe-cache-cpu-share ${breakdown.llamaMoeCacheCpuShare.toFixed(2)}`
-                          : state.kvStreaming && state.contextLength > STRATA_KV_RESIDENT_TOKENS
-                            ? `--expert-cache auto --kv-streaming on`
-                            : `--expert-cache auto`;
-
-                        return (
-                          <div className="mt-3 rounded-[var(--radius-lg)] border border-[var(--color-domain-7)]/45 bg-[var(--color-bg)] p-3 text-xs">
-                            {/* Header */}
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-[var(--color-text)]">
-                                  {isLlamaLru
-                                    ? 'MoE GPU LRU Cache (llama.cpp v1.0+)'
-                                    : 'MoE Expert Streaming (Strata)'}
-                                </span>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                                    breakdown.status === 'oom'
-                                      ? 'bg-[var(--color-domain-6)]/15 text-[var(--color-domain-6)]'
-                                      : breakdown.nvmeExpertSpillGB > 0.1 ||
-                                          (breakdown.isMoeStreamingActive &&
-                                            breakdown.hotExpertFraction < 0.02)
-                                        ? 'bg-[var(--color-domain-5)]/15 text-[var(--color-domain-5)]'
-                                        : 'bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]'
-                                  }`}
-                                >
-                                  {breakdown.status === 'oom'
-                                    ? 'Backbone exceeds VRAM'
-                                    : breakdown.isMoeStreamingActive
-                                      ? breakdown.hotExpertFraction < 0.02
-                                        ? `Low cache (~${hitPct}% hit · ~${round1(breakdown.requiredHostRamGB)} GB RAM)`
-                                        : `~${hitPct}% hit · ~${round1(breakdown.requiredHostRamGB)} GB RAM`
-                                      : '100% Experts in VRAM'}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <code className="hidden rounded bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--color-accent-text)] sm:inline">
-                                  {cliPreview}
-                                </code>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    isLlamaLru
-                                      ? updateState({ llamaMoeCache: false })
-                                      : updateState({ runtime: 'llamacpp', kvStreaming: false })
-                                  }
-                                  className="min-h-[26px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
-                                >
-                                  Disable
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Tier 1: GPU Hot-Expert Cache */}
-                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-semibold text-[var(--color-text)]">
-                                    GPU Hot-Expert Cache
-                                  </span>
-                                  <span
-                                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                                      breakdown.status === 'oom'
-                                        ? 'bg-[var(--color-domain-6)]/15 text-[var(--color-domain-6)]'
-                                        : breakdown.isMoeStreamingActive &&
-                                            breakdown.hotExpertFraction < 0.02
-                                          ? 'bg-[var(--color-domain-5)]/18 text-[var(--color-domain-5)]'
-                                          : 'bg-[var(--color-domain-7)]/15 text-[var(--color-domain-7)]'
-                                    }`}
-                                  >
-                                    {breakdown.status === 'oom'
-                                      ? '0% in VRAM · OOM'
-                                      : breakdown.isMoeStreamingActive &&
-                                          breakdown.hotExpertFraction < 0.02
-                                        ? `${vramSharePct}% in VRAM · Low cache (~${hitPct}% hit)`
-                                        : `${vramSharePct}% in VRAM → ~${hitPct}% hit`}
-                                  </span>
-                                  <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                                    {breakdown.displayHotExpertCacheGB} /{' '}
-                                    {round1(breakdown.routedExpertsGB)} GB routed
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                                  Pinned backbone ({breakdown.displayPinnedBackboneGB} GB
-                                  attn/shared/embeds) stays in VRAM; leftover VRAM dynamically
-                                  caches the hottest experts
-                                  {isLlamaLru
-                                    ? ` (ClassLRU · cpu-share ${breakdown.llamaMoeCacheCpuShare.toFixed(2)})`
-                                    : ''}
-                                  .
-                                </p>
-                              </div>
-                              {!isLlamaLru && state.contextLength > STRATA_KV_RESIDENT_TOKENS && (
-                                <button
-                                  type="button"
-                                  aria-pressed={state.kvStreaming}
-                                  onClick={() => updateState({ kvStreaming: !state.kvStreaming })}
-                                  className={`min-h-[28px] shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                                    state.kvStreaming
-                                      ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-[var(--color-bg)]'
-                                      : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text)] hover:border-[var(--color-domain-3)]'
-                                  }`}
-                                >
-                                  {state.kvStreaming
-                                    ? `KV Streamed (-${round1(breakdown.ramStreamedKvGB)} GB)`
-                                    : `Stream KV (${formatContextLabel(STRATA_KV_RESIDENT_TOKENS)} VRAM)`}
-                                </button>
-                              )}
-                            </div>
-
-                            {/* Tier 2: System RAM Pool (Warm Tier) */}
-                            {(breakdown.isMoeStreamingActive || breakdown.coldExpertsGB > 0.05) && (
-                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="font-semibold text-[var(--color-text)]">
-                                      System RAM Pool
-                                    </span>
-                                    <span
-                                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                                        breakdown.nvmeExpertSpillGB > 0.1
-                                          ? 'bg-[var(--color-domain-5)]/18 text-[var(--color-domain-5)]'
-                                          : 'bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]'
-                                      }`}
-                                    >
-                                      {breakdown.nvmeExpertSpillGB > 0.1
-                                        ? state.storageType === 'sata'
-                                          ? 'SATA SPILL: Severe Bottleneck (<3 tok/s)'
-                                          : `${getStorageTierSpec(state.storageType).shortLabel} Spill (+${round1(breakdown.nvmeExpertSpillGB)} GB)`
-                                        : isLlamaLru
-                                          ? state.ramType !== 'ddr5'
-                                            ? `mmap · ${getRamTypeSpec(state.ramType).shortLabel}`
-                                            : 'mmap (PAGE_READONLY)'
-                                          : `Pinned ${getRamTypeSpec(state.ramType).shortLabel}`}
-                                    </span>
-                                    <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                                      ~{round1(breakdown.requiredHostRamGB)} GB required
-                                    </span>
-                                  </div>
-                                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                                    {isLlamaLru
-                                      ? 'Maps cold routed experts in OS RAM page cache (--load-mode mmap --lazy-mode on) for in-place CPU/PCIe cache misses.'
-                                      : `Holds the routed expert pool${breakdown.ramStreamedKvGB > 0.05 ? ` + ${round1(breakdown.ramStreamedKvGB)} GB streamed KV` : ''} for parallel CPU AVX-512 / PCIe DMA cache misses.`}
-                                  </p>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  <label htmlFor={cardHostRamSelectId} className="sr-only">
-                                    Host System RAM
-                                  </label>
-                                  <select
-                                    id={cardHostRamSelectId}
-                                    value={state.hostRamGB}
-                                    onChange={(e) =>
-                                      updateState({ hostRamGB: Number(e.target.value) })
-                                    }
-                                    className="min-h-[28px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                                  >
-                                    {HOST_RAM_OPTIONS.map((ram) => (
-                                      <option key={ram} value={ram}>
-                                        {ram === 0 ? 'RAM: Auto' : `${ram} GB RAM`}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Tier 3: O(1) Sparse Lookup Table (N-gram / Engram / PLE) */}
-                            {breakdown.sparseTableGB > 0 && (
-                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="font-semibold text-[var(--color-text)]">
-                                      Fast Lookup Table
-                                    </span>
-                                    <span className="rounded-full bg-[var(--color-domain-4)]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-domain-4)]">
-                                      {state.hostRamGB > 0 && breakdown.nvmeTableGB > 0.1
-                                        ? `${getStorageTierSpec(state.storageType).shortLabel} mmap · O(1)`
-                                        : `RAM / ${getStorageTierSpec(state.storageType).shortLabel} mmap · O(1)`}
-                                    </span>
-                                    <span className="text-[11px] text-[var(--color-text-muted)]">
-                                      {tableMeta} · {displaySparseTableGB} GB
-                                    </span>
-                                  </div>
-                                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                                    Read once per token (O(1)): streams cleanly from Host RAM or OS{' '}
-                                    {getStorageTierSpec(state.storageType).shortLabel} file cache (
-                                    {state.storageType === 'sata'
-                                      ? '~4.5 ms/tok SATA AHCI latency'
-                                      : state.storageType === 'nvme3'
-                                        ? '~0.75 ms/tok'
-                                        : '~0.35 ms/tok'}
-                                    ).
-                                  </p>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Contextual Storage Tier Selector (ONLY when disk mmap or expert spill is active) */}
-                            {breakdown.showStorageTierSelector && (
-                              <div className="mt-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                                    <span className="font-semibold text-[var(--color-text)]">
-                                      Storage Tier
-                                    </span>
-                                    <span className="font-mono text-[11px]">
-                                      {breakdown.nvmeExpertSpillGB > 0.1
-                                        ? `~${getStorageTierSpec(state.storageType).spillReadBwGBs} GB/s spill read`
-                                        : `~${getStorageTierSpec(state.storageType).sparseLookupLatencyMs} ms/tok O(1)`}
-                                    </span>
-                                  </div>
-                                  <div
-                                    className="flex flex-wrap gap-1"
-                                    role="group"
-                                    aria-label="Storage tier"
-                                  >
-                                    {STORAGE_TIERS.map((tier) => {
-                                      const active = state.storageType === tier.id;
-                                      return (
-                                        <button
-                                          key={tier.id}
-                                          type="button"
-                                          aria-pressed={active}
-                                          onClick={() =>
-                                            updateState({ storageType: tier.id as StorageTierId })
-                                          }
-                                          className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 font-mono text-[11px] font-semibold transition-colors ${
-                                            active
-                                              ? tier.id === 'sata' &&
-                                                breakdown.nvmeExpertSpillGB > 0.1
-                                                ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-[var(--color-bg)]'
-                                                : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
-                                              : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                                          }`}
-                                        >
-                                          {tier.shortLabel}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                                {state.storageType === 'sata' &&
-                                  breakdown.nvmeExpertSpillGB <= 0.1 && (
-                                    <p className="mt-1.5 text-[11px] leading-snug text-[var(--color-domain-5)]">
-                                      SATA AHCI random-read latency adds ~4–5 ms/tok for O(1) sparse
-                                      table lookups.
-                                    </p>
-                                  )}
-                              </div>
-                            )}
-
-                            {/* NVMe Spill Warning if User's Selected Host RAM is Undersized */}
-                            {breakdown.strataRamWarning && (
-                              <p className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--color-domain-5)]">
-                                {breakdown.strataRamWarning}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      }
-
-                      // 2. Standard Unified Offload Card (Fast Lookup Table -> Host RAM on discrete GPUs OR SSD Direct I/O on CPU/Unified + llama.cpp MoE Experts / Whole Layers)
-                      const isSsdTableTarget =
-                        state.mode === 'inference' &&
-                        (activeGpu.isCpuOnly || activeGpu.isUnified) &&
-                        breakdown.sparseTableGB > 0;
-                      const showTableRow =
-                        isSsdTableTarget ||
-                        ((state.mode === 'inference' ||
-                          state.mode === 'qlora' ||
-                          state.mode === 'lora') &&
-                          breakdown.sparseTableGB > 0 &&
-                          !activeGpu.isCpuOnly);
-                      const showMoeRow =
-                        state.mode === 'inference' && breakdown.isMoeExpertOffloadActive;
-                      const showLayersRow =
-                        state.mode === 'inference' &&
-                        !activeGpu.isCpuOnly &&
-                        !showMoeRow &&
-                        state.offloadLayers > 0;
-                      if (!showTableRow && !showMoeRow && !showLayersRow) return null;
-
-                      const displaySparseTableGB = round1(breakdown.sparseTableGB);
-                      const tableMeta =
-                        breakdown.resolvedModel.offloadableTableLabel ?? 'Sparse lookup table';
-                      const otFlag = formatLlamaCppOtFlag(
-                        breakdown.resolvedModel.sparseTableCliPattern,
-                      );
-                      const storageSpec = getStorageTierSpec(state.storageType);
-                      const ramSpec = getRamTypeSpec(state.ramType);
-                      const moeFlag =
-                        breakdown.moeOffloadLayersUsed >= breakdown.resolvedModel.layers
-                          ? '--cpu-moe'
-                          : `--n-cpu-moe ${breakdown.moeOffloadLayersUsed}`;
-                      const showLlamaCliChip =
-                        !breakdown.unsupportedReason &&
-                        state.mode === 'inference' &&
-                        (state.runtime === 'llamacpp' || state.runtime === 'ollama') &&
-                        (breakdown.offloadedTableGB > 0 ||
-                          breakdown.isSsdTableActive ||
-                          showMoeRow ||
-                          showLayersRow);
-                      const ssdDioPreview = activeGpu.isUnified
-                        ? `--load-mode dio --lazy-mode on ${otFlag}`
-                        : `--load-mode dio --lazy-mode on`;
-                      const layers = breakdown.resolvedModel.layers;
-                      const hostLayers =
-                        breakdown.singleLlama?.hostLayers ?? breakdown.devicePlan?.hostLayers;
-                      const layerFlags =
-                        hostLayers !== undefined
-                          ? `-ngl ${llamaGpuLayerFlag(layers, hostLayers)} ${llamaExecutionFlag(layers - hostLayers)}`
-                          : `-ngl ${layers - state.offloadLayers}`;
-                      const cliPreview = breakdown.isSsdTableActive
-                        ? ssdDioPreview
-                        : showMoeRow && breakdown.offloadedTableGB > 0
-                          ? `-ngl 999 ${moeFlag} ${otFlag}`
-                          : showMoeRow
-                            ? `-ngl 999 ${moeFlag}`
-                            : showLayersRow && breakdown.offloadedTableGB > 0
-                              ? `${layerFlags} ${otFlag}`
-                              : showLayersRow
-                                ? layerFlags
-                                : otFlag;
-
-                      return (
-                        <div className="mt-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-xs">
-                          {/* Card Header */}
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-[var(--color-text)]">
-                                {isSsdTableTarget
-                                  ? breakdown.isSsdTableActive
-                                    ? 'SSD Offload'
-                                    : 'Fast Lookup Table'
-                                  : 'Host RAM Offload'}
-                              </span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                                  breakdown.isSsdTableActive || ramOffload
-                                    ? 'bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]'
-                                    : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                                }`}
-                              >
-                                {breakdown.isSsdTableActive
-                                  ? `SSD Offload: ${breakdown.displaySsdOffloadedTableGB} GB (O(1) lazy)`
-                                  : isSsdTableTarget
-                                    ? activeGpu.isCpuOnly
-                                      ? 'In System RAM'
-                                      : 'In Unified Memory'
-                                    : ramOffload
-                                      ? `${ramOffload} ${offloadUnit} in ${state.ramType !== 'ddr5' && breakdown.showRamTypeSelector ? `${ramSpec.shortLabel} ` : ''}RAM`
-                                      : breakdown.sparseTableOffloadUnsupportedOnUnified
-                                        ? 'Unified Memory'
-                                        : 'All on GPU'}
-                              </span>
-                            </div>
-                            {showLlamaCliChip && (
-                              <code className="rounded bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--color-accent-text)]">
-                                {cliPreview}
-                              </code>
-                            )}
-                          </div>
-
-                          {/* Row 1: Fast O(1) Lookup Table (N-gram / Engram / PLE) */}
-                          {showTableRow && (
-                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-semibold text-[var(--color-text)]">
-                                    Fast Lookup Table
-                                  </span>
-                                  {isSsdTableTarget ? (
-                                    <span className="rounded-full bg-[var(--color-domain-4)]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-domain-4)]">
-                                      {breakdown.isSsdTableActive
-                                        ? `O(1) lazy · ${storageSpec.shortLabel}`
-                                        : 'O(1) lazy read'}
-                                    </span>
-                                  ) : (
-                                    !breakdown.sparseTableOffloadUnsupportedOnUnified && (
-                                      <span className="rounded-full bg-[var(--color-domain-4)]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-domain-4)]">
-                                        Fast · ~3% speed impact
-                                      </span>
-                                    )
-                                  )}
-                                  <span className="text-[11px] text-[var(--color-text-muted)]">
-                                    {tableMeta} · {displaySparseTableGB} GB
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                                  {isSsdTableTarget ? (
-                                    <>
-                                      Read once per token (O(1)): stream lazily from SSD via Direct
-                                      I/O (
-                                      <code className="font-mono text-[var(--color-accent-text)]">
-                                        --load-mode dio --lazy-mode on
-                                      </code>
-                                      ) to free {displaySparseTableGB} GB of{' '}
-                                      {activeGpu.isCpuOnly ? 'System RAM' : 'Unified Memory'}{' '}
-                                      without OS page-cache bloat.
-                                    </>
-                                  ) : breakdown.sparseTableOffloadUnsupportedOnUnified ? (
-                                    <>
-                                      Unified Memory shares GPU and System RAM, so Host RAM offload
-                                      won&apos;t free pool space during training.
-                                    </>
-                                  ) : (
-                                    'Read once per token (O(1)): move to System RAM first with almost no slowdown.'
-                                  )}
-                                </p>
-                              </div>
-                              {(isSsdTableTarget ||
-                                !breakdown.sparseTableOffloadUnsupportedOnUnified) && (
-                                <button
-                                  type="button"
-                                  aria-pressed={state.offloadTables}
-                                  onClick={() =>
-                                    updateState({ offloadTables: !state.offloadTables })
-                                  }
-                                  className={`min-h-[30px] shrink-0 cursor-pointer rounded-full border px-3 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                                    state.offloadTables
-                                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-[var(--color-bg)] hover:opacity-90'
-                                      : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
-                                  }`}
-                                >
-                                  {isSsdTableTarget
-                                    ? state.offloadTables
-                                      ? `Streaming from SSD (-${breakdown.displaySsdOffloadedTableGB} GB)`
-                                      : `Stream from SSD (-${displaySparseTableGB} GB)`
-                                    : state.offloadTables
-                                      ? `In RAM (-${breakdown.displayOffloadedTableGB} GB)`
-                                      : `Move to RAM (-${displaySparseTableGB} GB)`}
-                                </button>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Contextual Storage Tier Selector (ONLY when O(1) sparse table is actively streamed from SSD) */}
-                          {breakdown.isSsdTableActive && (
-                            <div className="mt-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                                  <span className="font-semibold text-[var(--color-text)]">
-                                    Storage Tier
-                                  </span>
-                                  <span className="font-mono text-[11px]">
-                                    ~{storageSpec.sparseLookupLatencyMs} ms/tok O(1)
-                                  </span>
-                                </div>
-                                <div
-                                  className="flex flex-wrap gap-1"
-                                  role="group"
-                                  aria-label="Storage tier"
-                                >
-                                  {STORAGE_TIERS.map((tier) => {
-                                    const active = state.storageType === tier.id;
-                                    return (
-                                      <button
-                                        key={tier.id}
-                                        type="button"
-                                        aria-pressed={active}
-                                        onClick={() =>
-                                          updateState({ storageType: tier.id as StorageTierId })
-                                        }
-                                        className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 font-mono text-[11px] font-semibold transition-colors ${
-                                          active
-                                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
-                                            : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                                        }`}
-                                      >
-                                        {tier.shortLabel}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                              {state.storageType === 'sata' && (
-                                <p className="mt-1.5 text-[11px] leading-snug text-[var(--color-domain-5)]">
-                                  SATA AHCI random-read latency adds ~4–5 ms/tok for O(1) sparse
-                                  table lookups.
-                                </p>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Row 2a: Offloaded Routed MoE Experts (llama.cpp --n-cpu-moe) */}
-                          {showMoeRow && (
-                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-semibold text-[var(--color-text)]">
-                                    Routed MoE Experts
-                                  </span>
-                                  <span className="rounded-full bg-[var(--color-domain-7)]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-domain-7)]">
-                                    Attention &amp; KV on GPU
-                                  </span>
-                                  <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                                    {breakdown.moeOffloadLayersUsed}/
-                                    {breakdown.resolvedModel.layers}L ·{' '}
-                                    {breakdown.displayOffloadedMoeGB} GB (
-                                    {round2(breakdown.routedExpertPerLayerGB)} GB/L)
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                                  Runs routed experts of {breakdown.moeOffloadLayersUsed} layers on
-                                  CPU RAM while keeping attention, shared experts &amp; KV cache on
-                                  GPU.
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap shrink-0 items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateState({
-                                      runtime: 'llamacpp',
-                                      llamaMoeCache: true,
-                                      offloadLayers: 0,
-                                      moeOffloadLayers: 0,
-                                      ...(breakdown.sparseTableGB > 0
-                                        ? { offloadTables: true }
-                                        : {}),
-                                    })
-                                  }
-                                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-bg)]"
-                                >
-                                  Try GPU LRU
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateState({
-                                      runtime: 'strata',
-                                      llamaMoeCache: false,
-                                      offloadLayers: 0,
-                                      moeOffloadLayers: 0,
-                                      ...(breakdown.sparseTableGB > 0
-                                        ? { offloadTables: true }
-                                        : {}),
-                                    })
-                                  }
-                                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-domain-7)]/60 bg-[var(--color-domain-7)]/15 px-2.5 py-0.5 text-xs font-semibold text-[var(--color-domain-7)] transition-colors hover:bg-[var(--color-domain-7)] hover:text-[var(--color-bg)]"
-                                >
-                                  Try Strata
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => updateState({ moeOffloadLayers: 0 })}
-                                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-0.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)]"
-                                >
-                                  Reset MoE (0L)
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Row 2b: Offloaded Transformer Layers (-ngl) */}
-                          {showLayersRow && (
-                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-semibold text-[var(--color-text)]">
-                                    Transformer Layers
-                                  </span>
-                                  <span className="rounded-full bg-[var(--color-domain-5)]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-domain-5)]">
-                                    Slower · CPU compute
-                                  </span>
-                                  <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                                    {state.offloadLayers}/{breakdown.resolvedModel.layers} layers ·{' '}
-                                    {layerOffload} {offloadUnit} ({layerWeightLabel})
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-muted)]">
-                                  Runs these layers on CPU RAM; keep as few here as possible.
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => updateState({ offloadLayers: 0 })}
-                                className="min-h-[30px] shrink-0 cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-3 py-0.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                              >
-                                Reset layers (0L)
-                              </button>
-                            </div>
-                          )}
-
-                          {/* Exact Sum Reconciliation Footer (only when BOTH table and layers/MoE are in RAM) */}
-                          {(showLayersRow || showMoeRow) && breakdown.offloadedTableGB > 0 && (
-                            <div className="mt-2.5 border-t border-[var(--color-border-subtle)] pt-2 font-mono text-[11px] text-[var(--color-text-muted)]">
-                              Total in Host RAM:{' '}
-                              <strong className="text-[var(--color-text)]">
-                                {breakdown.displayRamOffloadGB} GB
-                              </strong>{' '}
-                              = {breakdown.displayOffloadedTableGB} GB lookup table +{' '}
-                              {showMoeRow
-                                ? `${breakdown.displayOffloadedMoeGB} GB MoE experts`
-                                : `${breakdown.displayOffloadedLayersGB} GB layers`}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Contextual CPU-Only Friendly Hint (ONLY shown for edge / sparse MoE models that run smoothly GPU-free) */}
-                  {breakdown.cpuFriendlyHint && (
-                    <div className="rounded-[var(--radius-lg)] border border-[var(--color-domain-4)]/45 bg-[var(--color-bg)] p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                          <strong className="text-[var(--color-domain-4)]">
-                            Runs GPU-free on CPU RAM:
-                          </strong>{' '}
-                          {breakdown.cpuFriendlyHint.fitsAtCurrentQuant ? (
-                            <>
-                              Needs ~{breakdown.cpuFriendlyHint.currentRamGB} GB in{' '}
-                              {breakdown.effectiveQuantLabel} (~
-                              {breakdown.cpuFriendlyHint.currentCpuTokPerSec} tok/s on{' '}
-                              {breakdown.cpuFriendlyHint.targetCpuShortName})
-                              {breakdown.cpuFriendlyHint.suggestQuantSwitch
-                                ? `, or ~${breakdown.cpuFriendlyHint.q4RamGB} GB (~${breakdown.cpuFriendlyHint.q4CpuTokPerSec} tok/s) in Q4_K_M.`
-                                : '.'}
-                            </>
-                          ) : (
-                            <>
-                              In Q4_K_M (GGUF), needs ~{breakdown.cpuFriendlyHint.q4RamGB} GB RAM (~
-                              {breakdown.cpuFriendlyHint.q4CpuTokPerSec} tok/s on{' '}
-                              {breakdown.cpuFriendlyHint.targetCpuShortName}).
-                            </>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const hint = breakdown.cpuFriendlyHint;
-                              if (!hint) return;
-                              updateState({
-                                gpuId: hint.targetCpuId,
-                                gpuCount: 1,
-                                offloadLayers: 0,
-                                offloadTables: false,
-                                runtime: 'llamacpp',
-                                ...(hint.fitsAtCurrentQuant ? {} : { quantId: 'q4_k_m' }),
-                              });
-                            }}
-                            className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-domain-4)]/60 bg-[var(--color-domain-4)]/15 px-3 py-0.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--color-bg)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                          >
-                            Test on {breakdown.cpuFriendlyHint.targetCpuShortName}
-                          </button>
-                          {breakdown.cpuFriendlyHint.suggestQuantSwitch && (
-                            <button
-                              type="button"
-                              onClick={() => updateState({ quantId: 'q4_k_m' })}
-                              className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                            >
-                              Try Q4_K_M ({breakdown.cpuFriendlyHint.q4RamGB} GB)
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Contextual Hardware / Sharding Notes (ONLY rendered when triggered) */}
-                  {breakdown.isDistributedCpuCluster && (
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/45 bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-                      <strong className="text-[var(--color-text)]">
-                        Distributed CPU Cluster ({state.gpuCount}x):
-                      </strong>{' '}
-                      {breakdown.rawGpuCapacityGB} GB total RAM (
-                      {(activeGpu.bandwidthGBs * state.gpuCount).toLocaleString()} GB/s aggregate
-                      DDR) over{' '}
-                      <strong className="text-[var(--color-text)]">
-                        {breakdown.resolvedInterconnect?.label ??
-                          activeGpu.clusterLinkLabel ??
-                          '10 Gbps USB 3.2 / Ethernet'}
-                      </strong>
-                      . Decode is bounded by per-layer AllReduce tree latency + per-node DDR5
-                      bandwidth
-                      {!state.unifiedOverride && activeGpu.maxUsableRatio
-                        ? ` (toggle "Raise to ${Math.round(activeGpu.maxUsableRatio * 100)}%" above for diskless netboot Linux).`
-                        : '.'}
-                    </div>
-                  )}
-                  {breakdown.appleMultiChipNote && (
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-                      <strong className="text-[var(--color-text)]">
-                        Clustered Macs ({state.gpuCount}x):
-                      </strong>{' '}
-                      {state.gpuCount >= 8
-                        ? `Pipeline-parallel across ${state.gpuCount} nodes via ${breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? 'Thunderbolt / 10GbE'} (${breakdown.rawGpuCapacityGB} GB unified · ${breakdown.usableGpuCapacityGB} GiB usable). Single-stream speed scales modestly with per-hop network latency.`
-                        : `Runs over ${breakdown.resolvedInterconnect?.label ?? activeGpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'} (MLX / Exo), scaling below NVLink.`}
-                    </div>
-                  )}
-                  {breakdown.tpKvReplicationFactor > 1 && (
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-                      <strong className="text-[var(--color-text)]">
-                        KV Replication ({breakdown.tpKvReplicationFactor}x):
-                      </strong>{' '}
-                      {state.gpuCount} GPUs exceed this model's {breakdown.resolvedModel.numKvHeads}{' '}
-                      KV heads, forcing KV replication across TP ranks.
-                    </div>
-                  )}
-                  {breakdown.pcieZero3Warning && (
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
-                      <strong className="text-[var(--color-text)]">
-                        PCIe Bottleneck (ZeRO-3):
-                      </strong>{' '}
-                      Consumer GPUs lack NVLink, so ZeRO-3 weight all-gather across {state.gpuCount}
-                      x PCIe cards lowers training MFU significantly.
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
-                      <span className="block font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                        Max Context
-                      </span>
-                      {(() => {
-                        const isActiveKvStreamUi =
-                          state.mode === 'inference' &&
-                          state.kvStreaming &&
-                          !activeGpu.isUnified &&
-                          !activeGpu.isCpuOnly &&
-                          (state.runtime === 'strata' || state.runtime === 'llamacpp');
-                        const isKvStreamNvmeBound =
-                          isActiveKvStreamUi && breakdown.nvmeExpertSpillGB > 0.1;
-                        const diskBoundLabel =
-                          state.storageType === 'sata' ? 'SATA-bound' : 'NVMe-bound';
-                        return (
-                          <>
-                            <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
-                              {breakdown.maxSafeContextTokens >= 1048576
-                                ? isKvStreamNvmeBound
-                                  ? `1M+ (${diskBoundLabel})`
-                                  : '1M+'
-                                : breakdown.maxSafeContextTokens > 0
-                                  ? `~${formatContextLabel(breakdown.maxSafeContextTokens)}`
-                                  : '0 (OOM)'}
-                            </span>
-                            {breakdown.isContextArchCapped && (
-                              <span className="block text-[11px] font-medium text-[var(--color-domain-5)]">
-                                {isKvStreamNvmeBound
-                                  ? `Model cap (1M+ ${diskBoundLabel})`
-                                  : isActiveKvStreamUi
-                                    ? `Model cap (RAM KV ~${formatContextLabel(breakdown.maxVramContextTokens)})`
-                                    : `Model cap (VRAM ~${formatContextLabel(breakdown.maxVramContextTokens)})`}
-                              </span>
-                            )}
-                            {!breakdown.isContextArchCapped &&
-                              isKvStreamNvmeBound &&
-                              breakdown.maxSafeContextTokens > 0 && (
-                                <span className="block text-[11px] font-medium text-[var(--color-domain-5)]">
-                                  {diskBoundLabel} (spills from RAM)
-                                </span>
-                              )}
-                            {!breakdown.isContextArchCapped &&
-                              !isKvStreamNvmeBound &&
-                              state.mode === 'inference' &&
-                              breakdown.minExpertCacheFloorGB > 0.05 &&
-                              breakdown.maxSafeContextTokens > 0 && (
-                                <span className="block text-[11px] font-medium text-[var(--color-text-muted)]">
-                                  Keeps ≥{round1(breakdown.minExpertCacheFloorGB)} GB GPU cache
-                                </span>
-                              )}
-                            {state.mode !== 'inference' &&
-                              !breakdown.isContextArchCapped &&
-                              breakdown.maxSafeContextTokens > 0 && (
-                                <span className="block text-[11px] font-medium text-[var(--color-text-muted)]">
-                                  {state.flashAttnChunkedCe
-                                    ? 'Chunked CE (Liger/Unsloth)'
-                                    : `Full FP32 logits (${Math.round(breakdown.resolvedModel.vocabSize / 1000)}K vocab)`}
-                                </span>
-                              )}
-                          </>
-                        );
-                      })()}
-                    </div>
-
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                          {state.mode === 'inference' ? 'Est. Speed' : 'Trainable'}
-                        </span>
-                        {state.mode === 'inference' && (
-                          <InfoTip
-                            align="right"
-                            label="Decode Speed Estimate"
-                            body={
-                              breakdown.isMoeStreamingActive
-                                ? breakdown.moeStreamingEngine === 'llamacpp_lru'
-                                  ? 'Models mainline llama.cpp ClassLRU dynamic GPU expert caching (--moe-cache-mib) with Zipfian locality, per-layer CPU-GPU miss sync, sub-4-bit dequantization efficiency, and optional NVMe spill.'
-                                  : 'Models Strata base decode with Zipfian hot-expert VRAM cache hits, parallel CPU AVX-512 / PCIe DMA cold-expert misses, per-layer sync latency, and optional NVMe spill. Enabling MTP speculative decoding (--spec) can add 1.3x–1.6x extra throughput.'
-                                : 'Converts decimal GB/s specs into binary GiB/s, streams active weights plus KV cache, and includes per-layer kernel launch and MoE router overhead.'
-                            }
-                          />
-                        )}
-                      </div>
-                      <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
-                        {state.mode === 'inference'
-                          ? failed || speed === null
-                            ? 'N/A'
-                            : '~' + speed + ' tok/s'
-                          : breakdown.trainableParamsM >= 1000
-                            ? `${round2(breakdown.trainableParamsM / 1000)}B`
-                            : `${breakdown.trainableParamsM}M`}
-                      </span>
-                      {state.mode === 'inference' &&
-                        !failed &&
-                        speed !== null &&
-                        breakdown.batchedTokPerSec !== null && (
-                          <span className="block text-[11px] font-medium text-[var(--color-accent-text)]">
-                            ~{breakdown.batchedTokPerSec} tok/s total (batch {state.batchSize})
-                          </span>
-                        )}
-                      {state.mode === 'inference' && breakdown.isMoeStreamingActive ? (
-                        <span className="block text-[11px] font-medium text-[var(--color-domain-7)]">
-                          ~{Math.round(breakdown.expertCacheHitRate * 100)}% hot-cache hit (base)
-                        </span>
-                      ) : state.mode === 'inference' && breakdown.isMoeExpertOffloadActive ? (
-                        <span className="block text-[11px] font-medium text-[var(--color-domain-7)]">
-                          {breakdown.moeOffloadLayersUsed}/{breakdown.resolvedModel.layers}L MoE on
-                          CPU
-                        </span>
-                      ) : (
-                        state.mode === 'inference' &&
-                        breakdown.denseComparisonTokPerSec !== null && (
-                          <span className="block text-[11px] font-medium text-[var(--color-domain-4)]">
-                            MoE vs ~{breakdown.denseComparisonTokPerSec} dense
-                          </span>
-                        )
-                      )}
-                    </div>
-
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                          {state.mode === 'inference'
-                            ? 'KV / 1K Tok'
-                            : activeGpu.isAppleSilicon
-                              ? 'Runtime'
-                              : 'Sharding'}
-                        </span>
-                        {state.mode === 'inference' && (
-                          <InfoTip
-                            align="right"
-                            label="Attention Compression"
-                            body="Marginal KV growth per 1,000 tokens (excluding fixed O(1) SSM recurrent state). GQA shares KV heads across query heads; MLA compresses into a low-rank latent; SWA / Llama-4 chunked layers cap local KV at their window."
-                          />
-                        )}
-                      </div>
-                      <span className="mt-0.5 block font-mono text-base font-bold text-[var(--color-text)]">
-                        {state.mode === 'inference'
-                          ? breakdown.kvPer1kTokensGB > 0 && breakdown.kvPer1kTokensGB < 0.001
-                            ? `~${round1(breakdown.kvPer1kTokensGB * 1024)} MB`
-                            : `${breakdown.kvPer1kTokensGB} GB`
-                          : activeGpu.isAppleSilicon
-                            ? state.gpuCount === 1
-                              ? 'MLX (Unified)'
-                              : state.sharding === 'zero3'
-                                ? 'MLX Full'
-                                : state.sharding === 'zero2'
-                                  ? 'MLX Ring'
-                                  : 'MLX RDMA'
-                            : state.gpuCount === 1
-                              ? 'None (1x GPU)'
-                              : state.sharding === 'zero3'
-                                ? 'ZeRO-3'
-                                : state.sharding === 'zero2'
-                                  ? 'ZeRO-2'
-                                  : 'DDP'}
-                      </span>
-                      {state.mode === 'inference' && breakdown.fixedSsmStateGB > 0 && (
-                        <span className="block text-[11px] font-medium text-[var(--color-text-muted)]">
-                          +{' '}
-                          {breakdown.fixedSsmStateGB < 0.01
-                            ? `${Math.round(breakdown.fixedSsmStateGB * 1024)} MB`
-                            : `${round2(breakdown.fixedSsmStateGB)} GB`}{' '}
-                          fixed SSM state
-                        </span>
-                      )}
-                      {state.mode === 'inference' &&
-                        breakdown.kvPer1kTokensGB === 0 &&
-                        breakdown.kvCacheGB > 0 &&
-                        breakdown.resolvedModel.swaWindow && (
-                          <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">
-                            Capped @ {formatContextLabel(breakdown.resolvedModel.swaWindow)} SWA
-                          </span>
-                        )}
-                      {state.mode === 'inference' && breakdown.ramStreamedKvGB > 0.05 && (
-                        <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">
-                          {round1(breakdown.ramStreamedKvGB)} GB KV streamed in RAM
-                        </span>
-                      )}
-                      {state.mode === 'inference' &&
-                        (breakdown.hybridSavedPct > 0 || breakdown.swaSavedPct > 0) && (
-                          <span className="block text-[11px] font-medium text-[var(--color-domain-3)]">
-                            {breakdown.hybridSavedPct > 0 && breakdown.swaSavedPct > 0
-                              ? `Hybrid + SWA`
-                              : breakdown.hybridSavedPct > 0
-                                ? `Hybrid saves ${breakdown.hybridSavedPct}%`
-                                : `SWA saves ${breakdown.swaSavedPct}%`}
-                          </span>
-                        )}
-                    </div>
-                  </div>
-                </div>
-              </details>
             </>
           )}
         </section>

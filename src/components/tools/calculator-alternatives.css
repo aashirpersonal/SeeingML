@@ -84,47 +84,89 @@
 .calc-selection:disabled > span {
   grid-column: 1 / -1;
 }
+/* Keep the first suggestion in the settings column, even on a narrow screen. */
 .calc-recovery {
-  border-block: 1px solid var(--tw-line);
-  padding-top: 13px;
+  scroll-margin-top: 122px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tw-accent) 7%, var(--tw-control));
+  border: 1px solid color-mix(in srgb, var(--tw-accent) 45%, transparent);
+  padding: 13px 15px;
+  line-height: 1.45;
 }
-.calc-recovery h3 {
-  font-size: 0.93rem;
-  margin-bottom: 3px;
-  font-weight: 630;
+.calc-recovery:focus-visible {
+  outline: 2px solid var(--tw-accent);
+  outline-offset: 3px;
 }
+.calc-recovery h3,
+.calc-recovery summary,
 .calc-fix {
   display: flex;
   align-items: center;
+  gap: 7px;
+}
+.calc-recovery h3 {
+  font-size: 0.94rem;
+  font-weight: 660;
+  color: var(--tw-accent);
+  margin: 0 0 8px;
+  flex-wrap: wrap;
+}
+.calc-recovery h3 span,
+.calc-recovery h4 {
+  font-size: 0.77rem;
+  color: var(--tw-dim);
+  margin-left: auto;
+  font-weight: 520;
+}
+.calc-recovery h4 {
+  padding-top: 10px;
+}
+.calc-recovery summary {
+  list-style: none;
+  justify-content: space-between;
+  margin-bottom: -7px;
+}
+.calc-recovery summary::-webkit-details-marker {
+  display: none;
+}
+.calc-recovery details[open] svg {
+  transform: rotate(180deg);
+}
+.calc-fix {
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
 }
-.calc-fix + .calc-fix,
-.calc-recovery details {
-  border-top: 1px solid var(--color-border);
+.calc-fix strong {
+  font-size: 0.875rem;
+  font-weight: 610;
+}
+.calc-recovery details,
+.calc-fix + .calc-fix {
+  margin-top: 10px;
+  border-top: 1px solid var(--tw-line);
+}
+.calc-recovery details .calc-fix {
+  padding-top: 9px;
 }
 .calc-fix p {
   color: var(--tw-dim);
-  margin-top: 2px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
 }
 .calc-fix .calc-cost {
   color: var(--color-domain-5);
+  margin-top: 6px;
 }
 .calc-fix button {
   flex: none;
-  color: var(--tw-accent);
-  background-color: var(--tw-control);
   min-height: 40px;
-}
-.tw-output:has(.calc-recovery) {
-  position: static;
+  justify-content: center;
 }
 @media (max-width: 500px) {
   .calc-fix {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 10px;
   }
   .calc-fix button {
     min-height: 44px;

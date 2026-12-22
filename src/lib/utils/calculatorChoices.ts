@@ -105,6 +105,12 @@ export function compatibleCalculatorChoices(state: CalculatorState, preferredFor
   };
 }
 
+// On shared-memory devices the only separate destination for these tables is SSD.
+export function supportsLookupTableMove(runtime: RuntimeEngine, discrete: boolean) {
+  const engine = getInferenceEngine(runtime);
+  return engine.supportsTablePlacement && (discrete || engine.supportsSsdTableDirectIo);
+}
+
 export function resolveCalculatorChoice(
   state: CalculatorState,
   patch: Partial<CalculatorState>,
@@ -154,7 +160,7 @@ export function resolveCalculatorChoice(
   if (!canShareServingPrefix(next.runtime) || next.batchSize === 1) next.prefixCacheShare = 0;
   const discrete = !gpu.isUnified && !gpu.isCpuOnly;
   if (!discrete || !rt.supportsCpuLayerOffload) next.offloadLayers = 0;
-  if (!discrete || !rt.supportsTablePlacement) next.offloadTables = false;
+  if (!supportsLookupTableMove(next.runtime, discrete)) next.offloadTables = false;
   if (!discrete || !model.isMoE || next.runtime !== 'llamacpp') {
     next.moeOffloadLayers = 0;
     next.llamaMoeCache = false;

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { estimateCacheBytes } from '../../inference/cache';
 import { mistralArchiveBytes } from '../hfMistral';
+import { calculatorPlacement } from '../calculatorPlacement';
 import { calculatorFitOptions } from '../calculatorAlternatives';
 import { resolveCalculatorChoice } from '../calculatorChoices';
 import { fetchHuggingFaceConfig, parseHuggingFaceConfigJson } from '../hfConfigParser';
@@ -50,7 +51,12 @@ const params = {
   converted: { PackMxfp4RoutedExperts: true },
   gdp: { n_qk_heads: 24, n_v_heads: 24, qk_head_dim: 128, v_head_dim: 64, conv_kernel_size: 4 },
   dsa: { topk: 2048, n_heads: 4, head_dim: 128, fp8_indexer: true, fp8_kv_cache: true },
-  vision_encoder: { hidden_size: 2048, num_hidden_layers: 30, num_attention_heads: 16 },
+  vision_encoder: {
+    hidden_size: 2048,
+    intermediate_size: 6144,
+    num_hidden_layers: 30,
+    num_attention_heads: 16,
+  },
   mtp: { n_layers: 1, depth: 3, is_moe: true },
 };
 
@@ -175,6 +181,34 @@ test('NemoChonk import preserves native weight size and suppresses speed claims 
   const { local, hardware } = calculatorFitOptions(state, breakdown);
   assert.ok(local.length + hardware.length > 0);
   for (const option of [...local, ...hardware]) assert.doesNotMatch(option.label, /tok\/s/);
+});
+
+test('NemoChonk on a 4090 shows the SSD cost of streaming before and after applying it', async (t) => {
+  mockHub(t);
+  const { spec } = await fetchHuggingFaceConfig(repo);
+  const state = resolveCalculatorChoice(
+    { ...DEFAULT_CALCULATOR_STATE, hostRamGB: 16, contextLength: 16384 },
+    { modelId: 'custom', customModel: spec },
+  );
+  const original = calculateVramBreakdown(state);
+  assert.equal(original.overflowGB, 39.33);
+  const fix = calculatorFitOptions(state, original).local.find((f) => f.next.runtime === 'strata');
+  assert.ok(fix);
+  assert.equal(fix.estimate.totalVramGB, 23);
+  assert.equal(fix.estimate.headroomGB, 1);
+  const placement = calculatorPlacement(fix.next, fix.estimate);
+  assert.equal(placement.ssdGiB, 35.83);
+  assert.equal(placement.ramGiB, 13.5);
+  assert.equal(placement.hostPoolGiB, 49.33);
+  assert.equal(placement.recommendedRamGiB, 64);
+  const tuned = { ...fix.next, contextLength: 256000, kvPrecisionId: 'q4' as const };
+  const after = calculatorPlacement(tuned, calculateVramBreakdown(tuned));
+  assert.equal(after.ssdGiB, 35.83);
+  assert.equal(after.recommendedRamGiB, 64);
+  const larger = { ...tuned, hostRamGB: 64 };
+  const inRam = calculatorPlacement(larger, calculateVramBreakdown(larger));
+  assert.equal(inRam.ssdGiB, 0);
+  assert.equal(inRam.recommendedRamGiB, null);
 });
 
 test('a local non-hybrid Mistral architecture uses its own geometry, without remote identity', () => {

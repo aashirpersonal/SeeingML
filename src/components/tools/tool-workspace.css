@@ -218,7 +218,6 @@
 }
 .tw-inputs,
 .tw-output,
-.tw-detail-body,
 .tw-dock,
 .tw-alert {
   display: flex;
@@ -257,8 +256,7 @@
 .tw-fields select,
 .tw-tokens input,
 .tw-examples,
-.tw-device-label select,
-.tw-host select {
+.tw-device-label select {
   background-color: var(--tw-control);
   color: var(--tw-ink);
   font: 500 0.875rem/1.35 var(--font-display);
@@ -284,8 +282,7 @@
 .tw-fields select:hover:enabled,
 .tw-tokens input:hover,
 .tw-examples:hover,
-.tw-device-label select:hover,
-.tw-host select:hover {
+.tw-device-label select:hover {
   border-color: var(--tw-accent);
 }
 .tw-tokens > label {
@@ -348,7 +345,7 @@
   position: sticky;
   top: 74px;
 }
-.tw-output:has(.tw-details[open], .tw-command [aria-expanded='true']) {
+.tw-output:has(.tw-command [aria-expanded='true']) {
   position: static;
 }
 .tw-output-top {
@@ -517,11 +514,6 @@
 .tw-host strong {
   font-weight: 600;
 }
-.tw-host select {
-  max-width: 138px;
-  font-size: 0.82rem;
-  height: 39px;
-}
 .tw-command .tw-between {
   flex-wrap: wrap;
 }
@@ -531,23 +523,14 @@
   overflow: auto;
   margin-top: 8px;
 }
-.tw-details {
-  border-top: 1px solid var(--color-border);
-}
-.tw-details > summary,
 .tw-custom summary {
   font-size: 0.81rem;
   font-weight: 530;
   color: var(--tw-dim);
   padding: 13px 0 6px;
 }
-.tw-details > summary:hover,
 .tw-custom summary:hover {
   color: var(--tw-accent);
-}
-.tw-detail-body {
-  margin: 8px 0;
-  overflow-wrap: anywhere;
 }
 .tw-devices {
   display: grid;
@@ -1021,9 +1004,6 @@
   .tw-command .tw-between {
     gap: 4px;
   }
-  .tw-details > summary {
-    min-height: 41px;
-  }
   .tw-setup .tw-wizard {
     min-height: 0;
   }
@@ -1277,7 +1257,6 @@
     scroll-margin-block-start: 115px;
   }
   .tw-workspace .tw-fields select,
-  .tw-workspace .tw-host select,
   .tw-workspace .tw-examples {
     min-height: 44px;
   }
