@@ -2,8 +2,9 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
-import { precisionIssue } from '@lib/inference/compatibility';
-import { llamaPlanIssue } from '@lib/inference/llamaLayers';
+import { platformDeviceIssue } from '@lib/utils/rigPlatform';
+import { memoryMargin } from './tuneFormats';
+import { OperatingSystemControls, TunePanel, TuneSummary } from './TunePanel';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { HfGgufChoice } from '@lib/utils/hfGguf';
 import {
@@ -13,13 +14,11 @@ import {
   LAB_STORAGE_TIERS,
   MODEL_FAMILY_TABS,
   MODEL_PRESETS,
-  OS_ENVIRONMENTS,
   PCIE_HOST_LINKS,
   RAM_GENERATIONS,
   formatContextLabel,
   getGpuPreset,
   getInterconnectSpec,
-  getLabQuantFormat,
   matchCpuFamilyFromQuery,
   round1,
   type ClusterInterconnectId,
@@ -37,6 +36,7 @@ import {
 } from '@lib/utils/llmVramEngine';
 import {
   classifyRigPlacement,
+  getRecipeConfigKey,
   type ResolvedRigTopology,
   type RigCpuOverrides,
   type RigGpuSlot,
@@ -44,8 +44,6 @@ import {
   type RigSpec,
 } from '@lib/utils/rigPhysicsEngine';
 import {
-  getAllowedKvPrecisionsForEngineOnRig,
-  getAllowedQuantsForEngineOnRig,
   type Mode1SolveResult,
   type OptimalRecipe,
   type RuntimeComparisonRow,
@@ -91,7 +89,11 @@ export interface ComponentInspectorProps {
   readonly onChangeSpeculativePreference: (pref: 'auto' | 'off' | 'mtp' | 'dflash') => void;
   readonly speculativeWorkload: 'code' | 'prose';
   readonly onChangeSpeculativeWorkload: (workload: 'code' | 'prose') => void;
-  readonly calculatorLink: import('../../../lib/utils/rigCalculatorLink').RigCalculatorLink;
+  readonly autoSim: RigSimulationResult | null;
+  readonly onRestoreAuto: () => void;
+  readonly onChangeElectricity: (value: number) => void;
+  readonly onChangeFile: () => void;
+  readonly workloadRecovery?: { label: string; apply: () => void };
   readonly onOpenModelsTab?: () => void;
 }
 
@@ -113,13 +115,6 @@ const HOST_RAM_PRESETS: readonly number[] = [
 const CHANNEL_OPTIONS: readonly number[] = [1, 2, 4, 6, 8, 12, 16];
 const SOCKET_OPTIONS: readonly number[] = [1, 2, 4];
 const PCIE_GEN_OPTIONS: readonly (3 | 4 | 5)[] = [3, 4, 5];
-
-const CONTEXT_OPTIONS: readonly number[] = [
-  4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
-];
-const PROMPT_TOKEN_OPTIONS: readonly number[] = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
-const BATCH_SIZE_OPTIONS: readonly number[] = [1, 2, 4, 8, 16, 32, 64];
-const MIN_SPEED_OPTIONS: readonly number[] = [10, 15, 30];
 
 const FLAGSHIP_MODEL_IDS: readonly string[] = [
   'qwen-4-35b-a3b',
@@ -305,37 +300,39 @@ function formatStructuredPlacement(
   placement: ReturnType<typeof classifyRigPlacement>,
   topology: ResolvedRigTopology,
 ): string {
+  if (sim.unsupportedReason) return sim.unsupportedReason;
+  if (sim.status === 'oom') return memoryMargin(sim);
   const ramLabel = topology.ramGen.toUpperCase();
   if (placement.kind === 'vram_resident') {
     if (sim.hostMemory)
       return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM + ${placement.ramUsedGB} GiB host RAM`;
-    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB VRAM (100% resident)`;
+    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM (100% resident)`;
   }
   if (placement.kind === 'unified') {
-    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB Unified Memory`;
+    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB Unified Memory`;
   }
   if (placement.kind === 'vram_plus_ram_table') {
-    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB VRAM + ${round1(sim.ramResidentTableGB)} GB ${placement.tableShortName} (${ramLabel} O(1))`;
+    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM + ${round1(sim.ramResidentTableGB)} GiB ${placement.tableShortName} (${ramLabel} O(1))`;
   }
   if (placement.kind === 'vram_plus_ssd_table' || placement.kind === 'unified_plus_ssd_table') {
     const poolLabel = placement.kind === 'unified_plus_ssd_table' ? 'Unified' : 'VRAM';
-    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB ${poolLabel} + ${round1(sim.nvmeTableGB)} GB ${placement.tableShortName} (${topology.storageSpec.shortLabel})`;
+    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB ${poolLabel} + ${round1(sim.nvmeTableGB)} GiB ${placement.tableShortName} (${topology.storageSpec.shortLabel})`;
   }
   if (placement.kind === 'moe_streaming') {
     const hitPct = Math.round(sim.expertCacheHitRate * 100);
     const tableExtra =
       sim.ramResidentTableGB > 0.05
-        ? ` + ${round1(sim.ramResidentTableGB)}G ${placement.tableShortName}`
+        ? ` + ${round1(sim.ramResidentTableGB)} GiB ${placement.tableShortName}`
         : '';
-    return `${round1(sim.hotExpertCacheGB)} GB VRAM Cache (${hitPct}% hit) + ${round1(sim.coldExpertsGB)} GB ${ramLabel} Stream${tableExtra}`;
+    return `${round1(sim.hotExpertCacheGB)} GiB VRAM Cache (${hitPct}% hit) + ${round1(sim.coldExpertsGB)} GiB ${ramLabel} Stream${tableExtra}`;
   }
   if (placement.kind === 'ram_offload') {
-    return `${round1(sim.gpuWeightsGB)} GB VRAM + ${round1(placement.ramUsedGB)} GB ${ramLabel} Offload`;
+    return `${round1(sim.gpuWeightsGB)} GiB VRAM + ${round1(placement.ramUsedGB)} GiB ${ramLabel} Offload`;
   }
   if (placement.kind === 'cpu_only') {
-    return `${round1(placement.ramUsedGB)} / ${round1(topology.usableHostRamGB)} GB ${ramLabel} (${Math.round(topology.effectiveHostRamBwGBs)} GB/s)`;
+    return `${round1(placement.ramUsedGB)} / ${round1(topology.usableHostRamGB)} GiB ${ramLabel} (${Math.round(topology.effectiveHostRamBwGBs)} GB/s)`;
   }
-  return `${round1(sim.totalVramUsedGB)}G VRAM + ${round1(placement.ramUsedGB)}G ${ramLabel} + ${round1(placement.ssdUsedGB)}G ${topology.storageSpec.shortLabel}`;
+  return `${round1(sim.totalVramUsedGB)} GiB VRAM + ${round1(placement.ramUsedGB)} GiB ${ramLabel} + ${round1(placement.ssdUsedGB)} GiB ${topology.storageSpec.shortLabel}`;
 }
 
 function formatMsDisplay(ms: number): string {
@@ -344,8 +341,8 @@ function formatMsDisplay(ms: number): string {
 }
 
 function formatCompactGb(gb: number): string {
-  if (gb > 0 && gb < 0.095) return `${Math.max(1, Math.round(gb * 1024))}M`;
-  return `${round1(gb)}G`;
+  if (gb > 0 && gb < 0.095) return `${Math.max(1, Math.round(gb * 1024))} MiB`;
+  return `${round1(gb)} GiB`;
 }
 
 function getEditorHeaderMeta(
@@ -361,13 +358,13 @@ function getEditorHeaderMeta(
       if (slot?.isUnified) {
         return {
           title: count > 1 ? `Unified Cluster (${count}× Nodes)` : 'Edit Unified Chip',
-          subtitle: `${count > 1 ? `${count}× ` : ''}${slot.gpu.shortName} · ${round1(topology.totalUsableVramGB)} GB usable`,
+          subtitle: `${count > 1 ? `${count}× ` : ''}${slot.gpu.shortName} · ${round1(topology.totalUsableVramGB)} GiB usable`,
         };
       }
       return {
         title: `Edit GPU ${target.slotIndex + 1}`,
         subtitle: slot
-          ? `${slot.gpu.shortName} · ${round1(slot.usableVramGB)} GB usable`
+          ? `${slot.gpu.shortName} · ${round1(slot.usableVramGB)} GiB usable`
           : 'Configure discrete graphics card',
       };
     }
@@ -406,7 +403,7 @@ function getEditorHeaderMeta(
     case 'ram':
       return {
         title: 'Edit RAM & Storage',
-        subtitle: `${Math.round(rig.hostRamGB)} GB ${topology.ramGen.toUpperCase()} · ${Math.round(topology.effectiveHostRamBwGBs)} GB/s`,
+        subtitle: `${Math.round(rig.hostRamGB)} GiB ${topology.ramGen.toUpperCase()} · ${Math.round(topology.effectiveHostRamBwGBs)} GB/s`,
       };
     case 'storage':
       return {
@@ -421,53 +418,39 @@ function getEditorHeaderMeta(
   }
 }
 
-export function ComponentInspector({
-  activeTab,
-  onChangeTab,
-  editorTarget,
-  onCloseEditor,
-  onSelectEditorTarget,
-  rig,
-  topology,
-  onChangeRig,
-  matchedCpuChipLabel,
-  onChangeMatchedCpuChipLabel,
-  model,
-  modelId,
-  onSelectModelId,
-  onImportCustomModel,
-  solveResult,
-  activeRecipe,
-  runtimeComparisonRows,
-  onSelectRuntimeSimulation,
-  pinnedQuantId,
-  onChangePinnedQuantId,
-  pinnedKvPrecisionId,
-  onChangePinnedKvPrecisionId,
-  targetContext,
-  onChangeTargetContext,
-  promptTokens,
-  onChangePromptTokens,
-  batchSize,
-  onChangeBatchSize,
-  minUsableTokPerSec,
-  onChangeMinUsableTokPerSec,
-  speculativePreference,
-  onChangeSpeculativePreference,
-  speculativeWorkload,
-  onChangeSpeculativeWorkload,
-  calculatorLink,
-  onOpenModelsTab,
-}: ComponentInspectorProps) {
+export function ComponentInspector(props: ComponentInspectorProps) {
+  const {
+    activeTab,
+    onChangeTab,
+    editorTarget,
+    onCloseEditor,
+    onSelectEditorTarget,
+    rig,
+    topology,
+    onChangeRig,
+    matchedCpuChipLabel,
+    onChangeMatchedCpuChipLabel,
+    model,
+    modelId,
+    onSelectModelId,
+    onImportCustomModel,
+    solveResult,
+    activeRecipe,
+    runtimeComparisonRows,
+    onSelectRuntimeSimulation,
+    pinnedQuantId,
+    pinnedKvPrecisionId,
+    onRestoreAuto,
+    batchSize,
+    onOpenModelsTab,
+  } = props;
   const tabPrefix = useId();
   const gpuSearchId = useId();
   const gpuCustomVramId = useId();
   const cpuSearchId = useId();
   const ramCustomBwId = useId();
-  const elecRateId = useId();
   const modelSearchId = useId();
   const hfRepoInputId = useId();
-  const ctxSliderId = useId();
 
   const [gpuQuery, setGpuQuery] = useState('');
   const [gpuCat, setGpuCat] = useState<'All' | GpuCategory>('All');
@@ -611,21 +594,6 @@ export function ComponentInspector({
     return list;
   }, [modelQuery, modelFamily, modelId]);
 
-  const effectiveTargetCtx = Math.min(targetContext, model.maxContext);
-  const availableCtxOptions = useMemo(() => {
-    const filtered = CONTEXT_OPTIONS.filter((c) => c <= model.maxContext);
-    if (filtered.length === 0) return [model.maxContext];
-    if (!filtered.includes(effectiveTargetCtx)) {
-      return [...filtered, effectiveTargetCtx].sort((a, b) => a - b);
-    }
-    return filtered;
-  }, [model.maxContext, effectiveTargetCtx]);
-
-  const ctxSliderIndex = Math.max(
-    0,
-    availableCtxOptions.findIndex((c) => c >= effectiveTargetCtx),
-  );
-
   // Reconciled Token Latency Breakdown (BUG 2 FIX: effectiveMsPerTok = totalStepMs / expectedAcceptedTokens)
   const latencyMeta = useMemo(() => {
     if (!activeSim) return null;
@@ -693,28 +661,18 @@ export function ComponentInspector({
       };
     }, [runtimeComparisonRows, activeSim?.engine.id]);
 
-  const canMtp = model.mtpHeads > 0 && activeSim?.engine.speculative.supportsMtp;
-  const canDflash =
-    model.supportsDflash &&
-    activeSim?.engine.speculative.supportsDflash &&
-    !(activeSim.engine.id === 'llamacpp' && topology.osSpec.id === 'macos_metal');
-  const canSpeculate = !model.gguf && (canMtp || canDflash);
-  // Allowed Quants & KV for Tab 3 (Tune)
-  const tunableQuants = useMemo(() => {
-    if (!activeSim) return [];
-    return getAllowedQuantsForEngineOnRig(topology, activeSim.engine, model).filter(
-      (id) => !precisionIssue(activeSim.usedPrecision, id, undefined, model.nativeQuantId),
+  const isCurrentRecipe = (sim: RigSimulationResult) =>
+    Boolean(
+      activeSim &&
+      activeSim.engineCompatible &&
+      activeSim.status !== 'oom' &&
+      getRecipeConfigKey(activeSim) === getRecipeConfigKey(sim) &&
+      activeSim.config.contextLength === sim.config.contextLength &&
+      activeSim.totalVramUsedGB === sim.totalVramUsedGB &&
+      activeSim.estimatedTokPerSec === sim.estimatedTokPerSec,
     );
-  }, [topology, activeSim, model]);
-
-  const tunableKvPrecisions = useMemo(() => {
-    if (!activeSim) return [];
-    return getAllowedKvPrecisionsForEngineOnRig(topology, activeSim.engine).filter(
-      (id) =>
-        (id !== 'fp8' || activeSim.usedPrecision.supportsFp8) &&
-        (activeSim.engine.id !== 'llamacpp' || !llamaPlanIssue(model, id)),
-    );
-  }, [topology, activeSim, model]);
+  const showCurrentRuntime =
+    activeSim && !fittingRuntimeRows.some((row) => isCurrentRecipe(row.bestSimulation!));
 
   const updateCpuOverrides = (patch: Partial<RigCpuOverrides>) => {
     const merged = cleanOverrides({
@@ -742,7 +700,7 @@ export function ComponentInspector({
     if (chosen.isUnified) {
       const nextOs: OsEnvId = chosen.isAppleSilicon
         ? 'macos_metal'
-        : rig.osEnv === 'macos_metal'
+        : platformDeviceIssue(rig.osEnv, chosen)
           ? 'linux_headless'
           : rig.osEnv;
       const keepQty = topology.isUnifiedRig
@@ -1026,8 +984,8 @@ export function ComponentInspector({
                 Connected {nodePlural} ({count}×)
               </span>
               <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                {Math.round(topology.totalRawVramGB)} GB pooled ·{' '}
-                {round1(topology.totalUsableVramGB)} GB usable
+                {Math.round(topology.totalRawVramGB)} GiB pooled ·{' '}
+                {round1(topology.totalUsableVramGB)} GiB usable
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -1085,9 +1043,9 @@ export function ComponentInspector({
                   <span
                     className={`shrink-0 font-mono text-[11px] font-semibold ${
                       isFast
-                        ? 'text-[var(--color-domain-4)]'
+                        ? 'text-[var(--rt-success)]'
                         : isSlow
-                          ? 'text-[var(--color-domain-5)]'
+                          ? 'text-[var(--rt-warning)]'
                           : 'text-[var(--color-accent-text)]'
                     }`}
                   >
@@ -1135,7 +1093,7 @@ export function ComponentInspector({
             </span>
           </div>
           {resolvedSlot.linkClampedReason && (
-            <p className="mt-1.5 text-[11px] leading-snug text-[var(--color-domain-5)]">
+            <p className="mt-1.5 text-[11px] leading-snug text-[var(--rt-warning)]">
               {resolvedSlot.linkClampedReason}
             </p>
           )}
@@ -1165,9 +1123,9 @@ export function ComponentInspector({
                   <span
                     className={`font-mono text-[11px] font-semibold ${
                       link.isDirectFabric
-                        ? 'text-[var(--color-domain-4)]'
+                        ? 'text-[var(--rt-success)]'
                         : isSlow
-                          ? 'text-[var(--color-domain-5)]'
+                          ? 'text-[var(--rt-warning)]'
                           : 'text-[var(--color-accent-text)]'
                     }`}
                   >
@@ -1201,7 +1159,7 @@ export function ComponentInspector({
         <div className="mb-1.5 flex items-center justify-between text-[11px]">
           <span className="font-semibold text-[var(--color-text)]">System RAM Capacity</span>
           <span className="font-mono text-[var(--color-text-muted)]">
-            {round1(topology.usableHostRamGB)} GB usable
+            {round1(topology.usableHostRamGB)} GiB usable
           </span>
         </div>
         <div className="grid grid-cols-4 gap-1.5">
@@ -1213,11 +1171,11 @@ export function ComponentInspector({
               onClick={() => onChangeRig({ ...rig, hostRamGB: gb })}
               className={`min-h-[30px] cursor-pointer rounded-lg border font-mono text-[11px] font-semibold transition-colors ${
                 Math.round(rig.hostRamGB) === gb
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                  ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                   : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
               }`}
             >
-              {gb >= 1024 ? `${gb / 1024}T` : `${gb}G`}
+              {gb >= 1024 ? `${gb / 1024} TiB` : `${gb} GiB`}
             </button>
           ))}
         </div>
@@ -1259,7 +1217,7 @@ export function ComponentInspector({
               onClick={() => updateCpuOverrides({ channels: ch })}
               className={`min-h-[28px] min-w-[34px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
                 topology.channels === ch
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                  ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                   : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
               }`}
             >
@@ -1329,11 +1287,16 @@ export function ComponentInspector({
   );
 
   const editorMeta = editorTarget ? getEditorHeaderMeta(editorTarget, rig, topology, model) : null;
+  const compareRuntimes = () => {
+    onChangeTab('runtimes');
+    document.getElementById(tabPrefix + 'runtimes')?.focus();
+  };
 
   return (
     <aside
       aria-label="Simulation inspector and hardware editor"
-      className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-bg-elevated)_95%,transparent)] shadow-lg backdrop-blur-2xl"
+      data-tuning={!editorTarget && activeTab === 'tune'}
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--tw-panel)]"
     >
       {/* ── TOP HEADER: EITHER CONTEXTUAL EDITOR BACK BAR OR 3-TAB SEGMENTED CONTROL ── */}
       {editorTarget && editorMeta ? (
@@ -1440,10 +1403,10 @@ export function ComponentInspector({
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
                         placement.isCoreInVram
-                          ? 'bg-[var(--color-tip-subtle)] text-[var(--color-domain-4)]'
+                          ? 'bg-[var(--color-tip-subtle)] text-[var(--rt-success)]'
                           : placement.hasWeightOrExpertSsdSpill
-                            ? 'bg-[color-mix(in_srgb,var(--color-domain-6)_15%,transparent)] text-[var(--color-domain-6)]'
-                            : 'bg-[var(--color-warning-subtle)] text-[var(--color-domain-5)]'
+                            ? 'bg-[color-mix(in_srgb,var(--color-domain-6)_15%,transparent)] text-[var(--rt-danger)]'
+                            : 'bg-[var(--color-warning-subtle)] text-[var(--rt-warning)]'
                       }`}
                     >
                       {placement.badgeLabel}
@@ -1451,13 +1414,10 @@ export function ComponentInspector({
                     {pinnedQuantId || pinnedKvPrecisionId ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          onChangePinnedQuantId(null);
-                          onChangePinnedKvPrecisionId(null);
-                        }}
+                        onClick={onRestoreAuto}
                         className="cursor-pointer rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)] transition-colors hover:brightness-110"
                       >
-                        Custom Tune · Reset
+                        Restore Auto
                       </button>
                     ) : (
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
@@ -1537,7 +1497,7 @@ export function ComponentInspector({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onChangeTab('runtimes')}
+                        onClick={compareRuntimes}
                         className="cursor-pointer font-mono text-[10.5px] font-semibold text-[var(--color-accent-text)] transition-colors hover:underline"
                       >
                         Compare all {runtimeComparisonRows.length || 11} →
@@ -1716,35 +1676,10 @@ export function ComponentInspector({
                     ))}
                   </div>
                 )}
-
-                {/* Deep Link to Companion VRAM Calculator */}
-                <div className="flex flex-col gap-1">
-                  {calculatorLink.differences.map((note) => (
-                    <p
-                      key={note}
-                      className="text-[11px] leading-relaxed text-[var(--color-text-muted)]"
-                    >
-                      {note}
-                    </p>
-                  ))}
-                  {calculatorLink.url && (
-                    <a
-                      href={calculatorLink.url}
-                      className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--color-domain-7)]/45 bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-domain-7)] no-underline transition-colors hover:border-[var(--color-domain-7)] hover:bg-[var(--color-bg-subtle)]"
-                    >
-                      <span>
-                        {calculatorLink.differences.length
-                          ? 'Open approximation in VRAM Calculator'
-                          : 'Open in VRAM Calculator'}
-                      </span>
-                      <span aria-hidden="true">→</span>
-                    </a>
-                  )}
-                </div>
               </>
             ) : (
               <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-domain-6)]/45 bg-[var(--color-bg)] p-3.5">
-                <p className="text-xs font-bold text-[var(--color-domain-6)]">
+                <p className="text-xs font-bold text-[var(--rt-danger)]">
                   {solveResult?.cannotFitDiagnostic?.headline ?? 'Model exceeds available memory'}
                 </p>
                 {solveResult?.cannotFitDiagnostic && (
@@ -1765,7 +1700,7 @@ export function ComponentInspector({
                   <button
                     type="button"
                     onClick={onOpenModelsTab}
-                    className="mt-1 inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+                    className="mt-1 inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--tw-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--tw-control)] hover:underline"
                   >
                     <span>See Models That Fit</span>
                     <span aria-hidden="true">→</span>
@@ -1780,12 +1715,22 @@ export function ComponentInspector({
         {!editorTarget && activeTab === 'runtimes' && (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
-              <span>Click any fitting runtime to activate it live on the 2D workbench.</span>
-              <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--color-domain-4)]">
+              <span>Choose a runtime to apply its weight and cache settings.</span>
+              <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--rt-success)]">
                 {fittingRuntimeRows.length} fit
               </span>
             </div>
 
+            {showCurrentRuntime && activeSim && (
+              <div className="tw-current-runtime">
+                <strong>Current setup</strong>
+                <TuneSummary
+                  sim={activeSim}
+                  autoSim={props.autoSim}
+                  showSpeed={modelId !== 'custom' || !!model.gguf}
+                />
+              </div>
+            )}
             {fittingRuntimeRows.length === 0 ? (
               <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 text-center text-xs text-[var(--color-text-muted)]">
                 No runtime fits this model at the current context length. Try lowering context in
@@ -1795,7 +1740,7 @@ export function ComponentInspector({
               <div className="flex flex-col gap-2">
                 {fittingRuntimeRows.map((row) => {
                   const rSim = row.bestSimulation!;
-                  const isActive = activeSim?.engine.id === row.engine.id;
+                  const isActive = isCurrentRecipe(rSim);
                   const pct = Math.max(
                     8,
                     Math.min(
@@ -1822,15 +1767,22 @@ export function ComponentInspector({
                             {row.engine.shortLabel}
                           </span>
                           {isActive && (
-                            <span className="shrink-0 rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-white">
+                            <span className="shrink-0 rounded-full bg-[var(--color-accent-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
                               Active
                             </span>
                           )}
-                          {row.isRecommended && !isActive && (
-                            <span className="shrink-0 rounded-full bg-[var(--color-tip-subtle)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--color-domain-4)]">
-                              Best
+                          {!isActive && activeSim?.engine.id === row.engine.id && (
+                            <span className="text-xs text-[var(--color-accent-text)]">
+                              Use preset
                             </span>
                           )}
+                          {row.isRecommended &&
+                            !isActive &&
+                            activeSim?.engine.id !== row.engine.id && (
+                              <span className="shrink-0 rounded-full bg-[var(--color-tip-subtle)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--rt-success)]">
+                                Best
+                              </span>
+                            )}
                           {row.engine.kind === 'wrapper' && (
                             <span className="shrink-0 rounded-full border border-[var(--color-border)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--color-text-subtle)]">
                               Wrapper
@@ -1906,333 +1858,15 @@ export function ComponentInspector({
           </div>
         )}
 
-        {/* ── TAB 3: TUNE (FULL QUANT, KV, CONTEXT SLIDER, BATCH, SPEC, OS/POWER) ── */}
         {!editorTarget && activeTab === 'tune' && (
-          <div className="flex flex-col gap-4">
-            {/* 1. Quantization Selector */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--color-text)]">
-                  Weight Quantization
-                </span>
-                <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                  {activeSim ? `${activeSim.engine.shortLabel} active` : 'Auto'}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  aria-pressed={pinnedQuantId === null}
-                  onClick={() => onChangePinnedQuantId(null)}
-                  className={`min-h-[28px] cursor-pointer rounded-lg border px-2.5 font-mono text-[11px] font-semibold transition-colors ${
-                    pinnedQuantId === null
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                      : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                  }`}
-                >
-                  Auto
-                </button>
-                {tunableQuants.map((qId) => {
-                  const qMeta = getLabQuantFormat(qId);
-                  const active = pinnedQuantId === qId;
-                  return (
-                    <button
-                      key={qId}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => onChangePinnedQuantId(qId)}
-                      className={`min-h-[28px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold transition-colors ${
-                        active
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                      }`}
-                    >
-                      {qMeta.shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 2. KV Cache Precision */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--color-text)]">
-                  KV Cache Precision
-                </span>
-                {activeSim && (
-                  <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                    {round1(activeSim.kvCacheGB)} GB at {formatContextLabel(effectiveTargetCtx)}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  aria-pressed={pinnedKvPrecisionId === null}
-                  onClick={() => onChangePinnedKvPrecisionId(null)}
-                  className={`min-h-[28px] cursor-pointer rounded-lg border px-2.5 font-mono text-[11px] font-semibold ${
-                    pinnedKvPrecisionId === null
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                      : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                  }`}
-                >
-                  Auto
-                </button>
-                {tunableKvPrecisions.map((kv) => {
-                  const active = pinnedKvPrecisionId === kv;
-                  return (
-                    <button
-                      key={kv}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => onChangePinnedKvPrecisionId(kv)}
-                      className={`min-h-[28px] cursor-pointer rounded-lg border px-2.5 font-mono text-[11px] font-semibold uppercase ${
-                        active
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                      }`}
-                    >
-                      {kv}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 3. Context Length Slider + Quick Pills */}
-            <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor={ctxSliderId}
-                  className="text-[11px] font-semibold text-[var(--color-text)]"
-                >
-                  Target Context
-                </label>
-                <span className="font-mono text-xs font-bold text-[var(--color-accent-text)]">
-                  {formatContextLabel(effectiveTargetCtx)} / {formatContextLabel(model.maxContext)}
-                </span>
-              </div>
-              <input
-                id={ctxSliderId}
-                type="range"
-                min={0}
-                max={Math.max(0, availableCtxOptions.length - 1)}
-                step={1}
-                value={ctxSliderIndex}
-                onChange={(e) => {
-                  const nextCtx = availableCtxOptions[Number(e.target.value)];
-                  if (nextCtx) onChangeTargetContext(nextCtx);
-                }}
-                className="w-full accent-[var(--color-accent)]"
-              />
-              <div className="flex flex-wrap gap-1">
-                {availableCtxOptions.map((ctx) => (
-                  <button
-                    key={ctx}
-                    type="button"
-                    aria-pressed={effectiveTargetCtx === ctx}
-                    onClick={() => onChangeTargetContext(ctx)}
-                    className={`min-h-[24px] cursor-pointer rounded-md border px-2 font-mono text-[10.5px] font-semibold ${
-                      effectiveTargetCtx === ctx
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                        : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                    }`}
-                  >
-                    {formatContextLabel(ctx)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 4. Batch Size & Prompt Length */}
-            <div className="flex flex-col gap-2.5">
-              <div>
-                <span className="mb-1 block text-[11px] font-semibold text-[var(--color-text)]">
-                  Concurrent users
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {BATCH_SIZE_OPTIONS.filter((b) => !model.gguf || b === 1).map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      aria-pressed={batchSize === b}
-                      onClick={() => onChangeBatchSize(b)}
-                      className={`min-h-[28px] min-w-[32px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
-                        batchSize === b
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                      }`}
-                    >
-                      {b}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <span className="mb-1 block text-[11px] font-semibold text-[var(--color-text)]">
-                  Prompt Prefill Tokens
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {PROMPT_TOKEN_OPTIONS.filter((p) => p <= effectiveTargetCtx).map((pt) => (
-                    <button
-                      key={pt}
-                      type="button"
-                      aria-pressed={promptTokens === pt}
-                      onClick={() => onChangePromptTokens(pt)}
-                      className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[10.5px] font-semibold ${
-                        promptTokens === pt
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
-                      }`}
-                    >
-                      {formatContextLabel(pt)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* 5. Speculative Decoding & Workload Style */}
-            <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-              {canSpeculate && (
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--color-text)]">
-                    Speculative Decoding (MTP / DFlash)
-                  </span>
-                  <div className="grid grid-cols-4 gap-1">
-                    {(
-                      [
-                        { id: 'auto', label: 'Auto' },
-                        { id: 'off', label: 'Off' },
-                        { id: 'mtp', label: 'MTP' },
-                        { id: 'dflash', label: 'DFlash' },
-                      ] as const
-                    )
-                      .filter((sp) =>
-                        sp.id === 'mtp' ? canMtp : sp.id === 'dflash' ? canDflash : true,
-                      )
-                      .map((sp) => (
-                        <button
-                          key={sp.id}
-                          type="button"
-                          aria-pressed={speculativePreference === sp.id}
-                          onClick={() => onChangeSpeculativePreference(sp.id)}
-                          className={`min-h-[28px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
-                            speculativePreference === sp.id
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                              : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                          }`}
-                        >
-                          {sp.label}
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
-              <div className="flex flex-col gap-2.5">
-                {canSpeculate && speculativePreference !== 'off' && (
-                  <div>
-                    <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
-                      Acceptance Style
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(
-                        [
-                          { id: 'code', label: 'Code (~0.80)' },
-                          { id: 'prose', label: 'Prose (~0.60)' },
-                        ] as const
-                      ).map((wl) => (
-                        <button
-                          key={wl.id}
-                          type="button"
-                          aria-pressed={speculativeWorkload === wl.id}
-                          onClick={() => onChangeSpeculativeWorkload(wl.id)}
-                          className={`min-h-[26px] cursor-pointer rounded-lg border px-2.5 font-mono text-[10.5px] font-semibold ${
-                            speculativeWorkload === wl.id
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                              : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                          }`}
-                        >
-                          {wl.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div>
-                  <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
-                    Min Speed (Quality Mode)
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {MIN_SPEED_OPTIONS.map((spd) => (
-                      <button
-                        key={spd}
-                        type="button"
-                        aria-pressed={minUsableTokPerSec === spd}
-                        onClick={() => onChangeMinUsableTokPerSec(spd)}
-                        className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[10.5px] font-semibold ${
-                          minUsableTokPerSec === spd
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                            : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                        }`}
-                      >
-                        {spd}+ tok/s
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 6. OS Environment & Power Rate */}
-            <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-              <div>
-                <span className="mb-1.5 block text-[11px] font-semibold text-[var(--color-text)]">
-                  Operating System
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {OS_ENVIRONMENTS.map((os) => (
-                    <button
-                      key={os.id}
-                      type="button"
-                      aria-pressed={rig.osEnv === os.id}
-                      onClick={() => onChangeRig({ ...rig, osEnv: os.id })}
-                      className={`min-h-[30px] cursor-pointer rounded-lg border px-2 text-left text-[11px] font-medium ${
-                        rig.osEnv === os.id
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-text)]'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                      }`}
-                    >
-                      {os.shortLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <label htmlFor={elecRateId} className="text-[11px] text-[var(--color-text-muted)]">
-                  Electricity rate ($/kWh)
-                </label>
-                <input
-                  id={elecRateId}
-                  type="number"
-                  min={0.01}
-                  max={1.0}
-                  step={0.01}
-                  value={rig.electricityUsdPerKwh ?? 0.16}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isFinite(v) && v >= 0.01 && v <= 1.0) {
-                      onChangeRig({ ...rig, electricityUsdPerKwh: Number(v.toFixed(2)) });
-                    }
-                  }}
-                  className="h-7 w-20 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 text-right font-mono text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
+          <TunePanel
+            {...props}
+            onCompareRuntimes={compareRuntimes}
+            onChangeFile={() => {
+              setShowHfImport(true);
+              props.onChangeFile();
+            }}
+          />
         )}
 
         {/* ═══════════════════════════════════════════════════════════════ */}
@@ -2274,7 +1908,7 @@ export function ComponentInspector({
                     <button
                       type="button"
                       onClick={() => handleRemoveSlot(slotIndex)}
-                      className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-domain-6)]/45 bg-[var(--color-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-domain-6)] hover:bg-[var(--color-domain-6)]/10"
+                      className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-domain-6)]/45 bg-[var(--color-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--rt-danger)] hover:bg-[var(--color-domain-6)]/10"
                     >
                       Remove
                     </button>
@@ -2307,9 +1941,9 @@ export function ComponentInspector({
                               Connected {nodePlural}
                             </span>
                             <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                              {count}× {resolvedSlot.gpu.vramGB} GB ={' '}
-                              {Math.round(topology.totalRawVramGB)} GB pooled (
-                              {round1(topology.totalUsableVramGB)} GB usable)
+                              {count}× {resolvedSlot.gpu.vramGB} GiB ={' '}
+                              {Math.round(topology.totalRawVramGB)} GiB pooled (
+                              {round1(topology.totalUsableVramGB)} GiB usable)
                             </span>
                           </div>
                           <div className="flex items-center gap-1">
@@ -2321,7 +1955,7 @@ export function ComponentInspector({
                                 onClick={() => handleSetUnifiedNodeCount(q)}
                                 className={`min-h-[26px] cursor-pointer rounded-md border px-1.5 font-mono text-[10.5px] font-semibold ${
                                   count === q
-                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                                     : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                                 }`}
                               >
@@ -2374,7 +2008,7 @@ export function ComponentInspector({
                                     onClick={() => handleSetClusterInterconnect(ic.id)}
                                     className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                                       active
-                                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                        ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                                         : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                                     }`}
                                   >
@@ -2436,7 +2070,7 @@ export function ComponentInspector({
                                 onClick={() => handleUpdateSlotCustomVram(slotIndex, undefined)}
                                 className="cursor-pointer font-mono text-[10px] text-[var(--color-accent-text)] underline"
                               >
-                                Reset ({resolvedSlot.gpu.vramGB} GB)
+                                Reset ({resolvedSlot.gpu.vramGB} GiB)
                               </button>
                             )}
                           </div>
@@ -2449,11 +2083,11 @@ export function ComponentInspector({
                                 onClick={() => handleUpdateSlotCustomVram(slotIndex, altGb)}
                                 className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
                                   rawSlot.customVramGB === altGb
-                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                                     : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                                 }`}
                               >
-                                {altGb} GB
+                                {altGb} GiB
                               </button>
                             ))}
                             {siblings.map((sib) => (
@@ -2466,11 +2100,11 @@ export function ComponentInspector({
                                 onClick={() => handleSelectGpuForSlot(slotIndex, sib)}
                                 className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
                                   rawSlot.gpuId === sib.id && rawSlot.customVramGB === undefined
-                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                                     : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                                 }`}
                               >
-                                {sib.vramGB} GB
+                                {sib.vramGB} GiB
                               </button>
                             ))}
                             <div className="ml-auto flex items-center gap-1">
@@ -2482,7 +2116,7 @@ export function ComponentInspector({
                                 step={1}
                                 value={customVramDraft}
                                 placeholder={`${resolvedSlot.gpu.vramGB}`}
-                                aria-label="Custom GPU VRAM in GB"
+                                aria-label="Custom GPU VRAM in GiB"
                                 onChange={(e) => {
                                   const raw = e.target.value;
                                   setCustomVramDraft(raw);
@@ -2499,7 +2133,7 @@ export function ComponentInspector({
                                 className="h-7 w-16 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 font-mono text-[11px] text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
                               />
                               <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                                GB
+                                GiB
                               </span>
                             </div>
                           </div>
@@ -2507,7 +2141,7 @@ export function ComponentInspector({
 
                         <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
                           <span className="text-[11px] text-[var(--color-text-muted)]">
-                            Display Primary (-{round1(resolvedSlot.osReserveGB)} GB OS)
+                            Display Primary (-{round1(resolvedSlot.osReserveGB)} GiB OS)
                           </span>
                           <button
                             type="button"
@@ -2515,7 +2149,7 @@ export function ComponentInspector({
                             onClick={() => handleToggleDisplayPrimary(slotIndex)}
                             className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                               resolvedSlot.isDisplayPrimary
-                                ? 'border-[var(--color-domain-5)] bg-[var(--color-warning-subtle)] text-[var(--color-domain-5)]'
+                                ? 'border-[var(--color-domain-5)] bg-[var(--color-warning-subtle)] text-[var(--rt-warning)]'
                                 : 'border-[var(--color-border)] text-[var(--color-text-subtle)]'
                             }`}
                           >
@@ -2577,7 +2211,7 @@ export function ComponentInspector({
                         }}
                         className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px] font-medium ${
                           active
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                            ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                             : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
                         }`}
                       >
@@ -2590,6 +2224,12 @@ export function ComponentInspector({
                 <div className="flex flex-col gap-1.5">
                   {filteredGpus.map((gpu) => {
                     const isSelected = !isAddMode && Boolean(rawSlot && gpu.id === rawSlot.gpuId);
+                    const switchOs =
+                      !gpu.isCpuOnly && platformDeviceIssue(rig.osEnv, gpu)
+                        ? gpu.isAppleSilicon
+                          ? 'macOS'
+                          : 'Linux'
+                        : null;
                     return (
                       <button
                         key={gpu.id}
@@ -2610,11 +2250,13 @@ export function ComponentInspector({
                             {gpu.shortName}
                           </span>
                           <span className="block truncate font-mono text-[10px] text-[var(--color-text-subtle)]">
-                            {gpu.bandwidthGBs.toLocaleString()} GB/s · {gpu.category}
+                            {switchOs
+                              ? 'Switches to ' + switchOs
+                              : gpu.bandwidthGBs.toLocaleString() + ' GB/s · ' + gpu.category}
                           </span>
                         </div>
                         <span className="shrink-0 font-mono text-xs font-semibold text-[var(--color-accent-text)]">
-                          {isAddMode ? `+ ${gpu.vramGB}G` : `${gpu.vramGB} GB`}
+                          {isAddMode ? `+ ${gpu.vramGB} GiB` : `${gpu.vramGB} GiB`}
                         </span>
                       </button>
                     );
@@ -2631,31 +2273,7 @@ export function ComponentInspector({
         {/* 3. EDIT CPU & OS */}
         {editorTarget?.kind === 'cpu' && (
           <div className="flex flex-col gap-3.5">
-            <div>
-              <p className="mb-1.5 text-[11px] font-semibold text-[var(--color-text)]">
-                Operating System
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {OS_ENVIRONMENTS.map((os) => {
-                  const selected = rig.osEnv === os.id;
-                  return (
-                    <button
-                      key={os.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => onChangeRig({ ...rig, osEnv: os.id })}
-                      className={`min-h-[34px] cursor-pointer rounded-xl border px-2.5 py-1 text-left text-xs font-medium ${
-                        selected
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-text)]'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
-                      }`}
-                    >
-                      {os.shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <OperatingSystemControls rig={rig} onChangeRig={onChangeRig} />
 
             {topology.isUnifiedRig && rig.osEnv === 'macos_metal' && (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
@@ -2668,7 +2286,7 @@ export function ComponentInspector({
                   onClick={() => onChangeRig({ ...rig, unifiedOverride: !rig.unifiedOverride })}
                   className={`min-h-[26px] cursor-pointer rounded-lg border px-2.5 font-mono text-[11px] font-semibold ${
                     rig.unifiedOverride
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                      ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                   }`}
                 >
@@ -2711,7 +2329,7 @@ export function ComponentInspector({
                 <button
                   type="button"
                   onClick={() => handleCpuChipSearchApply(cpuChipInput)}
-                  className="min-h-[36px] shrink-0 cursor-pointer rounded-xl bg-[var(--color-accent)] px-3 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+                  className="min-h-[36px] shrink-0 cursor-pointer rounded-xl bg-[var(--tw-accent)] px-3 text-xs font-semibold text-[var(--tw-control)] hover:underline"
                 >
                   Match
                 </button>
@@ -2802,7 +2420,7 @@ export function ComponentInspector({
                       }
                       className={`min-h-[26px] cursor-pointer rounded-md border px-2.5 font-mono text-[11px] font-semibold ${
                         topology.sockets === sk
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                          ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                           : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                       }`}
                     >
@@ -2829,7 +2447,7 @@ export function ComponentInspector({
                         onClick={() => updateCpuOverrides({ numaMode: mode.id })}
                         className={`min-h-[26px] cursor-pointer rounded-md border px-2.5 text-[11px] font-medium ${
                           topology.numaMode === mode.id
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                            ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                             : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                         }`}
                       >
@@ -2851,7 +2469,7 @@ export function ComponentInspector({
                       onClick={() => updateCpuOverrides({ hostPcieGen: gen })}
                       className={`min-h-[26px] cursor-pointer rounded-md border px-2 font-mono text-[11px] font-semibold ${
                         topology.hostPcieGen === gen
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                          ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                           : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                       }`}
                     >
@@ -2932,7 +2550,7 @@ export function ComponentInspector({
                     type="button"
                     disabled={hfLoading}
                     onClick={() => void handleHfFetch()}
-                    className="min-h-[32px] cursor-pointer rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                    className="min-h-[32px] cursor-pointer rounded-lg bg-[var(--tw-accent)] px-3 text-xs font-semibold text-[var(--tw-control)] disabled:opacity-50"
                   >
                     {hfLoading ? '...' : 'Fetch'}
                   </button>
@@ -2962,7 +2580,7 @@ export function ComponentInspector({
                     {showPasteBox ? 'Hide JSON paste' : 'Or paste config.json'}
                   </button>
                   {hfError && (
-                    <span role="alert" className="text-[10.5px] text-[var(--color-domain-6)]">
+                    <span role="alert" className="text-[10.5px] text-[var(--rt-danger)]">
                       {hfError}
                     </span>
                   )}
@@ -3015,7 +2633,7 @@ export function ComponentInspector({
                       type="button"
                       disabled={hfLoading}
                       onClick={() => void handleHfPaste()}
-                      className="min-h-[28px] self-start cursor-pointer rounded-lg bg-[var(--color-accent)] px-3 text-[11px] font-semibold text-white"
+                      className="min-h-[28px] self-start cursor-pointer rounded-lg bg-[var(--tw-accent)] px-3 text-[11px] font-semibold text-[var(--tw-control)]"
                     >
                       Parse &amp; Load
                     </button>
@@ -3071,7 +2689,7 @@ export function ComponentInspector({
                     }}
                     className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px] font-medium ${
                       active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        ? 'border-[var(--tw-accent)] bg-[var(--color-accent-subtle)] text-[var(--tw-accent)]'
                         : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
                     }`}
                   >
@@ -3108,7 +2726,7 @@ export function ComponentInspector({
                       </span>
                     </div>
                     {active && (
-                      <span className="shrink-0 rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-white">
+                      <span className="shrink-0 rounded-full bg-[var(--color-accent-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
                         Active
                       </span>
                     )}

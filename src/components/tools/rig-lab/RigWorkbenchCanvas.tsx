@@ -58,6 +58,46 @@ export interface RigWorkbenchCanvasProps {
 const MAX_GPU_SLOTS = 8;
 
 const CANVAS_STYLES = `
+/* Enlarge the actual drawing, including its labels. Keep the scroll area local
+   to the preview so expanded hardware never widens the rest of the Lab. */
+.tw-lab .tw-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: .85rem;
+  font-weight: 550;
+  color: var(--tw-accent);
+}
+.tw-lab .tw-zoom:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tw-lab :is(.tw-blueprint, .tw-machine) .tw-diagram[data-zoom="true"] {
+  display: block;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  aspect-ratio: auto;
+  height: min(52dvh, 560px);
+  max-height: none;
+}
+.tw-lab .tw-diagram[data-zoom="true"] .rig-mac-root {
+  width: 1224px;
+  height: 562px;
+  padding: 6px 12px;
+}
+.tw-lab .tw-diagram[data-zoom="true"] .rig-mac-root > div {
+  max-width: none;
+}
+.rig-mac-root [role="button"]:focus-visible {
+  outline: 3px solid var(--color-accent-text);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
 .rig-mac-node {
   cursor: pointer;
   outline: none;
@@ -176,11 +216,8 @@ function cleanGpuShortName(shortName: string): string {
 
 function formatUnifiedDisplayTitle(slot: ResolvedGpuSlot): string {
   const base = cleanGpuShortName(slot.gpu.shortName);
-  const labeled =
-    slot.gpu.isAppleSilicon && !/^(apple|mac)/i.test(base)
-      ? `Apple ${base}`
-      : base;
-  return `${labeled} · ${Math.round(slot.rawVramGB)} GB`;
+  const labeled = slot.gpu.isAppleSilicon && !/^(apple|mac)/i.test(base) ? `Apple ${base}` : base;
+  return `${labeled} · ${Math.round(slot.rawVramGB)} GiB`;
 }
 
 function shortCablePillText(shortLabel: string): string {
@@ -295,11 +332,7 @@ function EditMicroBadge({
   readonly selected?: boolean;
 }) {
   return (
-    <g
-      className="rig-edit-pill"
-      transform={`translate(${x}, ${y})`}
-      pointerEvents="none"
-    >
+    <g className="rig-edit-pill" transform={`translate(${x}, ${y})`} pointerEvents="none">
       <rect
         x="-21"
         y="-10"
@@ -660,8 +693,7 @@ export function RigWorkbenchCanvas({
       0.01,
       sim.slotAllocations.reduce((acc, a) => acc + (a.isUsed ? a.allocatedGB : 0), 0),
     );
-    const isDynamicHotCache =
-      sim.resolvedOffloadMode === 'moe_cache' && sim.coldExpertsGB > 0.05;
+    const isDynamicHotCache = sim.resolvedOffloadMode === 'moe_cache' && sim.coldExpertsGB > 0.05;
     const totalHotPool = isDynamicHotCache ? Math.max(0, sim.hotExpertCacheGB) : 0;
     const totalWeightsPool = Math.max(0, sim.gpuWeightsGB - totalHotPool);
     const totalKvPool = Math.max(0, sim.vramKvGB);
@@ -828,8 +860,7 @@ export function RigWorkbenchCanvas({
       : topology.isCpuOnlyRig
         ? 'var(--color-accent)'
         : 'var(--color-border)';
-  const cpuRamActive =
-    isWeightOrExpertStreaming || isSparseTableOnlyInRam || topology.isCpuOnlyRig;
+  const cpuRamActive = isWeightOrExpertStreaming || isSparseTableOnlyInRam || topology.isCpuOnlyRig;
   const cpuRamFlowBadge =
     setupComplete && sim
       ? isSparseTableOnlyInRam
@@ -868,8 +899,8 @@ export function RigWorkbenchCanvas({
       <div className="flex h-full w-full max-w-[1120px] flex-col items-center justify-center">
         <svg
           viewBox="0 0 960 440"
-          role="img"
-          aria-label="2D spatial hardware diagram showing computer components, interconnects, and live memory flow"
+          role="group"
+          aria-label="Hardware components and memory use. Select a component to edit it."
           className="h-auto max-h-full w-full select-none"
         >
           <defs>
@@ -1353,9 +1384,22 @@ export function RigWorkbenchCanvas({
               const h = 182;
               const selected = isTargetMatch(selectedTarget, { kind: 'model' });
               const action = () => selectNode({ kind: 'model' });
-              const subLine = sim
+              const table = model.sparseTableParamsB;
+              const parameters = table
+                ? [
+                    `${model.activeParamsB}B active per token`,
+                    `${model.totalParamsB}B stored including`,
+                    `${table}B lookup table`,
+                  ]
+                : model.isMoE
+                  ? [
+                      `${model.totalParamsB}B stored · MoE`,
+                      `${model.activeParamsB}B active per token`,
+                    ]
+                  : [`${model.totalParamsB}B · Dense`];
+              const runtime = sim
                 ? `${sim.effectiveQuantLabel} · ${formatContextLabel(sim.config.contextLength)}`
-                : `${model.totalParamsB}B · ${model.isMoE ? 'MoE' : 'Dense'}`;
+                : null;
 
               return (
                 <g
@@ -1364,7 +1408,7 @@ export function RigWorkbenchCanvas({
                   data-selected={selected ? 'true' : 'false'}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Replace model ${model.shortName}`}
+                  aria-label={`Replace model ${model.shortName}. ${parameters.join(' ')}${runtime ? '. ' + runtime : ''}`}
                   aria-pressed={selected}
                   onClick={action}
                   {...makeSvgButtonKeys(action)}
@@ -1422,7 +1466,7 @@ export function RigWorkbenchCanvas({
 
                   <text
                     x={x + 16}
-                    y={y + 92}
+                    y={y + (table ? 79 : 86)}
                     fill="var(--color-text)"
                     fontSize="16.5"
                     fontWeight="700"
@@ -1431,45 +1475,35 @@ export function RigWorkbenchCanvas({
                   >
                     {truncateText(model.shortName, isUnifiedVisual ? 20 : 18)}
                   </text>
-                  <text
-                    x={x + 16}
-                    y={y + 116}
-                    fill="var(--color-text-muted)"
-                    fontSize="12"
-                    fontWeight="600"
-                    style={{ fontFamily: 'var(--font-mono)' }}
-                    pointerEvents="none"
-                  >
-                    {truncateText(
-                      model.isMoE
-                        ? `${model.totalParamsB}B-A${model.activeParamsB}B · MoE`
-                        : `${model.totalParamsB}B · Dense`,
-                      isUnifiedVisual ? 24 : 21,
-                    )}
-                  </text>
-                  <text
-                    x={x + 16}
-                    y={y + 140}
-                    fill="var(--color-accent-text)"
-                    fontSize="12"
-                    fontWeight="700"
-                    style={{ fontFamily: 'var(--font-mono)' }}
-                    pointerEvents="none"
-                  >
-                    {truncateText(subLine, isUnifiedVisual ? 24 : 21)}
-                  </text>
-                  {sim && (
+                  {parameters.map((line, i) => (
                     <text
+                      key={line}
                       x={x + 16}
-                      y={y + 162}
-                      fill="var(--color-text-subtle)"
-                      fontSize="11.5"
-                      fontWeight="500"
+                      y={y + (table ? 98 : 109) + i * 16}
+                      fill="var(--color-text-muted)"
+                      fontSize="12.5"
+                      fontWeight="550"
                       style={{ fontFamily: 'var(--font-mono)' }}
                       pointerEvents="none"
                     >
-                      {round1(sim.totalWeightsGB)} GB total weights
+                      {line}
                     </text>
+                  ))}
+                  {sim && runtime && (
+                    <g pointerEvents="none" style={{ fontFamily: 'var(--font-mono)' }}>
+                      <text
+                        x={x + 16}
+                        y={y + 149}
+                        fill="var(--color-accent-text)"
+                        fontSize="13"
+                        fontWeight="650"
+                      >
+                        {truncateText(runtime, isUnifiedVisual ? 24 : 21)}
+                      </text>
+                      <text x={x + 16} y={y + 166} fill="var(--color-text-muted)" fontSize="12.5">
+                        {round1(sim.totalWeightsGB)} GiB weights
+                      </text>
+                    </g>
                   )}
                 </g>
               );
@@ -1497,13 +1531,14 @@ export function RigWorkbenchCanvas({
               const selected = isTargetMatch(selectedTarget, { kind: 'storage' });
               const action = () => selectNode({ kind: 'storage' });
               const storageRatio = isSsdActive ? Math.min(1, ssdSpillGB / 32) : 0;
-              const ssdStatusText = !setupComplete || !sim
-                ? `${topology.storageSpec.spillReadBwGBs} GB/s read`
-                : hasWeightOrExpertSsdSpill
-                  ? `${round1(ssdSpillGB)}G SSD spill`
-                  : isSparseTableInSsd
-                    ? `${round1(ssdSpillGB)}G O(1) DIO table`
-                    : `Idle · ${topology.storageSpec.spillReadBwGBs} GB/s`;
+              const ssdStatusText =
+                !setupComplete || !sim
+                  ? `${topology.storageSpec.spillReadBwGBs} GB/s read`
+                  : hasWeightOrExpertSsdSpill
+                    ? `${round1(ssdSpillGB)} GiB SSD spill`
+                    : isSparseTableInSsd
+                      ? `${round1(ssdSpillGB)} GiB lookup table`
+                      : `Idle · ${topology.storageSpec.spillReadBwGBs} GB/s`;
               const ssdStatusColor = hasWeightOrExpertSsdSpill
                 ? 'var(--color-domain-6)'
                 : isSparseTableInSsd
@@ -1672,118 +1707,144 @@ export function RigWorkbenchCanvas({
                 const title = formatUnifiedDisplayTitle(slot);
 
                 return (
-                  <g
-                    key={`snapped-unified-${slot.gpu.id}`}
-                    className="rig-mac-node rig-mac-snapped"
-                    data-selected={selectedGpu ? 'true' : 'false'}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Replace ${title}`}
-                    aria-pressed={selectedGpu}
-                    onClick={actionGpu}
-                    {...makeSvgButtonKeys(actionGpu)}
-                  >
-                    <rect
-                      x={x}
-                      y={y}
-                      width={w}
-                      height={h}
-                      rx="24"
-                      className="rig-mac-card"
-                      fill="var(--color-bg-elevated)"
-                      stroke={selectedGpu ? 'var(--color-accent)' : 'var(--color-border)'}
-                      strokeWidth={selectedGpu ? '2.2' : '1.4'}
-                      filter={`url(#${shadowFilterId})`}
-                    />
-
-                    <EditMicroBadge x={x + w - 36} y={y + 28} selected={selectedGpu} />
-
-                    {/* Unified SoC Silicon Die Graphic */}
-                    <g pointerEvents="none">
+                  <g key={`snapped-unified-${slot.gpu.id}`} role="group" aria-label={title}>
+                    <g
+                      className="rig-mac-node rig-mac-snapped"
+                      data-selected={selectedGpu ? 'true' : 'false'}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Replace ${title}`}
+                      aria-pressed={selectedGpu}
+                      onClick={actionGpu}
+                      {...makeSvgButtonKeys(actionGpu)}
+                    >
                       <rect
-                        x={x + 34}
-                        y={y + 92}
-                        width="140"
-                        height="140"
+                        x={x}
+                        y={y}
+                        width={w}
+                        height={h}
                         rx="24"
-                        fill="var(--color-bg)"
-                        stroke="var(--color-border)"
-                        strokeWidth="1.4"
+                        className="rig-mac-card"
+                        fill="var(--color-bg-elevated)"
+                        stroke={selectedGpu ? 'var(--color-accent)' : 'var(--color-border)'}
+                        strokeWidth={selectedGpu ? '2.2' : '1.4'}
+                        filter={`url(#${shadowFilterId})`}
                       />
-                      <rect
-                        x={x + 52}
-                        y={y + 110}
-                        width="104"
-                        height="104"
-                        rx="16"
-                        fill="var(--color-bg-subtle)"
-                        stroke="var(--color-accent)"
-                        strokeOpacity="0.55"
-                        strokeWidth="1.4"
-                      />
-                      <rect
-                        x={x + 66}
-                        y={y + 124}
-                        width="34"
-                        height="34"
-                        rx="6"
-                        fill="var(--color-accent)"
-                        opacity="0.24"
-                      />
-                      <rect
-                        x={x + 108}
-                        y={y + 124}
-                        width="34"
-                        height="34"
-                        rx="6"
-                        fill="var(--color-accent)"
-                        opacity="0.24"
-                      />
-                      <rect
-                        x={x + 66}
-                        y={y + 166}
-                        width="76"
-                        height="32"
-                        rx="6"
-                        fill="var(--color-domain-3)"
-                        opacity="0.22"
+
+                      <EditMicroBadge x={x + w - 36} y={y + 28} selected={selectedGpu} />
+
+                      {/* Unified SoC Silicon Die Graphic */}
+                      <g pointerEvents="none">
+                        <rect
+                          x={x + 34}
+                          y={y + 92}
+                          width="140"
+                          height="140"
+                          rx="24"
+                          fill="var(--color-bg)"
+                          stroke="var(--color-border)"
+                          strokeWidth="1.4"
+                        />
+                        <rect
+                          x={x + 52}
+                          y={y + 110}
+                          width="104"
+                          height="104"
+                          rx="16"
+                          fill="var(--color-bg-subtle)"
+                          stroke="var(--color-accent)"
+                          strokeOpacity="0.55"
+                          strokeWidth="1.4"
+                        />
+                        <rect
+                          x={x + 66}
+                          y={y + 124}
+                          width="34"
+                          height="34"
+                          rx="6"
+                          fill="var(--color-accent)"
+                          opacity="0.24"
+                        />
+                        <rect
+                          x={x + 108}
+                          y={y + 124}
+                          width="34"
+                          height="34"
+                          rx="6"
+                          fill="var(--color-accent)"
+                          opacity="0.24"
+                        />
+                        <rect
+                          x={x + 66}
+                          y={y + 166}
+                          width="76"
+                          height="32"
+                          rx="6"
+                          fill="var(--color-domain-3)"
+                          opacity="0.22"
+                        />
+                        <text
+                          x={x + 104}
+                          y={y + 186}
+                          textAnchor="middle"
+                          fill="var(--color-text)"
+                          fontSize="9.5"
+                          fontWeight="700"
+                          style={{ fontFamily: 'var(--font-mono)' }}
+                        >
+                          UNIFIED
+                        </text>
+                      </g>
+
+                      <text
+                        x={x + 206}
+                        y={y + 132}
+                        fill="var(--color-text)"
+                        fontSize="24.5"
+                        fontWeight="700"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                        pointerEvents="none"
+                      >
+                        {truncateText(title, 25)}
+                      </text>
+                      <text
+                        x={x + 206}
+                        y={y + 162}
+                        fill="var(--color-text-muted)"
+                        fontSize="14"
+                        fontWeight="600"
+                        style={{ fontFamily: 'var(--font-mono)' }}
+                        pointerEvents="none"
+                      >
+                        {shortOsLabel(topology.osSpec.id)} · {slot.bandwidthGBs.toLocaleString()}{' '}
+                        GB/s unified
+                      </text>
+
+                      <RazorMemoryBar
+                        x={x + 206}
+                        y={y + 260}
+                        w={348}
+                        h={10}
+                        usableGB={slot.usableVramGB}
+                        weightsGB={setupComplete ? (bd?.weightsGB ?? 0) : 0}
+                        hotCacheGB={setupComplete ? (bd?.hotCacheGB ?? 0) : 0}
+                        kvGB={setupComplete ? (bd?.kvGB ?? 0) : 0}
+                        overheadGB={setupComplete ? (bd?.overheadGB ?? 0) : 0}
                       />
                       <text
-                        x={x + 104}
-                        y={y + 186}
-                        textAnchor="middle"
-                        fill="var(--color-text)"
-                        fontSize="9.5"
-                        fontWeight="700"
+                        x={x + 206}
+                        y={y + 292}
+                        fill="var(--color-text-muted)"
+                        fontSize="13"
+                        fontWeight="600"
                         style={{ fontFamily: 'var(--font-mono)' }}
+                        pointerEvents="none"
                       >
-                        UNIFIED
+                        {setupComplete && sim
+                          ? `${round1(sim.totalVramUsedGB)} / ${round1(slot.usableVramGB)} GiB used (${Math.round(sim.utilizationPct)}%)`
+                          : `${round1(slot.usableVramGB)} GiB usable unified memory`}
                       </text>
                     </g>
-
-                    <text
-                      x={x + 206}
-                      y={y + 132}
-                      fill="var(--color-text)"
-                      fontSize="24.5"
-                      fontWeight="700"
-                      style={{ fontFamily: 'var(--font-display)' }}
-                      pointerEvents="none"
-                    >
-                      {truncateText(title, 25)}
-                    </text>
-                    <text
-                      x={x + 206}
-                      y={y + 162}
-                      fill="var(--color-text-muted)"
-                      fontSize="14"
-                      fontWeight="600"
-                      style={{ fontFamily: 'var(--font-mono)' }}
-                      pointerEvents="none"
-                    >
-                      {shortOsLabel(topology.osSpec.id)} · {slot.bandwidthGBs.toLocaleString()} GB/s unified
-                    </text>
-
                     {/* Clickable OS / Wired Pool pill */}
                     <g
                       className="rig-mac-cable"
@@ -1791,31 +1852,15 @@ export function RigWorkbenchCanvas({
                       tabIndex={0}
                       aria-label="Adjust unified memory limit and OS settings"
                       aria-pressed={selectedCpu}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        actionOs();
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.stopPropagation();
-                          e.preventDefault();
-                          if (e.key === 'Enter') actionOs();
-                        }
-                      }}
-                      onKeyUp={(e) => {
-                        if (e.key === ' ') {
-                          e.stopPropagation();
-                          e.preventDefault();
-                          actionOs();
-                        }
-                      }}
+                      onClick={actionOs}
+                      {...makeSvgButtonKeys(actionOs)}
                     >
                       <rect
                         x={x + 206}
-                        y={y + 184}
+                        y={y + 178}
                         width="168"
-                        height="28"
-                        rx="14"
+                        height="40"
+                        rx="12"
                         className="rig-mac-cable-pill"
                         fill={selectedCpu ? 'var(--color-accent-subtle)' : 'var(--color-bg)'}
                         stroke={selectedCpu ? 'var(--color-accent)' : 'var(--color-border)'}
@@ -1835,7 +1880,7 @@ export function RigWorkbenchCanvas({
                           ? rig.unifiedOverride
                             ? 'Wired limit · 88%'
                             : 'Wired limit · 75%'
-                          : `${round1(slot.usableVramGB)} GB usable`}
+                          : `${round1(slot.usableVramGB)} GiB usable`}
                       </text>
                     </g>
 
@@ -1846,31 +1891,15 @@ export function RigWorkbenchCanvas({
                         role="button"
                         tabIndex={0}
                         aria-label={`Connect another ${cleanGpuShortName(slot.gpu.shortName)}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          actionConnectMore();
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            if (e.key === 'Enter') actionConnectMore();
-                          }
-                        }}
-                        onKeyUp={(e) => {
-                          if (e.key === ' ') {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            actionConnectMore();
-                          }
-                        }}
+                        onClick={actionConnectMore}
+                        {...makeSvgButtonKeys(actionConnectMore)}
                       >
                         <rect
                           x={x + 384}
-                          y={y + 184}
+                          y={y + 178}
                           width="152"
-                          height="28"
-                          rx="14"
+                          height="40"
+                          rx="12"
                           className="rig-mac-cable-pill"
                           fill="var(--color-accent-subtle)"
                           stroke="var(--color-accent)"
@@ -1892,31 +1921,6 @@ export function RigWorkbenchCanvas({
                         </text>
                       </g>
                     )}
-
-                    <RazorMemoryBar
-                      x={x + 206}
-                      y={y + 260}
-                      w={348}
-                      h={10}
-                      usableGB={slot.usableVramGB}
-                      weightsGB={setupComplete ? (bd?.weightsGB ?? 0) : 0}
-                      hotCacheGB={setupComplete ? (bd?.hotCacheGB ?? 0) : 0}
-                      kvGB={setupComplete ? (bd?.kvGB ?? 0) : 0}
-                      overheadGB={setupComplete ? (bd?.overheadGB ?? 0) : 0}
-                    />
-                    <text
-                      x={x + 206}
-                      y={y + 292}
-                      fill="var(--color-text-muted)"
-                      fontSize="13"
-                      fontWeight="600"
-                      style={{ fontFamily: 'var(--font-mono)' }}
-                      pointerEvents="none"
-                    >
-                      {setupComplete && sim
-                        ? `${round1(sim.totalVramUsedGB)} / ${round1(slot.usableVramGB)} GB used (${Math.round(sim.utilizationPct)}%)`
-                        : `${round1(slot.usableVramGB)} GB usable unified memory`}
-                    </text>
                   </g>
                 );
               }
@@ -2024,7 +2028,8 @@ export function RigWorkbenchCanvas({
                       style={{ fontFamily: 'var(--font-mono)' }}
                       pointerEvents="none"
                     >
-                      {count}× {truncateText(cleanGpuShortName(firstSlot.gpu.shortName), 18)} · {totalRawGB} GB ({totalUsableGB}G usable)
+                      {count}× {truncateText(cleanGpuShortName(firstSlot.gpu.shortName), 18)} ·{' '}
+                      {totalUsableGB}/{totalRawGB} GiB usable
                     </text>
 
                     <g
@@ -2044,9 +2049,7 @@ export function RigWorkbenchCanvas({
                         rx="12"
                         className="rig-mac-cable-pill"
                         fill={
-                          selectedClusterLink
-                            ? 'var(--color-accent-subtle)'
-                            : 'var(--color-bg)'
+                          selectedClusterLink ? 'var(--color-accent-subtle)' : 'var(--color-bg)'
                         }
                         stroke={linkAccent}
                         strokeWidth={selectedClusterLink ? '1.8' : '1.25'}
@@ -2255,8 +2258,7 @@ export function RigWorkbenchCanvas({
                       kind: 'gpu',
                       slotIndex: slot.slotIndex,
                     });
-                    const action = () =>
-                      selectNode({ kind: 'gpu', slotIndex: slot.slotIndex });
+                    const action = () => selectNode({ kind: 'gpu', slotIndex: slot.slotIndex });
                     const bd = slotBreakdownMap.get(slot.slotIndex);
                     const alloc = bd?.alloc;
                     const slotUsed = !sim || Boolean(alloc?.isUsed);
@@ -2341,7 +2343,10 @@ export function RigWorkbenchCanvas({
                         >
                           {isVeryCompact
                             ? `N${slot.slotIndex + 1} · ${truncateText(cleanGpuShortName(slot.gpu.shortName), 16)}`
-                            : truncateText(cleanGpuShortName(slot.gpu.shortName), compact ? 18 : 26)}
+                            : truncateText(
+                                cleanGpuShortName(slot.gpu.shortName),
+                                compact ? 18 : 26,
+                              )}
                         </text>
                         <text
                           x={x + (isVeryCompact ? 14 : compact ? 74 : 108)}
@@ -2352,7 +2357,7 @@ export function RigWorkbenchCanvas({
                           style={{ fontFamily: 'var(--font-mono)' }}
                           pointerEvents="none"
                         >
-                          {Math.round(slot.rawVramGB)} GB · {slot.bandwidthGBs} GB/s
+                          {Math.round(slot.rawVramGB)} GiB · {slot.bandwidthGBs} GB/s
                           {!compact ? ` · Node ${slot.slotIndex + 1} of ${count}` : ''}
                         </text>
 
@@ -2379,8 +2384,8 @@ export function RigWorkbenchCanvas({
                             pointerEvents="none"
                           >
                             {setupComplete && sim && alloc
-                              ? `${round1(alloc.allocatedGB)} / ${round1(slot.usableVramGB)} GB used (${Math.round(alloc.utilizationPct)}%)`
-                              : `${round1(slot.usableVramGB)} GB usable unified`}
+                              ? `${round1(alloc.allocatedGB)} / ${round1(slot.usableVramGB)} GiB used (${Math.round(alloc.utilizationPct)}%)`
+                              : `${round1(slot.usableVramGB)} GiB usable unified`}
                           </text>
                         )}
                       </g>
@@ -2411,7 +2416,9 @@ export function RigWorkbenchCanvas({
                       />
                       <text
                         x={round1(ghostAddCell.x + ghostAddCell.w / 2)}
-                        y={round1(ghostAddCell.y + ghostAddCell.h / 2 + (ghostAddCell.h <= 40 ? 4 : -4))}
+                        y={round1(
+                          ghostAddCell.y + ghostAddCell.h / 2 + (ghostAddCell.h <= 40 ? 4 : -4),
+                        )}
                         textAnchor="middle"
                         fill="var(--color-accent-text)"
                         fontSize={ghostAddCell.h <= 40 ? '11.5' : '13.5'}
@@ -2419,7 +2426,8 @@ export function RigWorkbenchCanvas({
                         style={{ fontFamily: 'var(--font-mono)' }}
                         pointerEvents="none"
                       >
-                        + Connect {nodeNoun} {count + 1} ({totalRawGB + Math.round(firstSlot.rawVramGB)} GB Pool)
+                        + Connect {nodeNoun} {count + 1} (
+                        {totalRawGB + Math.round(firstSlot.rawVramGB)} GiB Pool)
                       </text>
                       {ghostAddCell.h > 40 && (
                         <text
@@ -2601,8 +2609,8 @@ export function RigWorkbenchCanvas({
                   const ramPrimaryMetric =
                     setupComplete && sim && ramDisplayUsedGB > 0.05
                       ? isSparseTableOnlyInRam
-                        ? `${round1(ramDisplayUsedGB)}G table · O(1)`
-                        : `${round1(ramDisplayUsedGB)}G used`
+                        ? `${round1(ramDisplayUsedGB)} GiB lookup table`
+                        : `${round1(ramDisplayUsedGB)} GiB used`
                       : `${topology.channels}-ch memory`;
                   const ramSecondaryMetric = `${Math.round(topology.effectiveHostRamBwGBs)} GB/s · ${topology.channels}-ch`;
 
@@ -2613,7 +2621,7 @@ export function RigWorkbenchCanvas({
                       data-selected={selected ? 'true' : 'false'}
                       role="button"
                       tabIndex={0}
-                      aria-label={`Edit memory ${Math.round(rig.hostRamGB)} GB ${topology.ramGen.toUpperCase()}`}
+                      aria-label={`Edit memory ${Math.round(rig.hostRamGB)} GiB ${topology.ramGen.toUpperCase()}`}
                       aria-pressed={selected}
                       onClick={action}
                       {...makeSvgButtonKeys(action)}
@@ -2671,7 +2679,7 @@ export function RigWorkbenchCanvas({
                         style={{ fontFamily: 'var(--font-display)' }}
                         pointerEvents="none"
                       >
-                        {Math.round(rig.hostRamGB)} GB {topology.ramGen.toUpperCase()}
+                        {Math.round(rig.hostRamGB)} GiB {topology.ramGen.toUpperCase()}
                       </text>
                       <text
                         x={x + 16}
@@ -2797,9 +2805,10 @@ export function RigWorkbenchCanvas({
                     const slot = card.slot;
                     const bd = slotBreakdownMap.get(slot.slotIndex);
                     const isUsed = !sim || Boolean(bd?.alloc.isUsed);
-                    const usableGB = setupComplete && sim?.devicePlan && bd && isUsed
-                      ? bd.alloc.usableVramGB
-                      : slot.usableVramGB;
+                    const usableGB =
+                      setupComplete && sim?.devicePlan && bd && isUsed
+                        ? bd.alloc.usableVramGB
+                        : slot.usableVramGB;
                     const isLimiter = slot.slotIndex === slowLimiterSlotIndex;
                     const selected = isTargetMatch(selectedTarget, {
                       kind: 'gpu',
@@ -2858,7 +2867,9 @@ export function RigWorkbenchCanvas({
                               x={card.x + card.w - 10}
                               y={card.y + 24}
                               textAnchor="end"
-                              fill={isUsed ? 'var(--color-accent-text)' : 'var(--color-text-subtle)'}
+                              fill={
+                                isUsed ? 'var(--color-accent-text)' : 'var(--color-text-subtle)'
+                              }
                               fontSize="9.5"
                               fontWeight="600"
                               style={{ fontFamily: 'var(--font-mono)' }}
@@ -2876,8 +2887,8 @@ export function RigWorkbenchCanvas({
                             pointerEvents="none"
                           >
                             {setupComplete && sim && bd
-                              ? `${round1(bd.alloc.allocatedGB)}/${round1(usableGB)}G`
-                              : `${Math.round(slot.rawVramGB)}G · ${slot.bandwidthGBs} GB/s`}
+                              ? `${round1(bd.alloc.allocatedGB)}/${round1(usableGB)} GiB`
+                              : `${Math.round(slot.rawVramGB)} GiB · ${slot.bandwidthGBs} GB/s`}
                           </text>
                           <RazorMemoryBar
                             x={card.x + 12}
@@ -2952,8 +2963,8 @@ export function RigWorkbenchCanvas({
                             pointerEvents="none"
                           >
                             {setupComplete && sim && bd
-                              ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GB · ${slot.bandwidthGBs.toLocaleString()} GB/s`
-                              : `${Math.round(slot.rawVramGB)} GB · ${slot.bandwidthGBs.toLocaleString()} GB/s`}
+                              ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GiB · ${slot.bandwidthGBs.toLocaleString()} GB/s`
+                              : `${Math.round(slot.rawVramGB)} GiB · ${slot.bandwidthGBs.toLocaleString()} GB/s`}
                           </text>
                           {showMultiBadge ? (
                             <g pointerEvents="none">
@@ -2977,7 +2988,9 @@ export function RigWorkbenchCanvas({
                                 x={card.x + card.w - 33}
                                 y={card.y + 27.5}
                                 textAnchor="middle"
-                                fill={isUsed ? 'var(--color-accent-text)' : 'var(--color-text-subtle)'}
+                                fill={
+                                  isUsed ? 'var(--color-accent-text)' : 'var(--color-text-subtle)'
+                                }
                                 fontSize="9.5"
                                 fontWeight="600"
                                 style={{ fontFamily: 'var(--font-mono)' }}
@@ -2986,7 +2999,11 @@ export function RigWorkbenchCanvas({
                               </text>
                             </g>
                           ) : (
-                            <EditMicroBadge x={card.x + card.w - 32} y={card.y + 24} selected={selected} />
+                            <EditMicroBadge
+                              x={card.x + card.w - 32}
+                              y={card.y + 24}
+                              selected={selected}
+                            />
                           )}
                           <RazorMemoryBar
                             x={card.x + 68}
@@ -3084,7 +3101,9 @@ export function RigWorkbenchCanvas({
                               x={card.x + card.w - 45}
                               y={card.y + 27.5}
                               textAnchor="middle"
-                              fill={isUsed ? 'var(--color-accent-text)' : 'var(--color-text-subtle)'}
+                              fill={
+                                isUsed ? 'var(--color-accent-text)' : 'var(--color-text-subtle)'
+                              }
                               fontSize="10"
                               fontWeight="600"
                               style={{ fontFamily: 'var(--font-mono)' }}
@@ -3093,7 +3112,11 @@ export function RigWorkbenchCanvas({
                             </text>
                           </g>
                         ) : (
-                          <EditMicroBadge x={card.x + card.w - 34} y={card.y + 28} selected={selected} />
+                          <EditMicroBadge
+                            x={card.x + card.w - 34}
+                            y={card.y + 28}
+                            selected={selected}
+                          />
                         )}
 
                         <text
@@ -3117,8 +3140,8 @@ export function RigWorkbenchCanvas({
                           pointerEvents="none"
                         >
                           {setupComplete && sim && bd
-                            ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GB VRAM`
-                            : `${Math.round(slot.rawVramGB)} GB VRAM`}
+                            ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GiB VRAM`
+                            : `${Math.round(slot.rawVramGB)} GiB VRAM`}
                         </text>
                         <text
                           x={textX}
@@ -3129,7 +3152,8 @@ export function RigWorkbenchCanvas({
                           style={{ fontFamily: 'var(--font-mono)' }}
                           pointerEvents="none"
                         >
-                          {slot.bandwidthGBs.toLocaleString()} GB/s · {formatGpuArchLabel(slot.gpu.arch)}
+                          {slot.bandwidthGBs.toLocaleString()} GB/s ·{' '}
+                          {formatGpuArchLabel(slot.gpu.arch)}
                         </text>
 
                         <RazorMemoryBar
@@ -3157,7 +3181,7 @@ export function RigWorkbenchCanvas({
                             >
                               {setupComplete && sim && bd
                                 ? `${Math.round(bd.alloc.utilizationPct)}% usable VRAM allocated`
-                                : `${round1(usableGB)} GB usable after OS`}
+                                : `${round1(usableGB)} GiB usable after OS`}
                             </text>
                             {/* Compact VRAM legend (shows Hot Cache only during active MoE streaming) */}
                             {setupComplete && sim && (
@@ -3175,7 +3199,12 @@ export function RigWorkbenchCanvas({
                                 </text>
                                 {(bd?.hotCacheGB ?? 0) > 0.05 ? (
                                   <>
-                                    <circle cx="74" cy="-3.5" r="3.5" fill="var(--color-domain-5)" />
+                                    <circle
+                                      cx="74"
+                                      cy="-3.5"
+                                      r="3.5"
+                                      fill="var(--color-domain-5)"
+                                    />
                                     <text
                                       x="82"
                                       y="0"
@@ -3186,7 +3215,12 @@ export function RigWorkbenchCanvas({
                                     >
                                       Hot Cache
                                     </text>
-                                    <circle cx="158" cy="-3.5" r="3.5" fill="var(--color-domain-3)" />
+                                    <circle
+                                      cx="158"
+                                      cy="-3.5"
+                                      r="3.5"
+                                      fill="var(--color-domain-3)"
+                                    />
                                     <text
                                       x="166"
                                       y="0"
@@ -3200,7 +3234,12 @@ export function RigWorkbenchCanvas({
                                   </>
                                 ) : (
                                   <>
-                                    <circle cx="74" cy="-3.5" r="3.5" fill="var(--color-domain-3)" />
+                                    <circle
+                                      cx="74"
+                                      cy="-3.5"
+                                      r="3.5"
+                                      fill="var(--color-domain-3)"
+                                    />
                                     <text
                                       x="82"
                                       y="0"
@@ -3240,9 +3279,7 @@ export function RigWorkbenchCanvas({
                         rx="16"
                         className="rig-add-card"
                         fill={
-                          isAddGpuSelected
-                            ? 'var(--color-accent-subtle)'
-                            : 'var(--color-bg-subtle)'
+                          isAddGpuSelected ? 'var(--color-accent-subtle)' : 'var(--color-bg-subtle)'
                         }
                         fillOpacity={isAddGpuSelected ? '0.9' : '0.68'}
                         stroke={isAddGpuSelected ? 'var(--color-accent)' : 'var(--color-border)'}
@@ -3256,9 +3293,7 @@ export function RigWorkbenchCanvas({
                             y={round1(addGpuGhostRect.y + addGpuGhostRect.h / 2 - 4)}
                             textAnchor="middle"
                             fill={
-                              isAddGpuSelected
-                                ? 'var(--color-accent-text)'
-                                : 'var(--color-text)'
+                              isAddGpuSelected ? 'var(--color-accent-text)' : 'var(--color-text)'
                             }
                             fontSize="13.5"
                             fontWeight="600"

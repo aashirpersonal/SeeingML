@@ -6,6 +6,8 @@ import { compatibleCalculatorChoices, resolveCalculatorChoice } from '@lib/utils
 import { editableArchitecture } from '@lib/utils/modelIdentity';
 import { GIB } from '@lib/inference/residentMemory';
 import { ToolIcon, TokenControl } from './ToolControls';
+import { CalculatorComparison, CalculatorRecovery } from './CalculatorAlternatives';
+import { calculatorSpeed, needsRamCheck } from '@lib/utils/calculatorAlternatives';
 import './tool-workspace.css';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -1205,9 +1207,28 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   const resultId = useId();
   const commandId = useId();
   const host = breakdown.hostMemory;
-  const missingHost = host?.status === 'unknown' && host.requiredBytes > 0;
+  const missingHost = needsRamCheck(breakdown);
   const unsupported = Boolean(breakdown.unsupportedReason);
   const failed = breakdown.status === 'oom';
+  const compatibleSetup = useMemo(() => {
+    if (!unsupported || !choices.runtimeIds.length || !choices.quantIds.length) return null;
+    const next = resolveCalculatorChoice(state, {});
+    const estimate = calculateVramBreakdown(next);
+    if (estimate.unsupportedReason) return null;
+    const runtime = RUNTIME_ENGINES.find((entry) => entry.id === next.runtime)?.shortLabel;
+    return {
+      label: [
+        runtime,
+        estimate.effectiveQuantLabel,
+        next.kvPrecisionId.toUpperCase() + ' cache',
+        next.gpuCount !== state.gpuCount && next.gpuCount + ' device',
+        next.offloadLayers !== state.offloadLayers && next.offloadLayers + ' CPU layers',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      fits: estimate.status !== 'oom',
+    };
+  }, [unsupported, choices, state]);
   const unverifiedDevice = state.gpuId === 'custom' && !activeGpu.isCpuOnly;
   const needsArtifact = state.modelId === 'custom' && !state.customModel.gguf;
   const canCopy =
@@ -1240,7 +1261,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
       ? 'Unified memory'
       : 'VRAM';
   const precision = resolveQuantDisplay(state.quantId);
-  const speed = needsArtifact || unverifiedDevice ? null : breakdown.estimatedTokPerSec;
+  const speed = calculatorSpeed(state, breakdown);
   const multiUser = state.mode === 'inference' && state.batchSize > 1;
   const margin =
     host?.status === 'oom'
@@ -1265,14 +1286,14 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   );
   const shareRestriction = calculatorShareRestriction(state);
   const ggufPlacement = breakdown.resolvedModel.gguf && breakdown.singleLlama;
-  const offloadUnit = breakdown.resolvedModel.gguf ? 'GiB' : 'GB';
+  const offloadUnit = 'GiB';
   const ramOffload =
     breakdown.displayRamOffloadGB || (ggufPlacement?.host.requiredBytes ? '<0.01' : 0);
   const layerOffload =
     breakdown.displayOffloadedLayersGB || (ggufPlacement?.hostLayers ? '<0.01' : 0);
   const layerWeightLabel = breakdown.resolvedModel.gguf
     ? `avg ${breakdown.weightPerLayerGB || '<0.001'} GiB per layer`
-    : `${round2(breakdown.weightPerLayerGB)} GB/L`;
+    : `${round2(breakdown.weightPerLayerGB)} GiB/L`;
 
   if (unavailable.length) {
     return (
@@ -1287,7 +1308,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
   }
 
   return (
-    <div className="tw-workspace">
+    <div className="tw-workspace calc-workspace">
       <div className="tw-toolbar">
         <div className="tw-segments" role="group" aria-label="Workload mode">
           {(
@@ -1401,6 +1422,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
         <section className="tw-inputs" aria-label="Model and hardware settings">
           {/* 1. Model Picker + HF config.json Import */}
           <ModelPicker
+            showFileSource
             selectedModelId={state.modelId}
             resolvedModel={breakdown.resolvedModel}
             resetSignal={resetSignal}
@@ -1660,7 +1682,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                         onClick={() => updateCustomModel({ attentionType: attn as AttentionType })}
                         className={`min-h-[32px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold uppercase ${
                           active
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                             : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                         }`}
                       >
@@ -1818,7 +1840,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           onClick={() => updateState({ ramType: rt.id as SystemRamType })}
                           className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 font-mono text-[11px] font-semibold transition-colors ${
                             active
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                               : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                           }`}
                         >
@@ -1956,7 +1978,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           }
                           className={`min-h-[28px] cursor-pointer rounded-full border px-2.5 font-mono text-[11px] font-semibold ${
                             active
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                               : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                           }`}
                         >
@@ -1984,7 +2006,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   <select
                     id={fieldId + 'runtime'}
                     value={state.runtime}
-                    disabled={!choices.runtimeIds.length}
+                    disabled={Boolean(breakdown.resolvedModel.gguf) || !choices.runtimeIds.length}
                     onChange={(e) => updateState({ runtime: e.target.value as RuntimeEngine })}
                   >
                     {!choices.runtimeIds.includes(state.runtime) && (
@@ -2085,7 +2107,19 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 </div>
               </div>
               {breakdown.resolvedModel.gguf && (
-                <p className="tw-note">The GGUF file fixes the weight format and runtime.</p>
+                <p className="tw-note">
+                  This GGUF contains{' '}
+                  {getQuantFormat(breakdown.resolvedModel.gguf.quantId).shortLabel} weights. Use
+                  llama.cpp with one user or choose another file above.
+                </p>
+              )}
+              {!unsupported && (
+                <CalculatorComparison
+                  state={state}
+                  current={breakdown}
+                  pool={pool}
+                  apply={(patch, label) => updateState(patch, null, label)}
+                />
               )}
               {breakdown.upcastWarning && (
                 <p
@@ -2124,7 +2158,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                           onClick={() => updateState({ loraRank: rank })}
                           className={`min-h-[36px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-bold ${
                             active
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                               : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                           }`}
                         >
@@ -2149,7 +2183,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   onClick={() => updateState({ gradCheckpointing: !state.gradCheckpointing })}
                   className={`min-h-[30px] min-w-[52px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
                     state.gradCheckpointing
-                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
+                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                   }`}
                 >
@@ -2178,7 +2212,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   onClick={() => updateState({ flashAttnChunkedCe: !state.flashAttnChunkedCe })}
                   className={`min-h-[30px] min-w-[52px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
                     state.flashAttnChunkedCe
-                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white'
+                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-[var(--color-bg)]'
                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                   }`}
                 >
@@ -2295,7 +2329,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                               onClick={() => updateState({ kvStreaming: !state.kvStreaming })}
                               className={`min-h-[28px] min-w-[48px] shrink-0 cursor-pointer rounded-full border px-2.5 font-mono text-xs font-bold ${
                                 state.kvStreaming
-                                  ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-white'
+                                  ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-[var(--color-bg)]'
                                   : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)]'
                               }`}
                             >
@@ -2337,7 +2371,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                     onClick={() => updateState({ llamaMoeCache: false })}
                                     className={`min-h-[32px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 font-mono text-[11px] font-semibold ${
                                       !state.llamaMoeCache
-                                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                                         : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                                     }`}
                                   >
@@ -2358,7 +2392,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                     }
                                     className={`min-h-[32px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 font-mono text-[11px] font-semibold ${
                                       state.llamaMoeCache
-                                        ? 'border-[var(--color-domain-7)] bg-[var(--color-domain-7)] text-white'
+                                        ? 'border-[var(--color-domain-7)] bg-[var(--color-domain-7)] text-[var(--color-bg)]'
                                         : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-7)]'
                                     }`}
                                   >
@@ -2651,7 +2685,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                               onClick={() => updateState({ optimizer: opt.id as OptimizerType })}
                               className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 text-xs font-semibold ${
                                 active
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                                   : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
                               }`}
                             >
@@ -2720,7 +2754,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                 onClick={() => updateState({ sharding: sh.id as ShardingStrategy })}
                                 className={`min-h-[34px] flex-1 cursor-pointer rounded-[var(--radius-md)] border px-2 text-xs font-semibold ${
                                   active
-                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                                     : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
                                 }`}
                               >
@@ -2751,7 +2785,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                               onClick={() => updateState({ batchSize: b })}
                               className={`min-h-[32px] flex-1 cursor-pointer rounded-[var(--radius-md)] border font-mono text-xs font-semibold ${
                                 active
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                                   : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
                               }`}
                             >
@@ -2804,13 +2838,19 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
             <div className="tw-alert">
               <h3>This combination can’t be verified</h3>
               <p>{breakdown.unsupportedReason}</p>
-              {choices.runtimeIds.length > 0 &&
-                choices.quantIds.length > 0 &&
-                !calculateVramBreakdown(resolveCalculatorChoice(state, {})).unsupportedReason && (
+              {compatibleSetup && (
+                <>
+                  <p className="tw-note">
+                    {compatibleSetup.label}
+                    {!compatibleSetup.fits && ' · Supported, but still exceeds available memory.'}
+                  </p>
                   <button type="button" className="tw-primary" onClick={() => updateState({})}>
-                    Use compatible settings
+                    {compatibleSetup.fits
+                      ? 'Use compatible settings'
+                      : 'Check memory with these settings'}
                   </button>
-                )}
+                </>
+              )}
               <button type="button" className="tw-action" onClick={handleReset}>
                 Restore defaults
               </button>
@@ -2979,32 +3019,21 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   )}
                 </div>
               )}
-              {failed && <p className="tw-note">{breakdown.verdict}</p>}
-              {breakdown.status === 'oom' && breakdown.smartFixes.length > 0 && (
-                <div className="rounded-[var(--radius-lg)] border border-[var(--color-domain-6)]/50 bg-[var(--color-bg)] p-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[var(--color-domain-6)]">
-                      Make it fit
-                    </span>
-                    <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                      {breakdown.hostMemory?.status === 'oom'
-                        ? 'Host RAM limit'
-                        : `Free ${breakdown.displayOverflowGB || '<0.01'} GiB`}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {breakdown.smartFixes.map((fix) => (
-                      <button
-                        key={fix.id}
-                        type="button"
-                        onClick={() => updateState(fix.patch, null, fix.label)}
-                        className="inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                      >
-                        {fix.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              {failed && (limit || host?.status === 'oom') && (
+                <p className="tw-note">{breakdown.verdict}</p>
+              )}
+              {failed && (
+                <CalculatorRecovery
+                  state={state}
+                  current={breakdown}
+                  pool={pool}
+                  apply={(patch, label) => {
+                    updateState(patch, null, label);
+                    const target = document.getElementById(resultId);
+                    target?.focus({ preventScroll: true });
+                    target?.scrollIntoView({ block: 'start' });
+                  }}
+                />
               )}
               {/* Contextual Unified / CPU System RAM Pool Toggle (ONLY when Unified or CPU RAM selected) */}
               {(breakdown.isUnifiedSystem || breakdown.isCpuOnlySystem) && (
@@ -3035,7 +3064,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     onClick={() => updateState({ unifiedOverride: !state.unifiedOverride })}
                     className={`min-h-[28px] cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                       state.unifiedOverride
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                         : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                     }`}
                   >
@@ -3289,7 +3318,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                   onClick={() => updateState({ kvStreaming: !state.kvStreaming })}
                                   className={`min-h-[28px] shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                                     state.kvStreaming
-                                      ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-white'
+                                      ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-[var(--color-bg)]'
                                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text)] hover:border-[var(--color-domain-3)]'
                                   }`}
                                 >
@@ -3421,8 +3450,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                             active
                                               ? tier.id === 'sata' &&
                                                 breakdown.nvmeExpertSpillGB > 0.1
-                                                ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-white'
-                                                : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                                ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-[var(--color-bg)]'
+                                                : 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                                               : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                                           }`}
                                         >
@@ -3611,7 +3640,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                   }
                                   className={`min-h-[30px] shrink-0 cursor-pointer rounded-full border px-3 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                                     state.offloadTables
-                                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-white hover:opacity-90'
+                                      ? 'border-[var(--color-domain-4)] bg-[var(--color-domain-4)] text-[var(--color-bg)] hover:opacity-90'
                                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
                                   }`}
                                 >
@@ -3656,7 +3685,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                         }
                                         className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 font-mono text-[11px] font-semibold transition-colors ${
                                           active
-                                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                                             : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                                         }`}
                                       >
@@ -3713,7 +3742,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                         : {}),
                                     })
                                   }
-                                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
+                                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-bg)]"
                                 >
                                   Try GPU LRU
                                 </button>
@@ -3730,7 +3759,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                         : {}),
                                     })
                                   }
-                                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-domain-7)]/60 bg-[var(--color-domain-7)]/15 px-2.5 py-0.5 text-xs font-semibold text-[var(--color-domain-7)] transition-colors hover:bg-[var(--color-domain-7)] hover:text-white"
+                                  className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-domain-7)]/60 bg-[var(--color-domain-7)]/15 px-2.5 py-0.5 text-xs font-semibold text-[var(--color-domain-7)] transition-colors hover:bg-[var(--color-domain-7)] hover:text-[var(--color-bg)]"
                                 >
                                   Try Strata
                                 </button>
@@ -3834,7 +3863,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                                 ...(hint.fitsAtCurrentQuant ? {} : { quantId: 'q4_k_m' }),
                               });
                             }}
-                            className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-domain-4)]/60 bg-[var(--color-domain-4)]/15 px-3 py-0.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                            className="min-h-[30px] cursor-pointer rounded-full border border-[var(--color-domain-4)]/60 bg-[var(--color-domain-4)]/15 px-3 py-0.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--color-bg)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                           >
                             Test on {breakdown.cpuFriendlyHint.targetCpuShortName}
                           </button>
@@ -4130,7 +4159,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   onClick={() => setKvDeltaOnly((v) => !v)}
                   className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                     kvDeltaOnly
-                      ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-white'
+                      ? 'border-[var(--color-domain-3)] bg-[var(--color-domain-3)] text-[var(--color-bg)]'
                       : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-3)]'
                   }`}
                 >
@@ -4143,7 +4172,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 onClick={() => setShowAttentionComparison((v) => !v)}
                 className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                   showAttentionComparison
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                 }`}
               >
@@ -4507,7 +4536,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                         onClick={() => setMatrixSort(s.id)}
                         className={`min-h-[30px] cursor-pointer rounded-full px-2.5 text-xs font-semibold transition-colors ${
                           active
-                            ? 'bg-[var(--color-accent)] text-white'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-bg)]'
                             : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                         }`}
                       >
@@ -4534,7 +4563,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     onClick={() => setMatrixFilter(cat)}
                     className={`min-h-[32px] cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                       active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-bg)]'
                         : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                     }`}
                   >

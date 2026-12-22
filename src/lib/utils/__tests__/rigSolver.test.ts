@@ -332,7 +332,7 @@ test('1e. compareAllRuntimesForRig benchmarks all 11 engines across RTX 4090 (Wi
     cpuFamilyId: 'modern_standard',
     hostRamGB: 36,
     storageTier: 'nvme4',
-    gpus: [{ gpuId: 'm4-max-36', linkType: 'unified_soc', isDisplayPrimary: true }],
+    gpus: [{ gpuId: 'mac-m4-max-36', linkType: 'unified_soc', isDisplayPrimary: true }],
   };
   const rtx4060Ti16: RigSpec = {
     label: 'RTX 4060 Ti 16 GB + 64 GB DDR5',

@@ -1,0 +1,132 @@
+/* The calculator uses these colors for small labels as well as chart fills.
+   Solid selections use the canvas color as their foreground in each theme. */
+.calc-workspace {
+  --color-accent: #a494fa;
+  --color-domain-3: #77d1de;
+  --color-domain-4: #72d5a4;
+  --color-domain-5: #ffc178;
+  --color-domain-6: #ff918a;
+  --color-domain-7: #f693c8;
+}
+.light-theme .calc-workspace {
+  --color-domain-3: #005465;
+  --color-domain-4: #095535;
+  --color-domain-5: #793e03;
+  --color-domain-6: #912525;
+  --color-domain-7: #87215c;
+  --color-accent: #493594;
+}
+
+.calc-compare,
+.calc-recovery {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.calc-compare {
+  margin: 5px 0 -7px;
+}
+.calc-compare summary,
+.calc-recovery summary {
+  color: var(--tw-accent);
+  font-weight: 570;
+  padding-block: 9px;
+}
+.calc-compare summary:hover,
+.calc-recovery summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.calc-compare .tw-note {
+  margin: 7px 0;
+}
+.calc-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  text-align: right;
+  font-size: 0.76rem;
+  color: var(--tw-dim);
+}
+.calc-columns > :first-child {
+  text-align: left;
+}
+.calc-selection {
+  width: 100%;
+  border-top: 1px solid var(--color-border);
+  min-height: 46px;
+  color: var(--tw-ink);
+  font-size: 0.8125rem;
+}
+.calc-selection[aria-pressed='true'] {
+  color: var(--tw-accent);
+  background: var(--color-accent-subtle);
+  border-radius: 7px;
+  border-color: transparent;
+}
+.calc-selection:hover:enabled {
+  background: var(--color-bg-elevated);
+}
+.calc-selection strong {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.calc-selection small {
+  display: block;
+  color: var(--tw-dim);
+  font-size: 0.75rem;
+}
+.calc-selection > :first-child small {
+  color: var(--tw-status);
+}
+.calc-selection:disabled > span {
+  grid-column: 1 / -1;
+}
+.calc-recovery {
+  border-block: 1px solid var(--tw-line);
+  padding-top: 13px;
+}
+.calc-recovery h3 {
+  font-size: 0.93rem;
+  margin-bottom: 3px;
+  font-weight: 630;
+}
+.calc-fix {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+}
+.calc-fix + .calc-fix,
+.calc-recovery details {
+  border-top: 1px solid var(--color-border);
+}
+.calc-fix p {
+  color: var(--tw-dim);
+  margin-top: 2px;
+}
+.calc-fix .calc-cost {
+  color: var(--color-domain-5);
+}
+.calc-fix button {
+  flex: none;
+  color: var(--tw-accent);
+  background-color: var(--tw-control);
+  min-height: 40px;
+}
+.tw-output:has(.calc-recovery) {
+  position: static;
+}
+@media (max-width: 500px) {
+  .calc-fix {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .calc-fix button {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,189 @@
+.tw-lab .tw-inspector {
+  --rt-success: color-mix(in srgb, var(--color-domain-4) 50%, var(--tw-ink));
+  --rt-warning: color-mix(in srgb, var(--color-domain-5) 45%, var(--tw-ink));
+  --rt-danger: color-mix(in srgb, var(--color-domain-6) 52%, var(--tw-ink));
+}
+.rt-tune,
+.rt-current-runtime,
+.rt-os {
+  min-width: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.rt-tune {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rt-current,
+.rt-current-runtime {
+  border-bottom: 1px solid var(--tw-line);
+  padding-block: 0 10px;
+}
+.rt-current,
+.rt-pair,
+.rt-rate {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 3px 8px;
+  flex-wrap: wrap;
+}
+.rt-summary {
+  color: var(--tw-dim);
+  overflow-wrap: anywhere;
+}
+.rt-summary > div:first-child {
+  font-weight: 610;
+  color: var(--tw-ink);
+}
+.rt-summary > strong {
+  color: var(--rt-success);
+}
+.rt-summary[data-tone='tight'] > strong,
+.rt-format .rt-warning {
+  color: var(--rt-warning);
+}
+.rt-summary[data-tone='oom'] > strong {
+  color: var(--rt-danger);
+}
+.rt-tune :where(fieldset, details, label),
+.rt-os {
+  min-inline-size: 0;
+}
+.rt-tune legend,
+.rt-os legend {
+  font-size: 0.875rem;
+  font-weight: 620;
+}
+.rt-tune p,
+.rt-os p {
+  color: var(--tw-dim);
+  margin: 4px 0 8px;
+}
+.rt-link,
+.rt-tune summary {
+  color: var(--tw-accent);
+  font-weight: 590;
+  text-align: left;
+  padding-block: 8px;
+}
+.rt-link:is(:hover, :focus-visible),
+.rt-tune summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rt-formats {
+  display: grid;
+  gap: 4px;
+}
+.rt-format,
+.rt-cache button,
+.rt-os button {
+  border: 1px solid var(--tw-line);
+  border-radius: 8px;
+  background: var(--tw-control);
+  padding: 7px 10px;
+  text-align: left;
+}
+.rt-format[aria-pressed='true'],
+.rt-cache [aria-pressed='true'],
+.rt-os [aria-pressed='true'] {
+  color: var(--tw-accent);
+  border-color: var(--tw-accent);
+  background: var(--color-accent-subtle);
+}
+.rt-format:hover,
+.rt-cache button:hover,
+.rt-os button:enabled:hover {
+  border-color: var(--tw-accent);
+}
+.rt-pair strong {
+  font: 600 0.8rem/1.6 var(--font-mono);
+}
+.rt-pair + .rt-pair {
+  color: var(--tw-dim);
+  font-size: 0.77rem;
+}
+.rt-format[data-tone='oom'] > .rt-pair:first-child span {
+  color: var(--rt-danger);
+}
+.rt-cache,
+.rt-os > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 6px;
+}
+.rt-cache button,
+.rt-os button {
+  flex: 1 0 auto;
+  text-align: center;
+}
+.rt-os button {
+  flex-basis: 45%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rt-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  gap: 10px;
+}
+.rt-fields label {
+  display: flex;
+  justify-content: end;
+  flex-direction: column;
+  gap: 4px;
+}
+.rt-tune :where(select, input) {
+  font: inherit;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--tw-line);
+  background: var(--tw-control);
+  color: var(--tw-ink);
+  border-radius: 7px;
+  padding: 6px;
+}
+.rt-tune .rt-rate input {
+  width: 6rem;
+}
+.rt-tune details {
+  border-top: 1px solid var(--tw-line);
+}
+.rt-tune summary {
+  min-height: 40px;
+}
+.rt-unavailable p {
+  font-size: 0.78rem;
+}
+.rt-unavailable .rt-link {
+  display: block;
+}
+.rt-tune details + details {
+  margin-top: -12px;
+}
+@media (max-width: 979px) {
+  /* Let the result stick to the viewport within Tune, not to an auto-sized scroller. */
+  .tw-lab .tw-inspector > [data-tuning='true'],
+  .tw-lab [data-tuning='true'] > [role='tabpanel'] {
+    overflow: visible;
+  }
+  .rt-current {
+    position: sticky;
+    top: 64px;
+    z-index: 5;
+    background: var(--tw-panel);
+    margin-inline: -5px;
+    padding: 8px 5px;
+  }
+  .tw-lab .rt-tune :is(button, input, select, summary) {
+    scroll-margin-top: 185px;
+    min-height: 44px;
+  }
+  .tw-lab .rt-tune :is(input, select) {
+    font-size: 1rem;
+  }
+}

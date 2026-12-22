@@ -35,6 +35,7 @@ import './SearchablePickers.css';
 interface ModelPickerProps {
   selectedModelId: string;
   resolvedModel: ModelPreset;
+  showFileSource?: boolean;
   resetSignal?: number;
   onSelectPreset: (preset: ModelPreset) => void;
   onSelectCustom: () => void;
@@ -750,6 +751,7 @@ function ImportPanel({ initial, apply, close }: ImportPanelProps) {
 export function ModelPicker({
   selectedModelId,
   resolvedModel,
+  showFileSource,
   resetSignal,
   onSelectPreset,
   onSelectCustom,
@@ -759,6 +761,7 @@ export function ModelPicker({
   const [notice, setNotice] = useState('');
   const importButton = useRef<HTMLButtonElement>(null);
   const showImport = draft !== null;
+  const file = showFileSource && resolvedModel.gguf;
   useLayoutEffect(() => {
     setDraft(null);
   }, [selectedModelId, resetSignal]);
@@ -780,11 +783,11 @@ export function ModelPicker({
           aria-expanded={showImport}
           onClick={() => {
             setNotice('');
-            setDraft(showImport ? null : '');
+            setDraft(showImport ? null : file ? (resolvedModel.hfRepoId ?? '') : '');
           }}
         >
           <Icon name={showImport ? 'close' : 'load'} />
-          {showImport ? 'Close HF Import' : 'Load Hugging Face'}
+          {showImport ? 'Close HF Import' : file ? 'Choose another file' : 'Load Hugging Face'}
         </button>
       </div>
       <CatalogPicker
@@ -804,6 +807,12 @@ export function ModelPicker({
         onCustom={onSelectCustom}
         onImport={setDraft}
       />
+      {file && (
+        <p className="tw-note">
+          {resolvedModel.hfRepoId && resolvedModel.hfRepoId + ' / '}
+          {file.filename}
+        </p>
+      )}
       {showImport && (
         <ImportPanel
           initial={draft}

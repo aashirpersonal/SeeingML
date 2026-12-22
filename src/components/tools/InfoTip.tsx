@@ -2,7 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 interface InfoTipProps {
   label: string;
@@ -15,10 +15,33 @@ interface InfoTipProps {
 export function InfoTip({ label, body, align = 'left' }: InfoTipProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement | null>(null);
+  const tipRef = useRef<HTMLSpanElement | null>(null);
   const popoverId = useId();
 
-  useEffect(() => {
-    if (!open) return;
+  useLayoutEffect(() => {
+    const anchor = containerRef.current;
+    const tip = tipRef.current;
+    if (!open || !anchor || !tip) return;
+
+    // A right-aligned label can be anywhere in a wrapped line. Position the
+    // actual box after layout, keeping both edges inside the viewport.
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      const gap = 8;
+      const edge = 12;
+      const width = document.documentElement.clientWidth;
+      const left = align === 'right' ? rect.right - tip.offsetWidth : rect.left;
+      const x = Math.max(edge, Math.min(left, width - tip.offsetWidth - edge));
+      const below = window.innerHeight - rect.bottom - gap - edge;
+      const above = rect.top - gap - edge;
+      const flip = below < tip.scrollHeight + 2 && above > below;
+      tip.style.left = x - rect.left + 'px';
+      tip.style.maxHeight = Math.max(0, flip ? above : below) + 'px';
+      tip.style.top = (flip ? -tip.offsetHeight - gap : rect.height + gap) + 'px';
+    };
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -32,10 +55,12 @@ export function InfoTip({ label, body, align = 'left' }: InfoTipProps) {
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [open]);
+  }, [open, align, label, body]);
 
   return (
     <span ref={containerRef} className="relative inline-flex items-center align-middle">
@@ -43,7 +68,8 @@ export function InfoTip({ label, body, align = 'left' }: InfoTipProps) {
         type="button"
         aria-label={`Explain ${label}`}
         aria-expanded={open}
-        aria-controls={popoverId}
+        aria-controls={open ? popoverId : undefined}
+        aria-describedby={open ? popoverId : undefined}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
@@ -55,11 +81,10 @@ export function InfoTip({ label, body, align = 'left' }: InfoTipProps) {
 
       {open && (
         <span
+          ref={tipRef}
           id={popoverId}
           role="tooltip"
-          className={`absolute top-full z-40 mt-2 block w-64 max-w-[82vw] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 text-left text-xs font-normal normal-case tracking-normal leading-relaxed text-[var(--color-text-muted)] shadow-xl ${
-            align === 'right' ? 'right-0' : 'left-0'
-          }`}
+          className="absolute z-40 block w-64 max-w-[82vw] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-3 text-left text-xs font-normal normal-case tracking-normal leading-relaxed whitespace-normal text-[var(--color-text-muted)] shadow-xl"
         >
           <span className="mb-1 block font-semibold text-[var(--color-text)]">{label}</span>
           <span>{body}</span>

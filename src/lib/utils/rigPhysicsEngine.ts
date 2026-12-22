@@ -6,6 +6,7 @@
 // Zero React or DOM imports so Node SSR, tests, and browser hydration stay identical.
 // Reuses every Phase 0 catalog & weight/KV/Zipfian primitive from llmVramEngine.ts as single source of truth.
 
+import { platformDeviceIssue } from './rigPlatform';
 import {
   deviceBudget,
   runtimeBudget,
@@ -551,6 +552,10 @@ function evaluateSingleEngineEligibility(
   const hasUnifiedOnly = activeGpuSlots.every((s) => s.isUnified);
   if (!hasUnifiedOnly && activeGpuSlots.some(s => s.isUnified)) {
     reasons.push('A unified memory pool and discrete GPUs cannot share this local split estimate.');
+  }
+  for (const slot of activeGpuSlots) {
+    const issue = platformDeviceIssue(osId, slot.gpu);
+    if (issue && !reasons.includes(issue)) reasons.push(issue);
   }
   const hasApple = activeGpuSlots.every((s) => Boolean(s.gpu.isAppleSilicon));
   const hasBlackwell = activeGpuSlots.every(

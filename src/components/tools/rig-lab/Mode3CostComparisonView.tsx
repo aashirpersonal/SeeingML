@@ -20,6 +20,7 @@ import {
   type QualifyingVpsOption,
 } from '../../../lib/utils/rigCostSolver';
 import { RigMiniSchematic } from './RigMiniSchematic';
+import './RigComparison.css';
 
 export interface Mode3CostComparisonViewProps {
   readonly selectedModel: ModelPreset;
@@ -170,7 +171,7 @@ function formatPlanHardwareLine(opt: QualifyingVpsOption): string {
   const gpus = winningRecipe.simulation.topology.activeGpuSlots;
   if (gpus.length > 0) {
     const countPrefix = gpus.length > 1 ? `${gpus.length}x ` : '';
-    return `${countPrefix}${gpus[0].gpu.shortName} (${Math.round(winningRecipe.simulation.topology.totalRawVramGB)} GB VRAM) + ${plan.ramGB} GB RAM`;
+    return `${countPrefix}${gpus[0].gpu.shortName} (${Math.round(winningRecipe.simulation.topology.totalRawVramGB)} GiB VRAM) + ${plan.ramGB} GB RAM`;
   }
   return `${plan.vcpuCount} ${plan.isDedicatedCpu ? 'Dedicated' : 'Shared'} vCPU + ${plan.ramGB} GB RAM`;
 }
@@ -215,6 +216,7 @@ export function Mode3CostComparisonView({
   const pickerSearchRef = useRef<HTMLInputElement | null>(null);
 
   const pickerSearchId = useId();
+  const regionNoteId = useId();
   const kwhSliderId = useId();
   const dutySliderId = useId();
   const chartMonthSliderId = useId();
@@ -383,12 +385,12 @@ export function Mode3CostComparisonView({
 
   return (
     <section
-      className="flex flex-col gap-5"
+      className="tw-cost-planner flex flex-col gap-5"
       aria-label="24/7 Monthly VPS vs Buy New Retail Hardware Planner"
     >
       <div className="tw-cost-result">
         <h2>
-          {horizonMonths} months · {selectedModel.shortName}
+          {horizonMonths} months · {selectedModel.shortName} · USD
         </h2>
         <p role="status">{comparison.verdictSummary}</p>
       </div>
@@ -474,7 +476,7 @@ export function Mode3CostComparisonView({
                           }}
                           className={`min-h-[24px] cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
                             active
-                              ? 'bg-[var(--color-accent)] text-white'
+                              ? 'bg-[var(--tw-accent)] text-[var(--tw-control)]'
                               : 'bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                           }`}
                         >
@@ -548,7 +550,7 @@ export function Mode3CostComparisonView({
                     onClick={() => onChangeCostSettings({ minTokPerSec: spd })}
                     className={`min-h-[44px] cursor-pointer rounded-[var(--radius-md)] border px-2 py-1.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                       active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                        ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
                         : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                     }`}
                   >
@@ -566,17 +568,23 @@ export function Mode3CostComparisonView({
           {/* Amazon Region Switcher */}
           <div className="flex flex-col gap-1.5 lg:col-span-3">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Store region
+              Amazon store links
             </span>
-            <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Amazon store region">
+            <div
+              className="grid grid-cols-4 gap-1.5"
+              role="group"
+              aria-label="Amazon store region"
+              aria-describedby={regionNoteId}
+            >
               {AMAZON_REGIONS.map((reg) => {
                 const active = amazonRegion === reg.id;
-                const shortBtn = reg.id === 'de' ? 'EU' : reg.label;
+                const shortBtn = reg.id === 'de' ? 'DE' : reg.label;
                 return (
                   <button
                     key={reg.id}
                     type="button"
                     aria-pressed={active}
+                    aria-label={`${shortBtn}, ${reg.domain}`}
                     onClick={() => onChangeCostSettings({ amazonRegion: reg.id })}
                     className={`min-h-[44px] cursor-pointer rounded-[var(--radius-md)] border px-2 py-1.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                       active
@@ -589,9 +597,13 @@ export function Mode3CostComparisonView({
                 );
               })}
             </div>
-            <span className="font-mono text-[11px] text-[var(--color-text-subtle)]">
-              Links route to {activeRegionSpec.domain}
-            </span>
+            <p
+              id={regionNoteId}
+              className="text-xs leading-relaxed text-[var(--color-text-muted)]"
+              role="status"
+            >
+              Region changes only the links to {activeRegionSpec.domain}. All estimates stay in USD.
+            </p>
           </div>
         </div>
 
@@ -613,7 +625,7 @@ export function Mode3CostComparisonView({
                 onClick={() => onChangeCostSettings({ pricingMode: 'standard' })}
                 className={`min-h-[40px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                   pricingMode === 'standard'
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -625,7 +637,7 @@ export function Mode3CostComparisonView({
                 onClick={() => onChangeCostSettings({ pricingMode: 'promo' })}
                 className={`min-h-[40px] cursor-pointer rounded-[var(--radius-md)] border px-3 py-1.5 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                   pricingMode === 'promo'
-                    ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-white'
+                    ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-[var(--tw-control)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-domain-5)] hover:text-[var(--color-text)]'
                 }`}
               >
@@ -696,7 +708,7 @@ export function Mode3CostComparisonView({
                     htmlFor={kwhSliderId}
                     className="font-medium text-[var(--color-text-muted)]"
                   >
-                    Electricity Rate
+                    Electricity rate (USD)
                   </label>
                   <span className="font-mono font-semibold text-[var(--color-text)] tabular-nums">
                     ${(kwhCents / 100).toFixed(2)}/kWh
@@ -710,6 +722,7 @@ export function Mode3CostComparisonView({
                   step={1}
                   disabled={!includeElectricity}
                   value={kwhCents}
+                  aria-valuetext={`${(kwhCents / 100).toFixed(2)} USD per kilowatt-hour`}
                   onChange={(e) => onChangeElectricityUsdPerKwh(Number(e.target.value) / 100)}
                   className="vdb-range mt-2 w-full"
                 />
@@ -769,7 +782,7 @@ export function Mode3CostComparisonView({
               <button
                 type="button"
                 onClick={() => onChangeCostSettings({ minTokPerSec: 10 })}
-                className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-4 py-2 text-xs font-semibold text-[var(--tw-control)] hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
               >
                 Try Min Speed: 10 tok/s
               </button>
@@ -785,7 +798,7 @@ export function Mode3CostComparisonView({
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--color-domain-5)]">
-                    Lowest {horizonMonths}-month rental cost
+                    Lowest {horizonMonths}-month rental cost (USD)
                   </span>
                   {bestVps && (
                     <span
@@ -948,7 +961,7 @@ export function Mode3CostComparisonView({
                           selectedModel,
                         )
                       }
-                      className="inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                      className="inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
                       Load onto Bench -&gt;
                     </button>
@@ -956,7 +969,7 @@ export function Mode3CostComparisonView({
                       href={bestVps.providerUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/70 bg-[var(--color-warning-subtle)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-domain-5)] hover:bg-[var(--color-domain-5)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                      className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/70 bg-[var(--color-warning-subtle)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-domain-5)] hover:bg-[var(--color-domain-5)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
                       Visit {bestVps.provider.shortName} -&gt;
                     </a>
@@ -970,7 +983,7 @@ export function Mode3CostComparisonView({
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--color-domain-4)]">
-                    Lowest {horizonMonths}-month new purchase cost
+                    Lowest {horizonMonths}-month new purchase cost (USD)
                   </span>
                   {bestRetail && (
                     <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
@@ -1019,15 +1032,6 @@ export function Mode3CostComparisonView({
                         <span className="font-bold text-[var(--color-text)]">
                           {formatUsd(bestRetail.totalUpfrontUsd)}
                         </span>
-                        {amazonRegion !== 'us' && (
-                          <span className="block text-[10px] text-[var(--color-text-subtle)]">
-                            ~{activeRegionSpec.currencySymbol}
-                            {Math.round(
-                              bestRetail.totalUpfrontUsd * activeRegionSpec.usdToLocalApprox,
-                            ).toLocaleString('en-US')}{' '}
-                            approx
-                          </span>
-                        )}
                       </div>
                       <div>
                         <span className="block font-sans text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
@@ -1114,7 +1118,7 @@ export function Mode3CostComparisonView({
                           selectedModel,
                         )
                       }
-                      className="inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                      className="inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
                       Load onto Bench -&gt;
                     </button>
@@ -1122,9 +1126,9 @@ export function Mode3CostComparisonView({
                       href={bestRetail.amazonUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                      className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--tw-control)] transition-colors hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
-                      Search on Amazon ({activeRegionSpec.label}) -&gt;
+                      Search {activeRegionSpec.domain}
                     </a>
                   </div>
                 </div>
@@ -1138,7 +1142,7 @@ export function Mode3CostComparisonView({
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-[var(--color-text)]">
-                    New purchase vs rental over 36 months
+                    New purchase vs rental over 36 months (USD)
                   </h3>
                   <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
                     Compare {bestVps.provider.shortName} {bestVps.plan.planName} with{' '}
@@ -1485,7 +1489,7 @@ export function Mode3CostComparisonView({
                 onClick={() => setActiveTableTab('vps')}
                 className={`flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
                   activeTableTab === 'vps'
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
                 }`}
               >
@@ -1493,7 +1497,7 @@ export function Mode3CostComparisonView({
                 <span
                   className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                     activeTableTab === 'vps'
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-transparent text-inherit'
                       : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                   }`}
                 >
@@ -1510,7 +1514,7 @@ export function Mode3CostComparisonView({
                 onClick={() => setActiveTableTab('retail')}
                 className={`flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
                   activeTableTab === 'retail'
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
                     : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
                 }`}
               >
@@ -1518,7 +1522,7 @@ export function Mode3CostComparisonView({
                 <span
                   className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                     activeTableTab === 'retail'
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-transparent text-inherit'
                       : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
                   }`}
                 >
@@ -1585,7 +1589,7 @@ export function Mode3CostComparisonView({
                                       {opt.provider.shortName}: {opt.plan.planName}
                                     </span>
                                     {isBest && (
-                                      <span className="rounded bg-[var(--color-domain-5)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                                      <span className="rounded bg-[var(--color-domain-5)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--tw-control)]">
                                         Best Value
                                       </span>
                                     )}
@@ -1678,7 +1682,7 @@ export function Mode3CostComparisonView({
                                           selectedModel,
                                         )
                                       }
-                                      className="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                                      className="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                                     >
                                       Load onto Bench -&gt;
                                     </button>
@@ -1804,7 +1808,7 @@ export function Mode3CostComparisonView({
                                     selectedModel,
                                   )
                                 }
-                                className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                                className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                               >
                                 Load onto Bench -&gt;
                               </button>
@@ -1876,7 +1880,7 @@ export function Mode3CostComparisonView({
                                     {opt.build.name}
                                   </span>
                                   {isBest && (
-                                    <span className="rounded bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                                    <span className="rounded bg-[var(--color-domain-4)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--tw-control)]">
                                       Best {horizonMonths}m TCO
                                     </span>
                                   )}
@@ -1941,7 +1945,7 @@ export function Mode3CostComparisonView({
                                         selectedModel,
                                       )
                                     }
-                                    className="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                                    className="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                                   >
                                     Load onto Bench -&gt;
                                   </button>
@@ -1949,7 +1953,7 @@ export function Mode3CostComparisonView({
                                     href={opt.amazonUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex min-h-[30px] items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                                    className="inline-flex min-h-[30px] items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                                   >
                                     Search Amazon -&gt;
                                   </a>
@@ -2036,7 +2040,7 @@ export function Mode3CostComparisonView({
                                   selectedModel,
                                 )
                               }
-                              className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                              className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                             >
                               Load onto Bench -&gt;
                             </button>
@@ -2044,9 +2048,9 @@ export function Mode3CostComparisonView({
                               href={opt.amazonUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] hover:bg-[var(--color-accent)] hover:text-white"
+                              className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)]"
                             >
-                              Search on {activeRegionSpec.domain} -&gt;
+                              Search {activeRegionSpec.domain}
                             </a>
                           </div>
                         </article>

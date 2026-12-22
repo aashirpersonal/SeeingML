@@ -9,7 +9,7 @@ const lab = Astro.props.tool === 'lab';
       <p>{lab ? 'Start with your hardware to find models, compare runtimes and estimate costs.' : 'Choose a model and hardware to check memory, speed and context limits.'}</p>
     </div>
     <a href={lab ? '/tools/llm-vram-calculator/' : '/tools/llm-rig-lab/'}>
-      {lab ? 'VRAM Calculator' : 'Simulation Lab'}
+      {lab ? 'New calculation' : 'Simulation Lab'}
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
         <path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>

@@ -14,8 +14,13 @@ import {
   type ModelPreset,
   type ModelUseCase,
 } from '../../../lib/utils/llmVramEngine';
-import type { ResolvedRigTopology, RigSpec } from '../../../lib/utils/rigPhysicsEngine';
+import type {
+  ResolvedRigTopology,
+  RigSimulationResult,
+  RigSpec,
+} from '../../../lib/utils/rigPhysicsEngine';
 import { rankModelsForRig, type RankedModelEntry } from '../../../lib/utils/rigSolver';
+import './RigComparison.css';
 
 export interface Mode2CatalogRankerViewProps {
   readonly rig: RigSpec;
@@ -26,7 +31,11 @@ export interface Mode2CatalogRankerViewProps {
   readonly speculativePreference: 'auto' | 'off';
   readonly speculativeWorkload: 'code' | 'prose';
   readonly onGgufImport: () => void;
-  readonly onSelectModelForMode1: (model: ModelPreset, customSpec?: CustomModelSpec) => void;
+  readonly onSelectModelForMode1: (
+    model: ModelPreset,
+    customSpec?: CustomModelSpec,
+    evaluation?: { context: number; simulation: RigSimulationResult },
+  ) => void;
   readonly onEditRigOnWorkbench: () => void;
 }
 
@@ -73,7 +82,18 @@ const HF_EXAMPLE_REPOS = [
   'nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4',
 ] as const;
 
-const PAGE_STEP = 30;
+const PAGE_STEP = 12;
+
+// The solver caps each run at the model's native context limit. Pass the
+// evaluated row itself, including its runtime and cache, even while filtering.
+function evaluationFor(entry: RankedModelEntry) {
+  const { simulation } = entry.bestRecipe;
+  return { context: simulation.config.contextLength, simulation };
+}
+
+function memoryPool(topology: ResolvedRigTopology) {
+  return topology.isCpuOnlyRig ? 'RAM' : topology.isUnifiedRig ? 'Unified' : 'VRAM';
+}
 
 function formatTierMeta(tier: CapabilityTier): { label: string; className: string } {
   switch (tier) {
@@ -134,8 +154,6 @@ function formatUseCaseLabel(uc: ModelUseCase): string {
 }
 
 function formatTokPerSec(val: number): string {
-  if (val >= 100) return `${Math.round(val)}`;
-  if (val >= 10) return `${val.toFixed(1)}`;
   return `${val.toFixed(1)}`;
 }
 
@@ -150,6 +168,9 @@ function formatParamsBadge(model: ModelPreset): string {
     model.totalParamsB >= 10
       ? `${round1(model.totalParamsB)}B`
       : `${model.totalParamsB.toFixed(1)}B`;
+  if (model.sparseTableParamsB) {
+    return `${model.totalParamsB}B stored incl. ${model.sparseTableParamsB}B lookup table · ${model.activeParamsB}B active`;
+  }
   if (model.isMoE) {
     const active =
       model.activeParamsB >= 10
@@ -361,7 +382,7 @@ export function Mode2CatalogRankerView({
 
   const activeEntries =
     activeTab === 'vram' ? filterAndSortEntries.vram : filterAndSortEntries.streaming;
-  const visibleEntries = isFiltering ? activeEntries : activeEntries.slice(0, visibleLimit);
+  const visibleEntries = activeEntries.slice(0, visibleLimit);
   const remainingCount = Math.max(0, activeEntries.length - visibleEntries.length);
 
   // Resolve highlighted external HF repo outcome across both buckets (or unrunnable)
@@ -531,28 +552,35 @@ export function Mode2CatalogRankerView({
       ? 'Fits in unified memory'
       : 'Fits in VRAM';
 
-  const rigSummaryText = rankResult.topology.isCpuOnlyRig
-    ? `${round1(rankResult.topology.usableHostRamGB)} GB usable host RAM (${round1(rankResult.topology.effectiveHostRamBwGBs)} GB/s)`
-    : `${round1(rankResult.topology.totalUsableVramGB)} GB usable ${rankResult.topology.isUnifiedRig ? 'unified memory' : 'VRAM'} + ${round1(rankResult.topology.usableHostRamGB)} GB usable RAM`;
+  const rigSummaryText = topology.isCpuOnlyRig
+    ? `${round1(topology.usableHostRamGB)} GiB usable RAM · ${round1(topology.effectiveHostRamBwGBs)} GB/s`
+    : topology.isUnifiedRig
+      ? `${round1(topology.totalUsableVramGB)} GiB usable unified memory`
+      : `${round1(topology.totalUsableVramGB)} GiB usable VRAM · ${round1(topology.usableHostRamGB)} GiB usable RAM`;
 
   const activeRigHeadline =
     rig.label ??
     (topology.isCpuOnlyRig
-      ? `${topology.cpuFamily.shortLabel} (${Math.round(rig.hostRamGB)} GB RAM)`
+      ? `${topology.cpuFamily.shortLabel} (${Math.round(rig.hostRamGB)} GiB RAM)`
       : topology.activeGpuSlots.length > 0
         ? `${topology.activeGpuSlots.map((s) => s.gpu.shortName).join(' + ')}`
         : topology.cpuFamily.shortLabel);
 
   return (
-    <section className="flex flex-col gap-4" aria-label="Visual Model Compatibility Bench">
+    <section className="tw-catalog" aria-label="Visual Model Compatibility Bench">
       <div className="tw-between tw-rank-title">
-        <div>
-          <h2>{activeRigHeadline}</h2>
+        <details className="tw-catalog-rig">
+          <summary>
+            {activeRigHeadline} · {formatContextLabel(evalContext)} target
+          </summary>
           <p className="tw-note">
-            {rigSummaryText} · {topology.storageSpec.shortLabel} · {formatContextLabel(evalContext)}{' '}
-            context
+            {rigSummaryText} · {topology.storageSpec.shortLabel}
           </p>
-        </div>
+          <p className="tw-note">
+            {rankResult.totalEvaluated} evaluated · {rankResult.unrunnableCount} without a fit.
+            Models use up to their own context limit.
+          </p>
+        </details>
         <button type="button" className="tw-action tw-bordered" onClick={onEditRigOnWorkbench}>
           Edit hardware
         </button>
@@ -566,7 +594,7 @@ export function Mode2CatalogRankerView({
           }
         }}
       >
-        <summary>Test a Hugging Face model or GGUF file</summary>
+        <summary>Test a Hugging Face model or GGUF</summary>
         {/* Inline External Hugging Face Repo Tester */}
         <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-3.5 shadow-xs backdrop-blur-xl sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -619,7 +647,7 @@ export function Mode2CatalogRankerView({
             <button
               type="submit"
               disabled={hfLoading}
-              className="min-h-[40px] shrink-0 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              className="min-h-[40px] shrink-0 cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-4 py-2 text-xs font-semibold text-[var(--tw-control)] transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
               {hfLoading ? 'Fetching Repo...' : 'Test Repo on Rig'}
             </button>
@@ -689,7 +717,7 @@ export function Mode2CatalogRankerView({
                   type="button"
                   disabled={hfLoading}
                   onClick={() => void handleParsePastedJson()}
-                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3.5 py-1 text-xs font-semibold text-[var(--tw-control)] hover:underline disabled:opacity-60"
                 >
                   {hfLoading ? 'Parsing...' : 'Parse and Rank'}
                 </button>
@@ -721,7 +749,7 @@ export function Mode2CatalogRankerView({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white">
+                    <span className="rounded bg-[var(--tw-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--tw-control)]">
                       {highlightedExternal.record.customSpec.localOnly
                         ? 'Local config'
                         : 'HF Tested'}
@@ -756,16 +784,21 @@ export function Mode2CatalogRankerView({
                       </span>
                       <span className="font-mono text-[var(--color-text-muted)]">
                         {highlightedExternal.entry.bestRecipe.simulation.engine.shortLabel} (
-                        {highlightedExternal.entry.bestRecipe.simulation.effectiveQuantLabel})
+                        {highlightedExternal.entry.bestRecipe.simulation.effectiveQuantLabel}) ·{' '}
+                        {formatContextLabel(
+                          highlightedExternal.entry.bestRecipe.simulation.config.contextLength,
+                        )}{' '}
+                        context
                       </span>
                       <span className="font-mono text-[var(--color-text-muted)]">
-                        VRAM{' '}
-                        {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)} GB
-                        {highlightedExternal.entry.hostUsedGB > 0.05
-                          ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GB`
+                        {memoryPool(topology)}{' '}
+                        {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)}{' '}
+                        GiB
+                        {!topology.isCpuOnlyRig && highlightedExternal.entry.hostUsedGB > 0.05
+                          ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GiB`
                           : ''}
                         {highlightedExternal.entry.ssdSpillGB > 0.05
-                          ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GB`
+                          ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GiB`
                           : ''}
                       </span>
                     </div>
@@ -773,7 +806,7 @@ export function Mode2CatalogRankerView({
                     <p className="mt-1.5 text-xs text-[var(--color-text)]">
                       {highlightedExternal.record.model.gguf
                         ? 'No eligible llama.cpp setup was found for this GGUF. Load it onto the bench to check the hardware and context.'
-                        : `Cannot fit this rig (${rigSummaryText}) even with compact quantization and RAM/SSD streaming at ${formatContextLabel(evalContext)} context. Open in Mode 1 for exact OOM breakdown and upgrade suggestions.`}
+                        : `Cannot fit this rig (${rigSummaryText}) even with compact quantization and RAM/SSD streaming at ${formatContextLabel(evalContext)} context. Open in Lab to inspect the memory limits.`}
                     </p>
                   )}
 
@@ -805,11 +838,14 @@ export function Mode2CatalogRankerView({
                       onSelectModelForMode1(
                         highlightedExternal.record.model,
                         highlightedExternal.record.customSpec,
+                        highlightedExternal.entry
+                          ? evaluationFor(highlightedExternal.entry)
+                          : undefined,
                       )
                     }
-                    className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3 py-1 text-xs font-semibold text-[var(--tw-control)] transition-colors hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                   >
-                    Open in Lab -&gt;
+                    Open in Lab
                   </button>
                   <button
                     type="button"
@@ -825,99 +861,85 @@ export function Mode2CatalogRankerView({
           )}
         </div>
       </details>
-      {/* Disjoint 2-Tab Partition Header + Excluded Count */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div
-          role="tablist"
-          aria-label="Model fit categories"
-          onKeyDown={(e) => {
-            if (!['ArrowLeft', 'ArrowRight', 'End', 'Home'].includes(e.key)) return;
-            e.preventDefault();
-            const first = e.key === 'Home' || (e.key !== 'End' && activeTab !== 'vram');
-            const target = document.getElementById(first ? vramTabId : streamTabId);
-            target?.click();
-            target?.focus();
+      <div
+        role="tablist"
+        aria-label="Model fit categories"
+        onKeyDown={(e) => {
+          if (!['ArrowLeft', 'ArrowRight', 'End', 'Home'].includes(e.key)) return;
+          e.preventDefault();
+          const first = e.key === 'Home' || (e.key !== 'End' && activeTab !== 'vram');
+          const target = document.getElementById(first ? vramTabId : streamTabId);
+          target?.click();
+          target?.focus();
+        }}
+        className="tw-catalog-tabs"
+      >
+        <button
+          id={vramTabId}
+          type="button"
+          role="tab"
+          tabIndex={activeTab === 'vram' ? 0 : -1}
+          aria-selected={activeTab === 'vram'}
+          aria-controls={panelId}
+          onClick={() => {
+            setActiveTab('vram');
+            setVisibleLimit(PAGE_STEP);
           }}
-          className="grid grid-cols-1 gap-2 sm:inline-flex sm:flex-wrap"
+          className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-[var(--radius-md)] border px-3.5 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
+            activeTab === 'vram'
+              ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
+              : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
+          }`}
         >
-          <button
-            id={vramTabId}
-            type="button"
-            role="tab"
-            tabIndex={activeTab === 'vram' ? 0 : -1}
-            aria-selected={activeTab === 'vram'}
-            aria-controls={panelId}
-            onClick={() => {
-              setActiveTab('vram');
-              setVisibleLimit(PAGE_STEP);
-            }}
-            className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-[var(--radius-md)] border px-3.5 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
+          <span>{vramTabLabel}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
               activeTab === 'vram'
-                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
+                ? 'bg-transparent text-inherit'
+                : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
             }`}
           >
-            <span>{vramTabLabel}</span>
-            <span
-              className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                activeTab === 'vram'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-              }`}
-            >
-              {isFiltering
-                ? `${filterAndSortEntries.vram.length}/${rankResult.fitsInVram.length}`
-                : rankResult.fitsInVram.length}
-            </span>
-          </button>
+            {isFiltering
+              ? `${filterAndSortEntries.vram.length}/${rankResult.fitsInVram.length}`
+              : rankResult.fitsInVram.length}
+          </span>
+        </button>
 
-          <button
-            id={streamTabId}
-            type="button"
-            role="tab"
-            tabIndex={activeTab === 'streaming' ? 0 : -1}
-            aria-selected={activeTab === 'streaming'}
-            aria-controls={panelId}
-            onClick={() => {
-              setActiveTab('streaming');
-              setVisibleLimit(PAGE_STEP);
-            }}
-            className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-[var(--radius-md)] border px-3.5 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
+        <button
+          id={streamTabId}
+          type="button"
+          role="tab"
+          tabIndex={activeTab === 'streaming' ? 0 : -1}
+          aria-selected={activeTab === 'streaming'}
+          aria-controls={panelId}
+          onClick={() => {
+            setActiveTab('streaming');
+            setVisibleLimit(PAGE_STEP);
+          }}
+          className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-[var(--radius-md)] border px-3.5 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
+            activeTab === 'streaming'
+              ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-[var(--tw-control)]'
+              : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-domain-5)]'
+          }`}
+        >
+          <span>RAM or SSD streaming</span>
+          <span
+            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
               activeTab === 'streaming'
-                ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-white'
-                : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-domain-5)]'
+                ? 'bg-transparent text-inherit'
+                : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
             }`}
           >
-            <span>Needs RAM or SSD streaming</span>
-            <span
-              className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                activeTab === 'streaming'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-              }`}
-            >
-              {isFiltering
-                ? `${filterAndSortEntries.streaming.length}/${rankResult.unlockedByStreaming.length}`
-                : rankResult.unlockedByStreaming.length}
-            </span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 font-mono text-[11px] text-[var(--color-text-muted)] tabular-nums">
-            <span className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
-            {rankResult.unrunnableCount} excluded (cannot fit rig)
+            {isFiltering
+              ? `${filterAndSortEntries.streaming.length}/${rankResult.unlockedByStreaming.length}`
+              : rankResult.unlockedByStreaming.length}
           </span>
-          <span className="font-mono text-[11px] text-[var(--color-text-subtle)] tabular-nums">
-            {rankResult.totalEvaluated} evaluated at {formatContextLabel(evalContext)}
-          </span>
-        </div>
+        </button>
       </div>
 
-      {/* Crisp Filter & Search Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-3.5 shadow-xs backdrop-blur-xl">
+      <div className="tw-catalog-filter">
         {/* Search + Sort Row */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="tw-catalog-sort">
           <div className="relative min-w-0 flex-1">
             <label htmlFor={searchId} className="sr-only">
               Search ranked models by name, family, or engine
@@ -927,7 +949,7 @@ export function Mode2CatalogRankerView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Filter ${rankResult.totalEvaluated} models (e.g. Qwen, Gemma 4, DeepSeek, Llama, MLX, NVFP4)...`}
+              placeholder="Search models"
               className="min-h-[38px] w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
             />
           </div>
@@ -945,21 +967,11 @@ export function Mode2CatalogRankerView({
               onChange={(e) => setSortKey(e.target.value as SortKey)}
               className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
             >
-              <option value="utility">Utility Score</option>
-              <option value="speed">Decode Speed (tok/s)</option>
-              <option value="context">Max Context</option>
-              <option value="size">Total Parameters</option>
+              <option value="utility">Utility</option>
+              <option value="speed">Speed</option>
+              <option value="context">Max context</option>
+              <option value="size">Parameters</option>
             </select>
-
-            {isFiltering && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="min-h-[38px] shrink-0 cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-              >
-                Reset
-              </button>
-            )}
           </div>
         </div>
 
@@ -988,7 +1000,7 @@ export function Mode2CatalogRankerView({
                   onClick={() => setUseCaseFilter(chip.id)}
                   className={`min-h-[30px] cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                     active
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                      ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
                       : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                   }`}
                 >
@@ -1045,6 +1057,7 @@ export function Mode2CatalogRankerView({
                     key={chip.value}
                     type="button"
                     aria-pressed={active}
+                    aria-label={`${label}, ${(chip.value || targetContext).toLocaleString('en-US')} tokens`}
                     onClick={() => setMinContext(chip.value)}
                     className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                       active
@@ -1061,22 +1074,15 @@ export function Mode2CatalogRankerView({
         </details>
       </div>
 
-      {/* Live Status Strip */}
-      <div
-        aria-live="polite"
-        className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-[var(--color-text-muted)]"
-      >
-        <span>
-          Showing{' '}
-          <strong className="font-mono text-[var(--color-text)]">{visibleEntries.length}</strong> of{' '}
-          <strong className="font-mono text-[var(--color-text)]">{activeEntries.length}</strong>{' '}
-          {activeTab === 'vram' ? 'resident models' : 'RAM / SSD streamed models'} on{' '}
-          <span className="font-mono text-[var(--color-text)]">{rigSummaryText}</span>.
+      <div className="tw-catalog-status">
+        <span role="status">
+          {visibleEntries.length} of {activeEntries.length} models · Estimated speed
+          {batchSize > 1 ? ' per user' : ''}
         </span>
-        {activeTab === 'streaming' && (
-          <span className="text-[11px] text-[var(--color-text-subtle)]">
-            These setups move some weights to RAM or storage.
-          </span>
+        {isFiltering && (
+          <button type="button" onClick={clearAllFilters}>
+            Reset filters
+          </button>
         )}
       </div>
 
@@ -1089,21 +1095,23 @@ export function Mode2CatalogRankerView({
         {activeEntries.length === 0 ? (
           <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-6 text-center shadow-xs backdrop-blur-xl">
             <p className="text-sm font-semibold text-[var(--color-text)]">
-              No models match the current filters in this bucket.
+              No matching models in this group.
             </p>
             <p className="mx-auto mt-1 max-w-lg text-xs text-[var(--color-text-muted)]">
               {activeTab === 'vram' && filterAndSortEntries.streaming.length > 0
                 ? `${filterAndSortEntries.streaming.length} matching model${filterAndSortEntries.streaming.length === 1 ? '' : 's'} can run via RAM / SSD streaming on this rig.`
                 : activeTab === 'streaming' && filterAndSortEntries.vram.length > 0
                   ? `${filterAndSortEntries.vram.length} matching model${filterAndSortEntries.vram.length === 1 ? '' : 's'} already fit directly inside GPU VRAM / unified memory.`
-                  : 'Try relaxing the Min Speed, Min Context, or Use-Case filters above.'}
+                  : isFiltering
+                    ? 'Try a shorter search or clear the filters.'
+                    : 'Try a shorter context or fewer users in the Lab.'}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {activeTab === 'vram' && filterAndSortEntries.streaming.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setActiveTab('streaming')}
-                  className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-domain-5)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                  className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-domain-5)] px-3.5 py-1.5 text-xs font-semibold text-[var(--tw-control)] hover:opacity-90"
                 >
                   View {filterAndSortEntries.streaming.length} Streamed Models
                 </button>
@@ -1112,7 +1120,7 @@ export function Mode2CatalogRankerView({
                 <button
                   type="button"
                   onClick={() => setActiveTab('vram')}
-                  className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+                  className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--tw-control)] hover:underline"
                 >
                   View {filterAndSortEntries.vram.length} Resident Models
                 </button>
@@ -1151,7 +1159,7 @@ export function Mode2CatalogRankerView({
                       VRAM / RAM / SSD
                     </th>
                     <th scope="col" className="py-2.5 px-2.5 text-right">
-                      Max Ctx
+                      Tested / max context
                     </th>
                     <th scope="col" className="w-32 py-2.5 px-2.5">
                       Utility
@@ -1182,7 +1190,7 @@ export function Mode2CatalogRankerView({
                         <td className="max-w-[270px] py-3 px-2.5 align-top">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {record && (
-                              <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white">
+                              <span className="rounded bg-[var(--tw-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--tw-control)]">
                                 {record.customSpec.localOnly ? 'Local' : 'HF'}
                               </span>
                             )}
@@ -1256,23 +1264,31 @@ export function Mode2CatalogRankerView({
                         </td>
                         <td className="py-3 px-2.5 text-right align-top font-mono text-[11px] tabular-nums">
                           <div className="text-[var(--color-text)]">
-                            {sim.topology.isCpuOnlyRig ? 'RAM' : 'VRAM'}{' '}
-                            {round1(sim.totalVramUsedGB)} GB
+                            {memoryPool(sim.topology)} {round1(sim.totalVramUsedGB)} GiB
                           </div>
                           {!sim.topology.isCpuOnlyRig && (
                             <div className="mt-0.5 text-[var(--color-text-muted)]">
                               RAM{' '}
-                              {entry.hostUsedGB > 0.05 ? `${round1(entry.hostUsedGB)} GB` : '0 GB'}
+                              {entry.hostUsedGB > 0.05
+                                ? `${round1(entry.hostUsedGB)} GiB`
+                                : '0 GiB'}
                             </div>
                           )}
                           {entry.ssdSpillGB > 0.05 && (
                             <div className="mt-0.5 text-[var(--color-domain-5)]">
-                              SSD {round1(entry.ssdSpillGB)} GB
+                              SSD {round1(entry.ssdSpillGB)} GiB
                             </div>
                           )}
                         </td>
                         <td className="py-3 px-2.5 text-right align-top font-mono text-xs font-semibold text-[var(--color-text)] tabular-nums">
-                          {formatContextLabel(sim.maxSafeContextTokens)}
+                          <span
+                            title={sim.config.contextLength.toLocaleString('en-US') + ' tokens'}
+                          >
+                            {formatContextLabel(sim.config.contextLength)}
+                          </span>
+                          <span className="block font-normal text-[var(--color-text-muted)]">
+                            {formatContextLabel(sim.maxSafeContextTokens)} max
+                          </span>
                         </td>
                         <td className="py-3 px-2.5 align-top">
                           <div className="flex items-center justify-between font-mono text-xs tabular-nums">
@@ -1298,10 +1314,17 @@ export function Mode2CatalogRankerView({
                         <td className="py-3 pl-2.5 pr-3.5 text-right align-top">
                           <button
                             type="button"
-                            onClick={() => onSelectModelForMode1(entry.model, record?.customSpec)}
-                            className="min-h-[34px] cursor-pointer whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                            aria-label={`Open in Lab, ${entry.model.name}, ${sim.config.contextLength.toLocaleString('en-US')} tokens`}
+                            onClick={() =>
+                              onSelectModelForMode1(
+                                entry.model,
+                                record?.customSpec,
+                                evaluationFor(entry),
+                              )
+                            }
+                            className="min-h-[34px] cursor-pointer whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                           >
-                            Open in Lab -&gt;
+                            Open in Lab
                           </button>
                         </td>
                       </tr>
@@ -1311,157 +1334,106 @@ export function Mode2CatalogRankerView({
               </table>
             </div>
 
-            {/* Mobile & Tablet Clean Stacked Cards (< lg, zero horizontal overflow at 390px) */}
-            <div className="flex flex-col gap-3 lg:hidden">
+            <ol className="tw-catalog-rows lg:hidden" aria-label="Ranked models">
               {visibleEntries.map((entry, idx) => {
                 const sim = entry.bestRecipe.simulation;
-                const tier = formatTierMeta(entry.model.capabilityTier);
-                const specTag = formatSpecBadge(entry);
                 const record = recordsById.get(entry.model.id);
-                const isHighlighted = entry.model.id === highlightedExternalId;
-
+                const specTag = formatSpecBadge(entry);
                 return (
-                  <article
+                  <li
                     key={entry.model.id}
-                    className={`flex flex-col gap-3 rounded-[var(--radius-lg)] border p-3.5 ${
-                      isHighlighted
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]/30'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)]'
-                    }`}
+                    data-highlighted={entry.model.id === highlightedExternalId}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-bold text-[var(--color-text-subtle)] tabular-nums">
-                            #{idx + 1}
-                          </span>
-                          {record && (
-                            <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white">
-                              {record.customSpec.localOnly ? 'Local' : 'HF'}
-                            </span>
-                          )}
-                          <h4 className="break-words text-sm font-semibold text-[var(--color-text)]">
-                            {entry.model.name}
-                          </h4>
-                          {record && (
-                            <bdi className="w-full break-all font-mono text-[11px]">
-                              {record.repoLabel}
-                            </bdi>
-                          )}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${tier.className}`}
-                          >
-                            {tier.label}
-                          </span>
-                          <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                            {formatParamsBadge(entry.model)}
-                          </span>
-                          {entry.model.useCases.slice(0, 3).map((uc) => (
-                            <span
-                              key={uc}
-                              className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-subtle)]"
-                            >
-                              {formatUseCaseLabel(uc)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 text-right">
-                        <div className="font-mono text-xs font-bold text-[var(--color-text)] tabular-nums">
-                          {entry.utilityScore.toFixed(1)}
-                          <span className="text-[10px] font-normal text-[var(--color-text-subtle)]">
-                            /100
-                          </span>
-                        </div>
-                        <div
-                          className="mt-1 h-1.5 w-14 overflow-hidden rounded-full bg-[var(--color-bg-overlay)]"
-                          aria-hidden="true"
-                        >
-                          <div
-                            className={`h-full rounded-full ${utilityBarColor(entry.utilityScore)}`}
-                            style={{ width: `${Math.max(4, Math.min(100, entry.utilityScore))}%` }}
-                          />
-                        </div>
-                      </div>
+                    <div className="tw-catalog-model">
+                      <h3>
+                        <span>{idx + 1}.</span> <bdi>{entry.model.name}</bdi>
+                      </h3>
+                      <strong>{formatTokPerSec(sim.estimatedTokPerSec)} tok/s</strong>
                     </div>
-
-                    {/* 2x2 Monospace Metrics Grid */}
-                    <div className="grid grid-cols-2 gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-2.5 font-mono text-xs tabular-nums">
-                      <div>
-                        <span className="block font-sans text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-                          Speed / TTFT
-                        </span>
-                        <span className={`font-bold ${speedColorClass(sim.estimatedTokPerSec)}`}>
-                          {formatTokPerSec(sim.estimatedTokPerSec)} tok/s
-                        </span>
-                        <span className="block text-[11px] text-[var(--color-text-subtle)]">
-                          TTFT {formatTtft(sim.ttftSeconds)}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="block font-sans text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-                          Engine &amp; Quant
-                        </span>
-                        <span className="block truncate font-semibold text-[var(--color-text)]">
-                          {sim.engine.shortLabel}
-                        </span>
-                        <span className="block text-[11px] text-[var(--color-text-muted)]">
-                          {sim.effectiveQuantLabel} | KV {sim.config.kvPrecisionId.toUpperCase()}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="block font-sans text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-                          Memory Split
-                        </span>
-                        <span className="block text-[11px] text-[var(--color-text)]">
-                          {sim.topology.isCpuOnlyRig ? 'RAM' : 'VRAM'} {round1(sim.totalVramUsedGB)}{' '}
-                          GB
-                        </span>
-                        {!sim.topology.isCpuOnlyRig && (
-                          <span className="block text-[11px] text-[var(--color-text-muted)]">
-                            RAM {round1(entry.hostUsedGB)} GB
-                            {entry.ssdSpillGB > 0.05 ? ` | SSD ${round1(entry.ssdSpillGB)} GB` : ''}
-                          </span>
+                    <p>
+                      {sim.engine.shortLabel} · {sim.effectiveQuantLabel} ·{' '}
+                      {sim.config.kvPrecisionId.toUpperCase()} KV ·{' '}
+                      {formatContextLabel(sim.config.contextLength)} context
+                    </p>
+                    <div className="tw-catalog-row-actions">
+                      <details>
+                        <summary>
+                          Details <span className="sr-only">for {entry.model.name}</span>
+                        </summary>
+                        {record && (
+                          <p>
+                            <bdi>{record.repoLabel}</bdi>
+                          </p>
                         )}
-                      </div>
-
-                      <div>
-                        <span className="block font-sans text-[10px] uppercase tracking-wider text-[var(--color-text-subtle)]">
-                          Max Context
-                        </span>
-                        <span className="block font-semibold text-[var(--color-text)]">
-                          {formatContextLabel(sim.maxSafeContextTokens)}
-                        </span>
-                        {specTag && (
-                          <span className="mt-0.5 inline-block text-[10px] font-semibold text-[var(--color-domain-4)]">
-                            +{specTag}
-                          </span>
-                        )}
-                      </div>
+                        <dl>
+                          <div>
+                            <dt>Memory</dt>
+                            <dd>
+                              {memoryPool(sim.topology)} {round1(sim.totalVramUsedGB)} GiB
+                              {entry.hostUsedGB > 0 &&
+                                !sim.topology.isCpuOnlyRig &&
+                                ` · RAM ${round1(entry.hostUsedGB)} GiB`}
+                              {entry.ssdSpillGB > 0 && ` · SSD ${round1(entry.ssdSpillGB)} GiB`}
+                            </dd>
+                          </div>
+                          {entry.streamingMethodLabel && (
+                            <div>
+                              <dt>Streaming</dt>
+                              <dd>{entry.streamingMethodLabel}</dd>
+                            </div>
+                          )}
+                          <div>
+                            <dt>First token</dt>
+                            <dd>{formatTtft(sim.ttftSeconds)}</dd>
+                          </div>
+                          <div>
+                            <dt>Max context</dt>
+                            <dd>{formatContextLabel(sim.maxSafeContextTokens)}</dd>
+                          </div>
+                          {specTag && (
+                            <div>
+                              <dt>Speculation</dt>
+                              <dd>{specTag}</dd>
+                            </div>
+                          )}
+                          <div>
+                            <dt>Utility</dt>
+                            <dd>
+                              {entry.utilityScore.toFixed(1)} / 100 ·{' '}
+                              {formatTierMeta(entry.model.capabilityTier).label}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Parameters</dt>
+                            <dd>{formatParamsBadge(entry.model)}</dd>
+                          </div>
+                          {entry.model.useCases.length > 0 && (
+                            <div>
+                              <dt>Use cases</dt>
+                              <dd>{entry.model.useCases.map(formatUseCaseLabel).join(', ')}</dd>
+                            </div>
+                          )}
+                        </dl>
+                      </details>
+                      <button
+                        type="button"
+                        className="tw-action tw-bordered"
+                        aria-label={`Open in Lab, ${entry.model.name}, ${sim.config.contextLength.toLocaleString('en-US')} tokens`}
+                        onClick={() =>
+                          onSelectModelForMode1(
+                            entry.model,
+                            record?.customSpec,
+                            evaluationFor(entry),
+                          )
+                        }
+                      >
+                        Open in Lab
+                      </button>
                     </div>
-
-                    {entry.streamingMethodLabel && (
-                      <p className="text-[11px] text-[var(--color-domain-5)]">
-                        Streaming path: {entry.streamingMethodLabel}
-                      </p>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => onSelectModelForMode1(entry.model, record?.customSpec)}
-                      className="min-h-[40px] w-full cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-2 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                    >
-                      Open in Lab -&gt;
-                    </button>
-                  </article>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
 
             {/* Progressive Pagination Footer */}
             {remainingCount > 0 && (
