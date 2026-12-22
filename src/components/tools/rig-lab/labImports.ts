@@ -28,13 +28,14 @@ export function updateImports(state: ImportSession, action: ImportAction): Impor
   const externalRecords = state.records;
   const { spec, detectedNotes } = action;
   const { gguf, hfRepoId } = spec;
+  const filename = gguf?.filename ?? spec.basalt?.filename;
   let id: string;
   let repoLabel: string;
   if (hfRepoId) {
     const revision = gguf?.revision ?? spec.hfRevision ?? 'main';
     const key = 'hf-custom:' + hfRepoId.toLowerCase() + '@' + encodeURIComponent(revision);
-    id = gguf ? key + '/' + gguf.filename : key;
-    repoLabel = hfRepoId + '@' + revision + (gguf ? ' / ' + gguf.filename : '');
+    id = filename ? key + '/' + filename : key;
+    repoLabel = hfRepoId + '@' + revision + (filename ? ' / ' + filename : '');
   } else {
     // Pasted configurations have no verified repository identity.
     const signature = JSON.stringify(spec);

@@ -3,12 +3,13 @@
 
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  formatContextLabel,
   MODEL_FAMILY_TABS,
   MODEL_PRESETS,
   type CustomModelSpec,
   type ModelPreset,
 } from '@lib/utils/llmVramEngine';
+import { contextName } from './labWorkflow';
+import { BASALT_REPO } from '@lib/utils/hfBasalt';
 import { validateHfRepoInput } from '@lib/utils/hfConfigParser';
 import { HfImportDialog } from '../HfImportDialog';
 import { ToolIcon } from '../ToolControls';
@@ -63,6 +64,7 @@ function findModels(imported: readonly ModelPreset[], query: string, family: str
         model.aliases,
         model.hfRepoId,
         model.gguf?.filename,
+        model.basalt?.filename,
         model.isMoE ? 'MoE' : 'Dense',
         parameters(model.totalParamsB),
         ...model.useCases,
@@ -87,8 +89,16 @@ export function DeskModels({
   const list = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(0);
   const trimmed = query.trim();
-  const source =
-    trimmed.startsWith('{') || (trimmed.includes('/') && validateHfRepoInput(trimmed).ok);
+  const basaltMatch =
+    !imported.some((model) => model.basalt) &&
+    !trimmed.includes('/') &&
+    /basalt/i.test(trimmed) &&
+    searchable(BASALT_REPO).includes(searchable(trimmed));
+  const source = basaltMatch
+    ? BASALT_REPO
+    : trimmed.startsWith('{') || (trimmed.includes('/') && validateHfRepoInput(trimmed).ok)
+      ? trimmed
+      : '';
   const rows = useMemo(
     () => (source ? [] : findModels(imported, trimmed, family)),
     [source, imported, trimmed, family],
@@ -115,7 +125,7 @@ export function DeskModels({
     }
     if (event.key === 'Enter' && index === undefined) {
       event.preventDefault();
-      if (source) setDraft(trimmed);
+      if (source) setDraft(source);
       else if (rows[0]) onSelect(rows[0].id);
       return;
     }
@@ -169,7 +179,7 @@ export function DeskModels({
             type="button"
             className="dm-action"
             aria-haspopup="dialog"
-            onClick={() => setDraft(trimmed.includes('/') || source ? trimmed : '')}
+            onClick={() => setDraft(source || (trimmed.includes('/') ? trimmed : ''))}
           >
             <ToolIcon name="download" />
             Load Hugging Face
@@ -222,11 +232,13 @@ export function DeskModels({
                     <small>
                       {local && 'Imported · '}
                       {parameters(model.totalParamsB)} {model.isMoE ? 'MoE' : 'dense'} ·{' '}
-                      {formatContextLabel(model.maxContext)} context
+                      {contextName(model.maxContext)} context
                     </small>
                     {local && (model.gguf || model.hfRepoId) && (
                       <small className="dm-source">
-                        <bdi>{model.gguf?.filename ?? model.hfRepoId}</bdi>
+                        <bdi>
+                          {model.gguf?.filename ?? model.basalt?.filename ?? model.hfRepoId}
+                        </bdi>
                       </small>
                     )}
                   </span>
@@ -238,7 +250,11 @@ export function DeskModels({
         </>
       ) : (
         <div className="dm-empty" role="status">
-          {source ? (
+          {basaltMatch ? (
+            <button className="dm-action" type="button" onClick={() => setDraft(BASALT_REPO)}>
+              <ToolIcon name="download" /> Import Qwen4 35B-A3B Basalt · NVFP4 or MXFP8
+            </button>
+          ) : source ? (
             <>
               Choose <strong>Load Hugging Face</strong> to review this{' '}
               {trimmed.startsWith('{') ? 'configuration' : 'repository or file'}.
@@ -262,6 +278,7 @@ export function DeskModels({
       )}
       {draft !== null && (
         <HfImportDialog
+          lab
           initial={draft}
           close={() => setDraft(null)}
           apply={({ spec, detectedNotes }) => {

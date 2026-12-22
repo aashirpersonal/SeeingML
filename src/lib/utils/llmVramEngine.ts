@@ -244,7 +244,8 @@ export interface CustomModelSpec {
   readonly name: string;
   readonly hfRepoId?: string;
   readonly hfRevision?: string;
-  readonly sourceKind?: 'hub-config' | 'pasted-config' | 'edited' | 'gguf';
+  readonly sourceKind?: 'hub-config' | 'pasted-config' | 'edited' | 'gguf' | 'basalt';
+  readonly basalt?: import('./hfBasalt').BasaltInventory;
   readonly gguf?: import('../inference/ggufModel').GgufInventory;
   readonly localOnly?: boolean;
   readonly totalParamsB: number;
@@ -1194,6 +1195,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     hfRevision: custom.hfRevision,
     sourceKind: custom.sourceKind,
     gguf: custom.gguf,
+    basalt: custom.basalt,
     totalParamsB: custom.gguf ? totalParamsB : round2(totalParamsB),
     activeParamsB: custom.gguf ? activeParamsB : round2(activeParamsB),
     isMoE,
@@ -1244,7 +1246,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     activeRoutedParamsB: custom.activeRoutedParamsB,
     mtpHeads: custom.mtpHeads ?? 0,
     mtpParamsB: custom.mtpParamsB,
-    supportsDflash: false,
+    supportsDflash: !!custom.basalt,
     useCases: custom.isVision
       ? custom.isAudio
         ? (['general', 'vision', 'audio'] as const)
@@ -1265,7 +1267,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     releaseYear: 2026,
     releaseStatus: 'stable',
     licenseTier: 'open_weight',
-    defaultContext: Math.min(16384, maxContext),
+    defaultContext: Math.min(custom.basalt ? 8192 : 16384, maxContext),
     maxContext,
     architectureNote: `${isMoE ? `MoE ${round1(activeParamsB)}B active` : `Dense${plePart}`} · ${layers}L · ${numHeads}Q/${numKvHeads}KV (d=${headDim}) · ${custom.attentionType.toUpperCase()}${hybridPart}${swaPart}`,
   };

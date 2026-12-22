@@ -24,7 +24,7 @@ export function buildTuneChoices(rig: RigSpec, base: RigSimulationResult, option
     group.push(label);
     unavailable.set(reason, group);
   };
-  if (!model.gguf) {
+  if (!model.gguf && !model.basalt) {
     for (const id of formats) {
       const sim = simulateTunedRun(rig, model, base, { ...options, pinnedQuantId: id });
       if (!sim.engineCompatible) {
@@ -45,7 +45,7 @@ export function buildTuneChoices(rig: RigSpec, base: RigSimulationResult, option
       block(format.shortLabel, issue);
     }
   }
-  const cache = getAllowedKvPrecisionsForEngineOnRig(topology, engine).filter((id) => {
+  const cache = getAllowedKvPrecisionsForEngineOnRig(topology, engine, model).filter((id) => {
     const issue =
       id === 'fp8' && !base.usedPrecision.supportsFp8
         ? 'FP8 cache support is unverified on the participating devices.'

@@ -71,7 +71,7 @@ export function groupRankedModels(result: Mode2RankResult) {
 
 // An architecture import or a capacity estimate has no grounded throughput figure.
 export function canShowSpeed(model: ModelPreset, capacityOnly: boolean) {
-  return !capacityOnly && (!model.sourceKind || !!model.gguf);
+  return !capacityOnly && (!model.sourceKind || !!model.gguf || !!model.basalt);
 }
 
 export interface CatalogPreferences {

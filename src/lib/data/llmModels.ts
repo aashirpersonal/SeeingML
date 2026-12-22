@@ -32,7 +32,8 @@ export interface ModelPreset {
   readonly aliases?: string;
   readonly hfRepoId?: string;
   readonly hfRevision?: string;
-  readonly sourceKind?: 'hub-config' | 'pasted-config' | 'edited' | 'gguf';
+  readonly sourceKind?: 'hub-config' | 'pasted-config' | 'edited' | 'gguf' | 'basalt';
+  readonly basalt?: import('../utils/hfBasalt').BasaltInventory;
   readonly gguf?: import('../inference/ggufModel').GgufInventory;
   readonly ollamaTag?: string;
   readonly totalParamsB: number;

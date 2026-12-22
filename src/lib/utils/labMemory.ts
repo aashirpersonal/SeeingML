@@ -2,6 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { isQwenBasalt } from './rigBasalt';
 import { round2 } from './llmVramEngine';
 import type { RigSimulationResult } from './rigPhysicsEngine';
 
@@ -10,7 +11,8 @@ export type LabMemoryPreference = 'device' | 'ram' | 'ssd';
 
 export function getRamOffloadGB(sim: RigSimulationResult): number {
   if (sim.topology.isCpuOnlyRig || sim.topology.isUnifiedRig) return 0;
-  if (sim.resolvedOffloadMode === 'cpu_only') return round2(sim.requiredHostRamGB);
+  if (sim.resolvedOffloadMode === 'cpu_only' || isQwenBasalt(sim.model, sim.engine.id))
+    return round2(sim.requiredHostRamGB);
   // Expert spill is already counted on SSD. Match classifyRigPlacement's RAM total.
   const expertsInRam = Math.max(0, sim.coldExpertsGB - sim.nvmeExpertSpillGB);
   return round2(expertsInRam + sim.ramResidentTableGB + sim.ramStreamedKvGB);

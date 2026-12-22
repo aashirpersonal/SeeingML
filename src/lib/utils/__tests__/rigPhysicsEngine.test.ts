@@ -526,9 +526,9 @@ test('6. Blackwell RTX 5090 verifies Basalt NVFP4 + MTP/DFlash2; Apple M4/M5 Max
   assert.equal(bOff.usedPrecision.supportsNvfp4, true);
   assert.ok(bMtp.estimatedTokPerSec > bOff.estimatedTokPerSec * 1.35);
   assert.ok(bDflash2.estimatedTokPerSec > bMtp.estimatedTokPerSec);
-  assert.ok(bMtp.runCommand.includes('basalt serve') && bMtp.runCommand.includes('--mtp --spec'));
+  assert.ok(bMtp.runCommand.includes('basalt serve') && bMtp.runCommand.includes('--drafter mtp --spec'));
   assert.ok(bMtp.runCommand.includes('--ple-io ram'));
-  assert.ok(bDflash2.runCommand.includes('--dflash2 --spec'));
+  assert.ok(bDflash2.runCommand.includes('--drafter dflash2 --spec'));
 
   // Basalt must be marked ineligible on non-Blackwell RTX 4090
   const top4090 = resolveRigTopology({ ...rig5090, gpus: [{ gpuId: 'rtx-4090-24' }] });
@@ -626,7 +626,7 @@ test('7. REAL-HARDWARE MTP CALIBRATION #1: Qwen4-35B-A3B NVFP4 on RTX 5060 Ti 16
   assert.equal(res.status, 'fit');
   assert.equal(res.resolvedOffloadMode, 'moe_cache');
   assert.equal(res.nvmeExpertSpillGB, 0);
-  assert.ok(res.mtpHeadVramGB >= 0.9 && res.mtpHeadVramGB <= 1.4);
+  assert.equal(res.mtpHeadVramGB, 0.26); // Packaged MTP sections including the three HC pairs
 
   // Calibrated real-hardware assertion: ~80-100 tok/s/stream (~320-400 tok/s aggregate across Batch 4)
   assert.ok(
@@ -642,7 +642,7 @@ test('7. REAL-HARDWARE MTP CALIBRATION #1: Qwen4-35B-A3B NVFP4 on RTX 5060 Ti 16
     `Realistic MTP multiplier on 16GB MoE streaming Batch 4 should be 1.2x-2.2x, got ${res.speculative.netMultiplier}x`,
   );
   assert.ok(res.runCommand.includes('--ple-io ram'));
-  assert.ok(res.runCommand.includes('--mtp --spec 4'));
+  assert.ok(res.runCommand.includes('--drafter mtp --spec 4'));
 
   // Verify Windows WDDM variant also stays in calibrated envelope
   const resWin = simulateRigRun(
@@ -1238,7 +1238,7 @@ test('14. Verifier regression: fast-subset CLI emits valid vendor-local device I
 
 // ─── Test 15: Verifier Regression - Preserve nvmeTableGB on Unified SSD Table Offload ─
 
-test('15. Verifier regression: unified rig SSD sparse-table offload preserves nvmeTableGB and emits --ple-io ssd on Basalt', () => {
+test('15. Verifier regression: unified rig SSD sparse-table offload preserves nvmeTableGB and emits --ple-io direct on Basalt', () => {
   const qwen4 = getModel('qwen-4-35b-a3b');
   const macMini24: RigSpec = {
     osEnv: 'macos_metal',
@@ -1263,7 +1263,7 @@ test('15. Verifier regression: unified rig SSD sparse-table offload preserves nv
   );
   assert.ok(resMac.runCommand.includes('--load-mode dio --lazy-mode on'));
 
-  // Unified Blackwell (DGX Spark) with offloadTables: true must preserve nvmeTableGB and emit --ple-io ssd on Basalt
+  // Unified Blackwell (DGX Spark) with offloadTables: true must preserve nvmeTableGB and emit --ple-io direct on Basalt
   const sparkRig: RigSpec = {
     osEnv: 'linux_headless',
     cpuFamilyId: 'modern_standard',
@@ -1278,9 +1278,9 @@ test('15. Verifier regression: unified rig SSD sparse-table offload preserves nv
     contextLength: 32768,
     offloadTables: true,
   });
-  assert.ok(resSpark.ssdOffloadedTableGB > 15);
+  assert.ok(Math.abs(resSpark.ssdOffloadedTableGB - 10.73) < 0.01);
   assert.equal(resSpark.nvmeTableGB, resSpark.ssdOffloadedTableGB);
-  assert.ok(resSpark.runCommand.includes('--ple-io ssd'));
+  assert.ok(resSpark.runCommand.includes('--ple-io direct'));
 });
 
 // ─── Test 16: Sparse Lookup Table Placement & Speculative Latency Reconciliation ───
@@ -1297,7 +1297,7 @@ test('16. Qwen4 35B-A3B on RTX 5090 + 32 GB DDR5 classifies as Fits in VRAM (+ R
 
   const sim = simulateRigRun(rig5090, qwen4, {
     engineId: 'basalt',
-    quantId: 'mxfp4',
+    quantId: 'nvfp4',
     kvPrecisionId: 'q4',
     contextLength: 16384,
     offloadMode: 'auto',
@@ -1308,7 +1308,7 @@ test('16. Qwen4 35B-A3B on RTX 5090 + 32 GB DDR5 classifies as Fits in VRAM (+ R
   const placement = classifyRigPlacement(sim);
   assert.equal(sim.resolvedOffloadMode, 'vram_only');
   assert.equal(sim.coldExpertsGB, 0);
-  assert.ok(sim.ramResidentTableGB > 15, `Expected ~19.1 GB N-gram table in RAM, got ${sim.ramResidentTableGB}`);
+  assert.equal(sim.ramResidentTableGB, 10.73); // IQ4_NL table in the published pack
   assert.equal(placement.kind, 'vram_plus_ram_table');
   assert.equal(placement.badgeLabel, 'Fits in VRAM (+ RAM Lookup Table)');
   assert.equal(placement.isCoreInVram, true);

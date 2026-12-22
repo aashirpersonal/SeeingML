@@ -58,7 +58,6 @@ import {
 import {
   DEFAULT_CALCULATOR_STATE,
   MODEL_PRESETS,
-  formatContextLabel,
   getLabQuantFormat,
   resolveModel,
   type CustomModelSpec,
@@ -440,7 +439,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   );
 
   const capacity = capacityOnly(rig);
-  const memoryOnly = capacity || (selectedModelId === 'custom' && !resolvedModel.gguf);
+  const memoryOnly =
+    capacity || (selectedModelId === 'custom' && !resolvedModel.gguf && !resolvedModel.basalt);
   const selectedRecipeRole: RecipeRole =
     (capacity || (activeMode === 'optimize' && memoryOnly)) && priority !== 'max_context'
       ? 'best_quality'
@@ -1015,8 +1015,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         return {
           context,
           users,
-          label:
-            'Try Auto at ' + formatContextLabel(context) + (users !== batchSize ? ' · 1 user' : ''),
+          label: 'Try Auto at ' + contextName(context) + (users !== batchSize ? ' · 1 user' : ''),
         };
       }
       if (batchSize === 1) break;
@@ -1515,6 +1514,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
             </div>
             {fits ? (
               <ResultMetrics
+                hasComparison={runtimeComparisonRows.some(
+                  (row) => row.fits && row.bestSimulation && row.engine.id !== activeSim.engine.id,
+                )}
                 sim={activeSim}
                 memoryOnly={memoryOnly}
                 capacity={capacity}
@@ -1530,6 +1532,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
             )}
             {isLocal && (
               <p className="ds-note">
+                {resolvedModel.basalt && (
+                  <>
+                    <bdi>{resolvedModel.basalt.filename}</bdi> ·{' '}
+                  </>
+                )}
                 {gguf ? 'GGUF · ' + gguf.filename + ' · ' : ''}Imported models stay local. Sharing
                 is off.
               </p>
@@ -1584,7 +1591,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                 <span className="rl-manual">{activeSim.engine.shortLabel} selected</span>
               ) : (
                 <span>
-                  {formatContextLabel(Math.min(targetContext, resolvedModel.maxContext))}{' '}
+                  {contextName(Math.min(targetContext, resolvedModel.maxContext))}{' '}
                   {batchSize > 1 ? 'per user' : 'context'} · {batchSize}{' '}
                   {batchSize > 1 ? 'users' : 'user'}
                 </span>
@@ -1898,7 +1905,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                 {[
                   ...new Set([
                     ...contextOptions(
-                      modelChosen && test ? resolvedModel.maxContext : 131072,
+                      modelChosen && test ? resolvedModel.maxContext : 2097152,
                       targetContext,
                     ),
                     targetContext,
@@ -2011,8 +2018,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                   <div className="tw-surface lw-choose lw-content">
                     <h2>Choose a model with speed estimates</h2>
                     <p className="tw-note">
-                      An architecture import can estimate memory. Rent vs. buy needs a catalog model
-                      or specific GGUF file to check your speed requirement.
+                      Rent vs. buy needs a catalog model or specific GGUF file to check your speed
+                      requirement.
                     </p>
                     {modelPicker}
                   </div>

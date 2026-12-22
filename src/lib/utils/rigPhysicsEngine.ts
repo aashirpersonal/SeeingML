@@ -6,6 +6,7 @@
 // Zero React or DOM imports so Node SSR, tests, and browser hydration stay identical.
 // Reuses every Phase 0 catalog & weight/KV/Zipfian primitive from llmVramEngine.ts as single source of truth.
 
+import { basaltCacheBytes, basaltIssue, basaltPack, isQwenBasalt, qwenBasaltLaunch } from './rigBasalt';
 import { platformDeviceIssue } from './rigPlatform';
 import {
   deviceBudget,
@@ -467,7 +468,14 @@ function defaultHostLinkForSlot(gpu: GpuPreset, hostPcieGen: 3 | 4 | 5): HostLin
 // ─── LabQuantId Weight Bucket Sizing (Single Source of Truth) ─────────────────
 
 // Both tools share the same parameter partition and format-specific storage rules.
-export const computeLabWeightBuckets = computeInferenceWeightBuckets;
+export function computeLabWeightBuckets(
+  model: ModelPreset,
+  quant: LabQuantId,
+  engine?: InferenceEngineId,
+): WeightBuckets {
+  const pack = engine && basaltPack(model, engine, quant);
+  return pack ? computeInferenceWeightBuckets(pack, 'native') : computeInferenceWeightBuckets(model, quant);
+}
 
 // ─── Precision Intersection & Engine Eligibility ──────────────────────────────
 
@@ -1081,6 +1089,10 @@ interface PackedPlacement {
   readonly effectiveHarmonicBwGiBs: number;
 }
 
+function byGpuSpeed(a: ResolvedGpuSlot, b: ResolvedGpuSlot) {
+  return b.bandwidthGBs - a.bandwidthGBs || b.usableVramGB - a.usableVramGB || a.slotIndex - b.slotIndex;
+}
+
 /**
  * Fastest-GPU-first greedy packing with fast-subset dominance rule.
  * - Sorts GPUs descending by effective bandwidth (preserving original slotIndex for --tensor-split).
@@ -1097,6 +1109,7 @@ function packWorkloadFastestFirst(
   forceAllGpus: boolean,
   isTensorParallelCandidate: boolean,
   backendDecodeEfficiency: number,
+  participants: readonly ResolvedGpuSlot[] = allActiveSlots,
 ): PackedPlacement {
   if (allActiveSlots.length === 0) {
     return {
@@ -1112,11 +1125,7 @@ function packWorkloadFastestFirst(
   }
 
   // Sort descending by bandwidth (tie-break by usable VRAM descending, then original slotIndex ascending)
-  const sorted = [...allActiveSlots].sort((a, b) => {
-    if (b.bandwidthGBs !== a.bandwidthGBs) return b.bandwidthGBs - a.bandwidthGBs;
-    if (b.usableVramGB !== a.usableVramGB) return b.usableVramGB - a.usableVramGB;
-    return a.slotIndex - b.slotIndex;
-  });
+  const sorted = [...participants].sort(byGpuSpeed);
 
   const capOf = (s: ResolvedGpuSlot) => getSlotEffectiveCapGB(s, engine, gpuMemUtil);
 
@@ -1179,7 +1188,7 @@ function packWorkloadFastestFirst(
   } else if (forceAllGpus) {
     // If user explicitly forced all GPUs on a small workload, pack fastest-first with a small floor on forced cards
     const totalCap = chosenSorted.reduce((acc, s) => acc + capOf(s), 0);
-    if (totalGpuWorkloadGB <= capOf(chosenSorted[0]) * 0.95) {
+    if (engine.id === 'basalt' || totalGpuWorkloadGB <= capOf(chosenSorted[0]) * 0.95) {
       // Distribute proportionally to usable capacity so every forced GPU actually participates
       for (const s of chosenSorted) {
         allocBySlot.set(s.slotIndex, totalGpuWorkloadGB * (capOf(s) / Math.max(0.01, totalCap)));
@@ -1952,6 +1961,17 @@ export function buildRigCliCommand(opts: {
 
   // 1. Basalt (Blackwell Strata-derived C++ engine)
   if (engine.id === 'basalt') {
+    if (isQwenBasalt(model, engine.id)) {
+      const pack = basaltPack(model, engine.id, config.quantId)?.basalt;
+      if (!pack) return unavailableCommand('Choose a verified Qwen4 Basalt pack for a launch command.');
+      return qwenBasaltLaunch({
+        pack, config, speculative, batchSize,
+        devices: usedNvidiaLocalIndices,
+        tensor: parallelismMode === 'tensor_parallel',
+        direct: nvmeTableGB > 0,
+        stream: !topology.isUnifiedRig && Boolean(config.kvStreaming),
+      });
+    }
     const kvFlag = config.kvPrecisionId !== 'fp16' ? ` --kv ${config.kvPrecisionId}` : '';
     const quantFlag = ` --quant ${config.quantId}`;
     const pleFlag =
@@ -2550,11 +2570,17 @@ function evaluateDecodeStep(opts: {
   let isTightCacheDegraded = false;
   let moeEngineMultiplier = 1.0;
 
-  const activeNonExpGB =
+  const denseReadGB =
     (model.activeParamsB * (1 - buckets.activeRoutedShare) * 1e9 * (buckets.nonExpertActiveBpw / 8)) /
     GIB;
-  const singleTokenRoutedGB =
+  const routedReadGB =
     (model.activeParamsB * buckets.activeRoutedShare * 1e9 * (buckets.activeBpw / 8)) / GIB;
+
+  // A packed checkpoint mixes int8 dense layers with lower-bit experts.
+  // Only the routed fraction scales with distinct experts per verify window.
+  const packed = basaltPack(model, engine.id, quantId);
+  const singleTokenRoutedGB = packed ? buckets.routedExpertsGB * (kTok / E) : routedReadGB;
+  const activeNonExpGB = packed ? denseReadGB + routedReadGB - singleTokenRoutedGB : denseReadGB;
 
   // ── Mode 1: Pure CPU-Only Execution ──
   if (resolvedOffloadMode === 'cpu_only' || usedSlots.length === 0) {
@@ -2658,7 +2684,10 @@ function evaluateDecodeStep(opts: {
       isServerCpuColdExec && B > 1 && coldSlotsPerLayer >= 64 ? Math.pow(B, 0.68) : B;
 
     const M_hot = B * hotTokenFactor * kTok * effectiveVerifyHitRate;
-    const M_cold = effectiveBatchCold * coldTokenFactor * kTok * (1 - effectiveVerifyHitRate);
+    // Qwen4 DFlash2 verifies one block. A row can request each of its
+    // selected experts at most once, even if every draft hits a new expert.
+    const coldRows = packed ? Math.min(verifyTokens, coldTokenFactor) : coldTokenFactor;
+    const M_cold = effectiveBatchCold * coldRows * kTok * (1 - effectiveVerifyHitRate);
     const uniqueHot =
       hotSlotsPerLayer <= 0.01
         ? 0
@@ -2788,9 +2817,12 @@ function evaluateDecodeStep(opts: {
       // Per-layer speculative cold-expert gather barrier when streaming MoE experts over PCIe/DDR
       // (serialized at Batch 1, partially amortized across coalesced streams as batch size B increases)
       const batchBarrierScale = 1 / Math.sqrt(Math.max(1, B));
+      // The packed drafter verifies through the same fused expert path as
+      // MTP. Charge the normal gather barrier and account for the wider
+      // window through uniqueCold and DMA contention, not a second penalty.
       const specGatherBarrierMs =
         !isTightCache && isSpecActive
-          ? (isDflashStreaming ? 0.265 : isStrataRamResident && usableVramPoolGB <= 12.5 ? 0.145 : isStrataRamResident ? 0.085 : 0.165) *
+          ? (isDflashStreaming && !packed ? 0.265 : isStrataRamResident && usableVramPoolGB <= 12.5 ? 0.145 : isStrataRamResident ? 0.085 : 0.165) *
             batchBarrierScale
           : 0;
       const baseSyncMs =
@@ -3306,6 +3338,56 @@ export function simulateRigRun(
   config: RigRunConfig,
 ): RigSimulationResult {
   const topology = resolveRigTopology(rig);
+  const slots = topology.activeGpuSlots;
+  const primary = simulatePlacement(topology, model, config);
+  if (slots.length < 2 || topology.isUnifiedRig || !primary.engine.supportsTensorParallel ||
+      primary.resolvedOffloadMode !== 'vram_only') {
+    return primary;
+  }
+
+  // Basalt's server supports tensor sharding specifically for the two-card
+  // Qwen4 NVFP4 pack. A larger rig can still use that pair or a layer split.
+  // https://github.com/jesdga95/basalt/blob/main/docs/configuration/gpus.md
+  const basalt = config.engineId === 'basalt';
+  if (config.forceAllGpus && !(basalt && slots.length === 2)) return primary;
+  if (basalt && basaltPack(model, config.engineId, config.quantId)?.basalt?.quantId !== 'nvfp4') return primary;
+  if (!basalt && !topology.tpTopologyEligible && primary.parallelismMode !== 'tensor_parallel') return primary;
+  const ordered = slots.filter(s => !basalt || s.gpu.computeCapability === 'sm_120').sort(byGpuSpeed);
+
+  // Compare one bandwidth-ordered prefix per supported width. Reuse the
+  // original topology for display reserves, idle power and launch ordinals,
+  // but recompute workspace, KV replication and timings for each width.
+  let best = primary;
+  const maxWidth = basalt ? Math.min(2, ordered.length) : ordered.length - 1;
+  for (let width = basalt ? 2 : 1; width <= maxWidth; width++) {
+    if ((!basalt && width === primary.usedSlotIndices.length) ||
+        model.numHeads % width !== 0 || tensorIssue(model, width)) continue;
+    const participants = ordered.slice(0, width);
+    if (participants.some(s => getSlotEffectiveCapGB(s, primary.engine, config.gpuMemUtil) *
+        width < primary.gpuWeightsGB)) continue;
+    const next = simulatePlacement(topology, model, config, participants);
+    if (!next.engineCompatible || next.status === 'oom' || next.resolvedOffloadMode !== 'vram_only' ||
+        next.usedSlotIndices.length !== width || (width > 1 && next.parallelismMode !== 'tensor_parallel') ||
+        next.slotAllocations.some(a => a.allocatedGB > a.usableVramGB)) continue;
+    if (best.engineCompatible && best.status !== 'oom') {
+      if (next.requiredHostRamGB > best.requiredHostRamGB || next.nvmeTableGB > best.nvmeTableGB ||
+          next.nvmeExpertSpillGB > best.nvmeExpertSpillGB) continue;
+      if (next.estimatedTokPerSec < best.estimatedTokPerSec ||
+          (next.estimatedTokPerSec === best.estimatedTokPerSec && width >= best.usedSlotIndices.length)) continue;
+    }
+    best = next;
+  }
+  return best;
+}
+
+function simulatePlacement(
+  topology: ResolvedRigTopology,
+  model: ModelPreset,
+  config: RigRunConfig,
+  candidate?: readonly ResolvedGpuSlot[],
+): RigSimulationResult {
+  const { rig } = topology;
+  const participants = candidate ?? topology.activeGpuSlots;
   const engine = getInferenceEngine(config.engineId);
   const batchSize = Math.max(1, Math.round(config.batchSize ?? 1));
   const contextLength = engine.id === 'llamacpp'
@@ -3323,7 +3405,9 @@ export function simulateRigRun(
   const advisories: string[] = [];
 
   // 1. Single-source-of-truth weight buckets
-  const buckets = computeLabWeightBuckets(model, config.quantId);
+  const pack = basaltPack(model, engine.id, config.quantId)?.basalt;
+  const kernelQuant = pack?.quantId === 'mxfp8' ? 'fp8' : pack?.quantId ?? config.quantId;
+  const buckets = computeLabWeightBuckets(model, config.quantId, engine.id);
   const labQuant = getLabQuantFormat(config.quantId);
 
   const expertModeError = !model.isMoE &&
@@ -3332,7 +3416,9 @@ export function simulateRigRun(
   const parallelIssue = engine.id === 'llamacpp'
     ? llamaParallelIssue(contextLength, batchSize, model.maxContext) : null;
   const concurrent = engine.id === 'llamacpp' && batchSize > 1;
-  const artifactError = parallelIssue ?? ggufIssue(model, engine.id, config.quantId, batchSize, contextLength) ??
+  const artifactError = parallelIssue ??
+    basaltIssue(model, engine.id, config.quantId, config.kvPrecisionId, batchSize, contextLength) ??
+    ggufIssue(model, engine.id, config.quantId, batchSize, contextLength) ??
     (model.gguf && requestedSpecMode !== 'off' ? 'Speculative decoding requires a separate verified artifact.' : null);
   const cacheIssue = engine.id === 'llamacpp' ? llamaPlanIssue(model, config.kvPrecisionId) : null;
   const unsupportedFormat = artifactError ?? expertModeError ?? modelIssue(engine.id, model.isMoE) ??
@@ -3376,7 +3462,7 @@ export function simulateRigRun(
         `DFlash block-diffusion verification in llama.cpp requires CUDA or discrete GPU kernels; use MLX or MTP on Apple Silicon.`,
       );
     } else {
-      const defaultDflash = engine.speculative.supportsDflash2 ? 6 : 4;
+      const defaultDflash = pack ? 7 : engine.speculative.supportsDflash2 ? 6 : 4;
       draftTokens = clamp(config.mtpDraftTokens ?? defaultDflash, 1, 12);
     }
   }
@@ -3385,12 +3471,11 @@ export function simulateRigRun(
     advisories.push('DFlash2 requires a matching draft GGUF. Its availability and size are unverified. Draft memory and speed are estimates.');
   }
 
-  const mtpHeadVramGB = computeSpeculativeHeadVramGB(
-    model,
-    effectiveSpecMode,
-    buckets.activeBpw,
-    buckets.nonExpertActiveBpw,
-  );
+  // The two packaged draft heads are excluded from text weights. Only the
+  // selected one is loaded. Generic checkpoints still use a size estimate.
+  const mtpHeadVramGB = pack
+    ? (effectiveSpecMode === 'off' ? 0 : (effectiveSpecMode === 'mtp' ? pack.mtpBytes : pack.dflashBytes) / GIB)
+    : computeSpeculativeHeadVramGB(model, effectiveSpecMode, buckets.activeBpw, buckets.nonExpertActiveBpw);
 
   // 3. KV cache & SSM fixed state
   const effectivePrefixShare =
@@ -3399,36 +3484,46 @@ export function simulateRigRun(
       : 0;
   const fixedSsmStateGB = computeFixedSsmStateGB(model, batchSize, effectivePrefixShare);
   const pagingMult = 1 + engine.kvPagingOverheadPct / 100;
-  const cacheAt = (length: number, replication = 1) =>
-    estimateCacheBytes(model, {
+  const packedCacheBytes = pack && basaltCacheBytes(config.kvPrecisionId);
+  const cacheAt = (length: number, replication = 1) => {
+    if (packedCacheBytes) {
+      const copies = batchSize - (batchSize - 1) * effectivePrefixShare;
+      return (packedCacheBytes * length * copies * replication * pagingMult) / GIB + fixedSsmStateGB;
+    }
+    return estimateCacheBytes(model, {
       length: concurrent ? llamaCacheLength(length) : length,
       batch: batchSize,
       precision: config.kvPrecisionId,
       prefixShare: effectivePrefixShare,
       multiplier: pagingMult * replication,
     }).allocatedBytes / GIB;
+  };
 
   // 4. Determine effective GPU pool & engine compatibility
   const canHostRamOffloadTable =
     !topology.isCpuOnlyRig && !topology.isUnifiedRig && requestedOffloadMode !== 'cpu_only';
   const fullRigEligibility = topology.engineEligibility[engine.id];
 
-  // Check if TP is eligible on the full rig for this model + engine
-  const fullTpEligible =
-    topology.tpTopologyEligible &&
-    engine.supportsTensorParallel &&
-    topology.activeGpuSlots.length > 1 &&
-    model.numHeads % topology.activeGpuSlots.length === 0;
+  // Basalt uses a single device or a layer split on discrete cards unless
+  // the validated Qwen4 pair above is being evaluated. Keep the separate
+  // pooled-node scaling model for existing unified-memory clusters.
+  const allowTensor = engine.supportsTensorParallel &&
+    (engine.id !== 'basalt' || candidate?.length === 2 ||
+      (topology.isUnifiedRig && !isQwenBasalt(model, engine.id)));
+  const fullTpEligible = allowTensor && participants.length > 1 &&
+    model.numHeads % participants.length === 0 &&
+    (candidate ? evaluateEngineEligibility(topology, engine.id, participants).fullMultiGpuSpanEligible
+      : topology.tpTopologyEligible);
 
   // Estimate initial GPU pool capacity for mode resolution
   const totalRigEffectiveCapGB = topology.isCpuOnlyRig
     ? topology.totalUsableVramGB
-    : topology.activeGpuSlots.reduce(
+    : participants.reduce(
         (acc, s) => acc + getSlotEffectiveCapGB(s, engine, config.gpuMemUtil),
         0,
       );
 
-  const initialGpuCount = Math.max(1, topology.activeGpuSlots.length);
+  const initialGpuCount = Math.max(1, participants.length);
   const initialTpKvRep =
     fullTpEligible &&
     model.attentionType !== 'mla' &&
@@ -3615,6 +3710,9 @@ export function simulateRigRun(
   let nvmeTableGB = 0;
   let nvmeExpertSpillGB = 0;
   let hostRamOom = false;
+  // Basalt locks the whole table in RAM or reads rows directly from SSD.
+  const tableInRam = (available: number) =>
+    pack && offloadedTableGB > available ? 0 : Math.min(offloadedTableGB, available);
 
   // Helper to evaluate GPU runtime for a specific count of used GPUs
   const computeFinalRuntimeForCount = (n: number) =>
@@ -3711,7 +3809,7 @@ export function simulateRigRun(
     const prelimWorkloadGB =
       resolvedOffloadMode === 'vram_only'
         ? singleGpuWorkloadGB <=
-            Math.max(...topology.activeGpuSlots.map((s) => getSlotEffectiveCapGB(s, engine, config.gpuMemUtil))) *
+            Math.max(...participants.map((s) => getSlotEffectiveCapGB(s, engine, config.gpuMemUtil))) *
               0.985 &&
           !forceAllGpus
           ? singleGpuWorkloadGB
@@ -3729,6 +3827,7 @@ export function simulateRigRun(
       forceAllGpus,
       fullTpEligible,
       topology.backendDecodeEfficiency,
+      participants,
     );
 
     // Recompute exact runtime & KV for the ACTUAL used GPU count (e.g. 1 GPU if fast-subset activated!)
@@ -3745,7 +3844,7 @@ export function simulateRigRun(
     const actualTpEligible =
       usedCount > 1 &&
       usedSubHomogeneous &&
-      engine.supportsTensorParallel &&
+      allowTensor &&
       model.numHeads % usedCount === 0;
     const actualTpKvRep =
       actualTpEligible && model.attentionType !== 'mla' && usedCount > model.numKvHeads
@@ -3875,7 +3974,12 @@ export function simulateRigRun(
       const ramForExperts = Math.min(topology.usableHostRamGB, pinnedExpertsAndKvRamGB);
       nvmeExpertSpillGB = Math.max(0, pinnedExpertsAndKvRamGB - ramForExperts);
       const remainingRamForTable = Math.max(0, topology.usableHostRamGB - ramForExperts);
-      ramResidentTableGB = Math.min(offloadedTableGB, remainingRamForTable);
+      ramResidentTableGB = tableInRam(remainingRamForTable);
+      if (pack && pinnedExpertsAndKvRamGB > topology.usableHostRamGB) {
+        hostRamOom = true;
+        nvmeExpertSpillGB = 0;
+        warnings.push('Basalt needs enough system RAM for the pinned expert pool and streamed cache.');
+      }
       nvmeTableGB = ssdOffloadedTableGB + Math.max(0, offloadedTableGB - ramResidentTableGB);
       requiredHostRamGB = pinnedExpertsAndKvRamGB + ramResidentTableGB;
 
@@ -3960,10 +4064,8 @@ export function simulateRigRun(
       gpuWeightsGB = Math.max(0, buckets.totalWeightsGB - offloadedTableGB - ssdOffloadedTableGB);
       requiredHostRamGB = offloadedTableGB + ramStreamedKvGB;
       const ramForStreamedKv = Math.min(topology.usableHostRamGB, ramStreamedKvGB);
-      ramResidentTableGB = Math.min(
-        offloadedTableGB,
-        Math.max(0, topology.usableHostRamGB - ramForStreamedKv),
-      );
+      ramResidentTableGB = tableInRam(Math.max(0, topology.usableHostRamGB - ramForStreamedKv));
+      if (pack) requiredHostRamGB = ramResidentTableGB + ramStreamedKvGB;
       nvmeTableGB = ssdOffloadedTableGB + Math.max(0, offloadedTableGB - ramResidentTableGB);
     }
 
@@ -3978,6 +4080,9 @@ export function simulateRigRun(
       forceAllGpus,
       actualTpEligible,
       topology.backendDecodeEfficiency,
+      // An admitted pair on a three-card rig must remain a pair when KV
+      // and runtime are recalculated. A third rank can invalidate the split.
+      actualTpEligible ? placement.usedSlots : participants,
     );
   }
 
@@ -4080,7 +4185,7 @@ export function simulateRigRun(
      (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
     ? 'Use a supported discrete GPU split for this GGUF file.' : null);
   if (splitIssue) warnings.push(splitIssue);
-  const precisionError = precisionIssue(usedPrecision, config.quantId, config.kvPrecisionId, model.nativeQuantId);
+  const precisionError = precisionIssue(usedPrecision, kernelQuant, config.kvPrecisionId, model.nativeQuantId);
   if (precisionError) warnings.push(precisionError);
   const unsupportedReason = unsupportedFormat ?? splitIssue ?? placementError ?? rankError ?? precisionError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
@@ -4116,7 +4221,7 @@ export function simulateRigRun(
       minU / Math.max(0.01, maxU) >= TP_MIN_VRAM_RATIO &&
       minB / Math.max(1, maxB) >= TP_MIN_BW_RATIO &&
       model.numHeads % usedSlots.length === 0 &&
-      engine.supportsTensorParallel;
+      allowTensor;
     parallelismMode = tpEligibleForModel ? 'tensor_parallel' : 'pipeline_split';
   }
 
@@ -4310,20 +4415,35 @@ export function simulateRigRun(
     : placement.allocations;
 
   // 9. Decode Speed Evaluation (Baseline OFF + Active Speculative Mode)
+  // Basalt's elastic KV grows into the tail of the expert cache. Size the rig
+  // for the requested context above, but estimate decode at the filled prompt
+  // plus the same 512-token response window used for streaming decisions.
+  // https://github.com/jesdga95/basalt/blob/main/docs/architecture/batching.md
+  const filled = Math.min(contextLength, Math.max(promptTokens + 512, 2048));
+  const elasticGB = pack && resolvedOffloadMode === 'moe_cache' && usedSlots.length === 1
+    ? Math.max(0, vramKvGB - cacheAt(filled)) : 0;
+  const decodingExperts = (hot: number, cold: number, fraction: number, hitRate: number) => {
+    const reclaimed = Math.min(elasticGB, cold);
+    if (reclaimed <= 0) return { hotExpertCacheGB: hot, coldExpertsGB: cold, hotExpertFraction: fraction, baseHitRate: hitRate };
+    const share = (hot + reclaimed) / buckets.routedExpertsGB;
+    return {
+      hotExpertCacheGB: hot + reclaimed,
+      coldExpertsGB: cold - reclaimed,
+      hotExpertFraction: share,
+      baseHitRate: computeZipfianExpertHitRate(share, model.numExperts, model.expertsPerTok),
+    };
+  };
   const commonDecodeOpts = {
     topology,
     model,
     engine,
-    quantId: config.quantId,
+    quantId: kernelQuant,
     buckets,
-    kvCacheGB,
-    vramKvGB,
+    kvCacheGB: kvCacheGB - elasticGB,
+    vramKvGB: vramKvGB - elasticGB,
     ramStreamedKvGB,
-    contextLength,
-    activeSeqTokens:
-      config.promptTokens !== undefined
-        ? Math.min(contextLength, Math.max(config.promptTokens + 512, 2048))
-        : undefined,
+    contextLength: elasticGB > 0 ? filled : contextLength,
+    activeSeqTokens: config.promptTokens !== undefined || pack ? filled : undefined,
     batchSize,
     resolvedOffloadMode,
     parallelismMode,
@@ -4413,10 +4533,7 @@ export function simulateRigRun(
 
   const baselineEval = evaluateDecodeStep({
     ...commonDecodeOpts,
-    hotExpertCacheGB: baselineHotCacheGB,
-    coldExpertsGB: baselineColdGB,
-    hotExpertFraction: baselineHotFrac,
-    baseHitRate: baselineHitRate,
+    ...decodingExperts(baselineHotCacheGB, baselineColdGB, baselineHotFrac, baselineHitRate),
     speculativeMode: 'off',
     speculativeWorkload,
     draftTokens: 0,
@@ -4428,10 +4545,7 @@ export function simulateRigRun(
       ? baselineEval
       : evaluateDecodeStep({
           ...commonDecodeOpts,
-          hotExpertCacheGB,
-          coldExpertsGB,
-          hotExpertFraction,
-          baseHitRate: expertCacheHitRate,
+          ...decodingExperts(hotExpertCacheGB, coldExpertsGB, hotExpertFraction, expertCacheHitRate),
           speculativeMode: effectiveSpecMode,
           speculativeWorkload,
           draftTokens,
@@ -4481,7 +4595,7 @@ export function simulateRigRun(
     topology,
     model,
     engine,
-    quantId: config.quantId,
+    quantId: kernelQuant,
     promptTokens,
     batchSize,
     usedSlots,
@@ -4590,10 +4704,10 @@ export function simulateRigRun(
   const excludedSlotIndices = excludedSlots.map((s) => s.slotIndex);
   // Carry the actual simulated sizes through both launch and calculator transfer.
   // llama.cpp interprets -c 0 as the model's training context.
-  const launchConfig = concurrent || cpuLlama || singleLlama || devicePlan?.kind === 'layer'
+  const launchConfig = pack || concurrent || cpuLlama || singleLlama || devicePlan?.kind === 'layer'
     ? { ...config, contextLength, batchSize } : config;
   const cli = unsupportedReason ? unavailableCommand(unsupportedReason)
-    : model.sourceKind && !model.gguf ? unavailableCommand('Import a specific weight file for a launch command.')
+    : model.sourceKind && !model.gguf && !model.basalt ? unavailableCommand('Import a specific weight file for a launch command.')
     : concurrent && status === 'oom' ? serverMemoryFailure
     : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
     : buildRigCliCommand({
@@ -4725,7 +4839,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
   const isSparseTableInSsd = ssdTableGB > 0.05;
   const ramUsedGB = topology.isCpuOnlyRig
     ? round2(sim.totalVramUsedGB)
-    : sim.resolvedOffloadMode === 'cpu_only' || sim.devicePlan?.hostWeightsBytes || sim.singleLlama
+    : sim.resolvedOffloadMode === 'cpu_only' || sim.devicePlan?.hostWeightsBytes || sim.singleLlama || isQwenBasalt(sim.model, sim.engine.id)
       ? round2(sim.requiredHostRamGB)
       : round2(coldExpertsInRamGB + sim.ramResidentTableGB + sim.ramStreamedKvGB);
   const ssdUsedGB = round2(sim.nvmeExpertSpillGB + ssdTableGB);

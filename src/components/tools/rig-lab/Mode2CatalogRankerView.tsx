@@ -422,11 +422,13 @@ export function Mode2CatalogRankerView({
         <div className="rc-import" aria-live="polite">
           <div>
             <strong>
-              {highlights.customSpec.localOnly
-                ? 'Local config'
-                : highlights.model.gguf
-                  ? 'GGUF'
-                  : 'Hugging Face'}{' '}
+              {highlights.model.basalt
+                ? 'Basalt'
+                : highlights.customSpec.localOnly
+                  ? 'Local config'
+                  : highlights.model.gguf
+                    ? 'GGUF'
+                    : 'Hugging Face'}{' '}
               · <bdi>{highlights.model.name}</bdi>
             </strong>
             <p>
@@ -446,7 +448,7 @@ export function Mode2CatalogRankerView({
             {importedIssue && <p>{importedIssue.reason}</p>}
             {imported && (
               <p>
-                {highlights.model.gguf
+                {highlights.model.gguf || highlights.model.basalt
                   ? 'Runtime memory is estimated.'
                   : importFormatNote(imported.bestRecipe.simulation)}
               </p>

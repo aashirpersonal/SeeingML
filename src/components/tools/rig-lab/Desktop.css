@@ -857,6 +857,21 @@ body:has(.lab-frame) #main-content,
   color: var(--desk-accent);
   font-weight: 550;
 }
+.ds-rate-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin-block: -4px;
+  text-align: left;
+}
+.ds-rate-help svg {
+  flex: none;
+}
+.ds-rate-help:hover,
+.ds-rate-help[aria-expanded='true'] {
+  color: var(--desk-ink);
+}
 .ds-rate b {
   display: inline-block;
   font-weight: 630;
@@ -943,6 +958,23 @@ body:has(.lab-frame) #main-content,
 .ds-spec:hover strong {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.ds-device-use {
+  display: flex;
+  gap: 7px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--desk-muted);
+}
+.ds-device-use svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--desk-accent);
+}
+.ds-device-use strong {
+  color: var(--desk-ink);
+  font-weight: 600;
 }
 .ds-faster {
   display: grid;

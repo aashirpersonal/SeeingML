@@ -4,7 +4,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { HfImportProgress, HfParseResult } from '@lib/utils/hfConfigParser';
-import type { HfGgufChoice } from '@lib/utils/hfGguf';
+import { BASALT_REPO } from '@lib/utils/hfBasalt';
+import type { HfFileChoice } from '@lib/utils/hfGguf';
 import {
   computeInferenceWeightBuckets,
   formatContextLabel,
@@ -39,6 +40,9 @@ const examples = [
   ['Gemma 4', 'nvidia/Gemma-4-26B-A4B-NVFP4'],
   ['NemoChonk', 'mistralai/NemoChonk-Nano-95B-A7B-Preview'],
 ];
+const labExamples = [...examples, ['Qwen4 Basalt', BASALT_REPO]];
+const labOnly =
+  'Basalt files require Simulation Lab. In Build, choose Load model and import this file there.';
 
 const stages = {
   repository: 'Checking repository',
@@ -92,7 +96,7 @@ function ModelPreview({ result }: { result: HfParseResult }) {
         <ToolIcon name="check" /> Model details loaded
       </div>
       <strong>
-        <bdi>{spec.gguf?.filename ?? spec.name}</bdi>
+        <bdi>{spec.basalt?.filename ?? spec.gguf?.filename ?? spec.name}</bdi>
       </strong>
       <p>
         {[
@@ -111,18 +115,20 @@ function ModelPreview({ result }: { result: HfParseResult }) {
 
 interface DialogProps {
   initial: string;
+  lab?: boolean;
   apply: (result: HfParseResult) => void;
   close: () => void;
 }
 
-export function HfImportDialog({ initial, apply, close }: DialogProps) {
+export function HfImportDialog({ initial, lab = false, apply, close }: DialogProps) {
   const local = initial.trimStart().startsWith('{');
   const [paste, setPaste] = useState(local);
   const [repo, setRepo] = useState(local ? '' : initial);
   const [json, setJson] = useState(local ? initial : '');
   const [progress, setProgress] = useState<HfImportProgress | null>(null);
   const [error, setError] = useState('');
-  const [choices, setChoices] = useState<readonly HfGgufChoice[]>([]);
+  const [choices, setChoices] = useState<readonly HfFileChoice[]>([]);
+  const basaltChoices = choices[0]?.filename.endsWith('.basalt');
   const [result, setResult] = useState<HfParseResult | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -182,11 +188,15 @@ export function HfImportDialog({ initial, apply, close }: DialogProps) {
               if (!signal.aborted) setProgress(update);
             },
           });
-      if (!signal.aborted) setResult(parsed);
+      if (signal.aborted) return;
+      if (parsed.spec.basalt && !lab) setError(labOnly);
+      else setResult(parsed);
     } catch (err) {
       if (signal.aborted) return;
       if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
-        setChoices(err.choices);
+        if (!lab && err.choices.some((file) => file.filename.endsWith('.basalt')))
+          setError(labOnly);
+        else setChoices(err.choices);
       } else {
         setError(
           paste && err instanceof SyntaxError
@@ -278,7 +288,11 @@ export function HfImportDialog({ initial, apply, close }: DialogProps) {
                 type="text"
                 autoComplete="off"
                 autoCapitalize="none"
-                placeholder="org/model or a link to a GGUF file"
+                placeholder={
+                  lab
+                    ? 'org/model or a GGUF or Basalt file link'
+                    : 'org/model or a link to a GGUF file'
+                }
                 spellCheck={false}
                 value={repo}
                 aria-invalid={!!error}
@@ -296,12 +310,28 @@ export function HfImportDialog({ initial, apply, close }: DialogProps) {
             {error && (
               <p id={errorId} role="alert">
                 <ToolIcon name="warn" />
-                {error}
+                <span>
+                  {error}
+                  {error === labOnly && (
+                    <>
+                      {' '}
+                      <a href="/tools/llm-rig-lab/">Open Simulation Lab</a>
+                    </>
+                  )}
+                </span>
               </p>
             )}
             {choices.length > 0 ? (
               <div className="hf-files">
-                <p role="status">Choose a GGUF file ({choices.length})</p>
+                <p role="status">
+                  Choose a {basaltChoices ? 'Basalt' : 'GGUF'} file ({choices.length})
+                </p>
+                {basaltChoices && (
+                  <p>
+                    NVFP4 uses less memory. MXFP8 keeps more precision. Both target NVIDIA Blackwell
+                    GPUs.
+                  </p>
+                )}
                 <div>
                   {choices.map((file) => (
                     <button
@@ -327,7 +357,7 @@ export function HfImportDialog({ initial, apply, close }: DialogProps) {
                   {!paste && (
                     <div className="hf-examples">
                       Try
-                      {examples.map(([label, id]) => (
+                      {(lab ? labExamples : examples).map(([label, id]) => (
                         <button
                           key={id}
                           type="button"

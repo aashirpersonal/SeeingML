@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
-import { formatContextLabel, round2, OS_ENVIRONMENTS } from '@lib/utils/llmVramEngine';
+import { round2, OS_ENVIRONMENTS } from '@lib/utils/llmVramEngine';
 import {
   type ResolvedRigTopology,
   type RigSimulationResult,
@@ -12,7 +12,7 @@ import { rigPlatformIssue } from '@lib/utils/rigPlatform';
 import { MAX_GPU_SLOTS } from '@lib/utils/rigLabQuery';
 import { DeskIcon } from './DeskIcon';
 import { partLabels, type SlotFlags, type SlotKind } from './deskState';
-import { hardwareName, slotName } from './labWorkflow';
+import { contextName, hardwareName, slotName } from './labWorkflow';
 import { PartArt } from './PartArt';
 
 export function HardwareList({
@@ -228,7 +228,7 @@ export function TrialComparison({
       s.engine.shortLabel,
       s.effectiveQuantLabel,
       s.config.kvPrecisionId.toUpperCase(),
-      formatContextLabel(s.config.contextLength),
+      contextName(s.config.contextLength),
       s.config.batchSize ?? 1,
       placement.badgeLabel,
       round2(s.totalVramUsedGB) + ' GiB',

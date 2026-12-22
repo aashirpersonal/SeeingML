@@ -2,11 +2,12 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import { GGUF_HEADER_LIMIT, IncompleteGgufHeader, readGgufHeader } from '../inference/ggufReader';
+import { unsupportedBasalt } from './hfBasalt';
 import { fetchRange, RangeSizeMismatch } from './hfImportReader';
 
 const FIRST_RANGE = 128 * 1024;
 const ggufFile = /\.gguf$/i;
-const invalidPath = 'Use a Hugging Face file link with a valid revision and GGUF path.';
+const invalidPath = 'Use a Hugging Face file link with a valid revision and file path.';
 
 function safePath(path: string) {
   return (
@@ -57,11 +58,13 @@ export function parseHfLink(
     !revision.split('/').every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(part))
   )
     throw new Error(invalidPath);
-  if (tree && filename) throw new Error('Paste a specific GGUF file URL instead of a folder.');
+  if (tree && filename) throw new Error('Paste a specific model file URL instead of a folder.');
   if (tree || filename === 'config.json') return { revision };
   if (filename === 'params.json') return { revision, params: true };
-  if (!ggufFile.test(filename))
-    throw new Error('Choose a model repository, config.json, params.json or GGUF file URL.');
+  if (!ggufFile.test(filename) && !/\.basalt$/i.test(filename))
+    throw new Error(
+      'Choose a model repository, config.json, params.json, GGUF or Basalt file URL.',
+    );
   return { revision, filename };
 }
 
@@ -75,6 +78,7 @@ function excludedFile(path: string) {
 }
 
 export function missingArchitecture(paths: string[]) {
+  if (paths.some((p) => /\.basalt$/i.test(p))) return unsupportedBasalt;
   if (paths.some((p) => /(?:^|\/)adapter_(?:config\.json|model\.)/i.test(p)))
     return 'This repository contains an adapter without a full model config.json. Import the complete merged model or its GGUF file.';
   if (paths.some((p) => /(?:^|\/)merge(?:kit)?(?:[_-]config)?\.(?:ya?ml|json)$/i.test(p)))
@@ -84,11 +88,13 @@ export function missingArchitecture(paths: string[]) {
   return 'No config.json or complete GGUF file found. Paste the matching config.json to import manually.';
 }
 
-export interface HfGgufChoice {
+export interface HfFileChoice {
   readonly url: string;
   readonly filename: string;
   readonly fileSize: number;
 }
+
+export type HfGgufChoice = HfFileChoice;
 
 function selectFile(
   repoId: string,

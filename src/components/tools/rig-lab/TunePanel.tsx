@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import { capacityOnly } from './labWorkflow';
+import { BASALT_REPO } from '@lib/utils/hfBasalt';
+import { isQwenBasalt } from '@lib/utils/rigBasalt';
+import { capacityOnly, contextName } from './labWorkflow';
 import { allowsLabMemory, labMemoryTier } from '@lib/utils/labMemory';
 import { useId, useMemo, useState } from 'react';
-import { formatContextLabel, getLabQuantFormat, round1, round2 } from '@lib/utils/llmVramEngine';
+import { getLabQuantFormat, round1, round2 } from '@lib/utils/llmVramEngine';
 import { classifyRigPlacement, type RigSimulationResult } from '@lib/utils/rigPhysicsEngine';
 import { rigPlatformIssue } from '@lib/utils/rigPlatform';
 import type { ComponentInspectorProps } from './ComponentInspector';
@@ -117,7 +119,8 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
     onChangePinnedKvPrecisionId,
   } = props;
   const sim = activeRecipe?.simulation;
-  const showSpeed = !capacityOnly(rig) && (props.modelId !== 'custom' || !!model.gguf);
+  const showSpeed =
+    !capacityOnly(rig) && (props.modelId !== 'custom' || !!model.gguf || !!model.basalt);
   const context = Math.min(targetContext, model.maxContext);
   const [showAll, setShowAll] = useState(false);
   const [rate, setRate] = useState<string | null>(null);
@@ -282,7 +285,30 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
           )}
         </div>
       )}
-      {model.gguf ? (
+      {model.basalt || (sim && isQwenBasalt(model, sim.engine.id)) ? (
+        <div>
+          <strong>
+            {model.basalt
+              ? model.nativeQuantLabel + ' · Fixed by the Basalt file'
+              : 'NVFP4 · Basalt default'}
+          </strong>
+          <p>
+            {model.basalt ? (
+              <>
+                <bdi>{model.basalt.filename}</bdi> runs with Basalt. Choose a different file to
+                change weight precision.
+              </>
+            ) : (
+              'This estimate uses the NVFP4 pack. Choose MXFP8 for higher precision or switch engines for other formats.'
+            )}
+          </p>
+          <LabImportButton
+            changeFile
+            query={BASALT_REPO}
+            apply={({ spec, maxContext }) => props.onImportCustomModel(spec, maxContext)}
+          />
+        </div>
+      ) : model.gguf ? (
         <div>
           <strong>
             {getLabQuantFormat(model.gguf.quantId).shortLabel} · Fixed by the GGUF file
@@ -354,7 +380,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
           <legend>KV Cache Precision</legend>
           <p>
             {sim.kvCacheGB > 0 && sim.kvCacheGB < 0.01 ? '<0.01' : round2(sim.kvCacheGB)} GiB at{' '}
-            {formatContextLabel(context)}. A smaller cache leaves room for longer conversations.
+            {contextName(context)}. A smaller cache leaves room for longer conversations.
           </p>
           <div className="rt-cache">
             <button
@@ -389,7 +415,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
           >
             {contextOptions(model.maxContext, context).map((n) => (
               <option key={n} value={n}>
-                {n % 1024 === 0 ? formatContextLabel(n) : n.toLocaleString('en-US')} tokens
+                {contextName(n)}
               </option>
             ))}
           </select>

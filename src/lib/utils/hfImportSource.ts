@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { isBasaltRepo } from './hfBasalt';
 import { fetchImportJson } from './hfImportReader';
 
 const commit = /^[a-f0-9]{40}$/i;
@@ -45,7 +46,9 @@ export async function resolveHfSource(
     });
   };
 
-  const required = selection?.filename !== undefined || selection?.params || pinned;
+  // A Basalt pack is identified by its pinned Hub metadata. It has no config.json.
+  const fileOnly = !!selection?.filename || (!selection?.params && isBasaltRepo(repoId));
+  const required = fileOnly || selection?.params || pinned;
   const pending = fetchImportJson(apiUrl, signal, 4_000_000).catch(() => null);
   const early = required ? await pending : await waitForOptional(pending);
   if (early === undefined) {
@@ -72,9 +75,8 @@ export async function resolveHfSource(
 
   // Main can move while the Hub responds. After an unpinned 404, confirm
   // config absence on the resolved commit before selecting another artifact.
-  if ((early === undefined || selection?.filename) && revision === 'main')
-    throw new Error(unverified);
-  const response = selection?.filename ? undefined : await config(revision);
+  if ((early === undefined || fileOnly) && revision === 'main') throw new Error(unverified);
+  const response = fileOnly ? undefined : await config(revision);
   if (response?.status === 404 && !Array.isArray(apiJson?.siblings))
     throw new Error(gated ? privateRepo : unverified);
   return { apiJson, revision, rawUrl: raw(revision), response };

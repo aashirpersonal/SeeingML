@@ -46,6 +46,7 @@ export function LabImportButton({
       </button>
       {draft !== null && (
         <HfImportDialog
+          lab
           initial={draft}
           close={() => setDraft(null)}
           apply={(result) => {

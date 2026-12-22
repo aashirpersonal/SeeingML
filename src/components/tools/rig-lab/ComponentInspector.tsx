@@ -6,6 +6,7 @@ import { DeskIcon } from './DeskIcon';
 import { capacityOnly, slotName } from './labWorkflow';
 import { reassignSlots, selectCpuFamily, gpuVariants } from './rigSetupHardware';
 import type { LabMemoryPreference } from '@lib/utils/labMemory';
+import { isQwenBasalt } from '@lib/utils/rigBasalt';
 import { platformDeviceIssue } from '@lib/utils/rigPlatform';
 import { memoryMargin } from './tuneFormats';
 import { TunePanel, TuneSummary } from './TunePanel';
@@ -309,13 +310,17 @@ function formatStructuredPlacement(
     return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB Unified Memory`;
   }
   if (placement.kind === 'vram_plus_ram_table') {
-    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM + ${round1(sim.ramResidentTableGB)} GiB ${placement.tableShortName} (${ramLabel} O(1))`;
+    return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM + ${round1(sim.ramResidentTableGB)} GiB ${placement.tableShortName} in ${ramLabel}`;
   }
   if (placement.kind === 'vram_plus_ssd_table' || placement.kind === 'unified_plus_ssd_table') {
     const poolLabel = placement.kind === 'unified_plus_ssd_table' ? 'Unified' : 'VRAM';
     return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB ${poolLabel} + ${round1(sim.nvmeTableGB)} GiB ${placement.tableShortName} (${topology.storageSpec.shortLabel})`;
   }
   if (placement.kind === 'moe_streaming') {
+    if (isQwenBasalt(sim.model, sim.engine.id)) {
+      const storage = placement.ssdUsedGB ? ` · ${placement.ssdUsedGB} GiB on SSD` : '';
+      return `${sim.totalVramUsedGB} GiB VRAM · ${placement.ramUsedGB} GiB RAM${storage}. The GPU caches ${round1(sim.hotExpertCacheGB)} GiB of experts at full context. RAM keeps the full expert pool.`;
+    }
     const hitPct = Math.round(sim.expertCacheHitRate * 100);
     const tableExtra =
       sim.ramResidentTableGB > 0.05
@@ -470,7 +475,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
 
   const activeSim = activeRecipe?.simulation ?? null;
   const capacity = capacityOnly(rig);
-  const showSpeed = !capacity && (modelId !== 'custom' || !!model.gguf);
+  const showSpeed = !capacity && (modelId !== 'custom' || !!model.gguf || !!model.basalt);
   const placement = useMemo(
     () => (activeSim ? classifyRigPlacement(activeSim) : null),
     [activeSim],
@@ -1339,7 +1344,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
           <div className="flex flex-col gap-2.5">
             {activeRecipe && activeSim && placement ? (
               <>
-                {showSpeed && fittingRuntimeRows.length > 0 && (
+                {showSpeed && !model.basalt && fittingRuntimeRows.length > 0 && (
                   <section className="ds-engines">
                     <div>
                       <strong>Speed by engine</strong>
@@ -1352,6 +1357,10 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                       const preset = bestSimulation!;
                       const active = isCurrentRecipe(preset);
                       const label = [
+                        preset.topology.activeGpuSlots.length > 1 && !preset.topology.isUnifiedRig
+                          ? preset.usedSlotIndices.length +
+                            (preset.usedSlotIndices.length === 1 ? ' GPU' : ' GPUs')
+                          : '',
                         preset.effectiveQuantLabel,
                         preset.config.kvPrecisionId.toUpperCase() + ' KV',
                         preset.speculative.effectiveMode === 'off' ? '' : preset.speculative.label,
@@ -1417,11 +1426,35 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                     </button>
                   )}
                   <p>
-                    {showSpeed
-                      ? activeRecipe.whyItWon
-                      : capacity
-                        ? 'Memory is based on your custom GPU size. No speed profile is available.'
-                        : importFormatNote(activeSim)}
+                    {showSpeed &&
+                    isQwenBasalt(model, activeSim.engine.id) &&
+                    activeSim.engineCompatible &&
+                    activeSim.status !== 'oom' ? (
+                      <>
+                        {placement.kind === 'moe_streaming' && activeSim.ramResidentTableGB > 0 && (
+                          <>
+                            The lookup table uses {activeSim.ramResidentTableGB} GiB of that
+                            RAM.{' '}
+                          </>
+                        )}
+                        {activeSim.speculative.effectiveMode === 'off' ? (
+                          'Drafting is off. You can test DFlash2 or MTP in Tune.'
+                        ) : (
+                          <>
+                            With{' '}
+                            {activeSim.speculative.effectiveMode === 'dflash' ? 'DFlash2' : 'MTP'},
+                            estimated speed is {activeSim.speculative.netMultiplier}× the speed with
+                            drafting off.
+                          </>
+                        )}
+                      </>
+                    ) : showSpeed ? (
+                      activeRecipe.whyItWon
+                    ) : capacity ? (
+                      'Memory is based on your custom GPU size. No speed profile is available.'
+                    ) : (
+                      importFormatNote(activeSim)
+                    )}
                   </p>
                 </div>
                 {/* 3. Prefill / KV / Power Telemetry Strip */}
@@ -1590,9 +1623,11 @@ export function ComponentInspector(props: ComponentInspectorProps) {
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
               <span>
-                {showSpeed
-                  ? 'Choose an engine to apply its model format and cache settings.'
-                  : 'Compare estimated memory for each serving engine and format.'}
+                {model.basalt
+                  ? 'This file runs only in Basalt. Load the catalog model to compare serving engines.'
+                  : showSpeed
+                    ? 'Choose an engine to apply its model format and cache settings.'
+                    : 'Compare estimated memory for each serving engine and format.'}
               </span>
               <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--rt-success)]">
                 {fittingRuntimeRows.length} fit
@@ -1717,7 +1752,10 @@ export function ComponentInspector(props: ComponentInspectorProps) {
             {unavailableRuntimeRows.length > 0 && (
               <details className="deep-dive rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)]">
                 <summary className="flex min-h-[34px] cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-[11px] font-medium text-[var(--color-text-muted)]">
-                  <span>Unavailable on this rig ({unavailableRuntimeRows.length})</span>
+                  <span>
+                    {model.basalt ? 'Unavailable for this file' : 'Unavailable on this rig'} (
+                    {unavailableRuntimeRows.length})
+                  </span>
                 </summary>
                 <div className="flex flex-col divide-y divide-[var(--color-border-subtle)] border-t border-[var(--color-border-subtle)] px-3 py-1">
                   {unavailableRuntimeRows.map((row) => (

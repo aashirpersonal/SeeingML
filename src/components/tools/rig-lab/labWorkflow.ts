@@ -49,7 +49,10 @@ export function hardwareName(topology: ResolvedRigTopology) {
     : names[0] + ' + ' + (names.length - 1) + ' more';
 }
 export function contextName(tokens: number) {
-  return tokens % 1024 === 0 && tokens <= 131072
+  // Keep selectable lengths exact. A rounded label can hide a custom value
+  // beside a preset or a slightly larger model limit (e.g. 262,400 vs 256K).
+  const unit = tokens >= 1048576 ? 1048576 : 1024;
+  return tokens % unit === 0
     ? formatContextLabel(tokens)
     : tokens.toLocaleString('en-US') + ' tokens';
 }

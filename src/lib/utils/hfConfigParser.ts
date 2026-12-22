@@ -9,6 +9,13 @@
 // Jamba, LFM2/3, Kimi Linear), and exact safetensors total parameter counts from the HF Hub API.
 
 import { decodeObject, fetchImportJson, fetchRange, withDeadline } from './hfImportReader';
+import {
+  BASALT_REPO,
+  basaltSpec,
+  isBasaltRepo,
+  unsupportedBasalt,
+  verifiedBasaltPacks,
+} from './hfBasalt';
 import { mistralArchiveBytes, mistralConfig } from './hfMistral';
 import { resolveHfSource } from './hfImportSource';
 import {
@@ -2182,6 +2189,53 @@ async function loadConfig(
   const siblings = Array.isArray(apiJson?.siblings)
     ? apiJson.siblings.filter((file): file is Record<string, unknown> => Boolean(asObj(file)))
     : [];
+
+  const filename = selection?.filename;
+  if (!response && (filename ? /\.basalt$/i.test(filename) : isBasaltRepo(repoId))) {
+    report({ stage: 'configuration', detail: 'Basalt model pack' });
+    if (
+      !isBasaltRepo(repoId) ||
+      apiJson?.id !== BASALT_REPO ||
+      apiJson.library_name !== 'basalt' ||
+      asObj(apiJson.cardData)?.base_model !== 'Qwen/Qwen4-35B-A3B'
+    )
+      throw new Error(unsupportedBasalt);
+
+    report({ stage: 'metadata', detail: 'Checking file sizes and SHA-256 checksums' });
+    const packs = verifiedBasaltPacks(siblings)
+      .map((id) => basaltSpec(id, revision))
+      .filter((spec) => !filename || spec.basalt.filename === filename);
+    if (!packs.length)
+      throw new Error(
+        'Could not match this Basalt file to a supported version. Check its filename, size and checksum on Hugging Face.',
+      );
+    if (packs.length > 1) {
+      const choices = packs.map(({ basalt: { filename, fileSize } }) => ({
+        filename,
+        fileSize,
+        url: `https://huggingface.co/${BASALT_REPO}/resolve/${revision}/${filename}`,
+      }));
+      throw Object.assign(new Error('Choose the Basalt file to simulate.'), { choices });
+    }
+
+    report({ stage: 'analysis' });
+    const [spec] = packs;
+    const { basalt } = spec;
+    return {
+      spec,
+      maxContext: spec.maxContext,
+      detectedQuantId: 'native',
+      detectedLabQuantId: 'native',
+      detectedNotes: [
+        `${basalt.filename} at ${revision.slice(0, 8)}`,
+        'Hub file size and SHA-256 match the Basalt profile.',
+        'Text decode includes the selected drafter and excludes the vision encoder.',
+      ],
+      estimateNotice:
+        `The ${(basalt.fileSize / 2 ** 30).toFixed(2)} GiB file includes vision weights and two drafters. ` +
+        'Simulation Lab estimates text generation with Basalt and at most one drafter.',
+    };
+  }
 
   async function importGguf(): Promise<HfParseResult> {
     const { modelFromGguf } = await import('../inference/ggufModel');
