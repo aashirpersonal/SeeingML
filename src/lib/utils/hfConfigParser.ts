@@ -9,6 +9,7 @@
 // Jamba, LFM2/3, Kimi Linear), and exact safetensors total parameter counts from the HF Hub API.
 
 import { decodeObject, fetchImportJson, fetchRange, withDeadline } from './hfImportReader';
+import { mistralArchiveBytes, mistralConfig } from './hfMistral';
 import { resolveHfSource } from './hfImportSource';
 import {
   round1,
@@ -101,7 +102,7 @@ export function normalizeHfRepoId(input: string): string {
     clean = clean.replace(/\/(blob|raw|tree|resolve)\/[^/]+(\/.*)?$/i, '');
     clean = clean.replace(/\/(discussions|community|commits|settings)(\/.*)?$/i, '');
   }
-  clean = clean.replace(/\/config\.json$/i, '');
+  clean = clean.replace(/\/(?:config|params)\.json$/i, '');
   clean = clean.replace(/^\/+|\/+$/g, '');
   return clean;
 }
@@ -119,7 +120,7 @@ export function validateHfRepoInput(input: string): { ok: true; repoId: string }
     return {
       ok: false,
       error:
-        'That looks like raw JSON. Click "Paste config.json instead" below to import a config file.',
+        'That looks like raw JSON. Choose "Paste JSON instead" to use a local configuration.',
     };
   }
   if (/^https?:\/\//i.test(raw) && !/^https?:\/\/(www\.)?huggingface\.co\//i.test(raw)) {
@@ -919,7 +920,12 @@ export function parseHuggingFaceConfigJson(
     throw new Error('Invalid JSON object: expected a Hugging Face config.json payload.');
   }
 
-  const root = rawJson as Record<string, unknown>;
+  const input = rawJson as Record<string, unknown>;
+  const mistral =
+    input.dim != null && input.n_layers != null && !input.num_hidden_layers && !input.text_config
+      ? mistralConfig(input, repoLabel)
+      : undefined;
+  const root = mistral?.config ?? input;
   const thinkerCfg = asObj(root.thinker_config);
 
   // Multimodal & Omni models nest LLM fields inside language_config, text_config, llm_config, or thinker_config.text_config
@@ -975,7 +981,7 @@ export function parseHuggingFaceConfigJson(
     mlaCombinedHead ??
     Math.max(32, Math.round(hiddenDim / numHeads));
 
-  const notes: string[] = [];
+  const notes: string[] = mistral ? ['Mistral params.json'] : [];
 
   // Detect MLA (DeepSeek V2/V3/V4/R1, Kimi K2/K3, GLM-5, Motif) & CSA2 Cross-Layer Sparse KV (DeepSeek-V4.1)
   const kvLoraRank = posNum(cfg.kv_lora_rank) ?? posNum(root.kv_lora_rank);
@@ -1018,7 +1024,7 @@ export function parseHuggingFaceConfigJson(
 
   let attentionType: AttentionType = 'gqa';
   let mlaLatentDim: number | undefined;
-  let kvEffectiveLayers: number | undefined;
+  let kvEffectiveLayers: number | undefined = mistral?.attentionCount;
   let kvNativeBytesPerElem: number | undefined;
 
   if (isCsa2 && kvSourceIds) {
@@ -1495,7 +1501,7 @@ export function parseHuggingFaceConfigJson(
     : 0;
   const denseLayers =
     hybridMoeBlockCount > 0
-      ? 0
+      ? (mistral && hybridPattern ? hybridPattern.split('-').length - 1 : 0)
       : isMoE
         ? Math.max(0, layers - moeLayers)
         : hybridMambaCount > 0 && hybridPattern
@@ -1701,7 +1707,11 @@ export function parseHuggingFaceConfigJson(
       ? detectedSparseHeader.params
       : effectiveSparseParamsFromConfig;
 
-  if (exactLogicalTotal > 1e7) {
+  if (mistral?.published) {
+    finalTotalParamsB = mistral.published.total;
+    finalActiveParamsB = mistral.published.active;
+    notes.push('Parameter counts from the Mistral model card');
+  } else if (exactLogicalTotal > 1e7) {
     const exactTotalB = round2(Math.max(0.1, exactLogicalTotal / 1e9));
     if (isMoE) {
       const estActiveB = rawEstActive / 1e9;
@@ -1740,12 +1750,23 @@ export function parseHuggingFaceConfigJson(
     );
   }
 
-  const nativeQuant = detectNativeQuant(
-    qSignals,
-    exactLogicalTotal > 1e7 ? exactLogicalTotal : finalTotalParamsB * 1e9,
-    logicalDtypes,
-    exactTotalBytes,
-  );
+  const nativeQuant: ReturnType<typeof detectNativeQuant> = mistral?.mixed
+    ? {
+        quantId: 'native',
+        nativeQuantLabel: 'MXFP4 + FP8',
+        nativeWeightsBpw: exactTotalBytes
+          ? (8 * exactTotalBytes) / (finalTotalParamsB * 1e9)
+          : 5.35,
+        expertBpw: 4.25,
+        nonExpertBpw: 8.25,
+        note: 'MXFP4 routed experts and FP8 projections',
+      }
+    : detectNativeQuant(
+        qSignals,
+        exactLogicalTotal > 1e7 ? exactLogicalTotal : finalTotalParamsB * 1e9,
+        logicalDtypes,
+        exactTotalBytes,
+      );
   if (nativeQuant.note) {
     notes.push(nativeQuant.note);
   }
@@ -2001,6 +2022,7 @@ export function parseHuggingFaceConfigJson(
       attentionType,
       mlaLatentDim,
       attentionLayerRatio,
+      ...(mistral?.recurrentLayers != null ? { recurrentLayers: mistral.recurrentLayers } : {}),
       kvEffectiveLayers,
       kvGlobalLayers,
       kvLocalLayers,
@@ -2070,6 +2092,7 @@ async function fetchAllSafetensorsHeaders(
   baseUrl: string,
   shardFilenames: readonly string[],
   importSignal: AbortSignal,
+  onHeader?: (count: number) => void,
 ): Promise<Record<string, SafetensorsTensorMeta> | undefined> {
   if (importSignal.aborted || shardFilenames.length === 0 || shardFilenames.length > 50) return undefined;
   const group = new AbortController();
@@ -2088,9 +2111,12 @@ async function fetchAllSafetensorsHeaders(
     });
     if (shards.reduce((sum, shard) => sum + shard.size, 0) > 2_500_000) return undefined;
 
+    let count = 0;
     const headers = await runBatched(shards, 4, async ({ url, size, total }) => {
       const body = await fetchRange(url, signal, 8, size, total);
-      return decodeObject(body.bytes);
+      const header = decodeObject(body.bytes);
+      onHeader?.(++count);
+      return header;
     });
     const merged: Record<string, SafetensorsTensorMeta> = Object.create(null);
     for (const shard of headers) {
@@ -2111,7 +2137,17 @@ async function fetchAllSafetensorsHeaders(
   }
 }
 
-export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParseResult> {
+export interface HfImportProgress {
+  stage: 'repository' | 'configuration' | 'metadata' | 'analysis';
+  detail?: string;
+  completed?: number;
+  total?: number;
+}
+
+export async function fetchHuggingFaceConfig(
+  repoInput: string,
+  options: { signal?: AbortSignal; onProgress?: (progress: HfImportProgress) => void } = {},
+): Promise<HfParseResult> {
   const checked = validateHfRepoInput(repoInput);
   if (!checked.ok) {
     throw new Error(checked.error);
@@ -2120,8 +2156,10 @@ export async function fetchHuggingFaceConfig(repoInput: string): Promise<HfParse
   // use the remaining time, up to 24 seconds including source resolution.
   return withDeadline(
     24_000,
-    (signal, beginRange) => loadConfig(checked.repoId, repoInput, signal, beginRange),
+    (signal, beginRange) =>
+      loadConfig(checked.repoId, repoInput, signal, beginRange, options.onProgress),
     12_000,
+    options.signal,
   );
 }
 
@@ -2130,21 +2168,41 @@ async function loadConfig(
   input: string,
   signal: AbortSignal,
   beginRange: () => void,
+  report: (progress: HfImportProgress) => void = () => {},
 ): Promise<HfParseResult> {
+  report({ stage: 'repository' });
   const { parseHfLink, fetchHfGguf, missingArchitecture } = await import('./hfGguf');
   const selection = parseHfLink(input, repoId);
-  const { apiJson, revision, rawUrl, response } = await resolveHfSource(repoId, selection, signal);
+  const { apiJson, revision, rawUrl, response } = await resolveHfSource(
+    repoId,
+    selection,
+    signal,
+    (name) => report({ stage: 'configuration', detail: name }),
+  );
   const siblings = Array.isArray(apiJson?.siblings)
     ? apiJson.siblings.filter((file): file is Record<string, unknown> => Boolean(asObj(file)))
     : [];
 
   async function importGguf(): Promise<HfParseResult> {
     const { modelFromGguf } = await import('../inference/ggufModel');
-    const file = await fetchHfGguf(repoId, revision, siblings, selection?.filename, signal, beginRange)
-      .catch((error: unknown) => {
-        if (signal.aborted) throw new Error('The GGUF header read timed out. Retry the import.');
-        throw error;
-      });
+    report({ stage: 'configuration', detail: 'GGUF directory' });
+    const file = await fetchHfGguf(
+      repoId,
+      revision,
+      siblings,
+      selection?.filename,
+      signal,
+      () => {
+        beginRange();
+        report({ stage: 'metadata', detail: 'GGUF header' });
+      },
+      (bytes) =>
+        report({ stage: 'metadata', detail: Math.ceil(bytes / 1024) + ' KiB of header read' }),
+    ).catch((error: unknown) => {
+      if (signal.aborted) throw new Error('The GGUF header read timed out. Retry the import.');
+      throw error;
+    });
+    report({ stage: 'analysis' });
     const spec = modelFromGguf(repoId, revision, file);
     const { filename, quantId, tensorCount } = spec.gguf;
     return {
@@ -2164,36 +2222,90 @@ async function loadConfig(
   if (response.status === 401 || response.status === 403) {
     if (apiJson) {
       throw new Error(
-        `Repo "${repoId}" is gated on Hugging Face. Open its Files and versions tab, copy config.json, and use "Paste config.json instead" below.`,
+        `Repo "${repoId}" is gated on Hugging Face. Open its Files and versions tab, copy config.json, and choose "Paste JSON instead".`,
       );
     }
     throw new Error(
       `Model "${repoId}" was not found on Hugging Face (or is private). Double-check the Repo ID using the copy icon next to the model title on Hugging Face.`,
     );
   }
+  if (selection?.params && !response.data)
+    throw new Error(
+      'Could not read params.json at this revision. Check the file URL or paste its contents.',
+    );
+  const useParams =
+    selection?.params ||
+    (response.status === 404 &&
+      siblings.some((s) => s.rfilename === 'params.json') &&
+      !siblings.some((s) => typeof s.rfilename === 'string' && /\.gguf$/i.test(s.rfilename)));
+  if (useParams) {
+    if (revision === 'main')
+      throw new Error('Could not verify the revision. Retry or paste params.json.');
+    if (!selection?.params) report({ stage: 'configuration', detail: 'params.json' });
+    const params = selection?.params
+      ? response
+      : await fetchImportJson(rawUrl + 'params.json', signal, 2_000_000).catch(() => {
+          throw new Error('Could not read params.json. Retry or paste the file contents.');
+        });
+    if (
+      !params.data ||
+      params.data.dim == null ||
+      params.data.n_layers == null ||
+      params.data.num_hidden_layers != null ||
+      params.data.text_config
+    )
+      throw new Error(
+        'Missing Mistral model dimensions in params.json. Check the file or choose a complete GGUF.',
+      );
+    report({ stage: 'metadata', detail: 'Checkpoint sizes' });
+    const bytes = mistralArchiveBytes(siblings);
+    report({ stage: 'analysis' });
+    const parsed = parseHuggingFaceConfigJson(params.data, repoId, {
+      safetensorsTotalBytes: bytes,
+    });
+    const estimateNotice = bytes
+      ? 'Checkpoint size is ' +
+        round2(bytes / 2 ** 30) +
+        ' GiB. Runtime memory is estimated from params.json.'
+      : 'Using params.json only. The size of the complete checkpoint could not be verified.';
+    return {
+      ...parsed,
+      estimateNotice,
+      spec: { ...parsed.spec, sourceKind: 'hub-config', hfRevision: revision },
+      detectedNotes: [estimateNotice, ...parsed.detectedNotes],
+    };
+  }
   if (response.status === 404) {
-    if (siblings.some(s => typeof s.rfilename === 'string' && /\.gguf$/i.test(s.rfilename)))
+    if (siblings.some((s) => typeof s.rfilename === 'string' && /\.gguf$/i.test(s.rfilename)))
       return importGguf();
     // A declared parent is only a hint. Merges and other derivatives can
     // change the number of layers, vocabulary or tensor representations.
     const base = asObj(apiJson?.cardData)?.base_model;
     const parent = Array.isArray(base) && base.length === 1 ? base[0] : base;
-    const hint = typeof parent === 'string' && parent.length <= 200 && parent !== repoId &&
-      parent.split('/').length === 2 && parent.split('/').every(part => HF_SLUG_SEGMENT_RE.test(part))
-      ? ` The model card names ${parent} as a base. Its architecture may differ.` : '';
-    const paths = siblings.map(s => s.rfilename).filter((p): p is string => typeof p === 'string');
+    const hint =
+      typeof parent === 'string' &&
+      parent.length <= 200 &&
+      parent !== repoId &&
+      parent.split('/').length === 2 &&
+      parent.split('/').every((part) => HF_SLUG_SEGMENT_RE.test(part))
+        ? ` The model card names ${parent} as a base. Its architecture may differ.`
+        : '';
+    const paths = siblings
+      .map((s) => s.rfilename)
+      .filter((p): p is string => typeof p === 'string');
     throw new Error(missingArchitecture(paths) + hint);
   }
   if (!response.data) {
-    throw new Error(`Hugging Face returned HTTP ${response.status} for "${repoId}". Paste config.json below.`);
+    throw new Error(
+      `Hugging Face returned HTTP ${response.status} for "${repoId}". Paste config.json below.`,
+    );
   }
 
+  report({ stage: 'metadata' });
   const json = response.data;
   const rootObj = asObj(json);
   const nestedCfg =
-    asObj(rootObj?.language_config) ??
-    asObj(rootObj?.text_config) ??
-    asObj(rootObj?.llm_config);
+    asObj(rootObj?.language_config) ?? asObj(rootObj?.text_config) ?? asObj(rootObj?.llm_config);
   const hasInlineQuantConfig = Boolean(
     asObj(rootObj?.quantization_config) ?? asObj(nestedCfg?.quantization_config),
   );
@@ -2227,7 +2339,9 @@ async function loadConfig(
         const qSize = posNum(quantFile.size) ?? posNum(asObj(quantFile.lfs)?.size) ?? 0;
         if (qSize <= 8_000_000) {
           try {
-            hfQuantConfig = (await fetchImportJson(rawUrl + 'hf_quant_config.json', signal, 8_000_000)).data;
+            hfQuantConfig = (
+              await fetchImportJson(rawUrl + 'hf_quant_config.json', signal, 8_000_000)
+            ).data;
           } catch {
             // Optional fallback metadata
           }
@@ -2238,7 +2352,10 @@ async function loadConfig(
         .map((f) => (typeof f.rfilename === 'string' ? f.rfilename : ''))
         .filter(Boolean);
       const safetensorsHeader = await fetchAllSafetensorsHeaders(
-        `https://huggingface.co/${repoId}/resolve/${revision}/`, shardFilenames, signal,
+        `https://huggingface.co/${repoId}/resolve/${revision}/`,
+        shardFilenames,
+        signal,
+        (completed) => report({ stage: 'metadata', completed, total: shardFilenames.length }),
       );
 
       // If headers were skipped (e.g. > 2.5 MB giant NVFP4 headers) and still no quant config while U8 exists,
@@ -2247,12 +2364,14 @@ async function loadConfig(
       const hasU8 = Boolean(stParams && (stParams['U8'] ?? 0) > 0);
       if (!safetensorsHeader && !hasInlineQuantConfig && !hfQuantConfig && hasU8) {
         const idxFile = siblings.find((s) => s.rfilename === 'model.safetensors.index.json');
-        const idxSize = idxFile ? posNum(idxFile.size) ?? posNum(asObj(idxFile.lfs)?.size) ?? 0 : 0;
+        const idxSize = idxFile
+          ? (posNum(idxFile.size) ?? posNum(asObj(idxFile.lfs)?.size) ?? 0)
+          : 0;
         if (idxFile && !idxFile.lfs && idxSize > 0 && idxSize <= 5_000_000) {
           try {
-            const idxJson = (await fetchImportJson(
-              rawUrl + 'model.safetensors.index.json', signal, 5_000_000,
-            )).data;
+            const idxJson = (
+              await fetchImportJson(rawUrl + 'model.safetensors.index.json', signal, 5_000_000)
+            ).data;
             if (idxJson) {
               const wm = asObj(idxJson?.weight_map);
               if (wm) safetensorsTensorNames = Object.keys(wm);
@@ -2288,6 +2407,7 @@ async function loadConfig(
     }
   }
 
+  report({ stage: 'analysis' });
   const source = parseHuggingFaceConfigJson(json, repoId, hubMeta);
   const parsed: HfParseResult = {
     ...source,

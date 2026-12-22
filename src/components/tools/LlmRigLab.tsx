@@ -1771,7 +1771,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                       autoSim={baseRecipe?.simulation ?? null}
                       onChangeElectricity={handleChangeElectricity}
                       onRestoreAuto={restoreFormats}
-                      onChangeFile={() => handleSelectCanvasTarget({ kind: 'model' })}
                       workloadRecovery={workloadRecovery}
                       onOpenModelsTab={() => setActiveMode('rank')}
                     />

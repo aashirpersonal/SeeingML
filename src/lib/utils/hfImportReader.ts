@@ -8,9 +8,12 @@ export async function withDeadline<T>(
   totalMs: number,
   task: (signal: AbortSignal, progress: () => void) => Promise<T>,
   stallMs = totalMs,
+  external?: AbortSignal,
 ): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
+  external?.throwIfAborted();
+  external?.addEventListener('abort', abort, { once: true });
   const deadline = setTimeout(abort, totalMs);
   let stall: ReturnType<typeof setTimeout> | undefined;
   const progress = () => {
@@ -20,9 +23,15 @@ export async function withDeadline<T>(
   };
   try {
     progress();
-    return await task(controller.signal, progress);
+    const result = await task(controller.signal, progress);
+    external?.throwIfAborted();
+    return result;
+  } catch (error) {
+    external?.throwIfAborted();
+    throw error;
   } finally {
     clearTimeout(stall);
+    external?.removeEventListener('abort', abort);
     clearTimeout(deadline);
     abort(); // Also stop sibling reads if a shard failed.
   }

@@ -262,6 +262,7 @@ export interface CustomModelSpec {
   readonly attentionType: AttentionType;
   readonly mlaLatentDim?: number;
   readonly attentionLayerRatio?: number;
+  readonly recurrentLayers?: number;
   readonly kvEffectiveLayers?: number;
   readonly kvGlobalLayers?: number;
   readonly kvLocalLayers?: number;
@@ -1208,6 +1209,7 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     attentionType: custom.attentionType,
     mlaLatentDim,
     attentionLayerRatio,
+    recurrentLayers: custom.recurrentLayers,
     kvEffectiveLayers: custom.kvEffectiveLayers,
     kvGlobalLayers: custom.kvGlobalLayers,
     kvLocalLayers: custom.kvLocalLayers,
@@ -3205,8 +3207,7 @@ function buildSmartFixes(
         ) {
           considerFix(
             'strata-moe-stream',
-            (sim) =>
-              `Stream MoE via Strata (~${round1(sim.requiredHostRamGB)} GB RAM · ~${sim.estimatedTokPerSec ?? 0} tok/s)`,
+            () => 'Stream MoE via Strata',
             'Pins non-expert backbone + dynamic hot-expert cache in VRAM; streams cold routed experts from System RAM',
             strataPatch,
           );
@@ -3226,8 +3227,7 @@ function buildSmartFixes(
           ) {
             considerFix(
               'strata-moe-stream-kv',
-              (sim) =>
-                `Stream MoE + KV via Strata (~${round1(sim.requiredHostRamGB)} GB RAM · ~${sim.estimatedTokPerSec ?? 0} tok/s)`,
+              () => 'Stream MoE and KV via Strata',
               'Streams cold routed experts and long-context KV cache from System RAM (--kv-streaming on)',
               strataKvPatch,
             );
@@ -3255,8 +3255,7 @@ function buildSmartFixes(
         if (simLru.status !== 'oom' && simLru.isMoeStreamingActive) {
           considerFix(
             'llamacpp-moe-cache',
-            (sim) =>
-              `llama.cpp MoE Cache (--moe-cache-mib · ~${round1(sim.requiredHostRamGB)} GB RAM · ~${sim.estimatedTokPerSec ?? 0} tok/s)`,
+            () => 'Cache experts with llama.cpp',
             'Mainline llama.cpp v1.0+ ClassLRU dynamic GPU expert cache with RAM/NVMe mmap',
             llamaLruPatch,
           );

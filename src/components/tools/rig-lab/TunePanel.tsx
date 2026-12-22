@@ -12,6 +12,7 @@ import {
 import { classifyRigPlacement, type RigSimulationResult } from '@lib/utils/rigPhysicsEngine';
 import { rigPlatformIssue } from '@lib/utils/rigPlatform';
 import type { ComponentInspectorProps } from './ComponentInspector';
+import { LabImportButton, importFormatNote } from './LabImportButton';
 import { buildTuneChoices } from './tuneChoices';
 import {
   contextOptions,
@@ -91,7 +92,7 @@ export function TuneSummary({
           )}
         </div>
       )}
-      {!showSpeed && <div>Architecture estimate only</div>}
+      {!showSpeed && <div>{importFormatNote(sim)}</div>}
     </div>
   );
 }
@@ -312,9 +313,11 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
           <p>
             <bdi>{model.gguf.filename}</bdi> uses llama.cpp with one user.
           </p>
-          <button type="button" className="rt-link" onClick={props.onChangeFile}>
-            Choose another file
-          </button>
+          <LabImportButton
+            changeFile
+            query={model.hfRepoId}
+            apply={({ spec, maxContext }) => props.onImportCustomModel(spec, maxContext)}
+          />
         </div>
       ) : (
         choices && (

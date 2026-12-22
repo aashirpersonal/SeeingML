@@ -18,6 +18,7 @@ interface CacheProfile {
   readonly kvLocalLayers?: number;
   readonly globalHeadDim?: number;
   readonly globalKvHeads?: number;
+  readonly recurrentLayers?: number;
   readonly kvEffectiveLayers?: number;
   readonly kvNativeBytesPerElem?: number;
   readonly swaWindow?: number;
@@ -82,6 +83,8 @@ function attentionLayers(model: CacheProfile) {
 /** Mutable recurrent state is private to each live sequence. The inherited
  * 0.002 GiB per layer is an estimate, independent of KV precision and paging. */
 export function recurrentStateBytes(model: CacheProfile, batch: number): number {
+  // In mixed Mistral stacks, dense FFN and expert blocks carry no recurrent state.
+  if (model.recurrentLayers !== undefined) return model.recurrentLayers * 0.002 * batch * GIB;
   if (
     model.kvEffectiveLayers ||
     (model.kvGlobalLayers !== undefined && model.kvLocalLayers !== undefined)
@@ -154,6 +157,14 @@ export function estimateCacheBytes(model: CacheProfile, request: CacheRequest) {
       ? attentionLayers(model)
       : Math.ceil(model.kvEffectiveLayers);
     globalBytes = model.kvEffectiveLayers * pos.global * elems * bytes;
+    if (
+      model.recurrentLayers !== undefined &&
+      model.sparseAttnTopK &&
+      model.sparseAttnIndexerPool
+    ) {
+      indexBytes =
+        sources * (pos.global / model.sparseAttnIndexerPool) * (model.sparseAttnIndexerDim ?? 128);
+    }
     if (model.swaWindow)
       localBytes = Math.max(0, model.layers - sources) * pos.local * elems * bytes;
   } else {

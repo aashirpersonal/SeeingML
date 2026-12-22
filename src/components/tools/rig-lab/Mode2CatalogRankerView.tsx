@@ -2,8 +2,9 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
-import { useDeferredValue, useId, useMemo, useRef, useState } from 'react';
-import type { HfGgufChoice } from '@lib/utils/hfGguf';
+import { useDeferredValue, useId, useMemo, useState } from 'react';
+import type { HfParseResult } from '@lib/utils/hfConfigParser';
+import { LabImportButton, importFormatNote } from './LabImportButton';
 import {
   MODEL_PRESETS,
   formatContextLabel,
@@ -75,12 +76,6 @@ const MIN_CONTEXT_CHIPS: readonly { readonly value: number; readonly label: stri
   { value: 32768, label: '32K' },
   { value: 131072, label: '128K' },
 ];
-
-const HF_EXAMPLE_REPOS = [
-  'Qwen/Qwen3.5-35B-A3B',
-  'nvidia/Gemma-4-26B-A4B-NVFP4',
-  'nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4',
-] as const;
 
 const PAGE_STEP = 12;
 
@@ -181,6 +176,12 @@ function formatParamsBadge(model: ModelPreset): string {
   return `${total} Dense`;
 }
 
+// A configuration describes the architecture. Only the catalog and validated
+// GGUF files provide a concrete source for the Lab's speed estimate.
+function canShowSpeed(model: ModelPreset): boolean {
+  return !model.sourceKind || !!model.gguf;
+}
+
 function formatSpecBadge(entry: RankedModelEntry): string | null {
   const spec = entry.bestRecipe.simulation.speculative;
   if (spec.effectiveMode === 'off') return null;
@@ -227,20 +228,10 @@ export function Mode2CatalogRankerView({
   const [sortKey, setSortKey] = useState<SortKey>('utility');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_STEP);
 
-  // External Hugging Face repo testing state (lazy-loads hfConfigParser ONLY on submit)
-  const hfRequest = useRef(0);
-  const [hfInput, setHfInput] = useState<string>('');
-  const [showPasteJson, setShowPasteJson] = useState<boolean>(false);
-  const [pasteJson, setPasteJson] = useState<string>('');
-  const [hfChoices, setHfChoices] = useState<readonly HfGgufChoice[]>([]);
-  const [hfLoading, setHfLoading] = useState<boolean>(false);
-  const [hfError, setHfError] = useState<string>('');
   const [externalRecords, setExternalRecords] = useState<readonly ExternalHfRecord[]>([]);
   const [highlightedExternalId, setHighlightedExternalId] = useState<string | null>(null);
 
   const searchId = useId();
-  const hfInputId = useId();
-  const pasteJsonId = useId();
   const sortSelectId = useId();
   const vramTabId = useId();
   const streamTabId = useId();
@@ -311,7 +302,8 @@ export function Mode2CatalogRankerView({
         }
         if (
           deferredMinSpeed > 0 &&
-          entry.bestRecipe.simulation.estimatedTokPerSec < deferredMinSpeed
+          (!canShowSpeed(entry.model) ||
+            entry.bestRecipe.simulation.estimatedTokPerSec < deferredMinSpeed)
         ) {
           return false;
         }
@@ -351,6 +343,8 @@ export function Mode2CatalogRankerView({
 
       return [...filtered].sort((a, b) => {
         if (sortKey === 'speed') {
+          if (!canShowSpeed(a.model)) return canShowSpeed(b.model) ? 1 : 0;
+          if (!canShowSpeed(b.model)) return -1;
           const diff =
             b.bestRecipe.simulation.estimatedTokPerSec - a.bestRecipe.simulation.estimatedTokPerSec;
           return diff !== 0 ? diff : b.utilityScore - a.utilityScore;
@@ -419,123 +413,34 @@ export function Mode2CatalogRankerView({
     };
   }, [highlightedExternalId, externalRecords, rankResult]);
 
-  function beginHfRequest(fieldId: string) {
-    const request = ++hfRequest.current;
-    const field = document.getElementById(fieldId);
-    setHfLoading(true);
-    return {
-      current: () =>
-        request === hfRequest.current && field?.isConnected && field.closest('details')?.open,
-      finish: () => {
-        if (request === hfRequest.current) setHfLoading(false);
-      },
-    };
-  }
-
-  async function handleTestHfRepo(overrideRepo?: string) {
-    const raw = (overrideRepo ?? hfInput).trim();
-    setHfError('');
-
-    if (overrideRepo !== undefined) {
-      setHfInput(overrideRepo);
-    }
-
-    setHfChoices([]);
-    // A closed or replaced import panel must not apply its pending response.
-    const request = beginHfRequest(hfInputId);
-    try {
-      // Dynamic import ONLY on submit so Mode 2 keeps zero static parser bundle weight
-      const parser = await import('../../../lib/utils/hfConfigParser');
-      if (!request.current()) return;
-      const checked = parser.validateHfRepoInput(raw);
-      if (!checked.ok) {
-        setHfError(checked.error);
-        return;
-      }
-
-      const parsed = await parser.fetchHuggingFaceConfig(raw);
-      if (!request.current()) return;
-      const resolvedBase = resolveModel('custom', parsed.spec);
-      const { gguf } = parsed.spec;
-      const revision = gguf?.revision ?? parsed.spec.hfRevision ?? 'main';
-      const repoKey = `hf-custom:${checked.repoId.toLowerCase()}@${encodeURIComponent(revision)}`;
-      const uniqueId = gguf ? `${repoKey}/${gguf.filename}` : repoKey;
-      const taggedModel: ModelPreset = {
-        ...resolvedBase,
-        id: uniqueId,
-        hfRepoId: checked.repoId,
-      };
-
-      const nextRecord: ExternalHfRecord = {
-        id: uniqueId,
-        model: taggedModel,
-        customSpec: parsed.spec,
-        repoLabel: `${checked.repoId}@${revision}${gguf ? ' / ' + gguf.filename : ''}`,
-        detectedNotes: parsed.detectedNotes,
-      };
-
-      if (gguf) onGgufImport();
-      setExternalRecords((prev) => [nextRecord, ...prev.filter((r) => r.id !== uniqueId)]);
-      setHighlightedExternalId(uniqueId);
-    } catch (err) {
-      if (!request.current()) return;
-      if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
-        setHfChoices(err.choices);
-        return;
-      }
-      setHfError(
-        err instanceof Error
-          ? err.message
-          : 'Could not load that Hugging Face repository. Check the org/model ID or paste config.json directly.',
-      );
-    } finally {
-      request.finish();
-    }
-  }
-
-  async function handleParsePastedJson() {
-    setHfChoices([]);
-    setHfError('');
-    if (!pasteJson.trim()) {
-      setHfError('Paste the contents of config.json first.');
-      return;
-    }
-    const request = beginHfRequest(pasteJsonId);
-    try {
-      const parser = await import('../../../lib/utils/hfConfigParser');
-      if (!request.current()) return;
-      const jsonObj = JSON.parse(pasteJson) as Record<string, unknown>;
-      const parsed = parser.parseHuggingFaceConfigJson(jsonObj);
-      const resolvedBase = resolveModel('custom', parsed.spec);
-      const signature = JSON.stringify(parsed.spec);
+  function addImportedModel({ spec, detectedNotes }: HfParseResult) {
+    const { gguf, hfRepoId } = spec;
+    let id: string;
+    let repoLabel: string;
+    if (hfRepoId) {
+      const revision = gguf?.revision ?? spec.hfRevision ?? 'main';
+      const key = 'hf-custom:' + hfRepoId.toLowerCase() + '@' + encodeURIComponent(revision);
+      id = gguf ? key + '/' + gguf.filename : key;
+      repoLabel = hfRepoId + '@' + revision + (gguf ? ' / ' + gguf.filename : '');
+    } else {
+      // Pasted configurations have no verified repository identity.
+      const signature = JSON.stringify(spec);
       const existing = externalRecords.find(
-        (r) =>
-          r.customSpec.sourceKind === 'pasted-config' && JSON.stringify(r.customSpec) === signature,
+        (r) => !r.customSpec.hfRepoId && JSON.stringify(r.customSpec) === signature,
       );
-      const uniqueId = existing?.id ?? `hf-custom:paste-${externalRecords.length + 1}`;
-      const taggedModel: ModelPreset = {
-        ...resolvedBase,
-        id: uniqueId,
-      };
-
-      const nextRecord: ExternalHfRecord = {
-        id: uniqueId,
-        model: taggedModel,
-        customSpec: parsed.spec,
-        repoLabel: existing?.repoLabel ?? `Pasted config.json #${externalRecords.length + 1}`,
-        detectedNotes: parsed.detectedNotes,
-      };
-
-      setExternalRecords((prev) => [nextRecord, ...prev.filter((r) => r.id !== uniqueId)]);
-      setHighlightedExternalId(uniqueId);
-      setShowPasteJson(false);
-      setPasteJson('');
-    } catch (err) {
-      if (!request.current()) return;
-      setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax in pasted config.json.');
-    } finally {
-      request.finish();
+      id = existing?.id ?? 'hf-custom:paste-' + (externalRecords.length + 1);
+      repoLabel = existing?.repoLabel ?? 'Pasted configuration #' + (externalRecords.length + 1);
     }
+    const next: ExternalHfRecord = {
+      id,
+      model: { ...resolveModel('custom', spec), id },
+      customSpec: spec,
+      repoLabel,
+      detectedNotes,
+    };
+    if (gguf) onGgufImport();
+    setExternalRecords((prev) => [next, ...prev.filter((record) => record.id !== id)]);
+    setHighlightedExternalId(id);
   }
 
   function clearAllFilters() {
@@ -585,193 +490,48 @@ export function Mode2CatalogRankerView({
           Edit hardware
         </button>
       </div>
-      <details
-        className="tw-filter"
-        onToggle={(e) => {
-          if (!e.currentTarget.open) {
-            hfRequest.current++;
-            setHfLoading(false);
-          }
-        }}
-      >
-        <summary>Test a Hugging Face model or GGUF</summary>
-        {/* Inline External Hugging Face Repo Tester */}
-        <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-3.5 shadow-xs backdrop-blur-xl sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-[var(--color-text)]">
-                Test a Hugging Face Model on This Rig
-              </h3>
-              <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                Paste a public repo ID or a specific GGUF file URL. GGUF imports compare one
-                sequence with speculative decoding off.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setShowPasteJson((v) => !v);
-                setHfError('');
-              }}
-              aria-expanded={showPasteJson}
-              className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              {showPasteJson ? 'Hide JSON Paste' : 'Paste config.json instead'}
-            </button>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleTestHfRepo();
-            }}
-            className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-stretch"
-          >
-            <label htmlFor={hfInputId} className="sr-only">
-              Hugging Face Repo ID or URL
-            </label>
-            <input
-              id={hfInputId}
-              type="text"
-              value={hfInput}
-              disabled={hfLoading}
-              onChange={(e) => {
-                setHfChoices([]);
-                setHfInput(e.target.value);
-                if (hfError) setHfError('');
-              }}
-              placeholder="org/model or huggingface.co URL (e.g. Qwen/Qwen3.5-35B-A3B)"
-              aria-invalid={Boolean(hfError)}
-              className="min-h-[40px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-            />
-            <button
-              type="submit"
-              disabled={hfLoading}
-              className="min-h-[40px] shrink-0 cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-4 py-2 text-xs font-semibold text-[var(--tw-control)] transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              {hfLoading ? 'Fetching Repo...' : 'Test Repo on Rig'}
-            </button>
-          </form>
-
-          {hfChoices.length > 0 && (
-            <select
-              aria-label="Choose a GGUF file"
-              className="my-1 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-xs"
-              value=""
-              disabled={hfLoading}
-              onChange={(e) => {
-                void handleTestHfRepo(e.target.value);
-              }}
-            >
-              <option value="" disabled>
-                Choose a GGUF file
-              </option>
-              {hfChoices.map((file) => (
-                <option key={file.url} value={file.url}>
-                  {file.filename} ({(file.fileSize / 2 ** 30).toFixed(2)} GiB)
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-subtle)]">
-            <span>Try:</span>
-            {HF_EXAMPLE_REPOS.map((repo) => (
-              <button
-                key={repo}
-                type="button"
-                disabled={hfLoading}
-                onClick={() => void handleTestHfRepo(repo)}
-                className="min-h-[26px] cursor-pointer rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] disabled:opacity-50 focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-              >
-                {repo}
-              </button>
-            ))}
-          </div>
-
-          {showPasteJson && (
-            <div className="mt-3 flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-              <label
-                htmlFor={pasteJsonId}
-                className="text-xs font-medium text-[var(--color-text-muted)]"
-              >
-                Paste raw config.json (for gated or local models)
-              </label>
-              <textarea
-                id={pasteJsonId}
-                rows={4}
-                value={pasteJson}
-                disabled={hfLoading}
-                onChange={(e) => setPasteJson(e.target.value)}
-                placeholder='{"architectures": ["Qwen3ForCausalLM"], "num_hidden_layers": 36, ...}'
-                className="w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPasteJson(false)}
-                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-1 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={hfLoading}
-                  onClick={() => void handleParsePastedJson()}
-                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3.5 py-1 text-xs font-semibold text-[var(--tw-control)] hover:underline disabled:opacity-60"
-                >
-                  {hfLoading ? 'Parsing...' : 'Parse and Rank'}
-                </button>
+      <LabImportButton query={searchQuery} apply={addImportedModel} />
+      {highlightedExternal && (
+        <div
+          aria-live="polite"
+          className={`rounded-[var(--radius-md)] border p-3.5 ${
+            highlightedExternal.outcome === 'vram'
+              ? 'border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)]'
+              : highlightedExternal.outcome === 'streaming'
+                ? 'border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)]'
+                : 'border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10'
+          }`}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-[var(--tw-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--tw-control)]">
+                  {highlightedExternal.record.customSpec.localOnly
+                    ? 'Local config'
+                    : highlightedExternal.record.model.gguf
+                      ? 'GGUF'
+                      : 'Hugging Face'}
+                </span>
+                <span className="break-words text-sm font-semibold text-[var(--color-text)]">
+                  {highlightedExternal.record.model.name}
+                </span>
+                <span className="font-mono text-xs text-[var(--color-text-muted)]">
+                  {formatParamsBadge(highlightedExternal.record.model)}
+                </span>
               </div>
-            </div>
-          )}
 
-          {hfError && (
-            <div
-              role="alert"
-              className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10 px-3 py-2 text-xs text-[var(--color-domain-6)]"
-            >
-              {hfError}
-            </div>
-          )}
-
-          {/* Highlighted External HF Repo Result Banner */}
-          {highlightedExternal && (
-            <div
-              aria-live="polite"
-              className={`mt-3 rounded-[var(--radius-md)] border p-3.5 ${
-                highlightedExternal.outcome === 'vram'
-                  ? 'border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)]'
-                  : highlightedExternal.outcome === 'streaming'
-                    ? 'border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)]'
-                    : 'border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10'
-              }`}
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[var(--tw-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--tw-control)]">
-                      {highlightedExternal.record.customSpec.localOnly
-                        ? 'Local config'
-                        : 'HF Tested'}
-                    </span>
-                    <span className="truncate text-sm font-semibold text-[var(--color-text)]">
-                      {highlightedExternal.record.model.name}
-                    </span>
-                    <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                      {formatParamsBadge(highlightedExternal.record.model)}
-                    </span>
-                  </div>
-
-                  <p className="mt-1 break-all font-mono text-xs">
-                    {highlightedExternal.record.repoLabel}
-                  </p>
-                  {highlightedExternal.entry ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      <span className="font-semibold text-[var(--color-text)]">
-                        {highlightedExternal.outcome === 'vram'
-                          ? `Bucket: ${vramTabLabel} (#${highlightedExternal.rankInBucket})`
-                          : `Bucket: Needs RAM or SSD streaming (#${highlightedExternal.rankInBucket})`}
-                      </span>
+              <p className="mt-1 break-all font-mono text-xs text-[var(--color-text-muted)]">
+                <bdi>{highlightedExternal.record.repoLabel}</bdi>
+              </p>
+              {highlightedExternal.entry ? (
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="font-semibold text-[var(--color-text)]">
+                    {highlightedExternal.outcome === 'vram'
+                      ? `${vramTabLabel} (#${highlightedExternal.rankInBucket})`
+                      : `Needs RAM or SSD streaming (#${highlightedExternal.rankInBucket})`}
+                  </span>
+                  {canShowSpeed(highlightedExternal.record.model) ? (
+                    <>
                       <span className="font-mono font-bold text-[var(--color-domain-4)]">
                         {formatTokPerSec(
                           highlightedExternal.entry.bestRecipe.simulation.estimatedTokPerSec,
@@ -782,85 +542,95 @@ export function Mode2CatalogRankerView({
                         TTFT{' '}
                         {formatTtft(highlightedExternal.entry.bestRecipe.simulation.ttftSeconds)}
                       </span>
-                      <span className="font-mono text-[var(--color-text-muted)]">
-                        {highlightedExternal.entry.bestRecipe.simulation.engine.shortLabel} (
-                        {highlightedExternal.entry.bestRecipe.simulation.effectiveQuantLabel}) ·{' '}
-                        {formatContextLabel(
-                          highlightedExternal.entry.bestRecipe.simulation.config.contextLength,
-                        )}{' '}
-                        context
-                      </span>
-                      <span className="font-mono text-[var(--color-text-muted)]">
-                        {memoryPool(topology)}{' '}
-                        {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)}{' '}
-                        GiB
-                        {!topology.isCpuOnlyRig && highlightedExternal.entry.hostUsedGB > 0.05
-                          ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GiB`
-                          : ''}
-                        {highlightedExternal.entry.ssdSpillGB > 0.05
-                          ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GiB`
-                          : ''}
-                      </span>
-                    </div>
+                    </>
                   ) : (
-                    <p className="mt-1.5 text-xs text-[var(--color-text)]">
-                      {highlightedExternal.record.model.gguf
-                        ? 'No eligible llama.cpp setup was found for this GGUF. Load it onto the bench to check the hardware and context.'
-                        : `Cannot fit this rig (${rigSummaryText}) even with compact quantization and RAM/SSD streaming at ${formatContextLabel(evalContext)} context. Open in Lab to inspect the memory limits.`}
-                    </p>
+                    <span>Architecture estimate only</span>
                   )}
-
-                  {highlightedExternal.record.model.gguf && (
-                    <p className="mt-1.5 break-words text-xs text-[var(--color-text-muted)]">
-                      Runtime memory is estimated.
-                    </p>
-                  )}
-                  {highlightedExternal.record.detectedNotes.length > 0 && (
-                    <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--color-text-muted)]">
-                      {highlightedExternal.record.detectedNotes.slice(0, 3).join(' | ')}
-                    </p>
-                  )}
+                  <span className="font-mono text-[var(--color-text-muted)]">
+                    {highlightedExternal.entry.bestRecipe.simulation.engine.shortLabel} (
+                    {highlightedExternal.entry.bestRecipe.simulation.effectiveQuantLabel}) ·{' '}
+                    {formatContextLabel(
+                      highlightedExternal.entry.bestRecipe.simulation.config.contextLength,
+                    )}{' '}
+                    context
+                  </span>
+                  <span className="font-mono text-[var(--color-text-muted)]">
+                    {memoryPool(topology)}{' '}
+                    {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)} GiB
+                    {!topology.isCpuOnlyRig && highlightedExternal.entry.hostUsedGB > 0.05
+                      ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GiB`
+                      : ''}
+                    {highlightedExternal.entry.ssdSpillGB > 0.05
+                      ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GiB`
+                      : ''}
+                  </span>
                 </div>
+              ) : (
+                <p className="mt-1.5 text-xs text-[var(--color-text)]">
+                  {highlightedExternal.record.model.gguf
+                    ? 'No eligible llama.cpp setup was found for this GGUF. Open in Lab to check hardware and context.'
+                    : `No fit found at ${formatContextLabel(evalContext)} context. Open in Lab to inspect the memory limits.`}
+                </p>
+              )}
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {highlightedExternal.outcome !== 'unrunnable' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab(highlightedExternal.outcome)}
-                      className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                    >
-                      View results
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSelectModelForMode1(
-                        highlightedExternal.record.model,
-                        highlightedExternal.record.customSpec,
-                        highlightedExternal.entry
-                          ? evaluationFor(highlightedExternal.entry)
-                          : undefined,
-                      )
-                    }
-                    className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3 py-1 text-xs font-semibold text-[var(--tw-control)] transition-colors hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                  >
-                    Open in Lab
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Dismiss Hugging Face result banner"
-                    onClick={() => setHighlightedExternalId(null)}
-                    className="min-h-[34px] min-w-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                  >
-                    x
-                  </button>
-                </div>
-              </div>
+              {highlightedExternal.entry && (
+                <p className="mt-1.5 break-words text-xs text-[var(--color-text-muted)]">
+                  {highlightedExternal.record.model.gguf
+                    ? 'Runtime memory is estimated.'
+                    : importFormatNote(highlightedExternal.entry.bestRecipe.simulation)}
+                </p>
+              )}
+              {highlightedExternal.record.detectedNotes.length > 0 && (
+                <details className="mt-1.5 text-xs text-[var(--color-text-muted)]">
+                  <summary className="w-fit font-medium text-[var(--tw-accent)]">
+                    Import details
+                  </summary>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    {highlightedExternal.record.detectedNotes.map((note, index) => (
+                      <li key={index}>{note}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
-          )}
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {highlightedExternal.outcome !== 'unrunnable' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(highlightedExternal.outcome)}
+                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                >
+                  View results
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onSelectModelForMode1(
+                    highlightedExternal.record.model,
+                    highlightedExternal.record.customSpec,
+                    highlightedExternal.entry
+                      ? evaluationFor(highlightedExternal.entry)
+                      : undefined,
+                  )
+                }
+                className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3 py-1 text-xs font-semibold text-[var(--tw-control)] transition-colors hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              >
+                Open in Lab
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss Hugging Face result banner"
+                onClick={() => setHighlightedExternalId(null)}
+                className="min-h-[34px] min-w-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              >
+                ×
+              </button>
+            </div>
+          </div>
         </div>
-      </details>
+      )}
       <div
         role="tablist"
         aria-label="Model fit categories"
@@ -1250,17 +1020,25 @@ export function Mode2CatalogRankerView({
                           )}
                         </td>
                         <td className="py-3 px-2.5 text-right align-top font-mono tabular-nums">
-                          <div
-                            className={`text-sm font-bold ${speedColorClass(sim.estimatedTokPerSec)}`}
-                          >
-                            {formatTokPerSec(sim.estimatedTokPerSec)}{' '}
-                            <span className="text-[10px] font-normal text-[var(--color-text-subtle)]">
-                              tok/s
+                          {canShowSpeed(entry.model) ? (
+                            <>
+                              <div
+                                className={`text-sm font-bold ${speedColorClass(sim.estimatedTokPerSec)}`}
+                              >
+                                {formatTokPerSec(sim.estimatedTokPerSec)}{' '}
+                                <span className="text-[10px] font-normal text-[var(--color-text-subtle)]">
+                                  tok/s
+                                </span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">
+                                TTFT {formatTtft(sim.ttftSeconds)}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="font-sans text-xs text-[var(--tw-dim)]">
+                              Architecture estimate only
                             </span>
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">
-                            TTFT {formatTtft(sim.ttftSeconds)}
-                          </div>
+                          )}
                         </td>
                         <td className="py-3 px-2.5 text-right align-top font-mono text-[11px] tabular-nums">
                           <div className="text-[var(--color-text)]">
@@ -1348,7 +1126,11 @@ export function Mode2CatalogRankerView({
                       <h3>
                         <span>{idx + 1}.</span> <bdi>{entry.model.name}</bdi>
                       </h3>
-                      <strong>{formatTokPerSec(sim.estimatedTokPerSec)} tok/s</strong>
+                      {canShowSpeed(entry.model) ? (
+                        <strong>{formatTokPerSec(sim.estimatedTokPerSec)} tok/s</strong>
+                      ) : (
+                        <strong>Estimate only</strong>
+                      )}
                     </div>
                     <p>
                       {sim.engine.shortLabel} · {sim.effectiveQuantLabel} ·{' '}
@@ -1382,10 +1164,12 @@ export function Mode2CatalogRankerView({
                               <dd>{entry.streamingMethodLabel}</dd>
                             </div>
                           )}
-                          <div>
-                            <dt>First token</dt>
-                            <dd>{formatTtft(sim.ttftSeconds)}</dd>
-                          </div>
+                          {canShowSpeed(entry.model) && (
+                            <div>
+                              <dt>First token</dt>
+                              <dd>{formatTtft(sim.ttftSeconds)}</dd>
+                            </div>
+                          )}{' '}
                           <div>
                             <dt>Max context</dt>
                             <dd>{formatContextLabel(sim.maxSafeContextTokens)}</dd>

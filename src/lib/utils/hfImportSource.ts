@@ -26,22 +26,26 @@ async function waitForOptional<T>(lookup: Promise<T>) {
 
 export async function resolveHfSource(
   repoId: string,
-  selection: { revision: string; filename?: string } | undefined,
+  selection: { revision: string; filename?: string; params?: boolean } | undefined,
   signal: AbortSignal,
+  onConfiguration?: (name: string) => void,
 ) {
   const ref = selection?.revision;
   const pinned = ref !== undefined && ref !== 'main';
   const path = pinned ? '/revision/' + encodeURIComponent(ref) : '';
   const apiUrl = `https://huggingface.co/api/models/${repoId}${path}?blobs=true`;
   const raw = (ref: string) => `https://huggingface.co/${repoId}/raw/${ref}/`;
-  const config = (ref: string) =>
-    fetchImportJson(raw(ref) + 'config.json', signal, 2_000_000).catch(() => {
+  const name = selection?.params ? 'params.json' : 'config.json';
+  const config = (ref: string) => {
+    onConfiguration?.(name);
+    return fetchImportJson(raw(ref) + name, signal, 2_000_000).catch(() => {
       throw new Error(
-        'Could not read config.json from Hugging Face. Paste config.json below to import manually.',
+        `Could not read ${name} from Hugging Face. Paste ${name} to import manually.`,
       );
     });
+  };
 
-  const required = selection?.filename !== undefined || pinned;
+  const required = selection?.filename !== undefined || selection?.params || pinned;
   const pending = fetchImportJson(apiUrl, signal, 4_000_000).catch(() => null);
   const early = required ? await pending : await waitForOptional(pending);
   if (early === undefined) {
@@ -59,7 +63,7 @@ export async function resolveHfSource(
     typeof apiJson?.sha === 'string' && commit.test(apiJson.sha) ? apiJson.sha : 'main';
   const gated = lookup?.status === 401 || lookup?.status === 403;
   if ((required || early === undefined) && gated) throw new Error(privateRepo);
-  if (pinned && revision === 'main')
+  if ((pinned || selection?.params) && revision === 'main')
     throw new Error(
       'The selected Hugging Face revision could not be verified. Check access and the revision name.',
     );

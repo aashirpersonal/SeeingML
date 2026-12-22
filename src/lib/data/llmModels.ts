@@ -52,6 +52,8 @@ export interface ModelPreset {
   readonly mlaLatentDim?: number;
   // Fraction of layers with growing Transformer KV cache (e.g. 0.25 for 3:1 DeltaNet/KDA, 0.12 for 9:1 Mamba-2)
   readonly attentionLayerRatio?: number;
+  // When known, exclude standalone feed-forward blocks from the recurrent state.
+  readonly recurrentLayers?: number;
   // Cross-layer sparse/pooled global KV effective layer count (e.g. DeepSeek V4.1 CSA2: 4 sources w/ 2x pooling = 2.5)
   readonly kvEffectiveLayers?: number;
   // Exact KV-owning layer split & global overrides (e.g. Gemma 4: 4 global d=512 + 20 SWA d=256 + 18 shared layers)

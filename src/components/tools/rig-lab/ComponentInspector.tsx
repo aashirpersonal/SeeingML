@@ -6,7 +6,7 @@ import { platformDeviceIssue } from '@lib/utils/rigPlatform';
 import { memoryMargin } from './tuneFormats';
 import { OperatingSystemControls, TunePanel, TuneSummary } from './TunePanel';
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { HfGgufChoice } from '@lib/utils/hfGguf';
+import { LabImportButton, importFormatNote } from './LabImportButton';
 import {
   CLUSTER_INTERCONNECTS,
   CPU_FAMILIES,
@@ -92,7 +92,6 @@ export interface ComponentInspectorProps {
   readonly autoSim: RigSimulationResult | null;
   readonly onRestoreAuto: () => void;
   readonly onChangeElectricity: (value: number) => void;
-  readonly onChangeFile: () => void;
   readonly workloadRecovery?: { label: string; apply: () => void };
   readonly onOpenModelsTab?: () => void;
 }
@@ -126,8 +125,6 @@ const FLAGSHIP_MODEL_IDS: readonly string[] = [
   'gemma-4-e4b',
   'llama-3.1-8b',
 ];
-
-const HF_EXAMPLE_REPOS = ['Qwen/Qwen3.5-35B-A3B', 'nvidia/Gemma-4-26B-A4B-NVFP4'] as const;
 
 const DISCRETE_CABLE_LINKS = PCIE_HOST_LINKS.filter((l) => l.id !== 'unified_soc');
 const UNIFIED_CLUSTER_LINKS = CLUSTER_INTERCONNECTS.filter((c) => c.id !== 'nvlink');
@@ -450,7 +447,6 @@ export function ComponentInspector(props: ComponentInspectorProps) {
   const cpuSearchId = useId();
   const ramCustomBwId = useId();
   const modelSearchId = useId();
-  const hfRepoInputId = useId();
 
   const [gpuQuery, setGpuQuery] = useState('');
   const [gpuCat, setGpuCat] = useState<'All' | GpuCategory>('All');
@@ -461,17 +457,9 @@ export function ComponentInspector(props: ComponentInspectorProps) {
 
   const [modelQuery, setModelQuery] = useState('');
   const [modelFamily, setModelFamily] = useState<string>('Popular');
-  const pasteJsonId = useId();
-  const [showHfImport, setShowHfImport] = useState(false);
-  const [hfRepoInput, setHfRepoInput] = useState('');
-  const [showPasteBox, setShowPasteBox] = useState(false);
-  const [pasteJson, setPasteJson] = useState('');
-  const [hfChoices, setHfChoices] = useState<readonly HfGgufChoice[]>([]);
-  const [hfLoading, setHfLoading] = useState(false);
-  const [hfError, setHfError] = useState('');
-  const [hfEstimate, setHfEstimate] = useState<HfParseResult>();
 
   const activeSim = activeRecipe?.simulation ?? null;
+  const showSpeed = modelId !== 'custom' || !!model.gguf;
   const placement = useMemo(
     () => (activeSim ? classifyRigPlacement(activeSim) : null),
     [activeSim],
@@ -596,7 +584,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
 
   // Reconciled Token Latency Breakdown (BUG 2 FIX: effectiveMsPerTok = totalStepMs / expectedAcceptedTokens)
   const latencyMeta = useMemo(() => {
-    if (!activeSim) return null;
+    if (!activeSim || !showSpeed) return null;
     const wf = activeSim.latencyWaterfall;
     const acc = Math.max(1, wf.expectedAcceptedTokens);
     const totalStep = Math.max(0.01, wf.totalStepMs);
@@ -634,7 +622,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
         pct: round1(((it.ms * acc) / totalStep) * 100),
       })),
     };
-  }, [activeSim]);
+  }, [activeSim, showSpeed]);
 
   // Runtimes split for Tab 2 & Top-2 Runner-Ups for Tab 1 (Best Setup)
   const { fittingRuntimeRows, unavailableRuntimeRows, maxRuntimeTokPerSec, runnerUpRows } =
@@ -897,70 +885,8 @@ export function ComponentInspector(props: ComponentInspectorProps) {
   };
 
   const applyHfModel = (res: HfParseResult) => {
-    setHfEstimate(undefined);
     onImportCustomModel(res.spec, res.maxContext);
     onCloseEditor();
-  };
-
-  const handleHfFetch = async (overrideRepo?: string) => {
-    const raw = (overrideRepo ?? hfRepoInput).trim();
-    if (!raw) {
-      setHfError('Enter a Hugging Face repo ID or URL.');
-      return;
-    }
-    setHfError('');
-    setHfEstimate(undefined);
-    setHfChoices([]);
-    // A closed or replaced import panel must not apply its pending response.
-    const importField = document.getElementById(hfRepoInputId);
-    setHfLoading(true);
-    try {
-      const { fetchHuggingFaceConfig, validateHfRepoInput } =
-        await import('../../../lib/utils/hfConfigParser');
-      if (!importField?.isConnected) return;
-      const checked = validateHfRepoInput(raw);
-      if (!checked.ok) {
-        setHfError(checked.error);
-        return;
-      }
-      const res = await fetchHuggingFaceConfig(raw);
-      if (!importField?.isConnected) return;
-      if (res.estimateNotice) setHfEstimate(res);
-      else applyHfModel(res);
-    } catch (err) {
-      if (!importField?.isConnected) return;
-      if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
-        setHfChoices(err.choices);
-        return;
-      }
-      setHfError(err instanceof Error ? err.message : 'Unable to read the model metadata.');
-    } finally {
-      setHfLoading(false);
-    }
-  };
-
-  const handleHfPaste = async () => {
-    setHfChoices([]);
-    setHfError('');
-    setHfEstimate(undefined);
-    if (!pasteJson.trim()) {
-      setHfError('Paste config.json contents first.');
-      return;
-    }
-    const importField = document.getElementById(pasteJsonId);
-    setHfLoading(true);
-    try {
-      const parsed = JSON.parse(pasteJson);
-      const { parseHuggingFaceConfigJson } = await import('../../../lib/utils/hfConfigParser');
-      if (!importField?.isConnected) return;
-      const res = parseHuggingFaceConfigJson(parsed);
-      applyHfModel(res);
-    } catch (err) {
-      if (!importField?.isConnected) return;
-      setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax.');
-    } finally {
-      setHfLoading(false);
-    }
   };
 
   const renderClusterLinkEditor = () => {
@@ -1421,7 +1347,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                       </button>
                     ) : (
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        {activeRecipe.title}
+                        {showSpeed ? activeRecipe.title : 'Architecture estimate'}
                       </span>
                     )}
                   </div>
@@ -1484,12 +1410,12 @@ export function ComponentInspector(props: ComponentInspectorProps) {
 
                   {/* Single Non-Repetitive Explanation Line */}
                   <p className="mt-2.5 text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
-                    {activeRecipe.whyItWon}
+                    {showSpeed ? activeRecipe.whyItWon : importFormatNote(activeSim)}
                   </p>
                 </div>
 
                 {/* 2. Runner-Up Engines Preview (Top 2 Alternatives, Clickable Live Switch) */}
-                {runnerUpRows.length > 0 && (
+                {showSpeed && runnerUpRows.length > 0 && (
                   <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-[var(--color-text)]">
@@ -1557,18 +1483,22 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                 )}
 
                 {/* 3. Prefill / KV / Power Telemetry Strip */}
-                <div className="grid grid-cols-3 gap-1.5">
-                  <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-2">
-                    <span className="block font-mono text-[10px] text-[var(--color-text-subtle)]">
-                      Prefill
-                    </span>
-                    <span className="font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
-                      {Math.round(activeSim.prefillTokPerSec).toLocaleString()} tok/s
-                    </span>
-                    <span className="block font-mono text-[9.5px] text-[var(--color-text-subtle)]">
-                      {activeSim.ttftSeconds}s TTFT
-                    </span>
-                  </div>
+                <div
+                  className={showSpeed ? 'grid grid-cols-3 gap-1.5' : 'grid grid-cols-2 gap-1.5'}
+                >
+                  {showSpeed && (
+                    <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-2">
+                      <span className="block font-mono text-[10px] text-[var(--color-text-subtle)]">
+                        Prefill
+                      </span>
+                      <span className="font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
+                        {Math.round(activeSim.prefillTokPerSec).toLocaleString()} tok/s
+                      </span>
+                      <span className="block font-mono text-[9.5px] text-[var(--color-text-subtle)]">
+                        {activeSim.ttftSeconds}s TTFT
+                      </span>
+                    </div>
+                  )}
                   <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-2">
                     <span className="block font-mono text-[10px] text-[var(--color-text-subtle)]">
                       KV Cache
@@ -1715,7 +1645,11 @@ export function ComponentInspector(props: ComponentInspectorProps) {
         {!editorTarget && activeTab === 'runtimes' && (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
-              <span>Choose a runtime to apply its weight and cache settings.</span>
+              <span>
+                {showSpeed
+                  ? 'Choose a runtime to apply its weight and cache settings.'
+                  : 'Compare estimated memory for each runtime and format.'}
+              </span>
               <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--rt-success)]">
                 {fittingRuntimeRows.length} fit
               </span>
@@ -1724,11 +1658,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
             {showCurrentRuntime && activeSim && (
               <div className="tw-current-runtime">
                 <strong>Current setup</strong>
-                <TuneSummary
-                  sim={activeSim}
-                  autoSim={props.autoSim}
-                  showSpeed={modelId !== 'custom' || !!model.gguf}
-                />
+                <TuneSummary sim={activeSim} autoSim={props.autoSim} showSpeed={showSpeed} />
               </div>
             )}
             {fittingRuntimeRows.length === 0 ? (
@@ -1776,7 +1706,8 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                               Use preset
                             </span>
                           )}
-                          {row.isRecommended &&
+                          {showSpeed &&
+                            row.isRecommended &&
                             !isActive &&
                             activeSim?.engine.id !== row.engine.id && (
                               <span className="shrink-0 rounded-full bg-[var(--color-tip-subtle)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--rt-success)]">
@@ -1789,27 +1720,33 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                             </span>
                           )}
                         </div>
-                        <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
-                          {rSim.estimatedTokPerSec}{' '}
-                          <span className="text-[10px] font-medium text-[var(--color-text-muted)]">
-                            {batchSize > 1 ? 'tok/s/str' : 'tok/s'}
+                        {showSpeed ? (
+                          <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
+                            {rSim.estimatedTokPerSec}{' '}
+                            <span className="text-[10px] font-medium text-[var(--color-text-muted)]">
+                              {batchSize > 1 ? 'tok/s/str' : 'tok/s'}
+                            </span>
                           </span>
-                        </span>
+                        ) : (
+                          <span className="font-mono text-xs font-semibold text-[var(--color-text)]">
+                            {memoryMargin(rSim)}
+                          </span>
+                        )}
                       </div>
 
-                      {/* Speed bar */}
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: isActive
-                              ? 'var(--color-accent)'
-                              : 'var(--color-domain-4)',
-                          }}
-                        />
-                      </div>
-
+                      {showSpeed && (
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-elevated)]">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: isActive
+                                ? 'var(--color-accent)'
+                                : 'var(--color-domain-4)',
+                            }}
+                          />
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[10px] text-[var(--color-text-muted)]">
                         <span>
                           {rSim.effectiveQuantLabel} · {rSim.config.kvPrecisionId.toUpperCase()} KV
@@ -1818,7 +1755,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                             : ''}
                         </span>
                         <span>
-                          {rSim.ttftSeconds}s TTFT · max{' '}
+                          {showSpeed && rSim.ttftSeconds + 's TTFT · '}max{' '}
                           {formatContextLabel(rSim.maxSafeContextTokens)}
                         </span>
                       </div>
@@ -1859,14 +1796,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
         )}
 
         {!editorTarget && activeTab === 'tune' && (
-          <TunePanel
-            {...props}
-            onCompareRuntimes={compareRuntimes}
-            onChangeFile={() => {
-              setShowHfImport(true);
-              props.onChangeFile();
-            }}
-          />
+          <TunePanel {...props} onCompareRuntimes={compareRuntimes} />
         )}
 
         {/* ═══════════════════════════════════════════════════════════════ */}
@@ -2506,141 +2436,12 @@ export function ComponentInspector(props: ComponentInspectorProps) {
         {/* 5. REPLACE MODEL */}
         {editorTarget?.kind === 'model' && (
           <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[var(--color-text)]">
-                Select AI Model ({MODEL_PRESETS.length}+)
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <span className="text-xs font-semibold text-[var(--color-text)]">
+                {MODEL_PRESETS.length} models
               </span>
-              <button
-                type="button"
-                aria-expanded={showHfImport}
-                onClick={() => setShowHfImport((v) => !v)}
-                className="min-h-[26px] cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--color-accent-text)] hover:border-[var(--color-accent)]"
-              >
-                {showHfImport ? 'Close HF' : '+ HF Repo'}
-              </button>
+              <LabImportButton query={modelQuery} apply={applyHfModel} />
             </div>
-
-            {showHfImport && (
-              <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-bg)] p-2.5">
-                <label htmlFor={hfRepoInputId} className="sr-only">
-                  Hugging Face repo ID or GGUF URL
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    id={hfRepoInputId}
-                    type="text"
-                    value={hfRepoInput}
-                    disabled={hfLoading}
-                    onChange={(e) => {
-                      setHfEstimate(undefined);
-                      setHfChoices([]);
-                      setHfError('');
-                      setHfRepoInput(e.target.value);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !hfLoading) {
-                        e.preventDefault();
-                        void handleHfFetch();
-                      }
-                    }}
-                    placeholder="org/model or GGUF URL"
-                    className="min-h-[32px] flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2.5 font-mono text-[11px] text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={hfLoading}
-                    onClick={() => void handleHfFetch()}
-                    className="min-h-[32px] cursor-pointer rounded-lg bg-[var(--tw-accent)] px-3 text-xs font-semibold text-[var(--tw-control)] disabled:opacity-50"
-                  >
-                    {hfLoading ? '...' : 'Fetch'}
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {HF_EXAMPLE_REPOS.map((repo) => (
-                    <button
-                      key={repo}
-                      type="button"
-                      disabled={hfLoading}
-                      onClick={() => {
-                        setHfRepoInput(repo);
-                        void handleHfFetch(repo);
-                      }}
-                      className="cursor-pointer rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]"
-                    >
-                      {repo}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowPasteBox((v) => !v)}
-                    className="cursor-pointer text-[10.5px] text-[var(--color-text-subtle)] underline"
-                  >
-                    {showPasteBox ? 'Hide JSON paste' : 'Or paste config.json'}
-                  </button>
-                  {hfError && (
-                    <span role="alert" className="text-[10.5px] text-[var(--rt-danger)]">
-                      {hfError}
-                    </span>
-                  )}
-                </div>
-                {hfChoices.length > 0 && (
-                  <select
-                    aria-label="Choose a GGUF file"
-                    className="my-1 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-xs"
-                    value=""
-                    disabled={hfLoading}
-                    onChange={(e) => {
-                      setHfRepoInput(e.target.value);
-                      void handleHfFetch(e.target.value);
-                    }}
-                  >
-                    <option value="" disabled>
-                      Choose a GGUF file
-                    </option>
-                    {hfChoices.map((file) => (
-                      <option key={file.url} value={file.url}>
-                        {file.filename} ({(file.fileSize / 2 ** 30).toFixed(2)} GiB)
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {hfEstimate && (
-                  <div role="status" className="text-xs leading-relaxed text-[var(--color-text)]">
-                    {hfEstimate.estimateNotice}{' '}
-                    <button
-                      type="button"
-                      onClick={() => applyHfModel(hfEstimate)}
-                      className="min-h-[32px] cursor-pointer font-semibold text-[var(--color-accent-text)] underline"
-                    >
-                      Use estimate for {hfEstimate.spec.name}
-                    </button>
-                  </div>
-                )}
-                {showPasteBox && (
-                  <div className="flex flex-col gap-1.5">
-                    <textarea
-                      rows={3}
-                      id={pasteJsonId}
-                      disabled={hfLoading}
-                      value={pasteJson}
-                      onChange={(e) => setPasteJson(e.target.value)}
-                      placeholder='{"num_hidden_layers": 64, ...}'
-                      className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-2 font-mono text-[10.5px] text-[var(--color-text)] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={hfLoading}
-                      onClick={() => void handleHfPaste()}
-                      className="min-h-[28px] self-start cursor-pointer rounded-lg bg-[var(--tw-accent)] px-3 text-[11px] font-semibold text-[var(--tw-control)]"
-                    >
-                      Parse &amp; Load
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
 
             <div className="relative flex items-center">
               <label htmlFor={modelSearchId} className="sr-only">
@@ -2660,7 +2461,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                     onSelectModelId(filteredModels[0].id);
                   }
                 }}
-                placeholder="Search Qwen4, QFN, DeepSeek, Llama, Gemma 4..."
+                placeholder="Search models"
                 className="min-h-[36px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-8 pr-8 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
               />
               {modelQuery && (
@@ -2700,6 +2501,9 @@ export function ComponentInspector(props: ComponentInspectorProps) {
             </div>
 
             <div className="flex flex-col gap-1.5">
+              {filteredModels.length === 0 && (
+                <p className="tw-note">No catalog match. Try Load Hugging Face.</p>
+              )}
               {filteredModels.slice(0, 40).map((m) => {
                 const active = m.id === modelId;
                 return (

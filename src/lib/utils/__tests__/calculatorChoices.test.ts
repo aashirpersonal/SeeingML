@@ -49,6 +49,72 @@ test('only valid combinations appear on the calculator, including over-capacity 
   assert.equal(estimate(big).unsupportedReason, null);
 });
 
+test('a new mixed-precision Hub model keeps its native size on the default RTX 4090', () => {
+  const imported = {
+    ...base.customModel,
+    name: 'NemoChonk-Nano-95B-A7B-Preview',
+    sourceKind: 'hub-config' as const,
+    hfRepoId: 'mistralai/NemoChonk-Nano-95B-A7B-Preview',
+    layers: 72,
+    hiddenDim: 3072,
+    numHeads: 16,
+    numKvHeads: 1,
+    headDim: 256,
+    attentionType: 'mqa' as const,
+    attentionLayerRatio: 8 / 72,
+    isMoE: true,
+    totalParamsB: 95.2,
+    activeParamsB: 6.7,
+    nativeQuantId: 'native' as const,
+    nativeQuantLabel: 'MXFP4 + FP8',
+    nativeWeightsBpw: (63_290_582_542 * 8) / 95.2e9,
+  };
+  const patch = { modelId: 'custom', customModel: imported, quantId: imported.nativeQuantId };
+  const next = update(base, patch);
+  assert.equal(next.gpuId, 'rtx-4090-24');
+  assert.equal(next.gpuCount, 1);
+  assert.equal(next.runtime, 'vllm');
+  assert.equal(next.quantId, 'native');
+  const breakdown = estimate(next);
+  assert.equal(breakdown.totalWeightsGB, 58.94);
+  assert.equal(breakdown.status, 'oom');
+  assert.match(breakdown.runCommand, /^# Import a specific weight file/);
+  assert.equal(base.runtime, 'llamacpp');
+  assert.equal(base.quantId, 'fp16');
+
+  const existing = update({ ...base, runtime: 'sglang' }, patch);
+  assert.equal(existing.runtime, 'sglang');
+  assert.equal(existing.quantId, 'native');
+  const edited = update(next, { runtime: 'llamacpp', quantId: 'q4_k_m' });
+  assert.equal(edited.runtime, 'llamacpp');
+  assert.equal(edited.quantId, 'q4_k_m');
+  assert.deepEqual(update(edited, {}), edited);
+});
+
+test('Hub import ignores stale weights but respects device limits and manual runtime changes', () => {
+  const previous: CalculatorState = { ...base, quantId: 'q4_k_m', kvPrecisionId: 'q4' };
+  const imported = {
+    ...base.customModel,
+    sourceKind: 'hub-config' as const,
+    hfRepoId: 'demo/model',
+    nativeQuantId: 'fp8' as const,
+  };
+  const patch = { modelId: 'custom', customModel: imported };
+  const next = update(previous, patch);
+  assert.equal(next.quantId, 'fp8');
+  assert.equal(next.kvPrecisionId, 'fp16');
+  assert.equal(next.runtime, 'vllm');
+  const oldCard = update({ ...previous, gpuId: 'rtx-3060-12' }, patch);
+  assert.equal(oldCard.gpuId, 'rtx-3060-12');
+  assert.equal(oldCard.runtime, 'llamacpp');
+  assert.notEqual(oldCard.quantId, 'fp8');
+  assert.ok(choices(oldCard).quantIds.includes(oldCard.quantId));
+  assert.match(estimate(oldCard).runCommand, /^#/);
+  const manual = update(previous, { ...patch, runtime: 'llamacpp' });
+  assert.equal(manual.runtime, 'llamacpp');
+  assert.equal(manual.quantId, previous.quantId);
+});
+
 test('switching runtimes or device pools clears stale placement, cache and reservation settings', () => {
   const old: CalculatorState = {
     ...base,

@@ -357,3 +357,40 @@ test('a changed safetensors total also stops before the first header byte', asyn
   assert.deepEqual(stalled.observed, { pulls: 0, cancelled: true });
   assert.match(result.detectedNotes[0], /config.json only/i);
 });
+
+test('progress follows the actual lookup, configuration and validated tensor headers', async (t) => {
+  mockRepo(t, (range) => new Response(range === 'bytes=0-7' ? prefix() : header, { status: 206 }));
+  const events: string[] = [];
+  await fetchHuggingFaceConfig(repo, {
+    onProgress: ({ stage, detail, completed, total }) => {
+      events.push([stage, detail, completed, total].filter((v) => v !== undefined).join(' '));
+    },
+  });
+  assert.deepEqual(events, [
+    'repository',
+    'configuration config.json',
+    'metadata',
+    'metadata 1 1',
+    'analysis',
+  ]);
+});
+
+test('cancelling a stalled metadata read stops the stream and discards the partial model', async (t) => {
+  const { response, observed } = probe([prefix()], 206, {}, true);
+  const stop = new AbortController();
+  mockRepo(t, () => response);
+  const loading = fetchHuggingFaceConfig(repo, { signal: stop.signal });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(observed.pulls, 2);
+  stop.abort();
+  await assert.rejects(loading, { name: 'AbortError' });
+  assert.equal(observed.cancelled, true);
+});
+
+test('cancelling before the parser loads sends no requests', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('request after cancel'));
+  await assert.rejects(fetchHuggingFaceConfig(repo, { signal: AbortSignal.abort() }), {
+    name: 'AbortError',
+  });
+  assert.equal(fetch.mock.callCount(), 0);
+});

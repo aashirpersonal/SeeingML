@@ -62,6 +62,7 @@ import { llamaExecutionFlag } from '@lib/utils/llamaLaunch';
 import { ResidentMemoryDetails } from './ResidentMemoryDetails';
 import { EmbedButton } from '@components/ui/EmbedButton';
 import { InfoTip } from './InfoTip';
+import { sourceFormatNote } from './HfImportDialog';
 import { GpuPicker, ModelPicker } from './SearchablePickers';
 
 interface LlmVramCalculatorProps {
@@ -1462,10 +1463,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                 llamaMoeCache: false,
                 offloadTables: false,
                 kvStreaming: false,
-                quantId:
-                  spec.gguf?.quantId ??
-                  detectedQuantId ??
-                  (isGpuOnlyQuant(state.quantId) ? 'fp16' : state.quantId),
+                quantId: spec.gguf?.quantId ?? detectedQuantId ?? spec.nativeQuantId ?? 'fp16',
                 ...(spec.gguf
                   ? {
                       mode: 'inference' as const,
@@ -1480,6 +1478,18 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               })
             }
           />
+
+          {needsArtifact &&
+            state.mode === 'inference' &&
+            breakdown.resolvedModel.nativeQuantId !== state.quantId && (
+              <p className="tw-note">
+                {sourceFormatNote(
+                  breakdown.resolvedModel,
+                  state.quantId,
+                  breakdown.effectiveQuantLabel,
+                )}
+              </p>
+            )}
 
           {/* Custom Model Architecture (ONLY shown when Custom or HF Imported) */}
           {state.modelId === 'custom' && (

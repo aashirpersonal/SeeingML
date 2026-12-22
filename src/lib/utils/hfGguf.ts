@@ -24,9 +24,12 @@ function safePath(path: string) {
 export function parseHfLink(
   input: string,
   repoId: string,
-): { revision: string; filename?: string } | undefined {
+): { revision: string; filename?: string; params?: boolean } | undefined {
   const raw = input.trim().split(/[?#]/, 1)[0];
   const host = raw.match(/^(?:https?:\/\/)?(?:www\.)?huggingface\.co\//i);
+  if (raw.slice(host?.[0].length ?? 0) === repoId + '/params.json') {
+    return { revision: 'main', params: true };
+  }
   if (!host) return undefined;
   const [owner, repo, route, ref, ...parts] = raw.slice(host[0].length).split('/');
   if (!/^(blob|resolve|raw|tree)$/i.test(route)) return undefined;
@@ -56,8 +59,9 @@ export function parseHfLink(
     throw new Error(invalidPath);
   if (tree && filename) throw new Error('Paste a specific GGUF file URL instead of a folder.');
   if (tree || filename === 'config.json') return { revision };
+  if (filename === 'params.json') return { revision, params: true };
   if (!ggufFile.test(filename))
-    throw new Error('Choose a repository, config.json or GGUF file URL.');
+    throw new Error('Choose a model repository, config.json, params.json or GGUF file URL.');
   return { revision, filename };
 }
 
@@ -167,6 +171,7 @@ export async function fetchHfGguf(
   filename: string | undefined,
   signal: AbortSignal,
   beginRange?: () => void,
+  onHeader?: (bytes: number) => void,
 ) {
   signal.throwIfAborted();
 
@@ -203,6 +208,7 @@ export async function fetchHfGguf(
     next.set(prefix);
     next.set(bytes, prefix.length);
     prefix = next;
+    onHeader?.(prefix.length);
     try {
       return { ...file, header: readGgufHeader(prefix, file.fileSize) };
     } catch (error) {

@@ -13,12 +13,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .sml-pick-caption,
-.sml-pick-inline,
 .sml-pick-search,
 .sml-pick-filter,
 .sml-pick-trigger,
 .sml-pick-menu button,
-.sml-pick-files button,
 .sml-pick-link {
   display: flex;
   align-items: center;
@@ -139,8 +137,7 @@
 .sml-pick-menu .sml-pick-search input:focus-visible {
   outline: none;
 }
-.sml-pick-menu input::placeholder,
-.sml-pick-import :is(input, textarea)::placeholder {
+.sml-pick-menu input::placeholder {
   color: var(--color-text-subtle);
 }
 .sml-pick-menu .sml-pick-close {
@@ -243,7 +240,6 @@
 .sml-pick-menu:has(.sml-pick-results:empty) {
   height: auto !important;
 }
-.sml-pick-import,
 .sml-pick-notes {
   min-width: 0;
   padding: 10px 12px;
@@ -254,82 +250,18 @@
   overflow-wrap: anywhere;
   line-height: 1.45;
 }
-.sml-pick-import {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.sml-pick-import label,
-.sml-pick-import summary,
 .sml-pick-notes summary {
   font-weight: 550;
   color: var(--color-text);
 }
-.sml-pick-import :is(input, textarea) {
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--color-bg-subtle);
-  caret-color: var(--color-accent-text);
-}
-.sml-pick-import textarea {
-  resize: vertical;
-  font-family: var(--font-mono);
-}
-.sml-pick-submit {
-  padding: 8px 14px;
-  border-radius: 6px;
-  color: var(--color-bg);
-  background: var(--color-accent-text);
-  min-height: 40px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.sml-pick-import p {
-  margin: 0;
-}
 .sml-pick-notes p {
   margin: 8px 0 0;
-}
-.sml-pick-import details button,
-.sml-pick-files button {
-  padding: 4px 2px;
-  min-height: 38px;
-  display: block;
-  width: 100%;
-  text-align: left;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.sml-pick-import button:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-.sml-pick-files div {
-  max-height: 190px;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.sml-pick-files button {
-  display: flex;
-  justify-content: space-between;
-}
-.sml-pick-files button:focus-visible {
-  outline-offset: -2px;
-}
-.sml-pick-import p[role='alert'] {
-  color: color-mix(in srgb, var(--color-domain-6) 64%, var(--color-text));
 }
 @media (hover: hover) {
   .sml-pick-trigger:hover {
     border-color: var(--color-accent-text);
   }
-  .sml-pick-menu button:hover,
-  .sml-pick-import details button:hover,
-  .sml-pick-files button:hover {
+  .sml-pick-menu button:hover {
     background-color: var(--color-bg-elevated);
     color: var(--color-text);
   }
@@ -337,19 +269,13 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .sml-pick-submit:not(:disabled):hover {
-    background: var(--color-text);
-  }
 }
 @media (pointer: coarse) {
   .sml-pick-model .sml-pick-link,
-  .sml-pick-filter :is(button, select),
-  .sml-pick-import details button,
-  .sml-pick-files button {
+  .sml-pick-filter :is(button, select) {
     min-height: 40px;
   }
-  .sml-pick-menu .sml-pick-search input,
-  .sml-pick-import :is(input, textarea) {
+  .sml-pick-menu .sml-pick-search input {
     font-size: 1rem;
   }
 }

@@ -3,7 +3,7 @@
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { HfGgufChoice } from '@lib/utils/hfGguf';
+import { LabImportButton } from './LabImportButton';
 import {
   CLUSTER_INTERCONNECTS,
   CPU_FAMILIES,
@@ -400,7 +400,6 @@ export function RigSetupWizard({
   const cpuSearchId = useId();
   const gpuSearchId = useId();
   const modelSearchId = useId();
-  const hfRepoId = useId();
   const gpuSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [systemCategory, setSystemCategory] = useState<SystemCategory>('pick');
@@ -412,15 +411,6 @@ export function RigSetupWizard({
   const [showRamAdvanced, setShowRamAdvanced] = useState(false);
 
   const [modelQuery, setModelQuery] = useState('');
-  const pasteJsonId = useId();
-  const [showHfImport, setShowHfImport] = useState(false);
-  const [hfInput, setHfInput] = useState('');
-  const [showPasteJson, setShowPasteJson] = useState(false);
-  const [pasteJson, setPasteJson] = useState('');
-  const [hfChoices, setHfChoices] = useState<readonly HfGgufChoice[]>([]);
-  const [hfLoading, setHfLoading] = useState(false);
-  const [hfError, setHfError] = useState('');
-  const [hfEstimate, setHfEstimate] = useState<HfParseResult>();
 
   const liveTopology = useMemo(() => resolveRigTopology(rig), [rig]);
 
@@ -929,67 +919,9 @@ export function RigSetupWizard({
   };
 
   const applyHfModel = (res: HfParseResult) => {
-    setHfEstimate(undefined);
     onImportCustomModel(res.spec, res.maxContext);
     onChangeSnapped({ cpu: true, gpus: true, ramAndStorage: true, model: true });
     onComplete();
-  };
-
-  // Strict dynamic import ONLY on Hugging Face submit
-  const handleHfFetch = async (raw = hfInput) => {
-    setHfError('');
-    setHfEstimate(undefined);
-    setHfChoices([]);
-    // A closed or replaced import panel must not apply its pending response.
-    const importField = document.getElementById(hfRepoId);
-    setHfLoading(true);
-    try {
-      const { fetchHuggingFaceConfig, validateHfRepoInput } =
-        await import('../../../lib/utils/hfConfigParser');
-      if (!importField?.isConnected) return;
-      const checked = validateHfRepoInput(raw);
-      if (!checked.ok) {
-        setHfError(checked.error);
-        return;
-      }
-      const res = await fetchHuggingFaceConfig(raw);
-      if (!importField?.isConnected) return;
-      if (res.estimateNotice) setHfEstimate(res);
-      else applyHfModel(res);
-    } catch (err) {
-      if (!importField?.isConnected) return;
-      if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
-        setHfChoices(err.choices);
-        return;
-      }
-      setHfError(err instanceof Error ? err.message : 'Unable to load Hugging Face model config.');
-    } finally {
-      setHfLoading(false);
-    }
-  };
-
-  const handleHfPaste = async () => {
-    setHfChoices([]);
-    setHfError('');
-    setHfEstimate(undefined);
-    if (!pasteJson.trim()) {
-      setHfError('Paste config.json contents first.');
-      return;
-    }
-    const importField = document.getElementById(pasteJsonId);
-    setHfLoading(true);
-    try {
-      const parsed = JSON.parse(pasteJson);
-      const { parseHuggingFaceConfigJson } = await import('../../../lib/utils/hfConfigParser');
-      if (!importField?.isConnected) return;
-      const res = parseHuggingFaceConfigJson(parsed);
-      applyHfModel(res);
-    } catch (err) {
-      if (!importField?.isConnected) return;
-      setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax.');
-    } finally {
-      setHfLoading(false);
-    }
   };
 
   const handleBack = () => {
@@ -1996,131 +1928,12 @@ export function RigSetupWizard({
         {/* STEP 4: CHOOSE AI MODEL (Flagship 2026 Popular Grid + Clean Unclipped Badges) */}
         {step === 4 && (
           <div key="step-4" className="rw-panel flex flex-col gap-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h2 ref={headingRef} tabIndex={-1}>
-                  Choose a model
-                </h2>
-                <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  Search {MODEL_PRESETS.length} models or import from Hugging Face.
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-expanded={showHfImport}
-                onClick={() => setShowHfImport((v) => !v)}
-                className="min-h-[28px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
-              >
-                {showHfImport ? 'Close import' : 'Import'}
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <h2 ref={headingRef} tabIndex={-1}>
+                Choose a model
+              </h2>
+              <LabImportButton query={modelQuery} apply={applyHfModel} />
             </div>
-
-            {showHfImport && (
-              <div className="wiz-pop flex flex-col gap-2 rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-bg)] p-3">
-                <label htmlFor={hfRepoId} className="sr-only">
-                  Hugging Face repo ID or URL
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id={hfRepoId}
-                    type="text"
-                    value={hfInput}
-                    disabled={hfLoading}
-                    onChange={(e) => {
-                      setHfEstimate(undefined);
-                      setHfChoices([]);
-                      setHfError('');
-                      setHfInput(e.target.value);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !hfLoading) {
-                        e.preventDefault();
-                        void handleHfFetch();
-                      }
-                    }}
-                    placeholder="org/model or Hugging Face GGUF URL"
-                    className="min-h-[34px] flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={hfLoading}
-                    onClick={() => void handleHfFetch()}
-                    className="min-h-[34px] cursor-pointer rounded-lg bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-55"
-                  >
-                    {hfLoading ? '...' : 'Load'}
-                  </button>
-                </div>
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setShowPasteJson((v) => !v)}
-                    className="cursor-pointer text-[11px] text-[var(--color-text-subtle)] underline hover:text-[var(--color-text)]"
-                  >
-                    {showPasteJson ? 'Hide config.json paste' : 'Or paste config.json'}
-                  </button>
-                  {hfError && (
-                    <span role="alert" className="text-[11px] text-[var(--color-domain-6)]">
-                      {hfError}
-                    </span>
-                  )}
-                </div>
-                {hfChoices.length > 0 && (
-                  <select
-                    aria-label="Choose a GGUF file"
-                    className="my-1 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-xs"
-                    value=""
-                    disabled={hfLoading}
-                    onChange={(e) => {
-                      setHfInput(e.target.value);
-                      void handleHfFetch(e.target.value);
-                    }}
-                  >
-                    <option value="" disabled>
-                      Choose a GGUF file
-                    </option>
-                    {hfChoices.map((file) => (
-                      <option key={file.url} value={file.url}>
-                        {file.filename} ({(file.fileSize / 2 ** 30).toFixed(2)} GiB)
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {hfEstimate && (
-                  <div role="status" className="text-xs leading-relaxed text-[var(--color-text)]">
-                    {hfEstimate.estimateNotice}{' '}
-                    <button
-                      type="button"
-                      onClick={() => applyHfModel(hfEstimate)}
-                      className="min-h-[32px] cursor-pointer font-semibold text-[var(--color-accent-text)] underline"
-                    >
-                      Use estimate for {hfEstimate.spec.name}
-                    </button>
-                  </div>
-                )}
-                {showPasteJson && (
-                  <div className="flex flex-col gap-1.5">
-                    <textarea
-                      rows={3}
-                      aria-label="Hugging Face config.json"
-                      id={pasteJsonId}
-                      disabled={hfLoading}
-                      value={pasteJson}
-                      onChange={(e) => setPasteJson(e.target.value)}
-                      placeholder='{"num_hidden_layers": 64, ...}'
-                      className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2 font-mono text-[11px] text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={hfLoading}
-                      onClick={() => void handleHfPaste()}
-                      className="min-h-[28px] self-start cursor-pointer rounded-lg bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
-                    >
-                      Parse &amp; Simulate
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
 
             <div className="relative flex items-center">
               <label htmlFor={modelSearchId} className="sr-only">
@@ -2140,7 +1953,7 @@ export function RigSetupWizard({
                     handlePickModel(visibleModels[0].id);
                   }
                 }}
-                placeholder="Search models"
+                placeholder={`Search ${MODEL_PRESETS.length} models`}
                 className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-24 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
               />
               <div className="absolute right-2 flex items-center gap-1">
@@ -2200,7 +2013,7 @@ export function RigSetupWizard({
               })}
               {visibleModels.length === 0 && (
                 <p className="col-span-full py-4 text-center text-xs text-[var(--color-text-muted)]">
-                  No catalog model matches &ldquo;{modelQuery}&rdquo;. Try HF import above.
+                  No catalog model matches &ldquo;{modelQuery}&rdquo;. Try Load Hugging Face.
                 </p>
               )}
             </div>

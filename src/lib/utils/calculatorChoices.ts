@@ -27,7 +27,7 @@ import { LLAMA_MAX_SLOTS } from '../inference/llamaContext';
 
 // Dependency order: artifact, device/count, runtime, format, workload. Availability
 // is distinct from capacity. Deliberately allow a valid configuration to be too large.
-export function compatibleCalculatorChoices(state: CalculatorState) {
+export function compatibleCalculatorChoices(state: CalculatorState, preferredFormat?: QuantId) {
   const model = resolveModel(state.modelId, state.customModel);
   const gpu = getGpuPreset(state.gpuId, state.customGpu);
   const file = model.gguf;
@@ -88,10 +88,16 @@ export function compatibleCalculatorChoices(state: CalculatorState) {
     if (rt.isServing && !gpu.isUnified && tensorIssue(model, state.gpuCount)) return false;
     return weightsFor(id).length > 0 && cacheFor(id).length > 0;
   });
-  const runtime = runtimeIds.includes(state.runtime) ? state.runtime : runtimeIds[0];
+  let runtime = runtimeIds.includes(state.runtime) ? state.runtime : runtimeIds[0];
+  if (preferredFormat && runtime && !weightsFor(runtime).includes(preferredFormat)) {
+    // Show the native checkpoint's memory requirement before suggesting CPU or SSD streaming.
+    const matches = runtimeIds.filter((id) => weightsFor(id).includes(preferredFormat));
+    runtime = matches.find((id) => getInferenceEngine(id).isServing) ?? matches[0] ?? runtime;
+  }
   return {
     modeIds,
     runtimeIds,
+    runtime,
     quantIds: runtime ? weightsFor(runtime) : [],
     kvIds: runtime ? cacheFor(runtime) : [],
     maxBatch: file ? 1 : LLAMA_MAX_SLOTS,
@@ -110,12 +116,20 @@ export function resolveCalculatorChoice(
     next.gpuCount = 1;
     next.gpuReservesGiB = undefined;
   }
-  let options = compatibleCalculatorChoices(next);
+  // A new repository supplies its own weight format. Later edits remain user-controlled.
+  const importedFormat =
+    next.mode === 'inference' &&
+    patch.modelId === 'custom' &&
+    patch.customModel?.sourceKind === 'hub-config' &&
+    patch.runtime === undefined
+      ? model.nativeQuantId
+      : undefined;
+  let options = compatibleCalculatorChoices(next, importedFormat);
   if (next.mode === 'inference' && !options.runtimeIds.length && next.gpuCount > 1) {
     // Keep the selected device type when changing a model invalidates its split.
     next.gpuCount = 1;
     next.gpuReservesGiB = undefined;
-    options = compatibleCalculatorChoices(next);
+    options = compatibleCalculatorChoices(next, importedFormat);
   }
   if (!options.modeIds.includes(next.mode)) next.mode = 'inference';
   next.contextLength = Math.min(options.maxContext, Math.max(256, next.contextLength));
@@ -124,8 +138,8 @@ export function resolveCalculatorChoice(
     Math.min(next.mode === 'inference' ? options.maxBatch : 32, next.batchSize),
   );
   if (next.mode !== 'inference') return next;
-  if (!options.runtimeIds.includes(next.runtime))
-    next.runtime = options.runtimeIds[0] ?? 'llamacpp';
+  next.runtime = options.runtime ?? 'llamacpp';
+  if (importedFormat) next.quantId = importedFormat;
   if (!options.quantIds.includes(next.quantId)) {
     next.quantId =
       [model.defaultQuantId, model.nativeQuantId, 'fp16', 'q4_k_m'].find(

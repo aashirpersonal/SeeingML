@@ -23,13 +23,8 @@ import {
   type ModelPreset,
   type QuantId,
 } from '@lib/utils/llmVramEngine';
-import {
-  fetchHuggingFaceConfig,
-  parseHuggingFaceConfigJson,
-  validateHfRepoInput,
-  type HfParseResult,
-} from '@lib/utils/hfConfigParser';
-import type { HfGgufChoice } from '@lib/utils/hfGguf';
+import { validateHfRepoInput } from '@lib/utils/hfConfigParser';
+import { HfImportDialog } from './HfImportDialog';
 import './SearchablePickers.css';
 
 interface ModelPickerProps {
@@ -527,227 +522,6 @@ function CatalogPicker<T extends { id: string }>({
   );
 }
 
-const examples = [
-  'Qwen/Qwen3.5-35B-A3B',
-  'nvidia/Gemma-4-26B-A4B-NVFP4',
-  'nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4',
-];
-
-interface ImportPanelProps {
-  initial: string;
-  apply: (result: HfParseResult) => void;
-  close: () => void;
-}
-
-function ImportPanel({ initial, apply, close }: ImportPanelProps) {
-  const fromJson = initial.startsWith('{');
-  const [repo, setRepo] = useState(fromJson ? '' : initial);
-  const [paste, setPaste] = useState(fromJson);
-  const [json, setJson] = useState(fromJson ? initial : '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [choices, setChoices] = useState<readonly HfGgufChoice[]>([]);
-  const generation = useRef(0);
-  const container = useRef<HTMLDivElement>(null);
-  const repoInput = useRef<HTMLInputElement>(null);
-  const configInput = useRef<HTMLTextAreaElement>(null);
-  const fieldId = useId();
-
-  useLayoutEffect(
-    () => () => {
-      generation.current++;
-    },
-    [],
-  );
-  useEffect(() => {
-    const field = paste ? configInput.current : repoInput.current;
-    field?.focus({ preventScroll: true });
-    field?.scrollIntoView?.({ block: 'nearest' });
-  }, [paste]);
-
-  function clear() {
-    generation.current++;
-    setBusy(false);
-    setError('');
-    setChoices([]);
-  }
-
-  async function load(value = repo) {
-    const checked = validateHfRepoInput(value);
-    if (!checked.ok) {
-      setError(checked.error);
-      return;
-    }
-    const token = ++generation.current;
-    setBusy(true);
-    setError('');
-    const current = () => generation.current === token && container.current?.isConnected;
-    try {
-      const result = await fetchHuggingFaceConfig(value);
-      if (current()) apply(result);
-    } catch (err) {
-      if (!current()) return;
-      if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
-        setChoices(err.choices);
-      } else {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to read this model. Check the link and try again.',
-        );
-      }
-    } finally {
-      if (current()) setBusy(false);
-    }
-  }
-
-  function parse() {
-    if (!json.trim()) {
-      setError('Paste the contents of config.json to continue.');
-      return;
-    }
-    try {
-      // A local edit is not proof that the pasted geometry belongs to a remote repository.
-      apply(parseHuggingFaceConfigJson(JSON.parse(json)));
-    } catch (err) {
-      setError(
-        err instanceof SyntaxError
-          ? 'Invalid JSON. Paste the complete config.json file.'
-          : err instanceof Error
-            ? err.message
-            : 'This configuration could not be read.',
-      );
-    }
-  }
-
-  return (
-    <div
-      className="sml-pick-import"
-      ref={container}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          close();
-        }
-      }}
-    >
-      {!paste ? (
-        <>
-          <label htmlFor={fieldId}>Hugging Face repository or file</label>
-          <div className="sml-pick-inline">
-            <input
-              ref={repoInput}
-              id={fieldId}
-              value={repo}
-              type="text"
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="org/model or Hugging Face file URL"
-              aria-invalid={!!error}
-              onChange={(e) => {
-                clear();
-                if (e.target.value.trimStart().startsWith('{')) {
-                  setJson(e.target.value);
-                  setPaste(true);
-                } else setRepo(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  if (!busy) void load();
-                }
-              }}
-            />
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void load()}
-              className="sml-pick-submit"
-            >
-              {busy ? 'Loading…' : 'Fetch'}
-            </button>
-          </div>
-          {busy && <p role="status">Reading model metadata…</p>}
-          {!choices.length ? (
-            <>
-              <p>Paste a public model ID or a link to a specific GGUF file.</p>
-              <details>
-                <summary>Try an example</summary>
-                {examples.map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setRepo(ex);
-                      void load(ex);
-                    }}
-                  >
-                    {ex}
-                  </button>
-                ))}
-              </details>
-            </>
-          ) : (
-            <div className="sml-pick-files">
-              <p role="status">
-                Choose one of {choices.length} GGUF files to use its exact weight format.
-              </p>
-              <div>
-                {choices.map((file) => (
-                  <button
-                    type="button"
-                    key={file.url}
-                    disabled={busy}
-                    onClick={() => void load(file.url)}
-                  >
-                    <bdi>{file.filename}</bdi>
-                    <span className="sml-pick-meta">
-                      {(file.fileSize / 2 ** 30).toFixed(2)} GiB
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <label htmlFor={fieldId}>Paste raw config.json</label>
-          <textarea
-            id={fieldId}
-            ref={configInput}
-            rows={5}
-            spellCheck={false}
-            placeholder='{"num_hidden_layers": 32, "hidden_size": 4096, …}'
-            value={json}
-            onChange={(e) => {
-              clear();
-              setJson(e.target.value);
-            }}
-            aria-invalid={!!error}
-          />
-          <button type="button" className="sml-pick-submit" onClick={parse}>
-            Use configuration
-          </button>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <button
-        type="button"
-        className="sml-pick-link"
-        onClick={() => {
-          clear();
-          setPaste(!paste);
-        }}
-      >
-        {paste ? 'Use a repository or file URL' : 'Paste config.json instead'}
-      </button>
-    </div>
-  );
-}
-
 export function ModelPicker({
   selectedModelId,
   resolvedModel,
@@ -759,7 +533,6 @@ export function ModelPicker({
 }: ModelPickerProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const importButton = useRef<HTMLButtonElement>(null);
   const showImport = draft !== null;
   const file = showFileSource && resolvedModel.gguf;
   useLayoutEffect(() => {
@@ -770,24 +543,22 @@ export function ModelPicker({
   }, [resetSignal]);
   function closeImport() {
     setDraft(null);
-    importButton.current?.focus({ preventScroll: true });
   }
   return (
     <div className="sml-pick-model">
       <div className="sml-pick-caption">
         <span>Model</span>
         <button
-          ref={importButton}
           type="button"
           className="sml-pick-link"
-          aria-expanded={showImport}
+          aria-haspopup="dialog"
           onClick={() => {
             setNotice('');
-            setDraft(showImport ? null : file ? (resolvedModel.hfRepoId ?? '') : '');
+            setDraft(file ? (resolvedModel.hfRepoId ?? '') : '');
           }}
         >
-          <Icon name={showImport ? 'close' : 'load'} />
-          {showImport ? 'Close HF Import' : file ? 'Choose another file' : 'Load Hugging Face'}
+          <Icon name="load" />
+          {file ? 'Choose another file' : 'Load Hugging Face'}
         </button>
       </div>
       <CatalogPicker
@@ -814,7 +585,7 @@ export function ModelPicker({
         </p>
       )}
       {showImport && (
-        <ImportPanel
+        <HfImportDialog
           initial={draft}
           close={closeImport}
           apply={(result) => {
