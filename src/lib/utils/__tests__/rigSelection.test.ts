@@ -6,7 +6,7 @@ import { MODEL_PRESETS } from '../llmVramEngine';
 import { parseLabQuery, recipeConfigKey, serializeLabQuery } from '../rigLabQuery';
 import { simulateRigRun, type RigSpec } from '../rigPhysicsEngine';
 import { rigPlatformIssue } from '../rigPlatform';
-import { fasterAlternative, manualRuntime } from '../rigSelection';
+import { fasterAlternative, manualRuntime, restoreManualConfig } from '../rigSelection';
 import {
   RIG_ARCHETYPE_PRESETS,
   compareAllRuntimesForRig,
@@ -35,6 +35,7 @@ test('a ranked 128K configuration opens and replays with the same command and ca
   const selectedCandidateKey = recipeConfigKey(sim);
   const encoded = serializeLabQuery({ ...setup, targetContext, selectedCandidateKey });
   const restored = parseLabQuery(new URLSearchParams(encoded), RIG_ARCHETYPE_PRESETS);
+  assert.equal(restoreManualConfig(restored), null);
   assert.equal(restored.targetContext, targetContext);
   for (const config of [sim.config, null]) {
     const result = manualRuntime(solutions, rows, restored.selectedCandidateKey!, config)!;
@@ -89,5 +90,71 @@ test('an unsupported server platform cannot produce a launch command', () => {
     assert.equal(sim.engineCompatible, false);
     assert.doesNotMatch(sim.runCommand, /llama-cli/);
     assert.equal(solveOptimalRecipes(rig, model).recipes.length, 0);
+  }
+});
+
+test('a shared catalog pick retains its RAM lookup table even with a VRAM-only runtime key', () => {
+  const sparse = MODEL_PRESETS.find((m) => m.id === 'longcat-flash-lite')!;
+  const options = {
+    ...setup,
+    targetContext: 16384,
+    speculativeWorkload: 'prose',
+    speculativePreference: 'auto',
+    memoryPreference: 'ram',
+    selectedModelId: sparse.id,
+    selectedRecipeRole: 'max_context',
+  } as const;
+  const ranked = rankModelsForRig(setup.rig, [sparse], { ...options, goal: 'max_context' });
+  const expected = ranked.unlockedByStreaming[0].bestRecipe.simulation;
+  assert.ok(expected.ramResidentTableGB > 0);
+  assert.equal(expected.resolvedOffloadMode, 'vram_only');
+  const selectedCandidateKey = recipeConfigKey(expected);
+  const encoded = serializeLabQuery({
+    ...options,
+    selectedCandidateKey,
+    candidatePlacement: expected.config,
+  });
+  const restored = parseLabQuery(new URLSearchParams(encoded), RIG_ARCHETYPE_PRESETS);
+  assert.deepEqual(restored.candidatePlacement, { offloadTables: true, kvStreaming: false });
+  const result = solveOptimalRecipes(restored.rig, sparse, restored);
+  const rows = compareAllRuntimesForRig(restored.rig, sparse, restored, result);
+  const replay = manualRuntime(result, rows, selectedCandidateKey, restoreManualConfig(restored))!;
+  assert.equal(replay.ramResidentTableGB, expected.ramResidentTableGB);
+  assert.equal(replay.estimatedTokPerSec, expected.estimatedTokPerSec);
+  assert.equal(replay.runCommand, expected.runCommand);
+});
+
+test('KV streaming is explicit on replay even when the runtime key also matches a resident run', () => {
+  const { solutions, rows, opts } = solve(1, 131072);
+  const expected = simulateRigRun(setup.rig, model, {
+    engineId: 'strata',
+    quantId: 'q4_k_m',
+    kvPrecisionId: 'q8',
+    contextLength: opts.targetContext,
+    promptTokens: opts.promptTokens,
+    batchSize: opts.batchSize,
+    speculativeWorkload: opts.speculativeWorkload,
+    offloadTables: false,
+    kvStreaming: true,
+  });
+  assert.ok(expected.ramStreamedKvGB > 0);
+  const selectedCandidateKey = recipeConfigKey(expected);
+  const params = new URLSearchParams(
+    serializeLabQuery({ ...opts, selectedCandidateKey, candidatePlacement: expected.config }),
+  );
+  const restored = parseLabQuery(params, RIG_ARCHETYPE_PRESETS);
+  assert.deepEqual(restored.candidatePlacement, { offloadTables: false, kvStreaming: true });
+  const replay = manualRuntime(
+    solutions,
+    rows,
+    selectedCandidateKey,
+    restoreManualConfig(restored),
+  )!;
+  assert.equal(replay.ramStreamedKvGB, expected.ramStreamedKvGB);
+  assert.equal(replay.runCommand, expected.runCommand);
+  for (const field of ['tables', 'streamkv']) {
+    const invalid = new URLSearchParams(params);
+    invalid.set(field, '2');
+    assert.throws(() => parseLabQuery(invalid, RIG_ARCHETYPE_PRESETS), /Cannot restore/);
   }
 });

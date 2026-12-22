@@ -17,13 +17,12 @@ import {
   type KvPrecisionId,
   type LabQuantId,
 } from './llmVramEngine';
-import type {
-  RigGpuSlot,
-  RigSpec,
-  SpeculativeWorkload,
-} from './rigPhysicsEngine';
+import type { LabMemoryPreference } from './labMemory';
+import type { RigGpuSlot, RigRunConfig, RigSpec, SpeculativeWorkload } from './rigPhysicsEngine';
 import type { RecipeRole, RigArchetypePreset, SpeculativePreference } from './rigSolver';
 
+export const LAB_TASKS = ['general', 'chat', 'coding', 'reasoning', 'documents'] as const;
+export type LabUseCase = (typeof LAB_TASKS)[number];
 export type LabMode = 'optimize' | 'rank' | 'cost';
 
 export interface RigCostSettings {
@@ -37,6 +36,8 @@ export interface RigCostSettings {
 
 export interface LabSetup {
   mode: LabMode;
+  useCase: LabUseCase;
+  memoryPreference: LabMemoryPreference;
   setupComplete: boolean;
   rig: RigSpec;
   activePresetId: string | null;
@@ -47,8 +48,9 @@ export interface LabSetup {
   minQualitySpeed: number;
   speculativePreference: SpeculativePreference;
   speculativeWorkload: SpeculativeWorkload;
-  selectedRecipeRole: RecipeRole;
+  selectedRecipeRole: RecipeRole | 'balanced';
   selectedCandidateKey: string | null;
+  candidatePlacement?: Pick<RigRunConfig, 'offloadTables' | 'kvStreaming'>;
   pinnedQuantId: LabQuantId | null;
   pinnedKvPrecisionId: KvPrecisionId | null;
   costSettings: RigCostSettings;
@@ -59,6 +61,8 @@ export const EXAMPLE_PRESET_ID = 'gaming-pc-rtx4090';
 
 export const DEFAULT_LAB_SETUP: LabSetup = {
   mode: 'optimize',
+  useCase: 'general',
+  memoryPreference: 'ssd',
   setupComplete: false,
   rig: {
     osEnv: 'linux_desktop',
@@ -76,7 +80,7 @@ export const DEFAULT_LAB_SETUP: LabSetup = {
   minQualitySpeed: 15,
   speculativePreference: 'auto',
   speculativeWorkload: 'code',
-  selectedRecipeRole: 'max_speed',
+  selectedRecipeRole: 'balanced',
   selectedCandidateKey: null,
   pinnedQuantId: null,
   pinnedKvPrecisionId: null,
@@ -100,6 +104,8 @@ export function serializeLabQuery(s: LabSetup): string {
     throw new Error('Finish setting up your hardware before sharing.');
   const p = new URLSearchParams({ v: '1', model: s.selectedModelId });
   const d = DEFAULT_LAB_SETUP;
+  if (s.useCase !== d.useCase) p.set('task', s.useCase);
+  if (s.memoryPreference !== d.memoryPreference) p.set('memory', s.memoryPreference);
   if (s.mode !== d.mode) p.set('mode', s.mode);
   if (s.targetContext !== d.targetContext) p.set('ctx', String(s.targetContext));
   if (s.promptTokens !== d.promptTokens) p.set('ptok', String(s.promptTokens));
@@ -108,7 +114,14 @@ export function serializeLabQuery(s: LabSetup): string {
   if (s.speculativePreference !== d.speculativePreference) p.set('spec', s.speculativePreference);
   if (s.speculativeWorkload !== d.speculativeWorkload) p.set('wl', s.speculativeWorkload);
   if (s.selectedRecipeRole !== d.selectedRecipeRole) p.set('goal', s.selectedRecipeRole);
-  if (s.selectedCandidateKey) p.set('candidate', s.selectedCandidateKey);
+  if (s.selectedCandidateKey) {
+    p.set('candidate', s.selectedCandidateKey);
+    // Two candidates can share the same runtime key but place tables or KV differently.
+    const placement = s.candidatePlacement;
+    if (placement?.offloadTables !== undefined)
+      p.set('tables', placement.offloadTables ? '1' : '0');
+    if (placement?.kvStreaming !== undefined) p.set('streamkv', placement.kvStreaming ? '1' : '0');
+  }
   if (s.pinnedQuantId) p.set('pinq', s.pinnedQuantId);
   if (s.pinnedKvPrecisionId) p.set('pinkv', s.pinnedKvPrecisionId);
 
@@ -275,6 +288,8 @@ export function parseLabQuery(
   return {
     mode:
       p.get('mode') === 'catalog' ? 'rank' : choice('mode', ['rank', 'cost', 'optimize'], d.mode),
+    useCase: choice('task', LAB_TASKS, d.useCase),
+    memoryPreference: choice('memory', ['device', 'ram', 'ssd'], d.memoryPreference),
     setupComplete: id !== null || hasHardware(p),
     activePresetId: id,
     selectedModelId: catalogId(p.get('model') ?? d.selectedModelId, MODEL_PRESETS, 'model'),
@@ -291,10 +306,18 @@ export function parseLabQuery(
     speculativeWorkload: choice('wl', ['code', 'prose'], d.speculativeWorkload),
     selectedRecipeRole: choice(
       'goal',
-      ['max_speed', 'best_quality', 'max_context'],
+      ['balanced', 'max_speed', 'best_quality', 'max_context'],
       d.selectedRecipeRole,
     ),
     selectedCandidateKey: candidate,
+    ...(candidate && (p.has('tables') || p.has('streamkv'))
+      ? {
+          candidatePlacement: {
+            ...(p.has('tables') ? { offloadTables: choice('tables', [0, 1], 0) === 1 } : {}),
+            ...(p.has('streamkv') ? { kvStreaming: choice('streamkv', [0, 1], 0) === 1 } : {}),
+          },
+        }
+      : {}),
     pinnedQuantId:
       pin === null || pin === 'native'
         ? pin

@@ -536,6 +536,17 @@ export function matchCpuFamilyFromQuery(rawQuery: string): CpuFamilyMatchResult 
     };
   }
 
+  // The mobile 5800H uses PCIe 3.0, unlike the desktop 5800X in the same family.
+  // https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-5000-series/amd-ryzen-7-5800h.html
+  if (/\b5800\s*h\b/i.test(q)) {
+    return {
+      family: getCpuFamily('ryzen_3000_5000'),
+      matchedAlias: '5800h',
+      inferredRamGenOverride: 'ddr4',
+      inferredPcieGenOverride: 3,
+    };
+  }
+
   // Priority 3: Specific alias search (check more specific families before generic fallback)
   const searchOrder: readonly CpuFamilyId[] = [
     'ryzen_7000_9000',

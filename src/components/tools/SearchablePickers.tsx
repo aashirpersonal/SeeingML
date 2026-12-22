@@ -33,7 +33,7 @@ interface ModelPickerProps {
   showFileSource?: boolean;
   resetSignal?: number;
   onSelectPreset: (preset: ModelPreset) => void;
-  onSelectCustom: () => void;
+  onSelectCustom?: () => void;
   onImportHfModel: (spec: CustomModelSpec, maxContext?: number, detectedQuantId?: QuantId) => void;
 }
 
@@ -185,7 +185,7 @@ interface PickerProps<T extends { id: string }> {
   items: Entry<T>[];
   filters: readonly string[];
   onPick: (item: T) => void;
-  onCustom: () => void;
+  onCustom?: () => void;
   onImport?: (query: string) => void;
   onOpen?: () => void;
 }
@@ -506,16 +506,18 @@ function CatalogPicker<T extends { id: string }>({
               No match. Try a shorter name{model ? ' or a Hugging Face link' : ' or a memory size'}.
             </p>
           )}
-          <button
-            type="button"
-            className="sml-pick-action"
-            onClick={() => {
-              close();
-              onCustom();
-            }}
-          >
-            <Icon name="plus" /> {model ? 'Custom model architecture' : 'Custom hardware'}
-          </button>
+          {onCustom && (
+            <button
+              type="button"
+              className="sml-pick-action"
+              onClick={() => {
+                close();
+                onCustom();
+              }}
+            >
+              <Icon name="plus" /> {model ? 'Custom model architecture' : 'Custom hardware'}
+            </button>
+          )}
         </div>
       )}
     </div>

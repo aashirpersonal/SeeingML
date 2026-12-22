@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
+import { capacityOnly } from './labWorkflow';
+import { allowsLabMemory, labMemoryTier } from '@lib/utils/labMemory';
 import { useId, useMemo, useState } from 'react';
 import {
   OS_ENVIRONMENTS,
@@ -92,7 +94,13 @@ export function TuneSummary({
           )}
         </div>
       )}
-      {!showSpeed && <div>{importFormatNote(sim)}</div>}
+      {!showSpeed && (
+        <div>
+          {capacityOnly(sim.topology.rig)
+            ? 'Custom GPU capacity · memory estimate only'
+            : importFormatNote(sim)}
+        </div>
+      )}
     </div>
   );
 }
@@ -148,7 +156,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
     onChangePinnedKvPrecisionId,
   } = props;
   const sim = activeRecipe?.simulation;
-  const showSpeed = props.modelId !== 'custom' || !!model.gguf;
+  const showSpeed = !capacityOnly(rig) && (props.modelId !== 'custom' || !!model.gguf);
   const context = Math.min(targetContext, model.maxContext);
   const [showAll, setShowAll] = useState(false);
   const [rate, setRate] = useState<string | null>(null);
@@ -219,7 +227,8 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
 
   function formatRow(preview: RigSimulationResult, auto = false) {
     const id = auto ? null : preview.config.quantId;
-    const fits = fitsTune(preview);
+    const blocked = fitsTune(preview) && !allowsLabMemory(preview, props.memoryPreference);
+    const fits = !blocked && fitsTune(preview);
     const selected = pinnedQuantId === id;
     const label = auto
       ? 'Auto · ' + preview.effectiveQuantLabel
@@ -231,6 +240,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
         key={id ?? 'auto'}
         type="button"
         className="rt-format"
+        disabled={blocked}
         aria-pressed={selected}
         data-tone={fits ? preview.status : 'oom'}
         onClick={() => onChangePinnedQuantId(id)}
@@ -238,7 +248,13 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
         <span className="rt-pair">
           <strong>{label}</strong>
           {!fits ? (
-            <span>{preview.engineCompatible ? 'Doesn’t fit' : 'Unsupported'}</span>
+            <span>
+              {blocked
+                ? 'Needs ' + labMemoryTier(preview).toUpperCase()
+                : preview.engineCompatible
+                  ? 'Doesn’t fit'
+                  : 'Unsupported'}
+            </span>
           ) : (
             showSpeed && <span>{speed(preview)}</span>
           )}
@@ -448,19 +464,21 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
               ))}
             </select>
           </label>
-          <label>
-            Min. speed for quality
-            <select
-              value={props.minUsableTokPerSec}
-              onChange={(e) => props.onChangeMinUsableTokPerSec(Number(e.target.value))}
-            >
-              {[10, 15, 30].map((n) => (
-                <option key={n} value={n}>
-                  {n} tok/s
-                </option>
-              ))}
-            </select>
-          </label>
+          {showSpeed && (
+            <label>
+              Min. speed for quality
+              <select
+                value={props.minUsableTokPerSec}
+                onChange={(e) => props.onChangeMinUsableTokPerSec(Number(e.target.value))}
+              >
+                {[10, 15, 30].map((n) => (
+                  <option key={n} value={n}>
+                    {n} tok/s
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {canSpeculate && (
             <label>
               Speculative decoding

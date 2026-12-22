@@ -26,6 +26,7 @@ import {
   round3,
   type ModelPreset,
 } from './llmVramEngine';
+import type { LabMemoryPreference } from './labMemory';
 import type { RigSimulationResult, SpeculativeWorkload } from './rigPhysicsEngine';
 import {
   buildWhyItWon,
@@ -57,6 +58,7 @@ export type VpsPricingMode = 'standard' | 'promo';
 export type CostQualityFloor = '4bit' | 'any';
 
 export interface Mode3CostOptions {
+  readonly memoryPreference?: LabMemoryPreference;
   readonly targetContext?: number;
   readonly minTokPerSec?: number;
   readonly promptTokens?: number;
@@ -73,6 +75,7 @@ export interface Mode3CostOptions {
 }
 
 export interface ResolvedMode3Options {
+  readonly memoryPreference: LabMemoryPreference;
   readonly targetContext: number;
   readonly minTokPerSec: number;
   readonly promptTokens: number;
@@ -230,7 +233,9 @@ export function findCostCandidates(
   const speculativeWorkload: SpeculativeWorkload = opts?.speculativeWorkload ?? 'code';
   const minQualityFloor: CostQualityFloor = opts?.minQualityFloor ?? '4bit';
 
+  const memoryPreference = opts?.memoryPreference ?? 'ssd';
   const workload = {
+    memoryPreference,
     targetContext,
     minTokPerSec,
     promptTokens,
@@ -241,6 +246,7 @@ export function findCostCandidates(
   };
   function qualify(rig: VpsPlan['rig']): OptimalRecipe | null {
     const solve = solveOptimalRecipes(rig, model, {
+      memoryPreference,
       targetContext,
       promptTokens,
       batchSize,

@@ -2,6 +2,9 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { capacityOnly, slotName } from './labWorkflow';
+import { reassignSlots, selectCpuFamily, gpuVariants } from './rigSetupHardware';
+import type { LabMemoryPreference } from '@lib/utils/labMemory';
 import { platformDeviceIssue } from '@lib/utils/rigPlatform';
 import { memoryMargin } from './tuneFormats';
 import { OperatingSystemControls, TunePanel, TuneSummary } from './TunePanel';
@@ -71,6 +74,7 @@ export interface ComponentInspectorProps {
   readonly onImportCustomModel: (spec: CustomModelSpec, recommendedCtx?: number) => void;
   readonly solveResult: Mode1SolveResult | null;
   readonly activeRecipe: OptimalRecipe | null;
+  readonly memoryPreference: LabMemoryPreference;
   readonly runtimeComparisonRows: readonly RuntimeComparisonRow[];
   readonly onSelectRuntimeSimulation: (sim: RigSimulationResult) => void;
   readonly pinnedQuantId: LabQuantId | null;
@@ -147,11 +151,6 @@ const CPU_EXTRA_KEYWORDS: Readonly<Record<CpuFamilyId, string>> = {
     'amd epyc server milan genoa turin rome 7763 9654 9754 9655 dual socket ddr5 ddr4',
   intel_xeon_server:
     'intel xeon server sapphire emerald granite rapids platinum gold amx dual socket ddr5',
-};
-
-const EXTRA_VRAM_VARIANTS: Readonly<Record<string, readonly number[]>> = {
-  'rtx-4060-ti-16': [8],
-  'rtx-3060-12': [8],
 };
 
 function compactNorm(str: string): string {
@@ -355,13 +354,13 @@ function getEditorHeaderMeta(
       if (slot?.isUnified) {
         return {
           title: count > 1 ? `Unified Cluster (${count}× Nodes)` : 'Edit Unified Chip',
-          subtitle: `${count > 1 ? `${count}× ` : ''}${slot.gpu.shortName} · ${round1(topology.totalUsableVramGB)} GiB usable`,
+          subtitle: `${count > 1 ? `${count}× ` : ''}${slotName(slot)} · ${round1(topology.totalUsableVramGB)} GiB usable`,
         };
       }
       return {
         title: `Edit GPU ${target.slotIndex + 1}`,
         subtitle: slot
-          ? `${slot.gpu.shortName} · ${round1(slot.usableVramGB)} GiB usable`
+          ? `${slotName(slot)} · ${round1(slot.usableVramGB)} GiB usable`
           : 'Configure discrete graphics card',
       };
     }
@@ -459,7 +458,8 @@ export function ComponentInspector(props: ComponentInspectorProps) {
   const [modelFamily, setModelFamily] = useState<string>('Popular');
 
   const activeSim = activeRecipe?.simulation ?? null;
-  const showSpeed = modelId !== 'custom' || !!model.gguf;
+  const capacity = capacityOnly(rig);
+  const showSpeed = !capacity && (modelId !== 'custom' || !!model.gguf);
   const placement = useMemo(
     () => (activeSim ? classifyRigPlacement(activeSim) : null),
     [activeSim],
@@ -823,7 +823,12 @@ export function ComponentInspector(props: ComponentInspectorProps) {
   };
 
   const handleRemoveSlot = (slotIndex: number) => {
-    const nextSlots = rig.gpus.filter((_, idx) => idx !== slotIndex);
+    const nextSlots = reassignSlots(
+      rig.gpus,
+      topology.hostPcieGen,
+      topology.hostPcieGen,
+      slotIndex,
+    );
     onChangeRig({ ...rig, gpus: nextSlots });
     onCloseEditor();
   };
@@ -861,8 +866,15 @@ export function ComponentInspector(props: ComponentInspectorProps) {
         ? { hostPcieGen: matched.inferredPcieGenOverride }
         : {}),
     };
-    const cleanedOv = cleanOverrides(nextOv);
     const label = `${trimmed} (${matched.family.shortLabel})`;
+    const { cpuOverrides } = selectCpuFamily(
+      rig,
+      matchedCpuChipLabel,
+      matched.family.id,
+      nextOv,
+      label,
+    );
+    const cleanedOv = cleanOverrides(cpuOverrides);
     onChangeMatchedCpuChipLabel(label);
     setCpuMatchNote(
       `Matched ${matched.family.shortLabel}${matched.inferredRamGenOverride ? ` (${matched.inferredRamGenOverride.toUpperCase()})` : ''}`,
@@ -875,6 +887,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
   };
 
   const handleSelectCpuFamily = (familyId: CpuFamilyId) => {
+    if (familyId === rig.cpuFamilyId) return;
     onChangeMatchedCpuChipLabel(null);
     setCpuMatchNote(null);
     onChangeRig({
@@ -1011,9 +1024,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
       <div className="flex flex-col gap-2.5">
         <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-[var(--color-text)]">
-              {resolvedSlot.gpu.shortName}
-            </span>
+            <span className="font-semibold text-[var(--color-text)]">{slotName(resolvedSlot)}</span>
             <span className="font-mono text-[11px] text-[var(--color-accent-text)]">
               {round1(resolvedSlot.effectiveLinkBwGBs)} GB/s DMA
             </span>
@@ -1347,7 +1358,11 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                       </button>
                     ) : (
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
-                        {showSpeed ? activeRecipe.title : 'Architecture estimate'}
+                        {showSpeed
+                          ? activeRecipe.title
+                          : capacity
+                            ? 'Capacity estimate'
+                            : 'Architecture estimate'}
                       </span>
                     )}
                   </div>
@@ -1410,7 +1425,11 @@ export function ComponentInspector(props: ComponentInspectorProps) {
 
                   {/* Single Non-Repetitive Explanation Line */}
                   <p className="mt-2.5 text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
-                    {showSpeed ? activeRecipe.whyItWon : importFormatNote(activeSim)}
+                    {showSpeed
+                      ? activeRecipe.whyItWon
+                      : capacity
+                        ? 'Memory is based on your custom GPU size. No speed profile is available.'
+                        : importFormatNote(activeSim)}
                   </p>
                 </div>
 
@@ -1511,17 +1530,19 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                       Max {formatContextLabel(activeSim.maxSafeContextTokens)}
                     </span>
                   </div>
-                  <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-2">
-                    <span className="block font-mono text-[10px] text-[var(--color-text-subtle)]">
-                      Est. Power
-                    </span>
-                    <span className="font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
-                      {Math.round(topology.power.loadWatts)}W
-                    </span>
-                    <span className="block font-mono text-[9.5px] text-[var(--color-text-subtle)]">
-                      ${Math.round(topology.power.monthlyBlendedUsd)}/mo avg
-                    </span>
-                  </div>
+                  {!capacity && (
+                    <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-2">
+                      <span className="block font-mono text-[10px] text-[var(--color-text-subtle)]">
+                        Est. Power
+                      </span>
+                      <span className="font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
+                        {Math.round(topology.power.loadWatts)}W
+                      </span>
+                      <span className="block font-mono text-[9.5px] text-[var(--color-text-subtle)]">
+                        ${Math.round(topology.power.monthlyBlendedUsd)}/mo avg
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Reconciled Token Latency Breakdown Bar (BUG 2 FIX) */}
@@ -1983,7 +2004,13 @@ export function ComponentInspector(props: ComponentInspectorProps) {
                     const siblings = gpuSiblingsByBaseKey.get(getGpuBaseKey(resolvedSlot.gpu)) ?? [
                       resolvedSlot.gpu,
                     ];
-                    const extraAlts = EXTRA_VRAM_VARIANTS[resolvedSlot.gpu.id] ?? [];
+                    const extraAlts = gpuVariants(resolvedSlot.gpu)
+                      .filter(
+                        (choice) =>
+                          choice.preset.id === resolvedSlot.gpu.id &&
+                          choice.vramGB !== resolvedSlot.gpu.vramGB,
+                      )
+                      .map((choice) => choice.vramGB);
                     return (
                       <div className="flex flex-col gap-2">
                         <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
@@ -2153,7 +2180,9 @@ export function ComponentInspector(props: ComponentInspectorProps) {
 
                 <div className="flex flex-col gap-1.5">
                   {filteredGpus.map((gpu) => {
-                    const isSelected = !isAddMode && Boolean(rawSlot && gpu.id === rawSlot.gpuId);
+                    const isSelected =
+                      !isAddMode &&
+                      Boolean(rawSlot && gpu.id === rawSlot.gpuId && !rawSlot.customVramGB);
                     const switchOs =
                       !gpu.isCpuOnly && platformDeviceIssue(rig.osEnv, gpu)
                         ? gpu.isAppleSilicon

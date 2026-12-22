@@ -3,14 +3,26 @@
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
 import { useDeferredValue, useId, useMemo, useState } from 'react';
-import type { HfParseResult } from '@lib/utils/hfConfigParser';
+import type { ImportSession, ImportAction } from './labImports';
+import { labMemoryTier, type LabMemoryPreference } from '@lib/utils/labMemory';
+import { ToolIcon } from '../ToolControls';
+import { contextName } from './labWorkflow';
+import {
+  canShowSpeed,
+  catalogPicks,
+  compareEntries,
+  groupRankedModels,
+  matchesThresholds,
+  useMatch,
+  type CatalogIssue,
+  type CatalogSort,
+  type CatalogUse,
+} from './rankedCatalog';
 import { LabImportButton, importFormatNote } from './LabImportButton';
 import {
   MODEL_PRESETS,
   formatContextLabel,
-  resolveModel,
   round1,
-  type CapabilityTier,
   type CustomModelSpec,
   type ModelPreset,
   type ModelUseCase,
@@ -20,8 +32,13 @@ import type {
   RigSimulationResult,
   RigSpec,
 } from '../../../lib/utils/rigPhysicsEngine';
-import { rankModelsForRig, type RankedModelEntry } from '../../../lib/utils/rigSolver';
+import {
+  rankModelsForRig,
+  type RecipeRole,
+  type RankedModelEntry,
+} from '../../../lib/utils/rigSolver';
 import './RigComparison.css';
+import './RankedCatalog.css';
 
 export interface Mode2CatalogRankerViewProps {
   readonly rig: RigSpec;
@@ -31,25 +48,21 @@ export interface Mode2CatalogRankerViewProps {
   readonly batchSize: number;
   readonly speculativePreference: 'auto' | 'off';
   readonly speculativeWorkload: 'code' | 'prose';
-  readonly onGgufImport: () => void;
+  readonly imports: ImportSession;
+  readonly onImportChange: (action: ImportAction) => void;
+  readonly goal: RecipeRole | 'balanced';
+  readonly memoryPreference: LabMemoryPreference;
+  readonly useCase: CatalogUse;
+  readonly capacityOnly: boolean;
+  readonly onEditWorkload: () => void;
   readonly onSelectModelForMode1: (
     model: ModelPreset,
     customSpec?: CustomModelSpec,
     evaluation?: { context: number; simulation: RigSimulationResult },
   ) => void;
-  readonly onEditRigOnWorkbench: () => void;
 }
 
-type ActiveBucketTab = 'vram' | 'streaming';
-type SortKey = 'utility' | 'speed' | 'context' | 'size';
-
-interface ExternalHfRecord {
-  readonly id: string;
-  readonly model: ModelPreset;
-  readonly customSpec: CustomModelSpec;
-  readonly repoLabel: string;
-  readonly detectedNotes: readonly string[];
-}
+type FitGroup = LabMemoryPreference | 'unavailable';
 
 const USE_CASE_CHIPS: readonly { readonly id: ModelUseCase | 'all'; readonly label: string }[] = [
   { id: 'all', label: 'All' },
@@ -57,95 +70,17 @@ const USE_CASE_CHIPS: readonly { readonly id: ModelUseCase | 'all'; readonly lab
   { id: 'reasoning', label: 'Reasoning' },
   { id: 'general', label: 'General' },
   { id: 'vision', label: 'Vision' },
+  { id: 'audio', label: 'Audio' },
   { id: 'agentic', label: 'Agentic' },
   { id: 'edge', label: 'Edge' },
   { id: 'multilingual', label: 'Multilingual' },
   { id: 'math', label: 'Math' },
 ];
 
-const MIN_SPEED_CHIPS: readonly { readonly value: number; readonly label: string }[] = [
-  { value: 0, label: 'All' },
-  { value: 10, label: '>= 10 tok/s' },
-  { value: 25, label: '>= 25 tok/s' },
-  { value: 60, label: '>= 60 tok/s' },
-];
-
-const MIN_CONTEXT_CHIPS: readonly { readonly value: number; readonly label: string }[] = [
-  { value: 0, label: 'Lab Default' },
-  { value: 8192, label: '8K' },
-  { value: 32768, label: '32K' },
-  { value: 131072, label: '128K' },
-];
-
 const PAGE_STEP = 12;
-
-// The solver caps each run at the model's native context limit. Pass the
-// evaluated row itself, including its runtime and cache, even while filtering.
-function evaluationFor(entry: RankedModelEntry) {
-  const { simulation } = entry.bestRecipe;
-  return { context: simulation.config.contextLength, simulation };
-}
 
 function memoryPool(topology: ResolvedRigTopology) {
   return topology.isCpuOnlyRig ? 'RAM' : topology.isUnifiedRig ? 'Unified' : 'VRAM';
-}
-
-function formatTierMeta(tier: CapabilityTier): { label: string; className: string } {
-  switch (tier) {
-    case 'frontier':
-      return {
-        label: 'Frontier',
-        className:
-          'border-[var(--color-domain-7)]/40 bg-[var(--color-domain-7)]/15 text-[var(--color-domain-7)]',
-      };
-    case 'flagship':
-      return {
-        label: 'Flagship',
-        className:
-          'border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]',
-      };
-    case 'strong':
-      return {
-        label: 'Strong',
-        className:
-          'border-[var(--color-domain-3)]/40 bg-[var(--color-domain-3)]/15 text-[var(--color-domain-3)]',
-      };
-    case 'capable':
-      return {
-        label: 'Capable',
-        className:
-          'border-[var(--color-domain-4)]/40 bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]',
-      };
-    case 'compact':
-      return {
-        label: 'Compact',
-        className:
-          'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]',
-      };
-  }
-}
-
-function formatUseCaseLabel(uc: ModelUseCase): string {
-  switch (uc) {
-    case 'coding':
-      return 'Coding';
-    case 'reasoning':
-      return 'Reasoning';
-    case 'general':
-      return 'General';
-    case 'vision':
-      return 'Vision';
-    case 'audio':
-      return 'Audio';
-    case 'agentic':
-      return 'Agentic';
-    case 'edge':
-      return 'Edge';
-    case 'multilingual':
-      return 'Multilingual';
-    case 'math':
-      return 'Math';
-  }
 }
 
 function formatTokPerSec(val: number): string {
@@ -176,12 +111,6 @@ function formatParamsBadge(model: ModelPreset): string {
   return `${total} Dense`;
 }
 
-// A configuration describes the architecture. Only the catalog and validated
-// GGUF files provide a concrete source for the Lab's speed estimate.
-function canShowSpeed(model: ModelPreset): boolean {
-  return !model.sourceKind || !!model.gguf;
-}
-
 function formatSpecBadge(entry: RankedModelEntry): string | null {
   const spec = entry.bestRecipe.simulation.speculative;
   if (spec.effectiveMode === 'off') return null;
@@ -194,20 +123,6 @@ function formatSpecBadge(entry: RankedModelEntry): string | null {
   return `${tag} ${spec.netMultiplier}x`;
 }
 
-function speedColorClass(tokPerSec: number): string {
-  if (tokPerSec >= 40) return 'text-[var(--color-domain-4)]';
-  if (tokPerSec >= 15) return 'text-[var(--color-text)]';
-  if (tokPerSec >= 6) return 'text-[var(--color-domain-5)]';
-  return 'text-[var(--color-domain-6)]';
-}
-
-function utilityBarColor(score: number): string {
-  if (score >= 78) return 'bg-[var(--color-domain-4)]';
-  if (score >= 58) return 'bg-[var(--color-accent)]';
-  if (score >= 40) return 'bg-[var(--color-domain-5)]';
-  return 'bg-[var(--color-domain-6)]';
-}
-
 export function Mode2CatalogRankerView({
   rig,
   topology,
@@ -216,638 +131,583 @@ export function Mode2CatalogRankerView({
   batchSize,
   speculativePreference,
   speculativeWorkload,
-  onGgufImport,
+  goal,
+  memoryPreference,
+  useCase,
+  capacityOnly,
+  imports,
+  onImportChange,
+  onEditWorkload,
   onSelectModelForMode1,
-  onEditRigOnWorkbench,
 }: Mode2CatalogRankerViewProps) {
-  const [activeTab, setActiveTab] = useState<ActiveBucketTab>('vram');
+  const [preferredTab, setPreferredTab] = useState<FitGroup | null>(null);
   const [useCaseFilter, setUseCaseFilter] = useState<ModelUseCase | 'all'>('all');
   const [minSpeed, setMinSpeed] = useState<number>(0);
   const [minContext, setMinContext] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [sortKey, setSortKey] = useState<SortKey>('utility');
+  const [sortKey, setSortKey] = useState<CatalogSort>('recommended');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_STEP);
 
-  const [externalRecords, setExternalRecords] = useState<readonly ExternalHfRecord[]>([]);
-  const [highlightedExternalId, setHighlightedExternalId] = useState<string | null>(null);
+  const { records: externalRecords, highlight: highlightedExternalId } = imports;
+  const setHighlightedExternalId = (id: string | null) => onImportChange({ kind: 'highlight', id });
 
   const searchId = useId();
   const sortSelectId = useId();
-  const vramTabId = useId();
-  const streamTabId = useId();
   const panelId = useId();
 
   const deferredSearch = useDeferredValue(searchQuery);
-  const deferredUseCase = useDeferredValue(useCaseFilter);
-  const deferredMinSpeed = useDeferredValue(minSpeed);
-  const deferredMinContext = useDeferredValue(minContext);
-
-  const evalContext = useMemo(
-    () => (deferredMinContext > 0 ? Math.max(targetContext, deferredMinContext) : targetContext),
-    [targetContext, deferredMinContext],
-  );
-
   const extraModels = useMemo(() => externalRecords.map((rec) => rec.model), [externalRecords]);
 
   const recordsById = useMemo(() => {
-    const map = new Map<string, ExternalHfRecord>();
+    const map = new Map<string, ImportSession['records'][number]>();
     for (const rec of externalRecords) {
       map.set(rec.id, rec);
     }
     return map;
   }, [externalRecords]);
 
-  // Run full rig ranking once per rig/context/workload/extraModels change;
-  // search, use-case, and min-speed filters then run in < 1 ms over ranked arrays.
-  const rankResult = useMemo(
+  function clearAllFilters() {
+    setUseCaseFilter('all');
+    setMinSpeed(0);
+    setMinContext(0);
+    setSearchQuery('');
+    setPreferredTab(null);
+    setVisibleLimit(PAGE_STEP);
+  }
+
+  // The Lab defaults to speed for an individual model. Keep the catalog's
+  // balanced default across models and show the outright fastest run separately.
+  const rankGoal = goal === 'balanced' ? undefined : goal;
+  const result = useMemo(
     () =>
       rankModelsForRig(rig, MODEL_PRESETS, {
-        targetContext: evalContext,
-        promptTokens: Math.min(promptTokens, evalContext),
+        targetContext,
+        promptTokens,
         batchSize,
-        minTokPerSec: 0,
-        useCaseFilter: 'all',
+        memoryPreference,
+        goal: rankGoal,
         speculativePreference,
         speculativeWorkload,
         extraModels,
       }),
     [
       rig,
-      evalContext,
+      targetContext,
       promptTokens,
       batchSize,
+      memoryPreference,
+      rankGoal,
       speculativePreference,
       speculativeWorkload,
       extraModels,
     ],
   );
 
-  const isFiltering =
-    deferredUseCase !== 'all' ||
-    deferredMinSpeed > 0 ||
-    deferredMinContext > 0 ||
-    deferredSearch.trim().length > 0;
-
-  const filterAndSortEntries = useMemo(() => {
+  const groups = useMemo(() => groupRankedModels(result), [result]);
+  const speedFilter = capacityOnly ? 0 : minSpeed;
+  const sort = capacityOnly && sortKey === 'speed' ? 'recommended' : sortKey;
+  const isFiltering = !!(
+    deferredSearch.trim() ||
+    useCaseFilter !== 'all' ||
+    minContext ||
+    speedFilter
+  );
+  const { filtered, picks } = useMemo(() => {
+    const prefs = { goal, useCase, capacityOnly, minContext, minSpeed: speedFilter };
     const tokens = deferredSearch
-      .trim()
       .toLowerCase()
       .split(/[\s/_,-]+/)
       .filter(Boolean);
-
-    const apply = (entries: readonly RankedModelEntry[]): RankedModelEntry[] => {
-      const filtered = entries.filter((entry) => {
-        if (deferredUseCase !== 'all' && !entry.model.useCases.includes(deferredUseCase)) {
-          return false;
-        }
-        if (
-          deferredMinSpeed > 0 &&
-          (!canShowSpeed(entry.model) ||
-            entry.bestRecipe.simulation.estimatedTokPerSec < deferredMinSpeed)
-        ) {
-          return false;
-        }
-        if (
-          deferredMinContext > 0 &&
-          entry.bestRecipe.simulation.maxSafeContextTokens < deferredMinContext
-        ) {
-          return false;
-        }
-        if (tokens.length > 0) {
+    function matches(model: ModelPreset, details = '') {
+      if (useCaseFilter !== 'all' && !model.useCases.includes(useCaseFilter)) return false;
+      if (!tokens.length) return true;
+      const haystack = [
+        model.name,
+        model.shortName,
+        model.family,
+        model.aliases,
+        model.hfRepoId,
+        recordsById.get(model.id)?.repoLabel,
+        model.architectureNote,
+        model.capabilityTier,
+        model.useCases.join(' '),
+        details,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return tokens.every((t) => haystack.includes(t));
+    }
+    const apply = (entries: RankedModelEntry[]) =>
+      entries
+        .filter((entry) => {
           const sim = entry.bestRecipe.simulation;
-          const haystack = [
-            entry.model.name,
-            entry.model.shortName,
-            entry.model.family,
-            entry.model.aliases ?? '',
-            entry.model.hfRepoId ?? '',
-            recordsById.get(entry.model.id)?.repoLabel ?? '',
-            entry.model.architectureNote,
-            entry.model.capabilityTier,
-            entry.model.useCases.join(' '),
-            sim.engine.label,
-            sim.engine.shortLabel,
-            sim.effectiveQuantLabel,
-            entry.streamingMethodLabel ?? '',
-          ]
-            .join(' ')
-            .toLowerCase();
-          if (!tokens.every((t) => haystack.includes(t))) {
-            return false;
-          }
-        }
-        return true;
-      });
+          return (
+            matchesThresholds(sim, prefs) &&
+            matches(
+              entry.model,
+              [
+                sim.engine.label,
+                sim.engine.shortLabel,
+                sim.effectiveQuantLabel,
+                entry.streamingMethodLabel,
+              ].join(' '),
+            )
+          );
+        })
+        .sort((a, b) => compareEntries(a, b, prefs, sort));
 
-      if (sortKey === 'utility') return filtered;
-
-      return [...filtered].sort((a, b) => {
-        if (sortKey === 'speed') {
-          if (!canShowSpeed(a.model)) return canShowSpeed(b.model) ? 1 : 0;
-          if (!canShowSpeed(b.model)) return -1;
-          const diff =
-            b.bestRecipe.simulation.estimatedTokPerSec - a.bestRecipe.simulation.estimatedTokPerSec;
-          return diff !== 0 ? diff : b.utilityScore - a.utilityScore;
-        }
-        if (sortKey === 'context') {
-          const diff =
-            b.bestRecipe.simulation.maxSafeContextTokens -
-            a.bestRecipe.simulation.maxSafeContextTokens;
-          return diff !== 0 ? diff : b.utilityScore - a.utilityScore;
-        }
-        const diff = b.model.totalParamsB - a.model.totalParamsB;
-        return diff !== 0 ? diff : b.utilityScore - a.utilityScore;
-      });
+    const filtered = {
+      device: apply(groups.device),
+      ram: apply(groups.ram),
+      ssd: apply(groups.ssd),
+      unavailable: groups.unavailable.filter((issue) => matches(issue.model, issue.reason)),
     };
-
-    return {
-      vram: apply(rankResult.fitsInVram),
-      streaming: apply(rankResult.unlockedByStreaming),
-    };
+    const picks = catalogPicks([...filtered.device, ...filtered.ram, ...filtered.ssd], prefs);
+    return { filtered, picks };
   }, [
-    rankResult,
+    groups,
     recordsById,
-    deferredUseCase,
-    deferredMinSpeed,
-    deferredMinContext,
     deferredSearch,
-    sortKey,
+    useCaseFilter,
+    useCase,
+    goal,
+    capacityOnly,
+    speedFilter,
+    minContext,
+    sort,
   ]);
 
-  const activeEntries =
-    activeTab === 'vram' ? filterAndSortEntries.vram : filterAndSortEntries.streaming;
-  const visibleEntries = activeEntries.slice(0, visibleLimit);
-  const remainingCount = Math.max(0, activeEntries.length - visibleEntries.length);
+  const singlePool = topology.isCpuOnlyRig || topology.isUnifiedRig;
+  const labels = {
+    device: topology.isCpuOnlyRig
+      ? 'Fits in RAM'
+      : topology.isUnifiedRig
+        ? 'Fits in unified memory'
+        : 'Fits in VRAM',
+    ram: 'Needs RAM',
+    ssd: 'Needs SSD',
+    unavailable: 'Unavailable',
+  };
+  const tabs: FitGroup[] = ['device'];
+  if (!singlePool && memoryPreference !== 'device') tabs.push('ram');
+  if (memoryPreference === 'ssd') tabs.push('ssd');
+  tabs.push('unavailable');
+  const activeTab =
+    preferredTab && tabs.includes(preferredTab)
+      ? preferredTab
+      : (tabs.find(
+          (tab) => filtered[tab].length && (tab !== 'unavailable' || !(speedFilter || minContext)),
+        ) ?? 'device');
+  const activeCount = filtered[activeTab].length;
+  const remainingCount = Math.max(0, activeCount - visibleLimit);
+  const visibleEntries =
+    activeTab === 'unavailable' ? [] : filtered[activeTab].slice(0, visibleLimit);
+  const highlights = highlightedExternalId ? recordsById.get(highlightedExternalId) : null;
+  const imported =
+    highlights &&
+    [...groups.device, ...groups.ram, ...groups.ssd].find(
+      (entry) => entry.model.id === highlights.id,
+    );
+  const importedIssue =
+    highlights && groups.unavailable.find((issue) => issue.model.id === highlights.id);
+  const tested = contextName(result.options.targetContext);
+  const highlightedTab = imported ? labMemoryTier(imported.bestRecipe.simulation) : 'unavailable';
+  const highlightedIndex = filtered[highlightedTab].findIndex(
+    (entry) => entry.model.id === highlightedExternalId,
+  );
 
-  // Resolve highlighted external HF repo outcome across both buckets (or unrunnable)
-  const highlightedExternal = useMemo(() => {
-    if (!highlightedExternalId) return null;
-    const record = externalRecords.find((r) => r.id === highlightedExternalId);
-    if (!record) return null;
-
-    const vramIdx = rankResult.fitsInVram.findIndex((e) => e.model.id === record.id);
-    if (vramIdx >= 0) {
-      return {
-        record,
-        entry: rankResult.fitsInVram[vramIdx],
-        rankInBucket: vramIdx + 1,
-        outcome: 'vram' as const,
-      };
-    }
-
-    const streamIdx = rankResult.unlockedByStreaming.findIndex((e) => e.model.id === record.id);
-    if (streamIdx >= 0) {
-      return {
-        record,
-        entry: rankResult.unlockedByStreaming[streamIdx],
-        rankInBucket: streamIdx + 1,
-        outcome: 'streaming' as const,
-      };
-    }
-
-    return {
-      record,
-      entry: null,
-      rankInBucket: null,
-      outcome: 'unrunnable' as const,
-    };
-  }, [highlightedExternalId, externalRecords, rankResult]);
-
-  function addImportedModel({ spec, detectedNotes }: HfParseResult) {
-    const { gguf, hfRepoId } = spec;
-    let id: string;
-    let repoLabel: string;
-    if (hfRepoId) {
-      const revision = gguf?.revision ?? spec.hfRevision ?? 'main';
-      const key = 'hf-custom:' + hfRepoId.toLowerCase() + '@' + encodeURIComponent(revision);
-      id = gguf ? key + '/' + gguf.filename : key;
-      repoLabel = hfRepoId + '@' + revision + (gguf ? ' / ' + gguf.filename : '');
-    } else {
-      // Pasted configurations have no verified repository identity.
-      const signature = JSON.stringify(spec);
-      const existing = externalRecords.find(
-        (r) => !r.customSpec.hfRepoId && JSON.stringify(r.customSpec) === signature,
-      );
-      id = existing?.id ?? 'hf-custom:paste-' + (externalRecords.length + 1);
-      repoLabel = existing?.repoLabel ?? 'Pasted configuration #' + (externalRecords.length + 1);
-    }
-    const next: ExternalHfRecord = {
-      id,
-      model: { ...resolveModel('custom', spec), id },
-      customSpec: spec,
-      repoLabel,
-      detectedNotes,
-    };
-    if (gguf) onGgufImport();
-    setExternalRecords((prev) => [next, ...prev.filter((record) => record.id !== id)]);
-    setHighlightedExternalId(id);
-  }
-
-  function clearAllFilters() {
-    setUseCaseFilter('all');
-    setMinSpeed(0);
-    setMinContext(0);
-    setSearchQuery('');
+  function switchTab(tab: FitGroup | null) {
+    setPreferredTab(tab);
     setVisibleLimit(PAGE_STEP);
   }
 
-  const vramTabLabel = rankResult.topology.isCpuOnlyRig
-    ? 'Fits in RAM'
-    : rankResult.topology.isUnifiedRig
-      ? 'Fits in unified memory'
-      : 'Fits in VRAM';
+  function openModel(model: ModelPreset, simulation?: RigSimulationResult) {
+    onSelectModelForMode1(
+      model,
+      recordsById.get(model.id)?.customSpec,
+      simulation && {
+        context: simulation.config.contextLength,
+        simulation,
+      },
+    );
+  }
 
-  const rigSummaryText = topology.isCpuOnlyRig
-    ? `${round1(topology.usableHostRamGB)} GiB usable RAM · ${round1(topology.effectiveHostRamBwGBs)} GB/s`
-    : topology.isUnifiedRig
-      ? `${round1(topology.totalUsableVramGB)} GiB usable unified memory`
-      : `${round1(topology.totalUsableVramGB)} GiB usable VRAM · ${round1(topology.usableHostRamGB)} GiB usable RAM`;
+  function openButton(sim: RigSimulationResult, label = 'Open in Lab', description = '') {
+    return (
+      <button
+        type="button"
+        className="rc-open"
+        aria-label={`${label}, ${sim.model.name}, ${sim.config.contextLength.toLocaleString('en-US')} tokens${description}`}
+        onClick={() => openModel(sim.model, sim)}
+      >
+        {label} <ToolIcon name="arrow" />
+      </button>
+    );
+  }
 
-  const activeRigHeadline =
-    rig.label ??
-    (topology.isCpuOnlyRig
-      ? `${topology.cpuFamily.shortLabel} (${Math.round(rig.hostRamGB)} GiB RAM)`
-      : topology.activeGpuSlots.length > 0
-        ? `${topology.activeGpuSlots.map((s) => s.gpu.shortName).join(' + ')}`
-        : topology.cpuFamily.shortLabel);
+  function issueButton(issue: CatalogIssue) {
+    if (issue.blockedBy === 'context') {
+      return openButton(
+        issue.simulation,
+        `Try ${contextName(issue.simulation.config.contextLength)} in Lab`,
+      );
+    }
+    if (
+      issue.blockedBy === 'ram' ||
+      issue.blockedBy === 'ssd' ||
+      issue.blockedBy === 'speed' ||
+      issue.blockedBy === 'workload'
+    ) {
+      return (
+        <button className="rc-open" type="button" onClick={onEditWorkload}>
+          Edit workload <ToolIcon name="arrow" />
+        </button>
+      );
+    }
+    return (
+      <button
+        className="rc-open"
+        type="button"
+        aria-label={`Check limits in Lab, ${issue.model.name}`}
+        onClick={() => openModel(issue.model)}
+      >
+        Check limits <ToolIcon name="arrow" />
+      </button>
+    );
+  }
 
   return (
     <section className="tw-catalog" aria-label="Visual Model Compatibility Bench">
-      <div className="tw-between tw-rank-title">
-        <details className="tw-catalog-rig">
-          <summary>
-            {activeRigHeadline} · {formatContextLabel(evalContext)} target
-          </summary>
-          <p className="tw-note">
-            {rigSummaryText} · {topology.storageSpec.shortLabel}
-          </p>
-          <p className="tw-note">
-            {rankResult.totalEvaluated} evaluated · {rankResult.unrunnableCount} without a fit.
-            Models use up to their own context limit.
-          </p>
-        </details>
-        <button type="button" className="tw-action tw-bordered" onClick={onEditRigOnWorkbench}>
-          Edit hardware
-        </button>
+      <div className="rc-heading">
+        <span>
+          <strong>
+            {result.totalEvaluated - groups.unavailable.length} of {result.totalEvaluated} models
+            fit
+          </strong>{' '}
+          at {tested} context
+          {capacityOnly && ' · Capacity estimate only'}
+          {isFiltering && picks.length > 0 && ' · Picks reflect your filters'}
+        </span>
+        {picks.length > 0 && (
+          <details className="rc-method">
+            <summary>How picks are ranked</summary>
+            <p>
+              Task matches come first. Quality estimates use the model’s capability tier and weight
+              precision.{' '}
+              {!capacityOnly &&
+                'Best overall also weighs speed, response delay and room for more context.'}
+            </p>
+          </details>
+        )}
+        {externalRecords.length > 0 && (
+          <select
+            aria-label="View a model imported this session"
+            value={highlightedExternalId ?? ''}
+            onChange={(e) => setHighlightedExternalId(e.target.value || null)}
+          >
+            <option value="">Session imports ({externalRecords.length})</option>
+            {externalRecords.map((record) => (
+              <option value={record.id} key={record.id}>
+                {record.repoLabel}
+              </option>
+            ))}
+          </select>
+        )}
+        <LabImportButton
+          query={searchQuery}
+          apply={({ spec, detectedNotes }) => onImportChange({ kind: 'add', spec, detectedNotes })}
+        />
       </div>
-      <LabImportButton query={searchQuery} apply={addImportedModel} />
-      {highlightedExternal && (
-        <div
-          aria-live="polite"
-          className={`rounded-[var(--radius-md)] border p-3.5 ${
-            highlightedExternal.outcome === 'vram'
-              ? 'border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)]'
-              : highlightedExternal.outcome === 'streaming'
-                ? 'border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)]'
-                : 'border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10'
-          }`}
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-[var(--tw-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--tw-control)]">
-                  {highlightedExternal.record.customSpec.localOnly
-                    ? 'Local config'
-                    : highlightedExternal.record.model.gguf
-                      ? 'GGUF'
-                      : 'Hugging Face'}
-                </span>
-                <span className="break-words text-sm font-semibold text-[var(--color-text)]">
-                  {highlightedExternal.record.model.name}
-                </span>
-                <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                  {formatParamsBadge(highlightedExternal.record.model)}
-                </span>
-              </div>
-
-              <p className="mt-1 break-all font-mono text-xs text-[var(--color-text-muted)]">
-                <bdi>{highlightedExternal.record.repoLabel}</bdi>
+      {highlights && (
+        <div className="rc-import" aria-live="polite">
+          <div>
+            <strong>
+              {highlights.customSpec.localOnly
+                ? 'Local config'
+                : highlights.model.gguf
+                  ? 'GGUF'
+                  : 'Hugging Face'}{' '}
+              · <bdi>{highlights.model.name}</bdi>
+            </strong>
+            <p>
+              <bdi>{highlights.repoLabel}</bdi> · {formatParamsBadge(highlights.model)}
+            </p>
+            {imported && (
+              <p>
+                <b>{labels[labMemoryTier(imported.bestRecipe.simulation)]}</b> ·{' '}
+                <RecipeSummary
+                  simulation={imported.bestRecipe.simulation}
+                  capacityOnly={capacityOnly}
+                />
+                {' · '}
+                <MemorySummary entry={imported} />
               </p>
-              {highlightedExternal.entry ? (
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <span className="font-semibold text-[var(--color-text)]">
-                    {highlightedExternal.outcome === 'vram'
-                      ? `${vramTabLabel} (#${highlightedExternal.rankInBucket})`
-                      : `Needs RAM or SSD streaming (#${highlightedExternal.rankInBucket})`}
-                  </span>
-                  {canShowSpeed(highlightedExternal.record.model) ? (
-                    <>
-                      <span className="font-mono font-bold text-[var(--color-domain-4)]">
-                        {formatTokPerSec(
-                          highlightedExternal.entry.bestRecipe.simulation.estimatedTokPerSec,
-                        )}{' '}
-                        tok/s
-                      </span>
-                      <span className="font-mono text-[var(--color-text-muted)]">
-                        TTFT{' '}
-                        {formatTtft(highlightedExternal.entry.bestRecipe.simulation.ttftSeconds)}
-                      </span>
-                    </>
-                  ) : (
-                    <span>Architecture estimate only</span>
-                  )}
-                  <span className="font-mono text-[var(--color-text-muted)]">
-                    {highlightedExternal.entry.bestRecipe.simulation.engine.shortLabel} (
-                    {highlightedExternal.entry.bestRecipe.simulation.effectiveQuantLabel}) ·{' '}
-                    {formatContextLabel(
-                      highlightedExternal.entry.bestRecipe.simulation.config.contextLength,
-                    )}{' '}
-                    context
-                  </span>
-                  <span className="font-mono text-[var(--color-text-muted)]">
-                    {memoryPool(topology)}{' '}
-                    {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)} GiB
-                    {!topology.isCpuOnlyRig && highlightedExternal.entry.hostUsedGB > 0.05
-                      ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GiB`
-                      : ''}
-                    {highlightedExternal.entry.ssdSpillGB > 0.05
-                      ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GiB`
-                      : ''}
-                  </span>
-                </div>
-              ) : (
-                <p className="mt-1.5 text-xs text-[var(--color-text)]">
-                  {highlightedExternal.record.model.gguf
-                    ? 'No eligible llama.cpp setup was found for this GGUF. Open in Lab to check hardware and context.'
-                    : `No fit found at ${formatContextLabel(evalContext)} context. Open in Lab to inspect the memory limits.`}
-                </p>
-              )}
-
-              {highlightedExternal.entry && (
-                <p className="mt-1.5 break-words text-xs text-[var(--color-text-muted)]">
-                  {highlightedExternal.record.model.gguf
-                    ? 'Runtime memory is estimated.'
-                    : importFormatNote(highlightedExternal.entry.bestRecipe.simulation)}
-                </p>
-              )}
-              {highlightedExternal.record.detectedNotes.length > 0 && (
-                <details className="mt-1.5 text-xs text-[var(--color-text-muted)]">
-                  <summary className="w-fit font-medium text-[var(--tw-accent)]">
-                    Import details
-                  </summary>
-                  <ul className="mt-1 list-disc space-y-1 pl-4">
-                    {highlightedExternal.record.detectedNotes.map((note, index) => (
-                      <li key={index}>{note}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {highlightedExternal.outcome !== 'unrunnable' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab(highlightedExternal.outcome)}
-                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  View results
-                </button>
-              )}
+            )}
+            {importedIssue && <p>{importedIssue.reason}</p>}
+            {imported && (
+              <p>
+                {highlights.model.gguf
+                  ? 'Runtime memory is estimated.'
+                  : importFormatNote(imported.bestRecipe.simulation)}
+              </p>
+            )}
+            {!!highlights.detectedNotes.length && (
+              <details>
+                <summary>Import details</summary>
+                <ul>
+                  {highlights.detectedNotes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+          <div>
+            {highlightedIndex >= 0 && (
               <button
                 type="button"
-                onClick={() =>
-                  onSelectModelForMode1(
-                    highlightedExternal.record.model,
-                    highlightedExternal.record.customSpec,
-                    highlightedExternal.entry
-                      ? evaluationFor(highlightedExternal.entry)
-                      : undefined,
-                  )
-                }
-                className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3 py-1 text-xs font-semibold text-[var(--tw-control)] transition-colors hover:underline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                className="rc-open"
+                onClick={() => {
+                  setPreferredTab(highlightedTab);
+                  setVisibleLimit(Math.max(PAGE_STEP, highlightedIndex + 1));
+                  requestAnimationFrame(() => {
+                    const panel = document.getElementById(panelId);
+                    // Desktop and mobile rows share the highlight. Focus the visible action.
+                    const action = Array.from(
+                      panel?.querySelectorAll<HTMLButtonElement>(
+                        '[data-highlighted="true"] button',
+                      ) ?? [],
+                    ).find((button) => button.getClientRects().length);
+                    action?.focus({ preventScroll: true });
+                    action?.scrollIntoView({ block: 'center' });
+                  });
+                }}
               >
-                Open in Lab
+                View results
               </button>
-              <button
-                type="button"
-                aria-label="Dismiss Hugging Face result banner"
-                onClick={() => setHighlightedExternalId(null)}
-                className="min-h-[34px] min-w-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-              >
-                ×
-              </button>
-            </div>
+            )}
+            {imported
+              ? openButton(imported.bestRecipe.simulation)
+              : importedIssue && issueButton(importedIssue)}
+            <button
+              type="button"
+              aria-label="Dismiss Hugging Face result banner"
+              onClick={() => setHighlightedExternalId(null)}
+            >
+              ×
+            </button>
           </div>
         </div>
       )}
-      <div
-        role="tablist"
-        aria-label="Model fit categories"
-        onKeyDown={(e) => {
-          if (!['ArrowLeft', 'ArrowRight', 'End', 'Home'].includes(e.key)) return;
-          e.preventDefault();
-          const first = e.key === 'Home' || (e.key !== 'End' && activeTab !== 'vram');
-          const target = document.getElementById(first ? vramTabId : streamTabId);
-          target?.click();
-          target?.focus();
-        }}
-        className="tw-catalog-tabs"
-      >
-        <button
-          id={vramTabId}
-          type="button"
-          role="tab"
-          tabIndex={activeTab === 'vram' ? 0 : -1}
-          aria-selected={activeTab === 'vram'}
-          aria-controls={panelId}
-          onClick={() => {
-            setActiveTab('vram');
-            setVisibleLimit(PAGE_STEP);
-          }}
-          className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-[var(--radius-md)] border px-3.5 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
-            activeTab === 'vram'
-              ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
-              : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
-          }`}
+      {!picks.length && !isFiltering && (
+        <div className="rc-empty">
+          <strong>No model fits this workload.</strong>
+          <span>Try a shorter context or review the limits below.</span>
+          <button type="button" className="rc-open" onClick={onEditWorkload}>
+            Edit workload <ToolIcon name="arrow" />
+          </button>
+        </div>
+      )}
+      {picks.length > 0 && (
+        <div
+          className="rc-picks"
+          role="group"
+          aria-label="Recommended setups across all matching models"
         >
-          <span>{vramTabLabel}</span>
-          <span
-            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-              activeTab === 'vram'
-                ? 'bg-transparent text-inherit'
-                : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-            }`}
-          >
-            {isFiltering
-              ? `${filterAndSortEntries.vram.length}/${rankResult.fitsInVram.length}`
-              : rankResult.fitsInVram.length}
-          </span>
-        </button>
-
-        <button
-          id={streamTabId}
-          type="button"
-          role="tab"
-          tabIndex={activeTab === 'streaming' ? 0 : -1}
-          aria-selected={activeTab === 'streaming'}
-          aria-controls={panelId}
-          onClick={() => {
-            setActiveTab('streaming');
-            setVisibleLimit(PAGE_STEP);
-          }}
-          className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-[var(--radius-md)] border px-3.5 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:justify-start ${
-            activeTab === 'streaming'
-              ? 'border-[var(--color-domain-5)] bg-[var(--color-domain-5)] text-[var(--tw-control)]'
-              : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-domain-5)]'
-          }`}
-        >
-          <span>RAM or SSD streaming</span>
-          <span
-            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-              activeTab === 'streaming'
-                ? 'bg-transparent text-inherit'
-                : 'bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-            }`}
-          >
-            {isFiltering
-              ? `${filterAndSortEntries.streaming.length}/${rankResult.unlockedByStreaming.length}`
-              : rankResult.unlockedByStreaming.length}
-          </span>
-        </button>
-      </div>
+          {picks.map(({ labels: why, simulation: sim }) => (
+            <article key={why.join()}>
+              <div className="rc-pick-heading">
+                <span>{why.join(' · ')}</span>
+                {openButton(
+                  sim,
+                  'Open in Lab',
+                  ', ' + why.join(' and ') + ', ' + sim.effectiveQuantLabel,
+                )}
+              </div>
+              <h3>
+                <bdi>{sim.model.name}</bdi>
+              </h3>
+              <p>
+                <RecipeSummary simulation={sim} capacityOnly={capacityOnly} />
+              </p>
+              <p className="rc-reason">
+                {useMatch(sim, useCase) && <>{USE_LABELS[useCase]} · </>}
+                {why.includes('Most context')
+                  ? `${contextName(sim.maxSafeContextTokens)} max context`
+                  : why.includes('Highest quality')
+                    ? `${capitalize(sim.model.capabilityTier)} tier · ${sim.config.kvPrecisionId.toUpperCase()} KV`
+                    : why.includes('Fastest')
+                      ? `${formatTtft(sim.ttftSeconds)} to first token`
+                      : `${capitalize(sim.model.capabilityTier)} tier · ${formatContextLabel(sim.maxSafeContextTokens)} max`}
+                {' · '}
+                <span data-placement={labMemoryTier(sim)}>{labels[labMemoryTier(sim)]}</span>
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
 
       <div className="tw-catalog-filter">
-        {/* Search + Sort Row */}
         <div className="tw-catalog-sort">
-          <div className="relative min-w-0 flex-1">
-            <label htmlFor={searchId} className="sr-only">
-              Search ranked models by name, family, or engine
-            </label>
-            <input
-              id={searchId}
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search models"
-              className="min-h-[38px] w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-            />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor={sortSelectId}
-              className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]"
-            >
-              Sort
-            </label>
-            <select
-              id={sortSelectId}
-              value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-            >
-              <option value="utility">Utility</option>
-              <option value="speed">Speed</option>
-              <option value="context">Max context</option>
-              <option value="size">Parameters</option>
-            </select>
-          </div>
+          <label htmlFor={searchId} className="sr-only">
+            Search ranked models by name, family, or engine
+          </label>
+          <input
+            id={searchId}
+            type="search"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              switchTab(null);
+            }}
+            placeholder="Search models"
+          />
+          <label htmlFor={sortSelectId}>Sort</label>
+          <select
+            id={sortSelectId}
+            value={sort}
+            disabled={activeTab === 'unavailable'}
+            onChange={(e) => {
+              setSortKey(e.target.value as CatalogSort);
+              setVisibleLimit(PAGE_STEP);
+            }}
+          >
+            <option value="recommended">Recommended</option>
+            {!capacityOnly && <option value="speed">Speed</option>}
+            <option value="context">Max context</option>
+            <option value="size">Parameters</option>
+          </select>
         </div>
-
         <details className="tw-filter">
           <summary>
-            Filter by use, speed or context
-            {useCaseFilter !== 'all' && ' · ' + useCaseFilter}
-            {minSpeed > 0 && ' · ' + minSpeed + '+ tok/s'}
+            Filter by model tags{!capacityOnly && ', speed'} or context
+            {useCaseFilter !== 'all' && ' · ' + capitalize(useCaseFilter)}
+            {speedFilter > 0 && ' · ' + speedFilter + '+ tok/s'}
             {minContext > 0 && ' · ' + formatContextLabel(minContext) + '+'}
           </summary>
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Filter by use case"
-          >
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Use Case
-            </span>
-            {USE_CASE_CHIPS.map((chip) => {
-              const active = useCaseFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setUseCaseFilter(chip.id)}
-                  className={`min-h-[30px] cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
-                    active
-                      ? 'border-[var(--color-accent)] bg-[var(--tw-accent)] text-[var(--tw-control)]'
-                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
+          <div className="rc-filter" role="group" aria-label="Filter by use case">
+            <span>Model tag</span>
+            {USE_CASE_CHIPS.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={useCaseFilter === chip.id}
+                onClick={() => {
+                  setUseCaseFilter(chip.id);
+                  switchTab(null);
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
           </div>
-
-          {/* Min Speed & Min Context Chips */}
-          <div className="flex flex-col gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Minimum decode speed"
-            >
-              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Min Speed
-              </span>
-              {MIN_SPEED_CHIPS.map((chip) => {
-                const active = minSpeed === chip.value;
-                return (
-                  <button
-                    key={chip.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setMinSpeed(chip.value)}
-                    className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
-                      active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
+          {!capacityOnly && (
+            <div className="rc-filter" role="group" aria-label="Minimum decode speed">
+              <span>Min speed{batchSize > 1 && ' per user'}</span>
+              {[0, 10, 25, 60].map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  aria-pressed={minSpeed === speed}
+                  onClick={() => {
+                    setMinSpeed(speed);
+                    switchTab(null);
+                  }}
+                >
+                  {speed ? `${speed}+ tok/s` : 'Any'}
+                </button>
+              ))}
             </div>
-
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Minimum safe context length"
-            >
-              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                Min Context
-              </span>
-              {MIN_CONTEXT_CHIPS.map((chip) => {
-                const active = minContext === chip.value;
-                const label =
-                  chip.value === 0 ? `Lab (${formatContextLabel(targetContext)})` : chip.label;
-                return (
-                  <button
-                    key={chip.value}
-                    type="button"
-                    aria-pressed={active}
-                    aria-label={`${label}, ${(chip.value || targetContext).toLocaleString('en-US')} tokens`}
-                    onClick={() => setMinContext(chip.value)}
-                    className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
-                      active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
+          )}
+          <div className="rc-filter" role="group" aria-label="Minimum safe context length">
+            <span>Min supported context</span>
+            {[0, 8192, 32768, 131072].map((length) => (
+              <button
+                key={length}
+                type="button"
+                aria-pressed={minContext === length}
+                aria-label={
+                  length
+                    ? `${formatContextLabel(length)}, ${length.toLocaleString('en-US')} tokens`
+                    : 'Any supported context'
+                }
+                onClick={() => {
+                  setMinContext(length);
+                  switchTab(null);
+                }}
+              >
+                {length ? formatContextLabel(length) : 'Any'}
+              </button>
+            ))}
+            <span>Filters the maximum safe context. Runs stay at {tested}.</span>
           </div>
         </details>
       </div>
-
+      <div
+        className="tw-catalog-tabs"
+        role="tablist"
+        aria-label="Model fit categories"
+        onKeyDown={(e) => {
+          const index = tabs.indexOf(activeTab);
+          const next =
+            e.key === 'ArrowLeft'
+              ? (index + tabs.length - 1) % tabs.length
+              : e.key === 'ArrowRight'
+                ? (index + 1) % tabs.length
+                : e.key === 'Home'
+                  ? 0
+                  : e.key === 'End'
+                    ? tabs.length - 1
+                    : -1;
+          if (next < 0) return;
+          e.preventDefault();
+          switchTab(tabs[next]);
+          document.getElementById(panelId + '-' + tabs[next])?.focus();
+        }}
+      >
+        {tabs.map((tab) => (
+          <button
+            type="button"
+            role="tab"
+            key={tab}
+            id={panelId + '-' + tab}
+            tabIndex={activeTab === tab ? 0 : -1}
+            aria-selected={activeTab === tab}
+            aria-controls={panelId}
+            onClick={() => switchTab(tab)}
+          >
+            <span>{labels[tab]}</span>
+            <span>
+              {filtered[tab].length}
+              {isFiltering &&
+                filtered[tab].length !== groups[tab].length &&
+                `/${groups[tab].length}`}
+            </span>
+          </button>
+        ))}
+      </div>
       <div className="tw-catalog-status">
         <span role="status">
-          {visibleEntries.length} of {activeEntries.length} models · Estimated speed
-          {batchSize > 1 ? ' per user' : ''}
+          {Math.min(activeCount, visibleLimit)} of {activeCount} models
+          {activeTab === 'unavailable' ? (
+            minContext || speedFilter ? (
+              ' · Minimums only apply to setups that fit.'
+            ) : (
+              ' · Includes limits set by your workload.'
+            )
+          ) : (
+            <>
+              {!capacityOnly && <> · Estimated speed{batchSize > 1 && ' per user'}</>}
+              {sort === 'recommended' &&
+                useCase !== 'general' &&
+                (visibleEntries.some((entry) => useMatch(entry.bestRecipe.simulation, useCase)) ? (
+                  <> · {USE_LABELS[useCase]} first</>
+                ) : (
+                  <> · No {USE_LABELS[useCase].toLowerCase()} matches here</>
+                ))}
+              {activeTab === 'ssd' && ' · SSD access can slow generation.'}
+            </>
+          )}
         </span>
         {isFiltering && (
           <button type="button" onClick={clearAllFilters}>
@@ -855,292 +715,153 @@ export function Mode2CatalogRankerView({
           </button>
         )}
       </div>
-
-      {/* Results Tabpanel */}
-      <div
-        id={panelId}
-        role="tabpanel"
-        aria-labelledby={activeTab === 'vram' ? vramTabId : streamTabId}
-      >
-        {activeEntries.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-6 text-center shadow-xs backdrop-blur-xl">
-            <p className="text-sm font-semibold text-[var(--color-text)]">
-              No matching models in this group.
-            </p>
-            <p className="mx-auto mt-1 max-w-lg text-xs text-[var(--color-text-muted)]">
-              {activeTab === 'vram' && filterAndSortEntries.streaming.length > 0
-                ? `${filterAndSortEntries.streaming.length} matching model${filterAndSortEntries.streaming.length === 1 ? '' : 's'} can run via RAM / SSD streaming on this rig.`
-                : activeTab === 'streaming' && filterAndSortEntries.vram.length > 0
-                  ? `${filterAndSortEntries.vram.length} matching model${filterAndSortEntries.vram.length === 1 ? '' : 's'} already fit directly inside GPU VRAM / unified memory.`
-                  : isFiltering
-                    ? 'Try a shorter search or clear the filters.'
-                    : 'Try a shorter context or fewer users in the Lab.'}
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {activeTab === 'vram' && filterAndSortEntries.streaming.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('streaming')}
-                  className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-domain-5)] px-3.5 py-1.5 text-xs font-semibold text-[var(--tw-control)] hover:opacity-90"
-                >
-                  View {filterAndSortEntries.streaming.length} Streamed Models
+      <div role="tabpanel" id={panelId} aria-labelledby={panelId + '-' + activeTab}>
+        {activeCount === 0 ? (
+          <div className="rc-empty">
+            <strong>
+              {isFiltering ? 'No matching models in this group.' : 'No models in this group.'}
+            </strong>
+            {tabs
+              .filter((tab) => tab !== activeTab && filtered[tab].length)
+              .map((tab) => (
+                <button type="button" className="rc-open" key={tab} onClick={() => switchTab(tab)}>
+                  {labels[tab]} ({filtered[tab].length}) <ToolIcon name="arrow" />
                 </button>
-              )}
-              {activeTab === 'streaming' && filterAndSortEntries.vram.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('vram')}
-                  className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--tw-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--tw-control)] hover:underline"
-                >
-                  View {filterAndSortEntries.vram.length} Resident Models
-                </button>
-              )}
-              {isFiltering && (
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="min-h-[36px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)]"
-                >
-                  Clear All Filters
-                </button>
-              )}
-            </div>
+              ))}
+            {isFiltering ? (
+              <button className="rc-open" type="button" onClick={clearAllFilters}>
+                Clear filters
+              </button>
+            ) : (
+              <button className="rc-open" type="button" onClick={onEditWorkload}>
+                Edit workload
+              </button>
+            )}
           </div>
+        ) : activeTab === 'unavailable' ? (
+          <ol className="rc-issues" aria-label="Unavailable models">
+            {filtered.unavailable.slice(0, visibleLimit).map((issue) => (
+              <li key={issue.model.id} data-highlighted={highlightedExternalId === issue.model.id}>
+                <div>
+                  <strong>
+                    <bdi>{issue.model.name}</bdi>
+                  </strong>
+                  {recordsById.has(issue.model.id) && (
+                    <p>
+                      <bdi>{recordsById.get(issue.model.id)?.repoLabel}</bdi>
+                    </p>
+                  )}
+                  <p>{issue.reason}</p>
+                </div>
+                {issueButton(issue)}
+              </li>
+            ))}
+          </ol>
         ) : (
           <>
-            {/* Desktop Sleek Tabular View (lg and up) */}
-            <div className="hidden overflow-x-auto rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_88%,transparent)] shadow-xs backdrop-blur-xl lg:block">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-                    <th scope="col" className="w-10 py-2.5 pl-3.5 pr-2">
-                      #
-                    </th>
-                    <th scope="col" className="py-2.5 px-2.5">
-                      Model &amp; Capabilities
-                    </th>
-                    <th scope="col" className="py-2.5 px-2.5">
-                      Best Engine &amp; Quant
-                    </th>
-                    <th scope="col" className="py-2.5 px-2.5 text-right">
-                      Speed / TTFT
-                    </th>
-                    <th scope="col" className="py-2.5 px-2.5 text-right">
-                      VRAM / RAM / SSD
-                    </th>
-                    <th scope="col" className="py-2.5 px-2.5 text-right">
-                      Tested / max context
-                    </th>
-                    <th scope="col" className="w-32 py-2.5 px-2.5">
-                      Utility
-                    </th>
-                    <th scope="col" className="py-2.5 pl-2.5 pr-3.5 text-right">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-border-subtle)] text-xs">
-                  {visibleEntries.map((entry, idx) => {
-                    const sim = entry.bestRecipe.simulation;
-                    const tier = formatTierMeta(entry.model.capabilityTier);
-                    const specTag = formatSpecBadge(entry);
-                    const record = recordsById.get(entry.model.id);
-                    const isHighlighted = entry.model.id === highlightedExternalId;
-
-                    return (
-                      <tr
-                        key={entry.model.id}
-                        className={`transition-colors hover:bg-[var(--color-bg-elevated)]/60 ${
-                          isHighlighted ? 'bg-[var(--color-accent-subtle)]/35' : ''
-                        }`}
-                      >
-                        <td className="py-3 pl-3.5 pr-2 align-top font-mono text-[11px] text-[var(--color-text-subtle)] tabular-nums">
-                          {idx + 1}
-                        </td>
-                        <td className="max-w-[270px] py-3 px-2.5 align-top">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {record && (
-                              <span className="rounded bg-[var(--tw-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--tw-control)]">
-                                {record.customSpec.localOnly ? 'Local' : 'HF'}
-                              </span>
-                            )}
-                            <span className="font-semibold text-[var(--color-text)]">
-                              {entry.model.name}
-                            </span>
-                            {record && (
-                              <bdi className="w-full break-all font-mono text-[11px]">
-                                {record.repoLabel}
-                              </bdi>
-                            )}
-                            <span
-                              className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${tier.className}`}
-                            >
-                              {tier.label}
-                            </span>
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
-                            <span className="font-mono">{formatParamsBadge(entry.model)}</span>
-                            <span aria-hidden="true">|</span>
-                            <span>{entry.model.family}</span>
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {entry.model.useCases.slice(0, 4).map((uc) => (
-                              <span
-                                key={uc}
-                                className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-subtle)]"
-                              >
-                                {formatUseCaseLabel(uc)}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="py-3 px-2.5 align-top">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-[var(--color-text)]">
-                              {sim.engine.shortLabel}
-                            </span>
-                            <span className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-text)]">
-                              {sim.effectiveQuantLabel}
-                            </span>
-                            <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                              KV {sim.config.kvPrecisionId.toUpperCase()}
-                            </span>
-                          </div>
-                          {specTag && (
-                            <div className="mt-1">
-                              <span className="inline-block rounded bg-[var(--color-domain-4)]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-domain-4)]">
-                                +{specTag}
-                              </span>
-                            </div>
-                          )}
-                          {entry.streamingMethodLabel && (
-                            <p className="mt-1 text-[11px] leading-snug text-[var(--color-domain-5)]">
-                              {entry.streamingMethodLabel}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-3 px-2.5 text-right align-top font-mono tabular-nums">
-                          {canShowSpeed(entry.model) ? (
+            <table className="rc-table hidden lg:table">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Model</th>
+                  <th scope="col">Runtime &amp; format</th>
+                  {!capacityOnly && <th scope="col">Speed / first token</th>}
+                  <th scope="col">Memory</th>
+                  <th scope="col">Tested / max context</th>
+                  <th scope="col">
+                    <span className="sr-only">Action</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleEntries.map((entry, idx) => {
+                  const sim = entry.bestRecipe.simulation;
+                  const { model } = entry;
+                  const showSpeed = canShowSpeed(model, capacityOnly);
+                  const record = recordsById.get(model.id);
+                  const specTag = showSpeed && formatSpecBadge(entry);
+                  return (
+                    <tr key={model.id} data-highlighted={model.id === highlightedExternalId}>
+                      <td>{idx + 1}</td>
+                      <th scope="row">
+                        <strong>
+                          <bdi>{model.name}</bdi>
+                        </strong>
+                        {record && (
+                          <p>
+                            <bdi>{record.repoLabel}</bdi>
+                          </p>
+                        )}
+                        <p>
+                          {capitalize(model.capabilityTier)} · {formatParamsBadge(model)}
+                        </p>
+                        <p>{model.useCases.map(capitalize).join(' · ')}</p>
+                      </th>
+                      <td>
+                        <strong>
+                          {sim.engine.shortLabel} · {sim.effectiveQuantLabel}
+                        </strong>
+                        <p>
+                          KV {sim.config.kvPrecisionId.toUpperCase()}
+                          {specTag && ' · ' + specTag}
+                        </p>
+                        {entry.streamingMethodLabel && <p>{entry.streamingMethodLabel}</p>}
+                      </td>
+                      {!capacityOnly && (
+                        <td>
+                          {showSpeed ? (
                             <>
-                              <div
-                                className={`text-sm font-bold ${speedColorClass(sim.estimatedTokPerSec)}`}
-                              >
-                                {formatTokPerSec(sim.estimatedTokPerSec)}{' '}
-                                <span className="text-[10px] font-normal text-[var(--color-text-subtle)]">
-                                  tok/s
-                                </span>
-                              </div>
-                              <div className="mt-0.5 text-[11px] text-[var(--color-text-subtle)]">
-                                TTFT {formatTtft(sim.ttftSeconds)}
-                              </div>
+                              <strong>{formatTokPerSec(sim.estimatedTokPerSec)} tok/s</strong>
+                              <p>{formatTtft(sim.ttftSeconds)}</p>
                             </>
                           ) : (
-                            <span className="font-sans text-xs text-[var(--tw-dim)]">
-                              Architecture estimate only
-                            </span>
+                            'Architecture only'
                           )}
                         </td>
-                        <td className="py-3 px-2.5 text-right align-top font-mono text-[11px] tabular-nums">
-                          <div className="text-[var(--color-text)]">
-                            {memoryPool(sim.topology)} {round1(sim.totalVramUsedGB)} GiB
-                          </div>
-                          {!sim.topology.isCpuOnlyRig && (
-                            <div className="mt-0.5 text-[var(--color-text-muted)]">
-                              RAM{' '}
-                              {entry.hostUsedGB > 0.05
-                                ? `${round1(entry.hostUsedGB)} GiB`
-                                : '0 GiB'}
-                            </div>
-                          )}
-                          {entry.ssdSpillGB > 0.05 && (
-                            <div className="mt-0.5 text-[var(--color-domain-5)]">
-                              SSD {round1(entry.ssdSpillGB)} GiB
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-2.5 text-right align-top font-mono text-xs font-semibold text-[var(--color-text)] tabular-nums">
-                          <span
-                            title={sim.config.contextLength.toLocaleString('en-US') + ' tokens'}
-                          >
-                            {formatContextLabel(sim.config.contextLength)}
-                          </span>
-                          <span className="block font-normal text-[var(--color-text-muted)]">
-                            {formatContextLabel(sim.maxSafeContextTokens)} max
-                          </span>
-                        </td>
-                        <td className="py-3 px-2.5 align-top">
-                          <div className="flex items-center justify-between font-mono text-xs tabular-nums">
-                            <span className="font-bold text-[var(--color-text)]">
-                              {entry.utilityScore.toFixed(1)}
-                            </span>
-                            <span className="text-[10px] text-[var(--color-text-subtle)]">
-                              /100
-                            </span>
-                          </div>
-                          <div
-                            className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-overlay)]"
-                            aria-hidden="true"
-                          >
-                            <div
-                              className={`h-full rounded-full ${utilityBarColor(entry.utilityScore)}`}
-                              style={{
-                                width: `${Math.max(4, Math.min(100, entry.utilityScore))}%`,
-                              }}
-                            />
-                          </div>
-                        </td>
-                        <td className="py-3 pl-2.5 pr-3.5 text-right align-top">
-                          <button
-                            type="button"
-                            aria-label={`Open in Lab, ${entry.model.name}, ${sim.config.contextLength.toLocaleString('en-US')} tokens`}
-                            onClick={() =>
-                              onSelectModelForMode1(
-                                entry.model,
-                                record?.customSpec,
-                                evaluationFor(entry),
-                              )
-                            }
-                            className="min-h-[34px] cursor-pointer whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                          >
-                            Open in Lab
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
+                      )}
+                      <td>
+                        <MemorySummary entry={entry} />
+                      </td>
+                      <td>
+                        <strong
+                          title={sim.config.contextLength.toLocaleString('en-US') + ' tokens'}
+                        >
+                          {contextName(sim.config.contextLength)}
+                        </strong>
+                        <p>{formatContextLabel(sim.maxSafeContextTokens)} max</p>
+                      </td>
+                      <td>{openButton(sim)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
             <ol className="tw-catalog-rows lg:hidden" aria-label="Ranked models">
               {visibleEntries.map((entry, idx) => {
                 const sim = entry.bestRecipe.simulation;
-                const record = recordsById.get(entry.model.id);
-                const specTag = formatSpecBadge(entry);
+                const { model } = entry;
+                const record = recordsById.get(model.id);
+                const showSpeed = canShowSpeed(model, capacityOnly);
+                const specTag = showSpeed && formatSpecBadge(entry);
                 return (
-                  <li
-                    key={entry.model.id}
-                    data-highlighted={entry.model.id === highlightedExternalId}
-                  >
+                  <li key={model.id} data-highlighted={model.id === highlightedExternalId}>
                     <div className="tw-catalog-model">
                       <h3>
-                        <span>{idx + 1}.</span> <bdi>{entry.model.name}</bdi>
+                        <span>{idx + 1}.</span> <bdi>{model.name}</bdi>
                       </h3>
-                      {canShowSpeed(entry.model) ? (
+                      {showSpeed && (
                         <strong>{formatTokPerSec(sim.estimatedTokPerSec)} tok/s</strong>
-                      ) : (
-                        <strong>Estimate only</strong>
                       )}
                     </div>
                     <p>
                       {sim.engine.shortLabel} · {sim.effectiveQuantLabel} ·{' '}
                       {sim.config.kvPrecisionId.toUpperCase()} KV ·{' '}
-                      {formatContextLabel(sim.config.contextLength)} context
+                      {contextName(sim.config.contextLength)} context
                     </p>
                     <div className="tw-catalog-row-actions">
                       <details>
                         <summary>
-                          Details <span className="sr-only">for {entry.model.name}</span>
+                          Details <span className="sr-only">for {model.name}</span>
                         </summary>
                         {record && (
                           <p>
@@ -1151,11 +872,7 @@ export function Mode2CatalogRankerView({
                           <div>
                             <dt>Memory</dt>
                             <dd>
-                              {memoryPool(sim.topology)} {round1(sim.totalVramUsedGB)} GiB
-                              {entry.hostUsedGB > 0 &&
-                                !sim.topology.isCpuOnlyRig &&
-                                ` · RAM ${round1(entry.hostUsedGB)} GiB`}
-                              {entry.ssdSpillGB > 0 && ` · SSD ${round1(entry.ssdSpillGB)} GiB`}
+                              <MemorySummary entry={entry} />
                             </dd>
                           </div>
                           {entry.streamingMethodLabel && (
@@ -1164,12 +881,12 @@ export function Mode2CatalogRankerView({
                               <dd>{entry.streamingMethodLabel}</dd>
                             </div>
                           )}
-                          {canShowSpeed(entry.model) && (
+                          {showSpeed && (
                             <div>
                               <dt>First token</dt>
                               <dd>{formatTtft(sim.ttftSeconds)}</dd>
                             </div>
-                          )}{' '}
+                          )}
                           <div>
                             <dt>Max context</dt>
                             <dd>{formatContextLabel(sim.maxSafeContextTokens)}</dd>
@@ -1181,67 +898,106 @@ export function Mode2CatalogRankerView({
                             </div>
                           )}
                           <div>
-                            <dt>Utility</dt>
-                            <dd>
-                              {entry.utilityScore.toFixed(1)} / 100 ·{' '}
-                              {formatTierMeta(entry.model.capabilityTier).label}
-                            </dd>
+                            <dt>Capability</dt>
+                            <dd>{capitalize(model.capabilityTier)}</dd>
                           </div>
                           <div>
                             <dt>Parameters</dt>
-                            <dd>{formatParamsBadge(entry.model)}</dd>
+                            <dd>{formatParamsBadge(model)}</dd>
                           </div>
-                          {entry.model.useCases.length > 0 && (
+                          {model.useCases.length > 0 && (
                             <div>
                               <dt>Use cases</dt>
-                              <dd>{entry.model.useCases.map(formatUseCaseLabel).join(', ')}</dd>
+                              <dd>{model.useCases.map(capitalize).join(', ')}</dd>
                             </div>
                           )}
                         </dl>
                       </details>
-                      <button
-                        type="button"
-                        className="tw-action tw-bordered"
-                        aria-label={`Open in Lab, ${entry.model.name}, ${sim.config.contextLength.toLocaleString('en-US')} tokens`}
-                        onClick={() =>
-                          onSelectModelForMode1(
-                            entry.model,
-                            record?.customSpec,
-                            evaluationFor(entry),
-                          )
-                        }
-                      >
-                        Open in Lab
-                      </button>
+                      {openButton(sim)}
                     </div>
                   </li>
                 );
               })}
             </ol>
-
-            {/* Progressive Pagination Footer */}
-            {remainingCount > 0 && (
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVisibleLimit((prev) => prev + PAGE_STEP)}
-                  className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-1.5 text-xs font-semibold text-[var(--color-text)] hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  Show {Math.min(PAGE_STEP, remainingCount)} More ({remainingCount} remaining)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVisibleLimit(activeEntries.length)}
-                  className="min-h-[38px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  Show All ({activeEntries.length})
-                </button>
-              </div>
-            )}
           </>
+        )}
+        {remainingCount > 0 && (
+          <div className="rc-pagination">
+            <button
+              type="button"
+              className="tw-action tw-bordered"
+              onClick={() => setVisibleLimit((prev) => prev + PAGE_STEP)}
+            >
+              Show {Math.min(PAGE_STEP, remainingCount)} more ({remainingCount} remaining)
+            </button>
+            {remainingCount > PAGE_STEP && (
+              <button
+                type="button"
+                className="tw-action"
+                onClick={() => setVisibleLimit(activeCount)}
+              >
+                Show all ({activeCount})
+              </button>
+            )}
+          </div>
         )}
       </div>
     </section>
+  );
+}
+
+const USE_LABELS: Record<CatalogUse, string> = {
+  general: 'General',
+  documents: 'Long context',
+  coding: 'Coding',
+  reasoning: 'Reasoning',
+  chat: 'General chat',
+};
+
+function capitalize(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function RecipeSummary({
+  simulation: sim,
+  capacityOnly,
+}: {
+  simulation: RigSimulationResult;
+  capacityOnly: boolean;
+}) {
+  return (
+    <>
+      {sim.engine.shortLabel} · {sim.effectiveQuantLabel}
+      {canShowSpeed(sim.model, capacityOnly) ? (
+        <>
+          {' '}
+          ·{' '}
+          <strong>
+            ~{formatTokPerSec(sim.estimatedTokPerSec)} tok/s
+            {(sim.config.batchSize ?? 1) > 1 && ' per user'}
+          </strong>
+        </>
+      ) : (
+        <> · {contextName(sim.config.contextLength)} context</>
+      )}
+    </>
+  );
+}
+
+function MemorySummary({ entry }: { entry: RankedModelEntry }) {
+  const sim = entry.bestRecipe.simulation;
+  const { topology } = sim;
+  const device = topology.isCpuOnlyRig ? sim.requiredHostRamGB : sim.totalVramUsedGB;
+  return (
+    <span className="rc-memory">
+      <span>
+        {memoryPool(topology)} {round1(device)} GiB
+      </span>
+      {!topology.isCpuOnlyRig && !topology.isUnifiedRig && entry.hostUsedGB > 0.05 && (
+        <span>RAM {round1(entry.hostUsedGB)} GiB</span>
+      )}
+      {entry.ssdSpillGB > 0.05 && <span>SSD {round1(entry.ssdSpillGB)} GiB</span>}
+    </span>
   );
 }
 

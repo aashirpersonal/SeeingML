@@ -9,6 +9,7 @@ import {
   type RigRunConfig,
   type RigSimulationResult,
 } from './rigPhysicsEngine';
+import type { LabSetup } from './rigLabQuery';
 import type { Mode1SolveResult, RuntimeComparisonRow } from './rigSolver';
 
 // The catalogue can return a configuration outside the solver's top candidates.
@@ -37,6 +38,22 @@ function savedConfig(key: string, contextLength: number): RigRunConfig | undefin
     contextLength,
     offloadMode: placement,
     speculativeMode: spec,
+  };
+}
+
+// Legacy links without placement flags keep the existing solver lookup path.
+export function restoreManualConfig(setup: LabSetup): RigRunConfig | null {
+  const { selectedCandidateKey, candidatePlacement, targetContext } = setup;
+  if (!selectedCandidateKey || !candidatePlacement) return null;
+  const config = savedConfig(selectedCandidateKey, targetContext);
+  if (!config) return null;
+  return {
+    ...config,
+    offloadTables: candidatePlacement.offloadTables,
+    kvStreaming: candidatePlacement.kvStreaming,
+    promptTokens: Math.min(setup.promptTokens, targetContext),
+    batchSize: setup.batchSize,
+    speculativeWorkload: setup.speculativeWorkload,
   };
 }
 

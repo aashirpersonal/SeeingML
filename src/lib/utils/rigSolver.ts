@@ -12,6 +12,13 @@
 
 import { formatIssue, ggufIssue, modelIssue, precisionIssue } from '../inference/compatibility';
 import {
+  allowsLabMemory,
+  getRamOffloadGB,
+  getSsdSpillGB,
+  labMemoryTier,
+  type LabMemoryPreference,
+} from './labMemory';
+import {
   GIB,
   MODEL_PRESETS,
   computeKvCacheGB,
@@ -68,6 +75,7 @@ export interface RigArchetypePreset {
 }
 
 export interface Mode1SolveOptions {
+  readonly memoryPreference?: LabMemoryPreference;
   readonly targetContext?: number;
   readonly promptTokens?: number;
   readonly batchSize?: number;
@@ -78,6 +86,7 @@ export interface Mode1SolveOptions {
 }
 
 export interface ResolvedMode1Options {
+  readonly memoryPreference: LabMemoryPreference;
   readonly targetContext: number;
   readonly promptTokens: number;
   readonly batchSize: number;
@@ -129,6 +138,8 @@ export interface RuntimeComparisonRow {
 }
 
 export interface Mode2RankOptions {
+  readonly memoryPreference?: LabMemoryPreference;
+  readonly goal?: RecipeRole;
   readonly targetContext?: number;
   readonly promptTokens?: number;
   readonly batchSize?: number;
@@ -140,6 +151,8 @@ export interface Mode2RankOptions {
 }
 
 export interface ResolvedMode2Options {
+  readonly memoryPreference: LabMemoryPreference;
+  readonly goal?: RecipeRole;
   readonly targetContext: number;
   readonly promptTokens: number;
   readonly batchSize: number;
@@ -154,6 +167,10 @@ export interface RankedModelEntry {
   readonly model: ModelPreset;
   readonly bucket: RigFitBucket;
   readonly utilityScore: number;
+  /** Capability and precision of the highest-quality shortlisted setup, independent of speed. */
+  readonly qualityScore: number;
+  readonly fastestRecipe: OptimalRecipe;
+  readonly qualityRecipe: OptimalRecipe;
   readonly bestRecipe: OptimalRecipe;
   /** RAM used by offloaded work. An input embedding alone is not an offloaded layer. */
   readonly ramOffloadGB: number;
@@ -162,7 +179,14 @@ export interface RankedModelEntry {
   readonly streamingMethodLabel: string | null;
 }
 
+export interface UnavailableModelEntry {
+  readonly model: ModelPreset;
+  readonly reason: string;
+  readonly blockedBy: 'ram' | 'ssd' | 'memory' | 'runtime' | 'speed';
+}
+
 export interface Mode2RankResult {
+  readonly unavailable: readonly UnavailableModelEntry[];
   readonly topology: ResolvedRigTopology;
   readonly options: ResolvedMode2Options;
   readonly totalEvaluated: number;
@@ -628,30 +652,46 @@ function isSimulationPhysicallyFeasible(
   return true;
 }
 
-function getRamOffloadGB(sim: RigSimulationResult): number {
-  if (sim.topology.isCpuOnlyRig) return 0;
-  if (sim.resolvedOffloadMode === 'cpu_only') {
-    return round2(sim.requiredHostRamGB);
-  }
-  return round2(sim.coldExpertsGB + sim.ramResidentTableGB + sim.ramStreamedKvGB);
-}
-
-function getSsdSpillGB(sim: RigSimulationResult): number {
-  return round2(sim.nvmeExpertSpillGB + Math.max(sim.nvmeTableGB, sim.ssdOffloadedTableGB));
-}
-
 function isResidentFit(sim: RigSimulationResult): boolean {
-  const ssd = getSsdSpillGB(sim);
-  if (sim.topology.isCpuOnlyRig) {
-    return ssd <= 0.05;
-  }
-  if (sim.resolvedOffloadMode === 'cpu_only') {
-    return false;
-  }
-  // Even a small repeating block on the host changes the execution mode.
-  if (sim.model.gguf && sim.offloadLayersUsed > 0) return false;
-  const ram = getRamOffloadGB(sim);
-  return ram <= 0.05 && ssd <= 0.05;
+  return labMemoryTier(sim) === 'device';
+}
+
+type BlockedTier = 'ram' | 'ssd';
+
+// Keep the least restrictive change that unlocks an otherwise feasible setup.
+function memoryFilter(preference: LabMemoryPreference) {
+  let blockedTier: BlockedTier | undefined;
+  return {
+    accepts(sim: RigSimulationResult) {
+      if (allowsLabMemory(sim, preference)) return true;
+      if (blockedTier !== 'ram') blockedTier = labMemoryTier(sim) === 'ram' ? 'ram' : 'ssd';
+      return false;
+    },
+    get blockedTier() {
+      return blockedTier;
+    },
+  };
+}
+
+function blockedMemoryReason(tier: BlockedTier): string {
+  return tier === 'ram'
+    ? 'Allow system RAM offload to run this setup.'
+    : 'Allow SSD spill to run this setup.';
+}
+
+function blockedMemoryDiagnostic(
+  topology: ResolvedRigTopology,
+  tier: BlockedTier,
+): CannotFitDiagnostic {
+  return {
+    headline: tier === 'ram' ? 'Needs system RAM offload' : 'Needs SSD spill',
+    explanation: blockedMemoryReason(tier),
+    minVramNeededGB: null,
+    minRamNeededGB: null,
+    currentUsableVramGB: topology.totalUsableVramGB,
+    currentUsableRamGB: topology.usableHostRamGB,
+    suggestedUpgrades: [],
+  };
 }
 
 function getStreamingMethodLabel(sim: RigSimulationResult): string | null {
@@ -783,7 +823,9 @@ export function buildWhyItWon(
     if (opts.speedFloorRelaxed) {
       return `${engineQuant} (${tier}, ${sim.config.kvPrecisionId.toUpperCase()} KV) preserves maximum fidelity at ${sim.estimatedTokPerSec} tok/s ${placeText} (no fitting option met the ${opts.minUsableTokPerSec} tok/s floor).`;
     }
-    return `${engineQuant} (${tier}, ${sim.config.kvPrecisionId.toUpperCase()} KV) maximizes precision ${placeText} while holding ${sim.estimatedTokPerSec} tok/s (above the ${opts.minUsableTokPerSec} tok/s target).`;
+    const target =
+      opts.minUsableTokPerSec > 0 ? ` (meets the ${opts.minUsableTokPerSec} tok/s target)` : '';
+    return `${engineQuant} (${tier}, ${sim.config.kvPrecisionId.toUpperCase()} KV) maximizes precision ${placeText} while holding ${sim.estimatedTokPerSec} tok/s${target}.`;
   }
 
   // max_context
@@ -952,6 +994,7 @@ export function solveOptimalRecipes(
   const includeAllCandidates = opts?.includeAllCandidates ?? true;
 
   const resolvedOpts: ResolvedMode1Options = {
+    memoryPreference: opts?.memoryPreference ?? 'ssd',
     targetContext,
     promptTokens,
     batchSize,
@@ -987,6 +1030,7 @@ export function solveOptimalRecipes(
   const minPossibleKvGB = computeKvCacheGB(model, targetContext, batchSize, 'q4');
 
   const feasibleSims: RigSimulationResult[] = [];
+  const memory = memoryFilter(resolvedOpts.memoryPreference);
   let evaluatedCount = 0;
 
   const evalConfig = (config: RigRunConfig): RigSimulationResult | null => {
@@ -995,6 +1039,7 @@ export function solveOptimalRecipes(
     if (!isSimulationPhysicallyFeasible(sim, topology)) {
       return null;
     }
+    if (!memory.accepts(sim)) return null;
     feasibleSims.push(sim);
     return sim;
   };
@@ -1210,7 +1255,9 @@ export function solveOptimalRecipes(
       allCandidates: [],
       evaluatedCount,
       feasibleCount: 0,
-      cannotFitDiagnostic: buildCannotFitDiagnostic(rig, topology, model, targetContext, batchSize),
+      cannotFitDiagnostic: memory.blockedTier
+        ? blockedMemoryDiagnostic(topology, memory.blockedTier)
+        : buildCannotFitDiagnostic(rig, topology, model, targetContext, batchSize),
     };
   }
 
@@ -1912,7 +1959,14 @@ export function compareAllRuntimesForRig(
   precomputedSolve?: Mode1SolveResult,
 ): readonly RuntimeComparisonRow[] {
   const solveResult =
-    precomputedSolve ?? solveOptimalRecipes(rig, model, { ...opts, includeAllCandidates: true });
+    precomputedSolve &&
+    (!opts?.memoryPreference || opts.memoryPreference === precomputedSolve.options.memoryPreference)
+      ? precomputedSolve
+      : solveOptimalRecipes(rig, model, {
+          ...precomputedSolve?.options,
+          ...opts,
+          includeAllCandidates: true,
+        });
   const topology = solveResult.topology;
   const resolvedOpts = solveResult.options;
 
@@ -2008,6 +2062,7 @@ export function compareAllRuntimesForRig(
     const isRecommended = recommendedRecipe?.simulation.engine.id === engine.id;
     let bestSim: RigSimulationResult | null = null;
     let allowedQuantCount = 1;
+    const memory = memoryFilter(resolvedOpts.memoryPreference);
 
     if (isRecommended && recommendedRecipe) {
       bestSim = recommendedRecipe.simulation;
@@ -2030,7 +2085,8 @@ export function compareAllRuntimesForRig(
           minPossibleKvGB,
         );
         allowedQuantCount = evalRes.allowedQuantCount;
-        bestSim = pickBestCandidateForEngine([...existing, ...evalRes.sims], model);
+        const allowed = evalRes.sims.filter(memory.accepts);
+        bestSim = pickBestCandidateForEngine([...existing, ...allowed], model);
       } else {
         bestSim = pickBestCandidateForEngine(existing, model);
       }
@@ -2052,8 +2108,9 @@ export function compareAllRuntimesForRig(
         catalogIndex,
         eligible: true,
         fits: false,
-        reason:
-          model.gguf && solveResult.cannotFitDiagnostic
+        reason: memory.blockedTier
+          ? blockedMemoryReason(memory.blockedTier)
+          : model.gguf && solveResult.cannotFitDiagnostic
             ? solveResult.cannotFitDiagnostic.explanation
             : formatEligibleOomReason(
                 engine,
@@ -2287,6 +2344,7 @@ function chooseBestQuantForEngineBudget(
   budgetGB: number,
   kvQ8GB: number,
   plan: ShortlistEnginePlan,
+  priority?: 'quality' | 'context',
 ): { quantId: LabQuantId; kvPrecisionId: KvPrecisionId } | null {
   const engine = INFERENCE_ENGINE_CATALOG.find((e) => e.id === engineId);
   if (!engine) return null;
@@ -2318,6 +2376,32 @@ function chooseBestQuantForEngineBudget(
     ? 'q4'
     : kvDefault;
 
+  if (priority) {
+    // A single alternative per engine keeps the catalog search bounded. Include
+    // high-precision weights which the default fast-format shortlist skips.
+    const quants = getCandidateQuantsForEngine(
+      engine,
+      model,
+      plan.anySlotSupportsFp8,
+      plan.anySlotSupportsNvfp4,
+      plan.anySlotSupportsMxfp4,
+    );
+    const order = priority === 'quality' ? -1 : 1;
+    quants.sort(
+      (a, b) => order * (getEffectiveQualityRank(a, model) - getEffectiveQualityRank(b, model)),
+    );
+    const kvs = getCandidateKvPrecisionsForEngine(engine, plan.anySlotSupportsFp8);
+    kvs.sort((a, b) => order * (KV_QUALITY_RANK[a] - KV_QUALITY_RANK[b]));
+    for (const quantId of quants) {
+      const weights = computeLabWeightBuckets(model, quantId).totalWeightsGB;
+      for (const kvPrecisionId of kvs) {
+        const kvSize = kvQ8GB * (kvPrecisionId === 'fp16' ? 2 : kvPrecisionId === 'q4' ? 0.55 : 1);
+        if (weights + kvSize + 0.8 <= budgetGB) return { quantId, kvPrecisionId };
+      }
+    }
+    return null;
+  }
+
   // First pass: find the first allowed quant fitting cleanly in budgetGB
   for (const quantId of preferredOrder) {
     if (
@@ -2345,6 +2429,109 @@ function chooseBestQuantForEngineBudget(
   return null;
 }
 
+/** Rank by the selected goal, retaining the balanced utility order when omitted. */
+export function compareRankedModels(
+  a: RankedModelEntry,
+  b: RankedModelEntry,
+  goal?: RecipeRole,
+): number {
+  const left = a.bestRecipe.simulation;
+  const right = b.bestRecipe.simulation;
+  const speed = right.estimatedTokPerSec - left.estimatedTokPerSec;
+  const priority =
+    goal === 'best_quality'
+      ? b.qualityScore - a.qualityScore
+      : goal === 'max_context'
+        ? right.maxSafeContextTokens - left.maxSafeContextTokens
+        : goal === 'max_speed'
+          ? speed
+          : 0;
+  return (
+    priority ||
+    b.utilityScore - a.utilityScore ||
+    speed ||
+    b.model.totalParamsB - a.model.totalParamsB
+  );
+}
+
+function rankRecipe(
+  simulation: RigSimulationResult,
+  role: RecipeRole,
+  minTokPerSec: number,
+): OptimalRecipe {
+  const qualityFloorRelaxed = !meetsSpeedQualityFloor(simulation);
+  return {
+    role,
+    title: isResidentFit(simulation) ? 'Recommended Setup' : 'Streaming Setup',
+    qualityTierLabel: getQualityTierLabel(simulation.config.quantId, simulation.model),
+    whyItWon: buildWhyItWon(role, simulation, {
+      minUsableTokPerSec: minTokPerSec,
+      qualityFloorRelaxed,
+      speedFloorRelaxed: false,
+    }),
+    qualityFloorRelaxed,
+    speedFloorRelaxed: false,
+    simulation,
+  };
+}
+
+function rankShortlist(
+  model: ModelPreset,
+  candidates: readonly RigSimulationResult[],
+  balanced: RigSimulationResult,
+  opts: ResolvedMode2Options,
+): RankedModelEntry {
+  let fastest = balanced;
+  let quality = balanced;
+  let longest = balanced;
+  for (const sim of candidates) {
+    if (sim.estimatedTokPerSec > fastest.estimatedTokPerSec) fastest = sim;
+    const precision =
+      getEffectiveQualityRank(sim.config.quantId, model) -
+        getEffectiveQualityRank(quality.config.quantId, model) ||
+      KV_QUALITY_RANK[sim.config.kvPrecisionId] - KV_QUALITY_RANK[quality.config.kvPrecisionId] ||
+      sim.estimatedTokPerSec - quality.estimatedTokPerSec;
+    if (precision > 0) quality = sim;
+    const context =
+      sim.maxSafeContextTokens - longest.maxSafeContextTokens ||
+      Number(meetsSpeedQualityFloor(sim)) - Number(meetsSpeedQualityFloor(longest)) ||
+      Number(isResidentFit(sim)) - Number(isResidentFit(longest)) ||
+      sim.estimatedTokPerSec - longest.estimatedTokPerSec;
+    if (context > 0) longest = sim;
+  }
+
+  const fastestRecipe = rankRecipe(fastest, 'max_speed', opts.minTokPerSec);
+  const qualityRecipe = rankRecipe(quality, 'best_quality', opts.minTokPerSec);
+  const bestRecipe =
+    opts.goal === 'best_quality'
+      ? qualityRecipe
+      : opts.goal === 'max_context'
+        ? rankRecipe(longest, 'max_context', opts.minTokPerSec)
+        : opts.goal === 'max_speed' || balanced === fastest
+          ? fastestRecipe
+          : rankRecipe(balanced, 'max_speed', opts.minTokPerSec);
+  const sim = bestRecipe.simulation;
+  const ram = getRamOffloadGB(sim);
+  const ssd = getSsdSpillGB(sim);
+  const fidelity = Math.min(
+    QUANT_QUALITY_TABLE[quality.config.quantId].fidelityScore,
+    QUANT_QUALITY_TABLE[getModelNativeQuantId(model)].fidelityScore,
+  );
+  return {
+    model,
+    bucket: isResidentFit(sim) ? 'fits_in_vram' : 'unlocked_by_streaming',
+    utilityScore: computeModelUtilityScore(model, sim, sim.config.contextLength, ssd),
+    qualityScore: round2(100 * (CAPABILITY_TIER_WEIGHT[model.capabilityTier] ?? 0.64) * fidelity),
+    bestRecipe,
+    fastestRecipe,
+    qualityRecipe,
+    ramOffloadGB: ram,
+    hostUsedGB: sim.hostMemory ? sim.requiredHostRamGB : ram,
+    ssdSpillGB: ssd,
+    streamingMethodLabel: getStreamingMethodLabel(sim),
+  };
+}
+
 export function rankModelsForRig(
   rig: RigSpec,
   models?: readonly ModelPreset[],
@@ -2362,6 +2549,8 @@ export function rankModelsForRig(
   const extraModels = opts?.extraModels ?? [];
 
   const resolvedOpts: ResolvedMode2Options = {
+    memoryPreference: opts?.memoryPreference ?? 'ssd',
+    goal: opts?.goal,
     targetContext,
     promptTokens,
     batchSize,
@@ -2390,49 +2579,7 @@ export function rankModelsForRig(
 
   const fitsInVram: RankedModelEntry[] = [];
   const unlockedByStreaming: RankedModelEntry[] = [];
-  let unrunnableCount = 0;
-
-  const trySim = (
-    model: ModelPreset,
-    config: RigRunConfig,
-  ): RigSimulationResult | null => {
-    const sim = simulateRigRun(rig, model, config);
-    if (!isSimulationPhysicallyFeasible(sim, topology)) return null;
-    if (sim.estimatedTokPerSec < minTokPerSec) return null;
-    return sim;
-  };
-
-  const evaluateWithOptionalSpec = (
-    model: ModelPreset,
-    baseConfig: RigRunConfig,
-  ): RigSimulationResult | null => {
-    const baseSim = trySim(model, { ...baseConfig, speculativeMode: 'off' });
-    if (!baseSim) return null;
-    if (speculativePreference === 'off') return baseSim;
-
-    // Only test speculative decoding when model & engine support it and cache is not ultra-tight
-    const eng = baseSim.engine;
-    const isTightStreaming =
-      baseSim.resolvedOffloadMode === 'moe_cache' &&
-      baseSim.coldExpertsGB > 0.05 &&
-      baseSim.usableVramPoolGB <= 12.5;
-    if (isTightStreaming) return baseSim;
-
-    let bestSim = baseSim;
-    if (model.supportsDflash && eng.speculative.supportsDflash) {
-      const dSim = trySim(model, { ...baseConfig, speculativeMode: 'dflash' });
-      if (dSim && dSim.estimatedTokPerSec > bestSim.estimatedTokPerSec * 1.03 && !dSim.speculative.isTightCacheDegraded) {
-        bestSim = dSim;
-      }
-    } else if (model.mtpHeads > 0 && eng.speculative.supportsMtp) {
-      const mSim = trySim(model, { ...baseConfig, speculativeMode: 'mtp' });
-      if (mSim && mSim.estimatedTokPerSec > bestSim.estimatedTokPerSec * 1.03 && !mSim.speculative.isTightCacheDegraded) {
-        bestSim = mSim;
-      }
-    }
-    return bestSim;
-  };
-
+  const unavailable: UnavailableModelEntry[] = [];
   for (const model of candidateModels) {
     const effContext = Math.min(targetContext, model.maxContext);
     const effPrompt = Math.min(promptTokens, effContext);
@@ -2441,20 +2588,83 @@ export function rankModelsForRig(
     const minWeightsEstGB = model.gguf
       ? model.gguf.payloadBytes / GIB
       : (model.totalParamsB * 2.9) / 8.59; // ~IQ2_S lower bound in GiB
+    const tableGB = model.offloadableTableGB ?? (model.sparseTableParamsB ?? model.pleParamsB ?? 0) * 0.5;
     const maxReachableMemoryGB = topology.isCpuOnlyRig
-      ? usableRam + (model.sparseTableParamsB || model.pleParamsB || model.offloadableTableGB ? (model.offloadableTableGB ?? ((model.sparseTableParamsB ?? model.pleParamsB ?? 0) * 0.5)) : 0)
+      ? usableRam + tableGB
       : topology.isUnifiedRig
-        ? totalVramCap + (model.sparseTableParamsB || model.pleParamsB || model.offloadableTableGB ? (model.offloadableTableGB ?? ((model.sparseTableParamsB ?? model.pleParamsB ?? 0) * 0.5)) : 0)
-        : totalVramCap + usableRam * (model.isMoE ? 1.75 : 1.05) + (model.isMoE ? 4 : 0) + (model.offloadableTableGB ?? ((model.sparseTableParamsB ?? model.pleParamsB ?? 0) * 0.5));
+        ? totalVramCap + tableGB
+        : totalVramCap + usableRam * (model.isMoE ? 1.75 : 1.05) + (model.isMoE ? 4 : 0) + tableGB;
 
     if (minWeightsEstGB > maxReachableMemoryGB * 1.15) {
-      unrunnableCount++;
+      unavailable.push({
+        model,
+        blockedBy: 'memory',
+        reason: 'Weights exceed the available memory.',
+      });
       continue;
     }
 
     const kvQ8GB = computeKvCacheGB(model, effContext, batchSize, 'q8');
-    let bestResident: RigSimulationResult | null = null;
-    let bestStreaming: RigSimulationResult | null = null;
+    const memory = memoryFilter(resolvedOpts.memoryPreference);
+    let tooSlow = false;
+    let sawUnsupported = false;
+    let sawCompatible = false;
+
+    const trySim = (config: RigRunConfig): RigSimulationResult | null => {
+      const sim = simulateRigRun(rig, model, config);
+      if (sim.engineCompatible) sawCompatible = true;
+      else sawUnsupported = true;
+      if (!isSimulationPhysicallyFeasible(sim, topology)) return null;
+      if (sim.estimatedTokPerSec < minTokPerSec) {
+        tooSlow = true;
+        return null;
+      }
+      if (!memory.accepts(sim)) return null;
+      return sim;
+    };
+
+    const evaluateWithOptionalSpec = (baseConfig: RigRunConfig): RigSimulationResult | null => {
+      const baseSim = trySim({ ...baseConfig, speculativeMode: 'off' });
+      if (!baseSim) return null;
+      if (speculativePreference === 'off') return baseSim;
+
+      // Only test speculative decoding when model & engine support it and cache is not ultra-tight
+      const eng = baseSim.engine;
+      const isTightStreaming =
+        baseSim.resolvedOffloadMode === 'moe_cache' &&
+        baseSim.coldExpertsGB > 0.05 &&
+        baseSim.usableVramPoolGB <= 12.5;
+      if (isTightStreaming) return baseSim;
+
+      let bestSim = baseSim;
+      if (model.supportsDflash && eng.speculative.supportsDflash) {
+        const dSim = trySim({ ...baseConfig, speculativeMode: 'dflash' });
+        if (
+          dSim &&
+          dSim.estimatedTokPerSec > bestSim.estimatedTokPerSec * 1.03 &&
+          !dSim.speculative.isTightCacheDegraded
+        ) {
+          bestSim = dSim;
+        }
+      } else if (model.mtpHeads > 0 && eng.speculative.supportsMtp) {
+        const mSim = trySim({ ...baseConfig, speculativeMode: 'mtp' });
+        if (
+          mSim &&
+          mSim.estimatedTokPerSec > bestSim.estimatedTokPerSec * 1.03 &&
+          !mSim.speculative.isTightCacheDegraded
+        ) {
+          bestSim = mSim;
+        }
+      }
+      return bestSim;
+    };
+
+    const resident: RigSimulationResult[] = [];
+    const streaming: RigSimulationResult[] = [];
+    const alternatives: RigSimulationResult[] = [];
+    const record = (sim: RigSimulationResult) => {
+      (isResidentFit(sim) ? resident : streaming).push(sim);
+    };
 
     // 1. Check resident (100% VRAM / Unified / CPU-RAM without SSD spill)
     const residentBudgetGB = topology.isCpuOnlyRig ? usableRam : totalVramCap;
@@ -2462,7 +2672,7 @@ export function rankModelsForRig(
     // shortlist. Evaluate it directly instead of trying a preferred quant.
     if (model.gguf) {
       for (const kvPrecisionId of ['fp16', 'q8', 'q4'] as const) {
-        const sim = trySim(model, {
+        const sim = trySim({
           engineId: 'llamacpp',
           quantId: model.gguf.quantId,
           kvPrecisionId,
@@ -2473,51 +2683,53 @@ export function rankModelsForRig(
           speculativeMode: 'off',
           speculativeWorkload,
         });
-        if (!sim) continue;
-        if (isResidentFit(sim)) {
-          bestResident = sim;
-          break;
-        }
-        bestStreaming ??= sim;
+        if (sim) record(sim);
       }
     }
     for (const engineId of model.gguf ? [] : plan.residentEngines) {
-      const choice = chooseBestQuantForEngineBudget(
-        engineId,
-        model,
-        residentBudgetGB,
-        kvQ8GB,
-        plan,
-      );
-      if (!choice) continue;
-
-      const sim = evaluateWithOptionalSpec(model, {
-        engineId,
-        quantId: choice.quantId,
-        kvPrecisionId: choice.kvPrecisionId,
-        contextLength: effContext,
-        promptTokens: effPrompt,
-        batchSize,
-        offloadMode: topology.isCpuOnlyRig ? 'cpu_only' : 'vram_only',
-        offloadTables: false,
-        kvStreaming: false,
-        speculativeMode: 'off',
-        speculativeWorkload,
-      });
-
-      if (sim && isResidentFit(sim)) {
+      const probe = (priority?: 'quality' | 'context') => {
+        const choice = chooseBestQuantForEngineBudget(
+          engineId,
+          model,
+          residentBudgetGB,
+          kvQ8GB,
+          plan,
+          priority,
+        );
+        if (!choice) return;
         if (
-          !bestResident ||
-          computeModelUtilityScore(model, sim, effContext, 0) >
-            computeModelUtilityScore(model, bestResident, effContext, 0)
-        ) {
-          bestResident = sim;
-        }
-      }
+          priority &&
+          resident.some(
+            ({ config }) =>
+              config.engineId === engineId &&
+              config.quantId === choice.quantId &&
+              config.kvPrecisionId === choice.kvPrecisionId,
+          )
+        )
+          return;
+
+        const sim = evaluateWithOptionalSpec({
+          engineId,
+          quantId: choice.quantId,
+          kvPrecisionId: choice.kvPrecisionId,
+          contextLength: effContext,
+          promptTokens: effPrompt,
+          batchSize,
+          offloadMode: topology.isCpuOnlyRig ? 'cpu_only' : 'vram_only',
+          offloadTables: false,
+          kvStreaming: false,
+          speculativeMode: 'off',
+          speculativeWorkload,
+        });
+        if (sim && isResidentFit(sim)) (priority ? alternatives : resident).push(sim);
+      };
+      probe();
+      probe('quality');
+      if (resolvedOpts.goal === 'max_context') probe('context');
     }
 
     // 2. If not resident, evaluate streaming / offload pathways (only when resident failed)
-    if (!bestResident && !model.gguf) {
+    if (!resident.length && !model.gguf) {
       // 2a. Unified or CPU-only SSD Direct I/O sparse table streaming
       if (
         (topology.isUnifiedRig || topology.isCpuOnlyRig) &&
@@ -2527,9 +2739,11 @@ export function rankModelsForRig(
           ? (plan.residentEngines[0] ?? 'llamacpp')
           : 'llamacpp';
         const qList: LabQuantId[] =
-          dioEngine === 'ik_llamacpp' ? ['iq4_xs', 'q4_k_m', 'iq2_s'] : ['q4_k_m', 'q3_k_m', 'iq2_s'];
+          dioEngine === 'ik_llamacpp'
+            ? ['iq4_xs', 'q4_k_m', 'iq2_s']
+            : ['q4_k_m', 'q3_k_m', 'iq2_s'];
         for (const q of qList) {
-          const sim = evaluateWithOptionalSpec(model, {
+          const sim = evaluateWithOptionalSpec({
             engineId: dioEngine,
             quantId: q,
             kvPrecisionId: 'q8',
@@ -2543,22 +2757,14 @@ export function rankModelsForRig(
             speculativeWorkload,
           });
           if (sim) {
-            if (isResidentFit(sim)) {
-              bestResident = sim;
-            } else if (
-              !bestStreaming ||
-              computeModelUtilityScore(model, sim, effContext, getSsdSpillGB(sim)) >
-                computeModelUtilityScore(model, bestStreaming, effContext, getSsdSpillGB(bestStreaming))
-            ) {
-              bestStreaming = sim;
-            }
+            record(sim);
             break;
           }
         }
       }
 
       // 2b. Discrete GPU MoE streaming / CPU MoE offload
-      if (!bestResident && model.isMoE && plan.moeStreamingEngines.length > 0) {
+      if (!resident.length && model.isMoE && plan.moeStreamingEngines.length > 0) {
         for (const engineId of plan.moeStreamingEngines) {
           const eng = INFERENCE_ENGINE_CATALOG.find((e) => e.id === engineId);
           if (!eng) continue;
@@ -2595,13 +2801,14 @@ export function rankModelsForRig(
                 : 0);
             if (buckets.totalWeightsGB - buckets.sparseTableGB > maxAllowedPool * 1.05) continue;
 
-            const kvId: KvPrecisionId = eng.supportedKvPrecisions.includes('q4') && totalVramCap <= 12.5
-              ? 'q4'
-              : eng.supportedKvPrecisions.includes('q8')
-                ? 'q8'
-                : 'fp16';
+            const kvId: KvPrecisionId =
+              eng.supportedKvPrecisions.includes('q4') && totalVramCap <= 12.5
+                ? 'q4'
+                : eng.supportedKvPrecisions.includes('q8')
+                  ? 'q8'
+                  : 'fp16';
 
-            const sim = evaluateWithOptionalSpec(model, {
+            const sim = evaluateWithOptionalSpec({
               engineId,
               quantId,
               kvPrecisionId: kvId,
@@ -2616,21 +2823,7 @@ export function rankModelsForRig(
             });
 
             if (sim) {
-              if (isResidentFit(sim)) {
-                if (
-                  !bestResident ||
-                  computeModelUtilityScore(model, sim, effContext, 0) >
-                    computeModelUtilityScore(model, bestResident, effContext, 0)
-                ) {
-                  bestResident = sim;
-                }
-              } else if (
-                !bestStreaming ||
-                computeModelUtilityScore(model, sim, effContext, getSsdSpillGB(sim)) >
-                  computeModelUtilityScore(model, bestStreaming, effContext, getSsdSpillGB(bestStreaming))
-              ) {
-                bestStreaming = sim;
-              }
+              record(sim);
               break; // Found best-quality fitting streaming quant for this engine
             }
           }
@@ -2638,7 +2831,7 @@ export function rankModelsForRig(
       }
 
       // 2c. Discrete GPU Dense layer offload (or fallback if sparse table offload enabled vram_only)
-      if (!bestResident && !bestStreaming && plan.denseOffloadEngine) {
+      if (!resident.length && !streaming.length && plan.denseOffloadEngine) {
         const denseQuants: LabQuantId[] =
           plan.denseOffloadEngine === 'ik_llamacpp'
             ? ['iq4_xs', 'q4_k_m', 'q3_k_m', 'iq2_s']
@@ -2646,7 +2839,7 @@ export function rankModelsForRig(
         for (const quantId of denseQuants) {
           const buckets = computeLabWeightBuckets(model, quantId);
           if (buckets.totalWeightsGB - buckets.sparseTableGB > totalVramCap + usableRam) continue;
-          const sim = evaluateWithOptionalSpec(model, {
+          const sim = evaluateWithOptionalSpec({
             engineId: plan.denseOffloadEngine,
             quantId,
             kvPrecisionId: 'q8',
@@ -2660,84 +2853,65 @@ export function rankModelsForRig(
             speculativeWorkload,
           });
           if (sim) {
-            if (isResidentFit(sim)) {
-              bestResident = sim;
-            } else {
-              bestStreaming = sim;
-            }
+            record(sim);
             break;
           }
         }
       }
     }
 
-    if (bestResident) {
-      const ssd = getSsdSpillGB(bestResident);
-      const ram = getRamOffloadGB(bestResident);
-      const utilityScore = computeModelUtilityScore(model, bestResident, effContext, ssd);
-      fitsInVram.push({
-        model,
-        bucket: 'fits_in_vram',
-        utilityScore,
-        bestRecipe: {
-          role: 'max_speed',
-          title: 'Recommended Setup',
-          qualityTierLabel: getQualityTierLabel(bestResident.config.quantId, model),
-          whyItWon: buildWhyItWon('max_speed', bestResident, {
-            minUsableTokPerSec: Math.max(15, minTokPerSec),
-            qualityFloorRelaxed: !meetsSpeedQualityFloor(bestResident),
-            speedFloorRelaxed: false,
-          }),
-          qualityFloorRelaxed: !meetsSpeedQualityFloor(bestResident),
-          speedFloorRelaxed: false,
-          simulation: bestResident,
-        },
-        ramOffloadGB: ram,
-        hostUsedGB: bestResident.hostMemory ? bestResident.requiredHostRamGB : ram,
-        ssdSpillGB: ssd,
-        streamingMethodLabel: null,
-      });
-    } else if (bestStreaming) {
-      const ssd = getSsdSpillGB(bestStreaming);
-      const ram = getRamOffloadGB(bestStreaming);
-      const utilityScore = computeModelUtilityScore(model, bestStreaming, effContext, ssd);
-      unlockedByStreaming.push({
-        model,
-        bucket: 'unlocked_by_streaming',
-        utilityScore,
-        bestRecipe: {
-          role: 'max_speed',
-          title: 'Streaming Setup',
-          qualityTierLabel: getQualityTierLabel(bestStreaming.config.quantId, model),
-          whyItWon: buildWhyItWon('max_speed', bestStreaming, {
-            minUsableTokPerSec: Math.max(15, minTokPerSec),
-            qualityFloorRelaxed: !meetsSpeedQualityFloor(bestStreaming),
-            speedFloorRelaxed: false,
-          }),
-          qualityFloorRelaxed: !meetsSpeedQualityFloor(bestStreaming),
-          speedFloorRelaxed: false,
-          simulation: bestStreaming,
-        },
-        ramOffloadGB: ram,
-        hostUsedGB: bestStreaming.hostMemory ? bestStreaming.requiredHostRamGB : ram,
-        ssdSpillGB: ssd,
-        streamingMethodLabel: getStreamingMethodLabel(bestStreaming),
-      });
-    } else {
-      unrunnableCount++;
+    // Keep the legacy resident-first utility winner for the default catalog.
+    // Explicit goals can instead choose any permitted shortlisted configuration.
+    const pool = resident.length ? resident : streaming;
+    let balanced = pool[0] ?? alternatives[0];
+    if (!balanced) {
+      if (memory.blockedTier) {
+        unavailable.push({
+          model,
+          blockedBy: memory.blockedTier,
+          reason: blockedMemoryReason(memory.blockedTier),
+        });
+      } else if (tooSlow) {
+        unavailable.push({
+          model,
+          blockedBy: 'speed',
+          reason: `Below your ${minTokPerSec} tok/s target.`,
+        });
+      } else if ((sawUnsupported && !sawCompatible) || !plan.residentEngines.length) {
+        unavailable.push({
+          model,
+          blockedBy: 'runtime',
+          reason: 'No compatible runtime found on this rig.',
+        });
+      } else {
+        unavailable.push({
+          model,
+          blockedBy: 'memory',
+          reason: 'No fitting setup found at this context and batch size.',
+        });
+      }
+      continue;
     }
+    if (!model.gguf && pool.length > 1) {
+      const utility = (sim: RigSimulationResult) =>
+        computeModelUtilityScore(model, sim, effContext, getSsdSpillGB(sim));
+      for (let i = 1; i < pool.length; i++) {
+        if (utility(pool[i]) > utility(balanced)) balanced = pool[i];
+      }
+    }
+    const entry = rankShortlist(
+      model,
+      [...resident, ...streaming, ...alternatives],
+      balanced,
+      resolvedOpts,
+    );
+    (entry.bucket === 'fits_in_vram' ? fitsInVram : unlockedByStreaming).push(entry);
   }
 
-  const sortRanked = (a: RankedModelEntry, b: RankedModelEntry): number => {
-    if (b.utilityScore !== a.utilityScore) return b.utilityScore - a.utilityScore;
-    if (b.bestRecipe.simulation.estimatedTokPerSec !== a.bestRecipe.simulation.estimatedTokPerSec) {
-      return b.bestRecipe.simulation.estimatedTokPerSec - a.bestRecipe.simulation.estimatedTokPerSec;
-    }
-    return b.model.totalParamsB - a.model.totalParamsB;
-  };
-
-  fitsInVram.sort(sortRanked);
-  unlockedByStreaming.sort(sortRanked);
+  const compare = (a: RankedModelEntry, b: RankedModelEntry) =>
+    compareRankedModels(a, b, resolvedOpts.goal);
+  fitsInVram.sort(compare);
+  unlockedByStreaming.sort(compare);
 
   const elapsedMs = round2(performance.now() - startMs);
 
@@ -2747,7 +2921,8 @@ export function rankModelsForRig(
     totalEvaluated: candidateModels.length,
     fitsInVram,
     unlockedByStreaming,
-    unrunnableCount,
+    unavailable,
+    unrunnableCount: unavailable.length,
     elapsedMs,
   };
 }

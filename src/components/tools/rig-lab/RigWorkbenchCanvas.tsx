@@ -2,6 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { slotName } from './labWorkflow';
 import { useId, useMemo, type KeyboardEvent } from 'react';
 import {
   GIB,
@@ -2815,7 +2816,12 @@ export function RigWorkbenchCanvas({
                       slotIndex: slot.slotIndex,
                     });
                     const action = () => selectNode({ kind: 'gpu', slotIndex: slot.slotIndex });
-                    const gpuName = cleanGpuShortName(slot.gpu.shortName);
+                    const gpuName = cleanGpuShortName(slotName(slot));
+                    const gpuInfo =
+                      slot.rawVramGB !== slot.gpu.vramGB &&
+                      !rig.gpus[slot.slotIndex]?.customBandwidthGBs
+                        ? 'Custom VRAM'
+                        : slot.bandwidthGBs.toLocaleString() + ' GB/s';
                     const isDatacenter = slot.gpu.category === 'Data Center';
                     const fanAccent = isLimiter
                       ? 'var(--color-domain-5)'
@@ -2888,7 +2894,7 @@ export function RigWorkbenchCanvas({
                           >
                             {setupComplete && sim && bd
                               ? `${round1(bd.alloc.allocatedGB)}/${round1(usableGB)} GiB`
-                              : `${Math.round(slot.rawVramGB)} GiB · ${slot.bandwidthGBs} GB/s`}
+                              : `${Math.round(slot.rawVramGB)} GiB · ${gpuInfo}`}
                           </text>
                           <RazorMemoryBar
                             x={card.x + 12}
@@ -2963,8 +2969,8 @@ export function RigWorkbenchCanvas({
                             pointerEvents="none"
                           >
                             {setupComplete && sim && bd
-                              ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GiB · ${slot.bandwidthGBs.toLocaleString()} GB/s`
-                              : `${Math.round(slot.rawVramGB)} GiB · ${slot.bandwidthGBs.toLocaleString()} GB/s`}
+                              ? `${round1(bd.alloc.allocatedGB)} / ${round1(usableGB)} GiB · ${gpuInfo}`
+                              : `${Math.round(slot.rawVramGB)} GiB · ${gpuInfo}`}
                           </text>
                           {showMultiBadge ? (
                             <g pointerEvents="none">
@@ -3152,8 +3158,7 @@ export function RigWorkbenchCanvas({
                           style={{ fontFamily: 'var(--font-mono)' }}
                           pointerEvents="none"
                         >
-                          {slot.bandwidthGBs.toLocaleString()} GB/s ·{' '}
-                          {formatGpuArchLabel(slot.gpu.arch)}
+                          {gpuInfo} · {formatGpuArchLabel(slot.gpu.arch)}
                         </text>
 
                         <RazorMemoryBar

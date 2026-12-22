@@ -6,7 +6,7 @@ const lab = Astro.props.tool === 'lab';
   <header class="tool-title">
     <div>
       <h1>{lab ? 'LLM Simulation Lab' : 'LLM VRAM Calculator'}</h1>
-      <p>{lab ? 'Start with your hardware to find models, compare runtimes and estimate costs.' : 'Choose a model and hardware to check memory, speed and context limits.'}</p>
+      <p>{lab ? 'Find models for your computer, test a specific model or compare renting and buying.' : 'Choose a model and hardware to check memory, speed and context limits.'}</p>
     </div>
     <a href={lab ? '/tools/llm-vram-calculator/' : '/tools/llm-rig-lab/'}>
       {lab ? 'New calculation' : 'Simulation Lab'}

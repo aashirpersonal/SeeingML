@@ -1,0 +1,331 @@
+/* The short list stays above search. The table compares the exact recipe selected for each model. */
+.rc-heading,
+.rc-import,
+.rc-import > div:last-child,
+.rc-pick-heading,
+.rc-open,
+.rc-filter,
+.rc-empty,
+.rc-issues li,
+.rc-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.rc-heading,
+.rc-pick-heading,
+.rc-import,
+.rc-issues li {
+  justify-content: space-between;
+}
+.rc-heading,
+.rc-picks,
+.rc-issues,
+.rc-import,
+.rc-empty,
+.tw-catalog-sort {
+  font-size: 0.815rem;
+  color: var(--tw-dim);
+}
+.rc-heading > span {
+  margin-right: auto;
+}
+.tw-catalog strong,
+.rc-import b {
+  color: var(--tw-ink);
+  font-weight: 600;
+}
+.rc-heading select,
+.tw-catalog-sort :is(input, select) {
+  min-width: 0;
+  padding: 7px 10px;
+  color: var(--tw-ink);
+  background: var(--tw-control);
+  border: 1px solid var(--tw-line);
+  border-radius: 8px;
+}
+.rc-heading select {
+  max-width: min(100%, 17rem);
+}
+.tw-catalog-sort input {
+  flex: 1;
+}
+.rc-picks,
+.rc-import {
+  border: 1px solid var(--tw-line);
+  border-radius: 12px;
+  background: var(--tw-panel);
+}
+.rc-picks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.rc-picks article {
+  padding: 5px 16px 13px;
+}
+.rc-picks article + article {
+  border-inline-start: 1px solid var(--tw-line);
+}
+.rc-pick-heading {
+  flex-wrap: nowrap;
+  color: var(--tw-accent);
+  font-weight: 600;
+}
+.rc-picks h3 {
+  margin: 0 0 4px;
+  color: var(--tw-ink);
+  font-size: 0.99rem;
+  font-weight: 630;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.rc-picks p,
+.rc-table p,
+.rc-issues p,
+.rc-import p {
+  color: var(--tw-dim);
+  margin: 2px 0 0;
+  line-height: 1.45;
+}
+.rc-picks .rc-reason {
+  font-size: 0.78rem;
+}
+.rc-picks [data-placement='device'] {
+  color: var(--color-domain-4);
+}
+.rc-picks :is([data-placement='ram'], [data-placement='ssd']) {
+  color: var(--color-domain-5);
+}
+.rc-open {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  color: var(--tw-accent);
+  font-size: 0.81rem;
+  font-weight: 580;
+}
+.rc-open:hover,
+.rc-import summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rc-open svg {
+  width: 15px;
+}
+.rc-import {
+  padding: 12px 16px;
+  border-color: var(--tw-accent);
+}
+.rc-import > div:first-child,
+.rc-issues li > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.rc-import summary {
+  color: var(--tw-accent);
+  margin-top: 6px;
+}
+.rc-import ul {
+  padding-inline-start: 16px;
+  list-style: disc;
+}
+.rc-import button[aria-label^='Dismiss'] {
+  font-size: 1.2rem;
+  width: 36px;
+}
+.rc-filter {
+  gap: 6px;
+  color: var(--tw-dim);
+  font-size: 0.8rem;
+}
+.rc-filter span {
+  margin-inline-end: 4px;
+}
+.rc-filter button,
+.tw-catalog-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border: 1px solid var(--tw-line);
+  border-radius: 8px;
+  font-weight: 550;
+}
+.tw-catalog-tabs button span:last-child {
+  color: var(--tw-dim);
+  font: 500 0.8rem var(--font-mono);
+}
+.rc-filter button[aria-pressed='true'] {
+  background: var(--color-accent-subtle);
+  color: var(--tw-accent);
+  border-color: var(--color-accent);
+}
+.rc-filter button:hover,
+.tw-catalog-tabs button:hover {
+  border-color: var(--tw-accent);
+}
+.rc-empty,
+.rc-pagination {
+  justify-content: center;
+  padding: 16px 0;
+}
+.rc-issues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rc-issues li {
+  padding: 12px;
+  border-top: 1px solid var(--tw-line);
+}
+.rc-table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  color: var(--tw-ink);
+  font-size: 0.815rem;
+}
+.rc-table :is(td, th) {
+  padding: 11px 9px;
+  vertical-align: top;
+  font-weight: 400;
+  border-block-start: 1px solid var(--tw-line);
+}
+.rc-table thead th {
+  background: var(--tw-panel);
+  color: var(--tw-dim);
+  font-weight: 560;
+  font-size: 0.78rem;
+}
+.rc-table th[scope='row'] {
+  width: 30%;
+}
+.rc-table td:nth-child(3) {
+  width: 18%;
+}
+.rc-table :is(td, th):last-child {
+  text-align: right;
+}
+.rc-table td:first-child {
+  color: var(--tw-dim);
+  width: 2rem;
+}
+.rc-table tbody tr:hover,
+.rc-issues li:hover {
+  background: var(--tw-panel);
+}
+.tw-catalog [data-highlighted='true'] {
+  background: var(--color-accent-subtle);
+}
+.rc-table p {
+  font-size: 0.78rem;
+}
+.rc-memory span {
+  white-space: nowrap;
+}
+.rc-memory span + span::before {
+  content: ' · ';
+}
+.rc-table .rc-memory span {
+  display: block;
+}
+.rc-table .rc-memory span + span::before {
+  content: none;
+}
+.rc-table .rc-open {
+  border: 1px solid var(--tw-line);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.rc-table .rc-open:hover {
+  border-color: var(--tw-accent);
+  text-decoration: none;
+}
+@media (max-width: 930px) {
+  .rc-picks {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rc-picks article {
+    padding: 3px 13px 10px;
+  }
+  .rc-picks article + article {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--tw-line);
+  }
+  .rc-pick-heading .rc-open {
+    min-height: 40px;
+  }
+  .rc-picks h3 {
+    font-size: 0.93rem;
+    margin-bottom: 2px;
+  }
+  .rc-picks p {
+    display: inline;
+    font-size: 0.78rem;
+  }
+  .rc-picks .rc-reason::before {
+    content: ' · ';
+  }
+}
+@media (max-width: 640px) {
+  .rc-heading {
+    gap: 0 8px;
+  }
+  .rc-picks {
+    margin-bottom: 10px;
+  }
+  .rc-import {
+    margin-block: 5px 10px;
+  }
+  .rc-heading select {
+    max-width: 41%;
+  }
+  .rc-heading > span {
+    flex-basis: 100%;
+  }
+  .rc-heading > button {
+    margin-inline-start: auto;
+  }
+  .rc-issues li {
+    padding-inline: 3px;
+    gap: 4px;
+  }
+  .rc-filter button,
+  .tw-catalog-tabs button {
+    min-height: 42px;
+  }
+  .tw-catalog-tabs {
+    margin-bottom: 6px;
+  }
+  .tw-catalog-tabs button:nth-child(3):last-child {
+    grid-column: 1/-1;
+  }
+  .tw-catalog-sort input {
+    font-size: 1rem;
+  }
+  .tw-catalog-sort select {
+    padding-inline: 6px;
+  }
+  .rc-picks article {
+    padding-inline: 10px;
+  }
+}
+
+.rc-method summary {
+  color: var(--tw-accent);
+  font-weight: 550;
+}
+.rc-method[open] {
+  flex: 1 1 100%;
+  order: 1;
+}
+.rc-method p {
+  margin: 5px 0 0;
+  max-width: 90ch;
+  line-height: 1.55;
+}

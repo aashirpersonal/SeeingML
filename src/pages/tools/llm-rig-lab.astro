@@ -34,19 +34,19 @@ const RETAIL_BUILD_COUNT = RETAIL_HARDWARE_BUILDS.length;
 
 const MODE_OVERVIEW = [
   {
-    badge: 'Mode 1 · Lab',
-    color: 'bg-[var(--color-domain-5)]',
-    title: 'Build Your Exact Rig & Check Live Speeds in Seconds',
-    body: `Walk step-by-step through your Mac, discrete GPUs, RAM, and storage across ${GPU_COUNT} hardware presets and ${CPU_FAMILY_COUNT} everyday CPU families. Watch each part snap onto the 2D lab grid and immediately see whether your model runs, how fast it generates tokens, and the optimal CLI command across ${ENGINE_COUNT} engines.`,
-  },
-  {
-    badge: 'Mode 2 · What Can I Run',
+    badge: 'Find models',
     color: 'bg-[var(--color-domain-3)]',
-    title: `Rank All ${MODEL_COUNT_LABEL} Audited Local LLMs on Your Exact Hardware`,
-    body: `Screen the entire ${MODEL_COUNT_LABEL} curated catalog (dense, sparse MoE, Hybrid SSM/DeltaNet, SWA, and MLA models) against your usable VRAM, host RAM, PCIe/eGPU link, and speed floor. Instantly see which models fit cleanly in VRAM, stream via hot-expert caching, or spill to system memory.`,
+    title: 'What can I run on my computer?',
+    body: `Compare ${MODEL_COUNT_LABEL} models at your chosen context length and number of users. See what fits in device memory, what needs RAM or SSD storage and why other models are unavailable.`,
   },
   {
-    badge: 'Mode 3 · VPS vs. Buy',
+    badge: 'Test a model',
+    color: 'bg-[var(--color-domain-5)]',
+    title: 'How will a specific model run?',
+    body: `Pick a catalog model or import one from Hugging Face. Check memory use on your hardware, compare ${ENGINE_COUNT} runtimes and tune weight and cache formats. Speed estimates depend on the available model and hardware data.`,
+  },
+  {
+    badge: 'Rent vs. buy',
     color: 'bg-[var(--color-domain-4)]',
     title: 'Compare Verified Monthly VPS Plans Against Buying Hardware',
     body: `Run the exact same physics engine across ${VPS_PLAN_COUNT} live-verified monthly plans from ${VPS_PROVIDER_COUNT} VPS and bare-metal providers alongside ${RETAIL_BUILD_COUNT} new-retail builds. Factor in shared vCPU derating, legacy host PCIe/DDR ceilings, promo vs renewal rates, electricity $/kWh, and payback month.`,

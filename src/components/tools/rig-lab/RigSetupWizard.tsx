@@ -3,25 +3,33 @@
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { LabImportButton } from './LabImportButton';
+import {
+  capacityGB,
+  configureUnifiedRig,
+  vramGB,
+  cleanShortChip,
+  defaultDiscreteLink,
+  findGpuChoices,
+  gpuChoice,
+  gpuSlotForChoice,
+  selectCpuFamily,
+  gpuVariants,
+  matchesSearchQuery,
+  reassignSlots,
+  type GpuChoice,
+  type GpuFilter,
+} from './rigSetupHardware';
 import {
   CLUSTER_INTERCONNECTS,
   CPU_FAMILIES,
   GPU_PRESETS,
-  MODEL_PRESETS,
-  formatContextLabel,
   getCpuFamily,
   getGpuPreset,
   matchCpuFamilyFromQuery,
   type ClusterInterconnectId,
   type CpuFamilyId,
-  type CustomModelSpec,
   type GpuPreset,
-  type HostLinkId,
   type LabStorageTierId,
-  type ModelPreset,
-  type ModelUseCase,
-  type OsEnvId,
   type RamGenId,
 } from '@lib/utils/llmVramEngine';
 import {
@@ -30,12 +38,11 @@ import {
   type RigGpuSlot,
   type RigSpec,
 } from '@lib/utils/rigPhysicsEngine';
-import type { HfParseResult } from '@lib/utils/hfConfigParser';
 import { ToolIcon } from '../ToolControls';
 import './RigSetupWizard.css';
 import type { SnappedPartsState } from './RigWorkbenchCanvas';
 
-export type SetupStep = 1 | 2 | 3 | 4;
+export type SetupStep = 1 | 2 | 3;
 
 export interface RigSetupWizardProps {
   readonly hardwareOnly?: boolean;
@@ -47,9 +54,9 @@ export interface RigSetupWizardProps {
   readonly onChangeSnapped: (next: SnappedPartsState) => void;
   readonly matchedCpuChipLabel: string | null;
   readonly onChangeMatchedCpuChipLabel: (label: string | null) => void;
-  readonly modelId: string;
-  readonly onSelectModelId: (modelId: string) => void;
-  readonly onImportCustomModel: (spec: CustomModelSpec, recommendedCtx?: number) => void;
+  readonly editing?: boolean;
+  readonly continueLabel?: string;
+  readonly allowSsd?: boolean;
   readonly onComplete: () => void;
   readonly onQuickExample: () => void;
 }
@@ -153,30 +160,6 @@ const AI_BOX_PRESET_IDS: readonly string[] = [
   'jetson-orin-nano-super-8',
 ];
 
-const POPULAR_GPU_IDS: readonly string[] = [
-  'rtx-5090-32',
-  'rtx-4090-24',
-  'rtx-5060-ti-16',
-  'rtx-4060-ti-16',
-  'rtx-4060-8',
-  'rtx-3060-12',
-  'rx-7900-xtx-24',
-  'rtx-3090-24',
-  'arc-b580-12',
-];
-
-// Flagship 2026 models surfaced directly in Popular grid
-const POPULAR_MODEL_IDS: readonly string[] = [
-  'qwen-4-35b-a3b',
-  'qwen-3.8-flash-next',
-  'deepseek-r1-671b',
-  'deepseek-v4.1-flash',
-  'llama-3.3-70b',
-  'qwen-3-32b',
-  'gemma-4-e4b',
-  'llama-3.1-8b',
-];
-
 const WINDOWS_CPU_FAMILY_IDS: readonly CpuFamilyId[] = [
   'ryzen_7000_9000',
   'intel_core_12_14_ultra',
@@ -217,16 +200,11 @@ const CPU_EXTRA_KEYWORDS: Readonly<Record<CpuFamilyId, string>> = {
     'intel xeon server sapphire emerald granite rapids platinum gold amx dual socket ddr5',
 };
 
-// Extra common retail VRAM variants for cards that have a single catalog entry
-const EXTRA_VRAM_VARIANTS: Readonly<Record<string, readonly number[]>> = {
-  'rtx-4060-ti-16': [8],
-  'rtx-3060-12': [8],
-};
-
-const RAM_PILL_OPTIONS: readonly number[] = [16, 32, 64, 128, 256, 512];
+const RAM_PILL_OPTIONS = [8, 12, 16, 24, 32, 48, 64, 96, 128, 256, 512, 1024];
 
 const RAM_GEN_OPTIONS: readonly { readonly id: RamGenId; readonly label: string }[] = [
   { id: 'ddr5', label: 'DDR5' },
+  { id: 'ddr5_6400', label: 'DDR5-6400' },
   { id: 'ddr4', label: 'DDR4' },
   { id: 'ddr3', label: 'DDR3' },
   { id: 'lpddr5x', label: 'LPDDR5X' },
@@ -239,83 +217,18 @@ const STORAGE_PICK_OPTIONS: readonly {
   readonly id: LabStorageTierId;
   readonly title: string;
   readonly sub: string;
-  readonly slow?: boolean;
 }[] = [
   { id: 'nvme5', title: 'NVMe Gen5', sub: '10+ GB/s M.2' },
   { id: 'nvme4', title: 'NVMe Gen4', sub: '3.2 GB/s M.2' },
   { id: 'nvme3', title: 'NVMe Gen3', sub: '1.8 GB/s M.2' },
-  { id: 'sata', title: 'SATA SSD', sub: '0.35 GB/s (slow)', slow: true },
+  { id: 'sata', title: 'SATA SSD', sub: '0.35 GB/s (slow)' },
 ];
 
 const FULL_STEP_META: readonly { readonly id: SetupStep; readonly label: string }[] = [
   { id: 1, label: 'CPU' },
   { id: 2, label: 'GPU' },
-  { id: 3, label: 'RAM & SSD' },
-  { id: 4, label: 'Model' },
+  { id: 3, label: 'RAM' },
 ];
-
-function compactNorm(str: string): string {
-  return str.toLowerCase().replace(/[^a-z0-9]+/g, '');
-}
-
-function splitSearchTokens(raw: string): string[] {
-  const base = raw
-    .trim()
-    .toLowerCase()
-    .split(/[\s/_,-]+/)
-    .filter(Boolean);
-  const out: string[] = [];
-  for (const tok of base) {
-    const parts = tok.split(/(?<=[a-z])(?=\d)/).filter(Boolean);
-    out.push(...parts);
-  }
-  return out;
-}
-
-function matchesSearchQuery(query: string, haystack: string): boolean {
-  const trimmed = query.trim().toLowerCase();
-  if (!trimmed) return true;
-  const hayLower = haystack.toLowerCase();
-  const hayCompact = compactNorm(haystack);
-  const qCompact = compactNorm(trimmed);
-  if (qCompact.length > 0 && hayCompact.includes(qCompact)) return true;
-
-  const rawTokens = trimmed.split(/[\s/_,-]+/).filter(Boolean);
-  if (
-    rawTokens.length > 0 &&
-    rawTokens.every((t) => hayLower.includes(t) || hayCompact.includes(compactNorm(t)))
-  ) {
-    return true;
-  }
-
-  const expanded = splitSearchTokens(trimmed);
-  return (
-    expanded.length > 0 &&
-    expanded.every((t) => hayLower.includes(t) || hayCompact.includes(compactNorm(t)))
-  );
-}
-
-function cleanShortChip(name: string): string {
-  return name.replace(/\s*\(\d+\s*GB\)\s*$/i, '').trim();
-}
-
-function getGpuBaseKey(gpu: GpuPreset): string {
-  return compactNorm(cleanShortChip(gpu.shortName));
-}
-
-function defaultDiscreteLink(
-  gpu: GpuPreset,
-  hostPcieGen: 3 | 4 | 5,
-  slotIndex: number,
-): HostLinkId {
-  if (gpu.isUnified || gpu.isCpuOnly) return 'unified_soc';
-  if (gpu.id === 'dgx-station-gb300') return 'nvlink_c2c';
-  const gen = Math.min(gpu.pcieGen, hostPcieGen) as 3 | 4 | 5;
-  const lanes = slotIndex === 0 ? Math.min(gpu.pcieMaxLanes, 16) : Math.min(gpu.pcieMaxLanes, 8);
-  if (gen === 5) return lanes >= 16 ? 'pcie5_x16' : 'pcie5_x8';
-  if (gen === 4) return lanes >= 16 ? 'pcie4_x16' : lanes >= 8 ? 'pcie4_x8' : 'pcie4_x4';
-  return lanes >= 16 ? 'pcie3_x16' : lanes >= 8 ? 'pcie3_x8' : 'pcie3_x4';
-}
 
 function resolveCpuFamilyLabel(id: CpuFamilyId): string {
   switch (id) {
@@ -342,28 +255,6 @@ function resolveCpuFamilyLabel(id: CpuFamilyId): string {
   }
 }
 
-function shortUseCaseLabel(uc: ModelUseCase): string {
-  switch (uc) {
-    case 'coding':
-      return 'Coding';
-    case 'reasoning':
-      return 'Reasoning';
-    case 'vision':
-      return 'Vision';
-    case 'agentic':
-      return 'Agentic';
-    case 'edge':
-      return 'Edge';
-    case 'math':
-      return 'Math';
-    case 'multilingual':
-      return 'Multilingual';
-    case 'general':
-    default:
-      return 'General';
-  }
-}
-
 function SearchIcon() {
   return (
     <svg
@@ -381,8 +272,10 @@ function SearchIcon() {
 }
 
 export function RigSetupWizard({
-  step: requestedStep,
-  hardwareOnly = false,
+  step,
+  editing = false,
+  allowSsd = true,
+  continueLabel = 'Continue',
   onStepChange,
   rig,
   onChangeRig,
@@ -390,44 +283,39 @@ export function RigSetupWizard({
   onChangeSnapped,
   matchedCpuChipLabel,
   onChangeMatchedCpuChipLabel,
-  modelId,
-  onSelectModelId,
-  onImportCustomModel,
   onComplete,
   onQuickExample,
 }: RigSetupWizardProps) {
-  const macSearchId = useId();
-  const cpuSearchId = useId();
-  const gpuSearchId = useId();
-  const modelSearchId = useId();
-  const gpuSearchInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [systemCategory, setSystemCategory] = useState<SystemCategory>('pick');
-  const [selectedAppleChip, setSelectedAppleChip] = useState<string>('M4 Max');
+  const ramId = useId();
+  const currentGpu = snapped.gpus && rig.gpus[0] ? getGpuPreset(rig.gpus[0].gpuId) : null;
+  const [systemCategory, setSystemCategory] = useState<SystemCategory>(() => {
+    if (!editing && !snapped.cpu && step === 1) return 'pick';
+    if (currentGpu?.isAppleSilicon) return 'mac';
+    if (currentGpu?.isUnified) return 'aibox';
+    return rig.osEnv === 'windows_wddm' ? 'windows' : 'linux';
+  });
+  const [linuxOs, setLinuxOs] = useState<'linux_desktop' | 'linux_headless'>(
+    rig.osEnv === 'linux_headless' ? 'linux_headless' : 'linux_desktop',
+  );
+  const [selectedAppleChip, setSelectedAppleChip] = useState(() =>
+    currentGpu?.isAppleSilicon ? cleanShortChip(currentGpu.shortName) : '',
+  );
   const [macQuery, setMacQuery] = useState('');
   const [cpuQuery, setCpuQuery] = useState('');
   const [gpuQuery, setGpuQuery] = useState('');
-  const [addingExtraGpu, setAddingExtraGpu] = useState(false);
-  const [showRamAdvanced, setShowRamAdvanced] = useState(false);
-
-  const [modelQuery, setModelQuery] = useState('');
-
+  const [gpuFilter, setGpuFilter] = useState<GpuFilter>('All');
+  const [gpuTarget, setGpuTarget] = useState<'add' | GpuSlotGroup | null>(null);
+  const [ramInput, setRamInput] = useState<string | null>(null);
+  const [vramInputs, setVramInputs] = useState<Record<number, string>>({});
+  const ramInvalid = !capacityGB(ramInput ?? String(rig.hostRamGB), 32768, 4);
+  const vramInvalid = Object.values(vramInputs).some((value) => !vramGB(value));
   const liveTopology = useMemo(() => resolveRigTopology(rig), [rig]);
 
   const isUnifiedRig =
     rig.gpus.length >= 1 && rig.gpus.every((g) => Boolean(getGpuPreset(g.gpuId).isUnified));
-  const step = hardwareOnly && requestedStep === 4 ? (isUnifiedRig ? 1 : 3) : requestedStep;
   const isUnifiedFlow =
     step === 1 ? systemCategory === 'mac' || systemCategory === 'aibox' : isUnifiedRig;
 
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const screenKey = step === 1 ? systemCategory : String(step);
-  const previousScreen = useRef(screenKey);
-  useEffect(() => {
-    if (previousScreen.current === screenKey) return;
-    previousScreen.current = screenKey;
-    headingRef.current?.focus();
-  }, [screenKey]);
   const activeUnifiedPreset: GpuPreset | null =
     isUnifiedRig && snapped.gpus ? getGpuPreset(rig.gpus[0].gpuId) : null;
   const unifiedNodeCount = isUnifiedRig ? rig.gpus.length : 1;
@@ -473,7 +361,7 @@ export function RigSetupWizard({
 
   const activeAppleChipOptions = useMemo(() => {
     const found = appleChipGroups.find(([name]) => name === selectedAppleChip);
-    return found ? found[1] : (appleChipGroups[0]?.[1] ?? []);
+    return found?.[1] ?? [];
   }, [appleChipGroups, selectedAppleChip]);
 
   const searchedApplePresets = useMemo(() => {
@@ -505,39 +393,7 @@ export function RigSetupWizard({
     return matched;
   }, [cpuQuery, systemCategory, liveCpuMatch]);
 
-  // Discrete GPUs + sibling VRAM lookup map
-  const discreteGpus = useMemo(
-    () => GPU_PRESETS.filter((g) => !g.isCpuOnly && !g.isAppleSilicon && !g.isUnified),
-    [],
-  );
-
-  const gpuSiblingsByBaseKey = useMemo(() => {
-    const map = new Map<string, GpuPreset[]>();
-    for (const g of discreteGpus) {
-      const key = getGpuBaseKey(g);
-      const list = map.get(key) ?? [];
-      list.push(g);
-      map.set(key, list);
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => a.vramGB - b.vramGB);
-    }
-    return map;
-  }, [discreteGpus]);
-
-  const matchedDiscreteGpus = useMemo(() => {
-    if (!gpuQuery.trim()) {
-      return POPULAR_GPU_IDS.map((id) => discreteGpus.find((g) => g.id === id)).filter(
-        (g): g is GpuPreset => Boolean(g),
-      );
-    }
-    return discreteGpus.filter((g) => {
-      const hay = `${g.name} ${g.shortName} ${g.id} ${g.vendor} ${g.category} ${g.arch} ${g.formFactor} ${g.vramGB}gb ${g.vramGB} gb ${g.extraNote ?? ''}`;
-      return matchesSearchQuery(gpuQuery, hay);
-    });
-  }, [discreteGpus, gpuQuery]);
-
-  const visibleGpus = useMemo(() => matchedDiscreteGpus.slice(0, 24), [matchedDiscreteGpus]);
+  const visibleGpus = useMemo(() => findGpuChoices(gpuQuery, gpuFilter), [gpuQuery, gpuFilter]);
 
   // Group active rig.gpus cleanly by gpuId + customVramGB for tactile quantity steppers
   const groupedGpuSlots = useMemo<readonly GpuSlotGroup[]>(() => {
@@ -579,58 +435,21 @@ export function RigSetupWizard({
     [groupedGpuSlots],
   );
 
-  // Normalized model search
-  const matchedModels = useMemo(() => {
-    if (!modelQuery.trim()) {
-      return POPULAR_MODEL_IDS.map((id) => MODEL_PRESETS.find((m) => m.id === id)).filter(
-        (m): m is ModelPreset => Boolean(m),
-      );
-    }
-    return MODEL_PRESETS.filter((m) => {
-      const hay = `${m.name} ${m.shortName} ${m.aliases ?? ''} ${m.family} ${m.hfRepoId ?? ''} ${m.id} ${m.useCases.join(' ')} ${m.totalParamsB}b ${m.activeParamsB}b ${m.isMoE ? 'moe' : 'dense'} ${m.isVision ? 'vision multimodal' : ''}`;
-      return matchesSearchQuery(modelQuery, hay);
-    });
-  }, [modelQuery]);
-
-  const visibleModels = useMemo(() => matchedModels.slice(0, 24), [matchedModels]);
-
   const activeCpuFamily = getCpuFamily(rig.cpuFamilyId);
   const hostPcieGen: 3 | 4 | 5 =
     rig.cpuOverrides?.hostPcieGen ?? activeCpuFamily.defaultHostPcieGen;
 
-  // Step 1 handlers: immediately persist OS selection into rig.osEnv (no local drift!)
   const handlePickMachinePlatform = (cat: Exclude<SystemCategory, 'pick'>) => {
     setSystemCategory(cat);
-    if (cat === 'windows') {
-      onChangeRig({
-        ...rig,
-        osEnv: 'windows_wddm',
-      });
-    } else if (cat === 'linux') {
-      const nextLinuxOs: OsEnvId =
-        rig.osEnv === 'linux_headless' ? 'linux_headless' : 'linux_desktop';
-      onChangeRig({
-        ...rig,
-        osEnv: nextLinuxOs,
-      });
-    } else if (cat === 'mac') {
-      onChangeRig({
-        ...rig,
-        osEnv: 'macos_metal',
-      });
-    } else if (cat === 'aibox') {
-      onChangeRig({
-        ...rig,
-        osEnv: 'linux_headless',
-      });
+    // Exploring PC options must not change the OS of a Mac or AI box when the user goes back.
+    if (!activeUnifiedPreset && (cat === 'windows' || cat === 'linux')) {
+      onChangeRig({ ...rig, osEnv: cat === 'windows' ? 'windows_wddm' : linuxOs });
     }
   };
 
   const handleToggleLinuxOs = (nextOs: 'linux_desktop' | 'linux_headless') => {
-    onChangeRig({
-      ...rig,
-      osEnv: nextOs,
-    });
+    setLinuxOs(nextOs);
+    if (!activeUnifiedPreset) onChangeRig({ ...rig, osEnv: nextOs });
   };
 
   const applyUnifiedCluster = (
@@ -639,33 +458,14 @@ export function RigSetupWizard({
     interconnect?: ClusterInterconnectId,
   ) => {
     const clampedQty = Math.max(1, Math.min(MAX_GPU_SLOTS, qty));
-    onChangeMatchedCpuChipLabel(null);
-    const nextOs: OsEnvId = chip.isAppleSilicon ? 'macos_metal' : 'linux_headless';
-    const defaultLink: ClusterInterconnectId =
-      chip.defaultInterconnect ?? (chip.isAppleSilicon ? 'tb5_120g' : 'nic_200g');
-    const nextLink = interconnect ?? defaultLink;
-    onChangeRig({
-      ...rig,
-      osEnv: nextOs,
-      cpuFamilyId: 'modern_standard',
-      cpuOverrides:
-        chip.id === 'dgx-spark-128'
-          ? { ramGen: 'lpddr5x', channels: 8, customRamBwGBs: chip.bandwidthGBs }
-          : undefined,
-      hostRamGB: chip.vramGB * clampedQty,
-      storageTier: 'nvme4',
-      clusterInterconnect: clampedQty > 1 ? nextLink : undefined,
-      gpus: Array.from({ length: clampedQty }, (_, idx) => ({
-        gpuId: chip.id,
-        linkType: 'unified_soc' as const,
-        isDisplayPrimary: idx === 0,
-      })),
-    });
+    const next = configureUnifiedRig(rig, activeUnifiedPreset, chip, clampedQty, interconnect);
+    if (activeUnifiedPreset?.id !== chip.id) onChangeMatchedCpuChipLabel(null);
+    if (next !== rig) onChangeRig(next);
     onChangeSnapped({
       cpu: true,
       gpus: true,
       ramAndStorage: true,
-      model: false,
+      model: snapped.model,
     });
   };
 
@@ -682,7 +482,7 @@ export function RigSetupWizard({
 
   const handleSetUnifiedCount = (nextQty: number) => {
     if (!activeUnifiedPreset) return;
-    applyUnifiedCluster(activeUnifiedPreset, nextQty, resolvedUnifiedLinkId);
+    applyUnifiedCluster(activeUnifiedPreset, nextQty);
   };
 
   const handleSetUnifiedLink = (ic: ClusterInterconnectId) => {
@@ -696,31 +496,35 @@ export function RigSetupWizard({
     chipLabel?: string | null,
   ) => {
     const fam = getCpuFamily(familyId);
-    // Preserve exact user-selected OS from rig.osEnv!
-    const persistedOs: OsEnvId =
-      rig.osEnv === 'macos_metal'
-        ? systemCategory === 'linux'
-          ? 'linux_desktop'
-          : 'windows_wddm'
-        : rig.osEnv;
-
     const wasUnified = rig.gpus.some((g) => Boolean(getGpuPreset(g.gpuId).isUnified));
-    onChangeMatchedCpuChipLabel(chipLabel ?? null);
+    const { cpuOverrides, chipLabel: nextLabel } = selectCpuFamily(
+      snapped.cpu && !wasUnified ? rig : null,
+      matchedCpuChipLabel,
+      familyId,
+      overrides,
+      chipLabel,
+    );
+    const nextGen = cpuOverrides?.hostPcieGen ?? fam.defaultHostPcieGen;
+    onChangeMatchedCpuChipLabel(nextLabel);
     onChangeRig({
       ...rig,
-      osEnv: persistedOs,
+      osEnv: systemCategory === 'linux' ? linuxOs : 'windows_wddm',
       cpuFamilyId: familyId,
-      cpuOverrides: overrides,
+      cpuOverrides,
       hostRamGB: snapped.ramAndStorage && !wasUnified ? rig.hostRamGB : fam.defaultRamGB,
-      gpus: wasUnified ? [] : rig.gpus,
+      gpus: wasUnified || !snapped.gpus ? [] : reassignSlots(rig.gpus, hostPcieGen, nextGen),
+      clusterInterconnect: wasUnified ? undefined : rig.clusterInterconnect,
+      unifiedOverride: wasUnified ? undefined : rig.unifiedOverride,
     });
     onChangeSnapped({
       cpu: true,
       gpus: wasUnified ? false : snapped.gpus,
       ramAndStorage: wasUnified ? false : snapped.ramAndStorage,
-      model: false,
+      model: snapped.model,
     });
-    setAddingExtraGpu(false);
+    setGpuTarget(null);
+    setCpuQuery('');
+    setRamInput(null);
     onStepChange(2);
   };
 
@@ -748,1280 +552,824 @@ export function RigSetupWizard({
     );
   };
 
-  // Step 2 handlers: strictly preserve rig.osEnv!
-  const handleSelectGpu = (gpu: GpuPreset) => {
-    const baseSlots: RigGpuSlot[] = snapped.gpus
-      ? rig.gpus.filter((g) => !getGpuPreset(g.gpuId).isUnified)
-      : [];
-
-    let nextSlots: RigGpuSlot[];
-    if (addingExtraGpu && baseSlots.length < MAX_GPU_SLOTS) {
-      const idx = baseSlots.length;
-      nextSlots = [
-        ...baseSlots,
-        {
-          gpuId: gpu.id,
-          linkType: defaultDiscreteLink(gpu, hostPcieGen, idx),
-          isDisplayPrimary: idx === 0,
-        },
-      ];
-    } else if (baseSlots.length === 0) {
-      nextSlots = [
-        {
-          gpuId: gpu.id,
-          linkType: defaultDiscreteLink(gpu, hostPcieGen, 0),
-          isDisplayPrimary: true,
-        },
-      ];
-    } else if (groupedGpuSlots.length === 1 && !addingExtraGpu) {
-      const qty = Math.min(MAX_GPU_SLOTS, baseSlots.length);
-      nextSlots = Array.from({ length: qty }, (_, idx) => ({
-        gpuId: gpu.id,
-        linkType: defaultDiscreteLink(gpu, hostPcieGen, idx),
-        isDisplayPrimary: idx === 0,
-      }));
-    } else {
-      const targetIdx = baseSlots.length - 1;
-      nextSlots = baseSlots.map((slot, idx) =>
-        idx === targetIdx
-          ? {
-              gpuId: gpu.id,
-              linkType: defaultDiscreteLink(gpu, hostPcieGen, idx),
-              isDisplayPrimary: slot.isDisplayPrimary,
-            }
-          : slot,
-      );
-    }
-
-    onChangeRig({
-      ...rig,
-      osEnv: rig.osEnv === 'macos_metal' ? 'linux_desktop' : rig.osEnv,
-      gpus: nextSlots,
-    });
-    onChangeSnapped({
-      ...snapped,
-      cpu: true,
-      gpus: true,
-    });
-    setAddingExtraGpu(false);
-    setGpuQuery('');
+  const updateGpus = (gpus: readonly RigGpuSlot[], confirmed = gpus.length > 0) => {
+    onChangeRig({ ...rig, gpus });
+    onChangeSnapped({ ...snapped, gpus: confirmed });
+    setVramInputs({});
   };
 
-  const handleStepGroupQuantity = (group: GpuSlotGroup, delta: -1 | 1) => {
-    if (delta === 1) {
-      if (rig.gpus.length >= MAX_GPU_SLOTS) return;
-      const nextIdx = rig.gpus.length;
-      const nextSlot: RigGpuSlot = {
-        gpuId: group.gpuId,
-        linkType: defaultDiscreteLink(group.preset, hostPcieGen, nextIdx),
-        isDisplayPrimary: nextIdx === 0,
-        ...(group.customVramGB ? { customVramGB: group.customVramGB } : {}),
-      };
-      onChangeRig({ ...rig, gpus: [...rig.gpus, nextSlot] });
-      onChangeSnapped({ ...snapped, cpu: true, gpus: true });
+  const updateGroup = (group: GpuSlotGroup, choice: GpuChoice) => {
+    updateGpus(
+      rig.gpus.map((slot, idx) => {
+        if (!group.slotIndices.includes(idx)) return slot;
+        return gpuSlotForChoice(choice, hostPcieGen, idx, slot);
+      }),
+    );
+  };
+
+  const closeGpuPicker = () => {
+    setGpuTarget(null);
+    setGpuQuery('');
+    setGpuFilter('All');
+  };
+
+  const selectGpu = (choice: GpuChoice) => {
+    if (gpuTarget && gpuTarget !== 'add') {
+      updateGroup(gpuTarget, choice);
+    } else {
+      const base = snapped.gpus ? rig.gpus : [];
+      if (base.length >= MAX_GPU_SLOTS) return;
+      updateGpus([...base, gpuSlotForChoice(choice, hostPcieGen, base.length)]);
+    }
+    closeGpuPicker();
+  };
+
+  const stepQuantity = (group: GpuSlotGroup, delta: -1 | 1) => {
+    if (delta < 0) {
+      updateGpus(reassignSlots(rig.gpus, hostPcieGen, hostPcieGen, group.slotIndices.at(-1)));
       return;
     }
-
-    const removeIdx = group.slotIndices[group.slotIndices.length - 1];
-    const nextSlots = rig.gpus.filter((_, idx) => idx !== removeIdx);
-    onChangeRig({ ...rig, gpus: nextSlots });
-    if (nextSlots.length === 0) {
-      onChangeSnapped({ ...snapped, gpus: false });
-      setAddingExtraGpu(false);
-    }
+    if (rig.gpus.length >= MAX_GPU_SLOTS) return;
+    updateGpus([
+      ...rig.gpus,
+      {
+        ...rig.gpus[group.slotIndices[0]],
+        linkType: defaultDiscreteLink(group.preset, hostPcieGen, rig.gpus.length),
+        isDisplayPrimary: false,
+      },
+    ]);
   };
 
-  const handleSwitchGroupToCatalogVariant = (group: GpuSlotGroup, sibling: GpuPreset) => {
-    const idxSet = new Set(group.slotIndices);
-    const nextSlots = rig.gpus.map((slot, idx) => {
-      if (!idxSet.has(idx)) return slot;
-      return {
-        gpuId: sibling.id,
-        linkType: defaultDiscreteLink(sibling, hostPcieGen, idx),
-        isDisplayPrimary: slot.isDisplayPrimary,
-      };
-    });
-    onChangeRig({ ...rig, gpus: nextSlots });
-  };
-
-  const handleSetGroupCustomVram = (group: GpuSlotGroup, vramGB: number | undefined) => {
-    const idxSet = new Set(group.slotIndices);
-    const nextSlots = rig.gpus.map((slot, idx) => {
-      if (!idxSet.has(idx)) return slot;
-      const next: RigGpuSlot = {
-        gpuId: slot.gpuId,
-        linkType: slot.linkType,
-        isDisplayPrimary: slot.isDisplayPrimary,
-        ...(vramGB && vramGB !== group.preset.vramGB ? { customVramGB: vramGB } : {}),
-      };
-      return next;
-    });
-    onChangeRig({ ...rig, gpus: nextSlots });
-  };
-
-  const handleCpuOnlyChoice = () => {
-    onChangeRig({
-      ...rig,
-      osEnv: rig.osEnv === 'macos_metal' ? 'linux_desktop' : rig.osEnv,
-      gpus: [],
-    });
-    onChangeSnapped({
-      ...snapped,
-      cpu: true,
-      gpus: true,
-    });
-    setAddingExtraGpu(false);
-    onStepChange(3);
-  };
-
-  // Step 3 handlers
-  const handleSelectRam = (gb: number) => {
+  const setRam = (value: string) => {
+    setRamInput(value);
+    const gb = capacityGB(value, 32768, 4);
+    if (!gb) return;
     onChangeRig({ ...rig, hostRamGB: gb });
     onChangeSnapped({ ...snapped, ramAndStorage: true });
   };
 
-  const handleUpdateRamOverride = (patch: Partial<RigCpuOverrides>) => {
-    onChangeRig({
-      ...rig,
-      cpuOverrides: {
-        ...rig.cpuOverrides,
-        ...patch,
-      },
-    });
-    onChangeSnapped({ ...snapped, ramAndStorage: true });
+  const updateRamOverride = (patch: Partial<RigCpuOverrides>) => {
+    onChangeRig({ ...rig, cpuOverrides: { ...rig.cpuOverrides, ...patch } });
   };
 
-  const handleSelectStorage = (tier: LabStorageTierId) => {
-    onChangeRig({ ...rig, storageTier: tier });
-    onChangeSnapped({ ...snapped, ramAndStorage: true });
+  const goTo = (next: SetupStep) => {
+    closeGpuPicker();
+    setVramInputs({});
+    setRamInput(null);
+    setCpuQuery('');
+    onStepChange(next);
   };
 
-  const finishHardware = () => {
-    if (hardwareOnly) onComplete();
-    else onStepChange(4);
-  };
-
-  const handleContinueFromMemory = () => {
-    onChangeSnapped({ ...snapped, ramAndStorage: true });
-    finishHardware();
-  };
-
-  // Step 4 handlers
-  const handlePickModel = (chosenId: string) => {
-    onSelectModelId(chosenId);
-    onChangeSnapped({
-      cpu: true,
-      gpus: true,
-      ramAndStorage: true,
-      model: true,
-    });
-    onComplete();
-  };
-
-  const applyHfModel = (res: HfParseResult) => {
-    onImportCustomModel(res.spec, res.maxContext);
-    onChangeSnapped({ cpu: true, gpus: true, ramAndStorage: true, model: true });
-    onComplete();
-  };
-
-  const handleBack = () => {
-    if (step === 1) {
-      if (systemCategory !== 'pick') setSystemCategory('pick');
-      return;
-    }
-    if (step === 4 && isUnifiedRig) {
-      const isApple = rig.gpus[0] && Boolean(getGpuPreset(rig.gpus[0].gpuId).isAppleSilicon);
-      setSystemCategory(isApple ? 'mac' : 'aibox');
-      onStepChange(1);
-      return;
-    }
-    onStepChange((step - 1) as SetupStep);
-  };
-
-  const renderUnifiedClusterBar = (
-    preset: GpuPreset,
-    label: string,
-    quickCounts: readonly number[],
-  ) => (
-    <div className="wiz-pop flex flex-col gap-2.5 rounded-xl border border-[var(--color-accent)]/45 bg-[var(--color-accent-subtle)]/40 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <span className="block truncate text-xs font-semibold text-[var(--color-text)]">
-            {label}
-          </span>
-          <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-            {unifiedNodeCount}× {cleanShortChip(preset.shortName)} ·{' '}
-            {preset.vramGB * unifiedNodeCount} GB pooled unified
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          {quickCounts.map((q) => (
-            <button
-              key={`u-q-${q}`}
-              type="button"
-              aria-pressed={unifiedNodeCount === q}
-              onClick={() => handleSetUnifiedCount(q)}
-              className={`min-h-[28px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold transition-colors ${
-                unifiedNodeCount === q
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                  : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-              }`}
-            >
-              {q}×
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-label={`Decrease ${label.toLowerCase()} count`}
-            disabled={unifiedNodeCount <= 1}
-            onClick={() => handleSetUnifiedCount(unifiedNodeCount - 1)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] font-mono text-xs font-bold text-[var(--color-text)] disabled:opacity-40"
-          >
-            -
-          </button>
-          <span className="min-w-[24px] text-center font-mono text-xs font-bold text-[var(--color-text)]">
-            {unifiedNodeCount}×
-          </span>
-          <button
-            type="button"
-            aria-label={`Increase ${label.toLowerCase()} count`}
-            disabled={unifiedNodeCount >= MAX_GPU_SLOTS}
-            onClick={() => handleSetUnifiedCount(unifiedNodeCount + 1)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] font-mono text-xs font-bold text-[var(--color-text)] disabled:opacity-40"
-          >
-            +
-          </button>
-        </div>
-      </div>
-
-      {unifiedNodeCount > 1 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--color-border-subtle)] pt-2">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
-            Interconnect:
-          </span>
-          {UNIFIED_CLUSTER_LINKS.map((ic) => {
-            const active = resolvedUnifiedLinkId === ic.id;
-            return (
-              <button
-                key={`u-ic-${ic.id}`}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleSetUnifiedLink(ic.id)}
-                className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                  active
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                    : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                }`}
-              >
-                {ic.shortLabel}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={finishHardware}
-        className="min-h-[38px] w-full cursor-pointer rounded-xl bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-[0.99]"
-      >
-        {hardwareOnly ? 'Find models' : 'Choose a model'} <span aria-hidden="true">→</span>
-      </button>
-    </div>
-  );
-
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const screenKey =
+    step === 1
+      ? systemCategory
+      : step === 3
+        ? 'ram'
+        : gpuTarget === 'add'
+          ? 'gpu-add'
+          : gpuTarget
+            ? 'gpu-change'
+            : groupedGpuSlots.length
+              ? 'gpu-check'
+              : 'gpu-pick';
+  const previousScreen = useRef(screenKey);
+  useEffect(() => {
+    if (previousScreen.current === screenKey) return;
+    previousScreen.current = screenKey;
+    headingRef.current?.focus();
+  }, [screenKey]);
   const pickingPlatform = step === 1 && systemCategory === 'pick';
-  const visibleSteps = FULL_STEP_META.filter(
-    ({ id }) => (!hardwareOnly || id !== 4) && (!isUnifiedFlow || id === 1 || id === 4),
+  const choosingGpu = !groupedGpuSlots.length || !!gpuTarget;
+  const showCurrentCpu = snapped.cpu && !isUnifiedRig;
+  const cpuFamilies = visibleCpuFamilyIds.filter(
+    (id) => id !== 'modern_standard' && id !== liveCpuMatch?.family.id,
+  );
+  const unifiedReady =
+    activeUnifiedPreset &&
+    (systemCategory === 'mac'
+      ? activeUnifiedPreset.isAppleSilicon &&
+        cleanShortChip(activeUnifiedPreset.shortName) === selectedAppleChip &&
+        !macQuery.trim()
+      : systemCategory === 'aibox' && !activeUnifiedPreset.isAppleSilicon);
+  const storage = STORAGE_PICK_OPTIONS.find((item) => item.id === rig.storageTier);
+  const storageOptions = allowSsd && (
+    <details className="rw-details">
+      <summary>SSD type · {storage?.title}</summary>
+      <p className="rw-muted">Only affects speed when model data spills to storage.</p>
+      <div className="rw-grid">
+        {STORAGE_PICK_OPTIONS.map((opt) => (
+          <button
+            type="button"
+            key={opt.id}
+            aria-pressed={rig.storageTier === opt.id}
+            onClick={() => onChangeRig({ ...rig, storageTier: opt.id })}
+          >
+            {opt.title}
+            <small>{opt.sub}</small>
+          </button>
+        ))}
+      </div>
+    </details>
   );
 
   return (
     <section aria-label="Hardware setup assistant" className="rig-wizard">
       {!pickingPlatform && (
         <div className="rw-nav">
-          <button type="button" onClick={handleBack}>
+          <button
+            type="button"
+            onClick={() => {
+              if (step === 1) {
+                setSystemCategory('pick');
+                setMacQuery('');
+                setCpuQuery('');
+              } else if (step === 2 && gpuTarget) closeGpuPicker();
+              else goTo(step === 3 ? 2 : 1);
+            }}
+          >
             <span aria-hidden="true">←</span> Back
           </button>
-          <ol aria-label="Setup progress">
-            {visibleSteps.map(({ id, label }) => {
-              const done =
-                id < step &&
-                (id === 1 ? snapped.cpu : id === 2 ? snapped.gpus : snapped.ramAndStorage);
-              return (
-                <li key={id}>
-                  <button
-                    type="button"
-                    disabled={!done}
-                    aria-current={step === id ? 'step' : undefined}
-                    onClick={() => onStepChange(id)}
-                  >
-                    {isUnifiedFlow && id === 1 ? 'System' : label}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          <button type="button" onClick={onQuickExample}>
-            Example rig
-          </button>
+          {!isUnifiedFlow && (
+            <ol aria-label="Hardware steps">
+              {FULL_STEP_META.map(({ id, label }) => {
+                const available =
+                  id === 1 || (showCurrentCpu && (id === 2 || (snapped.gpus && !vramInvalid)));
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      disabled={id === step || !available}
+                      aria-current={step === id ? 'step' : undefined}
+                      onClick={() => goTo(id)}
+                    >
+                      {label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {!editing && (
+            <button type="button" onClick={onQuickExample}>
+              Example rig
+            </button>
+          )}
         </div>
       )}
 
-      <div className="rw-body">
-        {step === 1 && (
-          <div key={screenKey} className="rw-panel flex flex-col gap-3.5">
-            <div>
-              <h2 ref={headingRef} tabIndex={-1}>
-                {pickingPlatform
+      <div key={screenKey} className="rw-panel">
+        <div>
+          <h2 ref={headingRef} tabIndex={-1}>
+            {step === 3
+              ? 'How much RAM do you have?'
+              : step === 2
+                ? gpuTarget === 'add'
+                  ? 'Add a GPU'
+                  : gpuTarget
+                    ? 'Replace a GPU'
+                    : choosingGpu
+                      ? 'Choose your GPU'
+                      : 'Check your GPU memory'
+                : pickingPlatform
                   ? 'Choose your computer'
                   : systemCategory === 'mac'
                     ? 'Mac chip and memory'
                     : systemCategory === 'aibox'
                       ? 'Choose an AI box'
                       : 'Choose your CPU'}
-              </h2>
-              <p>
-                {pickingPlatform
-                  ? hardwareOnly
-                    ? 'Set up your hardware to see which models fit.'
-                    : 'Start with your hardware, then choose a model to test.'
-                  : systemCategory === 'mac'
+          </h2>
+          <p>
+            {step === 3
+              ? 'Enter your total installed system memory. GPU memory is separate.'
+              : step === 2
+                ? gpuTarget && gpuTarget !== 'add'
+                  ? `Replacing ${gpuTarget.slotIndices.length} × ${gpuChoice(gpuTarget.preset, gpuTarget.effectiveVramGB).label} (${gpuTarget.effectiveVramGB} GB).${rig.gpus.length > gpuTarget.slotIndices.length ? ' Other cards stay in place.' : ''}`
+                  : choosingGpu
+                    ? 'Check the card name and dedicated memory (VRAM).'
+                    : 'Confirm the VRAM on each card or enter the exact size.'
+                : pickingPlatform
+                  ? 'Choose the system you’ll run your model on.'
+                  : isUnifiedFlow
                     ? 'The CPU and GPU share one pool of memory.'
-                    : systemCategory === 'aibox'
-                      ? 'Choose a system, then connect up to eight units.'
-                      : 'Search by processor name or select a family.'}
-              </p>
-            </div>
+                    : 'Search by chip name or choose a processor family.'}
+          </p>
+        </div>
 
-            {pickingPlatform && (
+        {pickingPlatform && (
+          <>
+            <div className="rw-machines">
+              {PLATFORMS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handlePickMachinePlatform(opt.id)}
+                >
+                  <span>
+                    <MachineIcon platform={opt.id} />
+                    <ToolIcon name="arrow" />
+                  </span>
+                  <strong>{opt.title}</strong>
+                  <span>{opt.detail}</span>
+                </button>
+              ))}
+            </div>
+            {!editing && (
+              <button type="button" onClick={onQuickExample} className="rw-example">
+                <strong>Try an example rig</strong>
+                <span>RTX 4090 · 64 GB RAM</span>
+                <ToolIcon name="arrow" />
+              </button>
+            )}
+          </>
+        )}
+
+        {step === 1 && systemCategory === 'mac' && (
+          <>
+            <HardwareSearch
+              label="Search Apple silicon chips"
+              placeholder="Search chip or memory"
+              value={macQuery}
+              onChange={setMacQuery}
+              onSelect={() => {
+                if (searchedApplePresets.length === 1) {
+                  handleSelectUnifiedSystem(searchedApplePresets[0]);
+                  setMacQuery('');
+                }
+              }}
+            />
+            {macQuery.trim() ? (
+              <div className="rw-grid rw-results">
+                {searchedApplePresets.map((chip) => (
+                  <button
+                    type="button"
+                    key={chip.id}
+                    onClick={() => {
+                      handleSelectUnifiedSystem(chip);
+                      setMacQuery('');
+                    }}
+                  >
+                    {cleanShortChip(chip.shortName)}
+                    <small>
+                      {chip.vramGB} GB · {chip.bandwidthGBs} GB/s
+                    </small>
+                  </button>
+                ))}
+                {!searchedApplePresets.length && <p>No matching Mac. Try the chip name alone.</p>}
+              </div>
+            ) : (
               <>
-                <div className="rw-machines">
-                  {PLATFORMS.map((opt) => (
+                <fieldset className="rw-options">
+                  <legend>Apple silicon chip</legend>
+                  {appleChipGroups.map(([name]) => (
                     <button
-                      key={opt.id}
                       type="button"
-                      onClick={() => handlePickMachinePlatform(opt.id)}
+                      key={name}
+                      aria-pressed={selectedAppleChip === name}
+                      onClick={() => setSelectedAppleChip(name)}
                     >
-                      <span>
-                        <MachineIcon platform={opt.id} />
-                        <ToolIcon name="arrow" />
-                      </span>
-                      <strong>{opt.title}</strong>
-                      <span>{opt.detail}</span>
+                      {name}
                     </button>
                   ))}
-                </div>
-                <button type="button" onClick={onQuickExample} className="rw-example">
-                  <strong>Try an example rig</strong>
-                  <span>RTX 4090 · 64 GB RAM</span>
-                  <ToolIcon name="arrow" />
-                </button>
-              </>
-            )}
-
-            {/* Step 1A: Apple Silicon Chip + Unified Memory */}
-            {systemCategory === 'mac' && (
-              <div className="flex flex-col gap-3">
-                <div className="relative flex items-center">
-                  <label htmlFor={macSearchId} className="sr-only">
-                    Search Apple Silicon chips and memory sizes
-                  </label>
-                  <span className="pointer-events-none absolute left-3 flex items-center">
-                    <SearchIcon />
-                  </span>
-                  <input
-                    id={macSearchId}
-                    type="text"
-                    value={macQuery}
-                    onChange={(e) => setMacQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && searchedApplePresets.length > 0) {
-                        e.preventDefault();
-                        handleSelectUnifiedSystem(searchedApplePresets[0]);
-                        setMacQuery('');
-                      }
-                    }}
-                    placeholder="Search chip or memory"
-                    className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-20 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
-                  />
-                  {macQuery && (
-                    <button
-                      type="button"
-                      aria-label="Clear Apple Silicon search"
-                      onClick={() => setMacQuery('')}
-                      className="absolute right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--color-bg-elevated)] text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-
-                {macQuery.trim() ? (
-                  <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-0.5">
-                    {searchedApplePresets.map((chip, idx) => (
+                </fieldset>
+                {selectedAppleChip && (
+                  <fieldset className="rw-options">
+                    <legend>Unified memory on {selectedAppleChip}</legend>
+                    {activeAppleChipOptions.map((chip) => (
                       <button
-                        key={chip.id}
                         type="button"
-                        onClick={() => {
-                          handleSelectUnifiedSystem(chip);
-                          setMacQuery('');
-                        }}
-                        className={`flex min-h-[56px] cursor-pointer flex-col justify-between rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.98] ${
-                          idx === 0
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]'
-                        }`}
+                        key={chip.id}
+                        aria-pressed={activeUnifiedPreset?.id === chip.id}
+                        onClick={() => handleSelectUnifiedSystem(chip)}
                       >
-                        <span className="truncate text-xs font-semibold text-[var(--color-text)]">
-                          {cleanShortChip(chip.shortName)}
-                        </span>
-                        <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                          {chip.vramGB} GB · {chip.bandwidthGBs} GB/s
-                        </span>
+                        {chip.vramGB} GB
                       </button>
                     ))}
-                    {searchedApplePresets.length === 0 && (
-                      <p className="col-span-full py-4 text-center text-xs text-[var(--color-text-muted)]">
-                        No Apple Silicon Mac matches &ldquo;{macQuery}&rdquo;.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <div>
-                      <span className="mb-1.5 block text-[11px] font-medium text-[var(--color-text-muted)]">
-                        Apple silicon chip
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {appleChipGroups.map(([chipName]) => {
-                          const active = selectedAppleChip === chipName;
-                          return (
-                            <button
-                              key={chipName}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setSelectedAppleChip(chipName)}
-                              className={`min-h-[30px] cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition-all ${
-                                active
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white shadow-xs'
-                                  : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                              }`}
-                            >
-                              {chipName}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div
-                      key={selectedAppleChip}
-                      className="wiz-pop rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-bg)] p-3"
-                    >
-                      <div className="mb-2 flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[var(--color-text)]">
-                          Unified memory on {selectedAppleChip}
-                        </span>
-                        {activeAppleChipOptions[0] && (
-                          <span className="font-mono text-[10.5px] text-[var(--color-text-subtle)]">
-                            {activeAppleChipOptions[0].bandwidthGBs} GB/s
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {activeAppleChipOptions.map((chip) => {
-                          const isPicked = activeUnifiedPreset?.id === chip.id;
-                          return (
-                            <button
-                              key={chip.id}
-                              type="button"
-                              aria-pressed={isPicked}
-                              onClick={() => handleSelectUnifiedSystem(chip)}
-                              className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all active:scale-[0.97] ${
-                                isPicked
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                  : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
-                              }`}
-                            >
-                              <span>{chip.vramGB} GB</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {activeUnifiedPreset &&
-                      activeUnifiedPreset.isAppleSilicon &&
-                      cleanShortChip(activeUnifiedPreset.shortName) === selectedAppleChip &&
-                      renderUnifiedClusterBar(activeUnifiedPreset, 'Connected Macs', [1, 2, 4])}
-                  </>
+                  </fieldset>
                 )}
-              </div>
+              </>
             )}
+          </>
+        )}
 
-            {/* Step 1B: AI Box (Unified: supports 1x to 8x connected boxes + cluster interconnect) */}
-            {systemCategory === 'aibox' && (
-              <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {aiBoxPresets.map((box) => {
-                    const isPicked = activeUnifiedPreset?.id === box.id;
-                    return (
-                      <button
-                        key={box.id}
-                        type="button"
-                        aria-pressed={isPicked}
-                        onClick={() => handleSelectUnifiedSystem(box)}
-                        className={`flex min-h-[60px] cursor-pointer flex-col justify-between rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.985] ${
-                          isPicked
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] shadow-xs'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-semibold text-[var(--color-text)]">
-                            {cleanShortChip(box.shortName)}
-                          </span>
-                          <span className="shrink-0 font-mono text-[10px] font-semibold text-[var(--color-accent-text)]">
-                            {box.vramGB} GB
-                          </span>
-                        </div>
-                        <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                          {box.bandwidthGBs} GB/s ·{' '}
-                          {box.clusterLinkLabel ?? box.vendor.toUpperCase()}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {activeUnifiedPreset &&
-                  !activeUnifiedPreset.isAppleSilicon &&
-                  renderUnifiedClusterBar(activeUnifiedPreset, 'Connected AI Boxes', [1, 2, 3, 4])}
-              </div>
-            )}
-
-            {/* Step 1C: Windows PC or Linux PC / Server CPU */}
-            {(systemCategory === 'windows' || systemCategory === 'linux') && (
-              <div className="flex flex-col gap-3">
-                {/* Inline Linux Desktop vs Server toggle (writes directly to rig.osEnv!) */}
-                {systemCategory === 'linux' ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
-                    <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
-                      Linux display reserve
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Linux environment mode"
-                      className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-0.5"
-                    >
-                      {(
-                        [
-                          { id: 'linux_desktop' as const, label: 'Desktop (~0.5 GB)' },
-                          { id: 'linux_headless' as const, label: 'Server (~0.2 GB)' },
-                        ] as const
-                      ).map((opt) => {
-                        const active = rig.osEnv === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => handleToggleLinuxOs(opt.id)}
-                            className={`min-h-[26px] cursor-pointer rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                              active
-                                ? 'bg-[var(--color-accent)] text-white'
-                                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-1.5 text-[11px] text-[var(--color-text-muted)]">
-                    <span>Windows · ~1.1 GB display reserve</span>
-                    <button
-                      type="button"
-                      onClick={() => handlePickMachinePlatform('linux')}
-                      className="cursor-pointer font-medium text-[var(--color-accent-text)] hover:underline"
-                    >
-                      Switch to Linux
-                    </button>
-                  </div>
-                )}
-
-                {/* Smart CPU Search */}
-                <div className="relative flex items-center">
-                  <label htmlFor={cpuSearchId} className="sr-only">
-                    Search your CPU model or family
-                  </label>
-                  <span className="pointer-events-none absolute left-3 flex items-center">
-                    <SearchIcon />
-                  </span>
-                  <input
-                    id={cpuSearchId}
-                    type="text"
-                    value={cpuQuery}
-                    onChange={(e) => setCpuQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        if (liveCpuMatch) {
-                          e.preventDefault();
-                          handleApplyLiveCpuMatch();
-                        } else if (visibleCpuFamilyIds.length > 0) {
-                          e.preventDefault();
-                          applyCpuSelection(visibleCpuFamilyIds[0]);
-                        }
-                      }
-                    }}
-                    placeholder="Search CPUs, e.g. 7950X"
-                    className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-20 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
-                  />
-                  {cpuQuery && (
-                    <button
-                      type="button"
-                      aria-label="Clear CPU search"
-                      onClick={() => setCpuQuery('')}
-                      className="absolute right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--color-bg-elevated)] text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-
-                {liveCpuMatch && (
-                  <button
-                    type="button"
-                    onClick={handleApplyLiveCpuMatch}
-                    className="wiz-pop flex min-h-[58px] cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3.5 py-2.5 text-left transition-all hover:brightness-105 active:scale-[0.99]"
-                  >
-                    <div className="min-w-0">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text)]">
-                        <strong className="font-mono text-[var(--color-accent-text)]">
-                          {cpuQuery.trim()}
-                        </strong>
-                        <span aria-hidden="true" className="text-[var(--color-text-subtle)]">
-                          →
-                        </span>
-                        <span className="truncate">
-                          {resolveCpuFamilyLabel(liveCpuMatch.family.id)}
-                        </span>
-                      </span>
-                      <span className="mt-0.5 block font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                        {(
-                          liveCpuMatch.inferredRamGenOverride ?? liveCpuMatch.family.defaultRamGen
-                        ).toUpperCase()}{' '}
-                        · {liveCpuMatch.family.defaultEffectiveRamBwGBs} GB/s · PCIe{' '}
-                        {liveCpuMatch.inferredPcieGenOverride ??
-                          liveCpuMatch.family.defaultHostPcieGen}
-                        .0
-                      </span>
-                    </div>
-                    <span className="shrink-0 rounded-lg bg-[var(--color-accent)] px-2.5 py-1 text-[11px] font-semibold text-white">
-                      Select →
-                    </span>
-                  </button>
-                )}
-
-                {(() => {
-                  const gridCpuFamilyIds = liveCpuMatch
-                    ? visibleCpuFamilyIds.filter((id) => id !== liveCpuMatch.family.id)
-                    : visibleCpuFamilyIds;
-                  if (liveCpuMatch && gridCpuFamilyIds.length === 0) return null;
-                  return (
-                    <div className="grid max-h-[250px] grid-cols-2 gap-2 overflow-y-auto pr-0.5">
-                      {gridCpuFamilyIds.map((famId) => {
-                        const fam = getCpuFamily(famId);
-                        const isSelected =
-                          snapped.cpu && rig.cpuFamilyId === famId && !matchedCpuChipLabel;
-                        return (
-                          <button
-                            key={famId}
-                            type="button"
-                            onClick={() => applyCpuSelection(famId)}
-                            className={`flex min-h-[58px] cursor-pointer flex-col justify-between rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.98] ${
-                              isSelected
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]'
-                                : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]'
-                            }`}
-                          >
-                            <span className="truncate text-xs font-semibold text-[var(--color-text)]">
-                              {resolveCpuFamilyLabel(famId)}
-                            </span>
-                            <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                              {fam.defaultRamGen.toUpperCase()} · {fam.defaultEffectiveRamBwGBs}{' '}
-                              GB/s
-                            </span>
-                          </button>
-                        );
-                      })}
-                      {!liveCpuMatch && gridCpuFamilyIds.length === 0 && (
-                        <p className="col-span-full py-4 text-center text-xs text-[var(--color-text-muted)]">
-                          No CPU family matches &ldquo;{cpuQuery}&rdquo;.
-                        </p>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
+        {step === 1 && systemCategory === 'aibox' && (
+          <div className="rw-grid">
+            {aiBoxPresets.map((box) => (
+              <button
+                key={box.id}
+                type="button"
+                aria-pressed={activeUnifiedPreset?.id === box.id}
+                onClick={() => handleSelectUnifiedSystem(box)}
+              >
+                {cleanShortChip(box.shortName)}
+                <small>
+                  {box.vramGB} GB · {box.bandwidthGBs} GB/s
+                </small>
+              </button>
+            ))}
           </div>
         )}
 
-        {/* STEP 2: GRAPHICS CARD (GPU), CLEAN VARIANT PILLS (ONLY WHEN VARIANTS EXIST) & QUANTITY */}
-        {step === 2 && (
-          <div key="step-2" className="rw-panel flex flex-col gap-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h2 ref={headingRef} tabIndex={-1}>
-                  {addingExtraGpu ? `Add a GPU (slot ${rig.gpus.length + 1})` : 'Choose your GPU'}
-                </h2>
-                <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  Search {discreteGpus.length} cards or choose one below.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleCpuOnlyChoice}
-                className="min-h-[30px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
-              >
-                CPU only
-              </button>
-            </div>
+        {step === 1 && unifiedReady && activeUnifiedPreset && (
+          <>
+            <details className="rw-details">
+              <summary>
+                Advanced ·{' '}
+                {unifiedNodeCount === 1
+                  ? 'Connect more devices'
+                  : `${unifiedNodeCount} devices · ${rig.hostRamGB} GB total`}
+              </summary>
+              <fieldset className="rw-options">
+                <legend>
+                  {activeUnifiedPreset.isAppleSilicon ? 'Connected Macs' : 'Connected AI boxes'}
+                </legend>
+                {Array.from({ length: MAX_GPU_SLOTS }, (_, i) => i + 1).map((n) => (
+                  <button
+                    type="button"
+                    key={n}
+                    aria-pressed={unifiedNodeCount === n}
+                    onClick={() => handleSetUnifiedCount(n)}
+                  >
+                    {n}×
+                  </button>
+                ))}
+              </fieldset>
+              {unifiedNodeCount > 1 && (
+                <fieldset className="rw-options">
+                  <legend>Interconnect</legend>
+                  {UNIFIED_CLUSTER_LINKS.map((link) => (
+                    <button
+                      type="button"
+                      key={link.id}
+                      aria-pressed={resolvedUnifiedLinkId === link.id}
+                      onClick={() => handleSetUnifiedLink(link.id)}
+                    >
+                      {link.shortLabel}
+                    </button>
+                  ))}
+                </fieldset>
+              )}
+            </details>
+            {storageOptions}
+            <button type="button" className="tw-primary" onClick={onComplete}>
+              {continueLabel} <ToolIcon name="arrow" />
+            </button>
+          </>
+        )}
 
-            {addingExtraGpu && (
-              <div className="wiz-pop flex items-center justify-between gap-2 rounded-xl border border-[var(--color-accent)]/50 bg-[var(--color-accent-subtle)] px-3 py-2 text-xs text-[var(--color-text)]">
-                <span>Choose a GPU to add to your setup.</span>
+        {step === 1 && !pickingPlatform && !isUnifiedFlow && (
+          <>
+            {systemCategory === 'linux' ? (
+              <div className="tw-segments" role="group" aria-label="Linux environment mode">
                 <button
                   type="button"
-                  onClick={() => setAddingExtraGpu(false)}
-                  className="shrink-0 cursor-pointer font-semibold text-[var(--color-accent-text)] underline"
+                  aria-pressed={linuxOs === 'linux_desktop'}
+                  onClick={() => handleToggleLinuxOs('linux_desktop')}
                 >
-                  Cancel
+                  Linux desktop
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={linuxOs === 'linux_headless'}
+                  onClick={() => handleToggleLinuxOs('linux_headless')}
+                >
+                  Server (headless)
+                </button>
+              </div>
+            ) : (
+              <div className="rw-row rw-muted">
+                <span>Windows · ~1.1 GB display reserve</span>
+                <button
+                  type="button"
+                  className="rw-link"
+                  onClick={() => handlePickMachinePlatform('linux')}
+                >
+                  Switch to Linux
                 </button>
               </div>
             )}
-
-            <div className="relative flex items-center">
-              <label htmlFor={gpuSearchId} className="sr-only">
-                Search graphics cards
-              </label>
-              <span className="pointer-events-none absolute left-3 flex items-center">
-                <SearchIcon />
-              </span>
-              <input
-                ref={gpuSearchInputRef}
-                id={gpuSearchId}
-                type="text"
-                value={gpuQuery}
-                onChange={(e) => setGpuQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && visibleGpus.length > 0) {
-                    e.preventDefault();
-                    handleSelectGpu(visibleGpus[0]);
-                  }
-                }}
-                placeholder="Search GPUs, e.g. RTX 4090"
-                className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-20 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
-              />
-              {gpuQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear GPU search"
-                  onClick={() => setGpuQuery('')}
-                  className="absolute right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--color-bg-elevated)] text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-
-            <div
-              className={`rw-gpus grid grid-cols-3 gap-1.5 overflow-y-auto pr-0.5 ${
-                groupedGpuSlots.length > 0 && !addingExtraGpu && !gpuQuery.trim()
-                  ? 'max-h-[180px]'
-                  : 'max-h-[248px]'
-              }`}
-            >
-              {visibleGpus.map((gpu) => {
-                const isActive =
-                  !addingExtraGpu && snapped.gpus && rig.gpus.some((s) => s.gpuId === gpu.id);
-                return (
-                  <button
-                    key={gpu.id}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => handleSelectGpu(gpu)}
-                    className={`flex min-h-[50px] cursor-pointer flex-col justify-between rounded-xl border px-2.5 py-1.5 text-left transition-all active:scale-[0.98] ${
-                      isActive
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]'
-                    }`}
-                  >
-                    <span className="truncate text-xs font-semibold text-[var(--color-text)]">
-                      {cleanShortChip(gpu.shortName)}
-                    </span>
-                    <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                      {gpu.vramGB} GB · {gpu.bandwidthGBs.toLocaleString()} GB/s
-                    </span>
-                  </button>
-                );
-              })}
-              {visibleGpus.length === 0 && (
-                <p className="col-span-full py-4 text-center text-xs text-[var(--color-text-muted)]">
-                  No GPU matches &ldquo;{gpuQuery}&rdquo;.
-                </p>
-              )}
-            </div>
-
-            {/* Clean Selected GPU Tray: Only shows VRAM variant pills if 2+ variants exist! */}
-            {groupedGpuSlots.length > 0 && (
-              <div className="wiz-pop flex flex-col gap-2 rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-bg)] p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                    Installed GPU{rig.gpus.length > 1 ? 's' : ''}
-                  </span>
-                  <span className="font-mono text-[11px] font-semibold text-[var(--color-accent-text)]">
-                    {rig.gpus.length} {rig.gpus.length === 1 ? 'card' : 'cards'} ·{' '}
-                    {totalSelectedVramGB} GB VRAM
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  {groupedGpuSlots.map((grp) => {
-                    const baseKey = getGpuBaseKey(grp.preset);
-                    const catalogSiblings = gpuSiblingsByBaseKey.get(baseKey) ?? [grp.preset];
-                    const extraVramSizes = EXTRA_VRAM_VARIANTS[grp.preset.id] ?? [];
-                    const hasVramVariants = catalogSiblings.length + extraVramSizes.length > 1;
-                    const qty = grp.slotIndices.length;
-
-                    return (
-                      <div
-                        key={`gpu-group-${grp.slotIndices[0]}`}
-                        className="flex flex-col gap-1.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="block truncate text-xs font-semibold text-[var(--color-text)]">
-                              {cleanShortChip(grp.preset.shortName)}
-                            </span>
-                            <span className="font-mono text-[10.5px] text-[var(--color-text-subtle)]">
-                              {grp.effectiveVramGB} GB · {grp.preset.bandwidthGBs.toLocaleString()}{' '}
-                              GB/s
-                            </span>
-                          </div>
-
-                          <div
-                            role="group"
-                            aria-label={`Quantity for ${cleanShortChip(grp.preset.shortName)}`}
-                            className="inline-flex shrink-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5"
-                          >
-                            <button
-                              type="button"
-                              aria-label={`Decrease quantity of ${cleanShortChip(grp.preset.shortName)}`}
-                              onClick={() => handleStepGroupQuantity(grp, -1)}
-                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-xs font-bold text-[var(--color-text-muted)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text)]"
-                            >
-                              -
-                            </button>
-                            <span className="min-w-[30px] text-center font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
-                              {qty}x
-                            </span>
-                            <button
-                              type="button"
-                              disabled={rig.gpus.length >= MAX_GPU_SLOTS}
-                              aria-label={`Increase quantity of ${cleanShortChip(grp.preset.shortName)}`}
-                              onClick={() => handleStepGroupQuantity(grp, 1)}
-                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-xs font-bold text-[var(--color-text-muted)] hover:bg-[var(--color-accent)] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-
-                        {hasVramVariants && (
-                          <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--color-border-subtle)] pt-1.5">
-                            <span className="text-[10.5px] font-medium text-[var(--color-text-subtle)]">
-                              VRAM variant:
-                            </span>
-                            {extraVramSizes.map((altGb) => {
-                              const active = grp.customVramGB === altGb;
-                              return (
-                                <button
-                                  key={`alt-${altGb}`}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => handleSetGroupCustomVram(grp, altGb)}
-                                  className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors ${
-                                    active
-                                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                                  }`}
-                                >
-                                  {altGb} GB
-                                </button>
-                              );
-                            })}
-                            {catalogSiblings.map((sib) => {
-                              const active = grp.gpuId === sib.id && grp.customVramGB === undefined;
-                              return (
-                                <button
-                                  key={sib.id}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => handleSwitchGroupToCatalogVariant(grp, sib)}
-                                  className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors ${
-                                    active
-                                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                                  }`}
-                                >
-                                  {sib.vramGB} GB
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  {rig.gpus.length < MAX_GPU_SLOTS ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAddingExtraGpu((v) => !v);
-                        window.setTimeout(() => gpuSearchInputRef.current?.focus(), 20);
-                      }}
-                      className={`min-h-[30px] cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                        addingExtraGpu
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
-                          : 'border-dashed border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                      }`}
-                    >
-                      {addingExtraGpu ? 'Cancel' : '+ Add GPU'}
-                    </button>
-                  ) : (
-                    <span className="font-mono text-[10.5px] text-[var(--color-text-subtle)]">
-                      Max 8 GPUs
-                    </span>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddingExtraGpu(false);
-                      onStepChange(3);
-                    }}
-                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[var(--color-accent-hover)]"
-                  >
-                    <span>RAM &amp; SSD</span>
-                    <span aria-hidden="true">→</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* STEP 3: DE-JARGONIZED RAM CAPACITY + AUTO-INFERRED RAM PILL + SSD TIER */}
-        {step === 3 && (
-          <div key="step-3" className="rw-panel flex flex-col gap-4">
-            <div>
-              <h2 ref={headingRef} tabIndex={-1}>
-                Memory and storage
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                When a model exceeds GPU memory, using RAM or an SSD can slow it down.
-              </p>
-            </div>
-
-            {/* 1. RAM Capacity */}
-            <div>
-              <span className="mb-2 block text-xs font-semibold text-[var(--color-text)]">
-                System RAM
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {RAM_PILL_OPTIONS.map((gb) => {
-                  const active = Math.round(rig.hostRamGB) === gb;
-                  return (
-                    <button
-                      key={gb}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleSelectRam(gb)}
-                      className={`min-h-[38px] cursor-pointer rounded-xl border px-2 py-1.5 font-mono text-xs font-semibold transition-all ${
-                        active
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white shadow-xs'
-                          : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                      }`}
-                    >
-                      {gb} GB
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Clean Auto-Inferred RAM Generation Pill (expands DDR/channel/socket overrides ONLY on click) */}
-              <div className="mt-2.5 flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2 text-[11px]">
-                  <span className="font-mono text-[var(--color-text-muted)]">
-                    <span className="font-semibold text-[var(--color-text)]">
-                      {rig.cpuOverrides?.ramGen || rig.cpuOverrides?.channels ? 'Custom:' : 'Auto:'}
-                    </span>{' '}
-                    {liveTopology.ramGen.toUpperCase()} · {liveTopology.channels}-ch (~
-                    {Math.round(liveTopology.effectiveHostRamBwGBs)} GB/s)
-                    {liveTopology.sockets > 1 ? ` · ${liveTopology.sockets} CPUs` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    aria-expanded={showRamAdvanced}
-                    onClick={() => setShowRamAdvanced((v) => !v)}
-                    className="shrink-0 cursor-pointer font-semibold text-[var(--color-accent-text)] hover:underline"
-                  >
-                    {showRamAdvanced ? 'Done' : 'Change'}
-                  </button>
-                </div>
-
-                {showRamAdvanced && (
-                  <div className="wiz-pop flex flex-col gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-                    <div>
-                      <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
-                        RAM Generation
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {RAM_GEN_OPTIONS.map((gen) => {
-                          const active =
-                            liveTopology.ramGen === gen.id ||
-                            (gen.id === 'ddr5' && liveTopology.ramGen === 'ddr5_6400');
-                          return (
-                            <button
-                              key={gen.id}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => handleUpdateRamOverride({ ramGen: gen.id })}
-                              className={`min-h-[26px] cursor-pointer rounded-md border px-2 font-mono text-[11px] font-semibold ${
-                                active
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                  : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                              }`}
-                            >
-                              {gen.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
-                          Memory Channels
-                        </span>
-                        <div className="flex flex-wrap gap-1">
-                          {CHANNEL_OPTIONS.map((ch) => (
-                            <button
-                              key={ch}
-                              type="button"
-                              aria-pressed={liveTopology.channels === ch}
-                              onClick={() => handleUpdateRamOverride({ channels: ch })}
-                              className={`min-h-[26px] min-w-[30px] cursor-pointer rounded-md border px-1.5 font-mono text-[11px] font-semibold ${
-                                liveTopology.channels === ch
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                  : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                              }`}
-                            >
-                              {ch}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
-                          CPU Sockets
-                        </span>
-                        <div className="flex gap-1">
-                          {([1, 2] as const).map((sk) => (
-                            <button
-                              key={sk}
-                              type="button"
-                              aria-pressed={liveTopology.sockets === sk}
-                              onClick={() =>
-                                handleUpdateRamOverride({
-                                  sockets: sk,
-                                  numaMode: sk === 2 ? 'numa_aware' : 'single',
-                                })
-                              }
-                              className={`min-h-[26px] cursor-pointer rounded-md border px-2 font-mono text-[11px] font-semibold ${
-                                liveTopology.sockets === sk
-                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                  : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                              }`}
-                            >
-                              {sk}x
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 2. SSD Tier */}
-            <div>
-              <span className="mb-2 block text-xs font-semibold text-[var(--color-text)]">
-                SSD type
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                {STORAGE_PICK_OPTIONS.map((opt) => {
-                  const active = rig.storageTier === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleSelectStorage(opt.id)}
-                      className={`flex min-h-[54px] cursor-pointer flex-col justify-between rounded-xl border px-3 py-2 text-left transition-all ${
-                        active
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]'
-                          : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]'
-                      }`}
-                    >
-                      <span className="text-xs font-semibold text-[var(--color-text)]">
-                        {opt.title}
-                      </span>
-                      <span
-                        className={`font-mono text-[10.5px] ${
-                          opt.slow
-                            ? 'text-[var(--color-domain-5)]'
-                            : 'text-[var(--color-text-muted)]'
-                        }`}
-                      >
-                        {opt.sub}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex justify-end border-t border-[var(--color-border-subtle)] pt-3">
-              <button
-                type="button"
-                onClick={handleContinueFromMemory}
-                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[var(--color-accent-hover)]"
-              >
-                <span>{hardwareOnly ? 'Find models' : 'Choose a model'}</span>
-                <span aria-hidden="true">→</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 4: CHOOSE AI MODEL (Flagship 2026 Popular Grid + Clean Unclipped Badges) */}
-        {step === 4 && (
-          <div key="step-4" className="rw-panel flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <h2 ref={headingRef} tabIndex={-1}>
-                Choose a model
-              </h2>
-              <LabImportButton query={modelQuery} apply={applyHfModel} />
-            </div>
-
-            <div className="relative flex items-center">
-              <label htmlFor={modelSearchId} className="sr-only">
-                Search AI models
-              </label>
-              <span className="pointer-events-none absolute left-3 flex items-center">
-                <SearchIcon />
-              </span>
-              <input
-                id={modelSearchId}
-                type="text"
-                value={modelQuery}
-                onChange={(e) => setModelQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && visibleModels.length > 0) {
-                    e.preventDefault();
-                    handlePickModel(visibleModels[0].id);
-                  }
-                }}
-                placeholder={`Search ${MODEL_PRESETS.length} models`}
-                className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-24 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
-              />
-              <div className="absolute right-2 flex items-center gap-1">
-                <span className="rounded-md bg-[var(--color-bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">
-                  {modelQuery.trim() ? `${matchedModels.length}` : 'Popular'}
+            {showCurrentCpu && !cpuQuery && (
+              <button type="button" className="rw-choice" onClick={() => goTo(2)}>
+                <span>
+                  Keep {matchedCpuChipLabel ?? resolveCpuFamilyLabel(rig.cpuFamilyId)}
+                  <small>
+                    {liveTopology.ramGen.toUpperCase().replace('_', '-')} · {liveTopology.channels}{' '}
+                    channels · PCIe {hostPcieGen}.0
+                  </small>
                 </span>
-                {modelQuery && (
-                  <button
-                    type="button"
-                    aria-label="Clear model search"
-                    onClick={() => setModelQuery('')}
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--color-bg-elevated)] text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                  >
-                    ×
-                  </button>
-                )}
+                <ToolIcon name="arrow" />
+              </button>
+            )}
+            <HardwareSearch
+              label="Search your CPU model or family"
+              placeholder="Search CPUs, e.g. Ryzen 7 5800H"
+              value={cpuQuery}
+              onChange={setCpuQuery}
+              onSelect={() => {
+                if (liveCpuMatch) handleApplyLiveCpuMatch();
+                else if (cpuFamilies.length === 1) applyCpuSelection(cpuFamilies[0]);
+              }}
+            />
+            {liveCpuMatch && (
+              <button type="button" className="rw-choice" onClick={handleApplyLiveCpuMatch}>
+                <span>
+                  {cpuQuery.trim()} · {resolveCpuFamilyLabel(liveCpuMatch.family.id)}
+                  <small>
+                    Estimated{' '}
+                    {(
+                      liveCpuMatch.inferredRamGenOverride ?? liveCpuMatch.family.defaultRamGen
+                    ).toUpperCase()}{' '}
+                    · PCIe{' '}
+                    {liveCpuMatch.inferredPcieGenOverride ?? liveCpuMatch.family.defaultHostPcieGen}
+                    .0
+                  </small>
+                </span>
+                <ToolIcon name="arrow" />
+              </button>
+            )}
+            {cpuFamilies.length > 0 ? (
+              <div className="rw-grid">
+                {cpuFamilies.map((id) => {
+                  const current = showCurrentCpu && rig.cpuFamilyId === id;
+                  const family = getCpuFamily(id);
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      aria-pressed={current}
+                      onClick={() => applyCpuSelection(id)}
+                    >
+                      {resolveCpuFamilyLabel(id)}
+                      <small>
+                        {(current ? liveTopology.ramGen : family.defaultRamGen).toUpperCase()} ·
+                        PCIe {current ? hostPcieGen : family.defaultHostPcieGen}.0
+                      </small>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            ) : (
+              !liveCpuMatch && (
+                <p className="rw-muted">
+                  No matching CPU. Try just the model number or use the defaults below.
+                </p>
+              )
+            )}
+            <button
+              type="button"
+              className="rw-choice"
+              onClick={() => applyCpuSelection('modern_standard')}
+            >
+              <span>
+                I’m not sure · Skip CPU
+                <small>Estimate with a standard PC, dual-channel DDR5 and PCIe 4.0.</small>
+              </span>
+              <ToolIcon name="arrow" />
+            </button>
+          </>
+        )}
 
-            {/* 2-Column Flagship Model Grid: Zero Clipped Category Pills */}
-            <div className="grid max-h-[296px] grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
-              {visibleModels.map((m) => {
-                const isSelected = m.id === modelId && snapped.model;
-                const primaryUc = m.useCases[0];
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => handlePickModel(m.id)}
-                    className={`flex min-h-[62px] cursor-pointer flex-col justify-between gap-1.5 rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.985] ${
-                      isSelected
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]'
-                        : 'border-[var(--color-border)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center justify-between gap-2">
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--color-text)]">
-                        {m.shortName}
-                      </span>
-                      {primaryUc && (
-                        <span className="shrink-0 whitespace-nowrap rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
-                          {shortUseCaseLabel(primaryUc)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                      <span className="truncate">
-                        {m.isMoE ? `${m.totalParamsB}B-A${m.activeParamsB}B` : `${m.totalParamsB}B`}
-                      </span>
-                      <span className="shrink-0 text-[var(--color-text-subtle)]">
-                        {formatContextLabel(m.maxContext)}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-              {visibleModels.length === 0 && (
-                <p className="col-span-full py-4 text-center text-xs text-[var(--color-text-muted)]">
-                  No catalog model matches &ldquo;{modelQuery}&rdquo;. Try Load Hugging Face.
+        {step === 2 && choosingGpu && (
+          <>
+            {gpuTarget ? (
+              <button type="button" className="rw-link" onClick={closeGpuPicker}>
+                Cancel · Keep installed GPUs
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rw-choice"
+                aria-pressed={snapped.gpus && !rig.gpus.length}
+                onClick={() => {
+                  updateGpus([], true);
+                  goTo(3);
+                }}
+              >
+                <span>
+                  CPU only<small>Use system RAM without a dedicated GPU</small>
+                </span>
+                <ToolIcon name="arrow" />
+              </button>
+            )}
+            <HardwareSearch
+              label="Search graphics cards"
+              placeholder="Search GPUs, e.g. RTX 3060 Laptop"
+              value={gpuQuery}
+              onChange={setGpuQuery}
+              onSelect={() => {
+                if (visibleGpus.length === 1) selectGpu(visibleGpus[0]);
+              }}
+            />
+            <div className="tw-segments" role="group" aria-label="GPU type">
+              {(['All', 'Desktop', 'Laptop'] as const).map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  aria-pressed={gpuFilter === filter}
+                  onClick={() => setGpuFilter(filter)}
+                >
+                  {filter}
+                </button>
+              ))}
+            </div>
+            <div className="rw-grid rw-results rw-gpus" key={gpuFilter + gpuQuery}>
+              {visibleGpus.map((choice) => (
+                <button
+                  key={choice.preset.id + '-' + choice.vramGB}
+                  type="button"
+                  onClick={() => selectGpu(choice)}
+                >
+                  {choice.label}
+                  <small>
+                    {choice.vramGB} GB ·{' '}
+                    {choice.kind === 'Laptop' && choice.vramGB !== choice.preset.vramGB
+                      ? 'Capacity only'
+                      : choice.kind}
+                  </small>
+                </button>
+              ))}
+              {!visibleGpus.length && (
+                <p>
+                  No match. Try a shorter card name or change the filter. You can enter the exact
+                  VRAM after selecting a card.
                 </p>
               )}
             </div>
-          </div>
+          </>
+        )}
+
+        {step === 2 && !choosingGpu && (
+          <>
+            {groupedGpuSlots.map((group) => {
+              const first = group.slotIndices[0];
+              const choice = gpuChoice(group.preset, group.effectiveVramGB);
+              const variants = gpuVariants(group.preset);
+              const entered = vramInputs[first] ?? String(group.effectiveVramGB);
+              const invalid = !vramGB(entered);
+              return (
+                <div className="rw-installed" key={first}>
+                  <div className="rw-row">
+                    <div>
+                      <strong>{choice.label}</strong>
+                      <button type="button" className="rw-link" onClick={() => setGpuTarget(group)}>
+                        Change
+                      </button>
+                    </div>
+                    <div className="rw-stepper">
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity of ${choice.label}`}
+                        onClick={() => stepQuantity(group, -1)}
+                      >
+                        −
+                      </button>
+                      <span>{group.slotIndices.length}×</span>
+                      <button
+                        type="button"
+                        aria-label={`Increase quantity of ${choice.label}`}
+                        disabled={rig.gpus.length >= MAX_GPU_SLOTS || vramInvalid}
+                        onClick={() => stepQuantity(group, 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rw-row">
+                    <span>VRAM per card</span>
+                    <label className="rw-number">
+                      <input
+                        type="number"
+                        aria-label={`VRAM per card for ${choice.label} in GB`}
+                        inputMode="decimal"
+                        min={1}
+                        max={4096}
+                        step="any"
+                        aria-invalid={invalid}
+                        value={entered}
+                        onChange={(event) => {
+                          const input = event.target.value;
+                          const next = vramGB(input);
+                          if (next) {
+                            const variant = variants.find((item) => item.vramGB === next);
+                            updateGroup(group, variant ?? gpuChoice(group.preset, next));
+                          }
+                          setVramInputs((prev) => ({ ...prev, [first]: input }));
+                        }}
+                      />
+                      GB
+                    </label>
+                  </div>
+                  {invalid && <p role="alert">Enter a value from 1 to 4,096 GB.</p>}
+                  {variants.length > 1 && (
+                    <div className="rw-options" role="group" aria-label="VRAM variants">
+                      {variants.map((item) => (
+                        <button
+                          type="button"
+                          key={item.preset.id + '-' + item.vramGB}
+                          aria-pressed={!invalid && item.vramGB === group.effectiveVramGB}
+                          onClick={() => updateGroup(group, item)}
+                        >
+                          {item.vramGB} GB{item.kind === 'Laptop' ? ' Laptop' : ''}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {group.customVramGB && !rig.gpus[first].customBandwidthGBs && !invalid && (
+                    <p className="rw-muted">
+                      Capacity estimate only. Speed is unavailable for this VRAM variant.
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+            <div className="rw-row">
+              <span className="rw-muted" aria-live="polite">
+                {rig.gpus.length} {rig.gpus.length === 1 ? 'card' : 'cards'} ·{' '}
+                {vramInvalid ? 'Check VRAM' : `${totalSelectedVramGB} GB VRAM`}
+              </span>
+              {rig.gpus.length < MAX_GPU_SLOTS && (
+                <button
+                  type="button"
+                  className="tw-action tw-bordered"
+                  disabled={vramInvalid}
+                  onClick={() => setGpuTarget('add')}
+                >
+                  + Add GPU
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="tw-primary"
+              disabled={vramInvalid}
+              onClick={() => goTo(3)}
+            >
+              Continue to RAM <ToolIcon name="arrow" />
+            </button>
+            <button
+              type="button"
+              className="rw-link"
+              onClick={() => {
+                updateGpus([], true);
+                goTo(3);
+              }}
+            >
+              Remove {rig.gpus.length === 1 ? 'GPU' : 'all GPUs'} and use CPU only
+            </button>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <div className="rw-row">
+              <label htmlFor={ramId}>
+                System RAM {!snapped.ramAndStorage && <span className="rw-muted">· Suggested</span>}
+              </label>
+              <div className="rw-number">
+                <input
+                  id={ramId}
+                  aria-label="System RAM in GB"
+                  type="number"
+                  inputMode="numeric"
+                  min={4}
+                  max={32768}
+                  step={1}
+                  value={ramInput ?? String(rig.hostRamGB)}
+                  aria-invalid={ramInvalid}
+                  onChange={(event) => setRam(event.target.value)}
+                />
+                GB
+              </div>
+            </div>
+            {ramInvalid && <p role="alert">Enter a whole number from 4 to 32,768 GB.</p>}
+            <div className="rw-options rw-memory" role="group" aria-label="System RAM presets">
+              {RAM_PILL_OPTIONS.map((gb) => (
+                <button
+                  type="button"
+                  key={gb}
+                  aria-pressed={!ramInvalid && rig.hostRamGB === gb}
+                  onClick={() => setRam(String(gb))}
+                >
+                  {gb} GB
+                </button>
+              ))}
+            </div>
+            <details className="rw-details">
+              <summary>
+                Memory settings · {liveTopology.ramGen.toUpperCase().replace('_', '-')} ·{' '}
+                {liveTopology.channels} channels
+              </summary>
+              <p className="rw-muted">
+                Estimated bandwidth ~{Math.round(liveTopology.effectiveHostRamBwGBs)} GB/s ·{' '}
+                {liveTopology.sockets} {liveTopology.sockets === 1 ? 'socket' : 'sockets'}
+              </p>
+              <fieldset className="rw-options">
+                <legend>RAM generation</legend>
+                {RAM_GEN_OPTIONS.map((gen) => (
+                  <button
+                    key={gen.id}
+                    type="button"
+                    aria-pressed={liveTopology.ramGen === gen.id}
+                    onClick={() => updateRamOverride({ ramGen: gen.id })}
+                  >
+                    {gen.label}
+                  </button>
+                ))}
+              </fieldset>
+              <fieldset className="rw-options">
+                <legend>Memory channels</legend>
+                {Array.from(new Set([...CHANNEL_OPTIONS, liveTopology.channels]))
+                  .sort((a, b) => a - b)
+                  .map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      aria-pressed={liveTopology.channels === ch}
+                      onClick={() => updateRamOverride({ channels: ch })}
+                    >
+                      {ch}
+                    </button>
+                  ))}
+              </fieldset>
+              {(activeCpuFamily.maxSockets > 1 || liveTopology.sockets > 1) && (
+                <fieldset className="rw-options">
+                  <legend>CPU sockets</legend>
+                  {Array.from(new Set([1, 2, liveTopology.sockets])).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={liveTopology.sockets === n}
+                      onClick={() =>
+                        updateRamOverride({
+                          sockets: n,
+                          numaMode:
+                            n === 1
+                              ? 'single'
+                              : rig.cpuOverrides?.numaMode === 'numa_unaware'
+                                ? 'numa_unaware'
+                                : 'numa_aware',
+                        })
+                      }
+                    >
+                      {n}×
+                    </button>
+                  ))}
+                </fieldset>
+              )}
+            </details>
+            {storageOptions}
+            <button
+              type="button"
+              className="tw-primary"
+              disabled={ramInvalid}
+              onClick={() => {
+                onChangeSnapped({ ...snapped, ramAndStorage: true });
+                onComplete();
+              }}
+            >
+              {continueLabel} <ToolIcon name="arrow" />
+            </button>
+          </>
         )}
       </div>
     </section>
   );
 }
 
-export default RigSetupWizard;
+function HardwareSearch({
+  label,
+  placeholder,
+  value,
+  onChange,
+  onSelect,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSelect: () => void;
+}) {
+  return (
+    <div className="rw-search">
+      <SearchIcon />
+      <input
+        aria-label={label}
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && value.trim() && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onSelect();
+          } else if (event.key === 'Escape' && value) onChange('');
+        }}
+      />
+      {value && (
+        <button type="button" aria-label="Clear search" onClick={() => onChange('')}>
+          ×
+        </button>
+      )}
+    </div>
+  );
+}

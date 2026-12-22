@@ -11,7 +11,12 @@ import {
   round1,
   type ModelPreset,
 } from '../../../lib/utils/llmVramEngine';
-import type { RigSpec, SpeculativeWorkload } from '../../../lib/utils/rigPhysicsEngine';
+import type { LabMemoryPreference } from '@lib/utils/labMemory';
+import type {
+  RigSimulationResult,
+  RigSpec,
+  SpeculativeWorkload,
+} from '../../../lib/utils/rigPhysicsEngine';
 import type { RigCostSettings } from '@lib/utils/rigLabQuery';
 import {
   findCostCandidates,
@@ -31,10 +36,15 @@ export interface Mode3CostComparisonViewProps {
   readonly electricityUsdPerKwh: number;
   readonly onChangeElectricityUsdPerKwh: (val: number) => void;
   readonly speculativePreference: 'auto' | 'off';
+  readonly memoryPreference: LabMemoryPreference;
   readonly speculativeWorkload: SpeculativeWorkload;
   readonly costSettings: RigCostSettings;
   readonly onChangeCostSettings: (patch: Partial<RigCostSettings>) => void;
-  readonly onLoadRigOntoBench: (nextRig: RigSpec, model: ModelPreset) => void;
+  readonly onLoadRigOntoBench: (
+    nextRig: RigSpec,
+    model: ModelPreset,
+    simulation: RigSimulationResult,
+  ) => void;
 }
 
 type ComparisonTableTab = 'vps' | 'retail';
@@ -195,6 +205,7 @@ export function Mode3CostComparisonView({
   electricityUsdPerKwh,
   onChangeElectricityUsdPerKwh,
   speculativePreference,
+  memoryPreference,
   speculativeWorkload,
   costSettings,
   onChangeCostSettings,
@@ -280,6 +291,7 @@ export function Mode3CostComparisonView({
         promptTokens,
         batchSize,
         speculativePreference,
+        memoryPreference,
         speculativeWorkload,
       }),
     [
@@ -289,6 +301,7 @@ export function Mode3CostComparisonView({
       promptTokens,
       batchSize,
       speculativePreference,
+      memoryPreference,
       speculativeWorkload,
     ],
   );
@@ -959,11 +972,12 @@ export function Mode3CostComparisonView({
                             label: `${bestVps.provider.shortName}: ${bestVps.plan.planName}`,
                           },
                           selectedModel,
+                          bestVps.winningRecipe.simulation,
                         )
                       }
                       className="inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
-                      Load onto Bench -&gt;
+                      Open in Lab →
                     </button>
                     <a
                       href={bestVps.providerUrl}
@@ -1116,11 +1130,12 @@ export function Mode3CostComparisonView({
                             label: bestRetail.build.name,
                           },
                           selectedModel,
+                          bestRetail.winningRecipe.simulation,
                         )
                       }
                       className="inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
-                      Load onto Bench -&gt;
+                      Open in Lab →
                     </button>
                     <a
                       href={bestRetail.amazonUrl}
@@ -1680,11 +1695,12 @@ export function Mode3CostComparisonView({
                                             label: `${opt.provider.shortName}: ${opt.plan.planName}`,
                                           },
                                           selectedModel,
+                                          opt.winningRecipe.simulation,
                                         )
                                       }
                                       className="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                                     >
-                                      Load onto Bench -&gt;
+                                      Open in Lab →
                                     </button>
                                     <a
                                       href={opt.providerUrl}
@@ -1806,11 +1822,12 @@ export function Mode3CostComparisonView({
                                       label: `${opt.provider.shortName}: ${opt.plan.planName}`,
                                     },
                                     selectedModel,
+                                    opt.winningRecipe.simulation,
                                   )
                                 }
                                 className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--tw-accent)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                               >
-                                Load onto Bench -&gt;
+                                Open in Lab →
                               </button>
                               <a
                                 href={opt.providerUrl}
@@ -1943,11 +1960,12 @@ export function Mode3CostComparisonView({
                                           label: opt.build.name,
                                         },
                                         selectedModel,
+                                        opt.winningRecipe.simulation,
                                       )
                                     }
                                     className="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                                   >
-                                    Load onto Bench -&gt;
+                                    Open in Lab →
                                   </button>
                                   <a
                                     href={opt.amazonUrl}
@@ -2038,11 +2056,12 @@ export function Mode3CostComparisonView({
                                     label: opt.build.name,
                                   },
                                   selectedModel,
+                                  opt.winningRecipe.simulation,
                                 )
                               }
                               className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-domain-4)]/60 bg-[var(--color-tip-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--color-domain-4)] transition-colors hover:bg-[var(--color-domain-4)] hover:text-[var(--tw-control)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                             >
-                              Load onto Bench -&gt;
+                              Open in Lab →
                             </button>
                             <a
                               href={opt.amazonUrl}
