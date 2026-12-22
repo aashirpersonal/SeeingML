@@ -125,6 +125,17 @@ export function buildRigCalculatorLink(
   const slots = singleSubset
     ? topo.activeGpuSlots.filter((s) => s.slotIndex === sim.usedSlotIndices[0])
     : topo.activeGpuSlots;
+  // A single-card Calculator template uses CUDA0 without a visibility mask.
+  // Another NVIDIA card can have a different OS reserve even on identical hardware.
+  if (singleSubset && sim.singleLlama?.gpuLayers && slots[0]?.gpu.vendor === 'nvidia' &&
+      topo.activeGpuSlots.find(s => s.gpu.vendor === 'nvidia')?.slotIndex !== slots[0].slotIndex) {
+    return {
+      url: null,
+      differences: [
+        'Keep this setup in the Lab. The calculator would drop the device mask and target a different NVIDIA GPU.',
+      ],
+    };
+  }
   const standard =
     slots.length > 0 &&
     slots.every(

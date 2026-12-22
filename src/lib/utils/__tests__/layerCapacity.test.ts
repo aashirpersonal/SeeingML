@@ -114,7 +114,7 @@ test('the llama.cpp command reproduces the planned layers including the output s
   );
 });
 
-test('the first 3090 runs out on the next 256-token page with aggregate space left', () => {
+test('a new boundary absorbs the first 3090 overflow until the next card also runs out', () => {
   const limits = device.map(
     ({ budget, weights, legacy, fixed, maskPerToken, kvPerToken }) =>
       Math.floor(
@@ -126,19 +126,28 @@ test('the first 3090 runs out on the next 256-token page with aggregate space le
   );
   assert.deepEqual(limits, [19_456, 24_064]);
   const limit = Math.min(...limits);
-  for (const tokens of [8192, limit - 1, limit, limit + 1]) {
+  const last = device[1];
+  const nextLimit = Math.floor(
+    (last.budget - last.weights - layerWeights - last.fixed) /
+      (40 * kvPerLayerToken + last.maskPerToken) / 256,
+  ) * 256;
+  assert.equal(nextLimit, 20_480);
+  for (const tokens of [8192, limit - 1, limit, limit + 1, nextLimit, nextLimit + 1]) {
     const sim = run(tokens);
-    assert.equal(sim.maxSafeContextTokens, limit);
-    assert.equal(sim.status, tokens <= limit ? 'tight' : 'oom');
+    const moved: boolean = tokens > limit && tokens <= nextLimit;
+    assert.equal(sim.maxSafeContextTokens, moved ? nextLimit : limit);
+    assert.equal(sim.status, tokens <= nextLimit ? 'tight' : 'oom');
     const plan = sim.devicePlan;
     assert.ok(plan);
     const [first, second] = plan.devices;
     const padded = Math.ceil(tokens / 256) * 256;
-    assert.equal(first.memory.allocations.cacheBytes, padded * device[0].kvPerToken);
-    assert.equal(second.memory.allocations.cacheBytes, padded * device[1].kvPerToken);
+    assert.deepEqual([first.layerCount, second.layerCount], moved ? [40, 40] : [41, 39]);
+    const delta: number = moved ? kvPerLayerToken : 0;
+    assert.equal(first.memory.allocations.cacheBytes, padded * (device[0].kvPerToken - delta));
+    assert.equal(second.memory.allocations.cacheBytes, padded * (device[1].kvPerToken + delta));
     assert.ok(first.memory.marginBytes + second.memory.marginBytes > 0);
     assert.ok(second.memory.marginBytes > 0);
-    assert.equal(first.memory.marginBytes < 0, tokens > limit);
+    assert.equal(first.memory.marginBytes < 0, tokens > nextLimit);
   }
 });
 

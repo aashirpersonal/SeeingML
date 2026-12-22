@@ -60,6 +60,8 @@ interface Request {
   readonly utilization: number;
   readonly hostGiB: number | null;
   readonly hostLayers?: number;
+  /** Try other contiguous boundaries on overflow. Omit to price the original proposal alone. */
+  readonly repairLayerSplit?: boolean;
 }
 
 export interface DevicePlan {
@@ -444,12 +446,25 @@ function evaluateSplit(
       : byLayer(cache, first, last) +
         (padded && layerCache ? (last - first) * layerCache.paddingPerLayer : 0);
   const baseCache = cacheAt(contextLength);
+  // Both the prefix scan and the final context solve must use the same
+  // cut for the requested length. Keep incompatible devices on the
+  // original proposal so the caller can report the unsupported kernel.
+  const repair =
+    req.repairLayerSplit &&
+    !tensor &&
+    Number.isSafeInteger(model.layers) &&
+    model.layers <= 256 &&
+    devices.every(
+      ({ gpu }) =>
+        gpu?.vendor === 'nvidia' && gpu.id !== 'custom' && !llamaCudaAttentionIssue(model, gpu),
+    );
   if (measured?.units !== undefined) {
     const exact = decodeLlamaUnits(measured.units, gpuLayers, count);
     if (!exact || (measured.headOnly && exact[count - 1] > 0)) return null;
     counts = exact;
-  } else if (measured && !cpuOnly) {
-    if (measured.headOnly) {
+  } else if ((measured || repair) && !cpuOnly) {
+    const headOnly = measured?.headOnly;
+    if (headOnly) {
       counts[count - 2] += counts[count - 1];
       counts[count - 1] = 0;
     }
@@ -462,7 +477,7 @@ function evaluateSplit(
       cpuProfile,
     );
     const fits = (i: number, first: number, end: number) => {
-      if (measured.headOnly && i === count - 1 && first !== end) return false;
+      if (headOnly && i === count - 1 && first !== end) return false;
       const remaining =
         budgets[i].usableBytes - shardWeights(i, first, end) - shardCache(baseCache, i, first, end);
       return remaining >= 0 && sizing.deviceAt(i, first, end - first).totalBytes <= remaining;

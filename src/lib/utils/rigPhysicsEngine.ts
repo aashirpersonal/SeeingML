@@ -21,7 +21,8 @@ import type { PreloadPlacement } from '../inference/devicePlan';
 import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaGpuLayerFlag, llamaPlanIssue, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
-import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
+import { llamaRequestLength } from '../inference/llamaContext';
+import { fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes, uniformAttention } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
@@ -1898,16 +1899,9 @@ export function buildRigCliCommand(opts: {
           : ''
       : '';
 
-  const kvLlamaMap: Record<KvPrecisionId, string> = {
-    fp16: 'f16',
-    fp8: 'q8_0',
-    q8: 'q8_0',
-    q4: 'q4_0',
-  };
-  const kvLlamaFlag =
-    config.kvPrecisionId !== 'fp16'
-      ? ` -ctk ${kvLlamaMap[config.kvPrecisionId]} -ctv ${kvLlamaMap[config.kvPrecisionId]}`
-      : '';
+  const kvLlamaFlag = llamaCacheFlags(
+    config.kvPrecisionId, Boolean(opts.singleLlama || opts.fixedLayerPlan),
+  );
   const quantTag = config.quantId.toUpperCase();
   const numaFlag =
     topology.sockets > 1 && topology.numaMode === 'numa_aware'
@@ -2188,11 +2182,13 @@ export function buildRigCliCommand(opts: {
   }
 
   // 11. llama.cpp (default universal engine)
-  const splitFlag = opts.singleLlama ? fixedLlamaFlags(opts.singleLlama.gpuLayers)
-    : opts.fixedLayerPlan ? fixedLlamaFlags(model.layers - offloadLayersUsed, tensorSplitArg ?? undefined)
+  const cudaCount = isAllNvidiaUsed && usedGpuSlots.every(s => s.gpu.id !== 'custom') ? usedCount : 0;
+  const splitFlag = opts.singleLlama ? fixedLlamaFlags(opts.singleLlama.gpuLayers, undefined, cudaCount)
+    : opts.fixedLayerPlan ? fixedLlamaFlags(model.layers - offloadLayersUsed, tensorSplitArg ?? undefined, cudaCount)
     : tensorSplitArg ? ` --tensor-split ${tensorSplitArg}` : '';
   const mainGpuIndex = visibleDevicesPrefix ? 0 : usedSlotIndices[0];
   const mainGpuFlag =
+    !(opts.singleLlama && cudaCount === 1) &&
     excludedSlotIndices.length > 0 && usedSlotIndices.length === 1
       ? ` --main-gpu ${mainGpuIndex}`
       : '';
@@ -3229,7 +3225,8 @@ export function simulateRigRun(
   const topology = resolveRigTopology(rig);
   const engine = getInferenceEngine(config.engineId);
   const batchSize = Math.max(1, Math.round(config.batchSize ?? 1));
-  const contextLength = Math.max(256, Math.round(config.contextLength));
+  const contextLength = engine.id === 'llamacpp'
+    ? llamaRequestLength(config.contextLength) : Math.max(256, Math.round(config.contextLength));
   const promptTokens = Math.max(
     1,
     Math.min(contextLength, Math.round(config.promptTokens ?? Math.min(2048, contextLength))),
@@ -3487,6 +3484,7 @@ export function simulateRigRun(
     !unsupportedFormat && !canStreamKv && uniformAttention(model) && !buckets.sparseTableGB
     ? {
         model, weights: buckets, devices: topology.activeGpuSlots, engine, contextLength, batchSize,
+        repairLayerSplit: true,
         precision: config.kvPrecisionId, prefixShare: effectivePrefixShare,
         utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
       }
@@ -3913,6 +3911,7 @@ export function simulateRigRun(
     !model.isMoE && resolvedOffloadMode === 'vram_only' && !requiredHostRamGB && !ssdOffloadedTableGB &&
     !mtpHeadVramGB && effectiveSpecMode === 'off' && !canStreamKv;
   const planUsedDevices = () => planDenseDevices({
+    repairLayerSplit: true,
     model, weights: buckets, devices: usedSlots, engine, contextLength, batchSize,
     precision: config.kvPrecisionId, prefixShare: effectivePrefixShare,
     utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
@@ -4446,11 +4445,15 @@ export function simulateRigRun(
   // 12. Runnable CLI Command
   const usedSlotIndices = usedSlots.map((s) => s.slotIndex);
   const excludedSlotIndices = excludedSlots.map((s) => s.slotIndex);
+  // Carry the actual simulated sizes through both launch and calculator transfer.
+  // llama.cpp interprets -c 0 as the model's training context.
+  const launchConfig = cpuLlama || singleLlama || devicePlan?.kind === 'layer'
+    ? { ...config, contextLength, batchSize } : config;
   const cli = unsupportedReason ? unavailableCommand(unsupportedReason) : buildRigCliCommand({
     topology,
     model,
     engine,
-    config,
+    config: launchConfig,
     resolvedOffloadMode,
     parallelismMode,
     usedSlotIndices,
@@ -4479,7 +4482,7 @@ export function simulateRigRun(
     topology,
     model,
     engine,
-    config,
+    config: launchConfig,
     devicePlan,
     singleLlama,
     cpuLlama,

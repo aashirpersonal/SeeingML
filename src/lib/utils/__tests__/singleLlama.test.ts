@@ -454,9 +454,9 @@ test('the last Q4 page, automatic CPU prefix and forced CPU use the same plan af
       const args = sim.runCommand.split('\n').at(-1)!.split(' ');
       assert.equal(args[args.indexOf('-ngl') + 1], blocks === 0 ? '999' : blocks === 1 ? '32' : '0');
       assert.equal(args.filter(x => x === '--no-op-offload').length, blocks === 32 ? 0 : 1);
-      assert.equal(args.includes('--device'), blocks === 32);
+      assert.equal(args.filter(x => x === '--device').length, 1);
+      assert.equal(args[args.indexOf('--device') + 1], blocks === 32 ? 'none' : 'CUDA0');
       if (blocks === 32) {
-        assert.equal(args[args.indexOf('--device') + 1], 'none');
         assert.equal(sim.totalVramUsedGB, 0);
         assert.deepEqual(sim.usedSlotIndices, []);
       }

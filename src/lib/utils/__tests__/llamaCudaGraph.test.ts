@@ -53,8 +53,17 @@ test('pipeline high-water includes protected copies and the final aligned select
     p.workspace!.devices.map((d) => d.graphReservationBytes),
     [525393920, 374383104],
   );
-  assert.equal(p.marginBytes, -31087367);
-  assert.equal(p.status, 'oom');
+  // Moving one repeating block keeps both reservations, but the output
+  // device now sets the margin. With 40 blocks and the projection it
+  // holds half of all weights because both embedding tables are equal.
+  assert.deepEqual(p.devices.map((d) => d.layerCount), [40, 40]);
+  const outputWeights = 70_550_000_000 * 485 / 800 / 2;
+  const cache = 40 * 19712 * 2 * 8 * 128 * 2;
+  const available = 24 * 2 ** 30 - Math.round(0.15 * 2 ** 30);
+  const runtime = Math.round(0.9 * 2 ** 30) - Math.round(0.45 * 2 ** 30);
+  assert.equal(p.marginBytes, available - outputWeights - cache - runtime - 374383104);
+  assert.equal(p.marginBytes, 136092747);
+  assert.equal(p.status, 'tight');
 });
 
 test('only supported CUDA placements receive a reservation estimate', () => {

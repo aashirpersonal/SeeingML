@@ -109,13 +109,23 @@ test('an idle display card does not donate its memory or reserve to the active G
   const sim = simulateRigRun(rig, llama8, { ...recipe, contextLength: 8192, forceAllGpus: false });
   assert.deepEqual(sim.usedSlotIndices, [1]);
   assert.ok(sim.residentMemory);
-  const { state, differences, calc } = transfer(rig, sim);
+  assert.match(sim.runCommand, /CUDA_VISIBLE_DEVICES=1 /);
+  assert.match(sim.runCommand, /--device CUDA0 --main-gpu 0\b/);
+  const refused = buildRigCalculatorLink(sim, rig, llama8.id);
+  assert.equal(refused.url, null);
+  assert.match(refused.differences.join(' '), /mask/i);
+
+  const reversed = { ...rig, gpus: [...rig.gpus].reverse() };
+  const first = simulateRigRun(reversed, llama8, { ...recipe, contextLength: 8192, forceAllGpus: false });
+  assert.deepEqual(first.usedSlotIndices, [0]);
+  const { state, differences, calc } = transfer(reversed, first);
   assert.equal(state.gpuId, 'rtx-4090-24');
   assert.equal(state.gpuCount, 1);
-  assert.equal(state.gpuReserveGiB, 0.15);
+  assert.equal(state.gpuReserveGiB, 0.2);
   assert.equal(state.gpuReservesGiB, undefined);
   assert.match(differences, /mask/i);
-  assert.match(sim.runCommand, /CUDA_VISIBLE_DEVICES=1/);
+  assert.match(first.runCommand, /CUDA_VISIBLE_DEVICES=0 /);
+  assert.match(calc.runCommand, /--device CUDA0 --main-gpu 0\b/);
   assert.doesNotMatch(calc.runCommand, /CUDA_VISIBLE_DEVICES/);
 });
 
@@ -129,6 +139,71 @@ test('an unsupported multi-card configuration cannot produce a calculator recomm
   const link = buildRigCalculatorLink(sim, pair, llama70.id);
   assert.equal(link.url, null);
   assert.ok(link.differences.includes(sim.unsupportedReason!));
+});
+
+test('the wrong CUDA ordinal can overflow even on two identical cards', () => {
+  const rig = {
+    ...pair,
+    osEnv: 'windows_wddm',
+    gpus: [{ gpuId: 'rtx-3060-12', isDisplayPrimary: true }, { gpuId: 'rtx-3060-12' }],
+  } as const;
+  const workload = { ...recipe, contextLength: 48_641, offloadMode: 'auto', forceAllGpus: false } as const;
+  const selected = simulateRigRun(rig, llama8, workload);
+  assert.deepEqual(selected.usedSlotIndices, [1]);
+  assert.equal(selected.maxSafeContextTokens, 54_784);
+  assert.notEqual(selected.status, 'oom');
+  assert.equal(buildRigCalculatorLink(selected, rig, llama8.id).url, null);
+  const display = simulateRigRun({ ...rig, gpus: [rig.gpus[0]] }, llama8, {
+    ...workload, offloadMode: 'vram_only',
+  });
+  assert.equal(display.maxSafeContextTokens, 48_640);
+  assert.equal(display.status, 'oom');
+});
+
+test('fixed launches and transfers use the simulated context, sequence count and KV type', () => {
+  for (const [requested, context] of [[0, 256], [256.9, 257], [8192, 8192]]) {
+    for (const offloadMode of ['vram_only', 'cpu_only'] as const) {
+      const sim = simulateRigRun(pair, llama8, {
+        ...recipe, offloadMode, contextLength: requested, batchSize: 1.2,
+      });
+      const { state, calc } = transfer(pair, sim);
+      assert.equal(state.contextLength, context);
+      assert.equal(state.batchSize, 1);
+      const direct = calculateVramBreakdown({ ...state, contextLength: requested });
+      assert.equal(direct.runCommand, calc.runCommand);
+      assert.deepEqual(direct.devicePlan, calc.devicePlan);
+      const args = sim.runCommand.split('\n').at(-1)!.split(' ');
+      const cpu = offloadMode === 'cpu_only';
+      for (const [flag, value] of Object.entries({
+        '-c': String(context), '-np': '1', '-ctk': 'f16', '-ctv': 'f16',
+        '--device': cpu ? 'none' : 'CUDA0,CUDA1',
+      })) {
+        assert.equal(args.filter((arg) => arg === flag).length, 1);
+        assert.equal(args[args.indexOf(flag) + 1], value);
+      }
+      assert.equal(args.includes('--kv-offload'), !cpu);
+      assert.equal(args.includes('--main-gpu'), false);
+    }
+  }
+  for (const contextLength of [NaN, Infinity, 0x7fff_ffff]) {
+    assert.throws(() => calculateVramBreakdown({ ...DEFAULT_CALCULATOR_STATE, contextLength }), RangeError);
+    assert.throws(() => simulateRigRun(pair, llama8, { ...recipe, contextLength }), RangeError);
+  }
+});
+
+test('a masked CUDA subset uses logical ordinals and a Vulkan split never names CUDA', () => {
+  const configuration = { ...recipe, contextLength: 8192, forceAllGpus: false, offloadMode: 'auto' } as const;
+  const cards = ['rtx-3060-12', 'rtx-4090-24', 'rtx-4090-24'];
+  const fast = simulateRigRun({ ...pair, gpus: cards.map((gpuId) => ({ gpuId })) }, llama70, configuration);
+  assert.deepEqual(fast.usedSlotIndices, [1, 2]);
+  assert.match(fast.runCommand, /CUDA_VISIBLE_DEVICES=1,2 llama-cli /);
+  assert.match(fast.runCommand, /--device CUDA0,CUDA1 /);
+  const mixed = simulateRigRun({
+    ...pair, gpus: [{ gpuId: 'rx-7900-xtx-24' }, { gpuId: 'rtx-4090-24' }],
+  }, llama8, { ...recipe, contextLength: 8192 });
+  assert.equal(mixed.devicePlan?.kind, 'layer');
+  assert.match(mixed.runCommand, /Vulkan/);
+  assert.doesNotMatch(mixed.runCommand, /--device CUDA/);
 });
 
 test('a fixed plan stays in the Lab if the link would change a capacity constraint', () => {

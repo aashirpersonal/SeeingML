@@ -17,7 +17,8 @@ import {
   type ResidentMemory,
 } from '../inference/residentMemory';
 import { resolvePreloadGroup, resolvePreloadMemory, type PreloadGroupRequest, type PreloadRequest } from '../inference/preloadMemory';
-import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
+import { llamaRequestLength } from '../inference/llamaContext';
+import { fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
 import {
   llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, cpuLlamaLayout, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
@@ -2629,16 +2630,9 @@ function buildRunCommand(
     };
   }
 
-  const kvMap: Record<KvPrecisionId, string> = {
-    fp16: 'f16',
-    fp8: 'q8_0',
-    q8: 'q8_0',
-    q4: 'q4_0',
-  };
-  const kvFlag =
-    state.kvPrecisionId !== 'fp16'
-      ? ` -ctk ${kvMap[state.kvPrecisionId]} -ctv ${kvMap[state.kvPrecisionId]}`
-      : '';
+  const kvFlag = llamaCacheFlags(
+    state.kvPrecisionId, Boolean(cpuLlama || singleLlama || devicePlan?.kind === 'layer'),
+  );
   const quantTag = state.quantId.toUpperCase();
 
   // Pure CPU + System RAM inference (single node OR distributed mini-PC CPU cluster)
@@ -2907,8 +2901,9 @@ function buildRunCommand(
     gpu.isAppleSilicon && state.gpuCount > 1
       ? `# Clustered across ${state.gpuCount}x ${gpu.shortName} via Exo / MLX / llama.cpp RPC (${gpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'})\n`
       : '';
-  const fixedSplitFlag = singleLlama ? fixedLlamaFlags(singleLlama.gpuLayers)
-    : devicePlan?.kind === 'layer' ? fixedLlamaFlags(gpuLayers, layerSplitUnits(devicePlan).join(',')) : '';
+  const cudaCount = gpu.vendor === 'nvidia' && gpu.id !== 'custom' ? state.gpuCount : 0;
+  const fixedSplitFlag = singleLlama ? fixedLlamaFlags(singleLlama.gpuLayers, undefined, cudaCount)
+    : devicePlan?.kind === 'layer' ? fixedLlamaFlags(gpuLayers, layerSplitUnits(devicePlan).join(','), cudaCount) : '';
   const { note, target } = fixedSplitFlag || model.gguf
     ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename)
     : { note: '', target: `-hf ${repo}:${quantTag}` };
@@ -3728,6 +3723,10 @@ function calculateVramBreakdownInternal(
   state: CalculatorState,
   skipFixes: boolean,
 ): VramBreakdown {
+  if (state.mode === 'inference' && state.runtime === 'llamacpp') {
+    const contextLength = llamaRequestLength(state.contextLength);
+    if (contextLength !== state.contextLength) state = { ...state, contextLength };
+  }
   const model = resolveModel(state.modelId, state.customModel);
   const gpu = getGpuPreset(state.gpuId, state.customGpu);
   const ramType: SystemRamType = state.ramType ?? 'ddr5';
@@ -4320,7 +4319,7 @@ function calculateVramBreakdownInternal(
     !gpu.isUnified && !gpu.isCpuOnly && !model.isMoE && (!ramOffloadGB || denseSplit) && !ssdOffloadedTableGB &&
     !unsupportedReason && inferenceWeights
     ? planDenseDevices({
-        model, weights: inferenceWeights, engine, hostLayers: clampedOffload,
+        model, weights: inferenceWeights, engine, hostLayers: clampedOffload, repairLayerSplit: true,
         devices: Array.from({ length: effectiveGpuCount }, (_, slotIndex) => ({
           slotIndex, gpu, rawVramGB: gpu.vramGB, bandwidthGBs: gpu.bandwidthGBs,
           osReserveGB: state.gpuReservesGiB?.[slotIndex] ?? 0,

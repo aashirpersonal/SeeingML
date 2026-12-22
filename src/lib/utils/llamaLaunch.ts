@@ -1,7 +1,21 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import { LLAMA_BATCH, LLAMA_UBATCH } from '../inference/llamaWorkspace';
+import type { KvPrecisionId } from '../inference/cache';
+import { LLAMA_BATCH, LLAMA_UBATCH } from '../inference/llamaContext';
+
+const llamaCacheTypes: Record<KvPrecisionId, string> = {
+  fp16: 'f16',
+  fp8: 'q8_0',
+  q8: 'q8_0',
+  q4: 'q4_0',
+};
+
+export function llamaCacheFlags(precision: KvPrecisionId, fixed: boolean) {
+  if (!fixed && precision === 'fp16') return '';
+  const type = llamaCacheTypes[precision];
+  return ` -ctk ${type} -ctv ${type}`;
+}
 
 // A base repository and a quantization tag do not identify a GGUF artifact.
 export function fixedLlamaModel(modelId: string, quantTag: string, filename?: string) {
@@ -63,9 +77,16 @@ export function llamaExecutionFlag(gpuLayers: number) {
   return gpuLayers === 0 ? '--device none' : '--no-op-offload';
 }
 
-export function fixedLlamaFlags(gpuLayers: number, split?: string): string {
+export function fixedLlamaFlags(gpuLayers: number, split?: string, cudaCount = 0): string {
   const placement = split
     ? `--split-mode layer --fit off --tensor-split ${split}`
     : '--split-mode none --fit off';
-  return ` ${placement} -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH} ${llamaExecutionFlag(gpuLayers)}`;
+  // --device names are logical ordinals after CUDA_VISIBLE_DEVICES.
+  // Without a list llama.cpp can include extra cards in the split.
+  const devices = gpuLayers > 0 && cudaCount > 0
+    ? ` --device ${Array.from({ length: cudaCount }, (_, i) => `CUDA${i}`).join(',')}`
+    : '';
+  const main = gpuLayers > 0 && cudaCount === 1 ? ' --main-gpu 0' : '';
+  const kv = gpuLayers > 0 ? ' --kv-offload' : '';
+  return ` ${placement} -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH} ${llamaExecutionFlag(gpuLayers)}${devices}${main}${kv} -np 1`;
 }

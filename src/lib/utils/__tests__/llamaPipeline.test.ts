@@ -3,15 +3,18 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { planDenseDevices } from '../../inference/devicePlan';
 import { planLlamaWorkspace } from '../../inference/llamaWorkspace';
 import {
   DEFAULT_CALCULATOR_STATE,
   MODEL_PRESETS,
   calculateVramBreakdown,
+  computeInferenceWeightBuckets,
+  getInferenceEngine,
   readCalculatorSetup,
 } from '../llmVramEngine';
 import { buildRigCalculatorLink } from '../rigCalculatorLink';
-import { simulateRigRun } from '../rigPhysicsEngine';
+import { resolveRigTopology, simulateRigRun } from '../rigPhysicsEngine';
 
 const model = MODEL_PRESETS.find((m) => m.id === 'llama-3.3-70b')!;
 const shards = (...layers: number[]) =>
@@ -78,13 +81,26 @@ test('two 3090s agree on the last page, the old cutoff and the first feasible CP
     cpuFamilyId: 'ryzen_7000_9000',
     storageTier: 'nvme4',
   } as const;
+  const topology = resolveRigTopology(rig);
   for (const [contextLength, margin] of [
     [19456, 12952825],
     [19457, -31087367],
     [19712, -31087367],
     [19713, -75127559],
     [20480, -163207943],
+    [20481, -207248135],
   ]) {
+    // Keep the original proposal as a separate graph and margin control.
+    const original = planDenseDevices({
+      model, weights: computeInferenceWeightBuckets(model, 'q4_k_m'),
+      engine: getInferenceEngine('llamacpp'), devices: topology.activeGpuSlots,
+      hostGiB: topology.usableHostRamGB, contextLength, batchSize: 1,
+      precision: 'fp16', prefixShare: 0, utilization: 0.9,
+    })!;
+    assert.equal(original.marginBytes, margin);
+    assert.equal(original.maxContext, 19456);
+    assert.equal(original.status, margin < 0 ? 'oom' : 'tight');
+    const moved = margin < 0 && contextLength <= 20480;
     for (const offloadMode of ['auto', 'vram_only'] as const) {
       const sim = simulateRigRun(rig, model, {
         engineId: 'llamacpp',
@@ -96,14 +112,20 @@ test('two 3090s agree on the last page, the old cutoff and the first feasible CP
         forceAllGpus: true,
         speculativeMode: 'off',
       });
-      const partial = margin < 0 && offloadMode === 'auto';
+      const partial = margin < 0 && !moved && offloadMode === 'auto';
       assert.equal(sim.offloadLayersUsed, partial ? 1 : 0);
       assert.equal(sim.devicePlan?.workspace?.schedulerCopies, partial ? 1 : 4);
-      if (!partial) {
-        assert.equal(sim.devicePlan?.marginBytes, margin);
-        assert.equal(sim.maxSafeContextTokens, 19456);
+      if (moved) {
+        assert.match(sim.runCommand, /--tensor-split 40,41\b/);
+        assert.equal(sim.maxSafeContextTokens, 20480);
+      } else if (!partial) {
+        assert.deepEqual(sim.devicePlan, original);
+        assert.match(sim.runCommand, /--tensor-split 41,40\b/);
+      } else {
+        assert.match(sim.runCommand, /-ngl 80\b/);
+        assert.match(sim.runCommand, /--tensor-split 40,40\b/);
       }
-      assert.equal(sim.status, !partial && margin < 0 ? 'oom' : 'tight');
+      assert.equal(sim.status, !partial && !moved && margin < 0 ? 'oom' : 'tight');
       const link = buildRigCalculatorLink(sim, rig, model.id);
       assert.ok(link.url);
       const parsed = readCalculatorSetup(new URL(link.url, 'https://seeingml.com').search);

@@ -22,6 +22,15 @@ export interface LlamaContextRequest {
 
 const validSize = (n: number) => Number.isInteger(n) && n >= 0 && n <= 0x7fff_ffff;
 
+/** The tools start at one KV page. Passing zero through to -c would
+ * request the model's training length instead of that minimum. */
+export function llamaRequestLength(tokens: number) {
+  const length = Math.max(256, Math.round(tokens));
+  if (!Number.isFinite(tokens) || !validSize(llamaCacheLength(length)))
+    throw new RangeError('Invalid llama.cpp context length');
+  return length;
+}
+
 /** Causal decoder only. No drafts, embeddings, router or external server.
  * The slot limit is an upper bound for one request. Unified slots compete
  * for the same cells. This does not predict whether the context will fit. */
