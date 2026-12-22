@@ -25,7 +25,7 @@ import {
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
 import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
-import { planDenseDevices, planPreloadDevices, layerSplitUnits, llamaBackendIssue, llamaSplitIssue, tensorIssue, type DevicePlan, type PreloadPlacement } from '../inference/devicePlan';
+import { planDenseDevices, planPreloadDevices, maximizeLlamaSplit, layerSplitUnits, llamaBackendIssue, llamaSplitIssue, tensorIssue, type DevicePlan, type PreloadPlacement } from '../inference/devicePlan';
 import { uniformAttention, ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
 import { estimateWeights, validGgufLayerTotals, type WeightBuckets } from '../inference/weights';
@@ -4948,8 +4948,85 @@ export function calculatePreloadCapacity(
 }
 
 type SplitSetup = Omit<PreloadSetup, 'gpuId' | 'hostLayers'> & {
-  readonly slots: readonly { readonly gpuId: string; readonly bandwidthGBs?: number }[];
+  readonly slots: readonly { readonly gpuId: string; readonly bandwidthGBs?: number; readonly osReserveGB?: number }[];
 };
+
+function splitDevices(slots: SplitSetup['slots'], nominal: boolean) {
+  const devices = [];
+  for (const slot of slots) {
+    const gpu = slot && preloadGpu(slot.gpuId);
+    if (!gpu) return null;
+    const bandwidthGBs = slot.bandwidthGBs ?? gpu.bandwidthGBs;
+    const osReserveGB = nominal ? (slot.osReserveGB ?? 0) : 0;
+    if (!Number.isFinite(bandwidthGBs) || bandwidthGBs <= 0 ||
+        !Number.isFinite(osReserveGB) || osReserveGB < 0 || osReserveGB > gpu.vramGB - 0.5) return null;
+    devices.push({ slotIndex: devices.length, gpu, rawVramGB: gpu.vramGB, osReserveGB, bandwidthGBs });
+  }
+  return devices;
+}
+
+/** A separate optimization over every selected device. The current prompt
+ * length and any prior command's boundaries are not constraints on this query. */
+export function planSplitLimit(
+  model: ModelPreset, setup: Omit<SplitSetup, 'contextLength'>, hostLayers: number | 'auto',
+  request?: PreloadGroupRequest,
+) {
+  const { slots, hostRamGB, usableHostGiB, quantId, kvPrecisionId } = setup;
+  const unsupported = { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  if (slots.length < 2 || llamaBackendIssue(slots.length) ||
+      !validPreloadModel(model, { ...setup, hostLayers, contextLength: 256 })) return unsupported;
+  const devices = splitDevices(slots, request === undefined);
+  if (!devices) return unsupported;
+  const group = request === undefined ? null : resolvePreloadGroup({
+    devices: devices.map(({gpu}) => ({gpuId: gpu.id, vramGiB: gpu.vramGB})),
+    hostGiB: hostRamGB, usableHostGiB,
+  }, request);
+  if (group?.status === 'unavailable') return group;
+  if (!group) {
+    if (!Number.isFinite(hostRamGB) || hostRamGB < 0)
+      return { status: 'unavailable', reason: 'invalid-host' } as const;
+    if (usableHostGiB === null) return { status: 'unavailable', reason: 'missing-host' } as const;
+    if (!Number.isFinite(usableHostGiB) ||
+        usableHostGiB < 0 || usableHostGiB > hostRamGB || hostRamGB <= 0)
+      return { status: 'unavailable', reason: 'invalid-host' } as const;
+  }
+  const ceilingTokens = Math.min(2_097_152, model.maxContext);
+  const result = maximizeLlamaSplit({
+    model, devices, engine: getInferenceEngine('llamacpp'), precision: kvPrecisionId,
+    batchSize: 1, prefixShare: 0, utilization: 1,
+    hostGiB: group ? group.usableHostBytes / GIB : usableHostGiB,
+    weights: computeInferenceWeightBuckets(model, quantId),
+  }, ceilingTokens, hostLayers, group?.budgets);
+  if (!result) return unsupported;
+  return { ...result, ceilingTokens, evidence: group?.evidence ?? null };
+}
+
+function supportsCalculatorSplit(state: CalculatorState, model: ModelPreset) {
+  return state.mode === 'inference' && state.runtime === 'llamacpp' && state.batchSize === 1 &&
+    Number.isInteger(state.gpuCount) && state.gpuCount >= 2 && !llamaBackendIssue(state.gpuCount) &&
+    !state.kvStreaming && model.id === state.modelId;
+}
+
+/** Preserve the Calculator's CPU slider unless the caller requests Auto. */
+export function calculateSplitLimit(
+  state: CalculatorState, hostLayers: number | 'auto' = state.offloadLayers, request?: PreloadGroupRequest,
+) {
+  const model = resolveModel(state.modelId, state.customModel);
+  const reserves = state.gpuReservesGiB;
+  if (!supportsCalculatorSplit(state, model) || (request === undefined && reserves !== undefined &&
+      (!Array.isArray(reserves) || reserves.length !== state.gpuCount ||
+       !Array.from(reserves).every(Number.isFinite)))) {
+    return { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  }
+  return planSplitLimit(model, {
+    slots: Array.from({length: state.gpuCount}, (_, i) => ({
+      gpuId: state.gpuId, osReserveGB: reserves?.[i],
+    })),
+    hostRamGB: state.hostRamGB,
+    usableHostGiB: state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null,
+    quantId: state.quantId, kvPrecisionId: state.kvPrecisionId,
+  }, hostLayers, request);
+}
 
 /** All selected slots stay in caller order. A whole-host fallback uses no split units. */
 export function planPreloadSplit(
@@ -4959,15 +5036,8 @@ export function planPreloadSplit(
   const unsupported = { status: 'unavailable', reason: 'unsupported-profile' } as const;
   if (slots.length < 2 || llamaBackendIssue(slots.length) || !placement ||
       !validPreloadModel(model, { ...setup, hostLayers: placement.hostLayers })) return unsupported;
-  const devices = [];
-  for (const slot of slots) {
-    const gpu = preloadGpu(slot.gpuId);
-    if (!gpu) return unsupported;
-    const bandwidthGBs = slot.bandwidthGBs ?? gpu.bandwidthGBs;
-    if (!Number.isFinite(bandwidthGBs) || bandwidthGBs <= 0) return unsupported;
-    devices.push({ slotIndex: devices.length, gpu, rawVramGB: gpu.vramGB,
-      osReserveGB: 0, bandwidthGBs });
-  }
+  const devices = splitDevices(slots, false);
+  if (!devices) return unsupported;
   const group = resolvePreloadGroup({
     devices: devices.map(({gpu}) => ({gpuId: gpu.id, vramGiB: gpu.vramGB})),
     hostGiB: hostRamGB, usableHostGiB,
@@ -4991,9 +5061,7 @@ export function calculatePreloadSplit(
   placement: PreloadPlacement = { hostLayers: state.offloadLayers },
 ) {
   const model = resolveModel(state.modelId, state.customModel);
-  if (state.mode !== 'inference' || state.runtime !== 'llamacpp' || state.batchSize !== 1 ||
-      !Number.isInteger(state.gpuCount) || state.gpuCount < 2 || llamaBackendIssue(state.gpuCount) ||
-      state.kvStreaming || model.id !== state.modelId) {
+  if (!supportsCalculatorSplit(state, model)) {
     return { status: 'unavailable', reason: 'unsupported-profile' } as const;
   }
   return planPreloadSplit(model, {

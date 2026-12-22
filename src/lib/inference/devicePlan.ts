@@ -34,6 +34,7 @@ import {
 } from './llamaWorkspace';
 import { usesPaddedBuffers } from './llamaAllocation';
 import { decodeLlamaUnits, findLlamaPartition } from './llamaPartition';
+import { llamaPrefixBounds } from './llamaSplitBounds';
 import { llamaCudaAttentionIssue } from './llamaCudaAttention';
 
 interface Device {
@@ -231,7 +232,7 @@ export type PreloadPlacement =
   | { readonly hostLayers: number; readonly units?: readonly number[] }
   | { readonly hostLayers: 'auto'; readonly forceAll?: boolean };
 
-interface ObservedSplit {
+interface SplitPolicy {
   readonly budgets: readonly DeviceBudget[];
   readonly units?: readonly number[];
   readonly headOnly: boolean;
@@ -266,7 +267,7 @@ export function planPreloadDevices(
     ('units' in choice || (choice.forceAll !== undefined && typeof choice.forceAll !== 'boolean'))
   )
     return null;
-  const policy: ObservedSplit = {
+  const policy: SplitPolicy = {
     budgets,
     units: auto ? undefined : choice.units,
     headOnly: Boolean(attention[n - 1]),
@@ -299,10 +300,106 @@ export function planPreloadDevices(
   };
 }
 
+/** Maximum over an ordered group, separate from the inverse for one command.
+ * Every card receives at least one unit. Auto minimizes CPU blocks at the
+ * winning length. The group cannot disappear into a CPU-only fallback. */
+export function maximizeLlamaSplit(
+  req: Omit<Request, 'contextLength' | 'hostLayers' | 'repairLayerSplit'>,
+  ceiling: number,
+  hostLayers: number | 'auto',
+  observed?: readonly DeviceBudget[],
+) {
+  const { devices, model, hostGiB } = req;
+  const count = devices.length;
+  const last = model.layers + 1 - count;
+  if (
+    req.engine.id !== 'llamacpp' ||
+    req.batchSize !== 1 ||
+    count < 2 ||
+    llamaBackendIssue(count) ||
+    last < 0 ||
+    !uniformAttention(model) ||
+    llamaPlanIssue(model, req.precision) ||
+    model.hiddenDim < 512 ||
+    model.layers > 256 ||
+    !Number.isSafeInteger(ceiling) ||
+    ceiling < 256 ||
+    ceiling > 2_097_152 ||
+    hostGiB === null ||
+    !Number.isSafeInteger(Math.floor(hostGiB * GIB)) ||
+    hostGiB < 0 ||
+    (hostLayers !== 'auto' &&
+      (!Number.isInteger(hostLayers) || hostLayers < 0 || hostLayers > last)) ||
+    (observed && observed.length !== count)
+  )
+    return null;
+  let headOnly = false;
+  for (const [i, { gpu }] of devices.entries()) {
+    if (!gpu || gpu.vendor !== 'nvidia' || gpu.id === 'custom') return null;
+    if (llamaCudaAttentionIssue(model, gpu)) {
+      // Only the explicit pre-load planner can enforce this exception.
+      if (!observed || i !== count - 1) return null;
+      headOnly = true;
+    }
+  }
+  const policy: SplitPolicy = { budgets: observed ?? splitBudgets(req), headOnly };
+  const bounds = llamaPrefixBounds(req, policy.budgets, Math.floor(hostGiB * GIB));
+  if (!bounds) return null;
+  const firstPrefix = hostLayers === 'auto' ? 0 : hostLayers;
+  const lastPrefix = hostLayers === 'auto' ? last : hostLayers;
+  const probe = (contextLength: number) => {
+    const { hostOverflow, gpuOverflow } = bounds(contextLength);
+    for (let k = firstPrefix; k <= lastPrefix; k++) {
+      if (hostOverflow(k)) break;
+      if (gpuOverflow(k)) continue;
+      const plan = evaluateSplit({ ...req, contextLength, hostLayers: k }, false, policy);
+      if (!plan) return null;
+      if (plan.status !== 'oom') return k;
+    }
+    return -1;
+  };
+
+  // Each fixed placement has a nondecreasing charge. Up to 512 rows even
+  // a one-block share grows by >= 5 bytes before rounding (h >= 512, L <=
+  // 256). After that, page growth covers the possible loss of a CUDA norm
+  // scratch gap. Host ID storage still grows per token through 2048.
+  // Existence over the same set of placements is therefore monotone too.
+  let low = 256;
+  let high = ceiling;
+  let winner = probe(low);
+  if (winner === null) return null;
+  if (winner < 0)
+    return { status: 'infeasible', maxContextTokens: 0, plan: null, units: [] } as const;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    const prefix = probe(mid);
+    if (prefix === null) return null;
+    if (prefix < 0) high = mid - 1;
+    else {
+      low = mid;
+      winner = prefix;
+    }
+  }
+  // Only the winning placement needs a fixed-command inverse.
+  const plan = evaluateSplit({ ...req, contextLength: low, hostLayers: winner }, true, policy);
+  if (!plan || plan.status === 'oom' || Math.min(ceiling, plan.maxContext) !== low) return null;
+  return { status: 'planned', maxContextTokens: low, plan, units: layerSplitUnits(plan) } as const;
+}
+
+function splitBudgets(req: Pick<Request, 'devices' | 'engine' | 'utilization'>) {
+  return req.devices.map((d) =>
+    runtimeBudget(
+      deviceBudget(d.rawVramGB, Math.min(d.osReserveGB, d.rawVramGB - 0.5), 1),
+      req.engine.id,
+      req.utilization,
+    ),
+  );
+}
+
 function evaluateSplit(
   req: Request,
   solveContext: boolean,
-  measured?: ObservedSplit,
+  policy?: SplitPolicy,
 ): DevicePlan | null {
   const { model, weights, devices, engine, contextLength, batchSize } = req;
   const count = devices.length;
@@ -325,7 +422,7 @@ function evaluateSplit(
   )
     return null;
 
-  const { total, repeating, input, output, shared, padding } = llamaWeightLayout(
+  const { total, repeating, input, output, shared, padding, prefix } = llamaWeightLayout(
     weights,
     model.tieWordEmbeddings,
   );
@@ -336,19 +433,10 @@ function evaluateSplit(
     repeating > total
   )
     return null;
-  const budgets =
-    measured?.budgets ??
-    devices.map((d) =>
-      runtimeBudget(
-        deviceBudget(d.rawVramGB, Math.min(d.osReserveGB, d.rawVramGB - 0.5), 1),
-        engine.id,
-        req.utilization,
-      ),
-    );
+  const budgets = policy?.budgets ?? splitBudgets(req);
 
   const layerCache = tensor ? null : llamaCacheLayout(model, req.precision);
-  const prefixBytes =
-    weights.gguf?.blockOffsets[hostLayers] ?? Math.round(repeating * (hostLayers / model.layers));
+  const prefixBytes = prefix(model.layers, hostLayers);
   const hostWeightsBytes = tensor
     ? 0
     : cpuOnly
@@ -458,12 +546,12 @@ function evaluateSplit(
       ({ gpu }) =>
         gpu?.vendor === 'nvidia' && gpu.id !== 'custom' && !llamaCudaAttentionIssue(model, gpu),
     );
-  if (measured?.units !== undefined) {
-    const exact = decodeLlamaUnits(measured.units, gpuLayers, count);
-    if (!exact || (measured.headOnly && exact[count - 1] > 0)) return null;
+  if (policy?.units !== undefined) {
+    const exact = decodeLlamaUnits(policy.units, gpuLayers, count);
+    if (!exact || (policy.headOnly && exact[count - 1] > 0)) return null;
     counts = exact;
-  } else if ((measured || repair) && !cpuOnly) {
-    const headOnly = measured?.headOnly;
+  } else if ((policy || repair) && !cpuOnly) {
+    const headOnly = policy?.headOnly;
     if (headOnly) {
       counts[count - 2] += counts[count - 1];
       counts[count - 1] = 0;

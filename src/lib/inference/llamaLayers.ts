@@ -105,7 +105,17 @@ export function llamaWeightLayout(weights: WeightBuckets, tied: boolean) {
         (end > first ? extra.sharedBytes : 0) +
         (hasOutput ? extra.outputBytes : 0)
       : 0;
-  return { total, repeating, input, shared, output: tied ? nonBlock : nonBlock - input, padding };
+  const prefix = (layers: number, blocks: number) =>
+    weights.gguf?.blockOffsets[blocks] ?? Math.round(repeating * (blocks / layers));
+  return {
+    total,
+    repeating,
+    input,
+    shared,
+    output: tied ? nonBlock : nonBlock - input,
+    padding,
+    prefix,
+  };
 }
 
 /** The CPU-only path uses the same page, rotation and host-workspace
