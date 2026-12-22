@@ -16,6 +16,7 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import type { PreloadRequest } from '../inference/preloadMemory';
 import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaGpuLayerFlag, llamaPlanIssue, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
@@ -54,6 +55,7 @@ import {
   getModelNativeQuantId,
   getOsEnvSpec,
   hasNativeSparseAttnKernel,
+  planPreloadCapacity,
   round1,
   round2,
   round3,
@@ -3152,6 +3154,30 @@ export function getRecipeConfigKey(sim: RigSimulationResult): string {
     sim.resolvedOffloadMode,
     sim.speculative.effectiveMode,
   ].join('|');
+}
+
+/** A single pre-load observation applies to this capacity query only. */
+export function simulatePreloadCapacity(
+  rig: RigSpec, model: ModelPreset, config: RigRunConfig, request: PreloadRequest,
+) {
+  const mode = config.offloadMode ?? 'auto';
+  if (rig.gpus.length !== 1 || rig.gpus[0].customVramGB !== undefined ||
+      config.engineId !== 'llamacpp' || (config.batchSize ?? 1) !== 1 || config.kvStreaming ||
+      (config.speculativeMode ?? 'off') !== 'off' ||
+      !['auto', 'vram_only', 'layer_offload', 'cpu_only'].includes(mode)) {
+    return { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  }
+  const topology = resolveRigTopology(rig);
+  if (topology.osSpec.id !== rig.osEnv || rig.osEnv === 'macos_metal' ||
+      topology.backendMode !== 'cuda' || !topology.engineEligibility.llamacpp.eligible ||
+      topology.activeGpuSlots.length !== 1 || !Number.isFinite(rig.hostRamGB) || rig.hostRamGB < 4) {
+    return { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  }
+  return planPreloadCapacity(model, {
+    gpuId: rig.gpus[0].gpuId, hostRamGB: rig.hostRamGB, usableHostGiB: topology.usableHostRamGB,
+    hostLayers: mode === 'vram_only' ? 0 : mode === 'cpu_only' ? model.layers : 'auto',
+    contextLength: config.contextLength, quantId: config.quantId, kvPrecisionId: config.kvPrecisionId,
+  }, request);
 }
 
 /**

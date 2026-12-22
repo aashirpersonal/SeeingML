@@ -128,7 +128,13 @@ export function evaluateResidentMemory(
     throw new RangeError('Expected nonnegative whole-byte allocations');
   const usableBytes = ceilingBytes(budget, weightsBytes, workspaceBytes);
   const marginBytes = usableBytes - requiredBytes;
-  const status = marginBytes < 0 ? 'oom' : requiredBytes >= 0.86 * usableBytes ? 'tight' : 'fit';
+  // A CPU-only placement puts no pressure on an exhausted device.
+  const status =
+    marginBytes < 0
+      ? 'oom'
+      : requiredBytes > 0 && requiredBytes >= 0.86 * usableBytes
+        ? 'tight'
+        : 'fit';
   return {
     budget: usableBytes === budget.usableBytes ? budget : { ...budget, usableBytes },
     allocations,

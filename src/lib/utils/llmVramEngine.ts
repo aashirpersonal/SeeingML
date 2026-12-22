@@ -16,6 +16,7 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
+import { resolvePreloadMemory, type PreloadRequest } from '../inference/preloadMemory';
 import { fixedLlamaFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
 import {
   llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, cpuLlamaLayout, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan,
@@ -26,7 +27,7 @@ import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { planDenseDevices, layerSplitUnits, llamaBackendIssue, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { uniformAttention, ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
-import { estimateWeights, type WeightBuckets } from '../inference/weights';
+import { estimateWeights, validGgufLayerTotals, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
@@ -4867,6 +4868,73 @@ function calculateVramBreakdownInternal(
 
 export function calculateVramBreakdown(state: CalculatorState): VramBreakdown {
   return calculateVramBreakdownInternal(state, false);
+}
+
+interface PreloadSetup {
+  readonly gpuId: string;
+  readonly hostRamGB: number;
+  readonly usableHostGiB: number | null;
+  readonly hostLayers: number | 'auto';
+  readonly contextLength: number;
+  readonly quantId: LabQuantId;
+  readonly kvPrecisionId: KvPrecisionId;
+}
+
+/** Common capacity-only path. An ephemeral reading must not propagate into
+ * saved settings, hardware comparisons, suggested fixes or launch commands. */
+export function planPreloadCapacity(model: ModelPreset, setup: PreloadSetup, request: PreloadRequest) {
+  const { gpuId, hostRamGB, usableHostGiB, hostLayers, contextLength, quantId, kvPrecisionId } = setup;
+  const gpu = getGpuPreset(gpuId);
+  const engine = getInferenceEngine('llamacpp');
+  const format = getLabQuantFormat(quantId);
+  // Catalog lookup can fall back to a different card or quant for UI defaults.
+  if (gpu.id !== gpuId || gpu.id === 'custom' || gpu.vendor !== 'nvidia' || gpu.isUnified ||
+      gpu.isCpuOnly || boardIssue(gpu) || !engine.supportedVendors.includes(gpu.vendor) ||
+      format.id !== quantId || getKvPrecision(kvPrecisionId).id !== kvPrecisionId ||
+      formatIssue(engine, format, kvPrecisionId, model.nativeQuantId) ||
+      !Number.isSafeInteger(model.maxContext) || !Number.isSafeInteger(contextLength) ||
+      contextLength < 256 || contextLength > Math.min(2_097_152, model.maxContext) ||
+      (hostLayers !== 'auto' && (!Number.isInteger(hostLayers) || hostLayers < 0 || hostLayers > model.layers)) ||
+      ggufIssue(model, engine.id, quantId, 1, contextLength) || !uniformAttention(model) ||
+      !['gqa', 'mha', 'mqa'].includes(model.attentionType) ||
+      (model.gguf && !validGgufLayerTotals(model.gguf, model.layers)) ||
+      llamaPlanIssue(model, kvPrecisionId)) {
+    return { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  }
+  const resolved = resolvePreloadMemory(
+    { gpuId, vramGiB: gpu.vramGB, hostGiB: hostRamGB, usableHostGiB }, request,
+  );
+  if (resolved.status !== 'resolved') return resolved;
+  const plan = planSingleLlama({
+    gpu, model, weights: computeInferenceWeightBuckets(model, quantId),
+    budget: resolved.budget, hostGiB: resolved.usableHostBytes / GIB,
+    contextLength, precision: kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, hostLayers,
+  });
+  if (!plan || (plan.gpuLayers && llamaCudaAttentionIssue(model, gpu))) {
+    return { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  }
+  return {
+    status: 'planned', evidence: resolved.evidence, plan,
+    maxSafeContextTokens: Math.min(model.maxContext, plan.maxContext),
+  } as const;
+}
+
+/** Fixed uses the Calculator slider. Auto solves the split at the supplied context. */
+export function calculatePreloadCapacity(
+  state: CalculatorState, request: PreloadRequest, placement: 'fixed' | 'auto' = 'fixed',
+) {
+  const model = resolveModel(state.modelId, state.customModel);
+  if (state.mode !== 'inference' || state.runtime !== 'llamacpp' || state.batchSize !== 1 ||
+      state.gpuCount !== 1 || state.kvStreaming || model.id !== state.modelId ||
+      (placement !== 'fixed' && placement !== 'auto')) {
+    return { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  }
+  return planPreloadCapacity(model, {
+    gpuId: state.gpuId, hostRamGB: state.hostRamGB,
+    usableHostGiB: state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null,
+    hostLayers: placement === 'auto' ? 'auto' : state.offloadLayers,
+    contextLength: state.contextLength, quantId: state.quantId, kvPrecisionId: state.kvPrecisionId,
+  }, request);
 }
 
 export function buildContextCliffSeries(

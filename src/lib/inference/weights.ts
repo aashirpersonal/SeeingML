@@ -5,6 +5,45 @@
 import { GIB } from './residentMemory';
 import type { GgufInventory } from './ggufModel';
 
+/** Recheck the compact cumulative lengths before using a restored inventory
+ * for placement. This cannot verify tensor identities or replace the importer. */
+export function validGgufLayerTotals(file: GgufInventory, layers: number) {
+  const { blockOffsets, devicePadding, inputBytes, sharedBytes, payloadBytes } = file;
+  if (!devicePadding || !Array.isArray(blockOffsets) || !Array.isArray(devicePadding.blockOffsets))
+    return false;
+  const padding = devicePadding.blockOffsets;
+  if (
+    blockOffsets.length !== layers + 1 ||
+    padding.length !== layers + 1 ||
+    blockOffsets[0] !== 0 ||
+    padding[0] !== 0 ||
+    ![
+      inputBytes,
+      sharedBytes,
+      payloadBytes,
+      devicePadding.sharedBytes,
+      devicePadding.outputBytes,
+    ].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    inputBytes === 0
+  )
+    return false;
+  for (let i = 1; i <= layers; i++) {
+    if (
+      !Number.isSafeInteger(blockOffsets[i]) ||
+      blockOffsets[i] <= blockOffsets[i - 1] ||
+      !Number.isSafeInteger(padding[i]) ||
+      padding[i] < padding[i - 1]
+    )
+      return false;
+  }
+  return (
+    blockOffsets[layers] + inputBytes + sharedBytes < payloadBytes &&
+    Number.isSafeInteger(
+      payloadBytes + padding[layers] + devicePadding.sharedBytes + devicePadding.outputBytes,
+    )
+  );
+}
+
 /** Parameter counts are billions of elements. Native inventory sizes are GiB.
  * A nominal format describes an estimate, not a measured checkpoint. */
 interface WeightProfile {
